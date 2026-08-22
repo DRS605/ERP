@@ -23,6 +23,60 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.AlbaranVenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<string>("ClienteNombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("cliente_nombre");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
+                    b.Property<Guid>("PedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_id");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("referencia");
+
+                    b.Property<string>("Serie")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("serie");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "PedidoId")
+                        .HasDatabaseName("ix_albaran_venta_empresa_pedido");
+
+                    b.ToTable("albaran_venta", "facturacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.Factura", b =>
                 {
                     b.Property<Guid>("Id")
@@ -279,6 +333,70 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("factura_recurrente", "facturacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.PedidoVenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<string>("ClienteNombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("cliente_nombre");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<int>("Ejercicio")
+                        .HasColumnType("integer")
+                        .HasColumnName("ejercicio");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid?>("FacturaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("factura_id");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
+                    b.Property<Guid?>("PresupuestoOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("presupuesto_origen_id");
+
+                    b.Property<string>("Serie")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("serie");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Ejercicio", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
+
+                    b.ToTable("pedido_venta", "facturacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.Presupuesto", b =>
                 {
                     b.Property<Guid>("Id")
@@ -346,6 +464,48 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_presupuesto_empresa_fecha");
 
                     b.ToTable("presupuesto", "facturacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.AlbaranVenta", b =>
+                {
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaAlbaranVenta", "Lineas", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<string>("Descripcion")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("descripcion");
+
+                            b1.Property<Guid>("LineaPedidoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_pedido_id");
+
+                            b1.Property<Guid?>("ProductoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("producto_id");
+
+                            b1.Property<Guid>("albaran_venta_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("albaran_venta_id");
+
+                            b1.ToTable("linea_albaran_venta", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("albaran_venta_id");
+                        });
+
+                    b.Navigation("Lineas");
                 });
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.Factura", b =>
@@ -492,6 +652,66 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.WithOwner()
                                 .HasForeignKey("factura_recurrente_id");
+                        });
+
+                    b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.PedidoVenta", b =>
+                {
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaPedidoVenta", "Lineas", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<decimal>("CantidadFacturada")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad_facturada");
+
+                            b1.Property<decimal>("CantidadServida")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad_servida");
+
+                            b1.Property<string>("CodigoIva")
+                                .IsRequired()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("codigo_iva");
+
+                            b1.Property<string>("Descripcion")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("descripcion");
+
+                            b1.Property<decimal>("PorcentajeDescuento")
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("descuento");
+
+                            b1.Property<decimal>("PrecioUnitario")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("precio_unitario");
+
+                            b1.Property<Guid?>("ProductoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("producto_id");
+
+                            b1.Property<Guid>("pedido_venta_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("pedido_venta_id");
+
+                            b1.ToTable("linea_pedido_venta", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("pedido_venta_id");
                         });
 
                     b.Navigation("Lineas");
