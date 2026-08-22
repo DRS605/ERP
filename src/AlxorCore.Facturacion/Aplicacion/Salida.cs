@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Tiempo;
@@ -13,20 +11,6 @@ public interface IRepositorioSalida
 
     /// <summary>Mensajes pendientes de despachar (de la empresa activa), en orden de creación.</summary>
     Task<IReadOnlyList<MensajeSalida>> PendientesAsync(int maximo, CancellationToken ct = default);
-}
-
-/// <summary>Serialización compartida de la bandeja de salida (enum como texto).</summary>
-public static class SalidaJson
-{
-    public static readonly JsonSerializerOptions Opciones = new()
-    {
-        Converters = { new JsonStringEnumConverter() },
-    };
-
-    public static string Serializar(DocumentoContabilizable doc) => JsonSerializer.Serialize(doc, Opciones);
-
-    public static DocumentoContabilizable? DeserializarContabilizacion(string carga) =>
-        JsonSerializer.Deserialize<DocumentoContabilizable>(carga, Opciones);
 }
 
 /// <summary>

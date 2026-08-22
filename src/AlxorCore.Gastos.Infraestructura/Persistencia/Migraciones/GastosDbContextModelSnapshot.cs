@@ -104,6 +104,56 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
 
                     b.ToTable("gasto", "gastos");
                 });
+
+            modelBuilder.Entity("AlxorCore.Gastos.Dominio.MensajeSalida", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Carga")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("carga");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<int>("Intentos")
+                        .HasColumnType("integer")
+                        .HasColumnName("intentos");
+
+                    b.Property<bool>("Procesado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("procesado");
+
+                    b.Property<DateTimeOffset?>("ProcesadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("procesado_en");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("UltimoError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ultimo_error");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Procesado")
+                        .HasDatabaseName("ix_mensaje_salida_empresa_procesado");
+
+                    b.ToTable("mensaje_salida", "gastos");
+                });
 #pragma warning restore 612, 618
         }
     }
