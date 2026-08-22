@@ -23,6 +23,52 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Familia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<Guid?>("PadreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("padre_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "PadreId")
+                        .HasDatabaseName("ix_familia_empresa_padre");
+
+                    b.ToTable("familia", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.HistoricoPrecio", b =>
                 {
                     b.Property<Guid>("Id")
@@ -158,6 +204,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(80)")
                         .HasColumnName("familia");
 
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -218,6 +268,9 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("unidad_venta");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FamiliaId")
+                        .HasDatabaseName("ix_producto_familia");
 
                     b.HasIndex("EmpresaId", "Nombre")
                         .HasDatabaseName("ix_producto_empresa_nombre");
