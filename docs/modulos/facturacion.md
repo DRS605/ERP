@@ -1,0 +1,198 @@
+# Módulo Facturación
+
+El corazón fiscal de ALXOR Core: **emisión de facturas**. Compone clientes (Terceros),
+productos/impuestos (Catálogo) y la numeración correlativa (Organización).
+
+## Flujo estrella
+
+`POST /facturas` con el cliente y las líneas emite la factura en un paso: calcula IVA por línea y la
+retención de IRPF, congela los datos del cliente y de las líneas, y asigna el número correlativo.
+
+Cada línea puede indicar un `ProductoId` (toma nombre, precio e IVA por defecto del producto) o
+escribirse a mano (`Descripcion`, `PrecioUnitario`, `CodigoIva`). El IRPF por defecto se toma del
+cliente si no se indica.
+
+**Vencimiento**: la factura guarda su `fecha_vencimiento` (plazo de pago). El comando admite
+`DiasVencimiento` (0 = contado, 30, 60…) y se calcula sobre la fecha de emisión. La **cartera de
+cobro** de la interfaz cruza el vencimiento con el saldo de Tesorería para marcar las facturas
+**vencidas** y totalizar el importe vencido.
+
+## Cálculo de importes
+
+- Por línea: `base = redondeo(cantidad × precio × (1 − descuento%))`, `cuota = redondeo(base × IVA%)`.
+- Totales: `base_imponible = Σ bases`, `cuota_iva = Σ cuotas`,
+  `retención = redondeo(base_imponible × IRPF%)`,
+  `total = base_imponible + cuota_iva + recargo_equivalencia − retención`.
+- Redondeo a 2 decimales, mitad hacia arriba (`AlxorCore.Nucleo.Comun.Redondeo`).
+
+### Recargo de equivalencia
+
+Cuando el cliente es un **minorista en régimen de recargo de equivalencia**, la emisión admite
+`RecargoEquivalencia = true`: cada línea añade su **recargo** según su tipo de IVA (21 % → 5,2 %;
+10 % → 1,4 %; 4 % → 0,5 %; el mapeo vive en `Impuesto.RecargoEquivalencia`). La línea congela
+`porcentaje_recargo` y `cuota_recargo`; la factura guarda `recargo_equivalencia` y `recargo_total`, y
+el recargo suma al total. Aparece en el PDF y en el desglose del registro VeriFactu
+(`TipoRecargoEquivalencia` / `CuotaRecargoEquivalencia`).
+
+## Invariantes (probadas)
+
+- **F1 — Numeración correlativa sin huecos**: `IServicioNumeracion` asigna el número con un
+  `UPDATE … RETURNING` atómico; se asigna como último paso, tras validar todo.
+- **F2 — Inmutabilidad**: una factura emitida no expone métodos de modificación ni borrado.
+- **F3 — Cuadre de importes**: cálculo por línea con redondeo consistente.
+- **F4 — Datos congelados**: la factura guarda copia del cliente (nombre, NIF, dirección) y de las
+  líneas (descripción, precio, IVA).
+- **F5 — Fechas coherentes**: `fecha_operación ≤ fecha_emisión`; el ejercicio se deriva de la emisión.
+
+## VeriFactu (huella, encadenamiento y QR)
+
+Al emitir cualquier factura o ticket se genera su **registro de alta VeriFactu** (RD 1007/2023,
+Orden HAC/1177/2024):
+
+- **Huella** = `SHA-256` (hex mayúsculas) de la cadena canónica de campos en el orden que fija la
+  AEAT: `IDEmisorFactura`, `NumSerieFactura`, `FechaExpedicionFactura`, `TipoFactura` (F1 ordinaria /
+  F2 simplificada / R1 rectificativa), `CuotaTotal`, `ImporteTotal`, `Huella` (la anterior) y
+  `FechaHoraHusoGenRegistro`. El cálculo vive en `AlxorCore.Facturacion.Dominio.Verifactu`.
+- **Encadenamiento**: cada registro incluye la **huella del registro anterior** de la empresa
+  (`huella_anterior`), formando una cadena inalterable. La huella anterior se lee justo antes de
+  calcular (se asume emisión secuencial por empresa; el bloqueo por empresa ante concurrencia es una
+  mejora futura documentada, misma premisa que la numeración).
+- **QR de cotejo** en el PDF (A4 y ticket de 80 mm) con la URL de verificación de la AEAT y la
+  leyenda **VERI\*FACTU**.
+- Campos en `factura`: `huella`, `huella_anterior`, `id_registro`, `fecha_hora_gen_registro`,
+  `estado_envio_aeat` (`Registrado` = generado y almacenado localmente).
+
+### Registro de alta en XML
+
+`GET /facturas/{id}/verifactu.xml` genera el **registro de alta** en XML con los campos de la AEAT
+(`IDFactura`, `NombreRazonEmisor`, `TipoFactura`, desglose por tipo de IVA, `CuotaTotal`,
+`ImporteTotal`, `Encadenamiento` con la huella anterior, `SistemaInformatico`,
+`FechaHoraHusoGenRegistro`, `TipoHuella`, `Huella`). Es el documento que se remitiría al servicio web
+de la AEAT (`GeneradorXmlVerifactu`).
+
+> **Fuera de alcance por ahora**: el **envío en vivo del registro al servicio web SOAP de la AEAT**
+> (requiere certificado electrónico y el entorno de la Agencia). El registro se genera, se encadena y
+> se puede inspeccionar en XML; activar el envío es **aditivo** (conectar el certificado y el
+> endpoint) y no rehace el núcleo.
+
+## API
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/facturas` | permiso `factura.emitir` | Emite una factura. **201** |
+| `GET` | `/facturas` | permiso `factura.leer` | Lista de facturas de la empresa. |
+| `GET` | `/facturas/{id}` | permiso `factura.leer` | Factura con sus líneas. |
+| `POST` | `/facturas/{id}/rectificar` | permiso `factura.emitir` | Emite una rectificativa de esa factura. **201** |
+
+## Rectificativas (R1)
+
+Una **factura rectificativa** corrige a otra (invariante **F6**): referencia a la original, **motivo
+obligatorio**, tipo **R1** y su propia serie (por defecto `R`). Se emite *por sustitución* (con las
+líneas corregidas), congela los datos de cliente de la original, genera su registro **VeriFactu**
+encadenado y marca la **original como `Rectificada`**. Solo puede rectificarse una factura **emitida**
+(no un ticket, ni una ya rectificada/anulada). *La rectificativa por diferencias / abono total con
+importes negativos queda como mejora futura.*
+
+## Tickets (factura simplificada) — TPV
+
+Un **ticket** es una **factura simplificada** (art. 4/7 RD 1619/2012): misma tabla `factura` con
+`tipo_factura = Simplificada`, **sin retención de IRPF**, con el **destinatario opcional** (si no se
+identifica se congela como *"Cliente de contado"* y `cliente_id` queda nulo) y con **tope de importe**
+(`Factura.TicketImporteMaximo` = 3.000 €; por encima obliga a factura ordinaria). Usa su propia
+**serie** (`T` por defecto) y, al ser una factura más, aparece en listados, cobros y libros de IVA.
+
+El caso de uso `EmitirTicket` comparte con la emisión ordinaria la resolución de líneas y la
+numeración correlativa. El TPV de la interfaz añade artículos por **código de barras** (cámara del
+móvil vía `BarcodeDetector`, o lector USB / buscador), **cobra en el acto** (registra el cobro por el
+total con su método de pago en Tesorería) y permite **imprimir el ticket**. El PDF de un ticket se
+genera en **formato rollo de 80 mm** (el resto de facturas siguen en A4), reutilizando el mismo
+endpoint `GET /facturas/{id}/pdf`.
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/tickets` | permiso `factura.emitir` | Emite un ticket (factura simplificada). **201** |
+
+## Facturación automática periódica
+
+Una **factura recurrente** (`factura_recurrente`) es la plantilla de una suscripción/contrato:
+cliente, líneas, **periodicidad** (semanal, mensual, trimestral, semestral o anual), fecha de la
+próxima emisión, fecha de fin opcional e IRPF. No es una factura fiscal: cuando llega su fecha, el
+sistema **emite automáticamente** una factura ordinaria real (con su número correlativo y todos los
+invariantes F1–F5) reutilizando el caso de uso de emisión.
+
+- **Proceso en segundo plano** (`ServicioFacturacionRecurrente`): recorre a diario **todas las
+  empresas** con recurrencias vencidas; para cada una abre su ámbito con la empresa fijada
+  (`IContextoEmpresaMutable`, aislamiento multiempresa) y emite. Tolerante a fallos: un error en una
+  empresa no detiene al resto. Se configura en la sección `FacturacionRecurrente`
+  (`Activo`, `RetardoInicial`, `Intervalo`).
+- **Sin backfill sorpresa**: cada pasada emite **una sola** factura por recurrencia y avanza la
+  próxima fecha a la siguiente ocurrencia posterior a hoy (no genera de golpe los periodos pasados).
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `GET` | `/facturas-recurrentes` | permiso `factura.leer` | Lista las recurrencias de la empresa. |
+| `GET` | `/facturas-recurrentes/{id}` | permiso `factura.leer` | Recurrencia con su plantilla. |
+| `POST` | `/facturas-recurrentes` | permiso `factura.emitir` | Crea una recurrencia. **201** |
+| `PUT` | `/facturas-recurrentes/{id}` | permiso `factura.emitir` | Actualiza una recurrencia. |
+| `POST` | `/facturas-recurrentes/{id}/estado` | permiso `factura.emitir` | Activa o pausa. |
+| `POST` | `/facturas-recurrentes/procesar` | permiso `factura.emitir` | Emite ahora las vencidas. |
+
+## Presupuestos (oferta → factura)
+
+Un **presupuesto** (`presupuesto`) es una **oferta al cliente**: cliente, líneas, fecha y **fecha de
+validez**. **No es un documento fiscal**: es editable mientras está en borrador, **no** lleva
+numeración correlativa legal ni VeriFactu. Su numeración es meramente informativa (`P{año}/NNNNNN`).
+
+Estados: `Borrador → Aceptado | Rechazado`. Solo un presupuesto en **borrador** se puede editar,
+aceptar o rechazar.
+
+- **Aceptar = convertir en factura**: `AceptarPresupuesto` construye un `EmitirFacturaComando` con
+  las líneas del presupuesto y **reutiliza el caso de uso de emisión** (`EmitirFactura`), de modo que
+  la factura resultante aplica todos los invariantes fiscales (numeración correlativa, congelado de
+  datos, VeriFactu, F1–F5). El presupuesto queda `Aceptado` con `factura_id` apuntando a la factura
+  emitida. Puede indicarse la **serie** y el **vencimiento** de la factura al aceptar.
+- **Rechazar**: marca el presupuesto como `Rechazado` (no se puede aceptar después).
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `GET` | `/presupuestos` | permiso `factura.leer` | Lista los presupuestos de la empresa. |
+| `GET` | `/presupuestos/{id}` | permiso `factura.leer` | Presupuesto con sus líneas. |
+| `POST` | `/presupuestos` | permiso `factura.emitir` | Crea un presupuesto. **201** |
+| `PUT` | `/presupuestos/{id}` | permiso `factura.emitir` | Edita un presupuesto en borrador. |
+| `POST` | `/presupuestos/{id}/aceptar` | permiso `factura.emitir` | Lo convierte en factura. **201** |
+| `POST` | `/presupuestos/{id}/rechazar` | permiso `factura.emitir` | Lo marca como rechazado. |
+| `GET` | `/presupuestos/{id}/pdf` | permiso `factura.leer` | Descarga el PDF del presupuesto. |
+| `POST` | `/presupuestos/{id}/enviar` | permiso `factura.leer` | Envía el presupuesto por email con el PDF. |
+
+El **PDF** del presupuesto (módulo Documentos, QuestPDF) deja claro que **no es una factura**: sin
+numeración fiscal ni VeriFactu, muestra la **fecha de validez** de la oferta. El envío por email
+reutiliza el mismo puerto de correo que las facturas.
+
+## Persistencia
+
+- Esquema **`facturacion`**: `factura` y `linea_factura`; `factura_recurrente` y `linea_recurrente`
+  para las suscripciones; `presupuesto` y `linea_presupuesto` para las ofertas (todas con RLS por
+  empresa). Las líneas editables (`linea_recurrente`, `linea_presupuesto`) mapean su clave con
+  `ValueGeneratedNever`, para que al reemplazar la colección EF genere `DELETE`+`INSERT` (y no un
+  `UPDATE` sobre una fila inexistente).
+- Índice único de número: `(empresa_id, prefijo, ejercicio, numero)`.
+- Índice de barrido de vencidas: `(empresa_id, activa, proxima_emision)`.
+- El repositorio ofrece escritura (`IRepositorioFacturas`) y consultas (`IConsultaFacturas`), que
+  usarán Tesorería e Informes.
+
+## Compromiso conocido (numeración)
+
+El número se confirma en su propia transacción (la del servicio de numeración). Si la factura no se
+guardara después, podría quedar un hueco. Se asigna como último paso para minimizar la ventana; la
+numeración 100 % sin huecos ante fallos (misma transacción factura + serie) es una mejora futura.
+
+## Tests
+
+- **Unitarios**: cálculo de base/IVA/IRPF, redondeo, descuentos, varias líneas, y las
+  validaciones (sin líneas, fechas, cantidad, IRPF), congelado de cliente. En recurrentes:
+  validaciones, avance de la próxima fecha por periodicidad, autodesactivación al superar el fin y
+  paso "vencida".
+- **Integración**: emisión de extremo a extremo, numeración correlativa, IRPF del cliente,
+  listar/obtener, cliente inexistente (404) y aislamiento por empresa. En recurrentes: crear/listar,
+  `procesar` emite una factura y avanza la fecha, recurrencia pausada no emite, y aislamiento por
+  empresa.

@@ -1,0 +1,55 @@
+# Módulo Terceros
+
+Gestiona **clientes y proveedores** de cada empresa (ambos multiempresa, con RLS).
+
+Gestión de **clientes** de cada empresa. Es el primer módulo puramente multiempresa (todo su dato
+lleva `empresa_id`, con filtro global y RLS).
+
+## Modelo
+
+`Cliente` { Nombre (obligatorio), NifFiscal (opcional, texto — admite clientes extranjeros), Email,
+Direccion, PorcentajeIrpfDefecto (0–60 %, se prerrellena al facturar), **RecargoEquivalencia**
+(minorista: al facturarle se marca por defecto el recargo), **Iban / MandatoReferencia /
+MandatoFecha** (opcionales, para domiciliar sus recibos en una remesa SEPA), **Tipo** (categoría
+opcional del cliente, usada por las reglas de contabilización), Activo }. El proveedor incorpora
+igualmente un campo **Tipo** (categoría para elegir la cuenta de gasto).
+
+## API
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `GET` | `/clientes` | JWT + empresa | Lista los clientes activos. |
+| `GET` | `/clientes/{id}` | JWT + empresa | Obtiene un cliente. |
+| `POST` | `/clientes` | permiso `cliente.gestionar` | Crea un cliente. **201** |
+| `PUT` | `/clientes/{id}` | permiso `cliente.gestionar` | Actualiza un cliente. |
+| `POST` | `/clientes/importar` | permiso `cliente.gestionar` | Importa clientes desde CSV. |
+
+## Importación CSV
+
+`POST /clientes/importar` con `{ contenido, previsualizar }` da de alta clientes por lotes. El lector
+(`AlxorCore.Api.Comun.LectorCsv`) detecta el separador (`;`, `,` o tabulador) y respeta los campos
+entrecomillados; las columnas se reconocen por nombre (p. ej. *nombre/razón social*, *nif/cif/dni*,
+*email*, *irpf*). En **previsualización** valida sin crear y devuelve las filas con error (número de
+línea + motivo); al **confirmar** crea las válidas en una transacción. Productos usa el mismo patrón
+en `/productos/importar` (columnas *nombre*, *código/ean*, *precio*, *iva*, *tipo*).
+
+## Persistencia
+
+- Esquema **`terceros`**, tabla `cliente` (con RLS por empresa).
+- El repositorio implementa tanto la escritura (`IRepositorioClientes`) como las consultas de
+  lectura (`IConsultaClientes`), que también consumirá **Facturación** para tomar los datos del
+  cliente al emitir una factura.
+
+## Tests
+
+- **Unitarios**: validaciones de `Cliente` (nombre, IRPF), creación/actualización/desactivación.
+- **Integración**: CRUD completo y **aislamiento por empresa** (una empresa no ve los clientes de
+  otra).
+
+
+## Proveedores
+
+`Proveedor` { Nombre, NifFiscal opcional, Email, Direccion, PorcentajeIrpfDefecto, **FormaPago**
+(forma de pago habitual: transferencia, domiciliación, efectivo, tarjeta, pagaré, confirming u otro),
+Activo }. CRUD en `/proveedores` (escritura con permiso `gasto.gestionar`). Los usa el módulo Gastos
+para enlazar cada gasto a un proveedor y copiar su nombre.

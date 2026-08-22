@@ -1,0 +1,204 @@
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Dominio;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+
+namespace AlxorCore.Terceros.Dominio;
+
+/// <summary>Se ha creado un proveedor.</summary>
+public sealed record ProveedorCreado(Guid ProveedorId, Guid EmpresaId, DateTimeOffset OcurridoEn) : IEventoDominio;
+
+/// <summary>Forma de pago habitual a un proveedor.</summary>
+public enum FormaPago
+{
+    /// <summary>Sin especificar.</summary>
+    NoIndicada = 0,
+
+    /// <summary>Transferencia bancaria.</summary>
+    Transferencia = 1,
+
+    /// <summary>Domiciliación bancaria (recibo).</summary>
+    Domiciliacion = 2,
+
+    /// <summary>Efectivo.</summary>
+    Efectivo = 3,
+
+    /// <summary>Tarjeta.</summary>
+    Tarjeta = 4,
+
+    /// <summary>Pagaré.</summary>
+    Pagare = 5,
+
+    /// <summary>Confirming.</summary>
+    Confirming = 6,
+
+    /// <summary>Otra forma de pago.</summary>
+    Otro = 7,
+}
+
+/// <summary>
+/// Proveedor de una empresa: a quién se le compra o de quién se reciben gastos. Guarda sus datos
+/// fiscales, incluida la retención de IRPF por defecto (habitual en proveedores autónomos).
+/// </summary>
+public sealed class Proveedor : RaizAgregadoEmpresa<Guid>
+{
+    public const int LongitudMaximaNombre = 200;
+    public const int LongitudMaximaTipo = 80;
+    public const decimal IrpfMaximo = 60m;
+
+    private Proveedor(Guid id)
+        : base(id, Guid.Empty)
+    {
+        Nombre = null!;
+        Direccion = Direccion.Vacia;
+    }
+
+    private Proveedor(Guid id, Guid empresaId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, FormaPago formaPago, string? nifIva, DateTimeOffset ahora)
+        : base(id, empresaId)
+    {
+        Nombre = nombre;
+        NifFiscal = nifFiscal;
+        Email = email;
+        Direccion = direccion;
+        PorcentajeIrpfDefecto = irpf;
+        FormaPago = formaPago;
+        NifIva = NormalizarIva(nifIva);
+        Activo = true;
+        CreadoEn = ahora;
+        ActualizadoEn = ahora;
+    }
+
+    public string Nombre { get; private set; }
+
+    public string? NifFiscal { get; private set; }
+
+    public string? Email { get; private set; }
+
+    public Direccion Direccion { get; private set; }
+
+    /// <summary>Retención de IRPF por defecto (0–60 %). Se prerrellena al registrar un gasto suyo.</summary>
+    public decimal PorcentajeIrpfDefecto { get; private set; }
+
+    /// <summary>Forma de pago habitual a este proveedor.</summary>
+    public FormaPago FormaPago { get; private set; }
+
+    /// <summary>
+    /// NIF-IVA intracomunitario (VIES) del proveedor: país (2 letras) + número. Su presencia marca al
+    /// proveedor como operador intracomunitario (modelo 349).
+    /// </summary>
+    public string? NifIva { get; private set; }
+
+    /// <summary>
+    /// Tipo o categoría del proveedor (p. ej. «Servicios», «Suministros», «Profesional»). Sirve para
+    /// elegir la cuenta contable de gasto mediante reglas de contabilización. Null = sin tipo.
+    /// </summary>
+    public string? Tipo { get; private set; }
+
+    /// <summary>Forma de pago habitual del proveedor (referencia opcional al catálogo de Organización).</summary>
+    public Guid? FormaPagoDefectoId { get; private set; }
+
+    /// <summary>Límite de riesgo (compromiso de pago) con el proveedor. Null = sin límite. Editable.</summary>
+    public decimal? LimiteRiesgo { get; private set; }
+
+    /// <summary>IBAN del proveedor para pagarle por transferencia/confirming. Opcional.</summary>
+    public string? Iban { get; private set; }
+
+    public bool Activo { get; private set; }
+
+    public DateTimeOffset CreadoEn { get; private set; }
+
+    public DateTimeOffset ActualizadoEn { get; private set; }
+
+    /// <summary>Establece el tipo/categoría del proveedor (se recorta; vacío = sin tipo).</summary>
+    public void EstablecerTipo(string? tipo)
+    {
+        var limpia = string.IsNullOrWhiteSpace(tipo) ? null : tipo.Trim();
+        if (limpia is not null && limpia.Length > LongitudMaximaTipo)
+        {
+            limpia = limpia[..LongitudMaximaTipo];
+        }
+
+        Tipo = limpia;
+    }
+
+    /// <summary>Fija la forma de pago habitual del proveedor (null = sin defecto).</summary>
+    public void EstablecerFormaPagoDefecto(Guid? formaPagoId) => FormaPagoDefectoId = formaPagoId;
+
+    /// <summary>Fija el límite de riesgo del proveedor (null o negativo = sin límite).</summary>
+    public void EstablecerLimiteRiesgo(decimal? limite) => LimiteRiesgo = limite is > 0m ? limite : null;
+
+    /// <summary>Fija el IBAN del proveedor (se normaliza; vacío = sin IBAN).</summary>
+    public void EstablecerIban(string? iban) =>
+        Iban = string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+
+    public static Resultado<Proveedor> Crear(
+        Guid empresaId, string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, FormaPago formaPago, IReloj reloj, string? nifIva = null)
+    {
+        ArgumentNullException.ThrowIfNull(direccion);
+        ArgumentNullException.ThrowIfNull(reloj);
+
+        var error = Validar(nombre, porcentajeIrpfDefecto);
+        if (error is not null)
+        {
+            return Resultado.Fallo<Proveedor>(error);
+        }
+
+        var proveedor = new Proveedor(
+            Guid.NewGuid(), empresaId, nombre!.Trim(), Normalizar(nifFiscal), Normalizar(email), direccion, porcentajeIrpfDefecto, formaPago, nifIva, reloj.AhoraUtc);
+        proveedor.RegistrarEvento(new ProveedorCreado(proveedor.Id, empresaId, reloj.AhoraUtc));
+        return Resultado.Ok(proveedor);
+    }
+
+    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, FormaPago formaPago, IReloj reloj, string? nifIva = null)
+    {
+        ArgumentNullException.ThrowIfNull(direccion);
+        ArgumentNullException.ThrowIfNull(reloj);
+
+        var error = Validar(nombre, porcentajeIrpfDefecto);
+        if (error is not null)
+        {
+            return Resultado.Fallo(error);
+        }
+
+        Nombre = nombre!.Trim();
+        NifFiscal = Normalizar(nifFiscal);
+        Email = Normalizar(email);
+        Direccion = direccion;
+        PorcentajeIrpfDefecto = porcentajeIrpfDefecto;
+        FormaPago = formaPago;
+        NifIva = NormalizarIva(nifIva);
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    public void Desactivar(IReloj reloj)
+    {
+        Activo = false;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    private static Error? Validar(string? nombre, decimal irpf)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+        {
+            return Error.Validacion("proveedor.nombre_vacio", "El nombre del proveedor es obligatorio.");
+        }
+
+        if (nombre.Trim().Length > LongitudMaximaNombre)
+        {
+            return Error.Validacion("proveedor.nombre_largo", "El nombre del proveedor es demasiado largo.");
+        }
+
+        if (irpf is < 0 or > IrpfMaximo)
+        {
+            return Error.Validacion("proveedor.irpf_invalido", "El porcentaje de IRPF no es válido.");
+        }
+
+        return null;
+    }
+
+    private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    private static string? NormalizarIva(string? nifIva) =>
+        string.IsNullOrWhiteSpace(nifIva) ? null : nifIva.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+}

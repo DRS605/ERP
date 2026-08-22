@@ -1,0 +1,344 @@
+using System.Text;
+using AlxorCore.Api.Comun;
+using AlxorCore.Informes.Aplicacion;
+using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Multiempresa;
+using AlxorCore.Nucleo.Resultados;
+
+namespace AlxorCore.Api.Endpoints;
+
+/// <summary>Endpoints REST del módulo Informes (panel, libros de IVA y exportación).</summary>
+public static class EndpointsInformes
+{
+    public static IEndpointRouteBuilder MapearInformes(this IEndpointRouteBuilder rutas)
+    {
+        ArgumentNullException.ThrowIfNull(rutas);
+
+        var informes = rutas.MapGroup("/informes").WithTags("Informes");
+
+        informes.MapGet("/dashboard", DashboardAsync)
+            .WithSummary("Resumen del panel principal (totales del mes y pendientes).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/libro-iva", LibroIvaAsync)
+            .WithSummary("Libro de IVA (repercutido o soportado) de un periodo.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/libro-iva/csv", LibroIvaCsvAsync)
+            .WithSummary("Exporta el libro de IVA a CSV para la gestoría.")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/resumen-trimestral", ResumenTrimestralAsync)
+            .WithSummary("Resúmenes fiscales del trimestre: modelo 303 (IVA) y modelo 130 (IRPF).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/declaracion-anual", DeclaracionAnualAsync)
+            .WithSummary("Declaraciones anuales: modelo 390 (resumen IVA) y modelo 347 (operaciones con terceros).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/modelo-303/csv", Modelo303CsvAsync)
+            .WithSummary("Exporta las casillas del modelo 303 a CSV (gestoría).")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/modelo-390/csv", Modelo390CsvAsync)
+            .WithSummary("Exporta las casillas del modelo 390 a CSV (gestoría).")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/modelo-111/csv", Modelo111CsvAsync)
+            .WithSummary("Exporta las casillas del modelo 111 a CSV (gestoría).")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/modelo-349", Modelo349Async)
+            .WithSummary("Modelo 349 (operaciones intracomunitarias) del trimestre.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/modelo-349/fichero", Modelo349FicheroAsync)
+            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 349.")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/modelo-347/fichero", Modelo347FicheroAsync)
+            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 347.")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/modelo-111", Modelo111Async)
+            .WithSummary("Modelo 111 (retenciones de IRPF del trimestre) a partir de los gastos con retención.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/modelo-190", Modelo190Async)
+            .WithSummary("Modelo 190 (resumen anual de retenciones de IRPF): detalle por perceptor.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/modelo-190/fichero", Modelo190FicheroAsync)
+            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 190.")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/beneficio", BeneficioAsync)
+            .WithSummary("Beneficio del periodo: margen bruto (venta − compra) y neto (menos gastos).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/cierre-caja", CierreCajaAsync)
+            .WithSummary("Cierre de caja (arqueo) de un día: cobrado por método, pagado y neto.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        return rutas;
+    }
+
+    private static async Task<IResult> DashboardAsync(IContextoEmpresa contexto, ObtenerDashboard caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> LibroIvaAsync(
+        IContextoEmpresa contexto, GenerarLibroIva caso, CancellationToken ct,
+        TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> LibroIvaCsvAsync(
+        IContextoEmpresa contexto, GenerarLibroIva caso, CancellationToken ct,
+        TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        var libro = await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, ct).ConfigureAwait(false);
+        var csv = ExportadorLibroIvaCsv.Generar(libro);
+        var bytes = Encoding.UTF8.GetBytes(csv);
+        return Results.File(bytes, "text/csv", $"libro-iva-{tipo}-{d:yyyyMMdd}-{h:yyyyMMdd}.csv");
+    }
+
+    private static async Task<IResult> ResumenTrimestralAsync(
+        IContextoEmpresa contexto, GenerarResumenesFiscales caso, CancellationToken ct,
+        int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> DeclaracionAnualAsync(
+        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
+    }
+
+    private static IResult CsvFile(string csv, string nombre)
+        => Results.File(Encoding.UTF8.GetBytes(csv), "text/csv", nombre);
+
+    private static async Task<IResult> Modelo303CsvAsync(
+        IContextoEmpresa contexto, GenerarResumenesFiscales caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
+        return CsvFile(ExportadorModelosCsv.Modelo303(r.Modelo303), $"modelo-303-{ejercicio}-{trimestre}T.csv");
+    }
+
+    private static async Task<IResult> Modelo390CsvAsync(
+        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
+        return CsvFile(ExportadorModelosCsv.Modelo390(r.Modelo390), $"modelo-390-{ejercicio}.csv");
+    }
+
+    private static async Task<IResult> Modelo111CsvAsync(
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var m = await caso.Modelo111Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
+        return CsvFile(ExportadorModelosCsv.Modelo111(m), $"modelo-111-{ejercicio}-{trimestre}T.csv");
+    }
+
+    private static async Task<IResult> Modelo349Async(
+        IContextoEmpresa contexto, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> Modelo349FicheroAsync(
+        IContextoEmpresa contexto, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var bytes = await caso.FicheroAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
+        if (bytes is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("modelo349.sin_datos", "No hay operaciones intracomunitarias en ese periodo (clientes/proveedores con NIF-IVA)."));
+        }
+
+        return Results.File(bytes, "text/plain", $"modelo-349-{ejercicio}-{trimestre}T.txt");
+    }
+
+    private static async Task<IResult> Modelo347FicheroAsync(
+        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var bytes = await caso.FicheroModelo347Async(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
+        if (bytes is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("modelo347.sin_datos", "No hay terceros con NIF que superen el umbral del modelo 347 en ese ejercicio."));
+        }
+
+        return Results.File(bytes, "text/plain", $"modelo-347-{ejercicio}.txt");
+    }
+
+    private static async Task<IResult> Modelo111Async(
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.Modelo111Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> Modelo190Async(
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.Modelo190Async(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> Modelo190FicheroAsync(
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var bytes = await caso.FicheroModelo190Async(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
+        if (bytes is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("modelo190.sin_datos", "No hay perceptores con NIF para declarar en el modelo 190 de ese ejercicio."));
+        }
+
+        return Results.File(bytes, "text/plain", $"modelo-190-{ejercicio}.txt");
+    }
+
+    private static async Task<IResult> BeneficioAsync(
+        IContextoEmpresa contexto, GenerarBeneficio caso, CancellationToken ct,
+        DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CierreCajaAsync(
+        IContextoEmpresa contexto, GenerarCierreCaja caso, CancellationToken ct, DateOnly? dia = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var d = dia ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, ct).ConfigureAwait(false));
+    }
+
+    private static (DateOnly Desde, DateOnly Hasta) RangoPorDefecto(DateOnly? desde, DateOnly? hasta)
+    {
+        // Por defecto, el año en curso del rango indicado (o de 'hasta').
+        var h = hasta ?? (desde is { } dd ? new DateOnly(dd.Year, 12, 31) : new DateOnly(DateTime.UtcNow.Year, 12, 31));
+        var d = desde ?? new DateOnly(h.Year, 1, 1);
+        return (d, h);
+    }
+}

@@ -1,0 +1,52 @@
+using AlxorCore.Persistencia;
+using AlxorCore.Tesoreria.Aplicacion;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AlxorCore.Tesoreria.Infraestructura;
+
+/// <summary>Composición del módulo Tesorería.</summary>
+public static class RegistroServicios
+{
+    public const string CadenaConexion = "AlxorCore";
+
+    public static IServiceCollection AgregarModuloTesoreria(this IServiceCollection servicios, IConfiguration configuracion)
+    {
+        ArgumentNullException.ThrowIfNull(servicios);
+        ArgumentNullException.ThrowIfNull(configuracion);
+
+        var conexion = configuracion.GetConnectionString(CadenaConexion)
+            ?? throw new InvalidOperationException($"Falta la cadena de conexión «{CadenaConexion}».");
+
+        servicios.AddScoped<InterceptorEmpresa>();
+        servicios.AddDbContext<TesoreriaDbContext>((sp, opciones) =>
+            opciones
+                .UseNpgsql(conexion, npgsql =>
+                    npgsql.MigrationsHistoryTable("__historial_migraciones", TesoreriaDbContext.Esquema))
+                .AddInterceptors(sp.GetRequiredService<InterceptorEmpresa>()));
+
+        servicios.AddScoped<IUnidadDeTrabajoTesoreria>(sp => sp.GetRequiredService<TesoreriaDbContext>());
+        servicios.AddScoped<RepositorioMovimientos>();
+        servicios.AddScoped<IRepositorioMovimientos>(sp => sp.GetRequiredService<RepositorioMovimientos>());
+        servicios.AddScoped<IConsultaTesoreria>(sp => sp.GetRequiredService<RepositorioMovimientos>());
+
+        servicios.AddScoped<IRepositorioPrevisiones, RepositorioPrevisiones>();
+
+        servicios.AddScoped<RegistrarCobro>();
+        servicios.AddScoped<RegistrarPago>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IPagosAutomaticos, PagosAutomaticos>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaRiesgo, ConsultaRiesgo>();
+        servicios.AddScoped<ConsultarSaldo>();
+        servicios.AddScoped<CrearPrevision>();
+        servicios.AddScoped<ListarPrevisiones>();
+        servicios.AddScoped<EliminarPrevision>();
+        servicios.AddScoped<ConciliarExtracto>();
+        servicios.AddScoped<GenerarRemesaSepa>();
+        servicios.AddScoped<GenerarTransferenciasSepa>();
+        servicios.AddScoped<GenerarCuaderno19>();
+        servicios.AddScoped<GenerarConfirming>();
+
+        return servicios;
+    }
+}
