@@ -80,6 +80,11 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("ColorPrincipal")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("color_principal");
+
                     b.Property<string>("ControlRiesgo")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -90,6 +95,11 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("EmailContacto")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email_contacto");
+
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)")
@@ -99,6 +109,10 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(35)
                         .HasColumnType("character varying(35)")
                         .HasColumnName("identificador_acreedor");
+
+                    b.Property<byte[]>("LogoPng")
+                        .HasColumnType("bytea")
+                        .HasColumnName("logo_png");
 
                     b.Property<string>("MetodoValoracion")
                         .IsRequired()
@@ -135,6 +149,21 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("regimen_iva");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("telefono");
+
+                    b.Property<string>("TextoPie")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("texto_pie");
+
+                    b.Property<string>("Web")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("web");
 
                     b.HasKey("Id");
 
