@@ -310,6 +310,69 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("producto", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.TipoIva", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Clase")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("clase");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("MencionFactura")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("mencion_factura");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<decimal>("Porcentaje")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("porcentaje");
+
+                    b.Property<decimal>("RecargoEquivalencia")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("recargo_equivalencia");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tipo_iva_empresa_codigo");
+
+                    b.ToTable("tipo_iva", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Producto", b =>
                 {
                     b.OwnsMany("AlxorCore.Catalogo.Dominio.AtributoVariante", "Atributos", b1 =>
