@@ -62,10 +62,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("empresa_id");
-
                     b.Property<bool>("EsAdministracionPublica")
                         .HasColumnType("boolean")
                         .HasColumnName("es_administracion_publica");
@@ -73,6 +69,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("FormaPagoDefectoId")
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_defecto_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
 
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
@@ -123,8 +123,8 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "Nombre")
-                        .HasDatabaseName("ix_cliente_empresa_nombre");
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_cliente_grupo_nombre");
 
                     b.ToTable("cliente", "terceros");
                 });
@@ -153,10 +153,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("empresa_id");
-
                     b.Property<string>("FormaPago")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -166,6 +162,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("FormaPagoDefectoId")
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_defecto_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
 
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
@@ -203,8 +203,8 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "Nombre")
-                        .HasDatabaseName("ix_proveedor_empresa_nombre");
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_proveedor_grupo_nombre");
 
                     b.ToTable("proveedor", "terceros");
                 });

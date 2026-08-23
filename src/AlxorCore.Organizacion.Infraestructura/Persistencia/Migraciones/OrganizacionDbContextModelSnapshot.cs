@@ -100,6 +100,10 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email_contacto");
 
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)")
@@ -167,6 +171,9 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
+                    b.HasIndex("GrupoId")
+                        .HasDatabaseName("ix_empresa_grupo");
+
                     b.HasIndex("Nif")
                         .IsUnique()
                         .HasDatabaseName("ux_empresa_nif");
@@ -213,6 +220,28 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_forma_pago_empresa");
 
                     b.ToTable("forma_pago", "organizacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Grupo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("grupo", "organizacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Membresia", b =>
