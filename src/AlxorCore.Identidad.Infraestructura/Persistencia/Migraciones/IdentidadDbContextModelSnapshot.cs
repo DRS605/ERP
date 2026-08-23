@@ -34,9 +34,23 @@ namespace AlxorCore.Identidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("CodigosRecuperacion")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("codigos_recuperacion");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
+
+                    b.Property<bool>("DobleFactorActivo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("doble_factor_activo");
+
+                    b.Property<string>("DobleFactorSecreto")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("doble_factor_secreto");
 
                     b.Property<string>("Email")
                         .IsRequired()
