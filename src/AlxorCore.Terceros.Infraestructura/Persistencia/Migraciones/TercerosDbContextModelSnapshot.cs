@@ -42,6 +42,21 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("Dir3OficinaContable")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("dir3_oficina_contable");
+
+                    b.Property<string>("Dir3OrganoGestor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("dir3_organo_gestor");
+
+                    b.Property<string>("Dir3UnidadTramitadora")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("dir3_unidad_tramitadora");
+
                     b.Property<string>("Email")
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)")
@@ -50,6 +65,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
+
+                    b.Property<bool>("EsAdministracionPublica")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_administracion_publica");
 
                     b.Property<Guid?>("FormaPagoDefectoId")
                         .HasColumnType("uuid")
