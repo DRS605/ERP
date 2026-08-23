@@ -30,6 +30,10 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
+
                     b.Property<DateTimeOffset>("ActualizadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");

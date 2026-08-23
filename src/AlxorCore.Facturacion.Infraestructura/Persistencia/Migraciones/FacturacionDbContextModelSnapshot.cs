@@ -84,6 +84,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
+
                     b.Property<decimal>("BaseImponible")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("base_imponible");
