@@ -23,6 +23,38 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.ExistenciaSimple", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("cantidad");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "ProductoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_existencia_simple_empresa_producto");
+
+                    b.ToTable("existencia_simple", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Familia", b =>
                 {
                     b.Property<Guid>("Id")
@@ -47,9 +79,9 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
-                    b.Property<Guid>("EmpresaId")
+                    b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
-                        .HasColumnName("empresa_id");
+                        .HasColumnName("grupo_id");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -63,8 +95,8 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "PadreId")
-                        .HasDatabaseName("ix_familia_empresa_padre");
+                    b.HasIndex("GrupoId", "PadreId")
+                        .HasDatabaseName("ix_familia_grupo_padre");
 
                     b.ToTable("familia", "catalogo");
                 });
@@ -76,9 +108,9 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("EmpresaId")
+                    b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
-                        .HasColumnName("empresa_id");
+                        .HasColumnName("grupo_id");
 
                     b.Property<decimal>("PrecioCompra")
                         .HasColumnType("numeric(12,2)")
@@ -98,7 +130,7 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "ProductoId", "RegistradoEn")
+                    b.HasIndex("GrupoId", "ProductoId", "RegistradoEn")
                         .HasDatabaseName("ix_historico_precio_producto");
 
                     b.ToTable("historico_precio", "catalogo");
@@ -157,6 +189,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
+
                     b.Property<bool>("Activo")
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
@@ -178,10 +214,6 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
-
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("empresa_id");
 
                     b.Property<bool>("EsCompuesto")
                         .HasColumnType("boolean")
@@ -207,6 +239,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("FamiliaId")
                         .HasColumnType("uuid")
                         .HasColumnName("familia_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -241,10 +277,6 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(10)")
                         .HasColumnName("seguimiento");
 
-                    b.Property<decimal>("Stock")
-                        .HasColumnType("numeric(14,3)")
-                        .HasColumnName("stock");
-
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -272,8 +304,8 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.HasIndex("FamiliaId")
                         .HasDatabaseName("ix_producto_familia");
 
-                    b.HasIndex("EmpresaId", "Nombre")
-                        .HasDatabaseName("ix_producto_empresa_nombre");
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_producto_grupo_nombre");
 
                     b.ToTable("producto", "catalogo");
                 });
