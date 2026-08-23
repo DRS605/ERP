@@ -23,6 +23,43 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.ActividadNegocio", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId")
+                        .HasDatabaseName("ix_actividad_negocio_grupo");
+
+                    b.ToTable("actividad_negocio", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.AsignacionSerie", b =>
                 {
                     b.Property<Guid>("Id")
@@ -326,6 +363,47 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ux_serie_empresa_tipo_ejercicio_prefijo");
 
                     b.ToTable("serie_numeracion", "organizacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.VisibilidadActividad", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("area");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "Area")
+                        .HasDatabaseName("ix_visibilidad_usuario_area");
+
+                    b.HasIndex("GrupoId", "UsuarioId", "Area", "ActividadNegocioId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_visibilidad_grupo_usuario_area_actividad");
+
+                    b.ToTable("visibilidad_actividad", "organizacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Empresa", b =>

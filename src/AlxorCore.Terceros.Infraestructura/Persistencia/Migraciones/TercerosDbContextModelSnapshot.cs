@@ -30,6 +30,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
+
                     b.Property<bool>("Activo")
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
@@ -135,6 +139,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
 
                     b.Property<bool>("Activo")
                         .HasColumnType("boolean")
