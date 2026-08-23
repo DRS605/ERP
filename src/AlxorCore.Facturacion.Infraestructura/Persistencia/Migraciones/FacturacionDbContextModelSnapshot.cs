@@ -304,6 +304,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(64)")
                         .HasColumnName("id_registro");
 
+                    b.Property<string>("MencionFiscal")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("mencion_fiscal");
+
                     b.Property<string>("MotivoAnulacion")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
