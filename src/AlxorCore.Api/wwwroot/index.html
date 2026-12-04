@@ -333,6 +333,7 @@
       <nav id="nav"></nav>
       <div class="spacer"></div>
       <div class="userbox"><div class="avatar" id="sideAvatar">U</div><div class="who"><b id="sideNombre">Usuario</b><br><span id="sideEmpresa">—</span></div></div>
+      <div id="sideBuild" style="padding:6px 8px 0;font-size:10.5px;color:var(--side-ink);opacity:.55;letter-spacing:.2px"></div>
     </aside>
     <div class="main">
       <header class="topbar">
@@ -379,6 +380,7 @@
     document.addEventListener("DOMContentLoaded", pintarTema);
 
     const API = "";
+    const APP_BUILD="agro-1 · céntimo ✓";   // versión visible (marcador interno: coreevo-build tpv-centimo-v2)
     let token=null, empresa=null, usuario=null, vista="inicio";
     const eur = n => (Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
     const fdate = s => { if(!s) return ""; const p=String(s).slice(0,10).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(s); };
@@ -549,6 +551,7 @@
       document.getElementById("sideAvatar").textContent=ini;
       document.getElementById("sideNombre").textContent=usuario?.nombre||"Usuario";
       document.getElementById("sideEmpresa").textContent=empresa.razonSocial;
+      const _b=document.getElementById("sideBuild"); if(_b) _b.textContent="v. "+APP_BUILD;
       const chip=document.getElementById("empresaChip");
       chip.innerHTML=`<span class="avatar mini">${empresa.razonSocial.slice(0,1)}</span><span class="cname">${empresa.razonSocial}</span> <span style="opacity:.6;margin-left:4px">▾</span>`;
       chip.style.cursor="pointer"; chip.title="Cambiar de empresa"; chip.onclick=modalEmpresas;
@@ -3311,20 +3314,25 @@
       const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
       const vencSel=`<select id="f_venc"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>`;
       _facLineas = (src&&src.lineas&&src.lineas.length)
-        ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0}))
+        ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
+      _facCargos=[];
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div class="grid2"><div><label>Cliente</label><select id="f_cli" onchange="ajustarRecargoCliente()">${opts}</select></div><div><label>Vencimiento</label>${vencSel}</div></div>
         <div class="grid2">${serieBox}<div><label>Forma de pago</label>${formaPagoSel("f_forma")}</div></div>
         <p class="muted" style="font-size:12px;margin:2px 0 0">Si eliges una forma de pago, manda sobre el vencimiento de arriba (y puede marcar la factura como pagada).</p>
         <label style="margin-top:16px">Líneas</label>
         <div id="f_lineas">${facLineasHtml()}</div>
         <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>
+        <label style="margin-top:16px;display:flex;justify-content:space-between;align-items:center">Cargos y descuentos <button class="btn small ghost" onclick="facAnadirCargo()">+ Añadir cargo</button></label>
+        <div id="f_cargos">${facCargosHtml()}</div>
         <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label>`,
         async()=>{ const serie=document.getElementById("f_serie")?document.getElementById("f_serie").value:null;
-          const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0}));
+          const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>{ const b={descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
+            if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; });
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
-          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,lineas})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); vFacturas(); });
+          const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
+          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); vFacturas(); });
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
       ajustarRecargoCliente(); facTotal(); }
     let _facLineas=[];
@@ -3332,16 +3340,38 @@
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">
       <div style="flex:2"><input placeholder="Descripción" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="_facLineas[${i}].descripcion=this.value"/></div>
       <div><label>Cant.</label><input type="number" step="0.001" value="${l.cantidad}" oninput="_facLineas[${i}].cantidad=Number(this.value);facTotal()"/></div>
-      <div><label>Precio €</label><input type="number" step="0.01" value="${l.precio}" oninput="_facLineas[${i}].precio=Number(this.value);facTotal()"/></div>
+      <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${escTk(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input type="number" step="0.01" value="${l.pep?(Math.round(l.pep*(l.fp||1)*10000)/10000):l.precio}" ${l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="_facLineas[${i}].precio=Number(this.value);facTotal()"/></div>
       <div><label>Dto %</label><input type="number" step="0.01" value="${l.dto||0}" oninput="_facLineas[${i}].dto=Number(this.value);facTotal()"/></div>
       <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':'IVA '+IVAPCT[c]+'%'}</option>`).join("")}</select></div>
+      <div><button class="btn small ghost" title="Precio por unidad pactada (kg/caja/palé)" onclick="facPrecioUnidad(${i})">⚖</button></div>
       <div><button class="btn small secondary" onclick="facQuitarLinea(${i})" ${_facLineas.length<=1?'disabled':''}>✕</button></div>
     </div>`).join(""); }
+    function facPrecioUnidad(i){ const l=_facLineas[i];
+      const u=prompt("Unidad en la que pactas el precio (p. ej. kg, caja, palé).\nDeja vacío para volver al precio normal:", l.up||"kg");
+      if(u===null)return;
+      if(!u.trim()){ l.up=null; l.pep=null; l.fp=1; facRefrescar(); return; }
+      const p=Number((prompt(`Precio por ${u.trim()} (€):`, l.pep||"")||"").replace(",",".")); if(!(p>0)){ toast("Precio por unidad no válido.","err"); return; }
+      const f=Number((prompt(`¿Cuántos ${u.trim()} hay en cada unidad de cantidad?\n(p. ej. 400 kg por palé; 1 si es la misma unidad):`, l.fp||1)||"").replace(",",".")); if(!(f>0)){ toast("Factor no válido.","err"); return; }
+      l.up=u.trim(); l.pep=p; l.fp=f; l.precio=Math.round(p*f*10000)/10000; facRefrescar(); }
+    let _facCargos=[];
+    function facCargosHtml(){ if(!_facCargos.length) return '<p class="muted" style="font-size:12px;margin:2px 0">Sin cargos. Añade portes, comisiones o un descuento global.</p>';
+      return _facCargos.map((c,i)=>`<div class="row" style="align-items:end">
+        <div style="flex:2"><input placeholder="Concepto (Portes, Comisión…)" value="${(c.concepto||'').replace(/"/g,'&quot;')}" oninput="_facCargos[${i}].concepto=this.value"/></div>
+        <div><label>Valor</label><input type="number" step="0.01" value="${c.valor}" oninput="_facCargos[${i}].valor=Number(this.value);facTotal()"/></div>
+        <div><label>Tipo</label><select onchange="_facCargos[${i}].pct=(this.value==='1');facTotal()"><option value="0"${c.pct?'':' selected'}>€ fijo</option><option value="1"${c.pct?' selected':''}>% s/neto</option></select></div>
+        <div><label>Signo</label><select onchange="_facCargos[${i}].abono=(this.value==='1');facTotal()"><option value="0"${c.abono?'':' selected'}>Cargo (+)</option><option value="1"${c.abono?' selected':''}>Abono (−)</option></select></div>
+        <div><label>IVA</label><select onchange="_facCargos[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(k=>`<option value="${k}"${k===c.iva?' selected':''}>${k==='IVA0'?'Exento':'IVA '+IVAPCT[k]+'%'}</option>`).join("")}</select></div>
+        <div><button class="btn small secondary" onclick="facQuitarCargo(${i})">✕</button></div>
+      </div>`).join(""); }
+    function facCargosRefrescar(){ const el=document.getElementById("f_cargos"); if(el) el.innerHTML=facCargosHtml(); facTotal(); }
+    function facAnadirCargo(){ _facCargos.push({concepto:"",valor:0,iva:"IVA21",pct:false,abono:false}); facCargosRefrescar(); }
+    function facQuitarCargo(i){ _facCargos.splice(i,1); facCargosRefrescar(); }
     function facRefrescar(){ document.getElementById("f_lineas").innerHTML=facLineasHtml(); facTotal(); }
     function facAnadirLinea(){ _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}); facRefrescar(); }
     function facQuitarLinea(i){ if(_facLineas.length<=1)return; _facLineas.splice(i,1); facRefrescar(); }
     function facTotal(){ const el=document.getElementById("f_total"); if(!el)return;
-      let base=0,iva=0; _facLineas.forEach(l=>{ const b=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); base+=b; iva+=b*(IVAPCT[l.iva]||0)/100; });
+      let base=0,iva=0,neto=0; _facLineas.forEach(l=>{ const b=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=b; base+=b; iva+=b*(IVAPCT[l.iva]||0)/100; });
+      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; iva+=imp*(IVAPCT[c.iva]||0)/100; });
       el.textContent=`Base ${eur(base)} · IVA ${eur(iva)} · Total ${eur(base+iva)}`; }
     async function duplicarFactura(id){ try{ const f=await api("/facturas/"+id); modalFactura(f); }catch(e){ toast(e.message,"err"); } }
     function ajustarRecargoCliente(){ const sel=document.getElementById("f_cli"), chk=document.getElementById("f_recargo"); if(!sel||!chk)return;
