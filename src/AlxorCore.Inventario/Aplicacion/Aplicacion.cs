@@ -76,7 +76,7 @@ public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
 // ---------------------------------------------------------------------------- Comandos
 public sealed record CrearAlmacenComando(string Codigo, string Nombre);
 public sealed record CrearUbicacionComando(Guid AlmacenId, string Codigo, string? Nombre = null);
-public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null);
+public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null, Guid? PartidaId = null);
 public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null);
 public sealed record UbicacionDefectoComando(Guid ProductoId, Guid AlmacenId, Guid UbicacionId, Guid? ProveedorId = null);
 
@@ -142,7 +142,7 @@ public sealed class MovimientosInventario
     }
 
     /// <summary>Da de alta el lote (o completa su caducidad/origen) cuando una entrada trae lote.</summary>
-    private async Task RegistrarLoteAsync(Guid empresaId, Guid productoId, string? lote, DateOnly? caducidad, string? origen, DateOnly fecha, CancellationToken ct)
+    private async Task RegistrarLoteAsync(Guid empresaId, Guid productoId, string? lote, DateOnly? caducidad, string? origen, Guid? partidaId, DateOnly fecha, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(lote))
         {
@@ -152,11 +152,11 @@ public sealed class MovimientosInventario
         var existente = await _lotes.ObtenerAsync(empresaId, productoId, lote.Trim(), ct).ConfigureAwait(false);
         if (existente is null)
         {
-            _lotes.Agregar(Lote.Nuevo(empresaId, productoId, lote.Trim(), caducidad, origen, fecha, _reloj));
+            _lotes.Agregar(Lote.Nuevo(empresaId, productoId, lote.Trim(), caducidad, origen, fecha, _reloj, partidaId));
         }
         else
         {
-            existente.Completar(caducidad, origen);
+            existente.Completar(caducidad, origen, partidaId);
         }
     }
 
@@ -185,7 +185,7 @@ public sealed class MovimientosInventario
         var fecha = c.Fecha ?? Hoy();
         _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
             TipoMovimientoInventario.Entrada, c.Cantidad, fecha, c.Motivo, c.Referencia, _reloj, c.Lote, c.CosteUnitario));
-        await RegistrarLoteAsync(empresaId, c.ProductoId, c.Lote, c.Caducidad, c.Origen, fecha, ct).ConfigureAwait(false);
+        await RegistrarLoteAsync(empresaId, c.ProductoId, c.Lote, c.Caducidad, c.Origen, c.PartidaId, fecha, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(new ExistenciaDto(e.ProductoId, e.AlmacenId, string.Empty, e.UbicacionId, null, e.Cantidad, e.Lote));
     }
@@ -303,13 +303,13 @@ public sealed class TrazabilidadLote
         var existencias = await _existencias.ListarPorLoteAsync(empresaId, productoId, lote, ct).ConfigureAwait(false);
         var movimientos = await _movimientos.ListarPorLoteAsync(empresaId, productoId, lote, ct).ConfigureAwait(false);
         var ficha = await _lotes.ObtenerAsync(empresaId, productoId, lote, ct).ConfigureAwait(false);
-        var detalle = ficha is null ? null : new LoteDetalleDto(ficha.ProductoId, ficha.Codigo, ficha.Caducidad, ficha.Origen, ficha.FechaAlta);
+        var detalle = ficha is null ? null : new LoteDetalleDto(ficha.ProductoId, ficha.Codigo, ficha.Caducidad, ficha.Origen, ficha.PartidaId, ficha.FechaAlta);
         return new TrazabilidadDto(lote, detalle, existencias, movimientos);
     }
 }
 
-/// <summary>Ficha de un lote: caducidad y origen (paso atrás de la trazabilidad).</summary>
-public sealed record LoteDetalleDto(Guid ProductoId, string Codigo, DateOnly? Caducidad, string? Origen, DateOnly FechaAlta);
+/// <summary>Ficha de un lote: caducidad, origen y partida de campo (paso atrás de la trazabilidad).</summary>
+public sealed record LoteDetalleDto(Guid ProductoId, string Codigo, DateOnly? Caducidad, string? Origen, Guid? PartidaId, DateOnly FechaAlta);
 
 /// <summary>Resultado de una consulta de trazabilidad: ficha del lote, existencias actuales e historial.</summary>
 public sealed record TrazabilidadDto(string Lote, LoteDetalleDto? Detalle, IReadOnlyList<ExistenciaDto> Existencias, IReadOnlyList<MovimientoDto> Movimientos);
@@ -495,4 +495,109 @@ public sealed class UbicacionesPorDefecto
         var general = await _repo.ObtenerAsync(empresaId, productoId, almacenId, null, ct).ConfigureAwait(false);
         return general?.UbicacionId;
     }
+}
+
+// ============================================================================ Agro: fincas y partidas de campo
+public sealed record FincaDto(Guid Id, string Codigo, string Nombre, string? Provincia, string? ReferenciaSigpac, decimal? SuperficieHa, bool Activa)
+{
+    public static FincaDto Desde(Finca f) => new(f.Id, f.Codigo, f.Nombre, f.Provincia, f.ReferenciaSigpac, f.SuperficieHa, f.Activa);
+}
+
+public sealed record PartidaDto(Guid Id, string Codigo, Guid? ProductoId, Guid? FincaId, string? FincaNombre, string? Cultivo, DateOnly? FechaRecoleccion, int? Campania, string? Observaciones)
+{
+    public static PartidaDto Desde(Partida p, string? fincaNombre = null) =>
+        new(p.Id, p.Codigo, p.ProductoId, p.FincaId, fincaNombre, p.Cultivo, p.FechaRecoleccion, p.Campania, p.Observaciones);
+}
+
+public sealed record CrearFincaComando(string Codigo, string Nombre, string? Provincia = null, string? ReferenciaSigpac = null, decimal? SuperficieHa = null);
+public sealed record CrearPartidaComando(string Codigo, Guid? ProductoId = null, Guid? FincaId = null, string? Cultivo = null, DateOnly? FechaRecoleccion = null, int? Campania = null, string? Observaciones = null);
+
+public interface IRepositorioFincas
+{
+    void Agregar(Finca finca);
+    Task<Finca?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+    Task<bool> ExisteCodigoAsync(Guid empresaId, string codigo, CancellationToken ct = default);
+    Task<IReadOnlyList<FincaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+}
+
+public interface IRepositorioPartidas
+{
+    void Agregar(Partida partida);
+    Task<bool> ExisteCodigoAsync(Guid empresaId, string codigo, CancellationToken ct = default);
+    Task<PartidaDto?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<PartidaDto>> ListarAsync(Guid empresaId, Guid? fincaId, CancellationToken ct = default);
+}
+
+/// <summary>Gestión de fincas (parcelas de cultivo), origen físico de la mercancía agrícola.</summary>
+public sealed class GestionFincas
+{
+    private readonly IRepositorioFincas _repo;
+    private readonly IUnidadDeTrabajoInventario _unidad;
+
+    public GestionFincas(IRepositorioFincas repo, IUnidadDeTrabajoInventario unidad)
+    {
+        _repo = repo; _unidad = unidad;
+    }
+
+    public async Task<Resultado<FincaDto>> CrearAsync(Guid empresaId, CrearFincaComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (await _repo.ExisteCodigoAsync(empresaId, (c.Codigo ?? string.Empty).Trim(), ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<FincaDto>(Error.Validacion("finca.codigo_duplicado", $"Ya existe una finca con el código «{c.Codigo}»."));
+        }
+
+        var finca = Finca.Crear(empresaId, c.Codigo, c.Nombre, c.Provincia, c.ReferenciaSigpac, c.SuperficieHa);
+        if (finca.EsFallo)
+        {
+            return Resultado.Fallo<FincaDto>(finca.Error);
+        }
+
+        _repo.Agregar(finca.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(FincaDto.Desde(finca.Valor));
+    }
+
+    public Task<IReadOnlyList<FincaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) => _repo.ListarAsync(empresaId, ct);
+}
+
+/// <summary>Gestión de partidas de campo: una recolección de un artículo en una finca.</summary>
+public sealed class GestionPartidas
+{
+    private readonly IRepositorioPartidas _repo;
+    private readonly IRepositorioFincas _fincas;
+    private readonly IUnidadDeTrabajoInventario _unidad;
+    private readonly IReloj _reloj;
+
+    public GestionPartidas(IRepositorioPartidas repo, IRepositorioFincas fincas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    {
+        _repo = repo; _fincas = fincas; _unidad = unidad; _reloj = reloj;
+    }
+
+    public async Task<Resultado<PartidaDto>> CrearAsync(Guid empresaId, CrearPartidaComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (await _repo.ExisteCodigoAsync(empresaId, (c.Codigo ?? string.Empty).Trim(), ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<PartidaDto>(Error.Validacion("partida.codigo_duplicado", $"Ya existe una partida con el código «{c.Codigo}»."));
+        }
+
+        if (c.FincaId is { } fid && await _fincas.ObtenerAsync(empresaId, fid, ct).ConfigureAwait(false) is null)
+        {
+            return Resultado.Fallo<PartidaDto>(Error.NoEncontrado("finca.no_encontrada", "La finca indicada no existe."));
+        }
+
+        var partida = Partida.Crear(empresaId, c.Codigo, c.ProductoId, c.FincaId, c.Cultivo, c.FechaRecoleccion, c.Campania, c.Observaciones, _reloj);
+        if (partida.EsFallo)
+        {
+            return Resultado.Fallo<PartidaDto>(partida.Error);
+        }
+
+        _repo.Agregar(partida.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(PartidaDto.Desde(partida.Valor));
+    }
+
+    public Task<IReadOnlyList<PartidaDto>> ListarAsync(Guid empresaId, Guid? fincaId, CancellationToken ct = default) => _repo.ListarAsync(empresaId, fincaId, ct);
+    public Task<PartidaDto?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) => _repo.ObtenerAsync(empresaId, id, ct);
 }

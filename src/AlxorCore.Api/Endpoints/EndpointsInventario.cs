@@ -25,6 +25,13 @@ public static class EndpointsInventario
         g.MapGet("/trazabilidad/{productoId:guid}", TrazabilidadAsync).WithSummary("Trazabilidad de un lote o nº de serie: ficha (caducidad/origen), existencias e historial.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/caducidades", CaducidadesAsync).WithSummary("Lotes con stock que caducan en los próximos N días (incluye los ya caducados). Parámetro: dias (por defecto 30).").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/fefo/{productoId:guid}", FefoAsync).WithSummary("Lotes con stock de un artículo ordenados por caducidad (FEFO): el primero es el que debe salir.").RequierePermiso(Permisos.InventarioLeer);
+
+        // Agro: fincas y partidas de campo (trazabilidad de origen: palé → partida → finca).
+        g.MapGet("/fincas", ListarFincasAsync).WithSummary("Lista las fincas (parcelas de cultivo).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/fincas", CrearFincaAsync).WithSummary("Crea una finca.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapGet("/partidas", ListarPartidasAsync).WithSummary("Lista las partidas de campo (opcional por finca).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/partidas/{id:guid}", ObtenerPartidaAsync).WithSummary("Detalle de una partida de campo.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/partidas", CrearPartidaAsync).WithSummary("Crea una partida de campo (recolección de un artículo en una finca).").RequierePermiso(Permisos.InventarioGestionar);
         g.MapGet("/valoracion", ValoracionAsync).WithSummary("Valoración de existencias con el método de la empresa (estándar/última compra/PMP/FIFO).").RequierePermiso(Permisos.InventarioLeer);
 
         g.MapPost("/entrada", EntradaAsync).WithSummary("Registra una entrada de stock.").RequierePermiso(Permisos.InventarioGestionar);
@@ -82,6 +89,33 @@ public static class EndpointsInventario
 
     private static async Task<IResult> FefoAsync(Guid productoId, Guid? almacenId, IContextoEmpresa c, GestionLotes caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.FefoAsync(c.EmpresaId.Value, productoId, almacenId, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> ListarFincasAsync(IContextoEmpresa c, GestionFincas caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAsync(c.EmpresaId.Value, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> CrearFincaAsync(CrearFincaComando cmd, IContextoEmpresa c, GestionFincas caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.CrearAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Created($"/inventario/fincas/{r.Valor.Id}", r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> ListarPartidasAsync(Guid? fincaId, IContextoEmpresa c, GestionPartidas caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAsync(c.EmpresaId.Value, fincaId, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> ObtenerPartidaAsync(Guid id, IContextoEmpresa c, GestionPartidas caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var p = await caso.ObtenerAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return p is null ? ResultadosHttp.AProblema(Error.NoEncontrado("partida.no_encontrada", "La partida no existe.")) : Results.Ok(p);
+    }
+
+    private static async Task<IResult> CrearPartidaAsync(CrearPartidaComando cmd, IContextoEmpresa c, GestionPartidas caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.CrearAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Created($"/inventario/partidas/{r.Valor.Id}", r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
 
     private static async Task<IResult> EntradaAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.EntradaAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();

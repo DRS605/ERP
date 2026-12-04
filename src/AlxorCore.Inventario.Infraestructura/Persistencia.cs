@@ -26,6 +26,8 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<MovimientoInventario> Movimientos => Set<MovimientoInventario>();
     public DbSet<UbicacionDefecto> UbicacionesDefecto => Set<UbicacionDefecto>();
     public DbSet<Lote> Lotes => Set<Lote>();
+    public DbSet<Finca> Fincas => Set<Finca>();
+    public DbSet<Partida> Partidas => Set<Partida>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -121,10 +123,52 @@ internal sealed class ConfiguracionLote : IEntityTypeConfiguration<Lote>
         b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(80).IsRequired();
         b.Property(x => x.Caducidad).HasColumnName("caducidad");
         b.Property(x => x.Origen).HasColumnName("origen").HasMaxLength(200);
+        b.Property(x => x.PartidaId).HasColumnName("partida_id");
         b.Property(x => x.FechaAlta).HasColumnName("fecha_alta").IsRequired();
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.Codigo }).IsUnique().HasDatabaseName("ux_lote_clave");
         b.HasIndex(x => new { x.EmpresaId, x.Caducidad }).HasDatabaseName("ix_lote_caducidad");
+        b.Ignore(x => x.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionFinca : IEntityTypeConfiguration<Finca>
+{
+    public void Configure(EntityTypeBuilder<Finca> b)
+    {
+        b.ToTable("finca");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(Finca.LongitudMaximaCodigo).IsRequired();
+        b.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(Finca.LongitudMaximaNombre).IsRequired();
+        b.Property(x => x.Provincia).HasColumnName("provincia").HasMaxLength(80);
+        b.Property(x => x.ReferenciaSigpac).HasColumnName("referencia_sigpac").HasMaxLength(80);
+        b.Property(x => x.SuperficieHa).HasColumnName("superficie_ha").HasColumnType("numeric(12,4)");
+        b.Property(x => x.Activa).HasColumnName("activa").IsRequired();
+        b.HasIndex(x => new { x.EmpresaId, x.Codigo }).IsUnique().HasDatabaseName("ux_finca_codigo");
+        b.Ignore(x => x.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionPartida : IEntityTypeConfiguration<Partida>
+{
+    public void Configure(EntityTypeBuilder<Partida> b)
+    {
+        b.ToTable("partida");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(Partida.LongitudMaximaCodigo).IsRequired();
+        b.Property(x => x.ProductoId).HasColumnName("producto_id");
+        b.Property(x => x.FincaId).HasColumnName("finca_id");
+        b.Property(x => x.Cultivo).HasColumnName("cultivo").HasMaxLength(120);
+        b.Property(x => x.FechaRecoleccion).HasColumnName("fecha_recoleccion");
+        b.Property(x => x.Campania).HasColumnName("campania");
+        b.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(500);
+        b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.HasIndex(x => new { x.EmpresaId, x.Codigo }).IsUnique().HasDatabaseName("ux_partida_codigo");
+        b.HasIndex(x => new { x.EmpresaId, x.FincaId }).HasDatabaseName("ix_partida_finca");
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -310,6 +354,58 @@ internal sealed class RepositorioLotes : IRepositorioLotes
             .ThenBy(f => f.Caducidad)
             .ThenBy(f => f.Lote, StringComparer.Ordinal)
             .ToList();
+    }
+}
+
+internal sealed class RepositorioFincas : IRepositorioFincas
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioFincas(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(Finca finca) => _ctx.Fincas.Add(finca);
+
+    public Task<Finca?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Fincas.FirstOrDefaultAsync(f => f.EmpresaId == empresaId && f.Id == id, ct);
+
+    public Task<bool> ExisteCodigoAsync(Guid empresaId, string codigo, CancellationToken ct = default) =>
+        _ctx.Fincas.AnyAsync(f => f.EmpresaId == empresaId && f.Codigo == codigo, ct);
+
+    public async Task<IReadOnlyList<FincaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var lista = await _ctx.Fincas.AsNoTracking().Where(f => f.EmpresaId == empresaId).OrderBy(f => f.Codigo).ToListAsync(ct).ConfigureAwait(false);
+        return lista.Select(FincaDto.Desde).ToList();
+    }
+}
+
+internal sealed class RepositorioPartidas : IRepositorioPartidas
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioPartidas(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(Partida partida) => _ctx.Partidas.Add(partida);
+
+    public Task<bool> ExisteCodigoAsync(Guid empresaId, string codigo, CancellationToken ct = default) =>
+        _ctx.Partidas.AnyAsync(p => p.EmpresaId == empresaId && p.Codigo == codigo, ct);
+
+    public async Task<PartidaDto?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var consulta =
+            from p in _ctx.Partidas.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.Id == id)
+            join f in _ctx.Fincas.AsNoTracking() on p.FincaId equals f.Id into fj
+            from f in fj.DefaultIfEmpty()
+            select new PartidaDto(p.Id, p.Codigo, p.ProductoId, p.FincaId, f != null ? f.Nombre : null, p.Cultivo, p.FechaRecoleccion, p.Campania, p.Observaciones);
+        return await consulta.FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<PartidaDto>> ListarAsync(Guid empresaId, Guid? fincaId, CancellationToken ct = default)
+    {
+        var consulta =
+            from p in _ctx.Partidas.AsNoTracking().Where(p => p.EmpresaId == empresaId && (fincaId == null || p.FincaId == fincaId))
+            join f in _ctx.Fincas.AsNoTracking() on p.FincaId equals f.Id into fj
+            from f in fj.DefaultIfEmpty()
+            orderby p.CreadoEn descending
+            select new PartidaDto(p.Id, p.Codigo, p.ProductoId, p.FincaId, f != null ? f.Nombre : null, p.Cultivo, p.FechaRecoleccion, p.Campania, p.Observaciones);
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
     }
 }
 

@@ -97,6 +97,55 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("existencia", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Finca", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("codigo");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Provincia")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("provincia");
+
+                    b.Property<string>("ReferenciaSigpac")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("referencia_sigpac");
+
+                    b.Property<decimal?>("SuperficieHa")
+                        .HasColumnType("numeric(12,4)")
+                        .HasColumnName("superficie_ha");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_finca_codigo");
+
+                    b.ToTable("finca", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Lote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -129,6 +178,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("origen");
+
+                    b.Property<Guid?>("PartidaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partida_id");
 
                     b.Property<Guid>("ProductoId")
                         .HasColumnType("uuid")
@@ -211,6 +264,64 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_movimiento_empresa_producto");
 
                     b.ToTable("movimiento_inventario", "inventario");
+                });
+
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Partida", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("Campania")
+                        .HasColumnType("integer")
+                        .HasColumnName("campania");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Cultivo")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("cultivo");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly?>("FechaRecoleccion")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_recoleccion");
+
+                    b.Property<Guid?>("FincaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("finca_id");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partida_codigo");
+
+                    b.HasIndex("EmpresaId", "FincaId")
+                        .HasDatabaseName("ix_partida_finca");
+
+                    b.ToTable("partida", "inventario");
                 });
 
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Ubicacion", b =>

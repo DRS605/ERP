@@ -14,13 +14,14 @@ public sealed class Lote : RaizAgregadoEmpresa<Guid>
 {
     private Lote(Guid id) : base(id, Guid.Empty) => Codigo = null!;
 
-    private Lote(Guid id, Guid empresaId, Guid productoId, string codigo, DateOnly? caducidad, string? origen, DateOnly fechaAlta, DateTimeOffset ahora)
+    private Lote(Guid id, Guid empresaId, Guid productoId, string codigo, DateOnly? caducidad, string? origen, Guid? partidaId, DateOnly fechaAlta, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         ProductoId = productoId;
         Codigo = codigo;
         Caducidad = caducidad;
         Origen = origen;
+        PartidaId = partidaId;
         FechaAlta = fechaAlta;
         CreadoEn = ahora;
     }
@@ -36,24 +37,27 @@ public sealed class Lote : RaizAgregadoEmpresa<Guid>
     /// <summary>Origen del lote (proveedor, documento o partida de campo de la que procede). Null si no se conoce.</summary>
     public string? Origen { get; private set; }
 
+    /// <summary>Partida de campo (finca/cultivo) de la que procede el lote, si aplica. Cierra la trazabilidad agro.</summary>
+    public Guid? PartidaId { get; private set; }
+
     /// <summary>Fecha de la primera entrada de este lote (alta).</summary>
     public DateOnly FechaAlta { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public static Lote Nuevo(Guid empresaId, Guid productoId, string codigo, DateOnly? caducidad, string? origen, DateOnly fechaAlta, IReloj reloj)
+    public static Lote Nuevo(Guid empresaId, Guid productoId, string codigo, DateOnly? caducidad, string? origen, DateOnly fechaAlta, IReloj reloj, Guid? partidaId = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentException.ThrowIfNullOrWhiteSpace(codigo);
         return new Lote(Guid.NewGuid(), empresaId, productoId, codigo.Trim(),
-            caducidad, string.IsNullOrWhiteSpace(origen) ? null : origen.Trim(), fechaAlta, reloj.AhoraUtc);
+            caducidad, string.IsNullOrWhiteSpace(origen) ? null : origen.Trim(), partidaId, fechaAlta, reloj.AhoraUtc);
     }
 
     /// <summary>
     /// Completa datos del lote en una reentrada: solo sobrescribe la caducidad o el origen si llegan con
     /// valor, para no borrar lo que ya se conocía cuando una entrada posterior viene sin esos datos.
     /// </summary>
-    public void Completar(DateOnly? caducidad, string? origen)
+    public void Completar(DateOnly? caducidad, string? origen, Guid? partidaId = null)
     {
         if (caducidad is not null)
         {
@@ -63,6 +67,11 @@ public sealed class Lote : RaizAgregadoEmpresa<Guid>
         if (!string.IsNullOrWhiteSpace(origen))
         {
             Origen = origen.Trim();
+        }
+
+        if (partidaId is not null)
+        {
+            PartidaId = partidaId;
         }
     }
 
