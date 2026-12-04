@@ -58,6 +58,52 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("almacen", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Clasificacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<decimal>("CantidadOrigen")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("cantidad_origen");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<decimal>("Merma")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("merma");
+
+                    b.Property<Guid>("PartidaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partida_id");
+
+                    b.Property<Guid>("ProductoOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_origen_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "PartidaId")
+                        .HasDatabaseName("ix_clasificacion_partida");
+
+                    b.ToTable("clasificacion", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Existencia", b =>
                 {
                     b.Property<Guid>("Id")
@@ -391,6 +437,49 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_ubidef_clave");
 
                     b.ToTable("ubicacion_defecto", "inventario");
+                });
+
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Clasificacion", b =>
+                {
+                    b.OwnsMany("AlxorCore.Inventario.Dominio.LineaClasificacion", "Lineas", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<string>("Categoria")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("categoria");
+
+                            b1.Property<Guid>("ClasificacionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("clasificacion_id");
+
+                            b1.Property<string>("LoteDestino")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("lote_destino");
+
+                            b1.Property<Guid>("ProductoDestinoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("producto_destino_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ClasificacionId");
+
+                            b1.ToTable("linea_clasificacion", "inventario");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ClasificacionId");
+                        });
+
+                    b.Navigation("Lineas");
                 });
 #pragma warning restore 612, 618
         }

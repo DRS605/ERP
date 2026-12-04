@@ -42,6 +42,29 @@ public sealed class AgroTests
     }
 
     [Fact]
+    public void Clasificacion_calcula_la_merma_y_valida_las_salidas()
+    {
+        var partida = Guid.NewGuid();
+        var bruto = Guid.NewGuid();
+        var alm = Guid.NewGuid();
+        var catI = new SalidaClasificacion(Guid.NewGuid(), 300m, "Categoría I");
+        var catII = new SalidaClasificacion(Guid.NewGuid(), 150m, "Categoría II");
+
+        var ok = Clasificacion.Crear(Emp, partida, bruto, alm, 500m, new DateOnly(2026, 12, 4), [catI, catII], Reloj);
+        ok.EsCorrecto.Should().BeTrue();
+        ok.Valor.Merma.Should().Be(50m); // 500 − 300 − 150
+        ok.Valor.Lineas.Should().HaveCount(2);
+
+        // Las salidas no pueden superar la materia bruta.
+        Clasificacion.Crear(Emp, partida, bruto, alm, 400m, new DateOnly(2026, 12, 4), [catI, catII], Reloj)
+            .Error.Codigo.Should().Be("clasificacion.excede_origen");
+
+        // Sin salidas no se puede clasificar.
+        Clasificacion.Crear(Emp, partida, bruto, alm, 500m, new DateOnly(2026, 12, 4), [], Reloj)
+            .Error.Codigo.Should().Be("clasificacion.sin_salidas");
+    }
+
+    [Fact]
     public void El_lote_guarda_la_partida_de_origen()
     {
         var partida = Guid.NewGuid();

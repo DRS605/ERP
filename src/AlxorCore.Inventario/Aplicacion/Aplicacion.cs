@@ -601,3 +601,112 @@ public sealed class GestionPartidas
     public Task<IReadOnlyList<PartidaDto>> ListarAsync(Guid empresaId, Guid? fincaId, CancellationToken ct = default) => _repo.ListarAsync(empresaId, fincaId, ct);
     public Task<PartidaDto?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) => _repo.ObtenerAsync(empresaId, id, ct);
 }
+
+// ============================================================================ Agro: clasificación / calibrado
+public sealed record LineaClasificacionDto(Guid ProductoDestinoId, string? Categoria, decimal Cantidad, string? LoteDestino);
+public sealed record ClasificacionDto(Guid Id, Guid PartidaId, Guid ProductoOrigenId, Guid AlmacenId, decimal CantidadOrigen, decimal Merma, DateOnly Fecha, IReadOnlyList<LineaClasificacionDto> Lineas)
+{
+    public static ClasificacionDto Desde(Clasificacion c) => new(
+        c.Id, c.PartidaId, c.ProductoOrigenId, c.AlmacenId, c.CantidadOrigen, c.Merma, c.Fecha,
+        c.Lineas.Select(l => new LineaClasificacionDto(l.ProductoDestinoId, l.Categoria, l.Cantidad, l.LoteDestino)).ToList());
+}
+
+public sealed record ClasificarComando(Guid PartidaId, Guid ProductoOrigenId, Guid AlmacenId, decimal CantidadOrigen, IReadOnlyList<SalidaClasificacion> Salidas, string? LoteOrigen = null, DateOnly? Fecha = null);
+
+public interface IRepositorioClasificaciones
+{
+    void Agregar(Clasificacion clasificacion);
+    Task<IReadOnlyList<ClasificacionDto>> ListarPorPartidaAsync(Guid empresaId, Guid partidaId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Clasifica (calibra) una partida de campo: consume la materia bruta y da de alta las categorías
+/// comerciales, conservando la trazabilidad (cada salida hereda la partida de origen). La diferencia
+/// que no sale a ninguna categoría es la merma (destrío).
+/// </summary>
+public sealed class ClasificarPartida
+{
+    private readonly IRepositorioExistencias _existencias;
+    private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioLotes _lotes;
+    private readonly IRepositorioPartidas _partidas;
+    private readonly IRepositorioClasificaciones _clasificaciones;
+    private readonly IUnidadDeTrabajoInventario _unidad;
+    private readonly IReloj _reloj;
+
+    public ClasificarPartida(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes,
+        IRepositorioPartidas partidas, IRepositorioClasificaciones clasificaciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    {
+        _existencias = existencias; _movimientos = movimientos; _lotes = lotes;
+        _partidas = partidas; _clasificaciones = clasificaciones; _unidad = unidad; _reloj = reloj;
+    }
+
+    public async Task<Resultado<ClasificacionDto>> EjecutarAsync(Guid empresaId, ClasificarComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+
+        var partida = await _partidas.ObtenerAsync(empresaId, c.PartidaId, ct).ConfigureAwait(false);
+        if (partida is null)
+        {
+            return Resultado.Fallo<ClasificacionDto>(Error.NoEncontrado("partida.no_encontrada", "La partida a clasificar no existe."));
+        }
+
+        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var clasificacion = Clasificacion.Crear(empresaId, c.PartidaId, c.ProductoOrigenId, c.AlmacenId, c.CantidadOrigen, fecha, c.Salidas, _reloj);
+        if (clasificacion.EsFallo)
+        {
+            return Resultado.Fallo<ClasificacionDto>(clasificacion.Error);
+        }
+
+        // 1) Consumir la materia bruta del origen.
+        var origen = await _existencias.ObtenerAsync(empresaId, c.ProductoOrigenId, c.AlmacenId, null, c.LoteOrigen, ct).ConfigureAwait(false);
+        if (origen is null)
+        {
+            return Resultado.Fallo<ClasificacionDto>(Error.Validacion("existencia.insuficiente", "No hay materia bruta de ese artículo en el almacén."));
+        }
+
+        var dis = origen.Disminuir(c.CantidadOrigen);
+        if (dis.EsFallo)
+        {
+            return Resultado.Fallo<ClasificacionDto>(dis.Error);
+        }
+
+        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoOrigenId, c.AlmacenId, null,
+            TipoMovimientoInventario.Salida, -c.CantidadOrigen, fecha, "Clasificación", partida.Codigo, _reloj, c.LoteOrigen));
+
+        // 2) Dar de alta cada categoría comercial, enlazada a la partida (trazabilidad).
+        foreach (var s in c.Salidas)
+        {
+            var almacenDestino = s.AlmacenDestinoId ?? c.AlmacenId;
+            var lote = string.IsNullOrWhiteSpace(s.LoteDestino) ? partida.Codigo : s.LoteDestino.Trim();
+
+            var destino = await _existencias.ObtenerAsync(empresaId, s.ProductoDestinoId, almacenDestino, null, lote, ct).ConfigureAwait(false);
+            if (destino is null)
+            {
+                destino = Existencia.Nueva(empresaId, s.ProductoDestinoId, almacenDestino, null, lote);
+                _existencias.Agregar(destino);
+            }
+
+            destino.Aumentar(s.Cantidad);
+            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, s.ProductoDestinoId, almacenDestino, null,
+                TipoMovimientoInventario.Entrada, s.Cantidad, fecha, "Clasificación" + (s.Categoria is null ? null : " · " + s.Categoria), partida.Codigo, _reloj, lote));
+
+            var fichaLote = await _lotes.ObtenerAsync(empresaId, s.ProductoDestinoId, lote, ct).ConfigureAwait(false);
+            if (fichaLote is null)
+            {
+                _lotes.Agregar(Lote.Nuevo(empresaId, s.ProductoDestinoId, lote, null, $"Clasificación partida {partida.Codigo}", fecha, _reloj, c.PartidaId));
+            }
+            else
+            {
+                fichaLote.Completar(null, $"Clasificación partida {partida.Codigo}", c.PartidaId);
+            }
+        }
+
+        _clasificaciones.Agregar(clasificacion.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(ClasificacionDto.Desde(clasificacion.Valor));
+    }
+
+    public Task<IReadOnlyList<ClasificacionDto>> ListarPorPartidaAsync(Guid empresaId, Guid partidaId, CancellationToken ct = default) =>
+        _clasificaciones.ListarPorPartidaAsync(empresaId, partidaId, ct);
+}

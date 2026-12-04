@@ -28,6 +28,7 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<Lote> Lotes => Set<Lote>();
     public DbSet<Finca> Fincas => Set<Finca>();
     public DbSet<Partida> Partidas => Set<Partida>();
+    public DbSet<Clasificacion> Clasificaciones => Set<Clasificacion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -170,6 +171,39 @@ internal sealed class ConfiguracionPartida : IEntityTypeConfiguration<Partida>
         b.HasIndex(x => new { x.EmpresaId, x.Codigo }).IsUnique().HasDatabaseName("ux_partida_codigo");
         b.HasIndex(x => new { x.EmpresaId, x.FincaId }).HasDatabaseName("ix_partida_finca");
         b.Ignore(x => x.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionClasificacion : IEntityTypeConfiguration<Clasificacion>
+{
+    public void Configure(EntityTypeBuilder<Clasificacion> b)
+    {
+        b.ToTable("clasificacion");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.PartidaId).HasColumnName("partida_id").IsRequired();
+        b.Property(x => x.ProductoOrigenId).HasColumnName("producto_origen_id").IsRequired();
+        b.Property(x => x.AlmacenId).HasColumnName("almacen_id").IsRequired();
+        b.Property(x => x.CantidadOrigen).HasColumnName("cantidad_origen").HasColumnType("numeric(14,3)").IsRequired();
+        b.Property(x => x.Merma).HasColumnName("merma").HasColumnType("numeric(14,3)").IsRequired();
+        b.Property(x => x.Fecha).HasColumnName("fecha").IsRequired();
+        b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.HasIndex(x => new { x.EmpresaId, x.PartidaId }).HasDatabaseName("ix_clasificacion_partida");
+        b.Ignore(x => x.EventosDominio);
+
+        b.OwnsMany(x => x.Lineas, l =>
+        {
+            l.ToTable("linea_clasificacion");
+            l.WithOwner().HasForeignKey(x => x.ClasificacionId);
+            l.HasKey(x => x.Id);
+            l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.ClasificacionId).HasColumnName("clasificacion_id").IsRequired();
+            l.Property(x => x.ProductoDestinoId).HasColumnName("producto_destino_id").IsRequired();
+            l.Property(x => x.Categoria).HasColumnName("categoria").HasMaxLength(80);
+            l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.LoteDestino).HasColumnName("lote_destino").HasMaxLength(80);
+        });
     }
 }
 
@@ -406,6 +440,22 @@ internal sealed class RepositorioPartidas : IRepositorioPartidas
             orderby p.CreadoEn descending
             select new PartidaDto(p.Id, p.Codigo, p.ProductoId, p.FincaId, f != null ? f.Nombre : null, p.Cultivo, p.FechaRecoleccion, p.Campania, p.Observaciones);
         return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+}
+
+internal sealed class RepositorioClasificaciones : IRepositorioClasificaciones
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioClasificaciones(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(Clasificacion clasificacion) => _ctx.Clasificaciones.Add(clasificacion);
+
+    public async Task<IReadOnlyList<ClasificacionDto>> ListarPorPartidaAsync(Guid empresaId, Guid partidaId, CancellationToken ct = default)
+    {
+        var lista = await _ctx.Clasificaciones.AsNoTracking().Include(c => c.Lineas)
+            .Where(c => c.EmpresaId == empresaId && c.PartidaId == partidaId)
+            .OrderByDescending(c => c.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        return lista.Select(ClasificacionDto.Desde).ToList();
     }
 }
 

@@ -32,6 +32,8 @@ public static class EndpointsInventario
         g.MapGet("/partidas", ListarPartidasAsync).WithSummary("Lista las partidas de campo (opcional por finca).").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/partidas/{id:guid}", ObtenerPartidaAsync).WithSummary("Detalle de una partida de campo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/partidas", CrearPartidaAsync).WithSummary("Crea una partida de campo (recolección de un artículo en una finca).").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/clasificaciones", ClasificarAsync).WithSummary("Clasifica/calibra una partida: consume la materia bruta y da de alta las categorías comerciales (con merma), conservando la trazabilidad.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapGet("/clasificaciones/partida/{partidaId:guid}", ClasificacionesDePartidaAsync).WithSummary("Clasificaciones realizadas sobre una partida.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/valoracion", ValoracionAsync).WithSummary("Valoración de existencias con el método de la empresa (estándar/última compra/PMP/FIFO).").RequierePermiso(Permisos.InventarioLeer);
 
         g.MapPost("/entrada", EntradaAsync).WithSummary("Registra una entrada de stock.").RequierePermiso(Permisos.InventarioGestionar);
@@ -116,6 +118,16 @@ public static class EndpointsInventario
         var r = await caso.CrearAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.Created($"/inventario/partidas/{r.Valor.Id}", r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
+
+    private static async Task<IResult> ClasificarAsync(ClasificarComando cmd, IContextoEmpresa c, ClasificarPartida caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.EjecutarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> ClasificacionesDePartidaAsync(Guid partidaId, IContextoEmpresa c, ClasificarPartida caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarPorPartidaAsync(c.EmpresaId.Value, partidaId, ct).ConfigureAwait(false));
 
     private static async Task<IResult> EntradaAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.EntradaAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
