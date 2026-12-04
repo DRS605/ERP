@@ -35,7 +35,15 @@ public sealed record EmitirFacturaComando(
     int? DiasVencimiento = null,
     bool RecargoEquivalencia = false,
     Guid? FormaPagoId = null,
-    Guid? ActividadNegocioId = null);
+    Guid? ActividadNegocioId = null,
+    IReadOnlyList<CargoComando>? Cargos = null);
+
+/// <summary>
+/// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
+/// es true, <paramref name="Valor"/> es un % sobre el neto de las líneas; si no, es un importe fijo.
+/// Un abono (EsAbono) resta. Se añade a la factura como una línea con su propio IVA.
+/// </summary>
+public sealed record CargoComando(string Concepto, decimal Valor, string CodigoIva, bool Porcentaje = false, bool EsAbono = false);
 
 /// <summary>
 /// Caso de uso estrella: emitir una factura. Compone cliente (Terceros), productos/impuestos
@@ -116,6 +124,42 @@ public sealed class EmitirFactura
         }
 
         var lineas = resolucion.Valor;
+
+        // Cargos y abonos de documento (portes, comisión %, descuento global): se expanden a líneas
+        // calculadas con su propio IVA. El % se aplica sobre el neto de las líneas de producto.
+        if (comando.Cargos is { Count: > 0 })
+        {
+            static decimal PrecioEfectivo(NuevaLinea l) => l.PrecioEnUnidadPrecio is { } p ? p * l.FactorPrecio : l.PrecioUnitario;
+            var neto = lineas.Sum(l => PrecioEfectivo(l) * l.Cantidad * (1 - (l.PorcentajeDescuento / 100m)));
+            var cargoComandos = new List<LineaComando>();
+            foreach (var cargo in comando.Cargos)
+            {
+                var importe = cargo.Porcentaje ? Math.Round(cargo.Valor / 100m * neto, 2, MidpointRounding.AwayFromZero) : cargo.Valor;
+                if (cargo.EsAbono)
+                {
+                    importe = -importe;
+                }
+
+                if (importe == 0m)
+                {
+                    continue;
+                }
+
+                cargoComandos.Add(new LineaComando(1m, string.IsNullOrWhiteSpace(cargo.Concepto) ? "Cargo" : cargo.Concepto, importe, cargo.CodigoIva));
+            }
+
+            if (cargoComandos.Count > 0)
+            {
+                var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
+                if (resCargos.EsFallo)
+                {
+                    return Resultado.Fallo<FacturaDto>(resCargos.Error);
+                }
+
+                lineas = [.. lineas, .. resCargos.Valor.Select(nl => nl with { PermiteImporteNegativo = true })];
+            }
+        }
+
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var fechaEmision = comando.FechaEmision ?? hoy;

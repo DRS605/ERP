@@ -60,7 +60,8 @@ public sealed record NuevaLinea(
     bool PreciosConIvaIncluido = false,
     string? UnidadPrecio = null,
     decimal? PrecioEnUnidadPrecio = null,
-    decimal FactorPrecio = 1m);
+    decimal FactorPrecio = 1m,
+    bool PermiteImporteNegativo = false);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

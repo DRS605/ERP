@@ -73,6 +73,41 @@ public sealed class FacturacionEndpointsTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task Emitir_factura_con_cargos_porte_y_comision_y_un_abono()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var clienteId = await CrearClienteAsync(cliente);
+
+        // Línea 100 € + porte fijo 10 € + comisión 3% sobre el neto (100 → 3 €) = base 113.
+        var comando = new
+        {
+            ClienteId = clienteId,
+            Lineas = new[] { new { Cantidad = 1m, Descripcion = "Mercancía", PrecioUnitario = 100m, CodigoIva = "IVA21" } },
+            Cargos = new[]
+            {
+                new { Concepto = "Portes", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false },
+                new { Concepto = "Comisión", Valor = 3m, CodigoIva = "IVA21", Porcentaje = true, EsAbono = false },
+            },
+        };
+
+        var factura = await (await cliente.PostAsJsonAsync("/facturas", comando)).Content.ReadFromJsonAsync<FacturaResp>();
+        factura!.BaseImponible.Should().Be(113m);
+        factura.CuotaIva.Should().Be(23.73m);     // 113 × 21%
+        factura.Total.Should().Be(136.73m);
+        factura.Lineas.Should().HaveCount(3);      // producto + 2 cargos
+
+        // Un abono (descuento global) del 10% sobre 100 resta 10 → base 90.
+        var conAbono = new
+        {
+            ClienteId = clienteId,
+            Lineas = new[] { new { Cantidad = 1m, Descripcion = "Mercancía", PrecioUnitario = 100m, CodigoIva = "IVA21" } },
+            Cargos = new[] { new { Concepto = "Dto. comercial", Valor = 10m, CodigoIva = "IVA21", Porcentaje = true, EsAbono = true } },
+        };
+        var fa2 = await (await cliente.PostAsJsonAsync("/facturas", conAbono)).Content.ReadFromJsonAsync<FacturaResp>();
+        fa2!.BaseImponible.Should().Be(90m);
+    }
+
+    [Fact]
     public async Task La_numeracion_es_correlativa_dentro_de_la_empresa()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);

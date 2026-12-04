@@ -403,7 +403,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
             return Error.Validacion("factura.linea_cantidad", "La cantidad debe ser mayor que cero.");
         }
 
-        if (linea.PrecioUnitario < 0)
+        if (linea.PrecioUnitario < 0 && !linea.PermiteImporteNegativo)
         {
             return Error.Validacion("factura.linea_precio", "El precio no puede ser negativo.");
         }
