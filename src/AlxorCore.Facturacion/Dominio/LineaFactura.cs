@@ -23,7 +23,14 @@ public sealed class LineaFactura : EntidadBase<Guid>
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
-        PrecioUnitario = datos.PrecioUnitario;
+        UnidadPrecio = string.IsNullOrWhiteSpace(datos.UnidadPrecio) ? null : datos.UnidadPrecio.Trim();
+        PrecioEnUnidadPrecio = datos.PrecioEnUnidadPrecio;
+        FactorPrecio = datos.FactorPrecio;
+        // Precio por unidad pactada (p. ej. 1,20 €/kg con 400 kg por palé): el precio unitario de la
+        // línea (por unidad de cantidad) se deriva del precio en la unidad pactada × su factor.
+        PrecioUnitario = datos.PrecioEnUnidadPrecio is { } precioPactado
+            ? Math.Round(precioPactado * datos.FactorPrecio, 4, MidpointRounding.AwayFromZero)
+            : datos.PrecioUnitario;
         CosteUnitario = datos.CosteUnitario;
         PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;
@@ -60,6 +67,15 @@ public sealed class LineaFactura : EntidadBase<Guid>
     public decimal Cantidad { get; private set; }
 
     public decimal PrecioUnitario { get; private set; }
+
+    /// <summary>Unidad en la que se pactó el precio (p. ej. «kg», «caja», «palé»). Null si coincide con la de cantidad.</summary>
+    public string? UnidadPrecio { get; private set; }
+
+    /// <summary>Precio en la unidad pactada (p. ej. 1,20 €/kg). Null si el precio se dio por unidad de cantidad.</summary>
+    public decimal? PrecioEnUnidadPrecio { get; private set; }
+
+    /// <summary>Factor de conversión: unidades de precio por cada unidad de cantidad (p. ej. 400 kg por palé).</summary>
+    public decimal FactorPrecio { get; private set; }
 
     /// <summary>Coste/precio de compra unitario congelado al emitir (para el margen). 0 si no se conoce.</summary>
     public decimal CosteUnitario { get; private set; }

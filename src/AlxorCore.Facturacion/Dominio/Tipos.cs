@@ -57,7 +57,10 @@ public sealed record NuevaLinea(
     Guid? ProductoId = null,
     decimal CosteUnitario = 0m,
     decimal PorcentajeRecargo = 0m,
-    bool PreciosConIvaIncluido = false);
+    bool PreciosConIvaIncluido = false,
+    string? UnidadPrecio = null,
+    decimal? PrecioEnUnidadPrecio = null,
+    decimal FactorPrecio = 1m);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

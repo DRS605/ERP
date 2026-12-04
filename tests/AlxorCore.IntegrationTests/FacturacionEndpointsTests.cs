@@ -13,7 +13,7 @@ public sealed class FacturacionEndpointsTests : IClassFixture<FabricaApiPruebas>
     public FacturacionEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record ClienteResp(Guid Id);
-    private sealed record LineaResp(string Descripcion, decimal Base, decimal CuotaIva);
+    private sealed record LineaResp(string Descripcion, decimal Base, decimal CuotaIva, decimal PrecioUnitario, string? UnidadPrecio, decimal? PrecioEnUnidadPrecio, decimal FactorPrecio);
     private sealed record FacturaResp(Guid Id, string NumeroCompleto, decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total, string Estado, List<LineaResp> Lineas, string? MencionFiscal);
     private sealed record FacturaResumen(Guid Id, string NumeroCompleto, decimal Total);
 
@@ -45,6 +45,31 @@ public sealed class FacturacionEndpointsTests : IClassFixture<FabricaApiPruebas>
         factura.Total.Should().Be(242m);
         factura.NumeroCompleto.Should().EndWith("/000001");
         factura.Lineas.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Emitir_factura_con_precio_por_unidad_pactada()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var clienteId = await CrearClienteAsync(cliente);
+
+        // 3 palés a 1,10 €/kg con 300 kg por palé → precio unitario 330 €/palé; base 990.
+        var comando = new
+        {
+            ClienteId = clienteId,
+            Lineas = new[]
+            {
+                new { Cantidad = 3m, Descripcion = "Tomate rama", CodigoIva = "IVA10", UnidadPrecio = "kg", PrecioEnUnidadPrecio = 1.10m, FactorPrecio = 300m },
+            },
+        };
+
+        var factura = await (await cliente.PostAsJsonAsync("/facturas", comando)).Content.ReadFromJsonAsync<FacturaResp>();
+        factura!.BaseImponible.Should().Be(990m);
+        var l = factura.Lineas.Single();
+        l.PrecioUnitario.Should().Be(330m);
+        l.UnidadPrecio.Should().Be("kg");
+        l.PrecioEnUnidadPrecio.Should().Be(1.10m);
+        l.FactorPrecio.Should().Be(300m);
     }
 
     [Fact]

@@ -39,6 +39,24 @@ public class FacturaTests
     }
 
     [Fact]
+    public void Emitir_con_precio_por_unidad_pactada_kg_por_pale()
+    {
+        // 2 palés a 1,20 €/kg con 400 kg por palé: precio unitario = 480 €/palé; base = 2 × 480 = 960.
+        var linea = new NuevaLinea("Tomate rama", 2m, 0m, "IVA10", 10m,
+            UnidadPrecio: "kg", PrecioEnUnidadPrecio: 1.20m, FactorPrecio: 400m);
+        var factura = Factura.Emitir(Guid.NewGuid(), Numero(), Fecha, Fecha, Cliente, [linea], 0m, Reloj).Valor;
+
+        var l = factura.Lineas.Single();
+        l.PrecioUnitario.Should().Be(480m);
+        l.UnidadPrecio.Should().Be("kg");
+        l.PrecioEnUnidadPrecio.Should().Be(1.20m);
+        l.FactorPrecio.Should().Be(400m);
+        factura.BaseImponible.Should().Be(960m);
+        factura.CuotaIva.Should().Be(96m);
+        factura.Total.Should().Be(1056m);
+    }
+
+    [Fact]
     public void Emitir_aplica_retencion_de_irpf()
     {
         var factura = Factura.Emitir(Guid.NewGuid(), Numero(), Fecha, Fecha, Cliente,

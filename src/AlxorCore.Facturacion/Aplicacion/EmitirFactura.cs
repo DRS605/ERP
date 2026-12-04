@@ -19,7 +19,10 @@ public sealed record LineaComando(
     string? CodigoIva = null,
     decimal PorcentajeDescuento = 0m,
     Guid? ProductoId = null,
-    decimal? CosteUnitario = null);
+    decimal? CosteUnitario = null,
+    string? UnidadPrecio = null,
+    decimal? PrecioEnUnidadPrecio = null,
+    decimal FactorPrecio = 1m);
 
 /// <summary>Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).</summary>
 public sealed record EmitirFacturaComando(
@@ -294,7 +297,9 @@ internal static class ResolucionLineasFactura
                 return Resultado.Fallo<List<NuevaLinea>>(Error.Validacion("factura.linea_sin_descripcion", "Cada línea necesita una descripción."));
             }
 
-            if (precio is null)
+            // El precio por unidad pactada (p. ej. €/kg) sustituye al precio unitario si se indica.
+            var tienePrecioPactado = linea.PrecioEnUnidadPrecio is > 0m;
+            if (precio is null && !tienePrecioPactado)
             {
                 return Resultado.Fallo<List<NuevaLinea>>(Error.Validacion("factura.linea_sin_precio", "Cada línea necesita un precio."));
             }
@@ -326,7 +331,8 @@ internal static class ResolucionLineasFactura
             }
 
             resueltas.Add(new NuevaLinea(
-                descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, linea.PorcentajeDescuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido));
+                descripcion, linea.Cantidad, precio ?? 0m, codigoResuelto, porcentaje, linea.PorcentajeDescuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
+                linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio));
         }
 
         return Resultado.Ok(resueltas);

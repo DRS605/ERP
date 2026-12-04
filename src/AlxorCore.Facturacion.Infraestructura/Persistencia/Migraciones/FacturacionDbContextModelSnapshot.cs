@@ -756,6 +756,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("empresa_id");
 
+                            b1.Property<decimal>("FactorPrecio")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("factor_precio");
+
                             b1.Property<decimal>("PorcentajeDescuento")
                                 .HasColumnType("numeric(5,2)")
                                 .HasColumnName("descuento");
@@ -768,6 +772,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(5,2)")
                                 .HasColumnName("porcentaje_recargo");
 
+                            b1.Property<decimal?>("PrecioEnUnidadPrecio")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("precio_en_unidad_precio");
+
                             b1.Property<decimal>("PrecioUnitario")
                                 .HasColumnType("numeric(14,4)")
                                 .HasColumnName("precio_unitario");
@@ -775,6 +783,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<string>("UnidadPrecio")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("unidad_precio");
 
                             b1.Property<Guid>("factura_id")
                                 .HasColumnType("uuid");

@@ -114,6 +114,9 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
+            linea.Property(l => l.UnidadPrecio).HasColumnName("unidad_precio").HasMaxLength(20);
+            linea.Property(l => l.PrecioEnUnidadPrecio).HasColumnName("precio_en_unidad_precio").HasColumnType("numeric(14,4)");
+            linea.Property(l => l.FactorPrecio).HasColumnName("factor_precio").HasColumnType("numeric(14,4)").IsRequired();
             linea.Property(l => l.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)").IsRequired();
             linea.Property(l => l.PorcentajeDescuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
