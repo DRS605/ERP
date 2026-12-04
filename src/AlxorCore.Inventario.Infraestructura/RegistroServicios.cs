@@ -30,12 +30,14 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioExistencias, RepositorioExistencias>();
         servicios.AddScoped<IRepositorioMovimientos, RepositorioMovimientos>();
         servicios.AddScoped<IRepositorioUbicacionesDefecto, RepositorioUbicacionesDefecto>();
+        servicios.AddScoped<IRepositorioLotes, RepositorioLotes>();
 
         servicios.AddScoped<GestionAlmacenes>();
         servicios.AddScoped<MovimientosInventario>();
         servicios.AddScoped<ConsultasInventario>();
         servicios.AddScoped<UbicacionesPorDefecto>();
         servicios.AddScoped<TrazabilidadLote>();
+        servicios.AddScoped<GestionLotes>();
         servicios.AddScoped<IConsultaComposicion, ConsultaComposicionCatalogo>();
         servicios.AddScoped<MontajeArticulo>();
         servicios.AddScoped<ValoracionArticulos>();

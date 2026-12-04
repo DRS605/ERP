@@ -25,6 +25,7 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<Existencia> Existencias => Set<Existencia>();
     public DbSet<MovimientoInventario> Movimientos => Set<MovimientoInventario>();
     public DbSet<UbicacionDefecto> UbicacionesDefecto => Set<UbicacionDefecto>();
+    public DbSet<Lote> Lotes => Set<Lote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -104,6 +105,26 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         b.Property(x => x.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)");
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId }).HasDatabaseName("ix_movimiento_empresa_producto");
+        b.Ignore(x => x.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionLote : IEntityTypeConfiguration<Lote>
+{
+    public void Configure(EntityTypeBuilder<Lote> b)
+    {
+        b.ToTable("lote");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
+        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(80).IsRequired();
+        b.Property(x => x.Caducidad).HasColumnName("caducidad");
+        b.Property(x => x.Origen).HasColumnName("origen").HasMaxLength(200);
+        b.Property(x => x.FechaAlta).HasColumnName("fecha_alta").IsRequired();
+        b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.Codigo }).IsUnique().HasDatabaseName("ux_lote_clave");
+        b.HasIndex(x => new { x.EmpresaId, x.Caducidad }).HasDatabaseName("ix_lote_caducidad");
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -229,6 +250,66 @@ internal sealed class RepositorioUbicacionesDefecto : IRepositorioUbicacionesDef
             join u in _ctx.Ubicaciones.AsNoTracking() on r.UbicacionId equals u.Id
             select new UbicacionDefectoDto(r.Id, r.ProductoId, r.AlmacenId, a.Nombre, r.ProveedorId, r.UbicacionId, u.Codigo);
         return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+}
+
+internal sealed class RepositorioLotes : IRepositorioLotes
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioLotes(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(Lote lote) => _ctx.Lotes.Add(lote);
+
+    public Task<Lote?> ObtenerAsync(Guid empresaId, Guid productoId, string codigo, CancellationToken ct = default) =>
+        _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.ProductoId == productoId && l.Codigo == codigo, ct);
+
+    public async Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, CancellationToken ct = default)
+    {
+        // Stock por (artículo, lote): suma de existencias con lote y cantidad > 0.
+        var consulta = _ctx.Existencias.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && e.Lote != null && e.Cantidad > 0m);
+        if (productoId is { } pid)
+        {
+            consulta = consulta.Where(e => e.ProductoId == pid);
+        }
+
+        if (almacenId is { } aid)
+        {
+            consulta = consulta.Where(e => e.AlmacenId == aid);
+        }
+
+        var stock = await consulta
+            .GroupBy(e => new { e.ProductoId, e.Lote })
+            .Select(g => new { g.Key.ProductoId, Lote = g.Key.Lote!, Stock = g.Sum(x => x.Cantidad) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (stock.Count == 0)
+        {
+            return [];
+        }
+
+        // Caducidad desde la ficha maestra del lote (puede no existir en lotes antiguos).
+        var fichas = await _ctx.Lotes.AsNoTracking()
+            .Where(l => l.EmpresaId == empresaId && (productoId == null || l.ProductoId == productoId))
+            .Select(l => new { l.ProductoId, l.Codigo, l.Caducidad })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var caducidadPorClave = fichas.ToDictionary(f => (f.ProductoId, f.Codigo), f => f.Caducidad);
+
+        IEnumerable<LoteStockDto> filas = stock.Select(s =>
+            new LoteStockDto(s.ProductoId, s.Lote,
+                caducidadPorClave.TryGetValue((s.ProductoId, s.Lote), out var cad) ? cad : null,
+                s.Stock));
+
+        if (caducaHasta is { } hasta)
+        {
+            filas = filas.Where(f => f.Caducidad is { } c && c <= hasta);
+        }
+
+        // FEFO: antes lo que antes caduca; los sin caducidad, al final.
+        return filas
+            .OrderBy(f => f.Caducidad is null ? 1 : 0)
+            .ThenBy(f => f.Caducidad)
+            .ThenBy(f => f.Lote, StringComparer.Ordinal)
+            .ToList();
     }
 }
 

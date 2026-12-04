@@ -22,7 +22,9 @@ public static class EndpointsInventario
         g.MapGet("/stock/producto/{productoId:guid}", StockProductoAsync).WithSummary("Existencias de un artículo por almacén/ubicación.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/stock/almacen/{almacenId:guid}", StockAlmacenAsync).WithSummary("Existencias de un almacén.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/movimientos/producto/{productoId:guid}", MovimientosAsync).WithSummary("Movimientos (trazabilidad) de un artículo.").RequierePermiso(Permisos.InventarioLeer);
-        g.MapGet("/trazabilidad/{productoId:guid}", TrazabilidadAsync).WithSummary("Trazabilidad de un lote o nº de serie: existencias e historial.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/trazabilidad/{productoId:guid}", TrazabilidadAsync).WithSummary("Trazabilidad de un lote o nº de serie: ficha (caducidad/origen), existencias e historial.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/caducidades", CaducidadesAsync).WithSummary("Lotes con stock que caducan en los próximos N días (incluye los ya caducados). Parámetro: dias (por defecto 30).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/fefo/{productoId:guid}", FefoAsync).WithSummary("Lotes con stock de un artículo ordenados por caducidad (FEFO): el primero es el que debe salir.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/valoracion", ValoracionAsync).WithSummary("Valoración de existencias con el método de la empresa (estándar/última compra/PMP/FIFO).").RequierePermiso(Permisos.InventarioLeer);
 
         g.MapPost("/entrada", EntradaAsync).WithSummary("Registra una entrada de stock.").RequierePermiso(Permisos.InventarioGestionar);
@@ -74,6 +76,12 @@ public static class EndpointsInventario
         if (string.IsNullOrWhiteSpace(lote)) return ResultadosHttp.AProblema(Error.Validacion("trazabilidad.lote_vacio", "Indica el lote o número de serie."));
         return Results.Ok(await caso.ConsultarAsync(c.EmpresaId.Value, productoId, lote.Trim(), ct).ConfigureAwait(false));
     }
+
+    private static async Task<IResult> CaducidadesAsync(int? dias, IContextoEmpresa c, GestionLotes caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.CaducidadesAsync(c.EmpresaId.Value, dias ?? 30, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> FefoAsync(Guid productoId, Guid? almacenId, IContextoEmpresa c, GestionLotes caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.FefoAsync(c.EmpresaId.Value, productoId, almacenId, ct).ConfigureAwait(false));
 
     private static async Task<IResult> EntradaAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.EntradaAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();

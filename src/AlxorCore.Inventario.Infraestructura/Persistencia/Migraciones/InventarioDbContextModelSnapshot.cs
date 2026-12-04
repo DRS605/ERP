@@ -97,6 +97,55 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("existencia", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Lote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("Caducidad")
+                        .HasColumnType("date")
+                        .HasColumnName("caducidad");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly>("FechaAlta")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_alta");
+
+                    b.Property<string>("Origen")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("origen");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Caducidad")
+                        .HasDatabaseName("ix_lote_caducidad");
+
+                    b.HasIndex("EmpresaId", "ProductoId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_lote_clave");
+
+                    b.ToTable("lote", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.MovimientoInventario", b =>
                 {
                     b.Property<Guid>("Id")
