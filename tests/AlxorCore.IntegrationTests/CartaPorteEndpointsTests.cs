@@ -13,11 +13,37 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
     public CartaPorteEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record IdResp(Guid Id);
-    private sealed record LineaResp(string Descripcion, int Bultos, decimal PesoKg);
+    private sealed record LineaResp(string Descripcion, int Bultos, decimal PesoKg, string? Lote);
     private sealed record CartaResp(
         Guid Id, string NumeroCompleto, DateOnly FechaExpedicion, string RemitenteNombre, string DestinatarioNombre,
         string? Matricula, string LugarOrigen, string LugarDestino, int TotalBultos, decimal TotalPesoKg, List<LineaResp> Lineas);
     private sealed record ResumenResp(Guid Id, string NumeroCompleto, string DestinatarioNombre, int TotalBultos, decimal TotalPesoKg);
+
+    [Fact]
+    public async Task La_carta_de_porte_lleva_el_lote_de_la_mercancia_expedida()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes",
+            new { Nombre = "Mercados del Sur SL", NifFiscal = "B12345674", Poblacion = "Sevilla", Provincia = "Sevilla" }))
+            .Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+        var comando = new
+        {
+            DestinatarioClienteId = clienteId,
+            LugarOrigen = "Central",
+            Lineas = new[]
+            {
+                new { Descripcion = "Palés de naranja", Bultos = 8, PesoKg = 1200m, Lote = "P-NAR-2026-001" },
+            },
+        };
+
+        var carta = await (await cli.PostAsJsonAsync("/cartas-porte", comando)).Content.ReadFromJsonAsync<CartaResp>();
+        carta!.Lineas.Single().Lote.Should().Be("P-NAR-2026-001"); // trazabilidad hasta el cliente
+
+        // Persiste: al releer el detalle, el lote sigue ahí.
+        var detalle = await cli.GetFromJsonAsync<CartaResp>($"/cartas-porte/{carta.Id}");
+        detalle!.Lineas.Single().Lote.Should().Be("P-NAR-2026-001");
+    }
 
     [Fact]
     public async Task Crear_carta_de_porte_para_un_cliente_calcula_totales_y_numera()

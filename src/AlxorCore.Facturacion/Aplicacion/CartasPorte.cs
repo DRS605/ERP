@@ -7,7 +7,7 @@ using AlxorCore.Terceros.Aplicacion;
 namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Línea de mercancía al crear una carta de porte.</summary>
-public sealed record LineaCartaPorteComando(string? Descripcion, int Bultos, decimal PesoKg);
+public sealed record LineaCartaPorteComando(string? Descripcion, int Bultos, decimal PesoKg, string? Lote = null);
 
 /// <summary>Datos para crear una carta de porte.</summary>
 public sealed record CrearCartaPorteComando(
@@ -27,9 +27,9 @@ public sealed record CrearCartaPorteComando(
     Guid? AlbaranId = null);
 
 /// <summary>Vista de una línea de mercancía de la carta de porte.</summary>
-public sealed record LineaCartaPorteDto(string Descripcion, int Bultos, decimal PesoKg)
+public sealed record LineaCartaPorteDto(string Descripcion, int Bultos, decimal PesoKg, string? Lote)
 {
-    public static LineaCartaPorteDto Desde(LineaCartaPorte l) => new(l.Descripcion, l.Bultos, l.PesoKg);
+    public static LineaCartaPorteDto Desde(LineaCartaPorte l) => new(l.Descripcion, l.Bultos, l.PesoKg, l.Lote);
 }
 
 /// <summary>Vista completa de una carta de porte.</summary>
@@ -125,8 +125,8 @@ public sealed class CrearCartaPorte
         var numero = await _cartas.SiguienteNumeroAsync(empresaId, comando.Serie, ejercicio, ct).ConfigureAwait(false);
 
         var lineas = comando.Lineas is null
-            ? new List<(string?, int, decimal)>()
-            : comando.Lineas.Select(l => (l.Descripcion, l.Bultos, l.PesoKg)).ToList();
+            ? new List<(string?, int, decimal, string?)>()
+            : comando.Lineas.Select(l => (l.Descripcion, l.Bultos, l.PesoKg, l.Lote)).ToList();
 
         var carta = CartaPorte.Crear(
             empresaId, comando.Serie, ejercicio, numero, fechaExpedicion,

@@ -175,6 +175,7 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Bultos).HasColumnName("bultos").IsRequired();
             linea.Property(l => l.PesoKg).HasColumnName("peso_kg").HasColumnType("numeric(14,3)").IsRequired();
+            linea.Property(l => l.Lote).HasColumnName("lote").HasMaxLength(80);
         });
 
         builder.HasIndex(c => new { c.EmpresaId, c.Serie, c.Ejercicio, c.Numero })

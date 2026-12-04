@@ -10,12 +10,13 @@ public sealed class LineaCartaPorte
 {
     private LineaCartaPorte() => Descripcion = null!;
 
-    internal LineaCartaPorte(Guid id, string descripcion, int bultos, decimal pesoKg)
+    internal LineaCartaPorte(Guid id, string descripcion, int bultos, decimal pesoKg, string? lote)
     {
         Id = id;
         Descripcion = descripcion;
         Bultos = bultos;
         PesoKg = pesoKg;
+        Lote = string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
     }
 
     public Guid Id { get; private set; }
@@ -27,6 +28,9 @@ public sealed class LineaCartaPorte
 
     /// <summary>Peso de la línea en kilogramos.</summary>
     public decimal PesoKg { get; private set; }
+
+    /// <summary>Lote/partida de la mercancía expedida (trazabilidad hasta el cliente; paso adelante). Opcional.</summary>
+    public string? Lote { get; private set; }
 }
 
 /// <summary>
@@ -126,7 +130,7 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
         string? remitenteNombre, string? remitenteNif, Guid? destinatarioClienteId, string? destinatarioNombre, string? destinatarioNif,
         string? transportistaNombre, string? transportistaNif, string? matricula, string? lugarOrigen, string? lugarDestino,
         DateOnly? fechaCarga, string? observaciones, Guid? albaranId,
-        IReadOnlyList<(string? Descripcion, int Bultos, decimal PesoKg)> lineas, IReloj reloj)
+        IReadOnlyList<(string? Descripcion, int Bultos, decimal PesoKg, string? Lote)> lineas, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -138,7 +142,7 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
 
         var limpias = lineas
             .Where(l => !string.IsNullOrWhiteSpace(l.Descripcion))
-            .Select(l => (Descripcion: l.Descripcion!.Trim(), l.Bultos, l.PesoKg))
+            .Select(l => (Descripcion: l.Descripcion!.Trim(), l.Bultos, l.PesoKg, l.Lote))
             .ToList();
         if (limpias.Count == 0)
         {
@@ -157,7 +161,7 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
             fechaCarga, Recortar(observaciones), albaranId, reloj.AhoraUtc);
         foreach (var l in limpias)
         {
-            carta._lineas.Add(new LineaCartaPorte(Guid.NewGuid(), l.Descripcion, l.Bultos, l.PesoKg));
+            carta._lineas.Add(new LineaCartaPorte(Guid.NewGuid(), l.Descripcion, l.Bultos, l.PesoKg, l.Lote));
         }
 
         return Resultado.Ok(carta);

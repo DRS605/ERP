@@ -691,6 +691,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("descripcion");
 
+                            b1.Property<string>("Lote")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("lote");
+
                             b1.Property<decimal>("PesoKg")
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("peso_kg");
