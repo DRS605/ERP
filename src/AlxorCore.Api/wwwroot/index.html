@@ -769,11 +769,14 @@
         const estPill=`<span class="pill ${f.estado==="Rectificada"||f.estado==="Anulada"?"wait":"ok"}">${f.estado}</span>`;
         const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eur(l.precioUnitario)}</td><td class="num">${l.porcentajeDescuento?l.porcentajeDescuento+"%":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
         const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${new Date(f.fechaHoraGenRegistro).toLocaleString("es-ES")}`:""}</div>`:"";
+        let centroTxt="";
+        if(f.centroCosteId){ try{ await cargarCentros(); const cc=_cacheCentros.find(x=>x.id===f.centroCosteId); if(cc) centroTxt=cc.codigo+" · "+cc.nombre; }catch(e){} }
         const body=`<div class="doc-grid">
           <div class="f"><small>Cliente</small><b>${f.clienteNombre}</b>${f.clienteNif?`<div class="muted mono">${f.clienteNif}</div>`:""}</div>
           <div class="f"><small>Fecha emisión</small><b>${fdate(f.fechaEmision)}</b></div>
           <div class="f"><small>Vencimiento</small><b>${fdate(f.fechaVencimiento)}</b></div>
           <div class="f"><small>Estado</small><b>${estPill} ${tipoPill}</b></div>
+          ${centroTxt?`<div class="f"><small>Centro de coste</small><b>${cpEscapar(centroTxt)}</b></div>`:""}
         </div>
         <table><thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Dto</th><th class="num">IVA</th><th class="num">Base</th></tr></thead><tbody>${lineas}</tbody></table>
         <div style="max-width:280px;margin-left:auto;margin-top:14px">
@@ -2574,17 +2577,19 @@
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
-      const [comp,vc,va,cp,rot,aging]=await Promise.all([
+      const [comp,vc,va,cp,rot,aging,rc]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/ventas-articulo?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/compras-proveedor?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/rotacion-stock?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/aging-cartera`).catch(()=>null),
+        api(`/analitica/resultado-por-centro?desde=${d}&hasta=${h}`).catch(()=>null),
       ]);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(comp?panelComparativa(comp):"")
+        +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
         +(aging?panelAging(aging):"")
         +panelExtractoHtml()
         +(vc?panelVentasCliente(vc):"")
@@ -2592,6 +2597,12 @@
         +(cp?panelComprasProveedor(cp):"")
         +(rot?panelRotacion(rot):""));
       cargarTercerosExtracto();
+    }
+    function panelResultadoCentro(rc){
+      const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td><td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");
+      const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(rc.totalIngresos)}</strong></td><td class="num"><strong>${eur(rc.totalGastos)}</strong></td><td class="num"><strong style="${rc.totalResultado<0?'color:var(--neg)':''}">${eur(rc.totalResultado)}</strong></td></tr>`;
+      const intro='<p class="muted" style="font-size:12px;margin:0 0 10px">Ingresos y gastos (base imponible) imputados a cada centro de coste. Define los centros en Ajustes y asígnalos al crear facturas y gastos.</p>';
+      return panel("Resultado por centro de coste",intro+`<table><thead><tr><th>Centro</th><th class="num">Ingresos</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead><tbody>${filas}${tot}</tbody></table>`);
     }
     function panelComparativa(c){
       const max=Math.max(1,...c.meses.map(m=>Math.max(m.ventas,m.gastos)));
@@ -2902,7 +2913,9 @@
       try{ panelPersonalizacion=await panelPersonalizacionHtml(); }catch(e){ panelPersonalizacion=""; }
       let panelModulos="";
       try{ panelModulos=await panelModulosHtml(); }catch(e){ panelModulos=""; }
-      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      let panelCentros="";
+      try{ panelCentros=await panelCentrosCosteHtml(); }catch(e){ panelCentros=""; }
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -3078,6 +3091,14 @@
       const opts=[`<option value="">— Según cliente/proveedor —</option>`].concat((_cacheFormasPago||[]).map(f=>`<option value="${f.id}"${f.id===selected?" selected":""}>${f.nombre}</option>`)).join("");
       return `<select id="${idSel}">${opts}</select>`;
     }
+    // ---- Centros de coste (dimensión analítica) ----
+    let _cacheCentros=[];
+    async function cargarCentros(){ try{ _cacheCentros=await api("/centros-coste?soloActivos=true"); }catch(e){ _cacheCentros=[]; } return _cacheCentros; }
+    function centroCosteSel(idSel,selected){
+      if(!_cacheCentros.length) return "";
+      const opts=[`<option value="">— Sin centro de coste —</option>`].concat(_cacheCentros.map(c=>`<option value="${c.id}"${c.id===selected?" selected":""}>${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`)).join("");
+      return `<label style="margin-top:14px">Centro de coste</label><select id="${idSel}">${opts}</select>`;
+    }
     const DOCS_SERIE=[["Factura","Facturas"],["Ticket","Tickets / TPV"],["Rectificativa","Rectificativas"],["Presupuesto","Presupuestos"],["PedidoCompra","Pedidos de compra"],["AlbaranCompra","Albaranes de compra"]];
     async function panelAsignacionesHtml(){
       const [asig,clientes,proveedores]=await Promise.all([api("/series/asignaciones").catch(()=>[]),api("/clientes").catch(()=>[]),api("/proveedores").catch(()=>[])]);
@@ -3213,6 +3234,29 @@
         document.getElementById("nav").innerHTML=renderNav();
         toast("Módulos actualizados.","ok"); vAjustes();
       }catch(e){ toast(e.message,"err"); vAjustes(); }
+    }
+    async function panelCentrosCosteHtml(){
+      const centros=await api("/centros-coste").catch(()=>[]);
+      const intro=`<p class="muted" style="margin:0 0 14px">Define centros de coste (departamentos, obras, delegaciones…) para imputar gastos y facturas y ver el resultado por centro en Análisis de gestión.</p>`;
+      let cuerpo;
+      if(!centros.length){
+        cuerpo=vacio("ajustes","Aún no hay centros de coste","Crea el primero: por ejemplo «ADM · Administración» u «OBRA-12 · Obra 12».",`<button class="btn small" onclick="modalCentroCoste()">+ Nuevo centro</button>`);
+      } else {
+        const filas=centros.map(c=>`<tr><td><strong class="mono">${cpEscapar(c.codigo)}</strong></td><td>${cpEscapar(c.nombre)}</td><td>${c.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td><td class="right"><button class="btn small ghost" onclick='modalCentroCoste(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Editar</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Código</th><th>Nombre</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      }
+      return panel("Centros de coste",intro+cuerpo,`<button class="btn small" onclick="modalCentroCoste()">+ Nuevo centro</button>`);
+    }
+    function modalCentroCoste(c){
+      abrir(c?"Editar centro de coste":"Nuevo centro de coste",`
+        <div class="grid2"><div><label>Código</label><input id="cc_cod" maxlength="20" placeholder="Ej. ADM, OBRA-12" style="text-transform:uppercase"/></div><div><label>Nombre</label><input id="cc_nom" placeholder="Ej. Administración"/></div></div>
+        ${c?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="cc_act" type="checkbox" style="width:auto"/> Activo</label>`:''}`,
+        async()=>{
+          const body={codigo:val("cc_cod"),nombre:val("cc_nom"),activo:c?document.getElementById("cc_act").checked:true};
+          await api("/centros-coste"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:JSON.stringify(body)});
+          toast(c?"Centro actualizado.":"Centro creado.","ok"); vAjustes();
+        });
+      if(c){ rellenar({cc_cod:c.codigo,cc_nom:c.nombre}); document.getElementById("cc_act").checked=!!c.activo; }
     }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
@@ -3564,14 +3608,14 @@
     async function impvConfirmar(){ if(!_impB64) throw new Error("Elige un archivo primero.");
       const r=await api("/importar/precios-venta",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:false,preciosConIva:document.getElementById("imp_coniva").checked})});
       toast((r.mensajes&&r.mensajes[0])||"Precios actualizados","ok"); vProductos(); }
-    async function modalGasto(){ const [provs,formas]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[])]); _cacheFormasPago=formas;
+    async function modalGasto(){ const [provs,formas]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[]),cargarCentros()]); _cacheFormasPago=formas;
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       abrir("Nuevo gasto",`<label>Concepto</label><input id="g_conc" placeholder="Ej. Alquiler, suministros…"/>
         <div class="grid2"><div><label>Proveedor</label><select id="g_prov">${opts}</select></div><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div></div>
-        <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div><div id="g_cp"></div>`,
-        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
+        <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
+        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
       cpCargar("gasto", null, "g_cp", "cpg"); }
-    async function modalFactura(src){ const [cs,series,formas]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
+    async function modalFactura(src){ const [cs,series,formas]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros()]); _cacheCli=cs; _cacheFormasPago=formas;
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       const prefijos=[...new Set(["FA",...series.map(s=>s.prefijo)])];
       const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
@@ -3589,13 +3633,13 @@
         <label style="margin-top:16px;display:flex;justify-content:space-between;align-items:center">Cargos y descuentos <button class="btn small ghost" onclick="facAnadirCargo()">+ Añadir cargo</button></label>
         <div id="f_cargos">${facCargosHtml()}</div>
         <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label><div id="f_cp"></div>`,
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label>${centroCosteSel("f_centro")}<div id="f_cp"></div>`,
         async()=>{ const serie=document.getElementById("f_serie")?document.getElementById("f_serie").value:null;
           const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>{ const b={descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
             if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; });
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
-          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); });
+          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); });
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
       ajustarRecargoCliente(); facTotal(); cpCargar("factura", null, "f_cp", "cpf"); }
     let _facLineas=[];
