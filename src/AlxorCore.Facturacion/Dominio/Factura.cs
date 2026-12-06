@@ -93,6 +93,16 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public Guid? ActividadNegocioId { get; private set; }
 
     /// <summary>
+    /// Centro de coste al que se imputa la factura (dimensión analítica, no fiscal). No interviene en el
+    /// cálculo de importes ni en el registro VeriFactu. Null = sin centro.
+    /// </summary>
+    public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>Imputa la factura a un centro de coste. Null/vacío = sin centro.</summary>
+    public void EstablecerCentroCoste(Guid? centroCosteId) =>
+        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+
+    /// <summary>
     /// Mención(es) legal(es) que deben figurar en la factura por la naturaleza del IVA de sus líneas
     /// (exención, no sujeción, inversión del sujeto pasivo, operación intracomunitaria…). Null = ninguna.
     /// </summary>

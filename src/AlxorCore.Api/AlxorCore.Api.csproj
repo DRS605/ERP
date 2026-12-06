@@ -42,6 +42,8 @@
     <ProjectReference Include="..\AlxorCore.Integraciones.Infraestructura\AlxorCore.Integraciones.Infraestructura.csproj" />
     <ProjectReference Include="..\AlxorCore.Personalizacion\AlxorCore.Personalizacion.csproj" />
     <ProjectReference Include="..\AlxorCore.Personalizacion.Infraestructura\AlxorCore.Personalizacion.Infraestructura.csproj" />
+    <ProjectReference Include="..\AlxorCore.Analitica\AlxorCore.Analitica.csproj" />
+    <ProjectReference Include="..\AlxorCore.Analitica.Infraestructura\AlxorCore.Analitica.Infraestructura.csproj" />
   </ItemGroup>
 
   <ItemGroup>

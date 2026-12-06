@@ -73,6 +73,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.ClienteProvincia).HasColumnName("cliente_provincia").HasMaxLength(120);
         builder.Property(f => f.Pais).HasColumnName("pais").HasMaxLength(2).IsRequired();
         builder.Property(f => f.ActividadNegocioId).HasColumnName("actividad_negocio_id");
+        builder.Property(f => f.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(f => f.MencionFiscal).HasColumnName("mencion_fiscal").HasMaxLength(500);
 
         builder.Property(f => f.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
@@ -360,6 +361,25 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         return facturas
             .SelectMany(f => f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, l.Cantidad, l.Base, l.CosteTotal)))
             .ToList();
+    }
+
+    public async Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Facturas.Where(f => f.EmpresaId == empresaId && f.Estado == EstadoFactura.Emitida);
+        if (desde is { } d)
+        {
+            consulta = consulta.Where(f => f.FechaEmision >= d);
+        }
+
+        if (hasta is { } h)
+        {
+            consulta = consulta.Where(f => f.FechaEmision <= h);
+        }
+
+        return await consulta
+            .GroupBy(f => f.CentroCosteId)
+            .Select(x => new TotalCentroFactura(x.Key, x.Sum(f => f.BaseImponible)))
+            .ToListAsync(ct).ConfigureAwait(false);
     }
 }
 

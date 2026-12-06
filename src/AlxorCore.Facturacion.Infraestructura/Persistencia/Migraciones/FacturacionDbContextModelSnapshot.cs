@@ -198,6 +198,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("base_imponible");
 
+                    b.Property<Guid?>("CentroCosteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_coste_id");
+
                     b.Property<string>("ClienteCalle")
                         .IsRequired()
                         .HasMaxLength(200)

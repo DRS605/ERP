@@ -15,11 +15,11 @@ public sealed record GastoDto(
     Guid Id, Guid? ProveedorId, string? ProveedorTexto, string Concepto, DateOnly Fecha,
     decimal BaseImponible, string CodigoIva, decimal PorcentajeIva, decimal CuotaIva,
     decimal PorcentajeIrpf, decimal RetencionIrpf, decimal Total, string Estado, string? AvisoRiesgo = null,
-    Guid? ActividadNegocioId = null)
+    Guid? ActividadNegocioId = null, Guid? CentroCosteId = null)
 {
     public static GastoDto Desde(Gasto g) => new(
         g.Id, g.ProveedorId, g.ProveedorTexto, g.Concepto, g.Fecha, g.BaseImponible, g.CodigoIva, g.PorcentajeIva, g.CuotaIva,
-        g.PorcentajeIrpf, g.RetencionIrpf, g.Total, g.Estado.ToString(), ActividadNegocioId: g.ActividadNegocioId);
+        g.PorcentajeIrpf, g.RetencionIrpf, g.Total, g.Estado.ToString(), ActividadNegocioId: g.ActividadNegocioId, CentroCosteId: g.CentroCosteId);
 }
 
 /// <summary>Repositorio de gastos (escritura).</summary>
@@ -43,6 +43,9 @@ public sealed record FiltroGastos(
     decimal? ImporteMax = null,
     Guid? ProveedorId = null);
 
+/// <summary>Suma (base imponible) de gastos imputados a un centro de coste (null = sin centro) en un periodo.</summary>
+public sealed record TotalCentroGasto(Guid? CentroCosteId, decimal Base);
+
 /// <summary>Consultas de lectura de gastos (las usan la API, Tesorería e Informes).</summary>
 public interface IConsultaGastos
 {
@@ -52,6 +55,9 @@ public interface IConsultaGastos
 
     /// <summary>Búsqueda paginada y filtrada de gastos (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<GastoDto>> BuscarAsync(Guid empresaId, FiltroGastos filtro, Paginacion paginacion, CancellationToken ct = default);
+
+    /// <summary>Suma de gastos (no anulados) por centro de coste en un periodo, para el informe analítico.</summary>
+    Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Gastos.</summary>
@@ -67,7 +73,8 @@ public sealed record RegistrarGastoComando(
     decimal PorcentajeIrpf = 0m,
     DateOnly? Fecha = null,
     Guid? FormaPagoId = null,
-    Guid? ActividadNegocioId = null);
+    Guid? ActividadNegocioId = null,
+    Guid? CentroCosteId = null);
 
 /// <summary>Caso de uso: registrar un gasto. Si se indica un proveedor, se copia su nombre.</summary>
 public sealed class RegistrarGasto
@@ -148,6 +155,7 @@ public sealed class RegistrarGasto
         // La actividad se hereda del proveedor, salvo que se indique una en el comando (el acceso del
         // usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         gasto.Valor.EstablecerActividad(comando.ActividadNegocioId ?? actividadNegocioId);
+        gasto.Valor.EstablecerCentroCoste(comando.CentroCosteId);
 
         // Control de riesgo del proveedor (antes de guardar). Configurable por empresa: avisar o bloquear.
         string? avisoRiesgo = null;

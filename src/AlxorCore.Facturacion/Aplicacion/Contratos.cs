@@ -46,7 +46,8 @@ public sealed record FacturaDto(
     string? MotivoAnulacion,
     IReadOnlyList<LineaFacturaDto> Lineas,
     string? AvisoRiesgo = null,
-    string? MencionFiscal = null)
+    string? MencionFiscal = null,
+    Guid? CentroCosteId = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -58,7 +59,7 @@ public sealed record FacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio)).ToList(),
-        MencionFiscal: f.MencionFiscal);
+        MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId);
 }
 
 /// <summary>Resumen de factura para listados y libros de IVA.</summary>
@@ -103,7 +104,13 @@ public interface IConsultaFacturas
 
     /// <summary>Líneas de las facturas emitidas en un periodo, para el cálculo de márgenes.</summary>
     Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default);
+
+    /// <summary>Suma (base imponible) de las facturas emitidas por centro de coste en un periodo (informe analítico).</summary>
+    Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
 }
+
+/// <summary>Suma (base imponible) de facturas imputadas a un centro de coste (null = sin centro) en un periodo.</summary>
+public sealed record TotalCentroFactura(Guid? CentroCosteId, decimal Base);
 
 /// <summary>Unidad de trabajo del módulo Facturación.</summary>
 public interface IUnidadDeTrabajoFacturacion : IUnidadDeTrabajo;

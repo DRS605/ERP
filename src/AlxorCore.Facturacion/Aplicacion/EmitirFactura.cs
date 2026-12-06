@@ -36,6 +36,7 @@ public sealed record EmitirFacturaComando(
     bool RecargoEquivalencia = false,
     Guid? FormaPagoId = null,
     Guid? ActividadNegocioId = null,
+    Guid? CentroCosteId = null,
     IReadOnlyList<CargoComando>? Cargos = null);
 
 /// <summary>
@@ -233,6 +234,7 @@ public sealed class EmitirFactura
         }
 
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
+        factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);
 

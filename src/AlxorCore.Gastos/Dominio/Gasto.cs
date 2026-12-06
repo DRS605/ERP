@@ -62,6 +62,9 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public Guid? ActividadNegocioId { get; private set; }
 
+    /// <summary>Centro de coste al que se imputa el gasto (dimensión analítica). Null = sin centro.</summary>
+    public Guid? CentroCosteId { get; private set; }
+
     public string Concepto { get; private set; }
 
     public DateOnly Fecha { get; private set; }
@@ -127,6 +130,10 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// <summary>Clasifica el gasto en una actividad de negocio (snapshot del proveedor). Null/vacío = sin actividad.</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
+
+    /// <summary>Imputa el gasto a un centro de coste (dimensión analítica). Null/vacío = sin centro.</summary>
+    public void EstablecerCentroCoste(Guid? centroCosteId) =>
+        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
 
     public void Anular(IReloj reloj)
     {

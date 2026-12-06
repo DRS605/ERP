@@ -44,6 +44,7 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.ProveedorId).HasColumnName("proveedor_id");
         builder.Property(g => g.ProveedorTexto).HasColumnName("proveedor_texto").HasMaxLength(200);
         builder.Property(g => g.ActividadNegocioId).HasColumnName("actividad_negocio_id");
+        builder.Property(g => g.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(g => g.Concepto).HasColumnName("concepto").HasMaxLength(Gasto.LongitudMaximaConcepto).IsRequired();
         builder.Property(g => g.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(g => g.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
@@ -86,6 +87,26 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
             .OrderByDescending(g => g.Fecha)
             .ToListAsync(ct).ConfigureAwait(false);
         return gastos.Select(GastoDto.Desde).ToList();
+    }
+
+    public async Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Gastos.Where(g => g.EmpresaId == empresaId && g.Estado != EstadoGasto.Anulado);
+        if (desde is { } d)
+        {
+            consulta = consulta.Where(g => g.Fecha >= d);
+        }
+
+        if (hasta is { } h)
+        {
+            consulta = consulta.Where(g => g.Fecha <= h);
+        }
+
+        var grupos = await consulta
+            .GroupBy(g => g.CentroCosteId)
+            .Select(x => new TotalCentroGasto(x.Key, x.Sum(g => g.BaseImponible)))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return grupos;
     }
 
     public async Task<PaginaResultado<GastoDto>> BuscarAsync(Guid empresaId, FiltroGastos filtro, Paginacion paginacion, CancellationToken ct = default)

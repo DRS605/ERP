@@ -26,6 +26,7 @@ using AlxorCore.Divisas.Infraestructura;
 using AlxorCore.Aprobaciones.Infraestructura;
 using AlxorCore.Integraciones.Infraestructura;
 using AlxorCore.Personalizacion.Infraestructura;
+using AlxorCore.Analitica.Infraestructura;
 using AlxorCore.Organizacion.Infraestructura.Persistencia;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,7 @@ builder.Services.AgregarModuloDivisas(builder.Configuration);
 builder.Services.AgregarModuloAprobaciones(builder.Configuration);
 builder.Services.AgregarModuloIntegraciones(builder.Configuration);
 builder.Services.AgregarModuloPersonalizacion(builder.Configuration);
+builder.Services.AgregarModuloAnalitica(builder.Configuration);
 
 // El publicador de eventos que alimenta las integraciones (API/webhooks) reemplaza al provisional
 // que solo registraba en el log; debe registrarse tras los módulos para ser el resuelto.
@@ -195,6 +197,7 @@ if (app.Environment.IsDevelopment())
     await ambito.ServiceProvider.GetRequiredService<AlxorCore.Aprobaciones.Infraestructura.AprobacionesDbContext>().Database.MigrateAsync().ConfigureAwait(false);
     await ambito.ServiceProvider.GetRequiredService<AlxorCore.Integraciones.Infraestructura.IntegracionesDbContext>().Database.MigrateAsync().ConfigureAwait(false);
     await ambito.ServiceProvider.GetRequiredService<AlxorCore.Personalizacion.Infraestructura.PersonalizacionDbContext>().Database.MigrateAsync().ConfigureAwait(false);
+    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Analitica.Infraestructura.AnaliticaDbContext>().Database.MigrateAsync().ConfigureAwait(false);
 
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -278,6 +281,7 @@ app.MapearAprobaciones();
 app.MapearIntegraciones();
 app.MapearPersonalizacion();
 app.MapearModulos();
+app.MapearAnalitica();
 app.MapearCuenta();
 app.MapearImportacion();
 app.MapearImportacionCompras();
