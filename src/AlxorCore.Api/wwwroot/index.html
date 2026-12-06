@@ -304,7 +304,7 @@
     <div class="promo">
       <div class="wordmark"><span class="mark"><svg viewBox="0 0 48 48" fill="none"><path d="M39.6 20.4 A16 16 0 1 0 39.6 27.6" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="24" r="3.2" fill="#22d3ee"/><path d="M15.5 24 a8.5 8.5 0 0 1 17 0" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round"/><circle cx="32.5" cy="24" r="2" fill="#22d3ee"/></svg></span><span class="brandtext"><b>Core Evolution</b><small>by Map Technology</small></span></div>
       <h2>El ERP que evoluciona con tu negocio.</h2>
-      <p class="lead">Facturación, tesorería, inventario e informes en una sola plataforma. Potente por dentro, simple por fuera.</p>
+      <p class="lead">Facturación, tesorería, inventario e informes en una sola plataforma, conforme a VeriFactu y al SII.</p>
       <ul>
         <li>${'' /* placeholders replaced below */}</li>
       </ul>
@@ -3117,7 +3117,7 @@
         empresa.iban=e.iban; empresa.identificadorAcreedor=e.identificadorAcreedor; toast("Datos de cobro guardados","ok");
       }catch(err){ toast(err.message,"err"); } }
     function panelDatosHtml(){
-      const cuerpo=`<p class="muted" style="margin:0 0 14px">Tus datos son tuyos. Puedes descargar una copia completa de la empresa (clientes, artículos, facturas, gastos…) en cualquier momento (RGPD: derecho de acceso y portabilidad).</p>
+      const cuerpo=`<p class="muted" style="margin:0 0 14px">Puedes descargar una copia completa de la empresa (clientes, artículos, facturas, gastos…) en cualquier momento (RGPD: derecho de acceso y portabilidad).</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn small" onclick="exportarDatos()">↓ Exportar mis datos (JSON)</button>
           <a class="btn small ghost" href="/privacidad.html" target="_blank">Política de privacidad</a>
