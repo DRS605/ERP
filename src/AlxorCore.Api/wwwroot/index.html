@@ -782,7 +782,7 @@
           ${f.recargoTotal?`<div class="doc-tot"><span class="muted">Recargo eq.</span><span>${eur(f.recargoTotal)}</span></div>`:""}
           ${f.retencionIrpf?`<div class="doc-tot"><span class="muted">Retención IRPF (${f.porcentajeIrpf}%)</span><span>−${eur(f.retencionIrpf)}</span></div>`:""}
           <div class="doc-tot grand"><span>Total</span><span>${eur(f.total)}</span></div>
-        </div>${vf}
+        </div>${vf}${await cpDetalleHtml("factura", f.id)}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
           <button class="btn small ghost" onclick="abrirPdf('${f.id}')">Ver PDF</button>
           <button class="btn small ghost" onclick="abrirXml('${f.id}')">Registro XML</button>
@@ -3377,6 +3377,15 @@
       if(!data || !data.campos.length || !entidadId) return;
       await api(`/personalizacion/valores/${entidad}/${entidadId}`,{method:"PUT",body:JSON.stringify({valores:cpRecoger(prefijo)})});
     }
+    // Muestra en solo lectura los campos personalizados con valor de una instancia (p. ej. en el detalle).
+    function cpMostrarValor(c){ if(c.tipo==="Booleano") return c.valor==="true"?"Sí":"No"; return cpEscapar(c.valor); }
+    async function cpDetalleHtml(entidad, entidadId){
+      let campos=[]; try{ campos=await api(`/personalizacion/valores/${entidad}/${entidadId}`); }catch(e){ return ""; }
+      const conValor=campos.filter(c=>c.valor!=null && c.valor!=="");
+      if(!conValor.length) return "";
+      const filas=conValor.map(c=>`<div class="f"><small>${cpEscapar(c.etiqueta)}</small><b>${cpMostrarValor(c)}</b></div>`).join("");
+      return `<div style="margin-top:16px"><div class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Campos personalizados</div><div class="doc-grid">${filas}</div></div>`;
+    }
     async function modalCliente(c){ _cacheFormasPago=await api("/formas-pago").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",`<label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
       <label style="margin-top:14px">Domiciliación bancaria (opcional, para remesas SEPA)</label>
@@ -3559,8 +3568,9 @@
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       abrir("Nuevo gasto",`<label>Concepto</label><input id="g_conc" placeholder="Ej. Alquiler, suministros…"/>
         <div class="grid2"><div><label>Proveedor</label><select id="g_prov">${opts}</select></div><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div></div>
-        <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div>`,
-        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); vGastos(); }); }
+        <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div><div id="g_cp"></div>`,
+        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
+      cpCargar("gasto", null, "g_cp", "cpg"); }
     async function modalFactura(src){ const [cs,series,formas]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       const prefijos=[...new Set(["FA",...series.map(s=>s.prefijo)])];
@@ -3579,15 +3589,15 @@
         <label style="margin-top:16px;display:flex;justify-content:space-between;align-items:center">Cargos y descuentos <button class="btn small ghost" onclick="facAnadirCargo()">+ Añadir cargo</button></label>
         <div id="f_cargos">${facCargosHtml()}</div>
         <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label>`,
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label><div id="f_cp"></div>`,
         async()=>{ const serie=document.getElementById("f_serie")?document.getElementById("f_serie").value:null;
           const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>{ const b={descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
             if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; });
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
-          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); vFacturas(); });
+          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); });
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
-      ajustarRecargoCliente(); facTotal(); }
+      ajustarRecargoCliente(); facTotal(); cpCargar("factura", null, "f_cp", "cpf"); }
     let _facLineas=[];
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">

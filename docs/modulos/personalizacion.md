@@ -58,8 +58,9 @@ Un campo **desactivado** deja de pedirse en las fichas pero **conserva** los val
 - **Ajustes → «Campos personalizados»**: definir, editar, activar/desactivar y borrar campos por
   entidad (quien tenga permiso de ajustes de la empresa).
 - **Fichas de cliente, artículo y proveedor**: aparece una sección «Campos personalizados» con los
-  campos activos de esa entidad, que se guardan junto a la ficha. (Factura y gasto tienen la API lista;
-  su ficha se puede cablear igual con dos líneas cuando se necesite.)
+  campos activos de esa entidad, que se guardan junto a la ficha.
+- **Factura y gasto**: los campos se rellenan al crear el documento. En la **factura** se muestran
+  además en su detalle (solo lectura), ya que la factura, una vez emitida, es inmutable.
 
 ## Persistencia
 
