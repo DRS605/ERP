@@ -1,0 +1,65 @@
+using AlxorCore.Api.Comun;
+using Microsoft.Extensions.Options;
+
+namespace AlxorCore.Api.Servicios;
+
+/// <summary>
+/// Proceso en segundo plano que hace una copia de seguridad de la base de datos una vez al día, a
+/// la hora configurada (por defecto, las 3 de la madrugada). Así la empresa tiene sus datos a salvo
+/// sin acordarse de nada. Se puede apagar con <see cref="OpcionesCopias.Automatica"/>.
+/// </summary>
+public sealed class ServicioCopiasDiarias : BackgroundService
+{
+    private readonly ServicioCopias _copias;
+    private readonly ILogger<ServicioCopiasDiarias> _log;
+    private readonly OpcionesCopias _opciones;
+
+    public ServicioCopiasDiarias(ServicioCopias copias, ILogger<ServicioCopiasDiarias> log, IOptions<OpcionesCopias> opciones)
+    {
+        _copias = copias;
+        _log = log;
+        _opciones = opciones.Value;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!_opciones.Automatica)
+        {
+            return;
+        }
+
+        var hora = Math.Clamp(_opciones.HoraDiaria, 0, 23);
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await Task.Delay(ProximaEspera(hora), stoppingToken).ConfigureAwait(false);
+                try
+                {
+                    await _copias.CrearAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    _log.LogWarning(ex, "No se pudo hacer la copia de seguridad automática.");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Apagado normal del servicio.
+        }
+    }
+
+    /// <summary>Tiempo hasta la próxima vez que den las <paramref name="hora"/>:00 (hora local).</summary>
+    private static TimeSpan ProximaEspera(int hora)
+    {
+        var ahora = DateTime.Now;
+        var siguiente = ahora.Date.AddHours(hora);
+        if (siguiente <= ahora)
+        {
+            siguiente = siguiente.AddDays(1);
+        }
+
+        return siguiente - ahora;
+    }
+}

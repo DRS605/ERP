@@ -83,6 +83,11 @@ builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioFacturacionRec
 // --- Buzón de correo de facturas de proveedor (apagado salvo que esté configurado) ---
 builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioBuzonProveedores>();
 
+// --- Copias de seguridad de la base de datos + estado del sistema ---
+builder.Services.Configure<AlxorCore.Api.Comun.OpcionesCopias>(builder.Configuration.GetSection("Backups"));
+builder.Services.AddSingleton<AlxorCore.Api.Comun.ServicioCopias>();
+builder.Services.AddHostedService<AlxorCore.Api.Servicios.ServicioCopiasDiarias>();
+
 // Los enumerados se serializan por nombre en la API.
 builder.Services.ConfigureHttpJsonOptions(opciones =>
     opciones.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -271,6 +276,7 @@ app.MapearIntegraciones();
 app.MapearCuenta();
 app.MapearImportacion();
 app.MapearImportacionCompras();
+app.MapearSistema();
 
 // La nueva interfaz (SPA React) se sirve bajo /app con enrutado en el cliente: cualquier ruta
 // /app/... que no sea un fichero devuelve su index.html. Debe ir antes del fallback general.

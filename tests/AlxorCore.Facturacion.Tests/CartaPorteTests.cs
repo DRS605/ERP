@@ -10,8 +10,8 @@ public class CartaPorteTests
     private static readonly IReloj Reloj = new RelojFijo();
     private static readonly Guid Empresa = Guid.NewGuid();
 
-    private static (string?, int, decimal)[] DosLineas() =>
-        new[] { ("Palés", 10, 250.5m), ("Cajas", 5, 30m) };
+    private static (string?, int, decimal, string?)[] DosLineas() =>
+        new[] { ((string?)"Palés", 10, 250.5m, (string?)null), ("Cajas", 5, 30m, (string?)null) };
 
     [Fact]
     public void Crear_calcula_totales_de_bultos_y_peso()
@@ -40,7 +40,7 @@ public class CartaPorteTests
     {
         CartaPorte.Crear(Empresa, null, 2026, 1, new DateOnly(2026, 3, 1),
             "Rem", null, null, "Dest", null, null, null, null, "O", "D", null, null, null,
-            Array.Empty<(string?, int, decimal)>(), Reloj)
+            Array.Empty<(string?, int, decimal, string?)>(), Reloj)
             .EsFallo.Should().BeTrue();
     }
 

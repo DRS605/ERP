@@ -411,7 +411,7 @@
     (function(){ aplicarPaleta(paletaActual()); })();
 
     const API = "";
-    const APP_BUILD="agro-1 · céntimo ✓";   // versión visible (marcador interno: coreevo-build tpv-centimo-v2)
+    const APP_BUILD="agro-1 · céntimo ✓ · sistema ✓";   // versión visible (marcador interno: coreevo-build sistema-v1)
     let token=null, empresa=null, usuario=null, vista="inicio";
     const eur = n => (Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
     const fdate = s => { if(!s) return ""; const p=String(s).slice(0,10).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(s); };
@@ -2889,7 +2889,9 @@
       try{ panelPlantilla=await panelPlantillaHtml(); }catch(e){ panelPlantilla=""; }
       let panelPlan="";
       try{ panelPlan=await panelPlanHtml(); }catch(e){ panelPlan=""; }
-      view(panelAparienciaHtml()+panelPlan+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelAudit);
+      let panelSistema="";
+      try{ panelSistema=await panelSistemaHtml(); }catch(e){ panelSistema=""; }
+      view(panelAparienciaHtml()+panelPlan+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -3143,6 +3145,35 @@
       const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a");
       a.href=u; a.download="alxor-datos.json"; a.click(); URL.revokeObjectURL(u);
       toast("Datos exportados.","ok"); }catch(e){ toast(e.message,"err"); } }
+    function fmtBytes(n){ if(n==null) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0,v=Number(n); while(v>=1024&&i<u.length-1){v/=1024;i++;} return (i?v.toFixed(1):v)+" "+u[i]; }
+    async function panelSistemaHtml(){
+      if(!ESADMIN) return "";
+      let e; try{ e=await api("/sistema/estado"); }catch(err){ return ""; }
+      let copias=[]; try{ copias=await api("/sistema/copias"); }catch(err){ copias=[]; }
+      const fmtF=f=>{ const d=new Date(f); return d.toLocaleDateString("es-ES")+" "+d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}); };
+      const salud=e.baseDatosOk?'<span class="pill ok">Operativa</span>':'<span class="pill neg">Sin conexión</span>';
+      const auto=e.copiasAutomaticas?'<span class="pill ok">Activadas (diarias)</span>':'<span class="pill part">Desactivadas</span>';
+      const ultima=e.ultimaCopia?`${fmtF(e.ultimaCopia.fecha)} · ${fmtBytes(e.ultimaCopia.tamanoBytes)}`:'<span class="muted">Ninguna todavía</span>';
+      const tiles=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px">
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Base de datos</div><div style="margin-top:6px">${salud}</div></div>
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Tamaño de datos</div><div style="margin-top:6px"><strong>${fmtBytes(e.tamanoBaseDatosBytes)}</strong></div></div>
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Empresas</div><div style="margin-top:6px"><strong>${e.empresas}</strong></div></div>
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Copia automática</div><div style="margin-top:6px">${auto}</div></div>
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Última copia</div><div style="margin-top:6px">${ultima}</div></div>
+      </div>`;
+      const filas=copias.length?copias.map(c=>`<tr><td class="mono">${c.nombre}</td><td class="muted">${fmtF(c.fecha)}</td><td class="num mono">${fmtBytes(c.tamanoBytes)}</td><td class="right"><button class="btn small ghost" onclick="descargarCopia('${c.nombre.replace(/'/g,"")}')">↓ Descargar</button></td></tr>`).join("")
+        :'<tr><td colspan="4" class="muted">Aún no hay copias. Pulsa «Copia ahora» para crear la primera.</td></tr>';
+      const intro=`<p class="muted" style="margin:0 0 14px">Vista rápida de que todo está sano y de que los datos están respaldados. Las copias son de <strong>toda la base de datos</strong> (todas las empresas) en formato comprimido de PostgreSQL (<span class="mono">pg_restore</span>). Versión <span class="mono">${e.version}</span>.</p>`;
+      const tabla=`<table><thead><tr><th>Copia</th><th>Fecha</th><th class="num">Tamaño</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      return panel("Sistema · copias de seguridad",intro+tiles+tabla,`<button class="btn small" onclick="crearCopia()">Copia ahora</button>`);
+    }
+    async function crearCopia(){ try{ toast("Creando copia…"); await api("/sistema/copias",{method:"POST"}); toast("Copia creada.","ok"); vAjustes(); }catch(e){ toast(e.message,"err"); } }
+    async function descargarCopia(nombre){ try{
+      const r=await fetch("/sistema/copias/"+encodeURIComponent(nombre),{headers:{Authorization:"Bearer "+token}});
+      if(!r.ok) throw new Error("No se pudo descargar la copia.");
+      const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a");
+      a.href=u; a.download=nombre; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000);
+    }catch(e){ toast(e.message,"err"); } }
     async function panelAuditoriaHtml(){
       const rs=await api("/auditoria?limite=50");
       if(!rs.length) return panel("Actividad reciente",'<p class="muted">Todavía no hay actividad registrada.</p>');
