@@ -325,7 +325,7 @@
         <button class="btn" onclick="entrar()">Entrar</button>
         <div style="text-align:right;margin-top:12px"><a href="#" onclick="mostrarRecuperar();return false" style="color:var(--accent);font-size:13px;text-decoration:none">¿Olvidaste tu contraseña?</a></div>
         <div class="error" id="loginError"></div>
-        <div style="text-align:center;margin-top:16px"><a href="/app/" style="color:var(--accent);font-size:12.5px;font-weight:600;text-decoration:none">✨ Probar la nueva interfaz (vista previa)</a></div>
+        <div style="text-align:center;margin-top:16px"><a href="/app/" style="color:var(--accent);font-size:12.5px;font-weight:600;text-decoration:none">Probar la nueva interfaz (vista previa)</a></div>
         <div style="text-align:center;margin-top:18px;font-size:12px;color:#8aa0ad">
           <a href="/privacidad.html" target="_blank" style="color:inherit">Privacidad</a> ·
           <a href="/terminos.html" target="_blank" style="color:inherit">Términos</a>
@@ -411,7 +411,7 @@
     (function(){ aplicarPaleta(paletaActual()); })();
 
     const API = "";
-    const APP_BUILD="agro-1 · céntimo ✓ · sistema ✓ · campos ✓";   // versión visible (marcador interno: coreevo-build personalizacion-v1)
+    const APP_BUILD="2026.1";   // versión visible (marcador interno: meta coreevo-build)
     let token=null, empresa=null, usuario=null, vista="inicio";
     const eur = n => (Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
     const fdate = s => { if(!s) return ""; const p=String(s).slice(0,10).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(s); };
@@ -713,27 +713,27 @@
     function cmdkCerrar(){ document.getElementById("cmdkBg").classList.remove("show"); }
     // Accesos rápidos de navegación (siempre presentes).
     function cmdkBase(){ return [
-      {tag:"Ir a",label:"Inicio",ico:"🏠",go:()=>ir("inicio")},
-      {tag:"Ir a",label:"Facturas",ico:"📄",go:()=>ir("facturas")},
-      {tag:"Ir a",label:"Clientes",ico:"👤",go:()=>ir("clientes")},
-      {tag:"Ir a",label:"Artículos",ico:"📦",go:()=>ir("productos")},
-      {tag:"Ir a",label:"Pedidos de compra",ico:"🧾",go:()=>ir("pedidos")},
-      {tag:"Ir a",label:"Inventario",ico:"🏬",go:()=>ir("inventario")},
-      {tag:"Ir a",label:"Contabilidad",ico:"📊",go:()=>ir("contabilidad")},
-      {tag:"Ir a",label:"Informes",ico:"📈",go:()=>ir("informes")},
-      {tag:"Acción",label:"Nueva factura",ico:"✚",go:()=>{ir("facturas");setTimeout(modalFactura,60);}},
-      {tag:"Acción",label:"Nuevo cliente",ico:"✚",go:()=>{ir("clientes");setTimeout(()=>modalCliente(),60);}},
-      {tag:"Acción",label:"Nuevo artículo",ico:"✚",go:()=>{ir("productos");setTimeout(()=>modalProducto(),60);}},
+      {tag:"Ir a",label:"Inicio",go:()=>ir("inicio")},
+      {tag:"Ir a",label:"Facturas",go:()=>ir("facturas")},
+      {tag:"Ir a",label:"Clientes",go:()=>ir("clientes")},
+      {tag:"Ir a",label:"Artículos",go:()=>ir("productos")},
+      {tag:"Ir a",label:"Pedidos de compra",go:()=>ir("pedidos")},
+      {tag:"Ir a",label:"Inventario",go:()=>ir("inventario")},
+      {tag:"Ir a",label:"Contabilidad",go:()=>ir("contabilidad")},
+      {tag:"Ir a",label:"Informes",go:()=>ir("informes")},
+      {tag:"Acción",label:"Nueva factura",go:()=>{ir("facturas");setTimeout(modalFactura,60);}},
+      {tag:"Acción",label:"Nuevo cliente",go:()=>{ir("clientes");setTimeout(()=>modalCliente(),60);}},
+      {tag:"Acción",label:"Nuevo artículo",go:()=>{ir("productos");setTimeout(()=>modalProducto(),60);}},
     ]; }
     async function cmdkCargar(){
       const [fac,cli,prod,prov]=await Promise.all([
         api("/facturas").catch(()=>[]), api("/clientes").catch(()=>[]),
         api("/productos").catch(()=>[]), api("/proveedores").catch(()=>[])]);
       const it=[];
-      fac.forEach(f=>it.push({tag:"Factura",ico:"📄",label:f.numeroCompleto+" · "+f.clienteNombre,sub:eur(f.total)+" · "+fdate(f.fechaEmision),go:()=>abrirFactura(f.id)}));
-      cli.forEach(c=>it.push({tag:"Cliente",ico:"👤",label:c.nombre,sub:c.nifFiscal||c.email||"",go:()=>ir("clientes")}));
-      prod.forEach(p=>it.push({tag:"Artículo",ico:"📦",label:p.nombre,sub:(p.referencia?p.referencia+" · ":"")+eur(p.precioUnitario),go:()=>ir("productos")}));
-      prov.forEach(p=>it.push({tag:"Proveedor",ico:"🏢",label:p.nombre,sub:p.nifFiscal||"",go:()=>ir("proveedores")}));
+      fac.forEach(f=>it.push({tag:"Factura",label:f.numeroCompleto+" · "+f.clienteNombre,sub:eur(f.total)+" · "+fdate(f.fechaEmision),go:()=>abrirFactura(f.id)}));
+      cli.forEach(c=>it.push({tag:"Cliente",label:c.nombre,sub:c.nifFiscal||c.email||"",go:()=>ir("clientes")}));
+      prod.forEach(p=>it.push({tag:"Artículo",label:p.nombre,sub:(p.referencia?p.referencia+" · ":"")+eur(p.precioUnitario),go:()=>ir("productos")}));
+      prov.forEach(p=>it.push({tag:"Proveedor",label:p.nombre,sub:p.nifFiscal||"",go:()=>ir("proveedores")}));
       _cmdkDatos=it; _cmdkListo=true;
     }
     let _cmdkDatos=[];
@@ -848,7 +848,7 @@
       const benef=(d.facturadoMes||0)-(d.gastadoMes||0);
       const hero=`<div class="hero">
         <span class="eyebrow"><span class="dot"></span>${fecha.charAt(0).toUpperCase()+fecha.slice(1)}</span>
-        <h1>${saludo}, ${nombre} 👋</h1>
+        <h1>${saludo}, ${nombre}</h1>
         <p>Este es el pulso de <strong>${empresa.razonSocial}</strong>. Emite una factura, registra un gasto o deja que Core Evolution facture solo por ti.</p>
         <div class="acciones">
           <button class="btn light" onclick="modalFactura()">＋ Nueva factura</button>
@@ -1063,7 +1063,7 @@
       const filas=d.apuntes.map((a,i)=>{
         const imp=`<span class="${a.importe<0?'neg':''}">${eur(a.importe)}</span>`;
         let acc;
-        if(a.hecho){ acc='<span class="pill ok">Registrado ✓</span>'; }
+        if(a.hecho){ acc='<span class="pill ok">Registrado</span>'; }
         else if(a.sugerencia){ acc=`<button class="btn small" onclick="concRegistrar(${i})">${a.sugerencia.tipo==='Cobro'?'Registrar cobro':'Registrar pago'}</button><br><small class="muted">${a.sugerencia.documento}</small>`; }
         else { acc='<span class="muted">Sin casar</span>'; }
         return `<tr><td class="muted">${fdate(a.fecha)}</td><td>${a.concepto}</td><td class="num"><strong>${imp}</strong></td><td class="right">${acc}</td></tr>`;
@@ -1085,9 +1085,9 @@
       tpvCart=[];
       const soporta = ('BarcodeDetector' in window);
       const scanBtn = soporta
-        ? `<button class="btn small" onclick="tpvEscanear()" id="tpvScanBtn">📷 Escanear con cámara</button>`
-        : `<button class="btn small secondary" onclick="tpvSinCamara()">📷 Escáner de cámara</button>`;
-      const izq=`<div class="panel"><div class="panel-head"><h2>Punto de venta</h2><div style="display:flex;gap:8px">${scanBtn}<button class="btn small ghost" onclick="modalCierreCaja()">🧾 Cierre de caja</button></div></div>
+        ? `<button class="btn small" onclick="tpvEscanear()" id="tpvScanBtn">Escanear con cámara</button>`
+        : `<button class="btn small secondary" onclick="tpvSinCamara()">Escáner de cámara</button>`;
+      const izq=`<div class="panel"><div class="panel-head"><h2>Punto de venta</h2><div style="display:flex;gap:8px">${scanBtn}<button class="btn small ghost" onclick="modalCierreCaja()">Cierre de caja</button></div></div>
         <div style="padding:16px 18px">
           <div id="tpvUltimo"></div>
           <div id="tpvVideoWrap"><video id="tpvVideo" playsinline muted></video><div class="scanline"></div><div class="scanhint">Apunta al código de barras del artículo · <a href="#" onclick="tpvParar();return false" style="color:#7fe3f7">detener</a></div></div>
@@ -1101,7 +1101,7 @@
     }
     function tpvPintarUltimo(){ const el=document.getElementById("tpvUltimo"); if(!el)return;
       if(!tpvUltimoTicket){ el.innerHTML=""; return; }
-      el.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin-bottom:14px"><span>Último ticket: <strong class="mono">${tpvUltimoTicket.numero}</strong> · ${eur(tpvUltimoTicket.total)} <span class="muted">(${tpvUltimoTicket.metodo})</span></span><button class="btn small ghost" onclick="imprimirTicket('${tpvUltimoTicket.id}')">🖨️ Imprimir ticket</button></div>`; }
+      el.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin-bottom:14px"><span>Último ticket: <strong class="mono">${tpvUltimoTicket.numero}</strong> · ${eur(tpvUltimoTicket.total)} <span class="muted">(${tpvUltimoTicket.metodo})</span></span><button class="btn small ghost" onclick="imprimirTicket('${tpvUltimoTicket.id}')">Imprimir ticket</button></div>`; }
     function tpvSinCamara(){ toast("Tu navegador no permite escáner de cámara aquí. Usa un lector USB o el buscador.","err"); }
     function tpvBuscarKey(e){ if(e.key!=="Enter")return; const q=e.target.value.trim(); if(!q)return;
       const p=tpvProductos.find(x=>x.referencia&&x.referencia.toLowerCase()===q.toLowerCase());
@@ -1287,11 +1287,11 @@
       const provNombre=id=>{ const p=provs.find(x=>x.id===id); return p?p.nombre:"—"; };
       const margen=p=>{ const m=p.precioUnitario-(p.precioCompra||0); return p.precioCompra?`<span class="pill ${m>=0?'ok':'neg'}">${eur(m)}</span>`:'<span class="muted">—</span>'; };
       const stockCell=p=>{ if(!p.controlarStock) return '<span class="muted">—</span>'; const s=p.stock||0; const cls=s<=0?'neg':(s<5?'wait':'ok'); return `<span class="pill ${cls}">${numCant(s)}</span>`; };
-      const stockBtn=p=>p.controlarStock?`<button class="btn small ghost" onclick="event.stopPropagation();modalStock('${p.id}')" title="Stock">📦</button> `:'';
+      const stockBtn=p=>p.controlarStock?`<button class="btn small ghost" onclick="event.stopPropagation();modalStock('${p.id}')" title="Stock">Stock</button> `:'';
       const badge=p=>{ if(p.esPlantilla) return ' <span class="pill part" style="font-size:10px">plantilla</span>'; if(p.productoPadreId) return ` <span class="pill" style="font-size:10px">variante: ${p.variante}</span>`; if(p.esCompuesto) return ' <span class="pill" style="font-size:10px">compuesto</span>'; return ''; };
       const varBtn=p=>p.productoPadreId?'':`<button class="btn small secondary" onclick="event.stopPropagation();modalVariantes('${p.id}','${p.nombre.replace(/'/g,"")}')" title="Variantes">Variantes</button> `;
       const famOpts=[["","Todas las familias"]].concat((fams||[]).filter(f=>f.activo).map(f=>[f.id,`${'— '.repeat(f.nivel)}${f.nombre}`]));
-      const acciones=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small ghost" onclick="modalImportarFactura()">📦 Importar factura proveedor</button><button class="btn small ghost" onclick="modalImportarPrecios()">🏷️ Importar precios</button><button class="btn small ghost" onclick="modalImportar('productos')">↥ CSV</button><button class="btn small" onclick="modalProducto()">+ Nuevo</button></div>`;
+      const acciones=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small ghost" onclick="modalImportarFactura()">Importar factura proveedor</button><button class="btn small ghost" onclick="modalImportarPrecios()">Importar precios</button><button class="btn small ghost" onclick="modalImportar('productos')">↥ CSV</button><button class="btn small" onclick="modalProducto()">+ Nuevo</button></div>`;
       listaServidor({
         clave:"productos", endpoint:"/productos/buscar", titulo:"Artículos", acciones,
         filtros:[
@@ -1334,7 +1334,7 @@
       const filas=fams.map(f=>{
         const sangria=f.nivel>0?`<span class="muted">${'&nbsp;&nbsp;&nbsp;&nbsp;'.repeat(f.nivel)}└ </span>`:'';
         const estado=f.activo?'':' <span class="pill neg" style="font-size:10px">inactiva</span>';
-        return `<tr data-b="${(f.rutaCompleta||f.nombre).toLowerCase()}"><td>${sangria}<strong>${f.nombre}</strong>${estado}</td><td class="muted mono">${f.codigo||"—"}</td><td class="muted">${f.rutaCompleta}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalFamilia('${f.id}')">Editar</button> <button class="btn small ghost" onclick="borrarFamilia('${f.id}')" title="Eliminar">🗑</button></td></tr>`;
+        return `<tr data-b="${(f.rutaCompleta||f.nombre).toLowerCase()}"><td>${sangria}<strong>${f.nombre}</strong>${estado}</td><td class="muted mono">${f.codigo||"—"}</td><td class="muted">${f.rutaCompleta}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalFamilia('${f.id}')">Editar</button> <button class="btn small ghost" onclick="borrarFamilia('${f.id}')" title="Eliminar">Eliminar</button></td></tr>`;
       }).join("");
       const acciones=`<div style="display:flex;gap:10px;align-items:center"><input id="famBuscar" placeholder="Buscar familia…" style="max-width:220px;padding:8px 12px" oninput="filtrarFamilias()"/><button class="btn small" onclick="modalFamilia()">+ Nueva familia</button></div>`;
       const cuerpo=fams.length
@@ -1511,7 +1511,7 @@
       const pName=id=>{ const p=prod.find(x=>x.id===id); return p?p.nombre:(id||"").slice(0,8); };
       const cadRows=(cad||[]).map(c=>{ const est=c.caducado?'<span class="pill neg">Caducado</span>':(c.diasParaCaducar!=null&&c.diasParaCaducar<=7?'<span class="pill" style="background:#fde68a;color:#92400e">Urge</span>':'<span class="pill ok">OK</span>');
         return `<tr><td>${pName(c.productoId)}</td><td class="mono">${c.lote}</td><td>${c.caducidad?fdate(c.caducidad):'—'}</td><td class="num">${c.diasParaCaducar==null?'—':c.diasParaCaducar+' d'}</td><td class="num">${numCant(c.stock)}</td><td>${est}</td></tr>`; }).join("");
-      const panelCad=panel("Caducidades próximas (30 días)",(cad&&cad.length)?`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th class="num">Faltan</th><th class="num">Stock</th><th>Estado</th></tr></thead><tbody>${cadRows}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Antes sale lo que antes caduca (FEFO). Revisa lo marcado como <strong>Urge</strong> o <strong>Caducado</strong>.</p>`:'<p class="muted">Nada caduca en los próximos 30 días. 👍</p>');
+      const panelCad=panel("Caducidades próximas (30 días)",(cad&&cad.length)?`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th class="num">Faltan</th><th class="num">Stock</th><th>Estado</th></tr></thead><tbody>${cadRows}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Antes sale lo que antes caduca (FEFO). Revisa lo marcado como <strong>Urge</strong> o <strong>Caducado</strong>.</p>`:'<p class="muted">Nada caduca en los próximos 30 días.</p>');
       const fRows=fincas.map(f=>`<tr><td><strong>${f.nombre}</strong></td><td class="mono">${f.codigo}</td><td class="muted">${f.provincia||'—'}</td><td class="num">${f.superficieHa?numCant(f.superficieHa)+' ha':'—'}</td></tr>`).join("");
       const panelFincas=panel("Fincas",fincas.length?`<table><thead><tr><th>Finca</th><th>Código</th><th>Provincia</th><th class="num">Superficie</th></tr></thead><tbody>${fRows}</tbody></table>`:'<p class="muted">Aún no hay fincas. Da de alta tus parcelas de cultivo.</p>',`<button class="btn small" onclick="modalFinca()">+ Nueva finca</button>`);
       const pRows=partidas.map(p=>`<tr><td class="mono">${p.codigo}</td><td>${p.cultivo||'—'}</td><td>${p.fincaNombre||'—'}</td><td class="muted">${p.campania||'—'}</td><td class="right"><button class="btn small secondary" onclick="modalClasificar('${p.id}')">Clasificar</button></td></tr>`).join("");
@@ -2602,7 +2602,7 @@
       const filas=a.tramos.map(t=>`<tr><td>${t.tramo}</td><td class="num">${t.numDocumentos}</td><td class="num">${eur(t.importe)}</td></tr>`).join("");
       const cuerpo=a.totalPendiente>0
         ?`<table><thead><tr><th>Antigüedad</th><th class="num">Documentos</th><th class="num">Pendiente</th></tr></thead><tbody>${filas}<tr><td><strong>Total pendiente</strong></td><td></td><td class="num"><strong>${eur(a.totalPendiente)}</strong></td></tr></tbody></table>`
-        :'<p class="muted">Sin saldos pendientes de cobro. 🎉</p>';
+        :'<p class="muted">Sin saldos pendientes de cobro.</p>';
       return panel(`Cartera de cobro · antigüedad a ${fdate(a.aLaFecha)}`,cuerpo);
     }
     function panelVentasCliente(v){
@@ -2671,7 +2671,7 @@
         <tr><td><strong>Retenciones a ingresar</strong> <span class="pill ${m111.totalAIngresar>0.005?'neg':'part'}">${m111.totalAIngresar>0.005?'A ingresar':'Sin retenciones'}</span></td><td class="num"><strong>${eur(m111.totalAIngresar)}</strong></td></tr>
         </tbody></table>`:'<p class="muted">Sin datos.</p>';
       const perc=m190?m190.perceptores.map(p=>`<tr><td><strong>${p.nombre}</strong>${p.nif?` <span class="muted">${p.nif}</span>`:''} <span class="pill" style="font-size:11px">Clave ${p.clave}</span></td><td class="num">${eur(p.basePercepciones)}</td><td class="num"><strong>${eur(p.retenciones)}</strong></td></tr>`).join(""):"";
-      const avisos=(m190&&m190.perceptoresSinNif.length)?`<p class="muted" style="font-size:12px;margin:8px 0 0">⚠️ ${m190.perceptoresSinNif.length} perceptor(es) con retención pero <strong>sin NIF</strong> (gasto sin proveedor en la ficha): no pueden incluirse en el fichero oficial. Añádeles la ficha de proveedor con su NIF.</p>`:"";
+      const avisos=(m190&&m190.perceptoresSinNif.length)?`<p class="muted" style="font-size:12px;margin:8px 0 0">${m190.perceptoresSinNif.length} perceptor(es) con retención pero <strong>sin NIF</strong> (gasto sin proveedor en la ficha): no pueden incluirse en el fichero oficial. Añádeles la ficha de proveedor con su NIF.</p>`:"";
       const t190=m190?(m190.perceptores.length?`<table><thead><tr><th>Perceptor</th><th class="num">Percepciones</th><th class="num">Retenciones</th></tr></thead><tbody>${perc}<tr><td class="right"><strong>Total</strong></td><td class="num"><strong>${eur(m190.totalPercepciones)}</strong></td><td class="num"><strong>${eur(m190.totalRetenciones)}</strong></td></tr></tbody></table>${avisos}`:`<p class="muted">Sin retenciones practicadas en ${anio}.</p>${avisos}`):'<p class="muted">Sin datos.</p>';
       const botonFichero=`<button class="btn small ghost" onclick="descargarCasillas('111',${anio},${trimSel})">↓ CSV 111</button>`+((m190&&m190.perceptores.length)?` <button class="btn small ghost" onclick="descargarModelo190(${anio})">↓ Fichero oficial 190</button>`:"");
       const cuerpo=`<div class="grid2">
@@ -2761,16 +2761,16 @@
       const top=(arr,fn,dir)=>[...arr].sort((x,y)=>dir*(fn(y)-fn(x))).slice(0,5);
       const tabla=(titulo,emoji,arr,valfn,vallbl,cls)=>{
         const filas=arr.map((p,i)=>`<tr><td class="muted">${i+1}</td><td><strong>${p.descripcion}</strong><br><small class="muted">${eur(p.ingresos)} · margen ${pct(p).toFixed(0)}%</small></td><td class="num"><strong class="${cls||''}">${valfn(p)}</strong></td></tr>`).join("");
-        return `<div><h4 style="margin:0 0 8px">${emoji} ${titulo}</h4><table><thead><tr><th></th><th></th><th class="num">${vallbl}</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+        return `<div><h4 style="margin:0 0 8px">${emoji?emoji+' ':''}${titulo}</h4><table><thead><tr><th></th><th></th><th class="num">${vallbl}</th></tr></thead><tbody>${filas}</tbody></table></div>`;
       };
       const rentables=top(b.porProducto,p=>p.margen,1);
       const ventas=top(b.porProducto,p=>p.ingresos,1);
       const flojos=top(b.porProducto,p=>p.margen,-1);
       const cuerpo=`<div class="grid2" style="grid-template-columns:1fr 1fr">
-        ${tabla('Más rentables','🏆',rentables,p=>eur(p.margen),'Margen')}
-        ${tabla('Rey de las ventas','👑',ventas,p=>eur(p.ingresos),'Ingresos')}
+        ${tabla('Más rentables','',rentables,p=>eur(p.margen),'Margen')}
+        ${tabla('Más vendidos','',ventas,p=>eur(p.ingresos),'Ingresos')}
       </div>
-      <div style="margin-top:16px">${tabla('Donde se gana menos','⚠️',flojos,p=>eur(p.margen),'Margen','')}</div>
+      <div style="margin-top:16px">${tabla('Donde se gana menos','',flojos,p=>eur(p.margen),'Margen','')}</div>
       <p class="muted" style="font-size:12px;margin:14px 0 0">Ranking de los artículos vendidos en ${anio}, por margen e ingresos. El margen % es sobre ingresos.</p>`;
       return panel("Ranking de artículos",cuerpo);
     }
@@ -3408,7 +3408,7 @@
           </div>
         </fieldset>
       </div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0">💡 Escribe el precio en la casilla que prefieras (normalmente <strong>Con IVA</strong>, lo que paga el cliente): la otra se calcula sola según el IVA del artículo.</p>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Introduce el precio con o sin IVA; la otra casilla se calcula según el IVA del artículo.</p>
       <label>Proveedor habitual (opcional)</label><select id="p_prov">${provOpts}</select>
       <label style="margin-top:14px">Familia (opcional, para reglas de contabilización)</label>
       <select id="p_familiaId">${famOpts}</select>
@@ -3435,7 +3435,7 @@
         </div>
       </details>`:''}
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="p_stock_ctrl" type="checkbox" style="width:auto" onchange="document.getElementById('p_stock_box').style.display=this.checked?'block':'none'"/> Llevar control de stock (existencias)</label>
-      <div id="p_stock_box" style="display:none;margin-top:8px"><label>Stock inicial (en unidad base)${editar?' <span class="muted">(no se modifica al editar; usa el botón 📦)</span>':''}</label><input id="p_stock_ini" type="number" step="0.001" value="0" ${editar?'disabled':''}/></div>
+      <div id="p_stock_box" style="display:none;margin-top:8px"><label>Stock inicial (en unidad base)${editar?' <span class="muted">(no se modifica al editar; usa el botón de stock)</span>':''}</label><input id="p_stock_ini" type="number" step="0.001" value="0" ${editar?'disabled':''}/></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">El precio de compra sirve para calcular el margen en el informe de beneficio. El stock se descuenta automáticamente al facturar.</p><div id="p_cp"></div>`,
       async()=>{ const fc=Number(val("p_fcompra")||1)||1, fv=Number(val("p_fventa")||1)||1;
         const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:(p&&p.tipo)?p.tipo:"Servicio",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0)});
@@ -3633,7 +3633,7 @@
     // Enlaces de correo: verificar cuenta o restablecer contraseña.
     if (_params.get("verificar")) {
       api("/auth/verificar-email",{method:"POST",body:JSON.stringify({token:_params.get("verificar")})})
-        .then(()=>toast("Correo verificado ✓","ok")).catch(()=>toast("El enlace de verificación no es válido o ha caducado.","err"));
+        .then(()=>toast("Correo verificado","ok")).catch(()=>toast("El enlace de verificación no es válido o ha caducado.","err"));
     }
     if (_params.get("restablecer")) {
       mostrarRecuperar();
