@@ -84,6 +84,7 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
         var divisas = ambito.ServiceProvider.GetRequiredService<AlxorCore.Divisas.Infraestructura.DivisasDbContext>();
         var aprobaciones = ambito.ServiceProvider.GetRequiredService<AlxorCore.Aprobaciones.Infraestructura.AprobacionesDbContext>();
         var integraciones = ambito.ServiceProvider.GetRequiredService<AlxorCore.Integraciones.Infraestructura.IntegracionesDbContext>();
+        var personalizacion = ambito.ServiceProvider.GetRequiredService<AlxorCore.Personalizacion.Infraestructura.PersonalizacionDbContext>();
 
         await identidad.Database.MigrateAsync().ConfigureAwait(false);
         await organizacion.Database.MigrateAsync().ConfigureAwait(false);
@@ -103,6 +104,7 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
         await divisas.Database.MigrateAsync().ConfigureAwait(false);
         await aprobaciones.Database.MigrateAsync().ConfigureAwait(false);
         await integraciones.Database.MigrateAsync().ConfigureAwait(false);
+        await personalizacion.Database.MigrateAsync().ConfigureAwait(false);
 
         await LimpiarBaseDatosAsync(identidad).ConfigureAwait(false);
     }
