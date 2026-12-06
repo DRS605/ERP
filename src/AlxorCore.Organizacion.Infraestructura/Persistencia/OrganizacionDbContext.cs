@@ -42,6 +42,8 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
     /// <summary>Instalaciones vendidas (panel de la plataforma). Dato global, no por empresa.</summary>
     public DbSet<Instalacion> Instalaciones => Set<Instalacion>();
 
+    public DbSet<ModuloEmpresa> ModulosEmpresa => Set<ModuloEmpresa>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

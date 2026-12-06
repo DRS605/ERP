@@ -23,6 +23,18 @@ public interface IRepositorioEmpresas
     void Agregar(Empresa empresa);
 }
 
+/// <summary>Repositorio de overrides de activación de módulos por empresa.</summary>
+public interface IRepositorioModulos
+{
+    Task<IReadOnlyList<ModuloEmpresa>> ListarPorEmpresaAsync(Guid empresaId, CancellationToken ct = default);
+
+    Task<ModuloEmpresa?> ObtenerAsync(Guid empresaId, string clave, CancellationToken ct = default);
+
+    void Agregar(ModuloEmpresa modulo);
+
+    void Eliminar(ModuloEmpresa modulo);
+}
+
 /// <summary>Repositorio de membresías.</summary>
 public interface IRepositorioMembresias
 {

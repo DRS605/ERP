@@ -63,6 +63,10 @@ public static class RegistroServicios
         servicios.AddScoped<ActualizarMetodoValoracion>();
         servicios.AddScoped<ActualizarControlRiesgo>();
         servicios.AddScoped<CambiarPlan>();
+        servicios.AddScoped<IRepositorioModulos, RepositorioModulos>();
+        servicios.AddScoped<ListarModulos>();
+        servicios.AddScoped<ModulosActivos>();
+        servicios.AddScoped<EstablecerModulo>();
         servicios.AddScoped<IRepositorioInstalaciones, RepositorioInstalaciones>();
         servicios.AddScoped<ListarInstalaciones>();
         servicios.AddScoped<ResumenPlataforma>();

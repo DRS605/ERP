@@ -473,6 +473,9 @@
     const NIVEL_PLAN = { Autonomo:1, Pyme:2, Empresa:3 };
     let PLAN = 3; // nivel actual (se ajusta al entrar según la empresa).
     let ESADMIN = false; // ¿el usuario es administrador de la plataforma? (ve "Instalaciones")
+    let MODULOS_ACTIVOS = null; // claves de módulos activos de la empresa (null = aún sin cargar: se usa el plan).
+    // ¿está activo este módulo? Si aún no se ha cargado la lista, se cae al criterio del plan.
+    const moduloActivo = (k, min) => MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN);
     const NAV = [
       { t:"item", k:"inicio", l:"Inicio", min:1 },
       { t:"grupo", k:"ventas", l:"Ventas", items:[["tpv","TPV · Tickets",1],["facturas","Facturas",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["recurrentes","Facturación periódica",1],["clientes","Clientes",1],["cobros","Cobros",1]] },
@@ -489,11 +492,11 @@
     function renderNav() {
       return NAV.map(n => {
         if (n.t === "item") {
-          if (n.soloAdmin && !ESADMIN) return "";
-          if ((n.min||1) > PLAN) return "";
+          if (n.soloAdmin) return ESADMIN ? `<a class="navitem" data-k="${n.k}" onclick="ir('${n.k}')">${ICON[n.k]}<span>${n.l}</span></a>` : "";
+          if (!moduloActivo(n.k, n.min)) return "";
           return `<a class="navitem" data-k="${n.k}" onclick="ir('${n.k}')">${ICON[n.k]}<span>${n.l}</span></a>`;
         }
-        const visibles = n.items.filter(it => (it[2]||1) <= PLAN);
+        const visibles = n.items.filter(it => moduloActivo(it[0], it[2]));
         if (!visibles.length) return "";   // carpeta sin opciones para este plan: se oculta
         const links = visibles.map(([k,l]) => `<a class="navsub" data-k="${k}" onclick="ir('${k}')"><span>${l}</span></a>`).join("");
         return `<div class="navgroup${n.cerrado?' closed':''}" data-g="${n.k}"><div class="navhead" onclick="toggleGrupo('${n.k}')">${ICON[n.k]}<span>${n.l}</span><svg class="chev" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6"/></svg></div><div class="subnav">${links}</div></div>`;
@@ -590,6 +593,7 @@
       Promise.all([
         api("/empresas/actual").then(e=>{ PLAN = NIVEL_PLAN[e?.plan] || 3; }).catch(()=>{ PLAN = 3; }),
         api("/plataforma/soy-admin").then(r=>{ ESADMIN = !!r?.esAdmin; }).catch(()=>{ ESADMIN = false; }),
+        api("/modulos/activos").then(a=>{ MODULOS_ACTIVOS = Array.isArray(a) ? a : null; }).catch(()=>{ MODULOS_ACTIVOS = null; }),
       ]).finally(()=>{
         document.getElementById("nav").innerHTML=renderNav();
         ir("inicio");
@@ -598,7 +602,10 @@
 
     function toggleMenu(){ const s=document.querySelector(".sidebar"), b=document.getElementById("backdrop"); const abierto=s.classList.toggle("open"); b.classList.toggle("show",abierto); }
     function closeMenu(){ const s=document.querySelector(".sidebar"), b=document.getElementById("backdrop"); if(s)s.classList.remove("open"); if(b)b.classList.remove("show"); }
-    function ir(k){ closeMenu(); if(vista==="tpv" && k!=="tpv" && typeof tpvParar==="function") tpvParar(); vista=k;
+    function ir(k){ closeMenu();
+      // No se puede entrar a un módulo desactivado para esta empresa (ni por ⌘K ni por enlace directo).
+      if(MODULOS_ACTIVOS && k!=="instalaciones" && !moduloActivo(k)) k="inicio";
+      if(vista==="tpv" && k!=="tpv" && typeof tpvParar==="function") tpvParar(); vista=k;
       document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active",a.dataset.k===k));
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed");
@@ -711,20 +718,20 @@
       if(!_cmdkListo){ await cmdkCargar(); cmdkFiltrar(); }
     }
     function cmdkCerrar(){ document.getElementById("cmdkBg").classList.remove("show"); }
-    // Accesos rápidos de navegación (siempre presentes).
+    // Accesos rápidos de navegación (solo de los módulos activos de la empresa).
     function cmdkBase(){ return [
-      {tag:"Ir a",label:"Inicio",go:()=>ir("inicio")},
-      {tag:"Ir a",label:"Facturas",go:()=>ir("facturas")},
-      {tag:"Ir a",label:"Clientes",go:()=>ir("clientes")},
-      {tag:"Ir a",label:"Artículos",go:()=>ir("productos")},
-      {tag:"Ir a",label:"Pedidos de compra",go:()=>ir("pedidos")},
-      {tag:"Ir a",label:"Inventario",go:()=>ir("inventario")},
-      {tag:"Ir a",label:"Contabilidad",go:()=>ir("contabilidad")},
-      {tag:"Ir a",label:"Informes",go:()=>ir("informes")},
-      {tag:"Acción",label:"Nueva factura",go:()=>{ir("facturas");setTimeout(modalFactura,60);}},
-      {tag:"Acción",label:"Nuevo cliente",go:()=>{ir("clientes");setTimeout(()=>modalCliente(),60);}},
-      {tag:"Acción",label:"Nuevo artículo",go:()=>{ir("productos");setTimeout(()=>modalProducto(),60);}},
-    ]; }
+      {tag:"Ir a",label:"Inicio",k:"inicio",go:()=>ir("inicio")},
+      {tag:"Ir a",label:"Facturas",k:"facturas",go:()=>ir("facturas")},
+      {tag:"Ir a",label:"Clientes",k:"clientes",go:()=>ir("clientes")},
+      {tag:"Ir a",label:"Artículos",k:"productos",go:()=>ir("productos")},
+      {tag:"Ir a",label:"Pedidos de compra",k:"pedidos",go:()=>ir("pedidos")},
+      {tag:"Ir a",label:"Inventario",k:"inventario",go:()=>ir("inventario")},
+      {tag:"Ir a",label:"Contabilidad",k:"contabilidad",go:()=>ir("contabilidad")},
+      {tag:"Ir a",label:"Informes",k:"informes",go:()=>ir("informes")},
+      {tag:"Acción",label:"Nueva factura",k:"facturas",go:()=>{ir("facturas");setTimeout(modalFactura,60);}},
+      {tag:"Acción",label:"Nuevo cliente",k:"clientes",go:()=>{ir("clientes");setTimeout(()=>modalCliente(),60);}},
+      {tag:"Acción",label:"Nuevo artículo",k:"productos",go:()=>{ir("productos");setTimeout(()=>modalProducto(),60);}},
+    ].filter(x=>!x.k||moduloActivo(x.k)); }
     async function cmdkCargar(){
       const [fac,cli,prod,prov]=await Promise.all([
         api("/facturas").catch(()=>[]), api("/clientes").catch(()=>[]),
@@ -2893,7 +2900,9 @@
       try{ panelSistema=await panelSistemaHtml(); }catch(e){ panelSistema=""; }
       let panelPersonalizacion="";
       try{ panelPersonalizacion=await panelPersonalizacionHtml(); }catch(e){ panelPersonalizacion=""; }
-      view(panelAparienciaHtml()+panelPlan+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      let panelModulos="";
+      try{ panelModulos=await panelModulosHtml(); }catch(e){ panelModulos=""; }
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -3179,6 +3188,32 @@
     const CP_TIPOS=[["Texto","Texto"],["TextoLargo","Texto largo"],["Numero","Número"],["Fecha","Fecha"],["Booleano","Sí / No"],["Lista","Lista de opciones"]];
     const cpTipoNombre=t=>(CP_TIPOS.find(x=>x[0]===t)||[,t])[1];
     let _cpEntidades=[];
+    async function panelModulosHtml(){
+      const ms=await api("/modulos").catch(()=>[]);
+      if(!ms.length) return "";
+      const grupos={}; ms.forEach(m=>{ (grupos[m.grupo]=grupos[m.grupo]||[]).push(m); });
+      const intro=`<p class="muted" style="margin:0 0 14px">El plan marca qué módulos entran de serie; aquí los ajustas para esta empresa (ocultar lo que no usa, o habilitar alguno concreto como Agro). El menú se actualiza al instante.</p>`;
+      const secciones=Object.keys(grupos).map(g=>{
+        const filas=grupos[g].map(m=>{
+          const check=`<input type="checkbox" ${m.activo?'checked':''} ${m.nucleo?'disabled':''} onchange="modSet('${m.clave}',this.checked)" style="width:auto"/>`;
+          let estado="";
+          if(m.nucleo) estado='<span class="muted" style="font-size:11px">imprescindible</span>';
+          else if(m.personalizado) estado=`<span class="pill part" style="font-size:10px">${m.activo?'forzado':'oculto'}</span> <a onclick="modSet('${m.clave}',null)" style="cursor:pointer;font-size:11px;color:var(--accent)">volver al plan</a>`;
+          else estado=`<span class="muted" style="font-size:11px">${m.incluidoEnPlan?'según el plan':'no incluido en el plan'}</span>`;
+          return `<tr><td><label style="display:flex;align-items:center;gap:8px;cursor:${m.nucleo?'default':'pointer'}">${check}<span>${cpEscapar(m.nombre)}</span></label></td><td class="right">${estado}</td></tr>`;
+        }).join("");
+        return `<div style="margin-top:12px"><div style="font-weight:600;font-size:13px;margin-bottom:4px">${cpEscapar(g)}</div><table><tbody>${filas}</tbody></table></div>`;
+      }).join("");
+      return panel("Módulos activos",intro+secciones);
+    }
+    async function modSet(clave,activo){
+      try{
+        await api("/modulos/"+clave,{method:"PUT",body:JSON.stringify({activo})});
+        const act=await api("/modulos/activos").catch(()=>null); MODULOS_ACTIVOS=Array.isArray(act)?act:MODULOS_ACTIVOS;
+        document.getElementById("nav").innerHTML=renderNav();
+        toast("Módulos actualizados.","ok"); vAjustes();
+      }catch(e){ toast(e.message,"err"); vAjustes(); }
+    }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);

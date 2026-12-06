@@ -277,6 +277,7 @@ app.MapearDivisas();
 app.MapearAprobaciones();
 app.MapearIntegraciones();
 app.MapearPersonalizacion();
+app.MapearModulos();
 app.MapearCuenta();
 app.MapearImportacion();
 app.MapearImportacionCompras();

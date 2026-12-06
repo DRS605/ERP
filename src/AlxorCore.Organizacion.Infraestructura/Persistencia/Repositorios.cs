@@ -95,6 +95,23 @@ internal sealed class RepositorioVisibilidad : IRepositorioVisibilidad, IConsult
     }
 }
 
+internal sealed class RepositorioModulos : IRepositorioModulos
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioModulos(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<ModuloEmpresa>> ListarPorEmpresaAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.ModulosEmpresa.Where(m => m.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<ModuloEmpresa?> ObtenerAsync(Guid empresaId, string clave, CancellationToken ct = default) =>
+        _contexto.ModulosEmpresa.SingleOrDefaultAsync(m => m.EmpresaId == empresaId && m.Clave == clave, ct);
+
+    public void Agregar(ModuloEmpresa modulo) => _contexto.ModulosEmpresa.Add(modulo);
+
+    public void Eliminar(ModuloEmpresa modulo) => _contexto.ModulosEmpresa.Remove(modulo);
+}
+
 internal sealed class RepositorioMembresias : IRepositorioMembresias
 {
     private readonly OrganizacionDbContext _contexto;

@@ -169,6 +169,22 @@ internal sealed class ConfiguracionVisibilidadActividad : IEntityTypeConfigurati
     }
 }
 
+internal sealed class ConfiguracionModuloEmpresa : IEntityTypeConfiguration<ModuloEmpresa>
+{
+    public void Configure(EntityTypeBuilder<ModuloEmpresa> builder)
+    {
+        builder.ToTable("modulo_empresa");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(m => m.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(m => m.Clave).HasColumnName("clave").HasMaxLength(40).IsRequired();
+        builder.Property(m => m.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(m => m.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(m => new { m.EmpresaId, m.Clave }).IsUnique().HasDatabaseName("ux_modulo_empresa_empresa_clave");
+        builder.Ignore(m => m.EventosDominio);
+    }
+}
+
 internal sealed class ConfiguracionFormaPago : IEntityTypeConfiguration<FormaPago>
 {
     public void Configure(EntityTypeBuilder<FormaPago> builder)
