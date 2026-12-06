@@ -477,7 +477,7 @@
       { t:"item", k:"inicio", l:"Inicio", min:1 },
       { t:"grupo", k:"ventas", l:"Ventas", items:[["tpv","TPV · Tickets",1],["facturas","Facturas",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["recurrentes","Facturación periódica",1],["clientes","Clientes",1],["cobros","Cobros",1]] },
       { t:"grupo", k:"compras", l:"Compras y gastos", items:[["gastos","Gastos",1],["recepcion","Buzón de facturas",1],["proveedores","Proveedores",1],["pagos","Pagos",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2]] },
-      { t:"grupo", k:"articulos", l:"Artículos y almacén", items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["produccion","Producción",3]] },
+      { t:"grupo", k:"articulos", l:"Artículos y almacén", items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["agro","Agro · Trazabilidad",2],["produccion","Producción",3]] },
       { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["prevision","Previsión de tesorería",1],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2]] },
       { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
@@ -485,7 +485,7 @@
       { t:"grupo", k:"config", l:"Configuración", cerrado:true, items:[["ajustes","Ajustes",1],["aprobaciones","Aprobaciones",3],["integraciones","API y webhooks",3]] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
-    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
+    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
     function renderNav() {
       return NAV.map(n => {
         if (n.t === "item") {
@@ -603,7 +603,7 @@
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed");
       document.getElementById("viewTitle").textContent=TITULOS[k]||k;
-      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
+      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
     }
     const view = h => { document.getElementById("view").innerHTML=h; try{ mejorarTablas(); }catch(e){} };
 
@@ -1500,6 +1500,68 @@
     // ---- Inventario: almacenes, ubicaciones, movimientos, stock ----
     let _cacheAlm=[], _cacheProdInv=[];
     const nombreProd = id => (_cacheProdInv.find(p=>p.id===id)||{}).nombre || id.slice(0,8);
+    // ===================== Agro · Trazabilidad (fincas, partidas, clasificación, caducidades, lotes) =====================
+    let _agroProd=[], _agroAlm=[], _agroFincas=[], _agroPartidas=[], _clasSalidas=[];
+    async function vAgro(){
+      view('<div class="muted">Cargando…</div>');
+      const [prod,alm,fincas,partidas,cad]=await Promise.all([
+        api("/productos"), api("/inventario/almacenes").catch(()=>[]), api("/inventario/fincas").catch(()=>[]),
+        api("/inventario/partidas").catch(()=>[]), api("/inventario/caducidades?dias=30").catch(()=>[])]);
+      _agroProd=prod; _agroAlm=alm; _agroFincas=fincas; _agroPartidas=partidas;
+      const pName=id=>{ const p=prod.find(x=>x.id===id); return p?p.nombre:(id||"").slice(0,8); };
+      const cadRows=(cad||[]).map(c=>{ const est=c.caducado?'<span class="pill neg">Caducado</span>':(c.diasParaCaducar!=null&&c.diasParaCaducar<=7?'<span class="pill" style="background:#fde68a;color:#92400e">Urge</span>':'<span class="pill ok">OK</span>');
+        return `<tr><td>${pName(c.productoId)}</td><td class="mono">${c.lote}</td><td>${c.caducidad?fdate(c.caducidad):'—'}</td><td class="num">${c.diasParaCaducar==null?'—':c.diasParaCaducar+' d'}</td><td class="num">${numCant(c.stock)}</td><td>${est}</td></tr>`; }).join("");
+      const panelCad=panel("Caducidades próximas (30 días)",(cad&&cad.length)?`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th class="num">Faltan</th><th class="num">Stock</th><th>Estado</th></tr></thead><tbody>${cadRows}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Antes sale lo que antes caduca (FEFO). Revisa lo marcado como <strong>Urge</strong> o <strong>Caducado</strong>.</p>`:'<p class="muted">Nada caduca en los próximos 30 días. 👍</p>');
+      const fRows=fincas.map(f=>`<tr><td><strong>${f.nombre}</strong></td><td class="mono">${f.codigo}</td><td class="muted">${f.provincia||'—'}</td><td class="num">${f.superficieHa?numCant(f.superficieHa)+' ha':'—'}</td></tr>`).join("");
+      const panelFincas=panel("Fincas",fincas.length?`<table><thead><tr><th>Finca</th><th>Código</th><th>Provincia</th><th class="num">Superficie</th></tr></thead><tbody>${fRows}</tbody></table>`:'<p class="muted">Aún no hay fincas. Da de alta tus parcelas de cultivo.</p>',`<button class="btn small" onclick="modalFinca()">+ Nueva finca</button>`);
+      const pRows=partidas.map(p=>`<tr><td class="mono">${p.codigo}</td><td>${p.cultivo||'—'}</td><td>${p.fincaNombre||'—'}</td><td class="muted">${p.campania||'—'}</td><td class="right"><button class="btn small secondary" onclick="modalClasificar('${p.id}')">Clasificar</button></td></tr>`).join("");
+      const panelPart=panel("Partidas de campo",partidas.length?`<table><thead><tr><th>Partida</th><th>Cultivo</th><th>Finca</th><th>Campaña</th><th></th></tr></thead><tbody>${pRows}</tbody></table>`:'<p class="muted">Aún no hay partidas. Registra cada recolección de campo.</p>',`<button class="btn small" onclick="modalPartida()">+ Nueva partida</button>`);
+      const prodOpts=prod.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
+      const panelTraz=panel("Trazabilidad de lote",`<div class="row" style="align-items:end"><div style="flex:2"><label>Artículo</label><select id="tz_prod">${prodOpts}</select></div><div style="flex:1.4"><label>Lote</label><input id="tz_lote" placeholder="Código de lote"/></div><div><button class="btn small" onclick="agroTraza()">Rastrear</button></div></div><div id="tz_res" style="margin-top:12px"><p class="muted" style="font-size:12px">Rastrea un lote: de dónde viene (finca/partida), su caducidad y a dónde ha ido.</p></div>`);
+      view(panelCad+panelFincas+panelPart+panelTraz);
+    }
+    function modalFinca(){ abrir("Nueva finca",
+      `<div class="grid2"><div><label>Código</label><input id="fi_cod" placeholder="VEGA"/></div><div><label>Nombre</label><input id="fi_nom" placeholder="La Vega"/></div></div>
+       <div class="grid2"><div><label>Provincia</label><input id="fi_prov" placeholder="Almería"/></div><div><label>Superficie (ha)</label><input id="fi_sup" type="number" step="0.01"/></div></div>
+       <label>Referencia SIGPAC (opcional)</label><input id="fi_sig"/>`,
+      async()=>{ await api("/inventario/fincas",{method:"POST",body:JSON.stringify({codigo:val("fi_cod"),nombre:val("fi_nom"),provincia:val("fi_prov")||null,referenciaSigpac:val("fi_sig")||null,superficieHa:val("fi_sup")?Number(val("fi_sup")):null})}); toast("Finca creada.","ok"); vAgro(); }); }
+    function modalPartida(){ const po=_agroProd.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join(""); const fo=`<option value="">— Sin finca —</option>`+_agroFincas.map(f=>`<option value="${f.id}">${f.nombre}</option>`).join("");
+      abrir("Nueva partida de campo",
+       `<div class="grid2"><div><label>Código</label><input id="pa_cod" placeholder="P-2026-001"/></div><div><label>Cultivo / variedad</label><input id="pa_cul" placeholder="Tomate rama"/></div></div>
+        <div class="grid2"><div><label>Artículo de campo</label><select id="pa_prod"><option value="">—</option>${po}</select></div><div><label>Finca de origen</label><select id="pa_finca">${fo}</select></div></div>
+        <div class="grid2"><div><label>Campaña (año)</label><input id="pa_camp" type="number" placeholder="2026"/></div><div><label>Fecha de recolección</label><input id="pa_fecha" type="date"/></div></div>`,
+       async()=>{ await api("/inventario/partidas",{method:"POST",body:JSON.stringify({codigo:val("pa_cod"),productoId:val("pa_prod")||null,fincaId:val("pa_finca")||null,cultivo:val("pa_cul")||null,campania:val("pa_camp")?Number(val("pa_camp")):null,fechaRecoleccion:val("pa_fecha")||null})}); toast("Partida creada.","ok"); vAgro(); }); }
+    function modalClasificar(partidaId){ const p=_agroPartidas.find(x=>x.id===partidaId); _clasSalidas=[{prod:"",cat:"",cant:0}];
+      const po=_agroProd.map(x=>`<option value="${x.id}">${x.nombre}</option>`).join(""); const ao=_agroAlm.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
+      abrir("Clasificar partida "+(p?p.codigo:''),
+       `<p class="muted" style="font-size:12px;margin:0 0 10px">Consume la materia bruta y da de alta las categorías comerciales. Lo que no sale a ninguna categoría es la merma.</p>
+        <div class="grid2"><div><label>Artículo de campo (origen)</label><select id="cl_prod"><option value="">—</option>${po}</select></div><div><label>Almacén</label><select id="cl_alm">${ao}</select></div></div>
+        <div class="grid2"><div><label>Cantidad de origen</label><input id="cl_cant" type="number" step="0.001"/></div><div><label>Lote origen (opcional)</label><input id="cl_lote"/></div></div>
+        <label style="margin-top:12px">Categorías de salida</label><div id="cl_sal"></div>
+        <button class="btn small ghost" style="margin-top:6px" onclick="clasAddSalida()">+ Añadir categoría</button>`,
+       async()=>{ const salidas=_clasSalidas.filter(s=>s.prod&&s.cant>0).map(s=>({productoDestinoId:s.prod,cantidad:s.cant,categoria:s.cat||null}));
+         if(!salidas.length) throw new Error("Añade al menos una categoría con cantidad.");
+         const r=await api("/inventario/clasificaciones",{method:"POST",body:JSON.stringify({partidaId,productoOrigenId:val("cl_prod"),almacenId:val("cl_alm"),cantidadOrigen:Number(val("cl_cant")),loteOrigen:val("cl_lote")||null,salidas})});
+         toast("Clasificado · merma "+numCant(r.merma),"ok"); vAgro(); });
+      clasPintarSalidas(); }
+    function clasPintarSalidas(){ const el=document.getElementById("cl_sal"); if(!el)return;
+      el.innerHTML=_clasSalidas.map((s,i)=>`<div class="row" style="align-items:end;margin-bottom:6px">
+        <div style="flex:2"><select onchange="_clasSalidas[${i}].prod=this.value"><option value="">Artículo destino…</option>${_agroProd.map(x=>`<option value="${x.id}" ${x.id===s.prod?'selected':''}>${x.nombre}</option>`).join("")}</select></div>
+        <div style="flex:1.2"><input placeholder="Categoría (I, II…)" value="${(s.cat||'').replace(/"/g,'&quot;')}" oninput="_clasSalidas[${i}].cat=this.value"/></div>
+        <div><input type="number" step="0.001" placeholder="Cant." value="${s.cant||''}" oninput="_clasSalidas[${i}].cant=Number(this.value)"/></div>
+        <div><button class="btn small secondary" onclick="clasQuitar(${i})">✕</button></div></div>`).join(""); }
+    function clasAddSalida(){ _clasSalidas.push({prod:"",cat:"",cant:0}); clasPintarSalidas(); }
+    function clasQuitar(i){ _clasSalidas.splice(i,1); if(!_clasSalidas.length)_clasSalidas.push({prod:"",cat:"",cant:0}); clasPintarSalidas(); }
+    async function agroTraza(){ const prodId=val("tz_prod"), lote=(val("tz_lote")||"").trim(); const el=document.getElementById("tz_res");
+      if(!lote){ el.innerHTML='<p class="muted">Escribe un lote.</p>'; return; }
+      try{ const t=await api(`/inventario/trazabilidad/${prodId}?lote=${encodeURIComponent(lote)}`); const d=t.detalle;
+        const partida=d&&d.partidaId?_agroPartidas.find(x=>x.id===d.partidaId):null;
+        const dato=(et,v)=>`<div><span class="muted" style="font-size:11px">${et}</span><br><strong>${v}</strong></div>`;
+        const ficha=d?`<div class="row" style="gap:20px;flex-wrap:wrap;margin-bottom:12px">${dato("Caducidad",d.caducidad?fdate(d.caducidad):'—')}${dato("Origen",d.origen||'—')}${dato("Partida",partida?(partida.codigo+(partida.fincaNombre?' · '+partida.fincaNombre:'')):'—')}${dato("Alta",d.fechaAlta?fdate(d.fechaAlta):'—')}</div>`:'<p class="muted">Sin ficha de este lote (lote antiguo o sin datos de origen).</p>';
+        const movs=(t.movimientos||[]).map(m=>`<tr><td>${fdate(m.fecha)}</td><td>${m.tipo}</td><td class="num">${numCant(m.cantidad)}</td><td class="muted">${m.motivo||m.referencia||''}</td></tr>`).join("");
+        el.innerHTML=ficha+(movs?`<table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Cant.</th><th>Detalle</th></tr></thead><tbody>${movs}</tbody></table>`:'<p class="muted">Sin movimientos para ese lote.</p>');
+      }catch(e){ el.innerHTML=`<p class="muted">${e.message}</p>`; } }
+
     async function vInventario(){
       view('<div class="muted">Cargando…</div>');
       const [alm,prods]=await Promise.all([api("/inventario/almacenes"),api("/productos").catch(()=>[])]);
