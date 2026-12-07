@@ -32,9 +32,22 @@ Decisión de modelo: **BD compartida (pooled)** con RLS es lo recomendado para e
 
 ## 3. Migraciones
 
-Hoy la app aplica migraciones en el arranque. Con varias instancias arrancando a la vez eso puede
-colisionar. En cloud, ejecuta las migraciones como **paso previo controlado** del despliegue (un job que
-corre una sola vez con el rol propietario) y arranca la app con la migración ya aplicada.
+En **desarrollo** la app aplica las migraciones al arrancar (comodidad). En **producción no**: con
+varias instancias arrancando a la vez colisionarían, y además la app se conecta con el rol restringido
+`alxor_app` (sin permisos de DDL). Por eso las migraciones se ejecutan como **paso previo controlado**
+del despliegue, una sola vez y con el **rol propietario**, usando la misma imagen de la aplicación:
+
+```bash
+# Job de migración (antes de arrancar/renovar las instancias de la app).
+# La cadena de conexión debe usar el rol PROPIETARIO (DDL), no alxor_app.
+ConnectionStrings__AlxorCore="Host=...;Database=...;Username=<propietario>;Password=..." \
+  dotnet AlxorCore.Api.dll --migrar
+```
+
+`--migrar` aplica las migraciones pendientes de todos los módulos y termina con código 0 **sin levantar
+el servidor web**. Encájalo como job/initContainer (Kubernetes), release phase o paso de pipeline previo
+al despliegue. La lista de contextos está centralizada en `src/AlxorCore.Api/Comun/MigradorBaseDatos.cs`
+(mismo migrador que usan el arranque en desarrollo y las pruebas de integración).
 
 ## 4. Procesos en segundo plano al escalar
 
@@ -68,6 +81,6 @@ cambia.
 | RLS en todas las tablas de negocio | ✔ (incl. tablas nuevas) |
 | Rol de aplicación restringido | ✔ script listo (`scripts/sql/rol-aplicacion.sql`) |
 | Procesos en segundo plano con un solo ejecutor | ✔ (cerrojo `pg_try_advisory_lock`) |
-| Migraciones como paso controlado | pendiente |
+| Migraciones como paso controlado | ✔ (`AlxorCore.Api --migrar`, rol propietario) |
 | Ficheros/copias a almacenamiento de objetos | pendiente |
 | Secretos, correo, observabilidad, dominio/TLS | pendiente (depende del proveedor) |

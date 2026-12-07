@@ -65,49 +65,12 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await AsegurarBaseDatosAsync().ConfigureAwait(false);
 
+        // Mismo migrador que usa la aplicación (fuente única de la lista de contextos): así las pruebas
+        // ejercitan exactamente el mismo camino de migración que el despliegue.
+        await AlxorCore.Api.Comun.MigradorBaseDatos.MigrarTodoAsync(Services).ConfigureAwait(false);
+
         using var ambito = Services.CreateScope();
         var identidad = ambito.ServiceProvider.GetRequiredService<IdentidadDbContext>();
-        var organizacion = ambito.ServiceProvider.GetRequiredService<OrganizacionDbContext>();
-        var terceros = ambito.ServiceProvider.GetRequiredService<AlxorCore.Terceros.Infraestructura.TercerosDbContext>();
-        var catalogo = ambito.ServiceProvider.GetRequiredService<AlxorCore.Catalogo.Infraestructura.CatalogoDbContext>();
-        var facturacion = ambito.ServiceProvider.GetRequiredService<AlxorCore.Facturacion.Infraestructura.FacturacionDbContext>();
-        var gastos = ambito.ServiceProvider.GetRequiredService<AlxorCore.Gastos.Infraestructura.GastosDbContext>();
-        var recepcion = ambito.ServiceProvider.GetRequiredService<AlxorCore.Recepcion.Infraestructura.RecepcionDbContext>();
-        var contabilidad = ambito.ServiceProvider.GetRequiredService<AlxorCore.Contabilidad.Infraestructura.ContabilidadDbContext>();
-        var compras = ambito.ServiceProvider.GetRequiredService<AlxorCore.Compras.Infraestructura.ComprasDbContext>();
-        var inventario = ambito.ServiceProvider.GetRequiredService<AlxorCore.Inventario.Infraestructura.InventarioDbContext>();
-        var produccion = ambito.ServiceProvider.GetRequiredService<AlxorCore.Produccion.Infraestructura.ProduccionDbContext>();
-        var personal = ambito.ServiceProvider.GetRequiredService<AlxorCore.Personal.Infraestructura.PersonalDbContext>();
-        var proyectos = ambito.ServiceProvider.GetRequiredService<AlxorCore.Proyectos.Infraestructura.ProyectosDbContext>();
-        var tesoreria = ambito.ServiceProvider.GetRequiredService<AlxorCore.Tesoreria.Infraestructura.TesoreriaDbContext>();
-        var auditoria = ambito.ServiceProvider.GetRequiredService<AlxorCore.Auditoria.Infraestructura.AuditoriaDbContext>();
-        var divisas = ambito.ServiceProvider.GetRequiredService<AlxorCore.Divisas.Infraestructura.DivisasDbContext>();
-        var aprobaciones = ambito.ServiceProvider.GetRequiredService<AlxorCore.Aprobaciones.Infraestructura.AprobacionesDbContext>();
-        var integraciones = ambito.ServiceProvider.GetRequiredService<AlxorCore.Integraciones.Infraestructura.IntegracionesDbContext>();
-        var personalizacion = ambito.ServiceProvider.GetRequiredService<AlxorCore.Personalizacion.Infraestructura.PersonalizacionDbContext>();
-        var analitica = ambito.ServiceProvider.GetRequiredService<AlxorCore.Analitica.Infraestructura.AnaliticaDbContext>();
-
-        await identidad.Database.MigrateAsync().ConfigureAwait(false);
-        await organizacion.Database.MigrateAsync().ConfigureAwait(false);
-        await terceros.Database.MigrateAsync().ConfigureAwait(false);
-        await catalogo.Database.MigrateAsync().ConfigureAwait(false);
-        await facturacion.Database.MigrateAsync().ConfigureAwait(false);
-        await gastos.Database.MigrateAsync().ConfigureAwait(false);
-        await recepcion.Database.MigrateAsync().ConfigureAwait(false);
-        await contabilidad.Database.MigrateAsync().ConfigureAwait(false);
-        await compras.Database.MigrateAsync().ConfigureAwait(false);
-        await inventario.Database.MigrateAsync().ConfigureAwait(false);
-        await produccion.Database.MigrateAsync().ConfigureAwait(false);
-        await personal.Database.MigrateAsync().ConfigureAwait(false);
-        await proyectos.Database.MigrateAsync().ConfigureAwait(false);
-        await tesoreria.Database.MigrateAsync().ConfigureAwait(false);
-        await auditoria.Database.MigrateAsync().ConfigureAwait(false);
-        await divisas.Database.MigrateAsync().ConfigureAwait(false);
-        await aprobaciones.Database.MigrateAsync().ConfigureAwait(false);
-        await integraciones.Database.MigrateAsync().ConfigureAwait(false);
-        await personalizacion.Database.MigrateAsync().ConfigureAwait(false);
-        await analitica.Database.MigrateAsync().ConfigureAwait(false);
-
         await LimpiarBaseDatosAsync(identidad).ConfigureAwait(false);
     }
 

@@ -178,30 +178,19 @@ builder.Services.AddProblemDetails();
 
 var app = builder.Build();
 
-// En desarrollo aplicamos las migraciones automáticamente para facilitar el arranque.
+// Modo «solo migrar y salir»: paso previo controlado del despliegue en cloud. Se ejecuta una sola vez
+// y con el rol propietario (AlxorCore.Api --migrar), antes de arrancar las instancias de la app. No
+// levanta el servidor web.
+if (await AlxorCore.Api.Comun.MigradorBaseDatos.EjecutarModoMigracionAsync(args, app.Services, app.Logger).ConfigureAwait(false))
+{
+    return;
+}
+
+// En desarrollo aplicamos las migraciones automáticamente para facilitar el arranque. En producción
+// NO se migra al arrancar: eso se hace con el modo --migrar (ver arriba).
 if (app.Environment.IsDevelopment())
 {
-    using var ambito = app.Services.CreateScope();
-    await ambito.ServiceProvider.GetRequiredService<IdentidadDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<OrganizacionDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Terceros.Infraestructura.TercerosDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Catalogo.Infraestructura.CatalogoDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Facturacion.Infraestructura.FacturacionDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Gastos.Infraestructura.GastosDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Recepcion.Infraestructura.RecepcionDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Contabilidad.Infraestructura.ContabilidadDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Compras.Infraestructura.ComprasDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Inventario.Infraestructura.InventarioDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<ProduccionDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<PersonalDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<ProyectosDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Tesoreria.Infraestructura.TesoreriaDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Auditoria.Infraestructura.AuditoriaDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Divisas.Infraestructura.DivisasDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Aprobaciones.Infraestructura.AprobacionesDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Integraciones.Infraestructura.IntegracionesDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Personalizacion.Infraestructura.PersonalizacionDbContext>().Database.MigrateAsync().ConfigureAwait(false);
-    await ambito.ServiceProvider.GetRequiredService<AlxorCore.Analitica.Infraestructura.AnaliticaDbContext>().Database.MigrateAsync().ConfigureAwait(false);
+    await AlxorCore.Api.Comun.MigradorBaseDatos.MigrarTodoAsync(app.Services).ConfigureAwait(false);
 
     app.UseSwagger();
     app.UseSwaggerUI();
