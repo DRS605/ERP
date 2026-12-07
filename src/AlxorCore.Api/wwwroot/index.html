@@ -2897,6 +2897,8 @@
       const panelImport=panelImportacionHtml();
       let panelUsuarios="";
       try{ panelUsuarios=await panelUsuariosHtml(); }catch(e){ panelUsuarios=""; }
+      let panelRoles="";
+      try{ panelRoles=await panelRolesHtml(); }catch(e){ panelRoles=""; }
       let panelSeguridad="";
       try{ panelSeguridad=await panelSeguridadHtml(); }catch(e){ panelSeguridad=""; }
       let panelAudit="";
@@ -2915,7 +2917,7 @@
       try{ panelModulos=await panelModulosHtml(); }catch(e){ panelModulos=""; }
       let panelCentros="";
       try{ panelCentros=await panelCentrosCosteHtml(); }catch(e){ panelCentros=""; }
-      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -3312,23 +3314,56 @@
       return panel("Actividad reciente",intro+`<table><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th><th class="right">Resultado</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     const ROLES=[["propietario","Propietario"],["usuario","Usuario"],["solo_lectura","Solo lectura"]];
-    const rolNombre=c=>(ROLES.find(r=>r[0]===c)||[,c])[1];
+    let _cacheRoles=[], _cachePermisos=[];
+    async function cargarRoles(){ try{ _cacheRoles=await api("/roles"); }catch(e){ _cacheRoles=[]; } return _cacheRoles; }
+    async function cargarPermisos(){ if(!_cachePermisos.length){ try{ _cachePermisos=await api("/permisos"); }catch(e){ _cachePermisos=[]; } } return _cachePermisos; }
+    function rolNombre(c){ const r=_cacheRoles.find(x=>x.codigo===c); if(r) return r.nombre; return (ROLES.find(x=>x[0]===c)||[,c])[1]; }
+    function rolesOpciones(sel){ return (_cacheRoles.length?_cacheRoles:ROLES.map(r=>({codigo:r[0],nombre:r[1],esSistema:true})))
+      .map(r=>`<option value="${r.codigo}"${r.codigo===sel?' selected':''}>${cpEscapar(r.nombre)}${r.esSistema?'':' (a medida)'}</option>`).join(""); }
     async function panelUsuariosHtml(){
-      const ms=await api("/usuarios");
+      const [ms]=await Promise.all([api("/usuarios"),cargarRoles()]);
       const ini=n=>`<span class="avatar mini">${(n||'?').slice(0,1).toUpperCase()}</span>`;
       const filas=ms.map(m=>{
         const rev=m.estado==="Revocada";
-        const sel=`<select onchange="cambiarRol('${m.usuarioId}',this.value)" ${rev?'disabled':''}>${ROLES.map(r=>`<option value="${r[0]}"${r[0]===m.rol?' selected':''}>${r[1]}</option>`).join("")}</select>`;
+        const sel=`<select onchange="cambiarRol('${m.usuarioId}',this.value)" ${rev?'disabled':''}>${rolesOpciones(m.rol)}</select>`;
         const acc=(m.esYo||rev)?"":`<button class="btn small secondary" onclick="revocarMiembro('${m.usuarioId}','${(m.nombre||m.email).replace(/'/g,"")}')">Revocar</button>`;
         const est=rev?'<span class="pill wait">Revocado</span>':(m.emailVerificado?'<span class="pill ok">Verificado</span>':'<span class="pill part">Sin verificar</span>');
         const yo=m.esYo?' <span class="muted">(tú)</span>':'';
         return `<tr><td>${ini(m.nombre)}<strong>${m.nombre}</strong>${yo}</td><td class="muted">${m.email}</td><td>${sel}</td><td class="right">${est}</td><td class="right">${acc}</td></tr>`;}).join("");
       const cuerpo=`<table><thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
-      const intro=`<p class="muted" style="margin:0 0 16px">Invita a tu equipo o a tu gestoría y asígnales un rol: <strong>Propietario</strong> (todo), <strong>Usuario</strong> (operativa diaria) o <strong>Solo lectura</strong> (consulta y exportación).</p>`;
+      const intro=`<p class="muted" style="margin:0 0 16px">Invita a tu equipo o a tu gestoría y asígnales un rol. Además de los tres predefinidos, puedes crear <strong>roles a medida</strong> abajo para separar funciones.</p>`;
       return panel("Usuarios y permisos",intro+cuerpo,`<button class="btn small" onclick="modalInvitar()">+ Invitar usuario</button>`);
     }
-    function modalInvitar(){
-      const roles=ROLES.map(r=>`<option value="${r[0]}"${r[0]==="usuario"?" selected":""}>${r[1]}</option>`).join("");
+    async function panelRolesHtml(){
+      await Promise.all([cargarRoles(),cargarPermisos()]);
+      const porGrupo={}; _cachePermisos.forEach(p=>{ (porGrupo[p.grupo]=porGrupo[p.grupo]||[]).push(p); });
+      const filas=_cacheRoles.map(r=>{
+        const tag=r.esSistema?'<span class="pill" style="font-size:10px">predefinido</span>':'<span class="pill ok" style="font-size:10px">a medida</span>';
+        const acc=r.esSistema?'<span class="muted" style="font-size:12px">no editable</span>'
+          :`<button class="btn small ghost" onclick='modalRol(${JSON.stringify(r).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="rolBorrar('${r.codigo}','${cpEscapar(r.nombre).replace(/'/g,'')}')">Borrar</button>`;
+        return `<tr><td><strong>${cpEscapar(r.nombre)}</strong> ${tag}</td><td class="muted">${r.permisos.length} permiso(s)</td><td class="right">${acc}</td></tr>`;
+      }).join("");
+      const intro='<p class="muted" style="margin:0 0 14px">Define roles propios con los permisos justos (p. ej. «Almacén», «Comercial», «Contable») para la segregación de funciones. Los tres predefinidos no se pueden editar.</p>';
+      return panel("Roles y permisos",intro+`<table><thead><tr><th>Rol</th><th>Permisos</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,`<button class="btn small" onclick="modalRol()">+ Nuevo rol</button>`);
+    }
+    async function modalRol(rol){
+      await cargarPermisos();
+      const porGrupo={}; _cachePermisos.forEach(p=>{ (porGrupo[p.grupo]=porGrupo[p.grupo]||[]).push(p); });
+      const marcados=new Set(rol?rol.permisos:[]);
+      const bloques=Object.keys(porGrupo).map(g=>`<div style="margin-top:12px"><div style="font-weight:600;font-size:13px;margin-bottom:4px">${cpEscapar(g)}</div>${porGrupo[g].map(p=>`<label style="display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer"><input type="checkbox" class="rolperm" value="${p.codigo}" ${marcados.has(p.codigo)?'checked':''} style="width:auto"/> ${cpEscapar(p.nombre)}</label>`).join("")}</div>`).join("");
+      abrir(rol?"Editar rol":"Nuevo rol a medida",`<label>Nombre del rol</label><input id="rol_nom" maxlength="60" placeholder="Ej. Almacén, Comercial, Contable"/>
+        <div style="margin-top:8px" class="muted" style="font-size:12px">Marca los permisos que tendrá este rol:</div>${bloques}`,
+        async()=>{
+          const permisos=[...document.querySelectorAll('.rolperm:checked')].map(c=>c.value);
+          await api("/roles"+(rol?"/"+rol.codigo:""),{method:rol?"PUT":"POST",body:JSON.stringify({nombre:val("rol_nom"),permisos})});
+          toast(rol?"Rol actualizado.":"Rol creado.","ok"); vAjustes();
+        });
+      if(rol) rellenar({rol_nom:rol.nombre});
+    }
+    async function rolBorrar(codigo,nombre){ if(!confirm(`¿Borrar el rol «${nombre}»?`))return; try{ await api("/roles/"+codigo,{method:"DELETE"}); toast("Rol borrado.","ok"); vAjustes(); }catch(e){ toast(e.message,"err"); } }
+    async function modalInvitar(){
+      await cargarRoles();
+      const roles=rolesOpciones("usuario");
       abrir("Invitar usuario",`<p class="muted" style="margin:0 0 12px">Le enviaremos un enlace para que fije su contraseña y entre en tu empresa.</p>
         <div class="grid2"><div><label>Correo electrónico</label><input id="inv_email" type="email" placeholder="persona@correo.com"/></div><div><label>Nombre (opcional)</label><input id="inv_nombre"/></div></div>
         <label>Rol</label><select id="inv_rol">${roles}</select>
