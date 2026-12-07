@@ -1,3 +1,4 @@
+using AlxorCore.Api.Comun;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Tiempo;
@@ -31,17 +32,20 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
     private readonly IReloj _reloj;
     private readonly ILogger<ServicioFacturacionRecurrente> _log;
     private readonly OpcionesFacturacionRecurrente _opciones;
+    private readonly CerrojoTareas _cerrojo;
 
     public ServicioFacturacionRecurrente(
         IServiceScopeFactory ambitos,
         IReloj reloj,
         ILogger<ServicioFacturacionRecurrente> log,
-        Microsoft.Extensions.Options.IOptions<OpcionesFacturacionRecurrente> opciones)
+        Microsoft.Extensions.Options.IOptions<OpcionesFacturacionRecurrente> opciones,
+        CerrojoTareas cerrojo)
     {
         _ambitos = ambitos;
         _reloj = reloj;
         _log = log;
         _opciones = opciones.Value;
+        _cerrojo = cerrojo;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -57,7 +61,9 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
             using var temporizador = new PeriodicTimer(_opciones.Intervalo);
             do
             {
-                await ProcesarTodasLasEmpresasAsync(stoppingToken).ConfigureAwait(false);
+                // Un solo ejecutor entre instancias (escalado horizontal): solo la que obtiene el
+                // cerrojo emite; las demás saltan esta pasada y así no se duplican facturas.
+                await _cerrojo.EjecutarSiLiderAsync(ClavesCerrojo.FacturacionRecurrente, ProcesarTodasLasEmpresasAsync, stoppingToken).ConfigureAwait(false);
             }
             while (await temporizador.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }

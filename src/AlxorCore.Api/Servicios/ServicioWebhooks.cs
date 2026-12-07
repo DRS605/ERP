@@ -1,3 +1,4 @@
+using AlxorCore.Api.Comun;
 using AlxorCore.Integraciones.Aplicacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Tiempo;
@@ -31,17 +32,20 @@ public sealed class ServicioWebhooks : BackgroundService
     private readonly IReloj _reloj;
     private readonly ILogger<ServicioWebhooks> _log;
     private readonly OpcionesWebhooks _opciones;
+    private readonly CerrojoTareas _cerrojo;
 
     public ServicioWebhooks(
         IServiceScopeFactory ambitos,
         IReloj reloj,
         ILogger<ServicioWebhooks> log,
-        Microsoft.Extensions.Options.IOptions<OpcionesWebhooks> opciones)
+        Microsoft.Extensions.Options.IOptions<OpcionesWebhooks> opciones,
+        CerrojoTareas cerrojo)
     {
         _ambitos = ambitos;
         _reloj = reloj;
         _log = log;
         _opciones = opciones.Value;
+        _cerrojo = cerrojo;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -57,7 +61,8 @@ public sealed class ServicioWebhooks : BackgroundService
             using var temporizador = new PeriodicTimer(_opciones.Intervalo);
             do
             {
-                await ProcesarTodasLasEmpresasAsync(stoppingToken).ConfigureAwait(false);
+                // Un solo ejecutor entre instancias (escalado horizontal): evita entregas duplicadas.
+                await _cerrojo.EjecutarSiLiderAsync(ClavesCerrojo.Webhooks, ProcesarTodasLasEmpresasAsync, stoppingToken).ConfigureAwait(false);
             }
             while (await temporizador.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }

@@ -74,6 +74,10 @@ builder.Services.AgregarModuloAnalitica(builder.Configuration);
 // que solo registraba en el log; debe registrarse tras los módulos para ser el resuelto.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, AlxorCore.Api.Comun.PublicadorEventosIntegraciones>();
 
+// Cerrojo distribuido para que cada proceso en segundo plano se ejecute en una sola instancia
+// cuando la aplicación esté escalada horizontalmente (varias réplicas).
+builder.Services.AddSingleton<AlxorCore.Api.Comun.CerrojoTareas>();
+
 // --- Entrega de webhooks (proceso en segundo plano) ---
 builder.Services.Configure<AlxorCore.Api.Servicios.OpcionesWebhooks>(
     builder.Configuration.GetSection(AlxorCore.Api.Servicios.OpcionesWebhooks.Seccion));

@@ -1,3 +1,4 @@
+using AlxorCore.Api.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Recepcion.Aplicacion;
 using AlxorCore.Recepcion.Infraestructura;
@@ -16,15 +17,18 @@ public sealed class ServicioBuzonProveedores : BackgroundService
     private readonly IServiceScopeFactory _ambitos;
     private readonly ILogger<ServicioBuzonProveedores> _log;
     private readonly OpcionesBuzon _opciones;
+    private readonly CerrojoTareas _cerrojo;
 
     public ServicioBuzonProveedores(
         IServiceScopeFactory ambitos,
         ILogger<ServicioBuzonProveedores> log,
-        IOptions<OpcionesBuzon> opciones)
+        IOptions<OpcionesBuzon> opciones,
+        CerrojoTareas cerrojo)
     {
         _ambitos = ambitos;
         _log = log;
         _opciones = opciones.Value;
+        _cerrojo = cerrojo;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -41,7 +45,11 @@ public sealed class ServicioBuzonProveedores : BackgroundService
             using var temporizador = new PeriodicTimer(intervalo);
             do
             {
-                await ProcesarAsync(_opciones.EmpresaId.Value, stoppingToken).ConfigureAwait(false);
+                // Un solo ejecutor entre instancias (escalado horizontal): evita leer el buzón por duplicado.
+                await _cerrojo.EjecutarSiLiderAsync(
+                    ClavesCerrojo.BuzonProveedores,
+                    ct => ProcesarAsync(_opciones.EmpresaId.Value, ct),
+                    stoppingToken).ConfigureAwait(false);
             }
             while (await temporizador.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }

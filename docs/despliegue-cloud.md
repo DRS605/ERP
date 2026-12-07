@@ -39,8 +39,12 @@ corre una sola vez con el rol propietario) y arranca la app con la migración ya
 ## 4. Procesos en segundo plano al escalar
 
 Los procesos periódicos (webhooks, facturación recurrente, buzón de correo, copias) son `HostedService`
-que correrían en **cada** instancia. Con escalado horizontal eso duplica el trabajo (doble facturación,
-doble copia). Hay que garantizar **un único ejecutor** (lock distribuido o un worker aparte). *(En curso.)*
+que correrían en **cada** instancia. Con escalado horizontal eso duplicaría el trabajo (doble
+facturación, doble copia). Se garantiza **un único ejecutor** con un cerrojo distribuido sobre la propia
+base de datos (`pg_try_advisory_lock`, ver `src/AlxorCore.Api/Comun/CerrojoTareas.cs`): en cada ciclo
+solo la instancia que obtiene el cerrojo hace el trabajo; las demás lo saltan. No necesita Redis ni un
+worker aparte. En instancia única (desarrollo) el cerrojo siempre se obtiene y el comportamiento no
+cambia.
 
 ## 5. Estado fuera del proceso
 
@@ -63,7 +67,7 @@ doble copia). Hay que garantizar **un único ejecutor** (lock distribuido o un w
 | --- | --- |
 | RLS en todas las tablas de negocio | ✔ (incl. tablas nuevas) |
 | Rol de aplicación restringido | ✔ script listo (`scripts/sql/rol-aplicacion.sql`) |
-| Procesos en segundo plano con un solo ejecutor | en curso |
+| Procesos en segundo plano con un solo ejecutor | ✔ (cerrojo `pg_try_advisory_lock`) |
 | Migraciones como paso controlado | pendiente |
 | Ficheros/copias a almacenamiento de objetos | pendiente |
 | Secretos, correo, observabilidad, dominio/TLS | pendiente (depende del proveedor) |

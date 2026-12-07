@@ -13,12 +13,14 @@ public sealed class ServicioCopiasDiarias : BackgroundService
     private readonly ServicioCopias _copias;
     private readonly ILogger<ServicioCopiasDiarias> _log;
     private readonly OpcionesCopias _opciones;
+    private readonly CerrojoTareas _cerrojo;
 
-    public ServicioCopiasDiarias(ServicioCopias copias, ILogger<ServicioCopiasDiarias> log, IOptions<OpcionesCopias> opciones)
+    public ServicioCopiasDiarias(ServicioCopias copias, ILogger<ServicioCopiasDiarias> log, IOptions<OpcionesCopias> opciones, CerrojoTareas cerrojo)
     {
         _copias = copias;
         _log = log;
         _opciones = opciones.Value;
+        _cerrojo = cerrojo;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -36,7 +38,8 @@ public sealed class ServicioCopiasDiarias : BackgroundService
                 await Task.Delay(ProximaEspera(hora), stoppingToken).ConfigureAwait(false);
                 try
                 {
-                    await _copias.CrearAsync(stoppingToken).ConfigureAwait(false);
+                    // Un solo ejecutor entre instancias (escalado horizontal): una única copia diaria.
+                    await _cerrojo.EjecutarSiLiderAsync(ClavesCerrojo.CopiasDiarias, _copias.CrearAsync, stoppingToken).ConfigureAwait(false);
                 }
                 catch (InvalidOperationException ex)
                 {
