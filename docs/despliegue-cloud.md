@@ -1,0 +1,69 @@
+# Despliegue en cloud (SaaS multi-tenant)
+
+Core Evolution puede desplegarse como **SaaS multi-tenant**: una sola instalación central que da servicio
+a muchas empresas (tenants), en vez de un PostgreSQL por cliente. La base lo soporta: app sin estado
+(JWT), PostgreSQL, y aislamiento por empresa con **dos barreras** (filtro global de EF Core + RLS de
+PostgreSQL). Esta guía recoge lo necesario para hacerlo bien.
+
+## 1. Aislamiento entre empresas (lo más crítico)
+
+El aislamiento se apoya en la RLS de PostgreSQL (políticas por `empresa_id`/`grupo_id` en cada tabla de
+negocio) y en el filtro de EF Core. **La RLS solo actúa si la app se conecta con un rol restringido**,
+sin superusuario y sin `BYPASSRLS`:
+
+- Ejecuta las **migraciones** con el rol propietario (DDL).
+- La **app** se conecta con el rol `alxor_app` (solo DML): ver `scripts/sql/rol-aplicacion.sql`.
+- Con `postgres` (superusuario, como en desarrollo) la RLS se ignora y solo queda el filtro de EF Core.
+
+El interceptor fija en cada conexión las variables de sesión `app.empresa_actual` y `app.grupo_actual`,
+que son las que usan las políticas. Las tablas que se consultan **antes** de seleccionar empresa
+(`empresa`, `membresia`, `rol_personalizado`) no llevan RLS a propósito; su aislamiento lo garantiza el
+filtro explícito por `empresa_id` en el repositorio.
+
+Decisión de modelo: **BD compartida (pooled)** con RLS es lo recomendado para empresas medianas
+(rentable y ya soportado). BD por cliente aísla más pero multiplica coste y operación.
+
+## 2. Base de datos
+
+- **PostgreSQL gestionado** (Azure Database for PostgreSQL, AWS RDS/Aurora, Cloud SQL, Supabase, Neon…).
+- Activa **backups automáticos y PITR** del proveedor. La copia manual del módulo Sistema sigue siendo
+  útil para descargas puntuales; en cloud debe apuntar a **almacenamiento de objetos**, no a disco local.
+- **Región UE** por los datos fiscales (VeriFactu/SII/AEAT) y RGPD.
+
+## 3. Migraciones
+
+Hoy la app aplica migraciones en el arranque. Con varias instancias arrancando a la vez eso puede
+colisionar. En cloud, ejecuta las migraciones como **paso previo controlado** del despliegue (un job que
+corre una sola vez con el rol propietario) y arranca la app con la migración ya aplicada.
+
+## 4. Procesos en segundo plano al escalar
+
+Los procesos periódicos (webhooks, facturación recurrente, buzón de correo, copias) son `HostedService`
+que correrían en **cada** instancia. Con escalado horizontal eso duplica el trabajo (doble facturación,
+doble copia). Hay que garantizar **un único ejecutor** (lock distribuido o un worker aparte). *(En curso.)*
+
+## 5. Estado fuera del proceso
+
+- **Ficheros** (PDF, logos, adjuntos) y **copias**: almacenamiento de objetos (S3/Blob/GCS), no disco local.
+- **Rate-limit / caché**: si hay varias instancias, a un almacén compartido (p. ej. Redis); en memoria no
+  sirve entre instancias.
+
+## 6. Operación
+
+- **Secretos** (cadena de conexión, clave JWT, credenciales de correo) en un gestor de secretos, no en
+  `appsettings`.
+- **Correo** transaccional con un proveedor (SendGrid/SES/Postmark) en vez de SMTP propio.
+- **Dominio + TLS** gestionados (ingress/managed cert).
+- **Observabilidad**: logs centralizados, métricas, endpoint de salud y **alertas**.
+- **Alta self-service** de empresas (onboarding) y encaje de planes/instalaciones como suscripción.
+
+## Estado
+
+| Punto | Estado |
+| --- | --- |
+| RLS en todas las tablas de negocio | ✔ (incl. tablas nuevas) |
+| Rol de aplicación restringido | ✔ script listo (`scripts/sql/rol-aplicacion.sql`) |
+| Procesos en segundo plano con un solo ejecutor | en curso |
+| Migraciones como paso controlado | pendiente |
+| Ficheros/copias a almacenamiento de objetos | pendiente |
+| Secretos, correo, observabilidad, dominio/TLS | pendiente (depende del proveedor) |
