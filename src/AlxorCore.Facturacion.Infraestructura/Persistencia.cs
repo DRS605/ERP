@@ -60,6 +60,12 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.HasIndex(f => new { f.EmpresaId, f.Prefijo, f.Ejercicio, f.Numero })
             .IsUnique().HasDatabaseName("ux_factura_numero");
 
+        // Modelo multi-tenant (BD compartida): los listados y los informes filtran y ordenan por
+        // empresa + fecha de emisión (ver Persistencia.cs: OrderByDescending(FechaEmision) y los
+        // filtros FechaEmision >= desde / <= hasta). Índice de cabecera empresa_id para que esas
+        // consultas escalen por tenant, igual que presupuesto y gasto.
+        builder.HasIndex(f => new { f.EmpresaId, f.FechaEmision }).HasDatabaseName("ix_factura_empresa_fecha");
+
         builder.Property(f => f.FechaEmision).HasColumnName("fecha_emision").IsRequired();
         builder.Property(f => f.FechaOperacion).HasColumnName("fecha_operacion").IsRequired();
         builder.Property(f => f.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();

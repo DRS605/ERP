@@ -145,6 +145,9 @@ namespace AlxorCore.Integraciones.Infraestructura.Persistencia.Migraciones
                     b.HasIndex("Estado", "ProximoIntento")
                         .HasDatabaseName("ix_entrega_webhook_estado");
 
+                    b.HasIndex("EmpresaId", "Estado", "ProximoIntento")
+                        .HasDatabaseName("ix_entrega_webhook_empresa_estado");
+
                     b.ToTable("entrega_webhook", "integraciones");
                 });
 

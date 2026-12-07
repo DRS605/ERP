@@ -95,7 +95,12 @@ internal sealed class ConfiguracionEntrega : IEntityTypeConfiguration<EntregaWeb
         b.Property(e => e.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(e => e.EntregadaEn).HasColumnName("entregada_en");
 
+        // El (estado, proximo_intento) sirve al descubrimiento global de empresas con entregas
+        // vencidas. El proceso de entrega luego trabaja por empresa (ver EntregasPendientesAsync:
+        // empresa_id + estado + proximo_intento); en el modelo multi-tenant de BD compartida ese
+        // filtro escala con un índice de cabecera empresa_id.
         b.HasIndex(e => new { e.Estado, e.ProximoIntento }).HasDatabaseName("ix_entrega_webhook_estado");
+        b.HasIndex(e => new { e.EmpresaId, e.Estado, e.ProximoIntento }).HasDatabaseName("ix_entrega_webhook_empresa_estado");
         b.Ignore(e => e.EventosDominio);
     }
 }

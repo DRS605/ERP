@@ -382,6 +382,9 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmpresaId", "FechaEmision")
+                        .HasDatabaseName("ix_factura_empresa_fecha");
+
                     b.HasIndex("EmpresaId", "Prefijo", "Ejercicio", "Numero")
                         .IsUnique()
                         .HasDatabaseName("ux_factura_numero");
