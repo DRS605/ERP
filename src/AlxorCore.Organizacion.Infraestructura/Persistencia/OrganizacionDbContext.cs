@@ -44,6 +44,8 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
 
     public DbSet<ModuloEmpresa> ModulosEmpresa => Set<ModuloEmpresa>();
 
+    public DbSet<RolPersonalizado> RolesPersonalizados => Set<RolPersonalizado>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

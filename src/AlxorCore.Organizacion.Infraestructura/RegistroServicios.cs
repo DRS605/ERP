@@ -67,6 +67,12 @@ public static class RegistroServicios
         servicios.AddScoped<ListarModulos>();
         servicios.AddScoped<ModulosActivos>();
         servicios.AddScoped<EstablecerModulo>();
+        servicios.AddScoped<IRepositorioRolesPersonalizados, RepositorioRolesPersonalizados>();
+        servicios.AddScoped<ResolverRol>();
+        servicios.AddScoped<ListarRoles>();
+        servicios.AddScoped<CrearRol>();
+        servicios.AddScoped<ActualizarRol>();
+        servicios.AddScoped<EliminarRol>();
         servicios.AddScoped<IRepositorioInstalaciones, RepositorioInstalaciones>();
         servicios.AddScoped<ListarInstalaciones>();
         servicios.AddScoped<ResumenPlataforma>();

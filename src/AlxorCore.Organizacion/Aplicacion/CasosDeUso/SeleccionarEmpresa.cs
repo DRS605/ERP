@@ -16,12 +16,14 @@ public sealed class SeleccionarEmpresa
     private readonly IRepositorioMembresias _membresias;
     private readonly IRepositorioEmpresas _empresas;
     private readonly IProveedorTokens _tokens;
+    private readonly ResolverRol _resolverRol;
 
-    public SeleccionarEmpresa(IRepositorioMembresias membresias, IRepositorioEmpresas empresas, IProveedorTokens tokens)
+    public SeleccionarEmpresa(IRepositorioMembresias membresias, IRepositorioEmpresas empresas, IProveedorTokens tokens, ResolverRol resolverRol)
     {
         _membresias = membresias;
         _empresas = empresas;
         _tokens = tokens;
+        _resolverRol = resolverRol;
     }
 
     public async Task<Resultado<ResultadoSeleccionEmpresa>> EjecutarAsync(
@@ -38,7 +40,7 @@ public sealed class SeleccionarEmpresa
                 Error.Prohibido("empresa.sin_acceso", "No tienes acceso a esa empresa."));
         }
 
-        var rol = Rol.PorCodigoRol(membresia.RolCodigo);
+        var rol = await _resolverRol.EjecutarAsync(empresaId, membresia.RolCodigo, ct).ConfigureAwait(false);
         if (rol.EsFallo)
         {
             return Resultado.Fallo<ResultadoSeleccionEmpresa>(rol.Error);
@@ -51,7 +53,7 @@ public sealed class SeleccionarEmpresa
                 Error.NoEncontrado("empresa.sin_grupo", "La empresa no tiene grupo asignado."));
         }
 
-        var permisos = rol.Valor.PermisosConcedidos.ToList();
+        var permisos = rol.Valor.Permisos.ToList();
         var alcance = new AlcanceEmpresa(empresaId, grupoId.Value, rol.Valor.Codigo, permisos);
         var token = _tokens.GenerarToken(usuario, alcance);
 

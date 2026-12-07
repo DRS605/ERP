@@ -402,8 +402,8 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("RolCodigo")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("rol_codigo");
 
                     b.Property<Guid>("UsuarioId")
@@ -450,6 +450,44 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ux_modulo_empresa_empresa_clave");
 
                     b.ToTable("modulo_empresa", "organizacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.RolPersonalizado", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("PermisosCsv")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("permisos");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rol_personalizado_empresa_nombre");
+
+                    b.ToTable("rol_personalizado", "organizacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.SerieNumeracion", b =>

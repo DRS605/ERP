@@ -23,6 +23,20 @@ public interface IRepositorioEmpresas
     void Agregar(Empresa empresa);
 }
 
+/// <summary>Repositorio de roles a medida por empresa.</summary>
+public interface IRepositorioRolesPersonalizados
+{
+    Task<IReadOnlyList<RolPersonalizado>> ListarPorEmpresaAsync(Guid empresaId, CancellationToken ct = default);
+
+    Task<RolPersonalizado?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+
+    Task<bool> ExisteNombreAsync(Guid empresaId, string nombre, Guid? exceptoId, CancellationToken ct = default);
+
+    void Agregar(RolPersonalizado rol);
+
+    void Eliminar(RolPersonalizado rol);
+}
+
 /// <summary>Repositorio de overrides de activación de módulos por empresa.</summary>
 public interface IRepositorioModulos
 {

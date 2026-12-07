@@ -95,6 +95,36 @@ internal sealed class RepositorioVisibilidad : IRepositorioVisibilidad, IConsult
     }
 }
 
+internal sealed class RepositorioRolesPersonalizados : IRepositorioRolesPersonalizados
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioRolesPersonalizados(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    // Nota: se ignora el filtro multiempresa porque estas consultas ya acotan por empresaId de forma
+    // explícita y además se usan al SELECCIONAR empresa, cuando todavía no hay empresa en el contexto.
+    public async Task<IReadOnlyList<RolPersonalizado>> ListarPorEmpresaAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.RolesPersonalizados.IgnoreQueryFilters().Where(r => r.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<RolPersonalizado?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _contexto.RolesPersonalizados.IgnoreQueryFilters().SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
+
+    public Task<bool> ExisteNombreAsync(Guid empresaId, string nombre, Guid? exceptoId, CancellationToken ct = default)
+    {
+        var buscado = nombre.ToLowerInvariant();
+        // CA1862: en una consulta EF, ToLower() se traduce a lower() en SQL (comparación exacta, sin
+        // comodines). string.Equals(StringComparison) no es traducible por el proveedor.
+#pragma warning disable CA1862
+        return _contexto.RolesPersonalizados.AnyAsync(
+            r => r.EmpresaId == empresaId && r.Nombre.ToLower() == buscado && (exceptoId == null || r.Id != exceptoId), ct);
+#pragma warning restore CA1862
+    }
+
+    public void Agregar(RolPersonalizado rol) => _contexto.RolesPersonalizados.Add(rol);
+
+    public void Eliminar(RolPersonalizado rol) => _contexto.RolesPersonalizados.Remove(rol);
+}
+
 internal sealed class RepositorioModulos : IRepositorioModulos
 {
     private readonly OrganizacionDbContext _contexto;

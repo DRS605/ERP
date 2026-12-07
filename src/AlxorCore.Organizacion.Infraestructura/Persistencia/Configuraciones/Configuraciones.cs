@@ -80,7 +80,7 @@ internal sealed class ConfiguracionMembresia : IEntityTypeConfiguration<Membresi
         builder.Property(m => m.Id).HasColumnName("id");
         builder.Property(m => m.UsuarioId).HasColumnName("usuario_id").IsRequired();
         builder.Property(m => m.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        builder.Property(m => m.RolCodigo).HasColumnName("rol_codigo").HasMaxLength(30).IsRequired();
+        builder.Property(m => m.RolCodigo).HasColumnName("rol_codigo").HasMaxLength(64).IsRequired();
         builder.Property(m => m.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
 
@@ -166,6 +166,23 @@ internal sealed class ConfiguracionVisibilidadActividad : IEntityTypeConfigurati
             .HasDatabaseName("ux_visibilidad_grupo_usuario_area_actividad");
         builder.HasIndex(v => new { v.UsuarioId, v.Area }).HasDatabaseName("ix_visibilidad_usuario_area");
         builder.Ignore(v => v.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionRolPersonalizado : IEntityTypeConfiguration<RolPersonalizado>
+{
+    public void Configure(EntityTypeBuilder<RolPersonalizado> builder)
+    {
+        builder.ToTable("rol_personalizado");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(r => r.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(r => r.Nombre).HasColumnName("nombre").HasMaxLength(RolPersonalizado.LongitudMaximaNombre).IsRequired();
+        builder.Property(r => r.PermisosCsv).HasColumnName("permisos").IsRequired();
+        builder.Property(r => r.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(r => r.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(r => new { r.EmpresaId, r.Nombre }).IsUnique().HasDatabaseName("ux_rol_personalizado_empresa_nombre");
+        builder.Ignore(r => r.EventosDominio);
     }
 }
 

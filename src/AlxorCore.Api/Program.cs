@@ -256,6 +256,7 @@ app.MapearIdentidad();
 app.MapearOrganizacion();
 app.MapearPlataforma();
 app.MapearUsuarios();
+app.MapearRoles();
 app.MapearTerceros();
 app.MapearActividades();
 app.MapearCatalogo();

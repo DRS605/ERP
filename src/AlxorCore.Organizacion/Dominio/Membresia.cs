@@ -63,10 +63,28 @@ public sealed class Membresia : RaizAgregado<Guid>
     /// <summary>Reactiva una membresía revocada.</summary>
     public void Reactivar() => Estado = EstadoMembresia.Activa;
 
+    /// <summary>Crea una membresía con un rol por código (predefinido o id de rol a medida).</summary>
+    public static Membresia Crear(Guid usuarioId, Guid empresaId, string rolCodigo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rolCodigo);
+
+        var membresia = new Membresia(Guid.NewGuid(), usuarioId, empresaId, rolCodigo, reloj.AhoraUtc);
+        membresia.RegistrarEvento(new MembresiaCreada(membresia.Id, usuarioId, empresaId, rolCodigo, reloj.AhoraUtc));
+        return membresia;
+    }
+
     /// <summary>Cambia el rol de la membresía.</summary>
     public void CambiarRol(Rol rol)
     {
         ArgumentNullException.ThrowIfNull(rol);
         RolCodigo = rol.Codigo;
+    }
+
+    /// <summary>Cambia el rol de la membresía por código (predefinido o id de rol a medida).</summary>
+    public void CambiarRolCodigo(string rolCodigo)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rolCodigo);
+        RolCodigo = rolCodigo;
     }
 }
