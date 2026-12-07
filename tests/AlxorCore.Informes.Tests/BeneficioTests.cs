@@ -25,6 +25,9 @@ public class BeneficioTests
 
         public Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
             Task.FromResult(lineas);
+
+        public Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TotalCentroFactura>>([]);
     }
 
     private sealed class FakeGastos(IReadOnlyList<GastoDto> lista) : IConsultaGastos
@@ -34,6 +37,9 @@ public class BeneficioTests
         public Task<IReadOnlyList<GastoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) => Task.FromResult(lista);
 
         public Task<PaginaResultado<GastoDto>> BuscarAsync(Guid e, FiltroGastos f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
+
+        public Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TotalCentroGasto>>([]);
     }
 
     private static GenerarBeneficio Caso(IReadOnlyList<LineaMargenDto> lineas, IReadOnlyList<GastoDto> gastos) =>

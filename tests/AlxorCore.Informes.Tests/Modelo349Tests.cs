@@ -24,6 +24,7 @@ public class Modelo349Tests
         public Task<IReadOnlyList<FacturaResumen>> ListarAsync(Guid e, CancellationToken ct = default) => Task.FromResult(l);
         public Task<PaginaResultado<FacturaResumen>> BuscarAsync(Guid e, FiltroFacturas f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid e, DateOnly d, DateOnly h, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<LineaMargenDto>>([]);
+        public Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid e, DateOnly? d, DateOnly? h, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TotalCentroFactura>>([]);
     }
 
     private sealed class FakeGastos(IReadOnlyList<GastoDto> l) : IConsultaGastos
@@ -31,6 +32,7 @@ public class Modelo349Tests
         public Task<GastoDto?> ObtenerAsync(Guid id, CancellationToken ct = default) => Task.FromResult<GastoDto?>(null);
         public Task<IReadOnlyList<GastoDto>> ListarAsync(Guid e, CancellationToken ct = default) => Task.FromResult(l);
         public Task<PaginaResultado<GastoDto>> BuscarAsync(Guid e, FiltroGastos f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid e, DateOnly? d, DateOnly? h, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TotalCentroGasto>>([]);
     }
 
     private sealed class FakeClientes(IReadOnlyList<ClienteDto> l) : IConsultaClientes
