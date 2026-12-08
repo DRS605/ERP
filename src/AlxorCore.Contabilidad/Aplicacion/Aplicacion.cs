@@ -496,6 +496,57 @@ public sealed class PuntearApuntes
     }
 }
 
+/// <summary>
+/// Diagnóstico de integridad contable de un ejercicio: cuadre global (Σ debe = Σ haber), número de
+/// asientos y rango, huecos en la numeración correlativa y números duplicados. Es la foto que mira un
+/// auditor antes de fiarse de la contabilidad.
+/// </summary>
+public sealed record VerificacionIntegridadDto(
+    int Ejercicio, int NumeroAsientos, int? PrimerNumero, int? UltimoNumero,
+    decimal TotalDebe, decimal TotalHaber, bool Cuadra,
+    IReadOnlyList<int> HuecosNumeracion, IReadOnlyList<int> NumerosDuplicados);
+
+/// <summary>Verifica la integridad contable del ejercicio (cuadre global y numeración correlativa).</summary>
+public sealed class VerificarIntegridad
+{
+    private readonly IRepositorioAsientos _asientos;
+
+    public VerificarIntegridad(IRepositorioAsientos asientos) => _asientos = asientos;
+
+    public async Task<VerificacionIntegridadDto> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    {
+        var numeros = await _asientos.NumerosAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
+        var saldos = await _asientos.SaldosAgregadosAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
+
+        var totalDebe = Redondeo.Dos(saldos.Sum(s => s.Debe));
+        var totalHaber = Redondeo.Dos(saldos.Sum(s => s.Haber));
+
+        int? primero = numeros.Count > 0 ? numeros[0] : null;
+        int? ultimo = numeros.Count > 0 ? numeros[^1] : null;
+
+        // Huecos: números ausentes dentro del rango [primero, último] de la numeración correlativa.
+        var presentes = new HashSet<int>(numeros);
+        var huecos = new List<int>();
+        if (primero is int desde && ultimo is int hasta)
+        {
+            for (var n = desde; n <= hasta; n++)
+            {
+                if (!presentes.Contains(n))
+                {
+                    huecos.Add(n);
+                }
+            }
+        }
+
+        // Duplicados: un mismo número usado en más de un asiento (no debería ocurrir: hay índice único).
+        var duplicados = numeros.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).OrderBy(n => n).ToList();
+
+        return new VerificacionIntegridadDto(
+            ejercicio, numeros.Count, primero, ultimo,
+            totalDebe, totalHaber, totalDebe == totalHaber, huecos, duplicados);
+    }
+}
+
 /// <summary>Balance de sumas y saldos del ejercicio.</summary>
 public sealed class BalanceSumasYSaldos
 {

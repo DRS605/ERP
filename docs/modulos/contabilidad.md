@@ -158,6 +158,21 @@ El estado vive en cada `Apunte` (`Punteado`, `PunteoReferencia`, `PunteadoEn`). 
 cuenta se elige en «Libro mayor y punteo» y el saldo se descompone en *saldo*, *punteado* y *pendiente
 de puntear*.
 
+## Verificación de integridad
+
+`GET /contabilidad/verificacion?ejercicio=` devuelve el diagnóstico que mira una auditoría antes de
+fiarse de la contabilidad (`VerificacionIntegridadDto`):
+
+- **Cuadre global**: suma de todo el debe frente a todo el haber del ejercicio (`totalDebe`,
+  `totalHaber`, `cuadra`). Debe cumplirse siempre —cada asiento cuadra por construcción—, y el chequeo
+  lo confirma sobre el total.
+- **Numeración correlativa**: número de asientos, primer y último número, y los `huecosNumeracion`
+  (números ausentes dentro del rango) y `numerosDuplicados` (no deberían existir: hay índice único
+  `ux_asiento_empresa_ejercicio_numero`).
+
+Se calcula con `GROUP BY` en la base de datos (cuadre) y la lista de números del ejercicio (numeración),
+sin cargar los apuntes en memoria. En la interfaz es el panel «Verificación de integridad».
+
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.
@@ -317,4 +332,4 @@ cerrado usa un `EXISTS` (`TieneCierreAsync`) en lugar de traer los asientos de c
 ## Futuro (documentado)
 
 Modelo oficial de PyG y balance con todos los epígrafes normalizados del PGC (activo/pasivo/PN
-abreviado y normal), y numeración de asientos 100 % sin huecos ante fallos.
+abreviado y normal).

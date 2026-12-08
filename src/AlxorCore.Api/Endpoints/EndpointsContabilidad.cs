@@ -60,6 +60,10 @@ public static class EndpointsContabilidad
             .WithSummary("Balance de sumas y saldos del ejercicio.")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/verificacion", VerificacionAsync)
+            .WithSummary("Verificación de integridad: cuadre global y huecos de numeración del ejercicio.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapGet("/pyg", PyGAsync)
             .WithSummary("Cuenta de Pérdidas y Ganancias del ejercicio.")
             .RequierePermiso(Permisos.ContabilidadLeer);
@@ -201,6 +205,16 @@ public static class EndpointsContabilidad
         }
 
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), codigo, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> VerificacionAsync(int? ejercicio, IContextoEmpresa contexto, VerificarIntegridad caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> BalanceAsync(int? ejercicio, IContextoEmpresa contexto, BalanceSumasYSaldos caso, IReloj reloj, CancellationToken ct)

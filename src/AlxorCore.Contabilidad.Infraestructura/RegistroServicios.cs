@@ -40,6 +40,7 @@ public static class RegistroServicios
         servicios.AddScoped<MayorCuenta>();
         servicios.AddScoped<PuntearApuntes>();
         servicios.AddScoped<BalanceSumasYSaldos>();
+        servicios.AddScoped<VerificarIntegridad>();
         servicios.AddScoped<GenerarPerdidasGanancias>();
         servicios.AddScoped<GenerarBalanceSituacion>();
         servicios.AddScoped<GenerarCuentasAnuales>();

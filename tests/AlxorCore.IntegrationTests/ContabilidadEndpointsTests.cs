@@ -363,4 +363,38 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         mayor!.Single().Punteado.Should().BeFalse();
         mayor.Single().PunteoReferencia.Should().BeNull();
     }
+
+    private sealed record VerificacionResp(int Ejercicio, int NumeroAsientos, int? PrimerNumero, int? UltimoNumero,
+        decimal TotalDebe, decimal TotalHaber, bool Cuadra, List<int> HuecosNumeracion, List<int> NumerosDuplicados);
+
+    [Fact]
+    public async Task La_verificacion_de_integridad_cuadra_y_la_numeracion_es_correlativa()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-02-01", "Asiento 1"))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-02-02", "Asiento 2"))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var verif = await cliente.GetFromJsonAsync<VerificacionResp>("/contabilidad/verificacion?ejercicio=2026");
+
+        verif!.Cuadra.Should().BeTrue();
+        verif.TotalDebe.Should().Be(verif.TotalHaber);
+        verif.NumeroAsientos.Should().Be(2);
+        verif.PrimerNumero.Should().Be(1);
+        verif.UltimoNumero.Should().Be(2);
+        verif.HuecosNumeracion.Should().BeEmpty();
+        verif.NumerosDuplicados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task La_verificacion_de_un_ejercicio_sin_asientos_no_reporta_problemas()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var verif = await cliente.GetFromJsonAsync<VerificacionResp>("/contabilidad/verificacion?ejercicio=2099");
+
+        verif!.NumeroAsientos.Should().Be(0);
+        verif.Cuadra.Should().BeTrue(); // 0 = 0
+        verif.HuecosNumeracion.Should().BeEmpty();
+    }
 }

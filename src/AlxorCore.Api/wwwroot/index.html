@@ -1789,7 +1789,7 @@
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
-      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo]=await Promise.all([
+      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif]=await Promise.all([
         api("/contabilidad/config"),
         api("/contabilidad/diario?ejercicio="+anio),
         api("/contabilidad/balance?ejercicio="+anio),
@@ -1801,6 +1801,7 @@
         api("/contabilidad/cuentas-anuales?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/modelo-200?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/bloqueo").catch(()=>({fechaBloqueo:null})),
+        api("/contabilidad/verificacion?ejercicio="+anio).catch(()=>null),
       ]);
       window._ctaOpts=cuentas;
       const modo=cfg.modo||"Simple";
@@ -1926,6 +1927,27 @@
           `<button class="btn small" onclick="establecerBloqueo()">Cerrar periodo</button>`
           +(tope?` <button class="btn small ghost" onclick="reabrirPeriodos()">Reabrir todo</button>`:''));
       }
+      // Verificación de integridad: cuadre global del ejercicio y huecos de numeración.
+      let panelVerif="";
+      if(modo==="Completo" && verif){
+        const cuadra=verif.cuadra;
+        const huecos=(verif.huecosNumeracion||[]);
+        const dups=(verif.numerosDuplicados||[]);
+        const estadoCuadre=cuadra
+          ? '<span class="pill ok">Cuadra</span>'
+          : '<span class="pill wait">Descuadre — Σdebe ≠ Σhaber</span>';
+        const estadoNum=(huecos.length||dups.length)
+          ? `<span class="pill wait">${huecos.length?huecos.length+' hueco(s)':''}${huecos.length&&dups.length?' · ':''}${dups.length?dups.length+' duplicado(s)':''}</span>`
+          : '<span class="pill ok">Numeración correlativa sin huecos</span>';
+        panelVerif=panel("Verificación de integridad · "+anio,
+          `<p class="muted" style="margin:0 0 12px">Comprobaciones que mira una auditoría: que la contabilidad <strong>cuadra globalmente</strong> y que la numeración de asientos es <strong>correlativa y sin huecos</strong>.</p>
+           <table><tbody>
+             <tr><td>Cuadre global (Σ debe = Σ haber)</td><td class="num">${eur(verif.totalDebe)} / ${eur(verif.totalHaber)}</td><td class="right">${estadoCuadre}</td></tr>
+             <tr><td>Asientos registrados</td><td class="num">${verif.numeroAsientos}${verif.primerNumero?` (#${verif.primerNumero}–#${verif.ultimoNumero})`:''}</td><td class="right">${estadoNum}</td></tr>
+             ${huecos.length?`<tr><td class="muted" colspan="3">Huecos de numeración: ${huecos.slice(0,30).map(n=>'#'+n).join(', ')}${huecos.length>30?'…':''}</td></tr>`:''}
+             ${dups.length?`<tr><td class="muted" colspan="3">Números duplicados: ${dups.map(n=>'#'+n).join(', ')}</td></tr>`:''}
+           </tbody></table>`);
+      }
       // Libro mayor y punteo (conciliación de apuntes): elegir una cuenta y casar sus movimientos.
       let panelMayor="";
       if(modo==="Completo"){
@@ -1983,6 +2005,7 @@
         +panel("Balance de sumas y saldos · "+anio,balTabla)
         +panelPyg
         +panelBalSit
+        +panelVerif
         +panelMayor
         +panelAnuales
         +panelIS
