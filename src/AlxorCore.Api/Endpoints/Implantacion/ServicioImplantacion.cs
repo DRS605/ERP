@@ -4,7 +4,7 @@ using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Personalizacion.Aplicacion;
 using AlxorCore.Personalizacion.Dominio;
 
-namespace AlxorCore.Api.Comun;
+namespace AlxorCore.Api.Endpoints.Implantacion;
 
 // --- Plantilla de implantación: la configuración reutilizable de una empresa (no datos de negocio) ---
 

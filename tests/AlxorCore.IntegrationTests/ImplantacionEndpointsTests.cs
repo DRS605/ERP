@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using AlxorCore.Api.Comun;
+using AlxorCore.Api.Endpoints.Implantacion;
 using FluentAssertions;
 using Xunit;
 

@@ -9,7 +9,7 @@ using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Tesoreria.Aplicacion;
 using AlxorCore.Tesoreria.Dominio;
 
-namespace AlxorCore.Api.Endpoints;
+namespace AlxorCore.Api.Endpoints.Implantacion;
 
 /// <summary>Petición de importación por Excel (.xlsx en base64). Previsualizar no aplica cambios.</summary>
 public sealed record ImportarExcelPeticion(string ContenidoBase64, bool Previsualizar = true);

@@ -481,14 +481,14 @@
       { t:"grupo", k:"ventas", l:"Ventas", items:[["tpv","TPV · Tickets",1],["facturas","Facturas",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["recurrentes","Facturación periódica",1],["clientes","Clientes",1],["cobros","Cobros",1]] },
       { t:"grupo", k:"compras", l:"Compras y gastos", items:[["gastos","Gastos",1],["recepcion","Buzón de facturas",1],["proveedores","Proveedores",1],["pagos","Pagos",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2]] },
       { t:"grupo", k:"articulos", l:"Artículos y almacén", items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["agro","Agro · Trazabilidad",2],["produccion","Producción",3]] },
-      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["prevision","Previsión de tesorería",1],["cartera","Cartera inicial",2],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2]] },
+      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["prevision","Previsión de tesorería",1],["cartera","Cartera inicial",2],["financiacion","Préstamos y leasing",2],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2]] },
       { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"config", l:"Configuración", cerrado:true, items:[["ajustes","Ajustes",1],["aprobaciones","Aprobaciones",3],["integraciones","API y webhooks",3]] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
-    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", cartera:"Cartera inicial", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
+    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
     function renderNav() {
       return NAV.map(n => {
         if (n.t === "item") {
@@ -610,7 +610,7 @@
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed");
       document.getElementById("viewTitle").textContent=TITULOS[k]||k;
-      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,cartera:vCartera,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
+      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,cartera:vCartera,financiacion:vFinanciacion,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
     }
     const view = h => { document.getElementById("view").innerHTML=h; try{ mejorarTablas(); }catch(e){} };
 
@@ -2350,10 +2350,49 @@
     }
     async function cartBorrar(id){ if(!confirm("¿Eliminar esta partida de cartera?")) return; try{ await api("/cartera-inicial/"+id,{method:"DELETE"}); toast("Partida eliminada.","ok"); vCartera(); }catch(e){ toast(e.message,"err"); } }
 
+    /* ---------- Préstamos y leasing (financiación) ---------- */
+    async function vFinanciacion(){
+      view('<div class="muted">Cargando…</div>');
+      const lista=await api("/financiacion").catch(()=>[]);
+      let totalPend=0;
+      const filas=lista.map(f=>{
+        if(f.estado==="Vigente") totalPend+=f.pendienteActual;
+        const tipoPill=f.tipo==="Leasing"?'<span class="pill part">Leasing</span>':'<span class="pill">Préstamo</span>';
+        const estPill=f.estado==="Cancelada"?'<span class="pill">Cancelada</span>':(f.cuotasPagadas>=f.numeroCuotas?'<span class="pill ok">Liquidado</span>':'<span class="pill wait">Vigente</span>');
+        const acc=(f.estado==="Vigente"&&f.cuotasPagadas<f.numeroCuotas)?`<button class="btn small secondary" onclick="finCuota('${f.id}',false)">Pagar cuota</button>`:"";
+        const desh=(f.estado==="Vigente"&&f.cuotasPagadas>0)?`<button class="btn small ghost" onclick="finCuota('${f.id}',true)" title="Deshacer última cuota">↩</button>`:"";
+        return `<tr><td>${tipoPill}</td><td><strong>${cpEscapar(f.descripcion)}</strong>${f.entidad?`<div class="muted" style="font-size:12px">${cpEscapar(f.entidad)}</div>`:''}</td><td class="num">${eur(f.capital)}</td><td class="muted">${f.tipoInteresAnual}%</td><td class="num">${eur(f.cuotaPeriodica)}</td><td class="num"><strong>${eur(f.pendienteActual)}</strong></td><td class="muted">${f.cuotasPagadas}/${f.numeroCuotas}</td><td class="muted">${f.proximaCuota?fdate(f.proximaCuota):'—'}</td><td class="right">${estPill}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="verCuadro('${f.id}','${cpEscapar(f.descripcion).replace(/'/g,'')}')">Cuadro</button> ${acc} ${desh} <button class="btn small ghost" onclick="finCancelar('${f.id}')" title="Cancelar">✕</button></td></tr>`;
+      }).join("");
+      const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:320px"><div class="kpi"><div class="lbl">Capital pendiente total</div><div class="val">${eur(totalPend)}</div></div></div>`;
+      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Préstamos y leasing con su cuadro de amortización (método francés). Marca las cuotas según las pagas; las cuotas futuras alimentan la previsión de tesorería. En el leasing, el <strong>valor residual</strong> queda como opción de compra al final.</p>`;
+      const cuerpo=lista.length?intro+`<table><thead><tr><th>Tipo</th><th>Descripción</th><th class="num">Capital</th><th>Interés</th><th class="num">Cuota</th><th class="num">Pendiente</th><th>Cuotas</th><th>Próxima</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("prevision","Sin préstamos ni leasing","Da de alta tus préstamos y contratos de leasing para llevar su cuadro de amortización y verlos en la previsión de tesorería.",`<button class="btn small" onclick="modalFinanciacion()">+ Nueva financiación</button>`);
+      view(kpis+panel("Préstamos y leasing",cuerpo,`<button class="btn small" onclick="modalFinanciacion()">+ Nueva financiación</button>`));
+    }
+    function finResidualVis(){ const box=document.getElementById("fi_resbox"); if(box) box.style.display=val("fi_tipo")==="Leasing"?"":"none"; }
+    function modalFinanciacion(){
+      const hoy=new Date().toISOString().slice(0,10);
+      abrir("Nueva financiación",
+       `<div class="grid2"><div><label>Tipo</label><select id="fi_tipo" onchange="finResidualVis()"><option value="Prestamo">Préstamo</option><option value="Leasing">Leasing / renting</option></select></div><div><label>Entidad (opcional)</label><input id="fi_ent" placeholder="Banco o financiera"/></div></div>
+        <label>Descripción</label><input id="fi_desc" placeholder="Ej. Préstamo ICO, Leasing furgoneta"/>
+        <div class="grid2"><div><label>Capital (€)</label><input id="fi_cap" type="number" step="0.01" value="0"/></div><div><label>Interés anual (%)</label><input id="fi_int" type="number" step="0.01" value="0"/></div></div>
+        <div class="grid2"><div><label>Nº de cuotas</label><input id="fi_n" type="number" value="12"/></div><div><label>Periodicidad (meses)</label><input id="fi_per" type="number" value="1"/></div></div>
+        <div class="grid2"><div><label>Fecha 1ª cuota</label><input id="fi_f" type="date" value="${hoy}"/></div><div id="fi_resbox" style="display:none"><label>Valor residual (€)</label><input id="fi_res" type="number" step="0.01" value="0"/></div></div>`,
+       async()=>{ await api("/financiacion",{method:"POST",body:JSON.stringify({tipo:val("fi_tipo"),descripcion:val("fi_desc"),entidad:val("fi_ent")||null,capital:Number(val("fi_cap")||0),tipoInteresAnual:Number(val("fi_int")||0),numeroCuotas:Number(val("fi_n")||0),periodicidadMeses:Number(val("fi_per")||1),fechaPrimeraCuota:val("fi_f"),valorResidual:val("fi_tipo")==="Leasing"?Number(val("fi_res")||0):0})}); toast("Financiación creada.","ok"); vFinanciacion(); });
+    }
+    async function verCuadro(id,desc){
+      let cuadro=[]; try{ cuadro=await api("/financiacion/"+id+"/cuadro"); }catch(e){ toast(e.message,"err"); return; }
+      const trs=cuadro.map(l=>`<tr${l.pagada?' style="opacity:.5"':''}><td class="num">${l.numero}</td><td class="muted">${fdate(l.fecha)}</td><td class="num">${eur(l.cuota)}</td><td class="num">${eur(l.interes)}</td><td class="num">${eur(l.amortizacion)}</td><td class="num">${eur(l.pendiente)}</td><td class="right">${l.pagada?'<span class="pill ok">Pagada</span>':''}</td></tr>`).join("");
+      abrir("Cuadro de amortización · "+desc,`<div style="max-height:60vh;overflow:auto"><table><thead><tr><th class="num">#</th><th>Fecha</th><th class="num">Cuota</th><th class="num">Interés</th><th class="num">Amortización</th><th class="num">Pendiente</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`,null);
+      const ok=document.getElementById("modalOk"); if(ok) ok.style.display="none";
+    }
+    async function finCuota(id,deshacer){ try{ await api("/financiacion/"+id+"/cuota",{method:"POST",body:JSON.stringify({deshacer:!!deshacer})}); toast(deshacer?"Cuota deshecha.":"Cuota pagada.","ok"); vFinanciacion(); }catch(e){ toast(e.message,"err"); } }
+    async function finCancelar(id){ if(!confirm("¿Cancelar esta financiación? Dejará de contar en la previsión."))return; try{ await api("/financiacion/"+id+"/cancelar",{method:"POST"}); toast("Financiación cancelada.","ok"); vFinanciacion(); }catch(e){ toast(e.message,"err"); } }
+
     async function vPrevision(){
       view('<div class="muted">Cargando…</div>');
       const hoy=new Date().toISOString().slice(0,10);
-      const [fs,gs,previsiones,cartera]=await Promise.all([api("/facturas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/tesoreria/previsiones").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[])]);
+      const [fs,gs,previsiones,cartera,cuotas]=await Promise.all([api("/facturas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/tesoreria/previsiones").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[]),api("/financiacion/cuotas-pendientes").catch(()=>[])]);
       const facs=fs.filter(f=>f.estado!=="Rectificada"&&f.estado!=="Anulada");
       const [sf,sg]=await Promise.all([
         Promise.all(facs.map(f=>api("/facturas/"+f.id+"/saldo").catch(()=>null))),
@@ -2363,6 +2402,7 @@
       facs.forEach((f,i)=>{ const s=sf[i]||{}; const pend=s.pendiente??f.total; if((s.estado||"Pendiente")!=="Liquidado"&&pend>0.001){ filas.push({fecha:f.fechaVencimiento,concepto:f.numeroCompleto+" · "+f.clienteNombre,tipo:"Cobro",in:pend,out:0,origen:"Factura",prevista:false,accion:`<button class="btn small secondary" onclick="event.stopPropagation();modalCobro('${f.id}','${f.numeroCompleto}',${pend})">Cobrar</button>`}); } });
       gs.forEach((g,i)=>{ const s=sg[i]||{}; const pend=s.pendiente??g.total; if((s.estado||"Pendiente")!=="Liquidado"&&pend>0.001){ filas.push({fecha:(g.fechaVencimiento||g.fecha),concepto:g.concepto+(g.proveedorTexto?" · "+g.proveedorTexto:""),tipo:"Pago",in:0,out:pend,origen:"Gasto",prevista:false,accion:`<button class="btn small secondary" onclick="event.stopPropagation();modalPagoGasto('${g.id}','${(g.concepto||'').replace(/'/g,'')}',${pend})">Pagar</button>`}); } });
       (cartera||[]).forEach(p=>{ const cobro=p.sentido==="Cobro"; const concepto=cpEscapar(p.terceroNombre)+(p.referencia?" · "+cpEscapar(p.referencia):"")+" · apertura"; filas.push({fecha:p.vencimiento,concepto,tipo:cobro?"Cobro":"Pago",in:cobro?p.pendiente:0,out:cobro?0:p.pendiente,origen:"Cartera inicial",prevista:false,accion:`<button class="btn small secondary" onclick="event.stopPropagation();modalMovCartera('${p.id}','${p.sentido}',${p.pendiente})">${cobro?'Cobrar':'Pagar'}</button>`}); });
+      (cuotas||[]).forEach(c=>{ filas.push({fecha:c.fecha,concepto:cpEscapar(c.descripcion)+" · cuota "+c.numero,tipo:"Pago",in:0,out:c.cuota,origen:"Préstamo/leasing",prevista:false,accion:`<button class="btn small ghost" onclick="event.stopPropagation();ir('financiacion')" title="Ir a préstamos y leasing">Ver</button>`}); });
       (previsiones||[]).forEach(p=>{ const ing=p.sentido==="Ingreso"; filas.push({fecha:p.fecha,concepto:p.concepto,tipo:ing?"Ingreso previsto":"Gasto previsto",in:ing?p.importe:0,out:ing?0:p.importe,origen:"Previsión",prevista:true,accion:`<button class="btn small ghost" onclick="event.stopPropagation();borrarPrevision('${p.id}')" title="Eliminar previsión">✕</button>`}); });
       filas.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
       let saldo=0,totIn=0,totOut=0,neto30=0;

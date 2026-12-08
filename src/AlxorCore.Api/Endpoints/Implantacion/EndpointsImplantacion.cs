@@ -2,7 +2,7 @@ using AlxorCore.Api.Comun;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 
-namespace AlxorCore.Api.Endpoints;
+namespace AlxorCore.Api.Endpoints.Implantacion;
 
 /// <summary>
 /// Endpoints de <b>implantación</b>: exportar la configuración de una empresa como plantilla e

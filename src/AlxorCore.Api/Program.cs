@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json.Serialization;
 using AlxorCore.Api.Comun;
 using AlxorCore.Api.Endpoints;
+using AlxorCore.Api.Endpoints.Implantacion;
 using AlxorCore.Identidad.Infraestructura;
 using AlxorCore.Identidad.Infraestructura.Persistencia;
 using AlxorCore.Identidad.Infraestructura.Seguridad;
@@ -79,7 +80,7 @@ builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, Alxor
 builder.Services.AddSingleton<AlxorCore.Api.Comun.CerrojoTareas>();
 
 // Orquestador de implantación: exporta/importa la configuración de una empresa como plantilla.
-builder.Services.AddScoped<AlxorCore.Api.Comun.ServicioImplantacion>();
+builder.Services.AddScoped<AlxorCore.Api.Endpoints.Implantacion.ServicioImplantacion>();
 
 // --- Entrega de webhooks (proceso en segundo plano) ---
 builder.Services.Configure<AlxorCore.Api.Servicios.OpcionesWebhooks>(

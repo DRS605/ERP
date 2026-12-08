@@ -1,4 +1,5 @@
 using AlxorCore.Api.Comun;
+using AlxorCore.Api.Endpoints.Implantacion;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Gastos.Aplicacion;

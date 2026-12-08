@@ -26,6 +26,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoT
 
     public DbSet<PartidaCarteraInicial> CarteraInicial => Set<PartidaCarteraInicial>();
 
+    public DbSet<Financiacion> Financiaciones => Set<Financiacion>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -135,6 +137,52 @@ internal sealed class RepositorioCarteraInicial : IRepositorioCarteraInicial
     public async Task<IReadOnlyList<PartidaCarteraInicial>> ListarPorTerceroAsync(Guid empresaId, SentidoMovimiento sentido, Guid terceroId, CancellationToken ct = default) =>
         await _contexto.CarteraInicial.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.Sentido == sentido && p.TerceroId == terceroId)
+            .ToListAsync(ct).ConfigureAwait(false);
+}
+
+internal sealed class ConfiguracionFinanciacion : IEntityTypeConfiguration<Financiacion>
+{
+    public void Configure(EntityTypeBuilder<Financiacion> builder)
+    {
+        builder.ToTable("financiacion");
+        builder.HasKey(f => f.Id);
+        builder.Property(f => f.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(f => f.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(f => f.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(f => f.Descripcion).HasColumnName("descripcion").HasMaxLength(Financiacion.LongitudMaximaDescripcion).IsRequired();
+        builder.Property(f => f.Entidad).HasColumnName("entidad").HasMaxLength(Financiacion.LongitudMaximaEntidad);
+        builder.Property(f => f.Capital).HasColumnName("capital").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(f => f.TipoInteresAnual).HasColumnName("tipo_interes_anual").HasColumnType("numeric(7,4)").IsRequired();
+        builder.Property(f => f.NumeroCuotas).HasColumnName("numero_cuotas").IsRequired();
+        builder.Property(f => f.PeriodicidadMeses).HasColumnName("periodicidad_meses").IsRequired();
+        builder.Property(f => f.FechaPrimeraCuota).HasColumnName("fecha_primera_cuota").IsRequired();
+        builder.Property(f => f.ValorResidual).HasColumnName("valor_residual").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(f => f.CuotasPagadas).HasColumnName("cuotas_pagadas").IsRequired();
+        builder.Property(f => f.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(f => f.CreadoEn).HasColumnName("creado_en").IsRequired();
+
+        builder.HasIndex(f => new { f.EmpresaId, f.Estado }).HasDatabaseName("ix_financiacion_empresa_estado");
+        builder.Ignore(f => f.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioFinanciacion : IRepositorioFinanciacion
+{
+    private readonly TesoreriaDbContext _contexto;
+
+    public RepositorioFinanciacion(TesoreriaDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(Financiacion financiacion) => _contexto.Financiaciones.Add(financiacion);
+
+    public void Eliminar(Financiacion financiacion) => _contexto.Financiaciones.Remove(financiacion);
+
+    public Task<Financiacion?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _contexto.Financiaciones.SingleOrDefaultAsync(f => f.EmpresaId == empresaId && f.Id == id, ct);
+
+    public async Task<IReadOnlyList<Financiacion>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.Financiaciones.AsNoTracking()
+            .Where(f => f.EmpresaId == empresaId)
+            .OrderByDescending(f => f.CreadoEn)
             .ToListAsync(ct).ConfigureAwait(false);
 }
 

@@ -23,6 +23,79 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.Financiacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Capital")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("capital");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<int>("CuotasPagadas")
+                        .HasColumnType("integer")
+                        .HasColumnName("cuotas_pagadas");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Entidad")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("entidad");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateOnly>("FechaPrimeraCuota")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_primera_cuota");
+
+                    b.Property<int>("NumeroCuotas")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero_cuotas");
+
+                    b.Property<int>("PeriodicidadMeses")
+                        .HasColumnType("integer")
+                        .HasColumnName("periodicidad_meses");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo");
+
+                    b.Property<decimal>("TipoInteresAnual")
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("tipo_interes_anual");
+
+                    b.Property<decimal>("ValorResidual")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("valor_residual");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Estado")
+                        .HasDatabaseName("ix_financiacion_empresa_estado");
+
+                    b.ToTable("financiacion", "tesoreria");
+                });
+
             modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.Movimiento", b =>
                 {
                     b.Property<Guid>("Id")
