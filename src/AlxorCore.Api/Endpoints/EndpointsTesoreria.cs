@@ -64,6 +64,26 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Cancela una financiación.")
             .RequierePermiso(Permisos.PagoRegistrar);
 
+        rutas.MapGet("/tesoreria/cuentas-bancarias", ListarCuentasAsync)
+            .WithTags("Tesorería").WithSummary("Lista las cuentas bancarias de la empresa.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapPost("/tesoreria/cuentas-bancarias", CrearCuentaAsync)
+            .WithTags("Tesorería").WithSummary("Da de alta una cuenta bancaria.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapPut("/tesoreria/cuentas-bancarias/{id:guid}", ActualizarCuentaAsync)
+            .WithTags("Tesorería").WithSummary("Edita una cuenta bancaria.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapPost("/tesoreria/cuentas-bancarias/{id:guid}/predeterminada", PredeterminadaCuentaAsync)
+            .WithTags("Tesorería").WithSummary("Marca una cuenta como predeterminada.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapDelete("/tesoreria/cuentas-bancarias/{id:guid}", EliminarCuentaAsync)
+            .WithTags("Tesorería").WithSummary("Elimina una cuenta bancaria.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         rutas.MapGet("/facturas/{id:guid}/saldo", SaldoFacturaAsync)
             .WithTags("Tesorería").WithSummary("Saldo de una factura.")
             .RequierePermiso(Permisos.FacturaLeer);
@@ -242,6 +262,37 @@ public static class EndpointsTesoreria
     }
 
     private static async Task<IResult> CancelarFinanciacionAsync(Guid id, IContextoEmpresa contexto, CancelarFinanciacion caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).ASinContenido();
+    }
+
+    private static async Task<IResult> ListarCuentasAsync(IContextoEmpresa contexto, ListarCuentasBancarias caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CrearCuentaAsync(DatosCuentaBancaria datos, IContextoEmpresa contexto, CrearCuentaBancaria caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? r.ACreado("/tesoreria/cuentas-bancarias") : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> ActualizarCuentaAsync(Guid id, DatosCuentaBancaria datos, IContextoEmpresa contexto, ActualizarCuentaBancaria caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, datos, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> PredeterminadaCuentaAsync(Guid id, IContextoEmpresa contexto, MarcarCuentaPredeterminada caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).ASinContenido();
+    }
+
+    private static async Task<IResult> EliminarCuentaAsync(Guid id, IContextoEmpresa contexto, EliminarCuentaBancaria caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).ASinContenido();

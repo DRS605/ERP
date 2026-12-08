@@ -28,6 +28,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoT
 
     public DbSet<Financiacion> Financiaciones => Set<Financiacion>();
 
+    public DbSet<CuentaBancaria> CuentasBancarias => Set<CuentaBancaria>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -137,6 +139,47 @@ internal sealed class RepositorioCarteraInicial : IRepositorioCarteraInicial
     public async Task<IReadOnlyList<PartidaCarteraInicial>> ListarPorTerceroAsync(Guid empresaId, SentidoMovimiento sentido, Guid terceroId, CancellationToken ct = default) =>
         await _contexto.CarteraInicial.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.Sentido == sentido && p.TerceroId == terceroId)
+            .ToListAsync(ct).ConfigureAwait(false);
+}
+
+internal sealed class ConfiguracionCuentaBancaria : IEntityTypeConfiguration<CuentaBancaria>
+{
+    public void Configure(EntityTypeBuilder<CuentaBancaria> builder)
+    {
+        builder.ToTable("cuenta_bancaria");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(c => c.Alias).HasColumnName("alias").HasMaxLength(CuentaBancaria.LongitudMaximaAlias).IsRequired();
+        builder.Property(c => c.Iban).HasColumnName("iban").HasMaxLength(34).IsRequired();
+        builder.Property(c => c.Bic).HasColumnName("bic").HasMaxLength(20);
+        builder.Property(c => c.Banco).HasColumnName("banco").HasMaxLength(CuentaBancaria.LongitudMaximaBanco);
+        builder.Property(c => c.Predeterminada).HasColumnName("predeterminada").IsRequired();
+        builder.Property(c => c.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.HasIndex(c => c.EmpresaId).HasDatabaseName("ix_cuenta_bancaria_empresa");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioCuentasBancarias : IRepositorioCuentasBancarias
+{
+    private readonly TesoreriaDbContext _contexto;
+
+    public RepositorioCuentasBancarias(TesoreriaDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(CuentaBancaria cuenta) => _contexto.CuentasBancarias.Add(cuenta);
+
+    public void Eliminar(CuentaBancaria cuenta) => _contexto.CuentasBancarias.Remove(cuenta);
+
+    public Task<CuentaBancaria?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _contexto.CuentasBancarias.SingleOrDefaultAsync(c => c.EmpresaId == empresaId && c.Id == id, ct);
+
+    // Rastreadas: los casos de uso cambian la cuenta predeterminada sobre estas entidades.
+    public async Task<IReadOnlyList<CuentaBancaria>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.CuentasBancarias
+            .Where(c => c.EmpresaId == empresaId)
+            .OrderByDescending(c => c.Predeterminada).ThenBy(c => c.Alias)
             .ToListAsync(ct).ConfigureAwait(false);
 }
 
