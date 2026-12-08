@@ -22,11 +22,11 @@ public static class EndpointsActividades
 
         g.MapGet("", ListarAsync)
             .WithSummary("Lista las actividades de negocio del grupo activo.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ActividadLeer);
 
         g.MapGet("/visibles", VisiblesAsync)
             .WithSummary("Lista las actividades activas que el usuario puede elegir en un área (Ventas/Compras/Articulos/General).")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ActividadLeer);
 
         g.MapPost("", CrearAsync)
             .WithSummary("Crea una actividad de negocio en el grupo activo.")

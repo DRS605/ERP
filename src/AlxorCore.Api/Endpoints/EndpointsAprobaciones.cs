@@ -18,7 +18,7 @@ public static class EndpointsAprobaciones
 
         g.MapGet("/reglas", ListarReglasAsync)
             .WithSummary("Lista las reglas de aprobación (por tipo de documento y umbral).")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.AprobacionConfigurar);
 
         g.MapPut("/reglas", ConfigurarReglaAsync)
             .WithSummary("Configura (crea o actualiza) la regla de aprobación de un tipo de documento.")

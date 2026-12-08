@@ -31,7 +31,9 @@ public sealed class Rol
             Permisos.PersonalLeer, Permisos.PersonalGestionar,
             Permisos.ProyectoLeer, Permisos.ProyectoGestionar,
             Permisos.CobroRegistrar, Permisos.PagoRegistrar,
-            Permisos.ClienteGestionar, Permisos.ProductoGestionar,
+            Permisos.ClienteLeer, Permisos.ClienteGestionar,
+            Permisos.ProductoLeer, Permisos.ProductoGestionar,
+            Permisos.ActividadLeer,
             Permisos.InformeLeer, Permisos.DatosExportar,
         });
 
@@ -42,6 +44,7 @@ public sealed class Rol
         new HashSet<string>(StringComparer.Ordinal)
         {
             Permisos.FacturaLeer, Permisos.GastoLeer, Permisos.RecepcionLeer, Permisos.CompraLeer, Permisos.ContabilidadLeer, Permisos.InventarioLeer, Permisos.ProduccionLeer, Permisos.PersonalLeer, Permisos.ProyectoLeer, Permisos.InformeLeer, Permisos.DatosExportar,
+            Permisos.ClienteLeer, Permisos.ProductoLeer, Permisos.ActividadLeer,
         });
 
     private static readonly Dictionary<string, Rol> PorCodigo =

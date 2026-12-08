@@ -34,7 +34,7 @@ public static class EndpointsAnalitica
                 return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, soloActivos ?? false, ct).ConfigureAwait(false));
             })
             .WithSummary("Lista los centros de coste de la empresa.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ContabilidadLeer);
 
         grupo.MapPost("", async (PeticionCentro p, IContextoEmpresa ctx, CrearCentroCoste caso, CancellationToken ct) =>
             {

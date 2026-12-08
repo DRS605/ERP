@@ -99,4 +99,43 @@ public sealed class RolesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var borrar = await owner.DeleteAsync(new Uri("/roles/" + rol.Codigo, UriKind.Relative));
         borrar.StatusCode.Should().Be(HttpStatusCode.BadRequest); // está en uso
     }
+
+    /// <summary>Crea un rol a medida, invita a un usuario con él y devuelve su cliente autenticado y con empresa.</summary>
+    private async Task<HttpClient> ClienteConRolAsync(HttpClient owner, Guid empresaId, string nombre, params string[] permisos)
+    {
+        var rol = await (await owner.PostAsJsonAsync("/roles", new { Nombre = nombre, Permisos = permisos })).Content.ReadFromJsonAsync<RolResp>();
+        var email = Ayudas.EmailUnico();
+        var cli = _fabrica.CreateClient();
+        await cli.PostAsJsonAsync("/auth/registro", new { Email = email, Nombre = "U", Contrasena = "contrasena123" });
+        await owner.PostAsJsonAsync("/usuarios/invitar", new { Email = email, Nombre = "U", Rol = rol!.Codigo });
+        var login = await (await cli.PostAsJsonAsync("/auth/login", new { Email = email, Contrasena = "contrasena123" })).Content.ReadFromJsonAsync<LoginResp>();
+        cli.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        var sel = await (await cli.PostAsync(new Uri($"/empresas/{empresaId}/seleccionar", UriKind.Relative), null)).Content.ReadFromJsonAsync<SeleccionResp>();
+        cli.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sel!.Token);
+        return cli;
+    }
+
+    [Fact]
+    public async Task Los_endpoints_de_lectura_de_maestros_exigen_su_permiso()
+    {
+        var (owner, empresaId) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Un rol que solo ve facturas NO puede leer el maestro de artículos ni el de clientes.
+        var soloFacturas = await ClienteConRolAsync(owner, empresaId, "Solo facturas", "factura.leer");
+        (await soloFacturas.GetAsync(new Uri("/productos", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await soloFacturas.GetAsync(new Uri("/clientes", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Gestionar_un_area_implica_poder_leerla()
+    {
+        var (owner, empresaId) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Un rol con «gestionar artículos» (sin «ver artículos» explícito) puede leer el maestro:
+        // la lectura es implícita al poder gestionar.
+        var gestorArticulos = await ClienteConRolAsync(owner, empresaId, "Gestor de artículos", "producto.gestionar");
+        (await gestorArticulos.GetAsync(new Uri("/productos", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.OK);
+        // …pero no puede leer clientes (no gestiona esa área).
+        (await gestorArticulos.GetAsync(new Uri("/clientes", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
 }

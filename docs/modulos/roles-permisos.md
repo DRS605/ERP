@@ -55,8 +55,25 @@ aceptan el id de un rol a medida como código.
 - **Ajustes → «Usuarios y permisos»**: el desplegable de rol de cada usuario y el de invitación
   incluyen los roles a medida.
 
-## Pendiente relacionado
+## Lectura de maestros y «gestionar implica leer»
 
-Conviene una **auditoría de los permisos de cada endpoint**: algunos usan solo `RequireAuthorization()`
-(cualquier usuario autenticado) en vez de exigir un permiso concreto. Para que la segregación de
-funciones sea estricta, hay que revisarlos uno a uno.
+Para que la segregación sea estricta, los **endpoints de lectura de maestros** exigen ahora su permiso
+concreto en vez de aceptar a cualquier usuario autenticado:
+
+- Artículos y familias → `producto.leer`; clientes → `cliente.leer`; proveedores → `compra.leer`;
+  actividades de negocio → `actividad.leer`; divisas y centros de coste → `contabilidad.leer`; reglas de
+  aprobación → `aprobacion.configurar`.
+
+Para no retirar accesos que los roles ya tenían de hecho, la resolución de permisos aplica una regla de
+**lectura implícita** (`Permisos.ConLecturaImplicita`): quien puede **gestionar** un área puede también
+**leerla** (`producto.gestionar` ⇒ `producto.leer`, etc.). Se aplica tanto a los roles predefinidos como
+a los roles a medida, de modo que endurecer las lecturas no rompe los roles existentes.
+
+## Auditoría de endpoints
+
+Tras la auditoría, **309** endpoints exigen un permiso concreto y solo quedan con `RequireAuthorization()`
+(cualquier autenticado) los que lo son por diseño: alta y selección de empresa (previos al contexto de
+empresa), perfil y 2FA del propio usuario, catálogos de referencia (tipos de IVA, catálogo de módulos),
+la consola de plataforma (con su propia comprobación de administrador) y las operaciones de aprobación
+(`/aprobaciones/requiere` y `/solicitudes`), cuya segregación se garantiza dentro del módulo
+(el aprobador debe ser distinto del solicitante).

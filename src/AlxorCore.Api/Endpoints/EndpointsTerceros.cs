@@ -21,15 +21,15 @@ public static class EndpointsTerceros
 
         clientes.MapGet("", ListarAsync)
             .WithSummary("Lista los clientes de la empresa activa.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ClienteLeer);
 
         clientes.MapGet("/buscar", BuscarClientesAsync)
             .WithSummary("Busca clientes por texto (nombre, NIF, email) con paginación.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ClienteLeer);
 
         clientes.MapGet("/{id:guid}", ObtenerAsync)
             .WithSummary("Obtiene un cliente.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ClienteLeer);
 
         clientes.MapPost("", CrearAsync)
             .WithSummary("Crea un cliente.")
@@ -47,15 +47,15 @@ public static class EndpointsTerceros
 
         proveedores.MapGet("", ListarProvAsync)
             .WithSummary("Lista los proveedores de la empresa activa.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapGet("/buscar", BuscarProvAsync)
             .WithSummary("Busca proveedores por texto (nombre, NIF, email) con paginación.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapGet("/{id:guid}", ObtenerProvAsync)
             .WithSummary("Obtiene un proveedor.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapPost("", CrearProvAsync)
             .WithSummary("Crea un proveedor.")

@@ -22,19 +22,19 @@ public static class EndpointsCatalogo
 
         productos.MapGet("", ListarAsync)
             .WithSummary("Lista los productos de la empresa activa.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/buscar", BuscarAsync)
             .WithSummary("Busca productos con filtros (texto, familia, incluir inactivos) y paginación.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/{id:guid}", ObtenerAsync)
             .WithSummary("Obtiene un producto.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/{id:guid}/precios", HistoricoAsync)
             .WithSummary("Histórico de precios (compra y venta) del producto.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPost("", CrearAsync)
             .WithSummary("Crea un producto.")
@@ -50,11 +50,11 @@ public static class EndpointsCatalogo
 
         productos.MapGet("/{id:guid}/stock", MovimientosStockAsync)
             .WithSummary("Histórico de movimientos de stock del producto.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/reposicion", ReposicionAsync)
             .WithSummary("Artículos por debajo de su stock mínimo, con cantidad sugerida y proveedor habitual.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPut("/{id:guid}/niveles-stock", NivelesStockAsync)
             .WithSummary("Fija el stock mínimo y máximo (reposición) de un artículo.")
@@ -66,7 +66,7 @@ public static class EndpointsCatalogo
 
         productos.MapGet("/{id:guid}/composicion", ComposicionAsync)
             .WithSummary("Lista de materiales (escandallo) de un artículo compuesto.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPut("/{id:guid}/composicion", DefinirComposicionAsync)
             .WithSummary("Define (o vacía) la lista de materiales de un artículo compuesto.")
@@ -74,7 +74,7 @@ public static class EndpointsCatalogo
 
         productos.MapGet("/{id:guid}/variantes", VariantesAsync)
             .WithSummary("Lista las variantes de un artículo plantilla.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPost("/{id:guid}/variantes", CrearVarianteAsync)
             .WithSummary("Crea una variante (talla/color/…) de un artículo.")
@@ -83,17 +83,17 @@ public static class EndpointsCatalogo
         rutas.MapGet("/impuestos", () => Results.Ok(ListarImpuestos.Ejecutar()))
             .WithTags("Impuestos")
             .WithSummary("Lista los tipos de IVA disponibles.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         var familias = rutas.MapGroup("/familias").WithTags("Familias");
 
         familias.MapGet("", ListarFamiliasAsync)
             .WithSummary("Lista las familias de artículos (en plano, con su ruta completa).")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         familias.MapGet("/arbol", ArbolFamiliasAsync)
             .WithSummary("Devuelve el árbol de familias (raíces con sus subfamilias anidadas).")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ProductoLeer);
 
         familias.MapPost("", CrearFamiliaAsync)
             .WithSummary("Crea una familia (o subfamilia si se indica padre).")

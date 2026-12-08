@@ -51,7 +51,9 @@ public static class Permisos
     public const string ProyectoGestionar = "proyecto.gestionar";
 
     // Terceros y catálogo
+    public const string ClienteLeer = "cliente.leer";
     public const string ClienteGestionar = "cliente.gestionar";
+    public const string ProductoLeer = "producto.leer";
     public const string ProductoGestionar = "producto.gestionar";
 
     // Informes y datos
@@ -66,6 +68,7 @@ public static class Permisos
     public const string IntegracionGestionar = "integracion.gestionar";
 
     // Actividades de negocio (clasificación transversal + visibilidad por usuario/pantalla)
+    public const string ActividadLeer = "actividad.leer";
     public const string ActividadGestionar = "actividad.gestionar";
 
     // Administración de la empresa
@@ -85,11 +88,38 @@ public static class Permisos
         ProduccionLeer, ProduccionGestionar,
         PersonalLeer, PersonalGestionar,
         ProyectoLeer, ProyectoGestionar,
-        ClienteGestionar, ProductoGestionar,
+        ClienteLeer, ClienteGestionar, ProductoLeer, ProductoGestionar,
         InformeLeer, DatosExportar,
         AprobacionConfigurar, AprobacionAprobar,
         IntegracionGestionar,
-        ActividadGestionar,
+        ActividadLeer, ActividadGestionar,
         EmpresaAjustes, UsuarioGestionar,
     };
+
+    private const string SufijoGestionar = ".gestionar";
+
+    /// <summary>
+    /// Expande un conjunto de permisos añadiendo la <b>lectura implícita</b>: quien puede gestionar un
+    /// área (p. ej. <c>producto.gestionar</c>) puede también leerla (<c>producto.leer</c>), si ese permiso
+    /// de lectura existe en el catálogo. Así, al endurecer los endpoints de lectura, los roles existentes
+    /// (incluidos los roles a medida) no pierden el acceso que ya tenían de hecho.
+    /// </summary>
+    public static IReadOnlySet<string> ConLecturaImplicita(IEnumerable<string> permisos)
+    {
+        ArgumentNullException.ThrowIfNull(permisos);
+        var resultado = new HashSet<string>(permisos, StringComparer.Ordinal);
+        foreach (var permiso in resultado.ToList())
+        {
+            if (permiso.EndsWith(SufijoGestionar, StringComparison.Ordinal))
+            {
+                var leer = string.Concat(permiso.AsSpan(0, permiso.Length - SufijoGestionar.Length), ".leer");
+                if (Todos.Contains(leer))
+                {
+                    resultado.Add(leer);
+                }
+            }
+        }
+
+        return resultado;
+    }
 }

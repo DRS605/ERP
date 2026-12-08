@@ -24,7 +24,8 @@ public sealed class ResolverRol
         var predefinido = Rol.PorCodigoRol(codigo);
         if (predefinido.EsCorrecto)
         {
-            return Resultado.Ok(new PermisosRol(predefinido.Valor.Codigo, predefinido.Valor.Nombre, predefinido.Valor.PermisosConcedidos.ToList()));
+            var permisos = Permisos.ConLecturaImplicita(predefinido.Valor.PermisosConcedidos).ToList();
+            return Resultado.Ok(new PermisosRol(predefinido.Valor.Codigo, predefinido.Valor.Nombre, permisos));
         }
 
         if (Guid.TryParse(codigo, out var id))
@@ -32,7 +33,8 @@ public sealed class ResolverRol
             var rol = await _roles.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
             if (rol is not null)
             {
-                return Resultado.Ok(new PermisosRol(rol.Id.ToString(), rol.Nombre, rol.Permisos));
+                // Lectura implícita: un rol a medida que puede «gestionar» un área puede también leerla.
+                return Resultado.Ok(new PermisosRol(rol.Id.ToString(), rol.Nombre, Permisos.ConLecturaImplicita(rol.Permisos).ToList()));
             }
         }
 

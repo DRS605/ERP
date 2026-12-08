@@ -16,13 +16,13 @@ public static class EndpointsDivisas
         rutas.MapGet("/divisas", () => Results.Ok(ListarDivisas.Ejecutar()))
             .WithTags("Divisas")
             .WithSummary("Catálogo de divisas admitidas.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ContabilidadLeer);
 
         var tc = rutas.MapGroup("/tipos-cambio").WithTags("Divisas");
 
         tc.MapGet("", ListarAsync)
             .WithSummary("Lista los tipos de cambio de la empresa.")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ContabilidadLeer);
 
         tc.MapPost("", RegistrarAsync)
             .WithSummary("Registra o actualiza el tipo de cambio de una divisa en una fecha.")
@@ -31,7 +31,7 @@ public static class EndpointsDivisas
         rutas.MapGet("/divisas/convertir", ConvertirAsync)
             .WithTags("Divisas")
             .WithSummary("Convierte un importe en divisa a euros a una fecha (tasa vigente).")
-            .RequireAuthorization();
+            .RequierePermiso(Permisos.ContabilidadLeer);
 
         rutas.MapPost("/divisas/diferencias-cambio", DiferenciasAsync)
             .WithTags("Divisas")

@@ -14,6 +14,7 @@ public static class CatalogoPermisos
         new(Permisos.FacturaLeer, "Ver facturas", "Ventas"),
         new(Permisos.FacturaCrear, "Crear facturas", "Ventas"),
         new(Permisos.FacturaEmitir, "Emitir facturas", "Ventas"),
+        new(Permisos.ClienteLeer, "Ver clientes", "Ventas"),
         new(Permisos.ClienteGestionar, "Gestionar clientes", "Ventas"),
         new(Permisos.CobroRegistrar, "Registrar cobros", "Ventas"),
 
@@ -26,6 +27,7 @@ public static class CatalogoPermisos
         new(Permisos.CompraGestionar, "Gestionar compras", "Compras y gastos"),
         new(Permisos.PagoRegistrar, "Registrar pagos", "Compras y gastos"),
 
+        new(Permisos.ProductoLeer, "Ver artículos", "Artículos y almacén"),
         new(Permisos.ProductoGestionar, "Gestionar artículos", "Artículos y almacén"),
         new(Permisos.InventarioLeer, "Ver inventario", "Artículos y almacén"),
         new(Permisos.InventarioGestionar, "Gestionar inventario", "Artículos y almacén"),
@@ -45,6 +47,7 @@ public static class CatalogoPermisos
 
         new(Permisos.AprobacionConfigurar, "Configurar aprobaciones", "Administración"),
         new(Permisos.AprobacionAprobar, "Aprobar documentos", "Administración"),
+        new(Permisos.ActividadLeer, "Ver actividades de negocio", "Administración"),
         new(Permisos.ActividadGestionar, "Gestionar actividades de negocio", "Administración"),
         new(Permisos.IntegracionGestionar, "Gestionar API y webhooks", "Administración"),
         new(Permisos.EmpresaAjustes, "Ajustes de la empresa", "Administración"),
