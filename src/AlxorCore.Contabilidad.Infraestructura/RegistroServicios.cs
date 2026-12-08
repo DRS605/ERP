@@ -54,6 +54,8 @@ public static class RegistroServicios
         servicios.AddScoped<EnajenarInmovilizado>();
         servicios.AddScoped<ObtenerModoContabilidad>();
         servicios.AddScoped<CambiarModoContabilidad>();
+        servicios.AddScoped<ObtenerBloqueoContable>();
+        servicios.AddScoped<EstablecerBloqueoContable>();
 
         // Subcuentas de tercero (código contable siguiente para clientes, proveedores y trabajadores).
         servicios.AddScoped<ObtenerSiguienteSubcuenta>();

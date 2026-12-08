@@ -86,6 +86,28 @@ public interface IRepositorioConfigContabilidad
 
 public interface IUnidadDeTrabajoContabilidad : IUnidadDeTrabajo;
 
+/// <summary>
+/// Guarda de integridad de periodos: rechaza cualquier asiento cuya fecha caiga en un periodo
+/// contable cerrado (ver <see cref="ConfiguracionContabilidad.FechaBloqueo"/>). Lo consultan todos los
+/// casos de uso que asientan por fecha elegida por el usuario. El cierre de ejercicio NO pasa por aquí:
+/// sus asientos de regularización y cierre se registran a 31/12 aunque el periodo esté bloqueado.
+/// </summary>
+internal static class GuardaPeriodo
+{
+    public static async Task<Resultado> VerificarAsync(Guid empresaId, DateOnly fecha, IRepositorioConfigContabilidad config, CancellationToken ct)
+    {
+        var cfg = await config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (cfg is not null && !cfg.PermiteAsientoEn(fecha))
+        {
+            return Resultado.Fallo(Error.Conflicto(
+                "periodo.bloqueado",
+                $"El periodo contable está cerrado hasta el {cfg.FechaBloqueo:dd/MM/yyyy}; no admite asientos con fecha {fecha:dd/MM/yyyy}. Reabre el periodo en Ajustes de contabilidad si necesitas rectificar."));
+        }
+
+        return Resultado.Ok();
+    }
+}
+
 // --------------------------------------------------------------------------------------------
 //  Plan contable básico (subconjunto común del PGC)
 // --------------------------------------------------------------------------------------------
@@ -259,12 +281,14 @@ public sealed record CrearAsientoComando(DateOnly Fecha, string Concepto, IReadO
 public sealed class CrearAsiento
 {
     private readonly IRepositorioAsientos _asientos;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
-    public CrearAsiento(IRepositorioAsientos asientos, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public CrearAsiento(IRepositorioAsientos asientos, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
         _asientos = asientos;
+        _config = config;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -278,6 +302,13 @@ public sealed class CrearAsiento
         if (await _asientos.TieneCierreAsync(empresaId, ejercicio, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<AsientoDto>(Error.Conflicto("asiento.ejercicio_cerrado", $"El ejercicio {ejercicio} está cerrado; no admite nuevos asientos."));
+        }
+
+        // Ni a un periodo cerrado (bloqueo contable): nadie retoca un mes ya declarado.
+        var periodo = await GuardaPeriodo.VerificarAsync(empresaId, comando.Fecha, _config, ct).ConfigureAwait(false);
+        if (periodo.EsFallo)
+        {
+            return Resultado.Fallo<AsientoDto>(periodo.Error);
         }
 
         var numero = await _asientos.SiguienteNumeroAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
@@ -316,12 +347,14 @@ public sealed class RegistrarSaldosIniciales
     private static readonly string[] OrigenesApertura = [Origen, "Apertura"];
 
     private readonly IRepositorioAsientos _asientos;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
-    public RegistrarSaldosIniciales(IRepositorioAsientos asientos, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public RegistrarSaldosIniciales(IRepositorioAsientos asientos, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
         _asientos = asientos;
+        _config = config;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -334,6 +367,12 @@ public sealed class RegistrarSaldosIniciales
         if (await _asientos.TieneCierreAsync(empresaId, ejercicio, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<AsientoDto>(Error.Conflicto("saldos.ejercicio_cerrado", $"El ejercicio {ejercicio} está cerrado; no admite saldos iniciales."));
+        }
+
+        var periodo = await GuardaPeriodo.VerificarAsync(empresaId, comando.Fecha, _config, ct).ConfigureAwait(false);
+        if (periodo.EsFallo)
+        {
+            return Resultado.Fallo<AsientoDto>(periodo.Error);
         }
 
         var existentes = await _asientos.TodosAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
@@ -433,13 +472,15 @@ public sealed class GenerarAsientoCompra
 {
     private readonly IRepositorioAsientos _asientos;
     private readonly IRepositorioCuentas _cuentas;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
-    public GenerarAsientoCompra(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public GenerarAsientoCompra(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
         _asientos = asientos;
         _cuentas = cuentas;
+        _config = config;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -447,6 +488,12 @@ public sealed class GenerarAsientoCompra
     public async Task<Resultado<AsientoDto>> EjecutarAsync(Guid empresaId, string concepto, DateOnly fecha,
         decimal baseImponible, string codigoIva, decimal porcentajeIrpf, CancellationToken ct = default)
     {
+        var periodo = await GuardaPeriodo.VerificarAsync(empresaId, fecha, _config, ct).ConfigureAwait(false);
+        if (periodo.EsFallo)
+        {
+            return Resultado.Fallo<AsientoDto>(periodo.Error);
+        }
+
         var impuesto = Impuesto.PorCodigoImpuesto(codigoIva);
         if (impuesto.EsFallo)
         {

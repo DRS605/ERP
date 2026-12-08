@@ -53,18 +53,28 @@ public sealed class PosterDocumento
     private readonly IRepositorioAsientos _asientos;
     private readonly IRepositorioCuentas _cuentas;
     private readonly IResolverCuentas _resolver;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
-    public PosterDocumento(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IResolverCuentas resolver, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public PosterDocumento(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IResolverCuentas resolver, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
-        _asientos = asientos; _cuentas = cuentas; _resolver = resolver; _unidad = unidad; _reloj = reloj;
+        _asientos = asientos; _cuentas = cuentas; _resolver = resolver; _config = config; _unidad = unidad; _reloj = reloj;
     }
 
     /// <summary>Genera el asiento del documento con su fecha de registro. No guarda (lo hace el llamador).</summary>
     public async Task<Resultado<Asiento>> ConstruirAsync(DocumentoPendiente doc, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(doc);
+
+        // No se contabiliza un documento dentro de un periodo cerrado: queda pendiente hasta que se
+        // reabra el periodo o se ajuste su fecha de registro a un periodo abierto.
+        var periodo = await GuardaPeriodo.VerificarAsync(doc.EmpresaId, doc.FechaRegistro, _config, ct).ConfigureAwait(false);
+        if (periodo.EsFallo)
+        {
+            return Resultado.Fallo<Asiento>(periodo.Error);
+        }
+
         var cuentaResultado = await _resolver.CuentaResultadoAsync(doc.EmpresaId, doc.Sentido, doc.Familia, doc.TipoTercero, ct).ConfigureAwait(false);
         var concepto = doc.Referencia + (string.IsNullOrWhiteSpace(doc.TerceroNombre) ? "" : " · " + doc.TerceroNombre);
 
@@ -262,6 +272,57 @@ public sealed class CambiarContabilizacionAutomatica
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Estado del bloqueo contable: hasta qué fecha (inclusive) está cerrado el periodo; null = sin bloqueo.</summary>
+public sealed record BloqueoContableDto(DateOnly? FechaBloqueo, DateTimeOffset? ActualizadoEn);
+
+/// <summary>Lee el bloqueo de periodos contables de la empresa.</summary>
+public sealed class ObtenerBloqueoContable
+{
+    private readonly IRepositorioConfigContabilidad _config;
+    public ObtenerBloqueoContable(IRepositorioConfigContabilidad config) => _config = config;
+
+    public async Task<BloqueoContableDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var c = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        return new BloqueoContableDto(c?.FechaBloqueo, c?.BloqueoActualizadoEn);
+    }
+}
+
+/// <summary>
+/// Fija o retira la fecha de bloqueo contable (cerrar/reabrir periodos). Avanzar la fecha cierra más
+/// meses; retirarla (null) o retrocederla reabre periodos. Es una acción de administrador y queda en
+/// el registro de auditoría.
+/// </summary>
+public sealed class EstablecerBloqueoContable
+{
+    private readonly IRepositorioConfigContabilidad _config;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+    private readonly IReloj _reloj;
+
+    public EstablecerBloqueoContable(IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    {
+        _config = config; _unidad = unidad; _reloj = reloj;
+    }
+
+    public async Task<BloqueoContableDto> EjecutarAsync(Guid empresaId, DateOnly? fecha, CancellationToken ct = default)
+    {
+        var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (config is null)
+        {
+            config = new ConfiguracionContabilidad(empresaId, ModoContabilidad.Simple);
+            config.EstablecerBloqueo(fecha, _reloj);
+            _config.Agregar(config);
+        }
+        else
+        {
+            config.EstablecerBloqueo(fecha, _reloj);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return new BloqueoContableDto(config.FechaBloqueo, config.BloqueoActualizadoEn);
     }
 }
 

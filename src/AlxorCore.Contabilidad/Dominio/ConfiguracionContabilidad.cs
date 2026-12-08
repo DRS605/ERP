@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Dominio;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Contabilidad.Dominio;
 
@@ -50,6 +51,18 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public int LongitudSubcuenta { get; private set; } = LongitudSubcuentaDefecto;
 
+    /// <summary>
+    /// Fecha de bloqueo contable: el periodo <b>hasta esta fecha, inclusive</b>, está cerrado y no
+    /// admite nuevos asientos, modificaciones ni contabilizaciones con fecha igual o anterior. Es la
+    /// garantía de integridad que exige una auditoría (nadie retoca un mes ya declarado). <c>null</c>
+    /// significa que no hay ningún periodo bloqueado. El cierre de ejercicio es la excepción: asienta
+    /// la regularización y el cierre a 31/12 aunque ese periodo esté bloqueado.
+    /// </summary>
+    public DateOnly? FechaBloqueo { get; private set; }
+
+    /// <summary>Cuándo se cambió por última vez la fecha de bloqueo (el quién queda en el registro de auditoría).</summary>
+    public DateTimeOffset? BloqueoActualizadoEn { get; private set; }
+
     public void CambiarModo(ModoContabilidad modo) => Modo = modo;
 
     public void CambiarContabilizacionAutomatica(bool automatica) => ContabilizacionAutomatica = automatica;
@@ -58,4 +71,19 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     {
         LongitudSubcuenta = Math.Clamp(longitud, LongitudSubcuentaMinima, LongitudSubcuentaMaxima);
     }
+
+    /// <summary>
+    /// Fija (o retira, con <c>null</c>) la fecha de bloqueo contable. Avanzarla cierra más periodos;
+    /// retrocederla o retirarla reabre periodos (acción de administrador que queda registrada en la
+    /// auditoría). Registra el instante del cambio.
+    /// </summary>
+    public void EstablecerBloqueo(DateOnly? fecha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        FechaBloqueo = fecha;
+        BloqueoActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>¿Admite el periodo un asiento con esta fecha? Falso si cae en un periodo bloqueado.</summary>
+    public bool PermiteAsientoEn(DateOnly fecha) => FechaBloqueo is not { } tope || fecha > tope;
 }

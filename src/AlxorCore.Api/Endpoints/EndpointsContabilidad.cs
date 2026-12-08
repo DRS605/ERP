@@ -26,6 +26,9 @@ public sealed record AsignarSubcuentaPeticion(TipoTerceroContable Tipo, Guid Ter
 /// <summary>Petición para cambiar la longitud de las subcuentas de tercero.</summary>
 public sealed record LongitudSubcuentaPeticion(int Longitud);
 
+/// <summary>Petición para fijar/retirar la fecha de bloqueo contable (null reabre todos los periodos).</summary>
+public sealed record EstablecerBloqueoPeticion(DateOnly? Fecha);
+
 /// <summary>Endpoints REST del módulo Contabilidad (partida doble).</summary>
 public static class EndpointsContabilidad
 {
@@ -93,6 +96,14 @@ public static class EndpointsContabilidad
 
         grupo.MapPut("/contabilizacion-automatica", ContabilizacionAutomaticaAsync)
             .WithSummary("Activa o desactiva la contabilización automática (por defecto: diferida).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapGet("/bloqueo", BloqueoAsync)
+            .WithSummary("Bloqueo de periodos: hasta qué fecha está cerrada la contabilidad.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapPut("/bloqueo", EstablecerBloqueoAsync)
+            .WithSummary("Cierra o reabre periodos contables (fecha de bloqueo; null para reabrir del todo).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapGet("/pendientes", PendientesAsync)
@@ -295,6 +306,27 @@ public static class EndpointsContabilidad
         }
 
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> BloqueoAsync(IContextoEmpresa contexto, ObtenerBloqueoContable caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> EstablecerBloqueoAsync(EstablecerBloqueoPeticion peticion, IContextoEmpresa contexto, EstablecerBloqueoContable caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Fecha, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ContabilizacionAutomaticaAsync(ContabilizacionAutomaticaPeticion peticion, IContextoEmpresa contexto, CambiarContabilizacionAutomatica caso, ObtenerConfigContabilidad config, CancellationToken ct)

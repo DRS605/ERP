@@ -1789,7 +1789,7 @@
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
-      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200]=await Promise.all([
+      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo]=await Promise.all([
         api("/contabilidad/config"),
         api("/contabilidad/diario?ejercicio="+anio),
         api("/contabilidad/balance?ejercicio="+anio),
@@ -1800,6 +1800,7 @@
         api("/contabilidad/balance-situacion?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/cuentas-anuales?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/modelo-200?ejercicio="+anio).catch(()=>null),
+        api("/contabilidad/bloqueo").catch(()=>({fechaBloqueo:null})),
       ]);
       window._ctaOpts=cuentas;
       const modo=cfg.modo||"Simple";
@@ -1905,6 +1906,26 @@
             : `<p class="muted" style="margin:0 0 10px">Cerrar el ejercicio regulariza los grupos 6 y 7 contra la cuenta de resultado (129), genera el asiento de cierre de todas las cuentas patrimoniales y abre esos saldos en ${anio+1}. Tras cerrar, ${anio} no admite más asientos.</p>`,
           yaCerrado?'':`<button class="btn small" onclick="cerrarEjercicio(${anio})">Cerrar ejercicio ${anio}</button>`);
       }
+      // Cierre de periodos (bloqueo contable): impide asientos retroactivos en meses ya declarados.
+      let panelBloqueo="";
+      if(modo==="Completo"){
+        const tope=bloqueo&&bloqueo.fechaBloqueo?bloqueo.fechaBloqueo:null;
+        // Propuesta por defecto: fin del mes anterior al actual (lo habitual tras declarar un mes/trimestre).
+        const hoy=new Date(); const finMesAnt=new Date(hoy.getFullYear(),hoy.getMonth(),0);
+        const porDefecto=tope||finMesAnt.toISOString().slice(0,10);
+        const estado=tope
+          ? `<span class="pill ok">Cerrado hasta el ${fdate(tope)}</span> <span class="muted" style="font-size:12.5px">No se admiten asientos con fecha igual o anterior.</span>`
+          : `<span class="pill wait">Sin cierre</span> <span class="muted" style="font-size:12.5px">Cualquier fecha abierta admite asientos.</span>`;
+        panelBloqueo=panel("Cierre de periodos",
+          `<p class="muted" style="margin:0 0 12px">Bloquea la contabilidad <strong>hasta una fecha</strong>: una vez declarado un mes o trimestre, nadie podrá añadir, contabilizar ni modificar asientos con esa fecha o anteriores. Es la garantía de integridad frente a una auditoría. Reabrir un periodo es una acción de administrador y queda en el registro de auditoría.</p>
+           <div style="margin-bottom:12px">${estado}</div>
+           <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap">
+             <div><label style="font-weight:650">Cerrar hasta (inclusive)</label>
+               <input type="date" id="blo_fecha" value="${porDefecto}" style="width:auto"/></div>
+           </div>`,
+          `<button class="btn small" onclick="establecerBloqueo()">Cerrar periodo</button>`
+          +(tope?` <button class="btn small ghost" onclick="reabrirPeriodos()">Reabrir todo</button>`:''));
+      }
       // Cuentas Anuales normalizadas (PGC-Pymes) + liquidación del Impuesto de Sociedades (modelo 200).
       let panelAnuales="";
       if(anuales){
@@ -1954,7 +1975,22 @@
         +panelBalSit
         +panelAnuales
         +panelIS
-        +panelCierre);
+        +panelCierre
+        +panelBloqueo);
+    }
+    async function establecerBloqueo(){
+      const fecha=val("blo_fecha");
+      if(!fecha){ toast("Indica la fecha hasta la que cerrar.","err"); return; }
+      if(!confirm("¿Cerrar la contabilidad hasta el "+fdate(fecha)+"?\n\nNo se podrán añadir ni modificar asientos con esa fecha o anteriores.")) return;
+      try{ await api("/contabilidad/bloqueo",{method:"PUT",body:JSON.stringify({fecha})});
+        toast("Periodo cerrado hasta el "+fdate(fecha)+".","ok"); vContabilidad();
+      }catch(e){ toast(e.message,"err"); }
+    }
+    async function reabrirPeriodos(){
+      if(!confirm("¿Reabrir todos los periodos?\n\nVolverán a admitirse asientos en cualquier fecha. Esta acción queda registrada en la auditoría.")) return;
+      try{ await api("/contabilidad/bloqueo",{method:"PUT",body:JSON.stringify({fecha:null})});
+        toast("Periodos reabiertos.","ok"); vContabilidad();
+      }catch(e){ toast(e.message,"err"); }
     }
     async function cerrarEjercicio(anio){
       if(!confirm("¿Cerrar el ejercicio "+anio+"?\n\nSe generarán los asientos de regularización, cierre y apertura de "+(anio+1)+". El ejercicio "+anio+" quedará bloqueado para nuevos asientos.")) return;

@@ -189,15 +189,17 @@ public sealed class GenerarAmortizacion
     private readonly IRepositorioInmovilizado _inmovilizados;
     private readonly IRepositorioAsientos _asientos;
     private readonly IRepositorioCuentas _cuentas;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
     public GenerarAmortizacion(IRepositorioInmovilizado inmovilizados, IRepositorioAsientos asientos,
-        IRepositorioCuentas cuentas, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+        IRepositorioCuentas cuentas, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
         _inmovilizados = inmovilizados;
         _asientos = asientos;
         _cuentas = cuentas;
+        _config = config;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -209,6 +211,11 @@ public sealed class GenerarAmortizacion
         {
             return Resultado.Fallo<ResultadoAmortizacionDto>(Error.Conflicto("asiento.ejercicio_cerrado", $"El ejercicio {ejercicio} está cerrado; no admite nuevos asientos."));
         }
+
+        // Periodos cerrados (bloqueo contable): la dotación de un mes ya cerrado no se vuelve a asentar.
+        // Lo normal es amortizar cada mes antes de cerrarlo; si el periodo está bloqueado, se salta.
+        var topeBloqueo = (await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false))?.FechaBloqueo;
+        bool Bloqueado(DateOnly f) => topeBloqueo is { } t && f <= t;
 
         await SembradorPlan.AsegurarAsync(empresaId, _cuentas, ct).ConfigureAwait(false);
         var activos = await _inmovilizados.ListarActivosAsync(empresaId, ct).ConfigureAwait(false);
@@ -237,6 +244,11 @@ public sealed class GenerarAmortizacion
                     }
 
                     var fecha = FinDeMes(mes.Ejercicio, mes.Mes);
+                    if (Bloqueado(fecha))
+                    {
+                        continue; // mes ya cerrado: no se asienta en un periodo bloqueado
+                    }
+
                     var asiento = CrearDotacion(empresaId, ejercicio, ref numero, fecha, inmo, mes.Importe);
                     if (asiento.EsFallo)
                     {
@@ -248,7 +260,7 @@ public sealed class GenerarAmortizacion
                     totalDotado = Redondeo.Dos(totalDotado + mes.Importe);
                 }
             }
-            else if (!inmo.DotacionExiste(ejercicio, 0))
+            else if (!inmo.DotacionExiste(ejercicio, 0) && !Bloqueado(new DateOnly(ejercicio, 12, 31)))
             {
                 var importe = Redondeo.Dos(contableMensual.Sum(c => c.Importe));
                 var fecha = new DateOnly(ejercicio, 12, 31);
@@ -264,7 +276,7 @@ public sealed class GenerarAmortizacion
             }
 
             // 2) Impuesto diferido del ejercicio (una vez por año), sobre la diferencia contable-fiscal.
-            if (impuestoDiferido && !inmo.AjusteFiscalExiste(ejercicio))
+            if (impuestoDiferido && !inmo.AjusteFiscalExiste(ejercicio) && !Bloqueado(new DateOnly(ejercicio, 12, 31)))
             {
                 var contableAnual = Redondeo.Dos(contableMensual.Sum(c => c.Importe));
                 var fiscalAnual = CalculadoraAmortizacion.ImporteDeEjercicio(inmo.FechaAlta, inmo.CuotasAnualesFiscal(), ejercicio);
@@ -326,13 +338,15 @@ public sealed class DarDeBajaInmovilizado
 {
     private readonly IRepositorioInmovilizado _inmovilizados;
     private readonly IRepositorioAsientos _asientos;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
-    public DarDeBajaInmovilizado(IRepositorioInmovilizado inmovilizados, IRepositorioAsientos asientos, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public DarDeBajaInmovilizado(IRepositorioInmovilizado inmovilizados, IRepositorioAsientos asientos, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
         _inmovilizados = inmovilizados;
         _asientos = asientos;
+        _config = config;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -350,6 +364,12 @@ public sealed class DarDeBajaInmovilizado
         if (await GuardaEjercicio.EstaCerradoAsync(_asientos, empresaId, ejercicio, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<AsientoDto>(Error.Conflicto("asiento.ejercicio_cerrado", $"El ejercicio {ejercicio} está cerrado; no admite nuevos asientos."));
+        }
+
+        var periodo = await GuardaPeriodo.VerificarAsync(empresaId, comando.Fecha, _config, ct).ConfigureAwait(false);
+        if (periodo.EsFallo)
+        {
+            return Resultado.Fallo<AsientoDto>(periodo.Error);
         }
 
         var baja = inmo.DarDeBaja(comando.Fecha);
@@ -391,13 +411,15 @@ public sealed class EnajenarInmovilizado
 {
     private readonly IRepositorioInmovilizado _inmovilizados;
     private readonly IRepositorioAsientos _asientos;
+    private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
 
-    public EnajenarInmovilizado(IRepositorioInmovilizado inmovilizados, IRepositorioAsientos asientos, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public EnajenarInmovilizado(IRepositorioInmovilizado inmovilizados, IRepositorioAsientos asientos, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
     {
         _inmovilizados = inmovilizados;
         _asientos = asientos;
+        _config = config;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -415,6 +437,12 @@ public sealed class EnajenarInmovilizado
         if (await GuardaEjercicio.EstaCerradoAsync(_asientos, empresaId, ejercicio, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<AsientoDto>(Error.Conflicto("asiento.ejercicio_cerrado", $"El ejercicio {ejercicio} está cerrado; no admite nuevos asientos."));
+        }
+
+        var periodo = await GuardaPeriodo.VerificarAsync(empresaId, comando.Fecha, _config, ct).ConfigureAwait(false);
+        if (periodo.EsFallo)
+        {
+            return Resultado.Fallo<AsientoDto>(periodo.Error);
         }
 
         var enajena = inmo.Enajenar(comando.Fecha, comando.ValorEnajenacion);

@@ -76,6 +76,10 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("BloqueoActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bloqueo_actualizado_en");
+
                     b.Property<bool>("ContabilizacionAutomatica")
                         .HasColumnType("boolean")
                         .HasColumnName("contabilizacion_automatica");
@@ -83,6 +87,10 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly?>("FechaBloqueo")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_bloqueo");
 
                     b.Property<int>("LongitudSubcuenta")
                         .ValueGeneratedOnAdd()

@@ -234,4 +234,91 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         var pendientes = await cliente.GetFromJsonAsync<List<PendienteResp>>("/contabilidad/pendientes");
         pendientes!.Should().BeEmpty();
     }
+
+    private sealed record BloqueoResp(DateOnly? FechaBloqueo, DateTimeOffset? ActualizadoEn);
+
+    private static object AsientoCuadrado(string fecha, string concepto) => new
+    {
+        Fecha = fecha,
+        Concepto = concepto,
+        Lineas = new[]
+        {
+            new { CuentaCodigo = "572", Debe = 500m, Haber = 0m, Concepto = (string?)null },
+            new { CuentaCodigo = "100", Debe = 0m, Haber = 500m, Concepto = (string?)null },
+        },
+    };
+
+    [Fact]
+    public async Task El_bloqueo_de_periodos_por_defecto_esta_abierto()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var bloqueo = await cliente.GetFromJsonAsync<BloqueoResp>("/contabilidad/bloqueo");
+        bloqueo!.FechaBloqueo.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Cerrar_un_periodo_rechaza_asientos_con_fecha_igual_o_anterior()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Cierra la contabilidad hasta el 30/06/2026.
+        var cerrar = await cliente.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = "2026-06-30" });
+        cerrar.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cliente.GetFromJsonAsync<BloqueoResp>("/contabilidad/bloqueo"))!.FechaBloqueo.Should().Be(new DateOnly(2026, 6, 30));
+
+        // Un asiento dentro del periodo cerrado (en la fecha tope o antes) se rechaza con 409.
+        var enTope = await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-06-30", "Dentro del periodo cerrado"));
+        enTope.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var antes = await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-05-01", "Antes del periodo cerrado"));
+        antes.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Un asiento posterior a la fecha de bloqueo sí se admite.
+        var despues = await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-07-01", "Periodo abierto"));
+        despues.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task Reabrir_los_periodos_vuelve_a_admitir_asientos_retroactivos()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        await cliente.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = "2026-06-30" });
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-05-01", "Bloqueado"))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Reabrir del todo (fecha = null) y reintentar el mismo asiento retroactivo.
+        var reabrir = await cliente.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = (string?)null });
+        reabrir.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cliente.GetFromJsonAsync<BloqueoResp>("/contabilidad/bloqueo"))!.FechaBloqueo.Should().BeNull();
+
+        var ok = await cliente.PostAsJsonAsync("/contabilidad/asientos", AsientoCuadrado("2026-05-01", "Ya abierto"));
+        ok.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task El_cierre_de_ejercicio_asienta_aunque_el_periodo_este_bloqueado()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Un gasto del ejercicio (grupo 6) para que el cierre tenga resultado que regularizar.
+        var gasto = new
+        {
+            Fecha = "2026-03-10",
+            Concepto = "Gasto del ejercicio",
+            Lineas = new[]
+            {
+                new { CuentaCodigo = "629", Debe = 500m, Haber = 0m, Concepto = (string?)null },
+                new { CuentaCodigo = "572", Debe = 0m, Haber = 500m, Concepto = (string?)null },
+            },
+        };
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", gasto)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Bloquear hasta 31/12/2026: el cierre debe poder asentar regularización y cierre a esa fecha igualmente.
+        await cliente.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = "2026-12-31" });
+
+        var cierre = await cliente.PostAsync("/contabilidad/cierre?ejercicio=2026", null);
+        cierre.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var diario = await cliente.GetFromJsonAsync<List<AsientoResp>>("/contabilidad/diario?ejercicio=2026");
+        diario!.Should().Contain(a => a.Origen == "Cierre");
+    }
 }

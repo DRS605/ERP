@@ -122,6 +122,26 @@ La respuesta (`CierreEjercicioDto`) devuelve el `resultado` y los ids de los tre
 cerrar dos veces** (409 `cierre.ya_cerrado`) ni cerrar un ejercicio **sin movimientos**
 (400 `cierre.sin_movimientos`).
 
+## Cierre de periodos (bloqueo contable)
+
+Además del cierre anual, la empresa puede **bloquear la contabilidad hasta una fecha** para impedir
+asientos retroactivos en periodos ya declarados (mes o trimestre). Es la garantía de integridad que
+exige una auditoría: una vez cerrado un periodo, nadie añade, contabiliza ni modifica asientos con esa
+fecha o anteriores.
+
+- `GET /contabilidad/bloqueo` → `{ fechaBloqueo, actualizadoEn }` (`fechaBloqueo: null` = sin bloqueo).
+- `PUT /contabilidad/bloqueo` con `{ "fecha": "AAAA-MM-DD" }` cierra hasta esa fecha **inclusive**;
+  con `{ "fecha": null }` reabre todos los periodos. Requiere `ContabilidadGestionar`.
+
+La fecha de bloqueo (`FechaBloqueo`) vive en `ConfiguracionContabilidad` (clave = `empresa_id`). Todos
+los casos de uso que asientan por una fecha elegida por el usuario la respetan vía `GuardaPeriodo`:
+asiento manual, saldos iniciales, contabilización de documentos pendientes (`PosterDocumento`),
+compras y bajas/enajenaciones de inmovilizado. Un asiento en periodo cerrado se rechaza con
+409 `periodo.bloqueado`. La amortización periódica **salta** los meses ya bloqueados (se amortiza
+cada mes antes de cerrarlo). **Excepción**: el cierre de ejercicio registra la regularización y el
+cierre a 31/12 aunque ese periodo esté bloqueado. Reabrir periodos es una acción de administrador y
+queda en el registro de auditoría.
+
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.
