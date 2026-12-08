@@ -353,6 +353,39 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.ToTable("inmovilizado", "contabilidad");
                 });
 
+            modelBuilder.Entity("AlxorCore.Contabilidad.Dominio.PresupuestoCuenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CuentaCodigo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("cuenta_codigo");
+
+                    b.Property<int>("Ejercicio")
+                        .HasColumnType("integer")
+                        .HasColumnName("ejercicio");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<decimal>("ImporteAnual")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe_anual");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Ejercicio", "CuentaCodigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_presupuesto_empresa_ejercicio_cuenta");
+
+                    b.ToTable("presupuesto_cuenta", "contabilidad");
+                });
+
             modelBuilder.Entity("AlxorCore.Contabilidad.Dominio.ReglaContabilizacion", b =>
                 {
                     b.Property<Guid>("Id")

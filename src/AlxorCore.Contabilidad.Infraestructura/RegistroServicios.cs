@@ -41,6 +41,10 @@ public static class RegistroServicios
         servicios.AddScoped<PuntearApuntes>();
         servicios.AddScoped<BalanceSumasYSaldos>();
         servicios.AddScoped<VerificarIntegridad>();
+        servicios.AddScoped<IRepositorioPresupuesto, RepositorioPresupuesto>();
+        servicios.AddScoped<ListarPresupuesto>();
+        servicios.AddScoped<GuardarPresupuesto>();
+        servicios.AddScoped<InformePresupuestoVsReal>();
         servicios.AddScoped<GenerarPerdidasGanancias>();
         servicios.AddScoped<GenerarBalanceSituacion>();
         servicios.AddScoped<GenerarCuentasAnuales>();

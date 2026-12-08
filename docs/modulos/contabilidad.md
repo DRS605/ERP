@@ -173,6 +173,25 @@ fiarse de la contabilidad (`VerificacionIntegridadDto`):
 Se calcula con `GROUP BY` en la base de datos (cuadre) y la lista de números del ejercicio (numeración),
 sin cargar los apuntes en memoria. En la interfaz es el panel «Verificación de integridad».
 
+## Presupuesto y ejecución (presupuesto vs real)
+
+La empresa puede fijar un **presupuesto anual por cuenta de gestión** (gastos del grupo 6 e ingresos del
+grupo 7) y comparar lo previsto con lo contabilizado. Es el informe de gestión que mira gerencia.
+
+- `GET /contabilidad/presupuesto?ejercicio=` → importe previsto por cuenta.
+- `PUT /contabilidad/presupuesto` con `{ "ejercicio": 2026, "lineas": [{ "cuentaCodigo": "600", "importe": 20000 }] }`
+  guarda el presupuesto (upsert; importe 0 elimina esa cuenta). Solo admite cuentas de los grupos 6 y 7
+  (`presupuesto.cuenta_no_gestion` en otro caso). Requiere `ContabilidadGestionar`.
+- `GET /contabilidad/presupuesto-vs-real?ejercicio=` → ejecución presupuestaria: por cada cuenta, el
+  **presupuesto**, el **real** (grupo 6 por saldo deudor, grupo 7 por saldo acreedor), la **desviación**
+  (real − presupuesto) y su **porcentaje**; con totales de gastos e ingresos y el **resultado
+  presupuestado** frente al **resultado real**.
+
+El presupuesto vive en la tabla `presupuesto_cuenta` (una fila por empresa, ejercicio y cuenta, con RLS y
+unicidad `ux_presupuesto_empresa_ejercicio_cuenta`). El real se calcula agregando por cuenta con
+`GROUP BY`. En la interfaz es el panel «Presupuesto vs real» (verde = desviación favorable, rojo =
+desfavorable) con un editor por cuenta.
+
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.

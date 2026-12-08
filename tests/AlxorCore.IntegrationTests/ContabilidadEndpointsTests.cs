@@ -397,4 +397,91 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         verif.Cuadra.Should().BeTrue(); // 0 = 0
         verif.HuecosNumeracion.Should().BeEmpty();
     }
+
+    private sealed record PresupuestoLineaResp(string CuentaCodigo, string CuentaNombre, int Grupo, decimal Importe);
+    private sealed record PvrLineaResp(string CuentaCodigo, int Grupo, decimal Presupuesto, decimal Real, decimal Desviacion, decimal? DesviacionPorcentaje);
+    private sealed record PvrResp(int Ejercicio, List<PvrLineaResp> Gastos, List<PvrLineaResp> Ingresos,
+        decimal PresupuestoGastos, decimal RealGastos, decimal PresupuestoIngresos, decimal RealIngresos,
+        decimal ResultadoPresupuestado, decimal ResultadoReal);
+
+    [Fact]
+    public async Task Guardar_presupuesto_solo_admite_cuentas_de_gestion()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // 572 no es de gestión → 409/400 de validación.
+        var malo = await cliente.PutAsJsonAsync("/contabilidad/presupuesto", new
+        {
+            Ejercicio = 2026,
+            Lineas = new[] { new { CuentaCodigo = "572", Importe = 1000m } },
+        });
+        malo.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 600 (compras) sí.
+        var bueno = await cliente.PutAsJsonAsync("/contabilidad/presupuesto", new
+        {
+            Ejercicio = 2026,
+            Lineas = new[] { new { CuentaCodigo = "600", Importe = 10000m } },
+        });
+        bueno.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var lista = await cliente.GetFromJsonAsync<List<PresupuestoLineaResp>>("/contabilidad/presupuesto?ejercicio=2026");
+        lista!.Should().ContainSingle(l => l.CuentaCodigo == "600" && l.Importe == 10000m);
+    }
+
+    [Fact]
+    public async Task Presupuesto_vs_real_calcula_la_desviacion()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Presupuesto: gasto 600 = 1.000, ingreso 700 = 5.000.
+        var guardar = await cliente.PutAsJsonAsync("/contabilidad/presupuesto", new
+        {
+            Ejercicio = 2026,
+            Lineas = new[]
+            {
+                new { CuentaCodigo = "600", Importe = 1000m },
+                new { CuentaCodigo = "700", Importe = 5000m },
+            },
+        });
+        guardar.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Real: un gasto de 1.200 en 600 y un ingreso de 4.000 en 700.
+        await cliente.PostAsJsonAsync("/contabilidad/asientos", new
+        {
+            Fecha = "2026-05-02",
+            Concepto = "Compra",
+            Lineas = new[]
+            {
+                new { CuentaCodigo = "600", Debe = 1200m, Haber = 0m, Concepto = (string?)null },
+                new { CuentaCodigo = "572", Debe = 0m, Haber = 1200m, Concepto = (string?)null },
+            },
+        });
+        await cliente.PostAsJsonAsync("/contabilidad/asientos", new
+        {
+            Fecha = "2026-05-03",
+            Concepto = "Venta",
+            Lineas = new[]
+            {
+                new { CuentaCodigo = "572", Debe = 4000m, Haber = 0m, Concepto = (string?)null },
+                new { CuentaCodigo = "700", Debe = 0m, Haber = 4000m, Concepto = (string?)null },
+            },
+        });
+
+        var pvr = await cliente.GetFromJsonAsync<PvrResp>("/contabilidad/presupuesto-vs-real?ejercicio=2026");
+
+        var gasto = pvr!.Gastos.Single(l => l.CuentaCodigo == "600");
+        gasto.Presupuesto.Should().Be(1000m);
+        gasto.Real.Should().Be(1200m);
+        gasto.Desviacion.Should().Be(200m);          // gastó 200 más de lo previsto (desfavorable)
+        gasto.DesviacionPorcentaje.Should().Be(20m);
+
+        var ingreso = pvr.Ingresos.Single(l => l.CuentaCodigo == "700");
+        ingreso.Presupuesto.Should().Be(5000m);
+        ingreso.Real.Should().Be(4000m);
+        ingreso.Desviacion.Should().Be(-1000m);       // ingresó 1.000 menos (desfavorable)
+
+        pvr.ResultadoPresupuestado.Should().Be(4000m); // 5000 - 1000
+        pvr.ResultadoReal.Should().Be(2800m);          // 4000 - 1200
+    }
 }

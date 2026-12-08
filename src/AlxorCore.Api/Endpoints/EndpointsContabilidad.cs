@@ -35,6 +35,12 @@ public sealed record PuntearPeticion(IReadOnlyList<Guid> ApunteIds, string? Refe
 /// <summary>Petición para quitar el punteo de apuntes del mayor.</summary>
 public sealed record DespuntearPeticion(IReadOnlyList<Guid> ApunteIds);
 
+/// <summary>Una línea del presupuesto a guardar (cuenta de gestión e importe anual previsto).</summary>
+public sealed record PresupuestoLineaPeticion(string CuentaCodigo, decimal Importe);
+
+/// <summary>Petición para guardar el presupuesto de un ejercicio.</summary>
+public sealed record GuardarPresupuestoPeticion(int Ejercicio, IReadOnlyList<PresupuestoLineaPeticion> Lineas);
+
 /// <summary>Endpoints REST del módulo Contabilidad (partida doble).</summary>
 public static class EndpointsContabilidad
 {
@@ -62,6 +68,18 @@ public static class EndpointsContabilidad
 
         grupo.MapGet("/verificacion", VerificacionAsync)
             .WithSummary("Verificación de integridad: cuadre global y huecos de numeración del ejercicio.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapGet("/presupuesto", PresupuestoAsync)
+            .WithSummary("Presupuesto del ejercicio: importe previsto por cuenta de gestión.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapPut("/presupuesto", GuardarPresupuestoAsync)
+            .WithSummary("Guarda el presupuesto del ejercicio (importe por cuenta; 0 elimina la cuenta).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapGet("/presupuesto-vs-real", PresupuestoVsRealAsync)
+            .WithSummary("Ejecución presupuestaria: previsto vs real y desviaciones del ejercicio.")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
         grupo.MapGet("/pyg", PyGAsync)
@@ -208,6 +226,41 @@ public static class EndpointsContabilidad
     }
 
     private static async Task<IResult> VerificacionAsync(int? ejercicio, IContextoEmpresa contexto, VerificarIntegridad caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> PresupuestoAsync(int? ejercicio, IContextoEmpresa contexto, ListarPresupuesto caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> GuardarPresupuestoAsync(GuardarPresupuestoPeticion peticion, IContextoEmpresa contexto, GuardarPresupuesto caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var lineas = (peticion.Lineas ?? Array.Empty<PresupuestoLineaPeticion>())
+            .Select(l => new GuardarPresupuestoLinea(l.CuentaCodigo, l.Importe)).ToList();
+        var comando = new GuardarPresupuestoComando(peticion.Ejercicio, lineas);
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(new { cuentas = r.Valor }) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> PresupuestoVsRealAsync(int? ejercicio, IContextoEmpresa contexto, InformePresupuestoVsReal caso, IReloj reloj, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {

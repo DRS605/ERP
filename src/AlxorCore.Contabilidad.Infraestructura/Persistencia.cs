@@ -32,6 +32,8 @@ public sealed class ContabilidadDbContext : DbContextEmpresaBase, IUnidadDeTraba
 
     public DbSet<Inmovilizado> Inmovilizados => Set<Inmovilizado>();
 
+    public DbSet<PresupuestoCuenta> Presupuestos => Set<PresupuestoCuenta>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -186,6 +188,22 @@ internal sealed class ConfiguracionReglaContabilizacion : IEntityTypeConfigurati
     }
 }
 
+internal sealed class ConfiguracionPresupuestoCuenta : IEntityTypeConfiguration<PresupuestoCuenta>
+{
+    public void Configure(EntityTypeBuilder<PresupuestoCuenta> builder)
+    {
+        builder.ToTable("presupuesto_cuenta");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(p => p.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(p => p.Ejercicio).HasColumnName("ejercicio").IsRequired();
+        builder.Property(p => p.CuentaCodigo).HasColumnName("cuenta_codigo").HasMaxLength(PresupuestoCuenta.LongitudMaximaCuenta).IsRequired();
+        builder.Property(p => p.ImporteAnual).HasColumnName("importe_anual").HasColumnType("numeric(14,2)").IsRequired();
+        builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.CuentaCodigo }).IsUnique().HasDatabaseName("ux_presupuesto_empresa_ejercicio_cuenta");
+        builder.Ignore(p => p.EventosDominio);
+    }
+}
+
 internal sealed class RepositorioReglasContabilizacion : IRepositorioReglasContabilizacion
 {
     private readonly ContabilidadDbContext _contexto;
@@ -329,6 +347,26 @@ internal sealed class RepositorioAsientos : IRepositorioAsientos
         await _contexto.Asientos.AsNoTracking()
             .Where(a => a.EmpresaId == empresaId && a.Ejercicio == ejercicio)
             .Select(a => a.Numero).OrderBy(n => n).ToListAsync(ct).ConfigureAwait(false);
+}
+
+internal sealed class RepositorioPresupuesto : IRepositorioPresupuesto
+{
+    private readonly ContabilidadDbContext _contexto;
+
+    public RepositorioPresupuesto(ContabilidadDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<PresupuestoCuenta>> ListarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) =>
+        await _contexto.Presupuestos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<PresupuestoCuenta?> ObtenerAsync(Guid empresaId, int ejercicio, string cuentaCodigo, CancellationToken ct = default) =>
+        _contexto.Presupuestos.FirstOrDefaultAsync(
+            p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio && p.CuentaCodigo == cuentaCodigo, ct);
+
+    public void Agregar(PresupuestoCuenta presupuesto) => _contexto.Presupuestos.Add(presupuesto);
+
+    public void Eliminar(PresupuestoCuenta presupuesto) => _contexto.Presupuestos.Remove(presupuesto);
 }
 
 internal sealed class RepositorioConfigContabilidad : IRepositorioConfigContabilidad

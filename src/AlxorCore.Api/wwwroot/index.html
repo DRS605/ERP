@@ -1789,7 +1789,7 @@
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
-      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif]=await Promise.all([
+      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif,pvr]=await Promise.all([
         api("/contabilidad/config"),
         api("/contabilidad/diario?ejercicio="+anio),
         api("/contabilidad/balance?ejercicio="+anio),
@@ -1802,6 +1802,7 @@
         api("/contabilidad/modelo-200?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/bloqueo").catch(()=>({fechaBloqueo:null})),
         api("/contabilidad/verificacion?ejercicio="+anio).catch(()=>null),
+        api("/contabilidad/presupuesto-vs-real?ejercicio="+anio).catch(()=>null),
       ]);
       window._ctaOpts=cuentas;
       const modo=cfg.modo||"Simple";
@@ -1948,6 +1949,41 @@
              ${dups.length?`<tr><td class="muted" colspan="3">Números duplicados: ${dups.map(n=>'#'+n).join(', ')}</td></tr>`:''}
            </tbody></table>`);
       }
+      // Presupuesto vs real (ejecución presupuestaria): previsto frente a contabilizado, con desviaciones.
+      let panelPresupuesto="";
+      if(modo==="Completo" && pvr){
+        const filaPvr=(l)=>{
+          const favorable = l.grupo===6 ? l.desviacion<=0 : l.desviacion>=0;
+          const col = l.desviacion===0?'':(favorable?'var(--ok,#0a7d3b)':'#c0392b');
+          const pct = l.desviacionPorcentaje==null?'':` <span class="muted">(${l.desviacionPorcentaje>0?'+':''}${l.desviacionPorcentaje.toFixed(1)}%)</span>`;
+          return `<tr><td><strong>${l.cuentaCodigo}</strong></td><td class="muted">${cpEscapar(l.cuentaNombre)}</td>
+            <td class="num">${eur(l.presupuesto)}</td><td class="num">${eur(l.real)}</td>
+            <td class="num" style="color:${col}">${l.desviacion>0?'+':''}${eur(l.desviacion)}${pct}</td></tr>`;
+        };
+        const tablaPvr=(titulo,lineas,tp,tr,esGasto)=>{
+          if(!lineas.length) return '';
+          const favTot = esGasto ? (tr-tp)<=0 : (tr-tp)>=0;
+          const colTot = (tr-tp)===0?'':(favTot?'var(--ok,#0a7d3b)':'#c0392b');
+          return `<label style="font-weight:650;display:block;margin:14px 0 6px">${titulo}</label>
+            <table><thead><tr><th>Cuenta</th><th>Nombre</th><th class="num">Presupuesto</th><th class="num">Real</th><th class="num">Desviación</th></tr></thead>
+            <tbody>${lineas.map(filaPvr).join("")}
+            <tr style="border-top:2px solid var(--line)"><td colspan="2"><strong>Total</strong></td><td class="num"><strong>${eur(tp)}</strong></td><td class="num"><strong>${eur(tr)}</strong></td><td class="num"><strong style="color:${colTot}">${(tr-tp)>0?'+':''}${eur(tr-tp)}</strong></td></tr>
+            </tbody></table>`;
+        };
+        const hay = pvr.gastos.length||pvr.ingresos.length;
+        const cuerpo = hay
+          ? tablaPvr("Ingresos (grupo 7)",pvr.ingresos,pvr.presupuestoIngresos,pvr.realIngresos,false)
+            +tablaPvr("Gastos (grupo 6)",pvr.gastos,pvr.presupuestoGastos,pvr.realGastos,true)
+            +`<div style="margin-top:16px;display:flex;gap:28px;flex-wrap:wrap">
+               <div><span class="muted" style="font-size:12px">Resultado presupuestado</span><br><strong>${eur(pvr.resultadoPresupuestado)}</strong></div>
+               <div><span class="muted" style="font-size:12px">Resultado real</span><br><strong>${eur(pvr.resultadoReal)}</strong></div>
+               <div><span class="muted" style="font-size:12px">Desviación</span><br><strong style="color:${(pvr.resultadoReal-pvr.resultadoPresupuestado)>=0?'var(--ok,#0a7d3b)':'#c0392b'}">${(pvr.resultadoReal-pvr.resultadoPresupuestado)>0?'+':''}${eur(pvr.resultadoReal-pvr.resultadoPresupuestado)}</strong></div>
+             </div>`
+          : vacio("informes","Sin presupuesto ni movimientos","Define el presupuesto anual por cuenta para comparar lo previsto con lo real.");
+        panelPresupuesto=panel("Presupuesto vs real · "+anio,
+          `<p class="muted" style="margin:0 0 4px">Compara el importe previsto de cada cuenta de gastos e ingresos con lo contabilizado y muestra la <strong>desviación</strong> (verde = favorable, rojo = desfavorable).</p>`+cuerpo,
+          `<button class="btn small" onclick="modalPresupuesto(${anio})">Editar presupuesto</button>`);
+      }
       // Libro mayor y punteo (conciliación de apuntes): elegir una cuenta y casar sus movimientos.
       let panelMayor="";
       if(modo==="Completo"){
@@ -2005,6 +2041,7 @@
         +panel("Balance de sumas y saldos · "+anio,balTabla)
         +panelPyg
         +panelBalSit
+        +panelPresupuesto
         +panelVerif
         +panelMayor
         +panelAnuales
@@ -2048,6 +2085,22 @@
         else { await api("/contabilidad/despuntear",{method:"POST",body:JSON.stringify({apunteIds:[id]})}); }
         verMayor(window._mayorCta);
       }catch(e){ toast(e.message,"err"); chk.checked=!marcar; }
+    }
+    async function modalPresupuesto(anio){
+      const actual=await api("/contabilidad/presupuesto?ejercicio="+anio).catch(()=>[]);
+      const mapa={}; (actual||[]).forEach(l=>mapa[l.cuentaCodigo]=l.importe);
+      const gestion=(window._ctaOpts||[]).filter(c=>c.grupo===6||c.grupo===7).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+      if(!gestion.length){ toast("No hay cuentas de gestión (grupos 6 y 7) en el plan.","err"); return; }
+      const filas=gestion.map(c=>`<tr><td><strong>${c.codigo}</strong></td><td class="muted">${cpEscapar(c.nombre)}</td>
+        <td style="width:150px"><input type="number" step="0.01" min="0" class="pres-inp" data-cta="${c.codigo}" value="${mapa[c.codigo]!=null?mapa[c.codigo]:''}" placeholder="0,00" style="width:130px;padding:6px 8px;font-size:13px;text-align:right"/></td></tr>`).join("");
+      abrir("Presupuesto "+anio,
+        `<p class="muted" style="margin:0 0 10px">Importe anual previsto por cuenta de gestión. Déjalo vacío o en 0 para no presupuestar esa cuenta.</p>
+         <table><thead><tr><th>Cuenta</th><th>Nombre</th><th class="num">Presupuesto anual</th></tr></thead><tbody>${filas}</tbody></table>`,
+        async()=>{
+          const lineas=[...document.querySelectorAll(".pres-inp")].map(i=>({cuentaCodigo:i.getAttribute("data-cta"),importe:parseFloat(i.value||"0")||0}));
+          await api("/contabilidad/presupuesto",{method:"PUT",body:JSON.stringify({ejercicio:anio,lineas})});
+          toast("Presupuesto guardado.","ok"); vContabilidad();
+        });
     }
     async function establecerBloqueo(){
       const fecha=val("blo_fecha");
