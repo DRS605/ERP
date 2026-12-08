@@ -192,6 +192,29 @@ unicidad `ux_presupuesto_empresa_ejercicio_cuenta`). El real se calcula agregand
 `GROUP BY`. En la interfaz es el panel «Presupuesto vs real» (verde = desviación favorable, rojo =
 desfavorable) con un editor por cuenta.
 
+## Ratios financieros
+
+`GET /contabilidad/ratios?ejercicio=` calcula los ratios del ejercicio desde las Cuentas Anuales
+normalizadas (`RatiosFinancierosDto`). Cada ratio es `null` si su denominador es cero.
+
+- **Liquidez**: liquidez (activo corriente / pasivo corriente), prueba ácida (sin existencias) y fondo
+  de maniobra.
+- **Solvencia y endeudamiento**: solvencia (activo / exigible), endeudamiento (exigible / patrimonio
+  neto) y autonomía financiera (PN / exigible).
+- **Rentabilidad**: económica (ROA = resultado / activo), financiera (ROE = resultado / PN), margen neto
+  (resultado / ingresos) y rotación de activo (ingresos / activo).
+
+En la interfaz, el panel «Ratios financieros» colorea cada valor según referencias orientativas (verde
+holgado, ámbar ajustado, rojo tensión).
+
+## Comparativa multi-ejercicio
+
+`GET /contabilidad/comparativa?ejercicio=&anios=` devuelve, del ejercicio más antiguo al más reciente,
+las cifras clave de cada año (`ComparativaMultiejercicioDto`): ingresos y gastos (grupos 7 y 6),
+resultado, total activo y patrimonio neto. En la interfaz, el panel «Comparativa de ejercicios» muestra
+los años en columnas con la variación del último frente al anterior (verde = mejora; en gastos, bajar
+es mejora). `anios` admite de 1 a 6 (3 por defecto).
+
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.

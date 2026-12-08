@@ -1789,7 +1789,7 @@
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
-      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif,pvr]=await Promise.all([
+      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif,pvr,ratios,comp]=await Promise.all([
         api("/contabilidad/config"),
         api("/contabilidad/diario?ejercicio="+anio),
         api("/contabilidad/balance?ejercicio="+anio),
@@ -1803,6 +1803,8 @@
         api("/contabilidad/bloqueo").catch(()=>({fechaBloqueo:null})),
         api("/contabilidad/verificacion?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/presupuesto-vs-real?ejercicio="+anio).catch(()=>null),
+        api("/contabilidad/ratios?ejercicio="+anio).catch(()=>null),
+        api("/contabilidad/comparativa?ejercicio="+anio+"&anios=3").catch(()=>null),
       ]);
       window._ctaOpts=cuentas;
       const modo=cfg.modo||"Simple";
@@ -1984,6 +1986,63 @@
           `<p class="muted" style="margin:0 0 4px">Compara el importe previsto de cada cuenta de gastos e ingresos con lo contabilizado y muestra la <strong>desviación</strong> (verde = favorable, rojo = desfavorable).</p>`+cuerpo,
           `<button class="btn small" onclick="modalPresupuesto(${anio})">Editar presupuesto</button>`);
       }
+      // Ratios financieros: liquidez, solvencia, endeudamiento y rentabilidad (referencias orientativas).
+      let panelRatios="";
+      if(modo==="Completo" && ratios){
+        const r=ratios;
+        const nf=(v,suf="",dec=2)=> v==null?'—':(v.toFixed(dec).replace('.',',')+suf);
+        const color=(e)=> e==='ok'?'var(--ok,#0a7d3b)':e==='warn'?'#b7791f':e==='bad'?'#c0392b':'';
+        const ev=(v,ok,warn)=> v==null?'':(v>=ok?'ok':(v>=warn?'warn':'bad'));           // mayor es mejor
+        const evInv=(v,good,warn)=> v==null?'':(v<=good?'ok':(v<=warn?'warn':'bad'));     // menor es mejor
+        const evPos=(v)=> v==null?'':(v>0?'ok':(v<0?'bad':'warn'));
+        const row=(n,val,e,ref)=>`<tr><td>${n}</td><td class="num"><strong style="color:${color(e)}">${val}</strong></td><td class="muted" style="font-size:12px">${ref||''}</td></tr>`;
+        const sec=t=>`<tr><td colspan="3" style="background:var(--bg-soft,rgba(0,0,0,.03));font-weight:700">${t}</td></tr>`;
+        const tabla=`<table><thead><tr><th>Ratio</th><th class="num">Valor</th><th>Referencia</th></tr></thead><tbody>
+          ${sec("Liquidez")}
+          ${row("Liquidez (Activo corriente / Pasivo corriente)",nf(r.liquidez),ev(r.liquidez,1.5,1),"&gt; 1,5 holgado · &lt; 1 tensión")}
+          ${row("Prueba ácida / tesorería",nf(r.tesoreria),ev(r.tesoreria,1,0.75),"≈ 1 adecuado")}
+          ${row("Fondo de maniobra",eur(r.fondoManiobra),evPos(r.fondoManiobra),"positivo = sano")}
+          ${sec("Solvencia y endeudamiento")}
+          ${row("Solvencia (Activo / Exigible)",nf(r.solvencia),ev(r.solvencia,1.5,1),"&gt; 1,5 solvente")}
+          ${row("Endeudamiento (Exigible / Patrimonio neto)",nf(r.endeudamiento),evInv(r.endeudamiento,1,2),"&lt; 1 bajo · &gt; 2 alto")}
+          ${row("Autonomía financiera (PN / Exigible)",nf(r.autonomia),ev(r.autonomia,1,0.5),"&gt; 1 autónomo")}
+          ${sec("Rentabilidad")}
+          ${row("Rentabilidad económica (ROA)",nf(r.rentabilidadEconomica,"%"),evPos(r.rentabilidadEconomica),"Resultado / Activo")}
+          ${row("Rentabilidad financiera (ROE)",nf(r.rentabilidadFinanciera,"%"),evPos(r.rentabilidadFinanciera),"Resultado / Patrimonio neto")}
+          ${row("Margen neto",nf(r.margen,"%"),evPos(r.margen),"Resultado / Ingresos")}
+          ${row("Rotación de activo",nf(r.rotacionActivo,"x"),'',"Ingresos / Activo")}
+        </tbody></table>`;
+        panelRatios=panel("Ratios financieros · "+anio,
+          `<p class="muted" style="margin:0 0 10px">Indicadores de liquidez, solvencia y rentabilidad calculados desde las Cuentas Anuales. Verde = holgado, ámbar = ajustado, rojo = tensión (referencias orientativas).</p>`+tabla);
+      }
+      // Comparativa multi-ejercicio: evolución de las cifras clave con variación año a año.
+      let panelComparativa="";
+      if(modo==="Completo" && comp && comp.ejercicios && comp.ejercicios.length){
+        const es=comp.ejercicios;
+        const cols=es.map(e=>`<th class="num">${e.ejercicio}</th>`).join("");
+        const varCol = es.length>=2 ? '<th class="num">Var. último</th>':'';
+        const fila=(nombre,get,inverso)=>{
+          const vals=es.map(e=>`<td class="num">${eur(get(e))}</td>`).join("");
+          let v='';
+          if(es.length>=2){
+            const ult=get(es[es.length-1]), ant=get(es[es.length-2]);
+            const pct = ant!==0 ? ((ult-ant)/Math.abs(ant)*100) : null;
+            const mejora = inverso ? (ult-ant)<=0 : (ult-ant)>=0;
+            const col = (ult-ant)===0?'':(mejora?'var(--ok,#0a7d3b)':'#c0392b');
+            v=`<td class="num" style="color:${col}">${pct==null?'—':((pct>0?'+':'')+pct.toFixed(1)+'%')}</td>`;
+          }
+          return `<tr><td>${nombre}</td>${vals}${v}</tr>`;
+        };
+        const tabla=`<table><thead><tr><th>Concepto</th>${cols}${varCol}</tr></thead><tbody>
+          ${fila("Ingresos",e=>e.ingresos,false)}
+          ${fila("Gastos",e=>e.gastos,true)}
+          ${fila("Resultado",e=>e.resultado,false)}
+          ${fila("Total activo",e=>e.totalActivo,false)}
+          ${fila("Patrimonio neto",e=>e.patrimonioNeto,false)}
+        </tbody></table>`;
+        panelComparativa=panel("Comparativa de ejercicios",
+          `<p class="muted" style="margin:0 0 10px">Evolución de las cifras clave en los últimos ejercicios, con la variación del último frente al anterior (verde = mejora, rojo = empeora).</p>`+tabla);
+      }
       // Libro mayor y punteo (conciliación de apuntes): elegir una cuenta y casar sus movimientos.
       let panelMayor="";
       if(modo==="Completo"){
@@ -2042,6 +2101,8 @@
         +panelPyg
         +panelBalSit
         +panelPresupuesto
+        +panelRatios
+        +panelComparativa
         +panelVerif
         +panelMayor
         +panelAnuales

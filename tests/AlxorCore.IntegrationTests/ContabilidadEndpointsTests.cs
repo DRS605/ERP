@@ -484,4 +484,64 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         pvr.ResultadoPresupuestado.Should().Be(4000m); // 5000 - 1000
         pvr.ResultadoReal.Should().Be(2800m);          // 4000 - 1200
     }
+
+    private static object Asiento(string fecha, string concepto, string c1, decimal d1, decimal h1, string c2, decimal d2, decimal h2) => new
+    {
+        Fecha = fecha,
+        Concepto = concepto,
+        Lineas = new[]
+        {
+            new { CuentaCodigo = c1, Debe = d1, Haber = h1, Concepto = (string?)null },
+            new { CuentaCodigo = c2, Debe = d2, Haber = h2, Concepto = (string?)null },
+        },
+    };
+
+    private sealed record RatiosResp(
+        int Ejercicio, decimal ActivoTotal, decimal PatrimonioNeto, decimal FondoManiobra,
+        decimal? Liquidez, decimal? Solvencia, decimal? Endeudamiento, decimal? Autonomia,
+        decimal? RentabilidadFinanciera, decimal? Margen);
+
+    [Fact]
+    public async Task Los_ratios_financieros_se_calculan_desde_las_cuentas_anuales()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Capital 10.000 en bancos; venta 5.000 a clientes; gasto 3.000 a proveedores.
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-01-02", "Capital", "572", 10000m, 0m, "100", 0m, 10000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-03-01", "Venta", "430", 5000m, 0m, "700", 0m, 5000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-03-05", "Compra", "600", 3000m, 0m, "400", 0m, 3000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var r = await cliente.GetFromJsonAsync<RatiosResp>("/contabilidad/ratios?ejercicio=2026");
+
+        // Activo corriente 15.000 (bancos 10.000 + clientes 5.000); pasivo corriente 3.000; PN 12.000 (capital 10.000 + resultado 2.000).
+        r!.ActivoTotal.Should().Be(15000m);
+        r.PatrimonioNeto.Should().Be(12000m);
+        r.FondoManiobra.Should().Be(12000m);
+        r.Liquidez.Should().Be(5m);         // 15.000 / 3.000
+        r.Solvencia.Should().Be(5m);        // 15.000 / 3.000
+        r.Endeudamiento.Should().Be(0.25m); // 3.000 / 12.000
+        r.Margen.Should().Be(40m);          // 2.000 / 5.000 * 100
+        r.RentabilidadFinanciera.Should().BeApproximately(16.67m, 0.02m); // 2.000 / 12.000 * 100
+    }
+
+    private sealed record CompEjResp(int Ejercicio, decimal Ingresos, decimal Gastos, decimal Resultado, decimal TotalActivo, decimal PatrimonioNeto);
+    private sealed record CompResp(List<CompEjResp> Ejercicios);
+
+    [Fact]
+    public async Task La_comparativa_multiejercicio_devuelve_las_cifras_por_anio_en_orden()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2025-04-01", "Venta 2025", "572", 1000m, 0m, "700", 0m, 1000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-04-01", "Venta 2026", "572", 1500m, 0m, "700", 0m, 1500m))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var comp = await cliente.GetFromJsonAsync<CompResp>("/contabilidad/comparativa?ejercicio=2026&anios=2");
+
+        comp!.Ejercicios.Should().HaveCount(2);
+        comp.Ejercicios[0].Ejercicio.Should().Be(2025);
+        comp.Ejercicios[0].Ingresos.Should().Be(1000m);
+        comp.Ejercicios[1].Ejercicio.Should().Be(2026);
+        comp.Ejercicios[1].Ingresos.Should().Be(1500m);
+        comp.Ejercicios[1].Resultado.Should().Be(1500m);
+    }
 }

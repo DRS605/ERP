@@ -94,6 +94,14 @@ public static class EndpointsContabilidad
             .WithSummary("Cuentas Anuales normalizadas (balance y PyG, PGC-Pymes).")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/ratios", RatiosAsync)
+            .WithSummary("Ratios financieros del ejercicio (liquidez, solvencia, endeudamiento, rentabilidad).")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapGet("/comparativa", ComparativaAsync)
+            .WithSummary("Comparativa multi-ejercicio de las cifras clave (ingresos, gastos, resultado, activo, PN).")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapGet("/modelo-200", Modelo200Async)
             .WithSummary("Liquidación del Impuesto de Sociedades (modelo 200) desde la contabilidad.")
             .RequierePermiso(Permisos.ContabilidadLeer);
@@ -233,6 +241,26 @@ public static class EndpointsContabilidad
         }
 
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> RatiosAsync(int? ejercicio, IContextoEmpresa contexto, CalcularRatiosFinancieros caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ComparativaAsync(int? ejercicio, int? anios, IContextoEmpresa contexto, CompararEjercicios caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), anios ?? 3, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> PresupuestoAsync(int? ejercicio, IContextoEmpresa contexto, ListarPresupuesto caso, IReloj reloj, CancellationToken ct)
