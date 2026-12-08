@@ -23,13 +23,13 @@ public sealed class ModulosEndpointsTests : IClassFixture<FabricaApiPruebas>
     [Fact]
     public async Task Por_defecto_los_modulos_activos_siguen_el_plan()
     {
-        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica); // plan Autónomo (nivel 1)
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica); // plan Pyme (nivel 2) por defecto
 
         var activos = await ActivosAsync(cli);
 
         activos.Should().Contain("inicio").And.Contain("facturas").And.Contain("ajustes");
-        activos.Should().NotContain("agro");       // plan 2
-        activos.Should().NotContain("produccion"); // plan 3
+        activos.Should().Contain("inventario").And.Contain("contabilidad"); // plan 2 (Pyme)
+        activos.Should().NotContain("produccion");                          // plan 3 (Empresa)
     }
 
     [Fact]
@@ -37,10 +37,10 @@ public sealed class ModulosEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
-        var r = await cli.PutAsJsonAsync("/modulos/agro", new { Activo = true });
+        var r = await cli.PutAsJsonAsync("/modulos/produccion", new { Activo = true }); // plan 3, por encima de Pyme
         r.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        (await ActivosAsync(cli)).Should().Contain("agro");
+        (await ActivosAsync(cli)).Should().Contain("produccion");
     }
 
     [Fact]
@@ -67,12 +67,12 @@ public sealed class ModulosEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Restaurar_al_plan_quita_el_override()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cli.PutAsJsonAsync("/modulos/agro", new { Activo = true });
-        (await ActivosAsync(cli)).Should().Contain("agro");
+        await cli.PutAsJsonAsync("/modulos/produccion", new { Activo = true });
+        (await ActivosAsync(cli)).Should().Contain("produccion");
 
-        await cli.PutAsJsonAsync("/modulos/agro", new { Activo = (bool?)null });
+        await cli.PutAsJsonAsync("/modulos/produccion", new { Activo = (bool?)null });
 
-        (await ActivosAsync(cli)).Should().NotContain("agro"); // vuelve a mandar el plan
+        (await ActivosAsync(cli)).Should().NotContain("produccion"); // vuelve a mandar el plan
     }
 
     [Fact]
@@ -102,10 +102,10 @@ public sealed class ModulosEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Los_overrides_estan_aislados_por_empresa()
     {
         var (empresaA, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await empresaA.PutAsJsonAsync("/modulos/agro", new { Activo = true });
+        await empresaA.PutAsJsonAsync("/modulos/produccion", new { Activo = true }); // plan 3, apagado por defecto
 
         var (empresaB, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
-        (await ActivosAsync(empresaB)).Should().NotContain("agro");
+        (await ActivosAsync(empresaB)).Should().NotContain("produccion");
     }
 }

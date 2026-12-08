@@ -37,7 +37,9 @@ public sealed class Empresa : RaizAgregado<Guid>
         Moneda = "EUR";
         Pais = "ES";
         MetodoValoracion = MetodoValoracion.Estandar;
-        Plan = PlanSuscripcion.Autonomo;
+        // Público objetivo: empresas medianas. Nace en Pyme (ciclo completo de compra/venta, almacén,
+        // contabilidad y tesorería); se puede ajustar el plan en Ajustes.
+        Plan = PlanSuscripcion.Pyme;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
     }
@@ -70,7 +72,7 @@ public sealed class Empresa : RaizAgregado<Guid>
     public ControlRiesgo ControlRiesgo { get; private set; } = ControlRiesgo.Aviso;
 
     /// <summary>Plan de suscripción contratado. Determina los módulos/pantallas disponibles.</summary>
-    public PlanSuscripcion Plan { get; private set; } = PlanSuscripcion.Autonomo;
+    public PlanSuscripcion Plan { get; private set; } = PlanSuscripcion.Pyme;
 
     // --- Plantilla de documentos (lo que aparece en facturas, tickets y presupuestos) ---
 

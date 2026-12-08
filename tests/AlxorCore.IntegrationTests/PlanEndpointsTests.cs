@@ -15,11 +15,11 @@ public sealed class PlanEndpointsTests : IClassFixture<FabricaApiPruebas>
     private sealed record EmpresaResp(string Plan);
 
     [Fact]
-    public async Task Una_empresa_nueva_nace_en_plan_autonomo()
+    public async Task Una_empresa_nueva_nace_en_plan_pyme()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var emp = await cli.GetFromJsonAsync<EmpresaResp>("/empresas/actual");
-        emp!.Plan.Should().Be("Autonomo");
+        emp!.Plan.Should().Be("Pyme"); // público objetivo: empresas medianas
     }
 
     [Fact]
@@ -27,10 +27,10 @@ public sealed class PlanEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
-        var r = await cli.PutAsJsonAsync("/empresas/actual/plan", new { Plan = "Pyme" });
+        var r = await cli.PutAsJsonAsync("/empresas/actual/plan", new { Plan = "Autonomo" });
         r.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var emp = await cli.GetFromJsonAsync<EmpresaResp>("/empresas/actual");
-        emp!.Plan.Should().Be("Pyme");
+        emp!.Plan.Should().Be("Autonomo");
     }
 }
