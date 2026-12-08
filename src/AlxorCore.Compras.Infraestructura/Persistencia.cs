@@ -185,6 +185,43 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var max = await query.MaxAsync(p => (int?)p.Numero, ct).ConfigureAwait(false);
         return (max ?? 0) + 1;
     }
+
+    public async Task<IReadOnlyList<SugerenciaArticuloCompra>> ArticulosFrecuentesDeProveedorAsync(Guid empresaId, Guid proveedorId, int limite, CancellationToken ct = default)
+    {
+        // Líneas (con artículo) de todos los pedidos a este proveedor; se agregan por artículo.
+        var filas = await _contexto.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId)
+            .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
+                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, p.Fecha }))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return filas.GroupBy(x => x.ProductoId!.Value)
+            .Select(g =>
+            {
+                var ultima = g.OrderByDescending(x => x.Fecha).First();
+                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), ultima.PrecioUnitario, ultima.Fecha);
+            })
+            .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
+            .Take(limite).ToList();
+    }
+
+    public async Task<IReadOnlyList<SugerenciaProveedorCompra>> ProveedoresFrecuentesDeArticuloAsync(Guid empresaId, Guid productoId, int limite, CancellationToken ct = default)
+    {
+        var filas = await _contexto.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.ProveedorId != null)
+            .SelectMany(p => p.Lineas.Where(l => l.ProductoId == productoId)
+                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, p.Fecha }))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return filas.GroupBy(x => x.ProveedorId!.Value)
+            .Select(g =>
+            {
+                var ultima = g.OrderByDescending(x => x.Fecha).First();
+                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), ultima.PrecioUnitario, ultima.Fecha);
+            })
+            .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
+            .Take(limite).ToList();
+    }
 }
 
 internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes

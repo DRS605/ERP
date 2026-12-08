@@ -1725,14 +1725,26 @@
       window._prodOpts=prods.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       window._prodMap=Object.fromEntries(prods.map(p=>[p.id,p]));
       const filasIni=(lineas&&lineas.length?lineas:[{},{}]).map(l=>lineaPedHtml(l.d,l.c,l.p,l.prodId)).join("");
-      abrir("Nuevo pedido de compra",`<label>Proveedor (de la lista)</label><select id="ped_provid"><option value="">— Escribir a mano —</option>${opts}</select>
+      abrir("Nuevo pedido de compra",`<label>Proveedor (de la lista)</label><select id="ped_provid" onchange="pedSugProveedor()"><option value="">— Escribir a mano —</option>${opts}</select>
         <label>o nombre del proveedor</label><input id="ped_provtxt" value="${prov||''}"/>
+        <div id="ped_sug" style="margin-top:10px"></div>
         <label style="margin-top:12px">Líneas del pedido${window._prodOpts?' <span class="muted" style="font-weight:400;font-size:12px">— asigna un artículo para la entrada automática al recibir</span>':''}</label><div id="ped_lineas">${filasIni}</div>
         <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('ped_lineas').insertAdjacentHTML('beforeend',lineaPedHtml())">+ Añadir línea</button>`,
         async()=>{ const provId=val("ped_provid")||null; const lin=[...document.querySelectorAll('#ped_lineas .cmp-lped')].map(r=>({productoId:(r.querySelector('.lp-prod')?.value||null),descripcion:(r.querySelector('.lp-desc').value||'').trim(),cantidad:Number(r.querySelector('.lp-cant').value||0),precioUnitario:Number(r.querySelector('.lp-prec').value||0)})).filter(l=>l.descripcion&&l.cantidad>0);
           await api("/compras/pedidos",{method:"POST",body:JSON.stringify({proveedorId:provId,proveedorTexto:provId?null:(val("ped_provtxt")||null),solicitudOrigenId:solId||null,lineas:lin})});
           toast("Pedido creado.","ok"); ir('pedidos'); });
     }
+    async function pedSugProveedor(){
+      const id=val("ped_provid"); const box=document.getElementById("ped_sug"); if(!box) return;
+      if(!id){ box.innerHTML=""; window._pedSug=[]; return; }
+      box.innerHTML='<span class="muted" style="font-size:12px">Buscando artículos habituales…</span>';
+      try{ const s=await api("/compras/sugerencias/proveedor/"+id+"/articulos"); window._pedSug=s;
+        if(!s.length){ box.innerHTML='<span class="muted" style="font-size:12px">Aún no hay histórico con este proveedor.</span>'; return; }
+        box.innerHTML='<div class="muted" style="font-size:12px;margin:0 0 6px">Artículos habituales de este proveedor <span style="opacity:.7">(clic para añadir con su último precio)</span>:</div>'
+          +s.map((x,i)=>`<button type="button" class="btn small ghost" style="margin:0 6px 6px 0" onclick="pedAddSug(${i})">${cpEscapar(x.descripcion)} · ${eur(x.ultimoPrecio)} <span class="muted">×${x.veces}</span></button>`).join("");
+      }catch(e){ box.innerHTML=""; }
+    }
+    function pedAddSug(i){ const s=(window._pedSug||[])[i]; if(!s) return; document.getElementById("ped_lineas").insertAdjacentHTML("beforeend",lineaPedHtml(s.descripcion,1,s.ultimoPrecio,s.productoId)); toast("Línea añadida.","ok"); }
     async function accionPedido(id,accion){ try{ await api(`/compras/pedidos/${id}/${accion}`,{method:"POST"}); toast("Pedido "+(accion==="confirmar"?"confirmado":"cancelado")+".","ok"); vPedidos(); }catch(e){ toast(e.message,"err"); } }
     async function modalRecibir(id){
       const [p,almacenes,prods]=await Promise.all([api("/compras/pedidos/"+id),api("/inventario/almacenes").catch(()=>[]),api("/productos").catch(()=>[])]);

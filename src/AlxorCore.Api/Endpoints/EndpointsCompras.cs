@@ -32,7 +32,25 @@ public static class EndpointsCompras
         ped.MapPost("/{id:guid}/facturar", FacturarAsync).WithSummary("Factura el pedido (genera el gasto y, en modo Completo, el asiento).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/cancelar", CancelarPedidoAsync).WithSummary("Cancela un pedido.").RequierePermiso(Permisos.CompraGestionar);
 
+        var sug = rutas.MapGroup("/compras/sugerencias").WithTags("Compras · Sugerencias");
+        sug.MapGet("/proveedor/{proveedorId:guid}/articulos", ArticulosDeProveedorAsync)
+            .WithSummary("Artículos que este proveedor suele suministrar (aprendido del histórico).").RequierePermiso(Permisos.CompraLeer);
+        sug.MapGet("/articulo/{productoId:guid}/proveedores", ProveedoresDeArticuloAsync)
+            .WithSummary("Proveedores a los que se suele comprar este artículo (aprendido del histórico).").RequierePermiso(Permisos.CompraLeer);
+
         return rutas;
+    }
+
+    private static async Task<IResult> ArticulosDeProveedorAsync(Guid proveedorId, int? limite, IContextoEmpresa contexto, SugerirArticulosDeProveedor caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, proveedorId, limite ?? 10, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ProveedoresDeArticuloAsync(Guid productoId, int? limite, IContextoEmpresa contexto, SugerirProveedoresDeArticulo caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, productoId, limite ?? 5, ct).ConfigureAwait(false));
     }
 
     private static Guid? Empresa(IContextoEmpresa c) => c.EmpresaId;

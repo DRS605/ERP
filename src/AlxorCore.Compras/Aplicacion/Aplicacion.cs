@@ -48,6 +48,12 @@ public interface IRepositorioSolicitudes
     Task<SolicitudDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
 }
 
+/// <summary>Un artículo que un proveedor suele suministrar (aprendido del histórico de pedidos).</summary>
+public sealed record SugerenciaArticuloCompra(Guid ProductoId, string Descripcion, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha);
+
+/// <summary>Un proveedor al que se suele comprar un artículo (aprendido del histórico de pedidos).</summary>
+public sealed record SugerenciaProveedorCompra(Guid ProveedorId, string ProveedorNombre, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha);
+
 public interface IRepositorioPedidos
 {
     Task<PedidoCompra?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
@@ -55,6 +61,12 @@ public interface IRepositorioPedidos
     Task<IReadOnlyList<PedidoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
     Task<PedidoDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, Guid? proveedorId, CancellationToken ct = default);
+
+    /// <summary>Artículos que este proveedor suele suministrar, por frecuencia y recencia (con su último precio).</summary>
+    Task<IReadOnlyList<SugerenciaArticuloCompra>> ArticulosFrecuentesDeProveedorAsync(Guid empresaId, Guid proveedorId, int limite, CancellationToken ct = default);
+
+    /// <summary>Proveedores a los que se suele comprar este artículo, por frecuencia y recencia (con su último precio).</summary>
+    Task<IReadOnlyList<SugerenciaProveedorCompra>> ProveedoresFrecuentesDeArticuloAsync(Guid empresaId, Guid productoId, int limite, CancellationToken ct = default);
 }
 
 public interface IRepositorioAlbaranes
@@ -404,4 +416,33 @@ public sealed class FacturarPedido
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoDto.Desde(pedido));
     }
+}
+
+/// <summary>
+/// Caso de uso: sugiere los artículos que un proveedor suele suministrar, aprendidos del histórico de
+/// pedidos. Pensado para proponer líneas al dar de alta un pedido o albarán a ese proveedor, en vez de
+/// obligar a teclearlo todo.
+/// </summary>
+public sealed class SugerirArticulosDeProveedor
+{
+    private readonly IRepositorioPedidos _pedidos;
+
+    public SugerirArticulosDeProveedor(IRepositorioPedidos pedidos) => _pedidos = pedidos;
+
+    public Task<IReadOnlyList<SugerenciaArticuloCompra>> EjecutarAsync(Guid empresaId, Guid proveedorId, int limite, CancellationToken ct = default) =>
+        _pedidos.ArticulosFrecuentesDeProveedorAsync(empresaId, proveedorId, Math.Clamp(limite, 1, 50), ct);
+}
+
+/// <summary>
+/// Caso de uso: sugiere los proveedores a los que se suele comprar un artículo, aprendidos del histórico
+/// de pedidos. Pensado para proponer el proveedor habitual (y su último precio) al añadir un artículo.
+/// </summary>
+public sealed class SugerirProveedoresDeArticulo
+{
+    private readonly IRepositorioPedidos _pedidos;
+
+    public SugerirProveedoresDeArticulo(IRepositorioPedidos pedidos) => _pedidos = pedidos;
+
+    public Task<IReadOnlyList<SugerenciaProveedorCompra>> EjecutarAsync(Guid empresaId, Guid productoId, int limite, CancellationToken ct = default) =>
+        _pedidos.ProveedoresFrecuentesDeArticuloAsync(empresaId, productoId, Math.Clamp(limite, 1, 50), ct);
 }
