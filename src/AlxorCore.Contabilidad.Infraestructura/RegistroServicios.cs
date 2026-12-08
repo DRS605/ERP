@@ -35,6 +35,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<ListarCuentas>();
         servicios.AddScoped<CrearAsiento>();
+        servicios.AddScoped<RegistrarSaldosIniciales>();
         servicios.AddScoped<ListarDiario>();
         servicios.AddScoped<MayorCuenta>();
         servicios.AddScoped<BalanceSumasYSaldos>();

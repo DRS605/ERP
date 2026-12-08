@@ -75,6 +75,10 @@ public static class EndpointsContabilidad
             .WithSummary("Crea un asiento manual (debe la suma del debe = suma del haber).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
+        grupo.MapPost("/saldos-iniciales", SaldosInicialesAsync)
+            .WithSummary("Carga el balance de apertura al implantar una empresa (un asiento de saldos iniciales por ejercicio).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
         grupo.MapGet("/modo", ModoAsync)
             .WithSummary("Modo de contabilidad de la empresa (Simple / Completo).")
             .RequierePermiso(Permisos.ContabilidadLeer);
@@ -239,6 +243,17 @@ public static class EndpointsContabilidad
     }
 
     private static async Task<IResult> CrearAsientoAsync(CrearAsientoComando comando, IContextoEmpresa contexto, CrearAsiento caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto ? resultado.ACreado($"/contabilidad/diario?ejercicio={resultado.Valor.Ejercicio}") : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> SaldosInicialesAsync(SaldosInicialesComando comando, IContextoEmpresa contexto, RegistrarSaldosIniciales caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {

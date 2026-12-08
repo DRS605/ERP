@@ -296,6 +296,69 @@ public sealed class CrearAsiento
     }
 }
 
+/// <summary>Una línea del balance de apertura: una cuenta con su saldo deudor o acreedor.</summary>
+public sealed record SaldoInicialLinea(string CuentaCodigo, decimal Debe, decimal Haber);
+
+/// <summary>Balance de apertura a cargar al implantar una empresa a mitad de ejercicio.</summary>
+public sealed record SaldosInicialesComando(DateOnly Fecha, IReadOnlyList<SaldoInicialLinea> Lineas, string? Concepto = null);
+
+/// <summary>
+/// Caso de uso: registra los <b>saldos iniciales</b> de una empresa como un asiento de apertura. Es la
+/// mitad contable de una implantación: se carga el balance de situación del sistema anterior a la fecha
+/// de arranque. El asiento debe cuadrar (debe = haber), como todo asiento. Solo se admite <b>uno</b> por
+/// ejercicio (ni dos cargas, ni junto a una apertura generada por el cierre del ejercicio anterior).
+/// </summary>
+public sealed class RegistrarSaldosIniciales
+{
+    /// <summary>Origen del asiento de saldos iniciales (lo distingue del «Apertura» que genera el cierre).</summary>
+    public const string Origen = "Saldos iniciales";
+
+    private static readonly string[] OrigenesApertura = [Origen, "Apertura"];
+
+    private readonly IRepositorioAsientos _asientos;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+    private readonly IReloj _reloj;
+
+    public RegistrarSaldosIniciales(IRepositorioAsientos asientos, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    {
+        _asientos = asientos;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<AsientoDto>> EjecutarAsync(Guid empresaId, SaldosInicialesComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+        var ejercicio = comando.Fecha.Year;
+
+        if (await _asientos.TieneCierreAsync(empresaId, ejercicio, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<AsientoDto>(Error.Conflicto("saldos.ejercicio_cerrado", $"El ejercicio {ejercicio} está cerrado; no admite saldos iniciales."));
+        }
+
+        var existentes = await _asientos.TodosAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
+        if (existentes.Any(a => OrigenesApertura.Contains(a.Origen, StringComparer.OrdinalIgnoreCase)))
+        {
+            return Resultado.Fallo<AsientoDto>(Error.Conflicto("saldos.apertura_existente", $"El ejercicio {ejercicio} ya tiene un asiento de apertura; no se pueden cargar saldos iniciales dos veces."));
+        }
+
+        var lineas = (comando.Lineas ?? Array.Empty<SaldoInicialLinea>())
+            .Select(l => new LineaAsiento(l.CuentaCodigo, l.Debe, l.Haber, "Saldo inicial")).ToList();
+
+        var numero = await _asientos.SiguienteNumeroAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
+        var concepto = string.IsNullOrWhiteSpace(comando.Concepto) ? "Apertura — saldos iniciales" : comando.Concepto!;
+        var asiento = Asiento.Crear(empresaId, ejercicio, numero, comando.Fecha, concepto, Origen, lineas, _reloj);
+        if (asiento.EsFallo)
+        {
+            return Resultado.Fallo<AsientoDto>(asiento.Error);
+        }
+
+        _asientos.Agregar(asiento.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(AsientoDto.Desde(asiento.Valor));
+    }
+}
+
 /// <summary>Libro diario: todos los asientos de un ejercicio, en orden.</summary>
 public sealed class ListarDiario
 {

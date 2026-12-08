@@ -2919,7 +2919,9 @@
       try{ panelCentros=await panelCentrosCosteHtml(); }catch(e){ panelCentros=""; }
       let panelImplantacion="";
       try{ panelImplantacion=panelImplantacionHtml(); }catch(e){ panelImplantacion=""; }
-      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      let panelSaldos="";
+      try{ panelSaldos=panelSaldosInicialesHtml(); }catch(e){ panelSaldos=""; }
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelSaldos+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -3131,6 +3133,49 @@
         vAjustes();
       }catch(e){ toast(e.message||"No se pudo importar la plantilla","err"); }
       input.value="";
+    }
+    /* ---------- Saldos iniciales (balance de apertura al implantar) ---------- */
+    function panelSaldosInicialesHtml(){
+      return panel("Saldos iniciales (apertura)",
+       `<p class="muted" style="margin:0 0 14px">Al implantar una empresa a mitad de ejercicio, carga el <strong>balance de apertura</strong> del sistema anterior: se registra como un asiento de saldos iniciales (uno por ejercicio) y deja la contabilidad arrancada desde el primer día.</p>
+        <button class="btn small" onclick="modalSaldosIniciales()">Cargar saldos iniciales</button>`);
+    }
+    function siNum(s){ if(s==null) return 0; s=(""+s).trim(); if(!s) return 0;
+      if(s.indexOf(".")>=0 && s.indexOf(",")>=0) s=s.replace(/\./g,"").replace(",","."); else if(s.indexOf(",")>=0) s=s.replace(",",".");
+      const n=parseFloat(s.replace(/[^0-9.\-]/g,"")); return isNaN(n)?0:n; }
+    function siParse(){
+      const el=document.getElementById("si_lineas"); const txt=el?el.value:"";
+      const lineas=[]; let debe=0,haber=0;
+      txt.split(/\r?\n/).forEach(l=>{
+        const t=l.trim(); if(!t) return;
+        let p=t.split(/[\t;]+/); if(p.length<3) p=t.split(/\s{2,}|\s/).filter(x=>x!=="");
+        const cuenta=(p[0]||"").trim(); if(!cuenta) return;
+        const d=siNum(p[1]), h=siNum(p[2]);
+        lineas.push({cuentaCodigo:cuenta,debe:d,haber:h}); debe+=d; haber+=h;
+      });
+      return {lineas,debe:Math.round(debe*100)/100,haber:Math.round(haber*100)/100};
+    }
+    function siPreview(){ const {lineas,debe,haber}=siParse(); const dif=Math.round((debe-haber)*100)/100;
+      const el=document.getElementById("si_tot"); if(!el) return;
+      const ok=Math.abs(dif)<0.005 && lineas.length>0;
+      el.innerHTML=`${lineas.length} cuenta(s) · Debe <strong>${eur(debe)}</strong> · Haber <strong>${eur(haber)}</strong> · <span style="font-weight:700;color:${ok?'#16a34a':'#dc2626'}">${ok?'Cuadra ✓':'Diferencia '+eur(dif)}</span>`;
+    }
+    function modalSaldosIniciales(){
+      const anio=new Date().getFullYear();
+      abrir("Saldos iniciales (apertura)",
+       `<p class="muted" style="font-size:12.5px;margin:0 0 12px">Pega el <strong>balance de sumas y saldos</strong> del sistema anterior. Una cuenta por línea: <code>código ; debe ; haber</code> (también vale separado por tabulador, tal cual se pega desde Excel). El asiento debe <strong>cuadrar</strong> (debe = haber).</p>
+        <label>Fecha de apertura</label><input id="si_fecha" type="date" value="${anio}-01-01"/>
+        <label style="margin-top:12px">Balance (código ; debe ; haber)</label>
+        <textarea id="si_lineas" rows="10" oninput="siPreview()" placeholder="572000;15000;0&#10;430000;8000;0&#10;400000;0;5000&#10;100000;0;18000" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px"></textarea>
+        <div id="si_tot" class="muted" style="margin-top:10px;font-size:13px"></div>`,
+       async()=>{
+         const {lineas,debe,haber}=siParse();
+         if(!lineas.length) throw new Error("Añade al menos una cuenta.");
+         if(Math.abs(debe-haber)>=0.005) throw new Error(`El balance no cuadra: debe ${eur(debe)} ≠ haber ${eur(haber)}.`);
+         await api("/contabilidad/saldos-iniciales",{method:"POST",body:JSON.stringify({fecha:val("si_fecha"),lineas})});
+         toast("Saldos iniciales cargados","ok");
+       });
+      siPreview();
     }
     const DOCS_SERIE=[["Factura","Facturas"],["Ticket","Tickets / TPV"],["Rectificativa","Rectificativas"],["Presupuesto","Presupuestos"],["PedidoCompra","Pedidos de compra"],["AlbaranCompra","Albaranes de compra"]];
     async function panelAsignacionesHtml(){
