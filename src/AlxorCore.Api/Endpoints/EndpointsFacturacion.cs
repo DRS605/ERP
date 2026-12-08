@@ -105,7 +105,17 @@ public static class EndpointsFacturacion
             .WithSummary("Marca el presupuesto como rechazado.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
+        facturas.MapGet("/sugerencias/cliente/{clienteId:guid}", SugerenciasClienteAsync)
+            .WithSummary("Artículos que este cliente suele comprar (aprendido del histórico), con su último precio.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         return rutas;
+    }
+
+    private static async Task<IResult> SugerenciasClienteAsync(Guid clienteId, int? limite, IContextoEmpresa contexto, SugerirArticulosDeCliente caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, clienteId, limite ?? 8, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> RectificarAsync(Guid id, EmitirRectificativaComando comando, IContextoEmpresa contexto, EmitirRectificativa caso, CancellationToken ct)

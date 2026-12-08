@@ -3870,7 +3870,8 @@
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       _facCargos=[];
-      abrir(src?"Nueva factura (copia)":"Nueva factura",`<div class="grid2"><div><label>Cliente</label><select id="f_cli" onchange="ajustarRecargoCliente()">${opts}</select></div><div><label>Vencimiento</label>${vencSel}</div></div>
+      abrir(src?"Nueva factura (copia)":"Nueva factura",`<div class="grid2"><div><label>Cliente</label><select id="f_cli" onchange="ajustarRecargoCliente();facSugCliente()">${opts}</select></div><div><label>Vencimiento</label>${vencSel}</div></div>
+        <div id="f_sug" style="margin-top:8px"></div>
         <div class="grid2">${serieBox}<div><label>Forma de pago</label>${formaPagoSel("f_forma")}</div></div>
         <p class="muted" style="font-size:12px;margin:2px 0 0">Si eliges una forma de pago, manda sobre el vencimiento de arriba (y puede marcar la factura como pagada).</p>
         <label style="margin-top:16px">Líneas</label>
@@ -3887,7 +3888,7 @@
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
           const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); });
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
-      ajustarRecargoCliente(); facTotal(); cpCargar("factura", null, "f_cp", "cpf"); }
+      ajustarRecargoCliente(); facTotal(); facSugCliente(); cpCargar("factura", null, "f_cp", "cpf"); }
     let _facLineas=[];
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">
@@ -3920,6 +3921,17 @@
     function facAnadirCargo(){ _facCargos.push({concepto:"",valor:0,iva:"IVA21",pct:false,abono:false}); facCargosRefrescar(); }
     function facQuitarCargo(i){ _facCargos.splice(i,1); facCargosRefrescar(); }
     function facRefrescar(){ document.getElementById("f_lineas").innerHTML=facLineasHtml(); facTotal(); }
+    async function facSugCliente(){
+      const sel=document.getElementById("f_cli"); const box=document.getElementById("f_sug"); if(!sel||!box) return;
+      const id=sel.value; if(!id){ box.innerHTML=""; window._facSug=[]; return; }
+      box.innerHTML='<span class="muted" style="font-size:12px">Buscando lo que suele comprar…</span>';
+      try{ const s=await api("/facturas/sugerencias/cliente/"+id); window._facSug=s;
+        if(!s.length){ box.innerHTML=""; return; }
+        box.innerHTML='<div class="muted" style="font-size:12px;margin:2px 0 6px">Este cliente suele comprar <span style="opacity:.7">(clic para añadir con su último precio)</span>:</div>'
+          +s.map((x,i)=>`<button type="button" class="btn small ghost" style="margin:0 6px 6px 0" onclick="facAddSug(${i})">${cpEscapar(x.descripcion)} · ${eur(x.ultimoPrecio)} <span class="muted">×${x.veces}</span></button>`).join("");
+      }catch(e){ box.innerHTML=""; }
+    }
+    function facAddSug(i){ const s=(window._facSug||[])[i]; if(!s) return; _facLineas.push({descripcion:s.descripcion,cantidad:1,precio:s.ultimoPrecio,iva:"IVA21",dto:0}); facRefrescar(); toast("Línea añadida.","ok"); }
     function facAnadirLinea(){ _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}); facRefrescar(); }
     function facQuitarLinea(i){ if(_facLineas.length<=1)return; _facLineas.splice(i,1); facRefrescar(); }
     function facTotal(){ const el=document.getElementById("f_total"); if(!el)return;

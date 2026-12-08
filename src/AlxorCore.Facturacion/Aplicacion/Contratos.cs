@@ -112,5 +112,15 @@ public interface IConsultaFacturas
 /// <summary>Suma (base imponible) de facturas imputadas a un centro de coste (null = sin centro) en un periodo.</summary>
 public sealed record TotalCentroFactura(Guid? CentroCosteId, decimal Base);
 
+/// <summary>Un artículo que un cliente suele comprar (aprendido del histórico de facturas), con su último precio.</summary>
+public sealed record SugerenciaVentaDto(Guid? ProductoId, string Descripcion, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha);
+
+/// <summary>Sugerencias de venta aprendidas del histórico de facturas emitidas.</summary>
+public interface IConsultaSugerenciasVenta
+{
+    /// <summary>Artículos que este cliente suele comprar, por frecuencia y recencia (con su último precio de venta).</summary>
+    Task<IReadOnlyList<SugerenciaVentaDto>> ArticulosFrecuentesDeClienteAsync(Guid empresaId, Guid clienteId, int limite, CancellationToken ct = default);
+}
+
 /// <summary>Unidad de trabajo del módulo Facturación.</summary>
 public interface IUnidadDeTrabajoFacturacion : IUnidadDeTrabajo;

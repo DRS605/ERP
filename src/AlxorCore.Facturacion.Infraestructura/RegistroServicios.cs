@@ -30,6 +30,8 @@ public static class RegistroServicios
         servicios.AddScoped<RepositorioFacturas>();
         servicios.AddScoped<IRepositorioFacturas>(sp => sp.GetRequiredService<RepositorioFacturas>());
         servicios.AddScoped<IConsultaFacturas>(sp => sp.GetRequiredService<RepositorioFacturas>());
+        servicios.AddScoped<IConsultaSugerenciasVenta>(sp => sp.GetRequiredService<RepositorioFacturas>());
+        servicios.AddScoped<SugerirArticulosDeCliente>();
 
         // Bandeja de salida (outbox transaccional): atomicidad entre emitir factura y encolar su
         // contabilización, con despacho y reintento.

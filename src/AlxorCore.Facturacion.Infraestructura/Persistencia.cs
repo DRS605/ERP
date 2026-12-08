@@ -250,7 +250,7 @@ internal sealed class RepositorioFacturasRecurrentes : IRepositorioFacturasRecur
     }
 }
 
-internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFacturas
+internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFacturas, IConsultaSugerenciasVenta
 {
     private readonly FacturacionDbContext _contexto;
 
@@ -367,6 +367,27 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         return facturas
             .SelectMany(f => f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, l.Cantidad, l.Base, l.CosteTotal)))
             .ToList();
+    }
+
+    public async Task<IReadOnlyList<SugerenciaVentaDto>> ArticulosFrecuentesDeClienteAsync(Guid empresaId, Guid clienteId, int limite, CancellationToken ct = default)
+    {
+        var facturas = await _contexto.Facturas.AsNoTracking()
+            .Where(f => f.EmpresaId == empresaId && f.ClienteId == clienteId && f.Estado == EstadoFactura.Emitida)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        var filas = facturas.SelectMany(f => f.Lineas
+            .Where(l => l.Cantidad > 0m && !string.IsNullOrWhiteSpace(l.Descripcion))
+            .Select(l => new { l.ProductoId, Descripcion = l.Descripcion.Trim(), Precio = AlxorCore.Nucleo.Comun.Redondeo.Dos(l.Base / l.Cantidad), f.FechaEmision }));
+
+        return filas
+            .GroupBy(x => x.ProductoId?.ToString() ?? ("txt:" + x.Descripcion.ToLowerInvariant()))
+            .Select(g =>
+            {
+                var ultima = g.OrderByDescending(x => x.FechaEmision).First();
+                return new SugerenciaVentaDto(ultima.ProductoId, ultima.Descripcion, g.Count(), ultima.Precio, ultima.FechaEmision);
+            })
+            .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
+            .Take(limite).ToList();
     }
 
     public async Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
