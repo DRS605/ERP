@@ -420,6 +420,21 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("haber");
 
+                            b1.Property<bool>("Punteado")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("punteado");
+
+                            b1.Property<DateTimeOffset?>("PunteadoEn")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("punteado_en");
+
+                            b1.Property<string>("PunteoReferencia")
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("punteo_referencia");
+
                             b1.Property<Guid>("asiento_id")
                                 .HasColumnType("uuid");
 

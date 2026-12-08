@@ -15,17 +15,19 @@ public sealed record CuentaDto(Guid Id, string Codigo, string Nombre, int Grupo)
     public static CuentaDto Desde(Cuenta c) => new(c.Id, c.Codigo, c.Nombre, c.Grupo);
 }
 
-public sealed record ApunteDto(string CuentaCodigo, string? Concepto, decimal Debe, decimal Haber);
+public sealed record ApunteDto(Guid Id, string CuentaCodigo, string? Concepto, decimal Debe, decimal Haber,
+    bool Punteado, string? PunteoReferencia);
 
 public sealed record AsientoDto(Guid Id, int Ejercicio, int Numero, DateOnly Fecha, string Concepto,
     string Origen, decimal Total, IReadOnlyList<ApunteDto> Apuntes)
 {
     public static AsientoDto Desde(Asiento a) => new(a.Id, a.Ejercicio, a.Numero, a.Fecha, a.Concepto,
-        a.Origen, a.TotalDebe, a.Apuntes.Select(p => new ApunteDto(p.CuentaCodigo, p.Concepto, p.Debe, p.Haber)).ToList());
+        a.Origen, a.TotalDebe, a.Apuntes.Select(p => new ApunteDto(p.Id, p.CuentaCodigo, p.Concepto, p.Debe, p.Haber, p.Punteado, p.PunteoReferencia)).ToList());
 }
 
-/// <summary>Línea del libro mayor de una cuenta.</summary>
-public sealed record LineaMayorDto(DateOnly Fecha, int Numero, string Concepto, decimal Debe, decimal Haber, decimal SaldoAcumulado);
+/// <summary>Línea del libro mayor de una cuenta (incluye el estado de punteo del apunte).</summary>
+public sealed record LineaMayorDto(Guid ApunteId, DateOnly Fecha, int Numero, string Concepto, decimal Debe, decimal Haber,
+    decimal SaldoAcumulado, bool Punteado, string? PunteoReferencia);
 
 /// <summary>Fila del balance de sumas y saldos.</summary>
 public sealed record SaldoCuentaDto(string CuentaCodigo, string CuentaNombre, decimal SumaDebe, decimal SumaHaber, decimal SaldoDeudor, decimal SaldoAcreedor);
@@ -75,6 +77,12 @@ public interface IRepositorioAsientos
 
     /// <summary>¿El ejercicio tiene algún asiento de cierre? (para saber si está cerrado sin cargarlos todos).</summary>
     Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+
+    /// <summary>Carga (con seguimiento) los asientos que contienen alguno de estos apuntes, para puntearlos.</summary>
+    Task<IReadOnlyList<Asiento>> ConApuntesAsync(Guid empresaId, IReadOnlyCollection<Guid> apunteIds, CancellationToken ct = default);
+
+    /// <summary>Números de asiento usados en el ejercicio (orden ascendente), para detectar huecos.</summary>
+    Task<IReadOnlyList<int>> NumerosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 }
 
 public interface IRepositorioConfigContabilidad
@@ -426,11 +434,65 @@ public sealed class MayorCuenta
             foreach (var ap in a.Apuntes.Where(p => p.CuentaCodigo == cuentaCodigo))
             {
                 saldo = Redondeo.Dos(saldo + ap.Debe - ap.Haber);
-                lineas.Add(new LineaMayorDto(a.Fecha, a.Numero, a.Concepto, ap.Debe, ap.Haber, saldo));
+                lineas.Add(new LineaMayorDto(ap.Id, a.Fecha, a.Numero, a.Concepto, ap.Debe, ap.Haber, saldo, ap.Punteado, ap.PunteoReferencia));
             }
         }
 
         return lineas;
+    }
+}
+
+/// <summary>Resultado de una operación de punteo: cuántos apuntes se vieron afectados.</summary>
+public sealed record ResultadoPunteoDto(int Afectados);
+
+/// <summary>
+/// Puntea o despuntea (concilia) un conjunto de apuntes del mayor. Puntear marca las líneas como
+/// casadas/verificadas contra un extracto o documento externo, con una referencia opcional común;
+/// despuntear retira la marca. Es una anotación de control: no modifica importes ni la contabilidad.
+/// </summary>
+public sealed class PuntearApuntes
+{
+    private readonly IRepositorioAsientos _asientos;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+    private readonly IReloj _reloj;
+
+    public PuntearApuntes(IRepositorioAsientos asientos, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    {
+        _asientos = asientos;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<ResultadoPunteoDto>> EjecutarAsync(
+        Guid empresaId, IReadOnlyList<Guid> apunteIds, bool puntear, string? referencia = null, CancellationToken ct = default)
+    {
+        if (apunteIds is null || apunteIds.Count == 0)
+        {
+            return Resultado.Ok(new ResultadoPunteoDto(0));
+        }
+
+        var ids = apunteIds.Distinct().ToList();
+        var asientos = await _asientos.ConApuntesAsync(empresaId, ids, ct).ConfigureAwait(false);
+
+        var afectados = 0;
+        foreach (var asiento in asientos)
+        {
+            foreach (var id in ids)
+            {
+                var hecho = puntear ? asiento.PuntearApunte(id, referencia, _reloj) : asiento.DespuntearApunte(id);
+                if (hecho)
+                {
+                    afectados++;
+                }
+            }
+        }
+
+        if (afectados > 0)
+        {
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
+
+        return Resultado.Ok(new ResultadoPunteoDto(afectados));
     }
 }
 

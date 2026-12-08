@@ -31,6 +31,37 @@ public sealed class Apunte
     public decimal Debe { get; private set; }
 
     public decimal Haber { get; private set; }
+
+    /// <summary>Longitud máxima de la referencia de punteo (p. ej. «P-2026-07» o el nº de extracto).</summary>
+    public const int LongitudMaximaPunteo = 40;
+
+    /// <summary>
+    /// Punteo (conciliación) del apunte: marca que esta línea ha sido casada/verificada contra un
+    /// extracto o documento externo. No altera el importe ni la contabilidad; es una anotación de
+    /// control que permite separar en el mayor lo conciliado de lo pendiente.
+    /// </summary>
+    public bool Punteado { get; private set; }
+
+    /// <summary>Referencia opcional del punteo (agrupa apuntes casados entre sí; p. ej. nº de extracto).</summary>
+    public string? PunteoReferencia { get; private set; }
+
+    public DateTimeOffset? PunteadoEn { get; private set; }
+
+    internal void Puntear(string? referencia, DateTimeOffset ahora)
+    {
+        Punteado = true;
+        PunteoReferencia = string.IsNullOrWhiteSpace(referencia)
+            ? null
+            : referencia.Trim()[..Math.Min(referencia.Trim().Length, LongitudMaximaPunteo)];
+        PunteadoEn = ahora;
+    }
+
+    internal void Despuntear()
+    {
+        Punteado = false;
+        PunteoReferencia = null;
+        PunteadoEn = null;
+    }
 }
 
 /// <summary>Datos de una línea para componer un asiento.</summary>
@@ -141,6 +172,33 @@ public sealed class Asiento : RaizAgregadoEmpresa<Guid>
 
         asiento.RegistrarEvento(new AsientoRegistrado(asiento.Id, empresaId, ejercicio, numero, totalDebe, reloj.AhoraUtc));
         return Resultado.Ok(asiento);
+    }
+
+    /// <summary>Puntea (marca como conciliado) un apunte de este asiento. Devuelve falso si no existe.</summary>
+    public bool PuntearApunte(Guid apunteId, string? referencia, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var apunte = _apuntes.FirstOrDefault(a => a.Id == apunteId);
+        if (apunte is null)
+        {
+            return false;
+        }
+
+        apunte.Puntear(referencia, reloj.AhoraUtc);
+        return true;
+    }
+
+    /// <summary>Quita el punteo de un apunte de este asiento. Devuelve falso si no existe.</summary>
+    public bool DespuntearApunte(Guid apunteId)
+    {
+        var apunte = _apuntes.FirstOrDefault(a => a.Id == apunteId);
+        if (apunte is null)
+        {
+            return false;
+        }
+
+        apunte.Despuntear();
+        return true;
     }
 }
 

@@ -29,6 +29,12 @@ public sealed record LongitudSubcuentaPeticion(int Longitud);
 /// <summary>Petición para fijar/retirar la fecha de bloqueo contable (null reabre todos los periodos).</summary>
 public sealed record EstablecerBloqueoPeticion(DateOnly? Fecha);
 
+/// <summary>Petición para puntear (conciliar) apuntes del mayor, con referencia opcional común.</summary>
+public sealed record PuntearPeticion(IReadOnlyList<Guid> ApunteIds, string? Referencia);
+
+/// <summary>Petición para quitar el punteo de apuntes del mayor.</summary>
+public sealed record DespuntearPeticion(IReadOnlyList<Guid> ApunteIds);
+
 /// <summary>Endpoints REST del módulo Contabilidad (partida doble).</summary>
 public static class EndpointsContabilidad
 {
@@ -104,6 +110,14 @@ public static class EndpointsContabilidad
 
         grupo.MapPut("/bloqueo", EstablecerBloqueoAsync)
             .WithSummary("Cierra o reabre periodos contables (fecha de bloqueo; null para reabrir del todo).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapPost("/puntear", PuntearAsync)
+            .WithSummary("Puntea (concilia) apuntes del mayor, con una referencia opcional común.")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapPost("/despuntear", DespuntearAsync)
+            .WithSummary("Quita el punteo de los apuntes indicados.")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapGet("/pendientes", PendientesAsync)
@@ -327,6 +341,30 @@ public static class EndpointsContabilidad
         }
 
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Fecha, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> PuntearAsync(PuntearPeticion peticion, IContextoEmpresa contexto, PuntearApuntes caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.ApunteIds ?? Array.Empty<Guid>(), puntear: true, peticion.Referencia, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> DespuntearAsync(DespuntearPeticion peticion, IContextoEmpresa contexto, PuntearApuntes caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.ApunteIds ?? Array.Empty<Guid>(), puntear: false, null, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> ContabilizacionAutomaticaAsync(ContabilizacionAutomaticaPeticion peticion, IContextoEmpresa contexto, CambiarContabilizacionAutomatica caso, ObtenerConfigContabilidad config, CancellationToken ct)

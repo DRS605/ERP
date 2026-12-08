@@ -34,6 +34,44 @@ public sealed class AsientoTests
     }
 
     [Fact]
+    public void Puntear_un_apunte_lo_marca_con_su_referencia()
+    {
+        var r = Asiento.Crear(Empresa, 2026, 1, Fecha, "Cobro cliente", "Manual",
+            new List<LineaAsiento> { new("572", 100m, 0m), new("430", 0m, 100m) }, Reloj);
+        var apunte = r.Valor.Apuntes[0];
+
+        var hecho = r.Valor.PuntearApunte(apunte.Id, "EXT-07", Reloj);
+
+        hecho.Should().BeTrue();
+        apunte.Punteado.Should().BeTrue();
+        apunte.PunteoReferencia.Should().Be("EXT-07");
+        apunte.PunteadoEn.Should().Be(Reloj.AhoraUtc);
+    }
+
+    [Fact]
+    public void Despuntear_un_apunte_retira_la_marca()
+    {
+        var r = Asiento.Crear(Empresa, 2026, 1, Fecha, "Cobro cliente", "Manual",
+            new List<LineaAsiento> { new("572", 100m, 0m), new("430", 0m, 100m) }, Reloj);
+        var apunte = r.Valor.Apuntes[0];
+        r.Valor.PuntearApunte(apunte.Id, "EXT-07", Reloj);
+
+        r.Valor.DespuntearApunte(apunte.Id).Should().BeTrue();
+
+        apunte.Punteado.Should().BeFalse();
+        apunte.PunteoReferencia.Should().BeNull();
+    }
+
+    [Fact]
+    public void Puntear_un_apunte_inexistente_devuelve_falso()
+    {
+        var r = Asiento.Crear(Empresa, 2026, 1, Fecha, "Cobro cliente", "Manual",
+            new List<LineaAsiento> { new("572", 100m, 0m), new("430", 0m, 100m) }, Reloj);
+
+        r.Valor.PuntearApunte(Guid.NewGuid(), null, Reloj).Should().BeFalse();
+    }
+
+    [Fact]
     public void Asiento_descuadrado_falla()
     {
         var lineas = new List<LineaAsiento> { new("629", 100m, 0m), new("400", 0m, 90m) };

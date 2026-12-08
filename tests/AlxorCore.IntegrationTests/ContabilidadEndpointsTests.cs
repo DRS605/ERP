@@ -321,4 +321,46 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         var diario = await cliente.GetFromJsonAsync<List<AsientoResp>>("/contabilidad/diario?ejercicio=2026");
         diario!.Should().Contain(a => a.Origen == "Cierre");
     }
+
+    private sealed record MayorLineaResp(Guid ApunteId, string Concepto, decimal Debe, decimal Haber, decimal SaldoAcumulado, bool Punteado, string? PunteoReferencia);
+
+    [Fact]
+    public async Task Puntear_y_despuntear_un_apunte_desde_el_mayor()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Un asiento con un apunte en la cuenta de bancos (572).
+        var crear = await cliente.PostAsJsonAsync("/contabilidad/asientos", new
+        {
+            Fecha = "2026-04-10",
+            Concepto = "Cobro de cliente",
+            Lineas = new[]
+            {
+                new { CuentaCodigo = "572", Debe = 250m, Haber = 0m, Concepto = (string?)null },
+                new { CuentaCodigo = "430", Debe = 0m, Haber = 250m, Concepto = (string?)null },
+            },
+        });
+        crear.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Mayor de 572: un apunte, sin puntear.
+        var mayor = await cliente.GetFromJsonAsync<List<MayorLineaResp>>("/contabilidad/mayor/572?ejercicio=2026");
+        var apunte = mayor!.Single();
+        apunte.Punteado.Should().BeFalse();
+
+        // Puntear con referencia.
+        var puntear = await cliente.PostAsJsonAsync("/contabilidad/puntear", new { ApunteIds = new[] { apunte.ApunteId }, Referencia = "EXT-ABR" });
+        puntear.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        mayor = await cliente.GetFromJsonAsync<List<MayorLineaResp>>("/contabilidad/mayor/572?ejercicio=2026");
+        mayor!.Single().Punteado.Should().BeTrue();
+        mayor.Single().PunteoReferencia.Should().Be("EXT-ABR");
+
+        // Despuntear.
+        var despuntear = await cliente.PostAsJsonAsync("/contabilidad/despuntear", new { ApunteIds = new[] { apunte.ApunteId } });
+        despuntear.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        mayor = await cliente.GetFromJsonAsync<List<MayorLineaResp>>("/contabilidad/mayor/572?ejercicio=2026");
+        mayor!.Single().Punteado.Should().BeFalse();
+        mayor.Single().PunteoReferencia.Should().BeNull();
+    }
 }

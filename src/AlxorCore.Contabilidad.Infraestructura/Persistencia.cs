@@ -84,6 +84,9 @@ internal sealed class ConfiguracionAsiento : IEntityTypeConfiguration<Asiento>
             apunte.Property(p => p.Concepto).HasColumnName("concepto").HasMaxLength(Asiento.LongitudMaximaConcepto);
             apunte.Property(p => p.Debe).HasColumnName("debe").HasColumnType("numeric(14,2)").IsRequired();
             apunte.Property(p => p.Haber).HasColumnName("haber").HasColumnType("numeric(14,2)").IsRequired();
+            apunte.Property(p => p.Punteado).HasColumnName("punteado").IsRequired().HasDefaultValue(false);
+            apunte.Property(p => p.PunteoReferencia).HasColumnName("punteo_referencia").HasMaxLength(Apunte.LongitudMaximaPunteo);
+            apunte.Property(p => p.PunteadoEn).HasColumnName("punteado_en");
         });
 
         builder.HasIndex(a => new { a.EmpresaId, a.Ejercicio, a.Numero }).IsUnique().HasDatabaseName("ux_asiento_empresa_ejercicio_numero");
@@ -307,6 +310,25 @@ internal sealed class RepositorioAsientos : IRepositorioAsientos
 
     public Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) =>
         _contexto.Asientos.AnyAsync(a => a.EmpresaId == empresaId && a.Ejercicio == ejercicio && a.Origen == "Cierre", ct);
+
+    public async Task<IReadOnlyList<Asiento>> ConApuntesAsync(Guid empresaId, IReadOnlyCollection<Guid> apunteIds, CancellationToken ct = default)
+    {
+        if (apunteIds is null || apunteIds.Count == 0)
+        {
+            return Array.Empty<Asiento>();
+        }
+
+        var ids = apunteIds.ToList();
+        // Con seguimiento (sin AsNoTracking): se cargan los agregados para mutar el punteo de sus apuntes.
+        return await _contexto.Asientos
+            .Where(a => a.EmpresaId == empresaId && a.Apuntes.Any(p => ids.Contains(p.Id)))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<int>> NumerosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) =>
+        await _contexto.Asientos.AsNoTracking()
+            .Where(a => a.EmpresaId == empresaId && a.Ejercicio == ejercicio)
+            .Select(a => a.Numero).OrderBy(n => n).ToListAsync(ct).ConfigureAwait(false);
 }
 
 internal sealed class RepositorioConfigContabilidad : IRepositorioConfigContabilidad

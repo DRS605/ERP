@@ -1926,6 +1926,16 @@
           `<button class="btn small" onclick="establecerBloqueo()">Cerrar periodo</button>`
           +(tope?` <button class="btn small ghost" onclick="reabrirPeriodos()">Reabrir todo</button>`:''));
       }
+      // Libro mayor y punteo (conciliación de apuntes): elegir una cuenta y casar sus movimientos.
+      let panelMayor="";
+      if(modo==="Completo"){
+        const ctaOpts=(cuentas||[]).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`).join("");
+        panelMayor=panel("Libro mayor y punteo",
+          `<p class="muted" style="margin:0 0 10px">Elige una cuenta para ver su <strong>libro mayor</strong> y <strong>puntear</strong> (conciliar) los apuntes contra tu extracto bancario o documento. El saldo se separa en <em>punteado</em> y <em>pendiente</em>.</p>
+           <div style="min-width:260px;max-width:520px;margin-bottom:12px"><label style="font-weight:650">Cuenta</label>
+             <select id="may_cta" onchange="verMayor(this.value)"><option value="">— Selecciona una cuenta —</option>${ctaOpts}</select></div>
+           <div id="mayorBox"><p class="muted">Selecciona una cuenta para ver sus movimientos.</p></div>`);
+      }
       // Cuentas Anuales normalizadas (PGC-Pymes) + liquidación del Impuesto de Sociedades (modelo 200).
       let panelAnuales="";
       if(anuales){
@@ -1973,10 +1983,48 @@
         +panel("Balance de sumas y saldos · "+anio,balTabla)
         +panelPyg
         +panelBalSit
+        +panelMayor
         +panelAnuales
         +panelIS
         +panelCierre
         +panelBloqueo);
+    }
+    async function verMayor(codigo){
+      const box=document.getElementById("mayorBox"); if(!box) return;
+      if(!codigo){ box.innerHTML='<p class="muted">Selecciona una cuenta para ver sus movimientos.</p>'; return; }
+      box.innerHTML='<p class="muted">Cargando…</p>';
+      const anio=new Date().getFullYear();
+      try{
+        const lineas=await api("/contabilidad/mayor/"+encodeURIComponent(codigo)+"?ejercicio="+anio);
+        window._mayorCta=codigo;
+        if(!lineas.length){ box.innerHTML='<p class="muted">Sin movimientos en '+anio+'.</p>'; return; }
+        let punteadoD=0,punteadoH=0,totD=0,totH=0;
+        const filas=lineas.map(l=>{
+          totD+=l.debe; totH+=l.haber;
+          if(l.punteado){ punteadoD+=l.debe; punteadoH+=l.haber; }
+          return `<tr${l.punteado?' style="background:var(--accent-soft,rgba(16,150,90,.07))"':''}>
+            <td style="width:34px"><input type="checkbox" class="punt-chk" data-id="${l.apunteId}" ${l.punteado?'checked':''} style="width:auto;margin:0" onchange="togglePunteo(this)"/></td>
+            <td class="muted" style="white-space:nowrap">${fdate(l.fecha)}</td><td class="muted">#${l.numero}</td>
+            <td>${cpEscapar(l.concepto)}${l.punteoReferencia?` <span class="pill ok" style="font-size:11px">${cpEscapar(l.punteoReferencia)}</span>`:''}</td>
+            <td class="num">${l.debe>0?eur(l.debe):''}</td><td class="num">${l.haber>0?eur(l.haber):''}</td>
+            <td class="num">${eur(l.saldoAcumulado)}</td></tr>`;
+        }).join("");
+        const saldo=totD-totH, saldoPunteado=punteadoD-punteadoH, pendiente=saldo-saldoPunteado;
+        box.innerHTML=`<div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:12px">
+            <div><span class="muted" style="font-size:12px">Saldo</span><br><strong>${eur(saldo)}</strong></div>
+            <div><span class="muted" style="font-size:12px">Punteado</span><br><strong style="color:var(--ok,#0a7d3b)">${eur(saldoPunteado)}</strong></div>
+            <div><span class="muted" style="font-size:12px">Pendiente de puntear</span><br><strong style="color:${pendiente?'#c0392b':'var(--ok,#0a7d3b)'}">${eur(pendiente)}</strong></div>
+          </div>
+          <table><thead><tr><th style="width:34px"></th><th>Fecha</th><th>Asiento</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead><tbody>${filas}</tbody></table>`;
+      }catch(e){ box.innerHTML='<p style="color:#c0392b">'+cpEscapar(e.message)+'</p>'; }
+    }
+    async function togglePunteo(chk){
+      const id=chk.getAttribute("data-id"); const marcar=chk.checked;
+      try{
+        if(marcar){ await api("/contabilidad/puntear",{method:"POST",body:JSON.stringify({apunteIds:[id],referencia:null})}); }
+        else { await api("/contabilidad/despuntear",{method:"POST",body:JSON.stringify({apunteIds:[id]})}); }
+        verMayor(window._mayorCta);
+      }catch(e){ toast(e.message,"err"); chk.checked=!marcar; }
     }
     async function establecerBloqueo(){
       const fecha=val("blo_fecha");

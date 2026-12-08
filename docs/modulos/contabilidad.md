@@ -142,6 +142,22 @@ cada mes antes de cerrarlo). **Excepción**: el cierre de ejercicio registra la 
 cierre a 31/12 aunque ese periodo esté bloqueado. Reabrir periodos es una acción de administrador y
 queda en el registro de auditoría.
 
+## Punteo (conciliación de apuntes)
+
+Cada apunte del mayor puede **puntearse** (marcarse como casado/verificado contra un extracto bancario
+o documento externo), con una **referencia** opcional común que agrupa los apuntes casados entre sí. Es
+una anotación de control: no altera importes ni la contabilidad, pero permite separar en el mayor lo
+**punteado** de lo **pendiente** (base de la conciliación bancaria).
+
+- `GET /contabilidad/mayor/{codigo}?ejercicio=` devuelve cada línea con su `apunteId`, `punteado` y
+  `punteoReferencia`, además del saldo acumulado.
+- `POST /contabilidad/puntear` con `{ "apunteIds": [...], "referencia": "EXT-07" }` puntea esos apuntes.
+- `POST /contabilidad/despuntear` con `{ "apunteIds": [...] }` retira la marca.
+
+El estado vive en cada `Apunte` (`Punteado`, `PunteoReferencia`, `PunteadoEn`). En la interfaz, la
+cuenta se elige en «Libro mayor y punteo» y el saldo se descompone en *saldo*, *punteado* y *pendiente
+de puntear*.
+
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.
