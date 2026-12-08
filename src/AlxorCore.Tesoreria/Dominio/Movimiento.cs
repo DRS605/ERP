@@ -10,6 +10,9 @@ public enum TipoDocumentoTesoreria
 {
     Factura = 1,
     Gasto = 2,
+
+    /// <summary>Partida de cartera inicial (cobro/pago pendiente cargado al implantar la empresa).</summary>
+    CarteraInicial = 3,
 }
 
 /// <summary>Sentido del movimiento.</summary>

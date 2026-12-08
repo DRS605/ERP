@@ -481,14 +481,14 @@
       { t:"grupo", k:"ventas", l:"Ventas", items:[["tpv","TPV · Tickets",1],["facturas","Facturas",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["recurrentes","Facturación periódica",1],["clientes","Clientes",1],["cobros","Cobros",1]] },
       { t:"grupo", k:"compras", l:"Compras y gastos", items:[["gastos","Gastos",1],["recepcion","Buzón de facturas",1],["proveedores","Proveedores",1],["pagos","Pagos",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2]] },
       { t:"grupo", k:"articulos", l:"Artículos y almacén", items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["agro","Agro · Trazabilidad",2],["produccion","Producción",3]] },
-      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["prevision","Previsión de tesorería",1],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2]] },
+      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["prevision","Previsión de tesorería",1],["cartera","Cartera inicial",2],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2]] },
       { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"config", l:"Configuración", cerrado:true, items:[["ajustes","Ajustes",1],["aprobaciones","Aprobaciones",3],["integraciones","API y webhooks",3]] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
-    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
+    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", cartera:"Cartera inicial", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
     function renderNav() {
       return NAV.map(n => {
         if (n.t === "item") {
@@ -610,7 +610,7 @@
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed");
       document.getElementById("viewTitle").textContent=TITULOS[k]||k;
-      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
+      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,cartera:vCartera,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
     }
     const view = h => { document.getElementById("view").innerHTML=h; try{ mejorarTablas(); }catch(e){} };
 
@@ -2308,6 +2308,44 @@
       });
     }
     // ---- Previsión de tesorería (malla: vencimientos reales + ingresos/gastos previstos) ----
+    async function vCartera(){
+      view('<div class="muted">Cargando…</div>');
+      const lista=await api("/cartera-inicial").catch(()=>[]);
+      let pendCobro=0,pendPago=0;
+      const filas=lista.map(p=>{
+        const cobro=p.sentido==="Cobro";
+        if(cobro) pendCobro+=p.pendiente; else pendPago+=p.pendiente;
+        const pill=cobro?'<span class="pill ok">Cobro</span>':'<span class="pill wait">Pago</span>';
+        const estPill=p.estado==="Liquidado"?'<span class="pill ok">Liquidado</span>':(p.estado==="Parcial"?'<span class="pill part">Parcial</span>':'<span class="pill wait">Pendiente</span>');
+        const acc=p.estado!=="Liquidado"?`<button class="btn small secondary" onclick="modalMovCartera('${p.id}','${p.sentido}',${p.pendiente})">${cobro?'Cobrar':'Pagar'}</button>`:"";
+        const del=(p.liquidado>0)?"":`<button class="btn small ghost" onclick="cartBorrar('${p.id}')" title="Eliminar">✕</button>`;
+        return `<tr><td>${pill}</td><td>${cpEscapar(p.terceroNombre)}</td><td class="muted">${p.referencia?cpEscapar(p.referencia):'—'}</td><td class="muted">${fdate(p.vencimiento)}</td><td class="num">${eur(p.importe)}</td><td class="num"><strong>${eur(p.pendiente)}</strong></td><td class="right">${estPill}</td><td class="right" style="white-space:nowrap">${acc} ${del}</td></tr>`;
+      }).join("");
+      const kpis=`<div class="kpis" style="grid-template-columns:repeat(2,1fr);max-width:560px">
+        <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val" style="color:var(--pos)">${eur(pendCobro)}</div></div>
+        <div class="kpi"><div class="lbl">Pendiente de pago</div><div class="val" style="color:var(--neg)">${eur(pendPago)}</div></div></div>`;
+      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Cobros y pagos que ya estaban pendientes al implantar la empresa. Son partidas de apertura (no facturas): no tocan VeriFactu ni contabilidad —su contrapartida está en los saldos iniciales— pero suman al riesgo del tercero, y aquí registras sus cobros y pagos.</p>`;
+      const cuerpo=lista.length?intro+`<table><thead><tr><th>Tipo</th><th>Tercero</th><th>Referencia</th><th>Vencimiento</th><th class="num">Importe</th><th class="num">Pendiente</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("cobros","Sin cartera inicial","Carga aquí los cobros y pagos que quedaron pendientes en el sistema anterior al implantar la empresa.",`<button class="btn small" onclick="modalPartidaCartera()">+ Nueva partida</button>`);
+      view(kpis+panel("Cartera inicial",cuerpo,`<button class="btn small" onclick="modalPartidaCartera()">+ Nueva partida</button>`));
+    }
+    function modalPartidaCartera(){
+      const hoy=new Date().toISOString().slice(0,10);
+      abrir("Nueva partida de cartera inicial",
+       `<div class="grid2"><div><label>Tipo</label><select id="pc_sent"><option value="Cobro">Cobro (cliente)</option><option value="Pago">Pago (proveedor)</option></select></div><div><label>Importe (€)</label><input id="pc_imp" type="number" step="0.01" value="0"/></div></div>
+        <label>Cliente / proveedor</label><input id="pc_terc" placeholder="Nombre del tercero"/>
+        <label>Referencia (opcional)</label><input id="pc_ref" placeholder="Nº de factura del sistema anterior"/>
+        <div class="grid2"><div><label>Fecha de emisión</label><input id="pc_fem" type="date" value="${hoy}"/></div><div><label>Vencimiento</label><input id="pc_fv" type="date" value="${hoy}"/></div></div>`,
+       async()=>{ await api("/cartera-inicial",{method:"POST",body:JSON.stringify({sentido:val("pc_sent"),terceroNombre:val("pc_terc"),referencia:val("pc_ref")||null,importe:Number(val("pc_imp")||0),fechaEmision:val("pc_fem"),vencimiento:val("pc_fv")})}); toast("Partida añadida.","ok"); vCartera(); });
+    }
+    function modalMovCartera(id,sentido,pend){
+      const hoy=new Date().toISOString().slice(0,10); const cobro=sentido==="Cobro";
+      abrir((cobro?"Registrar cobro":"Registrar pago")+" · cartera inicial",
+       `<div class="grid2"><div><label>Importe (€)</label><input id="mc_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="mc_fecha" type="date" value="${hoy}"/></div></div><label>Método (opcional)</label><input id="mc_met" placeholder="Transferencia, efectivo…"/>`,
+       async()=>{ await api("/cartera-inicial/"+id+"/movimiento",{method:"POST",body:JSON.stringify({importe:Number(val("mc_imp")||0),fecha:val("mc_fecha"),metodo:val("mc_met")||null})}); toast((cobro?"Cobro":"Pago")+" registrado.","ok"); vCartera(); });
+    }
+    async function cartBorrar(id){ if(!confirm("¿Eliminar esta partida de cartera?")) return; try{ await api("/cartera-inicial/"+id,{method:"DELETE"}); toast("Partida eliminada.","ok"); vCartera(); }catch(e){ toast(e.message,"err"); } }
+
     async function vPrevision(){
       view('<div class="muted">Cargando…</div>');
       const hoy=new Date().toISOString().slice(0,10);

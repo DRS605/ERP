@@ -75,6 +75,61 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                     b.ToTable("movimiento", "tesoreria");
                 });
 
+            modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.PartidaCarteraInicial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly>("FechaEmision")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_emision");
+
+                    b.Property<decimal>("Importe")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("referencia");
+
+                    b.Property<string>("Sentido")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("sentido");
+
+                    b.Property<Guid?>("TerceroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tercero_id");
+
+                    b.Property<string>("TerceroNombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("tercero_nombre");
+
+                    b.Property<DateOnly>("Vencimiento")
+                        .HasColumnType("date")
+                        .HasColumnName("vencimiento");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Sentido", "TerceroId")
+                        .HasDatabaseName("ix_cartera_inicial_tercero");
+
+                    b.ToTable("cartera_inicial", "tesoreria");
+                });
+
             modelBuilder.Entity("AlxorCore.Tesoreria.Dominio.PrevisionTesoreria", b =>
                 {
                     b.Property<Guid>("Id")

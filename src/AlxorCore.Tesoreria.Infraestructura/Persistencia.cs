@@ -24,6 +24,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoT
 
     public DbSet<PrevisionTesoreria> Previsiones => Set<PrevisionTesoreria>();
 
+    public DbSet<PartidaCarteraInicial> CarteraInicial => Set<PartidaCarteraInicial>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -87,6 +89,53 @@ internal sealed class RepositorioPrevisiones : IRepositorioPrevisiones
             .OrderBy(p => p.Fecha).ToListAsync(ct).ConfigureAwait(false);
         return lista.Select(PrevisionDto.Desde).ToList();
     }
+}
+
+internal sealed class ConfiguracionPartidaCartera : IEntityTypeConfiguration<PartidaCarteraInicial>
+{
+    public void Configure(EntityTypeBuilder<PartidaCarteraInicial> builder)
+    {
+        builder.ToTable("cartera_inicial");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(p => p.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(p => p.Sentido).HasColumnName("sentido").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(p => p.TerceroId).HasColumnName("tercero_id");
+        builder.Property(p => p.TerceroNombre).HasColumnName("tercero_nombre").HasMaxLength(PartidaCarteraInicial.LongitudMaximaTercero).IsRequired();
+        builder.Property(p => p.Referencia).HasColumnName("referencia").HasMaxLength(PartidaCarteraInicial.LongitudMaximaReferencia);
+        builder.Property(p => p.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(p => p.FechaEmision).HasColumnName("fecha_emision").IsRequired();
+        builder.Property(p => p.Vencimiento).HasColumnName("vencimiento").IsRequired();
+        builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
+
+        builder.HasIndex(p => new { p.EmpresaId, p.Sentido, p.TerceroId }).HasDatabaseName("ix_cartera_inicial_tercero");
+        builder.Ignore(p => p.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioCarteraInicial : IRepositorioCarteraInicial
+{
+    private readonly TesoreriaDbContext _contexto;
+
+    public RepositorioCarteraInicial(TesoreriaDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(PartidaCarteraInicial partida) => _contexto.CarteraInicial.Add(partida);
+
+    public void Eliminar(PartidaCarteraInicial partida) => _contexto.CarteraInicial.Remove(partida);
+
+    public Task<PartidaCarteraInicial?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _contexto.CarteraInicial.SingleOrDefaultAsync(p => p.EmpresaId == empresaId && p.Id == id, ct);
+
+    public async Task<IReadOnlyList<PartidaCarteraInicial>> ListarAsync(Guid empresaId, SentidoMovimiento? sentido, CancellationToken ct = default) =>
+        await _contexto.CarteraInicial.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && (sentido == null || p.Sentido == sentido))
+            .OrderBy(p => p.Vencimiento).ThenBy(p => p.TerceroNombre)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<PartidaCarteraInicial>> ListarPorTerceroAsync(Guid empresaId, SentidoMovimiento sentido, Guid terceroId, CancellationToken ct = default) =>
+        await _contexto.CarteraInicial.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.Sentido == sentido && p.TerceroId == terceroId)
+            .ToListAsync(ct).ConfigureAwait(false);
 }
 
 internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsultaTesoreria

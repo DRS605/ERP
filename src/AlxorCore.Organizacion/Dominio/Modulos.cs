@@ -45,6 +45,7 @@ public static class CatalogoModulos
         new("produccion", "Producción", "Artículos y almacén", 3, false),
 
         new("prevision", "Previsión de tesorería", "Tesorería", 1, false),
+        new("cartera", "Cartera inicial", "Tesorería", 2, false),
         new("remesas", "Remesas SEPA", "Tesorería", 2, false),
         new("conciliacion", "Conciliación bancaria", "Tesorería", 2, false),
 

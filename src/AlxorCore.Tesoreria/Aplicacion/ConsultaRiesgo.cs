@@ -15,12 +15,14 @@ public sealed class ConsultaRiesgo : IConsultaRiesgo
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioCarteraInicial _cartera;
 
-    public ConsultaRiesgo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos)
+    public ConsultaRiesgo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioCarteraInicial cartera)
     {
         _facturas = facturas;
         _gastos = gastos;
         _movimientos = movimientos;
+        _cartera = cartera;
     }
 
     public async Task<decimal> RiesgoVivoClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
@@ -37,6 +39,7 @@ public sealed class ConsultaRiesgo : IConsultaRiesgo
             }
         }
 
+        riesgo += await PendienteCarteraAsync(empresaId, SentidoMovimiento.Cobro, clienteId, ct).ConfigureAwait(false);
         return Redondeo.Dos(riesgo);
     }
 
@@ -54,6 +57,25 @@ public sealed class ConsultaRiesgo : IConsultaRiesgo
             }
         }
 
+        riesgo += await PendienteCarteraAsync(empresaId, SentidoMovimiento.Pago, proveedorId, ct).ConfigureAwait(false);
         return Redondeo.Dos(riesgo);
+    }
+
+    /// <summary>Pendiente vivo de la cartera inicial de un tercero (partidas de apertura aún sin liquidar).</summary>
+    private async Task<decimal> PendienteCarteraAsync(Guid empresaId, SentidoMovimiento sentido, Guid terceroId, CancellationToken ct)
+    {
+        var partidas = await _cartera.ListarPorTerceroAsync(empresaId, sentido, terceroId, ct).ConfigureAwait(false);
+        var pendienteTotal = 0m;
+        foreach (var p in partidas)
+        {
+            var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.CarteraInicial, p.Id, ct).ConfigureAwait(false);
+            var pendiente = Redondeo.Dos(p.Importe - liquidado);
+            if (pendiente > 0m)
+            {
+                pendienteTotal += pendiente;
+            }
+        }
+
+        return pendienteTotal;
     }
 }

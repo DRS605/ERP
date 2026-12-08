@@ -35,6 +35,11 @@ public static class RegistroServicios
 
         servicios.AddScoped<RegistrarCobro>();
         servicios.AddScoped<RegistrarPago>();
+        servicios.AddScoped<IRepositorioCarteraInicial, RepositorioCarteraInicial>();
+        servicios.AddScoped<CrearPartidaCartera>();
+        servicios.AddScoped<ListarCarteraInicial>();
+        servicios.AddScoped<RegistrarMovimientoCartera>();
+        servicios.AddScoped<EliminarPartidaCartera>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IPagosAutomaticos, PagosAutomaticos>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaRiesgo, ConsultaRiesgo>();
         servicios.AddScoped<ConsultarSaldo>();

@@ -24,6 +24,22 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Registra un pago contra un gasto.")
             .RequierePermiso(Permisos.PagoRegistrar);
 
+        rutas.MapGet("/cartera-inicial", ListarCarteraAsync)
+            .WithTags("Tesorería").WithSummary("Cartera inicial: cobros/pagos pendientes cargados al implantar.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/cartera-inicial", CrearPartidaCarteraAsync)
+            .WithTags("Tesorería").WithSummary("Da de alta una partida de cartera inicial (cobro de cliente o pago a proveedor).")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapPost("/cartera-inicial/{id:guid}/movimiento", MovimientoCarteraAsync)
+            .WithTags("Tesorería").WithSummary("Registra un cobro o pago contra una partida de cartera inicial.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapDelete("/cartera-inicial/{id:guid}", EliminarPartidaCarteraAsync)
+            .WithTags("Tesorería").WithSummary("Elimina una partida de cartera inicial sin movimientos.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
         rutas.MapGet("/facturas/{id:guid}/saldo", SaldoFacturaAsync)
             .WithTags("Tesorería").WithSummary("Saldo de una factura.")
             .RequierePermiso(Permisos.FacturaLeer);
@@ -141,6 +157,31 @@ public static class EndpointsTesoreria
         }
 
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> ListarCarteraAsync(string? sentido, bool? soloVivas, IContextoEmpresa contexto, ListarCarteraInicial caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, sentido, soloVivas ?? false, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CrearPartidaCarteraAsync(DatosPartidaCartera datos, IContextoEmpresa contexto, CrearPartidaCartera caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? r.ACreado("/cartera-inicial") : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> MovimientoCarteraAsync(Guid id, MovimientoCarteraComando comando, IContextoEmpresa contexto, RegistrarMovimientoCartera caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> EliminarPartidaCarteraAsync(Guid id, IContextoEmpresa contexto, EliminarPartidaCartera caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).ASinContenido();
     }
 
     private static async Task<IResult> ListarPrevisionesAsync(IContextoEmpresa contexto, ListarPrevisiones caso, CancellationToken ct)
