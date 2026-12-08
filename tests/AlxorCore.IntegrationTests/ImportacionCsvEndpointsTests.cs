@@ -15,6 +15,25 @@ public sealed class ImportacionCsvEndpointsTests : IClassFixture<FabricaApiPrueb
     private sealed record ResultadoImportacion(int Total, int Correctas, int Importadas, bool Previsualizacion, IReadOnlyList<ErrorFila> Errores);
     private sealed record ClienteResp(Guid Id, string Nombre);
     private sealed record ProductoResp(Guid Id, string Nombre, string? Referencia);
+    private sealed record ProveedorResp(Guid Id, string Nombre);
+
+    [Fact]
+    public async Task Confirmar_crea_los_proveedores_validos()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var csv = "nombre;nif;email\nSuministros Ebro SL;B12345674;ventas@ebro.es\n;sin-nombre@x.es;\nGráficas Duero;;info@duero.es";
+
+        var r = await (await cliente.PostAsJsonAsync("/proveedores/importar", new { Contenido = csv, Previsualizar = false }))
+            .Content.ReadFromJsonAsync<ResultadoImportacion>();
+
+        r!.Total.Should().Be(3);
+        r.Importadas.Should().Be(2);
+        r.Errores.Should().ContainSingle(e => e.Fila == 3); // la fila sin nombre (la cabecera cuenta como línea 1)
+
+        var lista = await cliente.GetFromJsonAsync<List<ProveedorResp>>("/proveedores");
+        lista!.Should().HaveCount(2);
+        lista.Should().Contain(p => p.Nombre == "Suministros Ebro SL");
+    }
 
     [Fact]
     public async Task Previsualizar_no_crea_clientes_pero_valida()

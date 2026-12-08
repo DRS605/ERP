@@ -33,6 +33,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<CrearCliente>();
         servicios.AddScoped<ImportarClientes>();
+        servicios.AddScoped<ImportarProveedores>();
         servicios.AddScoped<ActualizarCliente>();
         servicios.AddScoped<ListarClientes>();
         servicios.AddScoped<BuscarClientes>();

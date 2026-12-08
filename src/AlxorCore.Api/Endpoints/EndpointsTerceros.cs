@@ -61,6 +61,10 @@ public static class EndpointsTerceros
             .WithSummary("Crea un proveedor.")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        proveedores.MapPost("/importar", ImportarProveedoresAsync)
+            .WithSummary("Importa proveedores por lotes desde CSV (previsualizar o aplicar).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
         proveedores.MapPut("/{id:guid}", ActualizarProvAsync)
             .WithSummary("Actualiza un proveedor.")
             .RequierePermiso(Permisos.GastoGestionar);
@@ -125,6 +129,32 @@ public static class EndpointsTerceros
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/proveedores/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> ImportarProveedoresAsync(ImportarCsvPeticion peticion, IContextoEmpresa contexto, ImportarProveedores caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var filas = new List<FilaImportacionProveedor>();
+        foreach (var fila in LectorCsv.Parsear(peticion.Contenido ?? string.Empty))
+        {
+            var datos = new DatosProveedor(
+                Nombre: fila.Campo("nombre", "razon social", "proveedor") ?? string.Empty,
+                NifFiscal: fila.Campo("nif", "cif", "dni", "nif fiscal"),
+                Email: fila.Campo("email", "correo", "e-mail"),
+                Calle: fila.Campo("direccion", "calle"),
+                CodigoPostal: fila.Campo("cp", "codigo postal"),
+                Poblacion: fila.Campo("poblacion", "ciudad", "localidad"),
+                Provincia: fila.Campo("provincia"),
+                PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")));
+            filas.Add(new FilaImportacionProveedor(fila.Numero, datos));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);
+        return Results.Ok(resultado);
     }
 
     private static async Task<IResult> ActualizarProvAsync(Guid id, DatosProveedor datos, ActualizarProveedor caso, CancellationToken ct) =>

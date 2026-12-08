@@ -1288,7 +1288,7 @@
       const pago=c=>({NoIndicada:"—",Transferencia:"Transferencia",Domiciliacion:"Domiciliación",Efectivo:"Efectivo",Tarjeta:"Tarjeta",Pagare:"Pagaré",Confirming:"Confirming",Otro:"Otro"}[c]||"—");
       listaServidor({
         clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores",
-        acciones:`<button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button>`,
+        acciones:`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('proveedores')">↥ Importar CSV</button><button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button></div>`,
         filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Nombre, NIF o email…"}],
         cabecera:`<tr><th>Nombre</th><th>NIF</th><th>Forma de pago</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
         fila:p=>`<tr><td>${ini(p.nombre)}<strong>${p.nombre}</strong></td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted">${mapa[p.id]||"—"}</td><td class="right"><button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
@@ -3066,7 +3066,7 @@
         <label class="btn small ghost" style="cursor:pointer;width:auto;margin:0">Elegir Excel…<input type="file" accept=".xlsx" style="display:none" onchange="importarExcel('${tipo}',this)"/></label></div>`;
       const cuerpo=`<p class="muted" style="margin:0 0 10px">Sube un <strong>.xlsx</strong> para cargar los datos de arranque. Primero se previsualiza (sin aplicar) y confirmas antes de guardar.</p>
         ${fila('saldos','Saldos contables (asiento de apertura)','cuenta, debe, haber')}
-        ${fila('cartera','Cartera pendiente (previsiones de cobro/pago)','sentido (cobro/pago), concepto, importe, fecha')}
+        ${fila('cartera','Cartera inicial (cobros/pagos pendientes)','sentido (cobro/pago), tercero, referencia, importe, vencimiento')}
         ${fila('stock','Existencias iniciales','referencia, cantidad')}`;
       return panel("Importación de arranque (Excel)",cuerpo);
     }
@@ -3712,9 +3712,9 @@
     /* Importación CSV (clientes / productos) */
     let impTipo=null, impContenido=null;
     function modalImportar(tipo){ impTipo=tipo; impContenido=null;
-      const cols=tipo==="clientes"?"nombre (obligatorio), nif, email, irpf":"nombre (obligatorio), codigo/ean, precio, iva, tipo";
-      const ej=tipo==="clientes"?"nombre;nif;email":"nombre;codigo;precio;iva";
-      const q=tipo==="clientes"?"clientes":"artículos";
+      const cols=(tipo==="clientes"||tipo==="proveedores")?"nombre (obligatorio), nif, email, irpf":"nombre (obligatorio), codigo/ean, precio, iva, tipo";
+      const ej=(tipo==="clientes"||tipo==="proveedores")?"nombre;nif;email":"nombre;codigo;precio;iva";
+      const q=tipo==="clientes"?"clientes":tipo==="proveedores"?"proveedores":"artículos";
       abrir(`Importar ${q} desde CSV`,`<p class="muted" style="margin:0 0 6px">Sube un CSV. Columnas reconocidas: <strong>${cols}</strong>. Separador <span class="mono">;</span> o <span class="mono">,</span>.</p>
         <p class="muted" style="margin:0 0 14px;font-size:12px">Ejemplo de cabecera: <span class="mono">${ej}</span></p>
         <label class="btn small" style="cursor:pointer;width:auto;margin:0">Elegir CSV…<input type="file" id="imp_file" accept=".csv,text/csv,text/plain" onchange="impLeer()" style="display:none"/></label> <span id="imp_fname" class="muted" style="font-size:12.5px;margin-left:8px"></span>
@@ -3732,8 +3732,8 @@
         <p class="muted" style="margin-top:12px;font-size:12.5px">Pulsa <strong>Guardar</strong> para importar las ${r.correctas} filas correctas.</p>`; }
     async function impConfirmar(){ if(!impContenido) throw new Error("Elige un archivo CSV primero.");
       const r=await api(`/${impTipo}/importar`,{method:"POST",body:JSON.stringify({contenido:impContenido,previsualizar:false})});
-      (impTipo==="clientes"?vClientes:vProductos)();
-      toast(`${r.importadas} importados`+(r.errores.length?` · ${r.errores.length} con error`:""),"ok"); }
+      ({clientes:vClientes,proveedores:vProveedores,productos:vProductos}[impTipo]||vProductos)();
+      toast(`${(r.importadas??r.correctas)} importados`+(r.errores.length?` · ${r.errores.length} con error`:""),"ok"); }
     // --- Importación de factura de proveedor (crea artículos por EAN + stock + gasto) y de precios de venta ---
     let _impB64=null;
     function _leerB64(input,cb){ const f=input.files[0]; if(!f)return; const rd=new FileReader(); rd.onload=()=>{ _impB64=(rd.result+"").split(",").pop(); cb(f.name); }; rd.readAsDataURL(f); }

@@ -90,15 +90,17 @@ public sealed class ImportacionExcelEndpointsTests : IClassFixture<FabricaApiPru
         apl.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    private sealed record PartidaResp(string Sentido, string TerceroNombre, string? Referencia, decimal Importe, decimal Pendiente);
+
     [Fact]
-    public async Task Importa_cartera_como_previsiones()
+    public async Task Importa_cartera_como_partidas_de_cartera_inicial()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var xlsx = XlsxBase64(new[]
         {
-            new[] { "sentido", "concepto", "importe", "fecha" },
-            new[] { "cobro", "Factura 2025/100 · Cliente A", "500", "2026-01-31" },
-            new[] { "pago", "Factura prov X", "300", "2026-02-15" },
+            new[] { "sentido", "tercero", "referencia", "importe", "vencimiento" },
+            new[] { "cobro", "Cliente A", "F-2025/100", "500", "2026-01-31" },
+            new[] { "pago", "Proveedor X", "P-2025/55", "300", "2026-02-15" },
         });
 
         var apl = await cliente.PostAsJsonAsync("/importar/cartera", new { ContenidoBase64 = xlsx, Previsualizar = false });
@@ -106,9 +108,9 @@ public sealed class ImportacionExcelEndpointsTests : IClassFixture<FabricaApiPru
         var res = await apl.Content.ReadFromJsonAsync<ResultadoResp>();
         res!.Correctas.Should().Be(2);
 
-        var previsiones = await cliente.GetFromJsonAsync<List<PrevisionResp>>("/tesoreria/previsiones");
-        previsiones!.Should().Contain(p => p.Sentido == "Ingreso" && p.Importe == 500m);
-        previsiones.Should().Contain(p => p.Sentido == "Gasto" && p.Importe == 300m);
+        var cartera = await cliente.GetFromJsonAsync<List<PartidaResp>>("/cartera-inicial");
+        cartera!.Should().Contain(p => p.Sentido == "Cobro" && p.Importe == 500m && p.Pendiente == 500m && p.TerceroNombre == "Cliente A");
+        cartera.Should().Contain(p => p.Sentido == "Pago" && p.Importe == 300m && p.Referencia == "P-2025/55");
     }
 
     [Fact]

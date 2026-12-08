@@ -19,8 +19,8 @@ public sealed record ResultadoImportacionExcel(int Total, int Correctas, int Err
 
 /// <summary>
 /// Importaciones de arranque por Excel (.xlsx): saldos contables (asiento de apertura), cartera
-/// (previsiones de cobro/pago) y stock (existencias iniciales). Cada endpoint admite
-/// <c>previsualizar</c> para validar sin aplicar.
+/// (partidas de cartera inicial: cobros/pagos pendientes) y stock (existencias iniciales). Cada
+/// endpoint admite <c>previsualizar</c> para validar sin aplicar.
 /// </summary>
 public static class EndpointsImportacion
 {
@@ -34,7 +34,7 @@ public static class EndpointsImportacion
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapPost("/cartera", CarteraAsync)
-            .WithSummary("Importa la cartera pendiente desde Excel (columnas: sentido, concepto, importe, fecha) como previsiones.")
+            .WithSummary("Importa la cartera pendiente desde Excel (columnas: sentido, tercero, referencia, importe, vencimiento) como partidas de cartera inicial.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         grupo.MapPost("/stock", StockAsync)
@@ -72,7 +72,7 @@ public static class EndpointsImportacion
         return true;
     }
 
-    private static async Task<IResult> SaldosAsync(ImportarExcelPeticion peticion, IContextoEmpresa contexto, CrearAsiento caso, IReloj reloj, CancellationToken ct)
+    private static async Task<IResult> SaldosAsync(ImportarExcelPeticion peticion, IContextoEmpresa contexto, RegistrarSaldosIniciales caso, IReloj reloj, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
         if (contexto.EmpresaId is null)
@@ -116,14 +116,15 @@ public static class EndpointsImportacion
         }
 
         var anio = reloj.AhoraUtc.Year;
-        var comando = new CrearAsientoComando(new DateOnly(anio, 1, 1), "Apertura (importación)", lineas);
+        var slineas = lineas.Select(l => new SaldoInicialLinea(l.CuentaCodigo, l.Debe, l.Haber)).ToList();
+        var comando = new SaldosInicialesComando(new DateOnly(anio, 1, 1), slineas, "Apertura — saldos iniciales (importación)");
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
         return r.EsCorrecto
             ? Results.Ok(new ResultadoImportacionExcel(lineas.Count, lineas.Count, 0, true, mensajes))
             : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> CarteraAsync(ImportarExcelPeticion peticion, IContextoEmpresa contexto, CrearPrevision caso, CancellationToken ct)
+    private static async Task<IResult> CarteraAsync(ImportarExcelPeticion peticion, IContextoEmpresa contexto, CrearPartidaCartera caso, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
         if (contexto.EmpresaId is null)
@@ -136,27 +137,29 @@ public static class EndpointsImportacion
             return err!;
         }
 
-        var items = new List<(SentidoPrevision Sentido, string Concepto, decimal Importe, DateOnly Fecha)>();
+        var items = new List<DatosPartidaCartera>();
         var mensajes = new List<string>();
         foreach (var f in filas)
         {
             var sentidoTxt = (f.Campo("sentido", "tipo") ?? string.Empty).ToLowerInvariant();
-            var sentido = sentidoTxt is "cobro" or "ingreso" or "cliente" ? SentidoPrevision.Ingreso
-                : sentidoTxt is "pago" or "gasto" or "proveedor" ? SentidoPrevision.Gasto
-                : (SentidoPrevision?)null;
-            var concepto = f.Campo("concepto", "descripcion", "tercero", "documento");
+            var sentido = sentidoTxt is "cobro" or "ingreso" or "cliente" ? "Cobro"
+                : sentidoTxt is "pago" or "gasto" or "proveedor" ? "Pago"
+                : null;
+            var tercero = f.Campo("tercero", "cliente", "proveedor", "concepto", "nombre");
+            var referencia = f.Campo("referencia", "documento", "factura", "numero");
             var importe = ImportacionCsv.Numero(f.Campo("importe", "total", "pendiente"));
-            var fecha = LectorExcel.FechaDeSerie(f.Campo("fecha", "vencimiento"));
-            if (sentido is null || string.IsNullOrWhiteSpace(concepto) || importe <= 0m || fecha is null)
+            var vencimiento = LectorExcel.FechaDeSerie(f.Campo("vencimiento", "fecha"));
+            var emision = LectorExcel.FechaDeSerie(f.Campo("fecha emision", "fecha", "vencimiento"));
+            if (sentido is null || string.IsNullOrWhiteSpace(tercero) || importe <= 0m || vencimiento is null)
             {
-                mensajes.Add($"Fila {f.Numero}: revisa sentido (cobro/pago), concepto, importe y fecha.");
+                mensajes.Add($"Fila {f.Numero}: revisa sentido (cobro/pago), tercero, importe y vencimiento.");
                 continue;
             }
 
-            items.Add((sentido.Value, concepto!, importe, fecha.Value));
+            items.Add(new DatosPartidaCartera(sentido, null, tercero!, referencia, importe, emision ?? vencimiento.Value, vencimiento.Value));
         }
 
-        mensajes.Insert(0, $"{items.Count} apunte(s) de cartera válidos de {filas.Count} fila(s).");
+        mensajes.Insert(0, $"{items.Count} partida(s) de cartera válidas de {filas.Count} fila(s).");
         if (peticion.Previsualizar)
         {
             return Results.Ok(new ResultadoImportacionExcel(filas.Count, items.Count, filas.Count - items.Count, false, mensajes));
@@ -165,7 +168,7 @@ public static class EndpointsImportacion
         var creadas = 0;
         foreach (var it in items)
         {
-            var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, new CrearPrevisionComando(it.Sentido, it.Concepto, it.Importe, it.Fecha), ct).ConfigureAwait(false);
+            var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, it, ct).ConfigureAwait(false);
             if (r.EsCorrecto)
             {
                 creadas++;
