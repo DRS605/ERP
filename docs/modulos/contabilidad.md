@@ -215,6 +215,23 @@ resultado, total activo y patrimonio neto. En la interfaz, el panel «Comparativ
 los años en columnas con la variación del último frente al anterior (verde = mejora; en gastos, bajar
 es mejora). `anios` admite de 1 a 6 (3 por defecto).
 
+## Informes contables y extracto de cuenta
+
+El módulo cubre los informes contables habituales, todos acotados por ejercicio: **libro diario**
+(`/contabilidad/diario`), **balance de sumas y saldos** (`/contabilidad/balance`), **libro mayor**
+(`/contabilidad/mayor/{codigo}`), **Cuentas Anuales** (`/contabilidad/cuentas-anuales`), **Pérdidas y
+Ganancias** (`/contabilidad/pyg`) y **balance de situación** (`/contabilidad/balance-situacion`).
+
+`GET /contabilidad/extracto/{codigo}?ejercicio=&desde=&hasta=` es el **extracto de cuenta**: devuelve el
+**saldo anterior** (arrastre de lo previo a `desde`), los movimientos del periodo con saldo acumulado, y
+los totales (`ExtractoCuentaDto`). Sin `desde`/`hasta` cubre todo el ejercicio. En la interfaz es el
+panel «Libro mayor y extracto», con punteo incluido.
+
+**Exportación**: todas las tablas de la interfaz incorporan un botón «Exportar» que descarga a CSV
+(abrible en Excel) las columnas y filas visibles, de modo que diario, sumas y saldos, mayor/extracto,
+Cuentas Anuales, presupuesto, ratios y comparativa se exportan de forma homogénea. La exportación a PDF
+de los libros (diario y mayor) con formato de legalización queda pendiente como mejora.
+
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.

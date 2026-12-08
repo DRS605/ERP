@@ -544,4 +544,29 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         comp.Ejercicios[1].Ingresos.Should().Be(1500m);
         comp.Ejercicios[1].Resultado.Should().Be(1500m);
     }
+
+    private sealed record ExtractoResp(string CuentaCodigo, decimal SaldoAnterior, decimal SaldoFinal,
+        decimal TotalDebe, decimal TotalHaber, List<MayorLineaResp> Lineas);
+
+    [Fact]
+    public async Task El_extracto_por_fechas_arrastra_el_saldo_anterior()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Movimientos de bancos (572) en enero, febrero y marzo.
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-01-10", "Cobro enero", "572", 1000m, 0m, "700", 0m, 1000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-02-10", "Cobro febrero", "572", 500m, 0m, "700", 0m, 500m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-03-10", "Pago marzo", "600", 300m, 0m, "572", 0m, 300m))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Extracto de 572 solo en febrero: el saldo anterior recoge enero, y se ve el movimiento de febrero.
+        var ext = await cliente.GetFromJsonAsync<ExtractoResp>("/contabilidad/extracto/572?ejercicio=2026&desde=2026-02-01&hasta=2026-02-28");
+
+        ext!.SaldoAnterior.Should().Be(1000m);   // solo el cobro de enero
+        ext.Lineas.Should().ContainSingle();     // solo el movimiento de febrero
+        ext.Lineas[0].Debe.Should().Be(500m);
+        ext.Lineas[0].SaldoAcumulado.Should().Be(1500m); // 1000 anterior + 500
+        ext.SaldoFinal.Should().Be(1500m);
+        ext.TotalDebe.Should().Be(500m);
+        ext.TotalHaber.Should().Be(0m);
+    }
 }

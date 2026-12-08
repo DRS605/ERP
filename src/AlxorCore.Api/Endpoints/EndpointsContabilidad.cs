@@ -62,6 +62,10 @@ public static class EndpointsContabilidad
             .WithSummary("Libro mayor de una cuenta.")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/extracto/{codigo}", ExtractoAsync)
+            .WithSummary("Extracto de una cuenta por rango de fechas (saldo anterior + movimientos).")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapGet("/balance", BalanceAsync)
             .WithSummary("Balance de sumas y saldos del ejercicio.")
             .RequierePermiso(Permisos.ContabilidadLeer);
@@ -296,6 +300,17 @@ public static class EndpointsContabilidad
         }
 
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ExtractoAsync(string codigo, int? ejercicio, DateOnly? desde, DateOnly? hasta,
+        IContextoEmpresa contexto, ExtractoCuenta caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), codigo, desde, hasta, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> BalanceAsync(int? ejercicio, IContextoEmpresa contexto, BalanceSumasYSaldos caso, IReloj reloj, CancellationToken ct)

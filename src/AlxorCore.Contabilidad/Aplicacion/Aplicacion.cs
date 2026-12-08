@@ -442,6 +442,71 @@ public sealed class MayorCuenta
     }
 }
 
+/// <summary>
+/// Extracto contable de una cuenta en un rango de fechas: saldo anterior (arrastre de lo anterior a la
+/// fecha «desde»), movimientos del periodo con saldo acumulado, y totales. Es el «extracto de cuenta»
+/// habitual (mayor acotado por fechas). Sin rango, cubre todo el ejercicio.
+/// </summary>
+public sealed record ExtractoCuentaDto(
+    string CuentaCodigo, string CuentaNombre, DateOnly? Desde, DateOnly? Hasta,
+    decimal SaldoAnterior, IReadOnlyList<LineaMayorDto> Lineas, decimal SaldoFinal, decimal TotalDebe, decimal TotalHaber);
+
+/// <summary>Extracto de una cuenta acotado por fechas, con saldo anterior y saldo acumulado.</summary>
+public sealed class ExtractoCuenta
+{
+    private readonly IRepositorioAsientos _asientos;
+    private readonly IRepositorioCuentas _cuentas;
+
+    public ExtractoCuenta(IRepositorioAsientos asientos, IRepositorioCuentas cuentas)
+    {
+        _asientos = asientos;
+        _cuentas = cuentas;
+    }
+
+    public async Task<ExtractoCuentaDto> EjecutarAsync(Guid empresaId, int ejercicio, string cuentaCodigo, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        var asientos = await _asientos.AsientosDeCuentaAsync(empresaId, ejercicio, cuentaCodigo, ct).ConfigureAwait(false);
+        var cuentas = await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var nombre = cuentas.FirstOrDefault(c => c.Codigo == cuentaCodigo)?.Nombre ?? "—";
+
+        var movimientos = asientos
+            .SelectMany(a => a.Apuntes.Where(p => p.CuentaCodigo == cuentaCodigo).Select(p => (Asiento: a, Apunte: p)))
+            .OrderBy(x => x.Asiento.Fecha).ThenBy(x => x.Asiento.Numero).ToList();
+
+        var saldoAnterior = 0m;
+        foreach (var (a, p) in movimientos)
+        {
+            if (desde is { } d && a.Fecha < d)
+            {
+                saldoAnterior = Redondeo.Dos(saldoAnterior + p.Debe - p.Haber);
+            }
+        }
+
+        var lineas = new List<LineaMayorDto>();
+        var saldo = saldoAnterior;
+        decimal totalDebe = 0m, totalHaber = 0m;
+        foreach (var (a, p) in movimientos)
+        {
+            if (desde is { } d && a.Fecha < d)
+            {
+                continue;
+            }
+
+            if (hasta is { } h && a.Fecha > h)
+            {
+                continue;
+            }
+
+            saldo = Redondeo.Dos(saldo + p.Debe - p.Haber);
+            totalDebe = Redondeo.Dos(totalDebe + p.Debe);
+            totalHaber = Redondeo.Dos(totalHaber + p.Haber);
+            lineas.Add(new LineaMayorDto(p.Id, a.Fecha, a.Numero, a.Concepto, p.Debe, p.Haber, saldo, p.Punteado, p.PunteoReferencia));
+        }
+
+        return new ExtractoCuentaDto(cuentaCodigo, nombre, desde, hasta, Redondeo.Dos(saldoAnterior), lineas, saldo, totalDebe, totalHaber);
+    }
+}
+
 /// <summary>Resultado de una operación de punteo: cuántos apuntes se vieron afectados.</summary>
 public sealed record ResultadoPunteoDto(int Afectados);
 
