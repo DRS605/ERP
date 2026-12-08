@@ -142,14 +142,14 @@ public static class EndpointsTesoreria
         return rutas;
     }
 
-    private static async Task<IResult> ProyeccionAsync(decimal? saldoInicial, int? semanas, IContextoEmpresa contexto, ProyectarTesoreria caso, CancellationToken ct)
+    private static async Task<IResult> ProyeccionAsync(decimal? saldoInicial, int? semanas, int? retrasoCobros, decimal? tasaImpago, IContextoEmpresa contexto, ProyectarTesoreria caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, saldoInicial, semanas ?? 12, ct).ConfigureAwait(false));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, saldoInicial, semanas ?? 12, retrasoCobros ?? 0, tasaImpago ?? 0m, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> RemesaAsync(GenerarRemesaComando comando, IContextoEmpresa contexto, GenerarRemesaSepa caso, CancellationToken ct)

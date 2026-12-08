@@ -2712,7 +2712,9 @@
       view('<div class="muted">Cargando…</div>');
       const hoy=new Date().toISOString().slice(0,10);
       const saldoParam=(window._proySaldo!=null&&window._proySaldo!=="")?("&saldoInicial="+window._proySaldo):"";
-      const [fs,gs,previsiones,cartera,cuotas,proy]=await Promise.all([api("/facturas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/tesoreria/previsiones").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[]),api("/financiacion/cuotas-pendientes").catch(()=>[]),api("/tesoreria/proyeccion?semanas=12"+saldoParam).catch(()=>null)]);
+      const esc=window._proyEscenario||{retraso:0,impago:0};
+      const escParam="&retrasoCobros="+esc.retraso+"&tasaImpago="+esc.impago;
+      const [fs,gs,previsiones,cartera,cuotas,proy]=await Promise.all([api("/facturas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/tesoreria/previsiones").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[]),api("/financiacion/cuotas-pendientes").catch(()=>[]),api("/tesoreria/proyeccion?semanas=12"+saldoParam+escParam).catch(()=>null)]);
       const facs=fs.filter(f=>f.estado!=="Rectificada"&&f.estado!=="Anulada");
       const [sf,sg]=await Promise.all([
         Promise.all(facs.map(f=>api("/facturas/"+f.id+"/saldo").catch(()=>null))),
@@ -2751,8 +2753,14 @@
         const alerta=minNeg
           ? `<span class="pill" style="background:#fdecea;color:var(--neg)">⚠ Descubierto previsto: saldo mínimo ${eur(proy.saldoMinimo)}${proy.fechaSaldoMinimo?(' el '+fdate(proy.fechaSaldoMinimo)):''}</span>`
           : `<span class="pill ok">Sin descubiertos previstos · saldo mínimo ${eur(proy.saldoMinimo)}</span>`;
+        const escAct=(r,i)=> (esc.retraso===r&&esc.impago===i)?' style="background:var(--accent);color:#fff;border-color:var(--accent)"':'';
+        const escenarioSel=`<div style="margin:0 0 12px"><span class="muted" style="font-size:12px;margin-right:8px">Escenario:</span>
+          <button class="btn small ghost"${escAct(0,0)} onclick="setEscenario(0,0)">Realista</button>
+          <button class="btn small ghost"${escAct(15,5)} onclick="setEscenario(15,5)">Prudente · +15d, 5% impago</button>
+          <button class="btn small ghost"${escAct(30,10)} onclick="setEscenario(30,10)">Pesimista · +30d, 10% impago</button></div>`;
         panelProyeccion=panel("Flujo de caja proyectado · 12 semanas",
-          `<p class="muted" style="margin:0 0 10px">Evolución del saldo previsto combinando cobros y pagos pendientes, cuotas de financiación y previsiones. Ajusta el <strong>saldo de partida</strong> con tu posición bancaria real.</p>
+          `<p class="muted" style="margin:0 0 10px">Evolución del saldo previsto combinando cobros y pagos pendientes, cuotas de financiación y previsiones. Ajusta el <strong>saldo de partida</strong> con tu posición bancaria real y compara <strong>escenarios</strong> (los cobros se retrasan y sufren impago).</p>
+           ${escenarioSel}
            <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
              <div><label style="font-weight:650">Saldo de partida (€)</label><input type="number" step="0.01" id="proy_saldo" value="${proy.saldoInicial}" onchange="window._proySaldo=(this.value===''?null:(parseFloat(this.value)||0));vPrevision()" style="width:160px"/></div>
              <div><span class="muted" style="font-size:12px">Saldo proyectado a 12 sem.</span><br><strong class="${proy.saldoFinal<0?'neg':''}">${eur(proy.saldoFinal)}</strong></div>
@@ -2768,6 +2776,7 @@
         <label>Importe (€)</label><input id="pv_imp" type="number" step="0.01" value="0"/>`,
         async()=>{ await api("/tesoreria/previsiones",{method:"POST",body:JSON.stringify({sentido:val("pv_sent"),concepto:val("pv_conc"),importe:Number(val("pv_imp")||0),fecha:val("pv_fecha")})}); toast("Previsión añadida.","ok"); vPrevision(); }); }
     async function borrarPrevision(id){ if(!confirm("¿Eliminar esta previsión?"))return; try{ await api("/tesoreria/previsiones/"+id,{method:"DELETE"}); toast("Previsión eliminada.","ok"); vPrevision(); }catch(e){ toast(e.message,"err"); } }
+    function setEscenario(retraso,impago){ window._proyEscenario={retraso,impago}; vPrevision(); }
     function modalPagoGasto(id,concepto,pend){ const hoy=new Date().toISOString().slice(0,10);
       abrir("Registrar pago · "+concepto,`<div class="grid2"><div><label>Importe (€)</label><input id="pg_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="pg_fecha" type="date" value="${hoy}"/></div></div><label>Método (opcional)</label><input id="pg_metodo" placeholder="Transferencia, efectivo…"/>`,
         async()=>{ await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:id,importe:Number(val("pg_imp")||0),fecha:val("pg_fecha"),metodo:val("pg_metodo")||null})}); toast("Pago registrado.","ok"); vPrevision(); }); }

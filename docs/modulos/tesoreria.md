@@ -46,6 +46,11 @@ alcanza (detección de **descubierto**). `semanas` admite de 1 a 26 (12 por defe
 «Flujo de caja proyectado» (saldo de partida editable; tramos en rojo cuando el saldo previsto es
 negativo).
 
+**Escenarios**: los parámetros `retrasoCobros` (días, 0–120) y `tasaImpago` (%, 0–100) permiten simular
+escenarios aplicando sobre los **cobros** (no los pagos) un retraso y un recorte por impago. La interfaz
+ofrece tres presets: Realista (0, 0 %), Prudente (+15 días, 5 %) y Pesimista (+30 días, 10 %), para ver
+cómo se agrava el descubierto si los clientes pagan tarde y parte no cobra.
+
 ## Posición de tesorería consolidada
 
 Cada cuenta bancaria guarda un **saldo actual** (`CuentaBancaria.SaldoActual`), que el usuario fija con

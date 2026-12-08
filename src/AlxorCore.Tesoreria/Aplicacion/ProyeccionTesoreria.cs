@@ -18,7 +18,8 @@ public sealed record TramoTesoreriaDto(
 /// </summary>
 public sealed record ProyeccionTesoreriaDto(
     DateOnly Hoy, decimal SaldoInicial, int Semanas,
-    IReadOnlyList<TramoTesoreriaDto> Tramos, decimal SaldoFinal, decimal SaldoMinimo, DateOnly? FechaSaldoMinimo);
+    IReadOnlyList<TramoTesoreriaDto> Tramos, decimal SaldoFinal, decimal SaldoMinimo, DateOnly? FechaSaldoMinimo,
+    int RetrasoCobrosDias, decimal TasaImpagoPct);
 
 /// <summary>Proyecta el saldo de tesorería semana a semana combinando todos los vencimientos previstos.</summary>
 public sealed class ProyectarTesoreria
@@ -49,9 +50,14 @@ public sealed class ProyectarTesoreria
         _reloj = reloj;
     }
 
-    public async Task<ProyeccionTesoreriaDto> EjecutarAsync(Guid empresaId, decimal? saldoInicial, int semanas, CancellationToken ct = default)
+    public async Task<ProyeccionTesoreriaDto> EjecutarAsync(
+        Guid empresaId, decimal? saldoInicial, int semanas,
+        int retrasoCobrosDias = 0, decimal tasaImpagoPct = 0m, CancellationToken ct = default)
     {
         var n = Math.Clamp(semanas, 1, MaximoSemanas);
+        var retraso = Math.Clamp(retrasoCobrosDias, 0, 120);
+        var impago = Math.Clamp(tasaImpagoPct, 0m, 100m);
+        var factorCobro = (100m - impago) / 100m;
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 
         var entradas = new decimal[n];
@@ -63,6 +69,21 @@ public sealed class ProyectarTesoreria
             if (importe <= 0m)
             {
                 return;
+            }
+
+            // Escenario: los cobros (entradas) se retrasan y sufren un impago; los pagos no cambian.
+            if (esEntrada)
+            {
+                if (retraso > 0)
+                {
+                    fecha = fecha.AddDays(retraso);
+                }
+
+                importe = Redondeo.Dos(importe * factorCobro);
+                if (importe <= 0m)
+                {
+                    return;
+                }
             }
 
             if (fecha < hoy)
@@ -172,6 +193,6 @@ public sealed class ProyectarTesoreria
             if (saldo < saldoMinimo) { saldoMinimo = saldo; fechaMinimo = desde; }
         }
 
-        return new ProyeccionTesoreriaDto(hoy, saldo0, n, tramos, saldo, saldoMinimo, fechaMinimo);
+        return new ProyeccionTesoreriaDto(hoy, saldo0, n, tramos, saldo, saldoMinimo, fechaMinimo, retraso, impago);
     }
 }

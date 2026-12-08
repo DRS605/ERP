@@ -161,7 +161,7 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
     }
 
     private sealed record ProyTramoResp(string Etiqueta, bool Vencido, decimal Entradas, decimal Salidas, decimal Neto, decimal SaldoProyectado);
-    private sealed record ProyResp(decimal SaldoInicial, decimal SaldoFinal, decimal SaldoMinimo, DateOnly? FechaSaldoMinimo, List<ProyTramoResp> Tramos);
+    private sealed record ProyResp(decimal SaldoInicial, decimal SaldoFinal, decimal SaldoMinimo, DateOnly? FechaSaldoMinimo, List<ProyTramoResp> Tramos, int RetrasoCobrosDias, decimal TasaImpagoPct);
 
     [Fact]
     public async Task La_proyeccion_acumula_el_saldo_y_detecta_el_descubierto()
@@ -206,5 +206,24 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
         // La proyección, sin saldo indicado, parte de la posición bancaria consolidada.
         var proy = await cliente.GetFromJsonAsync<ProyResp>("/tesoreria/proyeccion?semanas=4");
         proy!.SaldoInicial.Should().Be(15000m);
+    }
+
+    [Fact]
+    public async Task El_escenario_retrasa_y_reduce_los_cobros()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var hoy = DateTime.UtcNow.Date;
+        await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Gasto", Concepto = "Pago", Importe = 200m, Fecha = hoy.AddDays(3).ToString("yyyy-MM-dd") });
+        await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro", Importe = 500m, Fecha = hoy.AddDays(20).ToString("yyyy-MM-dd") });
+
+        // Escenario pesimista: cobros +30 días y 10% de impago → el cobro de 500 pasa a 450 y más tarde.
+        var proy = await cliente.GetFromJsonAsync<ProyResp>("/tesoreria/proyeccion?saldoInicial=100&semanas=12&retrasoCobros=30&tasaImpago=10");
+
+        proy!.RetrasoCobrosDias.Should().Be(30);
+        proy.TasaImpagoPct.Should().Be(10m);
+        proy.Tramos.Should().Contain(t => t.Entradas == 450m);   // 500 − 10%
+        proy.SaldoFinal.Should().Be(350m);                        // 100 − 200 + 450
+        proy.SaldoMinimo.Should().Be(-100m);                      // el cobro llega más tarde
     }
 }
