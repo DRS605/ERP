@@ -2633,12 +2633,26 @@
     /* ---------- Cuentas bancarias (maestro de tesorería) ---------- */
     async function vCuentasBanco(){
       view('<div class="muted">Cargando…</div>');
-      const lista=await api("/tesoreria/cuentas-bancarias").catch(()=>[]); window._cbList=lista;
-      const filas=lista.map((c,i)=>`<tr><td><strong>${cpEscapar(c.alias)}</strong>${c.predeterminada?' <span class="pill ok" style="font-size:10px">Predeterminada</span>':''}</td><td class="mono">${cpEscapar(c.iban)}</td><td class="muted">${c.banco?cpEscapar(c.banco):'—'}</td><td class="muted">${c.bic?cpEscapar(c.bic):'—'}</td><td class="right" style="white-space:nowrap">${c.predeterminada?'':`<button class="btn small ghost" onclick="cbPredet('${c.id}')">Hacer predeterminada</button> `}<button class="btn small ghost" onclick="modalCuentaBanco(${i})">Editar</button> <button class="btn small ghost" onclick="cbBorrar('${c.id}')" title="Eliminar">✕</button></td></tr>`).join("");
-      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Las cuentas bancarias de la empresa. La predeterminada se usa para cobros y pagos; podrás referenciarlas desde remesas, préstamos y conciliación.</p>`;
-      const cuerpo=lista.length?intro+`<table><thead><tr><th>Alias</th><th>IBAN</th><th>Banco</th><th>BIC</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+      const [lista,pos]=await Promise.all([api("/tesoreria/cuentas-bancarias").catch(()=>[]),api("/tesoreria/posicion").catch(()=>null)]);
+      window._cbList=lista;
+      const filas=lista.map((c,i)=>`<tr><td><strong>${cpEscapar(c.alias)}</strong>${c.predeterminada?' <span class="pill ok" style="font-size:10px">Predeterminada</span>':''}</td><td class="mono">${cpEscapar(c.iban)}</td><td class="muted">${c.banco?cpEscapar(c.banco):'—'}</td><td class="num"><strong>${eur(c.saldoActual)}</strong>${c.saldoActualizadoEn?`<div class="muted" style="font-size:11px">${fdate(c.saldoActualizadoEn)}</div>`:''}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="cbSaldo('${c.id}',${c.saldoActual})">Fijar saldo</button> ${c.predeterminada?'':`<button class="btn small ghost" onclick="cbPredet('${c.id}')">Predet.</button> `}<button class="btn small ghost" onclick="modalCuentaBanco(${i})">Editar</button> <button class="btn small ghost" onclick="cbBorrar('${c.id}')" title="Eliminar">✕</button></td></tr>`).join("");
+      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Las cuentas bancarias de la empresa. La predeterminada se usa para cobros y pagos; podrás referenciarlas desde remesas, préstamos y conciliación. El <strong>saldo</strong> alimenta la posición consolidada y el saldo de partida de la proyección.</p>`;
+      let posHtml="";
+      if(pos && pos.cuentas && pos.cuentas.length){
+        const porBanco=(pos.porBanco||[]).map(b=>`<div><span class="muted" style="font-size:12px">${cpEscapar(b.banco)} (${b.cuentas})</span><br><strong>${eur(b.saldo)}</strong></div>`).join("");
+        posHtml=`<div style="display:flex;gap:28px;flex-wrap:wrap;margin:0 0 16px;align-items:flex-end">
+          <div><span class="muted" style="font-size:12px">Posición total consolidada</span><br><strong style="font-size:22px">${eur(pos.total)}</strong></div>
+          ${porBanco}</div>`;
+      }
+      const cuerpo=lista.length?intro+posHtml+`<table><thead><tr><th>Alias</th><th>IBAN</th><th>Banco</th><th class="num">Saldo actual</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("cobros","Sin cuentas bancarias","Da de alta las cuentas de la empresa para gestionar cobros, pagos y remesas.",`<button class="btn small" onclick="modalCuentaBanco()">+ Nueva cuenta</button>`);
-      view(panel("Cuentas bancarias",cuerpo,`<button class="btn small" onclick="modalCuentaBanco()">+ Nueva cuenta</button>`));
+      view(panel("Cuentas bancarias y posición",cuerpo,`<button class="btn small" onclick="modalCuentaBanco()">+ Nueva cuenta</button>`));
+    }
+    function cbSaldo(id,actual){
+      abrir("Fijar saldo de la cuenta",
+        `<label>Saldo actual (€)</label><input id="cb_saldo" type="number" step="0.01" value="${actual}"/>
+         <p class="muted" style="font-size:12px;margin-top:8px">Introduce el saldo real de la cuenta. Se reflejará en la posición consolidada y como saldo de partida de la proyección de tesorería.</p>`,
+        async()=>{ await api("/tesoreria/cuentas-bancarias/"+id+"/saldo",{method:"PUT",body:JSON.stringify({saldo:parseFloat(val("cb_saldo")||"0")||0})}); toast("Saldo actualizado.","ok"); vCuentasBanco(); });
     }
     function modalCuentaBanco(i){
       const c=(typeof i==='number')?(window._cbList||[])[i]:null; const edit=!!c;

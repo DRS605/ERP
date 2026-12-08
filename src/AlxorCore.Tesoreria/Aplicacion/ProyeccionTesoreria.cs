@@ -31,11 +31,13 @@ public sealed class ProyectarTesoreria
     private readonly ListarCarteraInicial _cartera;
     private readonly ListarCuotasPendientes _cuotas;
     private readonly IRepositorioPrevisiones _previsiones;
+    private readonly IRepositorioCuentasBancarias _cuentas;
     private readonly IReloj _reloj;
 
     public ProyectarTesoreria(
         IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaTesoreria tesoreria,
-        ListarCarteraInicial cartera, ListarCuotasPendientes cuotas, IRepositorioPrevisiones previsiones, IReloj reloj)
+        ListarCarteraInicial cartera, ListarCuotasPendientes cuotas, IRepositorioPrevisiones previsiones,
+        IRepositorioCuentasBancarias cuentas, IReloj reloj)
     {
         _facturas = facturas;
         _gastos = gastos;
@@ -43,6 +45,7 @@ public sealed class ProyectarTesoreria
         _cartera = cartera;
         _cuotas = cuotas;
         _previsiones = previsiones;
+        _cuentas = cuentas;
         _reloj = reloj;
     }
 
@@ -124,10 +127,27 @@ public sealed class ProyectarTesoreria
             Añadir(pr.Fecha, pr.Importe, esEntrada: string.Equals(pr.Sentido, SentidoPrevision.Ingreso.ToString(), StringComparison.OrdinalIgnoreCase));
         }
 
-        // Saldo de partida: el indicado, o por defecto el neto cobrado − pagado de operaciones liquidadas.
-        var saldo0 = saldoInicial ?? Redondeo.Dos(
-            await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Factura, ct).ConfigureAwait(false)
-            - await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Gasto, ct).ConfigureAwait(false));
+        // Saldo de partida: el indicado; si no, la posición bancaria consolidada (suma de saldos de las
+        // cuentas activas); y si no hay cuentas, el neto cobrado − pagado de operaciones liquidadas.
+        decimal saldo0;
+        if (saldoInicial is { } indicado)
+        {
+            saldo0 = Redondeo.Dos(indicado);
+        }
+        else
+        {
+            var cuentas = (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Activa).ToList();
+            if (cuentas.Count > 0)
+            {
+                saldo0 = Redondeo.Dos(cuentas.Sum(c => c.SaldoActual));
+            }
+            else
+            {
+                saldo0 = Redondeo.Dos(
+                    await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Factura, ct).ConfigureAwait(false)
+                    - await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Gasto, ct).ConfigureAwait(false));
+            }
+        }
 
         var tramos = new List<TramoTesoreriaDto>();
         var saldo = saldo0;

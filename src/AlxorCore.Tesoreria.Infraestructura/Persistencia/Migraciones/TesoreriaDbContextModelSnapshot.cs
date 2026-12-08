@@ -67,6 +67,16 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("predeterminada");
 
+                    b.Property<decimal>("SaldoActual")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("saldo_actual");
+
+                    b.Property<DateTimeOffset?>("SaldoActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saldo_actualizado_en");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId")

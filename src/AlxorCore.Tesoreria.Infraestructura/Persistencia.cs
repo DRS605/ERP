@@ -156,6 +156,8 @@ internal sealed class ConfiguracionCuentaBancaria : IEntityTypeConfiguration<Cue
         builder.Property(c => c.Banco).HasColumnName("banco").HasMaxLength(CuentaBancaria.LongitudMaximaBanco);
         builder.Property(c => c.Predeterminada).HasColumnName("predeterminada").IsRequired();
         builder.Property(c => c.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(c => c.SaldoActual).HasColumnName("saldo_actual").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
+        builder.Property(c => c.SaldoActualizadoEn).HasColumnName("saldo_actualizado_en");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.HasIndex(c => c.EmpresaId).HasDatabaseName("ix_cuenta_bancaria_empresa");
         builder.Ignore(c => c.EventosDominio);

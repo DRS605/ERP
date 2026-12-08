@@ -46,6 +46,15 @@ alcanza (detección de **descubierto**). `semanas` admite de 1 a 26 (12 por defe
 «Flujo de caja proyectado» (saldo de partida editable; tramos en rojo cuando el saldo previsto es
 negativo).
 
+## Posición de tesorería consolidada
+
+Cada cuenta bancaria guarda un **saldo actual** (`CuentaBancaria.SaldoActual`), que el usuario fija con
+`PUT /tesoreria/cuentas-bancarias/{id}/saldo` (o se puede actualizar desde el saldo final de un extracto
+Norma 43). `GET /tesoreria/posicion` devuelve la **posición consolidada** (`PosicionTesoreriaDto`): el
+saldo total, el desglose por banco y el detalle por cuenta. Ese total es, además, el **saldo de partida
+por defecto** del flujo de caja proyectado (cuando no se indica uno explícito y la empresa tiene cuentas
+bancarias). Columnas `saldo_actual` y `saldo_actualizado_en` (migración `SaldoCuentaBancaria`).
+
 ## Conciliación bancaria (Norma 43)
 
 `POST /tesoreria/conciliacion` recibe el contenido de un extracto bancario en formato **Norma 43**

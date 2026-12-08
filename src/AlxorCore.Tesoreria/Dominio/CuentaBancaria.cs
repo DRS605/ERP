@@ -47,7 +47,24 @@ public sealed partial class CuentaBancaria : RaizAgregadoEmpresa<Guid>
 
     public bool Activa { get; private set; }
 
+    /// <summary>
+    /// Saldo contable/bancario actual de la cuenta, mantenido por el usuario (o actualizado desde el
+    /// saldo final de un extracto Norma 43). Es la base de la posición de tesorería consolidada.
+    /// </summary>
+    public decimal SaldoActual { get; private set; }
+
+    /// <summary>Cuándo se actualizó por última vez el saldo (null si nunca se ha fijado).</summary>
+    public DateTimeOffset? SaldoActualizadoEn { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
+
+    /// <summary>Fija el saldo actual de la cuenta y registra el instante del cambio.</summary>
+    public void ActualizarSaldo(decimal saldo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        SaldoActual = decimal.Round(saldo, 2, MidpointRounding.AwayFromZero);
+        SaldoActualizadoEn = reloj.AhoraUtc;
+    }
 
     public static Resultado<CuentaBancaria> Crear(Guid empresaId, string? alias, string? iban, string? bic, string? banco, bool predeterminada, IReloj reloj)
     {

@@ -17,9 +17,9 @@ public interface IRepositorioCuentasBancarias
 }
 
 /// <summary>Vista de una cuenta bancaria.</summary>
-public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, string? Bic, string? Banco, bool Predeterminada, bool Activa)
+public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, string? Bic, string? Banco, bool Predeterminada, bool Activa, decimal SaldoActual, DateTimeOffset? SaldoActualizadoEn)
 {
-    public static CuentaBancariaDto Desde(CuentaBancaria c) => new(c.Id, c.Alias, c.Iban, c.Bic, c.Banco, c.Predeterminada, c.Activa);
+    public static CuentaBancariaDto Desde(CuentaBancaria c) => new(c.Id, c.Alias, c.Iban, c.Bic, c.Banco, c.Predeterminada, c.Activa, c.SaldoActual, c.SaldoActualizadoEn);
 }
 
 /// <summary>Datos para crear o editar una cuenta bancaria.</summary>
@@ -151,6 +151,62 @@ public sealed class MarcarCuentaPredeterminada
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
+    }
+}
+
+/// <summary>Caso de uso: fijar el saldo actual de una cuenta bancaria.</summary>
+public sealed class ActualizarSaldoCuenta
+{
+    private readonly IRepositorioCuentasBancarias _repositorio;
+    private readonly IUnidadDeTrabajoTesoreria _unidad;
+    private readonly IReloj _reloj;
+
+    public ActualizarSaldoCuenta(IRepositorioCuentasBancarias repositorio, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<CuentaBancariaDto>> EjecutarAsync(Guid empresaId, Guid id, decimal saldo, CancellationToken ct = default)
+    {
+        var cuenta = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (cuenta is null)
+        {
+            return Resultado.Fallo<CuentaBancariaDto>(Error.NoEncontrado("cuenta.no_encontrada", "La cuenta bancaria no existe."));
+        }
+
+        cuenta.ActualizarSaldo(saldo, _reloj);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(CuentaBancariaDto.Desde(cuenta));
+    }
+}
+
+/// <summary>Saldo consolidado por banco.</summary>
+public sealed record SaldoPorBancoDto(string Banco, decimal Saldo, int Cuentas);
+
+/// <summary>Posición de tesorería consolidada: saldo total, por banco y por cuenta.</summary>
+public sealed record PosicionTesoreriaDto(decimal Total, IReadOnlyList<SaldoPorBancoDto> PorBanco, IReadOnlyList<CuentaBancariaDto> Cuentas);
+
+/// <summary>Caso de uso: posición de tesorería consolidada (suma de saldos de las cuentas, por banco).</summary>
+public sealed class ObtenerPosicionTesoreria
+{
+    private readonly IRepositorioCuentasBancarias _repositorio;
+
+    public ObtenerPosicionTesoreria(IRepositorioCuentasBancarias repositorio) => _repositorio = repositorio;
+
+    public async Task<PosicionTesoreriaDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var cuentas = (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(c => c.Activa).Select(CuentaBancariaDto.Desde).ToList();
+
+        var porBanco = cuentas
+            .GroupBy(c => string.IsNullOrWhiteSpace(c.Banco) ? "Sin banco" : c.Banco!, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new SaldoPorBancoDto(g.Key, decimal.Round(g.Sum(c => c.SaldoActual), 2, MidpointRounding.AwayFromZero), g.Count()))
+            .OrderByDescending(b => b.Saldo).ToList();
+
+        var total = decimal.Round(cuentas.Sum(c => c.SaldoActual), 2, MidpointRounding.AwayFromZero);
+        return new PosicionTesoreriaDto(total, porBanco, cuentas);
     }
 }
 

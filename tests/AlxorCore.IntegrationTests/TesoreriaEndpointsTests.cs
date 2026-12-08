@@ -182,4 +182,29 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
         proy.Tramos.Should().Contain(t => t.Salidas == 200m);
         proy.Tramos.Should().Contain(t => t.Entradas == 500m);
     }
+
+    private sealed record CuentaBancoResp(Guid Id, string Alias, string? Banco, decimal SaldoActual);
+    private sealed record PorBancoResp(string Banco, decimal Saldo, int Cuentas);
+    private sealed record PosicionResp(decimal Total, List<PorBancoResp> PorBanco, List<CuentaBancoResp> Cuentas);
+
+    [Fact]
+    public async Task La_posicion_consolida_el_saldo_por_banco_y_alimenta_la_proyeccion()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var c1 = (await (await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "BBVA principal", Iban = "ES9121000418450200051332", Banco = "BBVA" })).Content.ReadFromJsonAsync<CuentaBancoResp>())!;
+        var c2 = (await (await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Santander", Iban = "ES7921000813610123456780", Banco = "Santander" })).Content.ReadFromJsonAsync<CuentaBancoResp>())!;
+
+        (await cliente.PutAsJsonAsync($"/tesoreria/cuentas-bancarias/{c1.Id}/saldo", new { Saldo = 10000m })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cliente.PutAsJsonAsync($"/tesoreria/cuentas-bancarias/{c2.Id}/saldo", new { Saldo = 5000m })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var pos = await cliente.GetFromJsonAsync<PosicionResp>("/tesoreria/posicion");
+        pos!.Total.Should().Be(15000m);
+        pos.PorBanco.Should().Contain(b => b.Banco == "BBVA" && b.Saldo == 10000m);
+        pos.PorBanco.Should().Contain(b => b.Banco == "Santander" && b.Saldo == 5000m);
+
+        // La proyección, sin saldo indicado, parte de la posición bancaria consolidada.
+        var proy = await cliente.GetFromJsonAsync<ProyResp>("/tesoreria/proyeccion?semanas=4");
+        proy!.SaldoInicial.Should().Be(15000m);
+    }
 }

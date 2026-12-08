@@ -9,6 +9,9 @@ namespace AlxorCore.Api.Endpoints;
 /// <summary>Petición para conciliar un extracto bancario en formato Norma 43.</summary>
 public sealed record ConciliarPeticion(string Contenido);
 
+/// <summary>Petición para fijar el saldo actual de una cuenta bancaria.</summary>
+public sealed record SaldoCuentaPeticion(decimal Saldo);
+
 /// <summary>Endpoints REST del módulo Tesorería (cobros y pagos).</summary>
 public static class EndpointsTesoreria
 {
@@ -79,6 +82,14 @@ public static class EndpointsTesoreria
         rutas.MapPost("/tesoreria/cuentas-bancarias/{id:guid}/predeterminada", PredeterminadaCuentaAsync)
             .WithTags("Tesorería").WithSummary("Marca una cuenta como predeterminada.")
             .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapPut("/tesoreria/cuentas-bancarias/{id:guid}/saldo", SaldoCuentaAsync)
+            .WithTags("Tesorería").WithSummary("Fija el saldo actual de una cuenta bancaria.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapGet("/tesoreria/posicion", PosicionAsync)
+            .WithTags("Tesorería").WithSummary("Posición de tesorería consolidada (saldo por banco y total).")
+            .RequierePermiso(Permisos.FacturaLeer);
 
         rutas.MapDelete("/tesoreria/cuentas-bancarias/{id:guid}", EliminarCuentaAsync)
             .WithTags("Tesorería").WithSummary("Elimina una cuenta bancaria.")
@@ -310,6 +321,19 @@ public static class EndpointsTesoreria
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).ASinContenido();
+    }
+
+    private static async Task<IResult> SaldoCuentaAsync(Guid id, SaldoCuentaPeticion peticion, IContextoEmpresa contexto, ActualizarSaldoCuenta caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, peticion.Saldo, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> PosicionAsync(IContextoEmpresa contexto, ObtenerPosicionTesoreria caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ListarPrevisionesAsync(IContextoEmpresa contexto, ListarPrevisiones caso, CancellationToken ct)
