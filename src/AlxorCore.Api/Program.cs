@@ -78,6 +78,9 @@ builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, Alxor
 // cuando la aplicación esté escalada horizontalmente (varias réplicas).
 builder.Services.AddSingleton<AlxorCore.Api.Comun.CerrojoTareas>();
 
+// Orquestador de implantación: exporta/importa la configuración de una empresa como plantilla.
+builder.Services.AddScoped<AlxorCore.Api.Comun.ServicioImplantacion>();
+
 // --- Entrega de webhooks (proceso en segundo plano) ---
 builder.Services.Configure<AlxorCore.Api.Servicios.OpcionesWebhooks>(
     builder.Configuration.GetSection(AlxorCore.Api.Servicios.OpcionesWebhooks.Seccion));
@@ -276,6 +279,7 @@ app.MapearIntegraciones();
 app.MapearPersonalizacion();
 app.MapearModulos();
 app.MapearAnalitica();
+app.MapearImplantacion();
 app.MapearCuenta();
 app.MapearImportacion();
 app.MapearImportacionCompras();

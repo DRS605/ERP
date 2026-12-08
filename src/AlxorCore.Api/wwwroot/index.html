@@ -2917,7 +2917,9 @@
       try{ panelModulos=await panelModulosHtml(); }catch(e){ panelModulos=""; }
       let panelCentros="";
       try{ panelCentros=await panelCentrosCosteHtml(); }catch(e){ panelCentros=""; }
-      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      let panelImplantacion="";
+      try{ panelImplantacion=panelImplantacionHtml(); }catch(e){ panelImplantacion=""; }
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -3100,6 +3102,35 @@
       if(!_cacheCentros.length) return "";
       const opts=[`<option value="">— Sin centro de coste —</option>`].concat(_cacheCentros.map(c=>`<option value="${c.id}"${c.id===selected?" selected":""}>${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`)).join("");
       return `<label style="margin-top:14px">Centro de coste</label><select id="${idSel}">${opts}</select>`;
+    }
+    /* ---------- Plantilla de implantación: exportar/importar configuración de una empresa ---------- */
+    function panelImplantacionHtml(){
+      const intro=`<p class="muted" style="margin:0 0 14px">Exporta la configuración de esta empresa (<strong>módulos activos, roles a medida, campos personalizados y centros de coste</strong>) como una plantilla, y aplícala en otra empresa para implantar clientes nuevos en minutos. Solo mueve configuración, nunca tus datos de negocio. Al importar, <strong>no se duplica</strong> lo que ya exista.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn small" onclick="implantacionExportar()">Exportar configuración</button>
+        <label class="btn small ghost" style="cursor:pointer;margin:0">Importar plantilla…<input type="file" accept=".json,application/json" onchange="implantacionImportar(this)" style="display:none"/></label>
+      </div>`;
+      return panel("Plantilla de implantación",intro);
+    }
+    async function implantacionExportar(){
+      try{
+        const p=await api("/implantacion/plantilla");
+        const base=(empresa&&empresa.razonSocial?empresa.razonSocial:"empresa").replace(/[^a-z0-9]+/gi,"-").toLowerCase().replace(/^-+|-+$/g,"");
+        descargarTexto(JSON.stringify(p,null,2),`implantacion-${base||"empresa"}-${new Date().toISOString().slice(0,10)}.json`,"application/json");
+        toast("Configuración exportada","ok");
+      }catch(e){ toast(e.message||"No se pudo exportar","err"); }
+    }
+    async function implantacionImportar(input){
+      const file=input.files&&input.files[0]; if(!file){ return; }
+      if(!confirm("Se añadirá a esta empresa la configuración de la plantilla (módulos, roles, campos y centros). No se duplica lo que ya exista. ¿Continuar?")){ input.value=""; return; }
+      try{
+        const texto=await file.text();
+        const r=await api("/implantacion/plantilla",{method:"POST",body:texto});
+        toast(`Importado: ${r.modulos.aplicados} módulos, ${r.roles.aplicados} roles, ${r.campos.aplicados} campos, ${r.centros.aplicados} centros`+((r.roles.omitidos+r.campos.omitidos+r.centros.omitidos)?` · ${r.roles.omitidos+r.campos.omitidos+r.centros.omitidos} ya existían`:""),"ok");
+        _cacheRoles=[]; _cacheCentros=[];
+        vAjustes();
+      }catch(e){ toast(e.message||"No se pudo importar la plantilla","err"); }
+      input.value="";
     }
     const DOCS_SERIE=[["Factura","Facturas"],["Ticket","Tickets / TPV"],["Rectificativa","Rectificativas"],["Presupuesto","Presupuestos"],["PedidoCompra","Pedidos de compra"],["AlbaranCompra","Albaranes de compra"]];
     async function panelAsignacionesHtml(){
