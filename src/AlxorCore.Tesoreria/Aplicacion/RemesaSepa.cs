@@ -18,7 +18,7 @@ public sealed record RemesaSepaDto(string FicheroXml, string NombreArchivo, int 
 /// <paramref name="Esquema"/> = CORE (particulares) o B2B (empresas). <paramref name="Secuencia"/> =
 /// OOFF (único), FRST (primero), RCUR (recurrente) o FNAL (último).
 /// </summary>
-public sealed record GenerarRemesaComando(IReadOnlyList<Guid> FacturaIds, DateOnly? FechaCobro = null, string? Esquema = null, string? Secuencia = null);
+public sealed record GenerarRemesaComando(IReadOnlyList<Guid> FacturaIds, DateOnly? FechaCobro = null, string? Esquema = null, string? Secuencia = null, IReadOnlyList<Guid>? CarteraIds = null);
 
 /// <summary>
 /// Caso de uso: genera una <b>remesa de adeudos directos SEPA</b> (fichero <c>pain.008.001.02</c>,
@@ -34,14 +34,16 @@ public sealed class GenerarRemesaSepa
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaEmpresas _empresas;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioCarteraInicial _cartera;
     private readonly IReloj _reloj;
 
-    public GenerarRemesaSepa(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IReloj reloj)
+    public GenerarRemesaSepa(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IRepositorioCarteraInicial cartera, IReloj reloj)
     {
         _facturas = facturas;
         _clientes = clientes;
         _empresas = empresas;
         _movimientos = movimientos;
+        _cartera = cartera;
         _reloj = reloj;
     }
 
@@ -49,9 +51,11 @@ public sealed class GenerarRemesaSepa
     {
         ArgumentNullException.ThrowIfNull(comando);
 
-        if (comando.FacturaIds is null || comando.FacturaIds.Count == 0)
+        var facturaIds = comando.FacturaIds ?? [];
+        var carteraIds = comando.CarteraIds ?? [];
+        if (facturaIds.Count == 0 && carteraIds.Count == 0)
         {
-            return Resultado.Fallo<RemesaSepaDto>(Error.Validacion("remesa.sin_facturas", "Selecciona al menos una factura para domiciliar."));
+            return Resultado.Fallo<RemesaSepaDto>(Error.Validacion("remesa.sin_facturas", "Selecciona al menos una factura o partida de cartera para domiciliar."));
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
@@ -68,7 +72,7 @@ public sealed class GenerarRemesaSepa
         var adeudos = new List<Adeudo>();
         var omitidas = new List<string>();
 
-        foreach (var facturaId in comando.FacturaIds)
+        foreach (var facturaId in facturaIds)
         {
             var factura = await _facturas.ObtenerAsync(facturaId, ct).ConfigureAwait(false);
             if (factura is null || factura.ClienteId is null)
@@ -93,6 +97,40 @@ public sealed class GenerarRemesaSepa
             }
 
             adeudos.Add(new Adeudo(factura.NumeroCompleto, pendiente, cliente.Nombre, cliente.Iban!, cliente.MandatoReferencia!, cliente.MandatoFecha!.Value));
+        }
+
+        foreach (var carteraId in carteraIds)
+        {
+            var partida = await _cartera.ObtenerAsync(empresaId, carteraId, ct).ConfigureAwait(false);
+            if (partida is null || partida.Sentido != SentidoMovimiento.Cobro)
+            {
+                omitidas.Add($"{carteraId}: partida de cartera no encontrada o no es un cobro.");
+                continue;
+            }
+
+            var referencia = partida.Referencia ?? "Cartera inicial";
+            if (partida.TerceroId is null)
+            {
+                omitidas.Add($"{referencia}: la partida no está vinculada a un cliente, no se puede domiciliar.");
+                continue;
+            }
+
+            var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.CarteraInicial, partida.Id, ct).ConfigureAwait(false);
+            var pendiente = Redondeo.Dos(partida.Importe - liquidado);
+            if (pendiente <= 0)
+            {
+                omitidas.Add($"{referencia}: ya está cobrada.");
+                continue;
+            }
+
+            var cliente = await _clientes.ObtenerAsync(partida.TerceroId.Value, ct).ConfigureAwait(false);
+            if (cliente is null || string.IsNullOrWhiteSpace(cliente.Iban) || string.IsNullOrWhiteSpace(cliente.MandatoReferencia) || cliente.MandatoFecha is null)
+            {
+                omitidas.Add($"{referencia}: el cliente no tiene IBAN y mandato de domiciliación.");
+                continue;
+            }
+
+            adeudos.Add(new Adeudo(referencia, pendiente, cliente.Nombre, cliente.Iban!, cliente.MandatoReferencia!, cliente.MandatoFecha!.Value));
         }
 
         if (adeudos.Count == 0)
