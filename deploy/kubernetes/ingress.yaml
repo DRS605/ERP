@@ -1,0 +1,27 @@
+# Exposición con TLS gestionado (cert-manager + ingress-nginx como ejemplo).
+# Ajusta el host, la ingressClassName y el issuer a tu clúster.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: coreevolution-api
+  namespace: coreevolution
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - app.tu-dominio.com
+      secretName: coreevolution-tls
+  rules:
+    - host: app.tu-dominio.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: coreevolution-api
+                port:
+                  number: 80

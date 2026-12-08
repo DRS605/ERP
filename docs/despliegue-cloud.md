@@ -74,6 +74,20 @@ cambia.
 - **Observabilidad**: logs centralizados, métricas, endpoint de salud y **alertas**.
 - **Alta self-service** de empresas (onboarding) y encaje de planes/instalaciones como suscripción.
 
+## Artefactos de despliegue
+
+La carpeta [`deploy/`](../deploy/) materializa esta estrategia en ficheros ejecutables (ver
+[`deploy/README.md`](../deploy/README.md)):
+
+- **Imagen** ([`Dockerfile`](../Dockerfile)): multi-etapa, ejecución **no-root** (`USER $APP_UID`),
+  `HEALTHCHECK` sobre `/salud/vivo` y fuentes para los PDF.
+- **Docker Compose de producción** (`deploy/docker-compose.prod.yml`): postgres + job `migrate` (rol
+  propietario) + API (rol restringido `alxor_app`), con secretos por variables de entorno.
+- **Kubernetes** (`deploy/kubernetes/`): Job de migración, Deployment (sondas `/salud/vivo` y
+  `/salud/listo`, `securityContext` no-root y rootfs de solo lectura, recursos), Service, HPA (CPU) e
+  Ingress con TLS. Secretos como plantilla (no reales).
+- **CI** (`.github/workflows/ci.yml`): además de compilar y testear, **construye la imagen** en cada push.
+
 ## Estado
 
 | Punto | Estado |
@@ -82,5 +96,8 @@ cambia.
 | Rol de aplicación restringido | ✔ script listo (`scripts/sql/rol-aplicacion.sql`) |
 | Procesos en segundo plano con un solo ejecutor | ✔ (cerrojo `pg_try_advisory_lock`) |
 | Migraciones como paso controlado | ✔ (`AlxorCore.Api --migrar`, rol propietario) |
-| Ficheros/copias a almacenamiento de objetos | pendiente |
-| Secretos, correo, observabilidad, dominio/TLS | pendiente (depende del proveedor) |
+| Imagen endurecida (no-root + healthcheck) | ✔ (`Dockerfile`) |
+| Artefactos de despliegue (Compose prod + Kubernetes) | ✔ (`deploy/`) |
+| Build de imagen en CI | ✔ (job `imagen-docker`) |
+| Ficheros/copias a almacenamiento de objetos | pendiente (solo las copias del módulo Sistema) |
+| Secretos, correo, observabilidad, dominio/TLS | encaje listo; valores dependen del proveedor |

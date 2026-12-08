@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coreevolution-api
+  namespace: coreevolution
+  labels:
+    app.kubernetes.io/name: coreevolution
+    app.kubernetes.io/component: api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: coreevolution
+      app.kubernetes.io/component: api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: coreevolution
+        app.kubernetes.io/component: api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: IMAGE_PLACEHOLDER # p. ej. tu-registro/coreevolution-api:1.2.3
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: "Production"
+            - name: ASPNETCORE_URLS
+              value: "http://+:8080"
+          # Cadena de conexión (rol RESTRINGIDO alxor_app) y clave JWT, desde el secreto.
+          envFrom:
+            - secretRef:
+                name: coreevolution-app
+          # Vivacidad: el proceso responde (no toca la base de datos) → no reinicia por un fallo de BD.
+          livenessProbe:
+            httpGet:
+              path: /salud/vivo
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Disponibilidad: solo recibe tráfico cuando la base de datos responde.
+          readinessProbe:
+            httpGet:
+              path: /salud/listo
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Arranque: margen para el primer arranque (JIT, conexión a BD) sin matar el pod.
+          startupProbe:
+            httpGet:
+              path: /salud/vivo
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "384Mi"
+            limits:
+              cpu: "1"
+              memory: "768Mi"
+          # DataProtection y temporales en un volumen efímero (rootfs de solo lectura).
+          volumeMounts:
+            - name: dataprotection
+              mountPath: /home/app/.aspnet/DataProtection-Keys
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: dataprotection
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,59 @@
+# Core Evolution — pila de PRODUCCIÓN (demostrativa, un solo host).
+#
+# A diferencia del docker-compose.yml de desarrollo:
+#   - La API corre en modo Production (no aplica migraciones al arrancar, no publica Swagger).
+#   - Las migraciones las hace un job de UN SOLO USO («migrate») con el rol PROPIETARIO, antes de la API.
+#   - La API se conecta con el rol RESTRINGIDO «alxor_app» para que la RLS aísle los datos por empresa.
+#   - Todos los secretos vienen por variables de entorno (fichero .env), nunca en este fichero.
+#
+# Preparación (una vez): crear el rol restringido con el script del repositorio:
+#   psql "$URL_PROPIETARIO" -v DBNAME="$POSTGRES_DB" -v app_pass="'$APP_DB_PASSWORD'" -f ../scripts/sql/rol-aplicacion.sql
+#
+# Arranque:  IMAGE=tu-registro/coreevolution-api:1.2.3  docker compose -f docker-compose.prod.yml up -d
+name: coreevolution
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?define POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-alxor}
+    volumes:
+      - coreevolution-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    # En producción real se usa PostgreSQL gestionado (RDS/Cloud SQL/Azure) con backups y PITR.
+
+  # Job de migración: aplica las migraciones pendientes con el rol PROPIETARIO (DDL) y termina.
+  migrate:
+    image: ${IMAGE:-coreevolution-api:latest}
+    command: ["--migrar"]
+    environment:
+      ConnectionStrings__AlxorCore: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-alxor};Username=${POSTGRES_USER:?};Password=${POSTGRES_PASSWORD:?}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ${IMAGE:-coreevolution-api:latest}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "http://+:8080"
+      # Rol RESTRINGIDO (DML): la RLS por empresa solo actúa con este rol, no con el propietario.
+      ConnectionStrings__AlxorCore: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-alxor};Username=alxor_app;Password=${APP_DB_PASSWORD:?define APP_DB_PASSWORD}"
+      Jwt__ClaveSecreta: ${JWT_CLAVE:?define JWT_CLAVE (mínimo 32 caracteres)}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  coreevolution-pgdata:

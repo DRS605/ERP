@@ -1,0 +1,21 @@
+# Escalado horizontal por CPU. El trabajo en segundo plano (facturación recurrente, buzón, copias)
+# usa un cerrojo distribuido (pg_try_advisory_lock), así que escalar réplicas NO duplica ese trabajo.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: coreevolution-api
+  namespace: coreevolution
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: coreevolution-api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
