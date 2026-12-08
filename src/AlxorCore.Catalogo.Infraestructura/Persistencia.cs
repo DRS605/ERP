@@ -68,6 +68,8 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.EsPlantilla).HasColumnName("es_plantilla").IsRequired();
         builder.Property(p => p.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");
         builder.Property(p => p.ControlarStock).HasColumnName("controlar_stock").IsRequired();
+        builder.Property(p => p.StockMinimo).HasColumnName("stock_minimo").HasColumnType("numeric(14,3)").IsRequired();
+        builder.Property(p => p.StockMaximo).HasColumnName("stock_maximo").HasColumnType("numeric(14,3)").IsRequired();
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();

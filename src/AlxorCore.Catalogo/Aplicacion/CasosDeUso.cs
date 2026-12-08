@@ -508,3 +508,36 @@ public sealed class StockVentas : IStockVentas
         }
     }
 }
+
+/// <summary>Caso de uso: fijar los niveles de reposición (stock mínimo y máximo) de un artículo.</summary>
+public sealed class EstablecerNivelesStock
+{
+    private readonly IRepositorioProductos _productos;
+    private readonly IUnidadDeTrabajoCatalogo _unidad;
+    private readonly IReloj _reloj;
+
+    public EstablecerNivelesStock(IRepositorioProductos productos, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
+    {
+        _productos = productos;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid productoId, decimal minimo, decimal maximo, CancellationToken ct = default)
+    {
+        var producto = await _productos.ObtenerPorIdAsync(productoId, ct).ConfigureAwait(false);
+        if (producto is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
+        }
+
+        var r = producto.EstablecerNiveles(minimo, maximo, _reloj);
+        if (r.EsFallo)
+        {
+            return r;
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}

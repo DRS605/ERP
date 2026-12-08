@@ -295,6 +295,32 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Si se llevan existencias de este artículo (los servicios normalmente no).</summary>
     public bool ControlarStock { get; private set; }
 
+    /// <summary>Stock mínimo deseado (punto de reposición). 0 = sin control de mínimos.</summary>
+    public decimal StockMinimo { get; private set; }
+
+    /// <summary>Stock máximo deseado (objetivo al reponer). 0 = reponer solo hasta el mínimo.</summary>
+    public decimal StockMaximo { get; private set; }
+
+    /// <summary>Fija los niveles de reposición (mínimo y máximo).</summary>
+    public Resultado EstablecerNiveles(decimal minimo, decimal maximo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (minimo < 0m || maximo < 0m)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.niveles_negativos", "Los niveles de stock no pueden ser negativos."));
+        }
+
+        if (maximo > 0m && maximo < minimo)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.niveles_incoherentes", "El stock máximo debe ser mayor o igual que el mínimo."));
+        }
+
+        StockMinimo = Math.Round(minimo, 3, MidpointRounding.AwayFromZero);
+        StockMaximo = Math.Round(maximo, 3, MidpointRounding.AwayFromZero);
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
     /// <summary>
     /// Actividad de negocio (línea/división del grupo) con la que se clasifica el artículo. Segmenta
     /// el catálogo y controla qué usuarios lo ven en Artículos. Null = sin actividad (visible a todos).

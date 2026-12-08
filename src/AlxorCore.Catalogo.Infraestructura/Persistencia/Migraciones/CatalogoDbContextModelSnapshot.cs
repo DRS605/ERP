@@ -277,6 +277,14 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(10)")
                         .HasColumnName("seguimiento");
 
+                    b.Property<decimal>("StockMaximo")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("stock_maximo");
+
+                    b.Property<decimal>("StockMinimo")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("stock_minimo");
+
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(20)

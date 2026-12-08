@@ -1585,9 +1585,19 @@
         :vacio("productos","Sin almacenes","Crea tu primer almacén para llevar stock por ubicaciones.",`<button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button>`);
       const hayCompuestos=_cacheProdInv.some(x=>x.esCompuesto);
       const btnMontaje=hayCompuestos?`<button class="btn small ghost" onclick="modalMontaje()">Montar compuesto</button> `:'';
-      view(panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
+      view(`<div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
         +`<div id="inv_stock"></div>`);
+      invReposicion();
     }
+    async function invReposicion(){
+      const cont=document.getElementById("inv_repos"); if(!cont) return;
+      let rep=[]; try{ rep=await api("/productos/reposicion"); }catch(e){ return; }
+      if(!rep.length){ cont.innerHTML=""; return; }
+      window._repos=rep;
+      const filas=rep.map((r,i)=>`<tr><td><strong>${cpEscapar(r.nombre)}</strong>${r.referencia?` <span class="muted" style="font-size:12px">${cpEscapar(r.referencia)}</span>`:''}</td><td class="num"><span class="pill ${r.stockActual<=0?'neg':'wait'}">${numCant(r.stockActual)}</span></td><td class="num muted">${numCant(r.stockMinimo)}</td><td class="num"><strong>${numCant(r.cantidadSugerida)}</strong></td><td class="muted">${r.proveedorHabitual?cpEscapar(r.proveedorHabitual):'—'}</td><td class="right"><button class="btn small secondary" onclick="reposPedir(${i})">Pedir</button></td></tr>`).join("");
+      cont.innerHTML=panel("Reposición necesaria",`<p class="muted" style="font-size:12.5px;margin:0 0 10px">Artículos por debajo de su stock mínimo. La cantidad sugerida repone hasta el máximo (o el mínimo si no hay máximo).</p><table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Sugerido</th><th>Proveedor habitual</th><th></th></tr></thead><tbody>${filas}</tbody></table>`);
+    }
+    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorHabitual||null,[{d:r.nombre,c:r.cantidadSugerida,p:r.precioCompra,prodId:r.productoId}]); }
     async function verValoracion(){
       const cont=document.getElementById("inv_stock"); cont.innerHTML='<div class="muted">Calculando…</div>';
       const v=await api("/inventario/valoracion");
@@ -3729,11 +3739,16 @@
         </div>
       </details>`:''}
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="p_stock_ctrl" type="checkbox" style="width:auto" onchange="document.getElementById('p_stock_box').style.display=this.checked?'block':'none'"/> Llevar control de stock (existencias)</label>
-      <div id="p_stock_box" style="display:none;margin-top:8px"><label>Stock inicial (en unidad base)${editar?' <span class="muted">(no se modifica al editar; usa el botón de stock)</span>':''}</label><input id="p_stock_ini" type="number" step="0.001" value="0" ${editar?'disabled':''}/></div>
+      <div id="p_stock_box" style="display:none;margin-top:8px"><label>Stock inicial (en unidad base)${editar?' <span class="muted">(no se modifica al editar; usa el botón de stock)</span>':''}</label><input id="p_stock_ini" type="number" step="0.001" value="0" ${editar?'disabled':''}/>
+        <div class="grid2" style="margin-top:10px"><div><label>Stock mínimo <span class="muted" style="font-weight:400;font-size:11px">(punto de reposición)</span></label><input id="p_stock_min" type="number" step="0.001" value="0"/></div><div><label>Stock máximo <span class="muted" style="font-weight:400;font-size:11px">(objetivo al reponer)</span></label><input id="p_stock_max" type="number" step="0.001" value="0"/></div></div></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">El precio de compra sirve para calcular el margen en el informe de beneficio. El stock se descuenta automáticamente al facturar.</p><div id="p_cp"></div>`,
       async()=>{ const fc=Number(val("p_fcompra")||1)||1, fv=Number(val("p_fventa")||1)||1;
         const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:(p&&p.tipo)?p.tipo:"Servicio",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0)});
         const guardado=await api("/productos"+(editar?"/"+p.id:""),{method:editar?"PUT":"POST",body:b});
+        // Niveles de reposición (stock mínimo/máximo) si se lleva control de stock.
+        if(document.getElementById("p_stock_ctrl").checked){
+          try{ await api(`/productos/${guardado.id}/niveles-stock`,{method:"PUT",body:JSON.stringify({minimo:Number(val("p_stock_min")||0),maximo:Number(val("p_stock_max")||0)})}); }catch(e){}
+        }
         // Lista de materiales (si la sección existe): siempre se envía (lista vacía = quitar composición).
         if(document.getElementById("p_comp_lineas")){
           const comps=[...document.querySelectorAll('#p_comp_lineas .cmp-comp')].map(r=>({componenteId:r.querySelector('.cc-prod').value,cantidad:Number(r.querySelector('.cc-cant').value||0)})).filter(c=>c.componenteId&&c.cantidad>0);
@@ -3742,7 +3757,7 @@
         await cpGuardar("articulo", guardado.id, "cpa");
         vProductos(); });
       if(p){ rellenar({p_nombre:p.nombre,p_ref:p.referencia,p_precio:p.precioUnitario,p_compra:p.precioCompra,p_iva:p.codigoIva,p_prov:p.proveedorHabitualId,p_familiaId:p.familiaId,p_unidad:p.unidad||"ud",p_ucompra:p.unidadCompra,p_fcompra:p.factorCompra??1,p_uventa:p.unidadVenta,p_fventa:p.factorVenta??1,p_seguimiento:p.seguimiento||"Ninguno"});
-        if(p.controlarStock){ document.getElementById("p_stock_ctrl").checked=true; document.getElementById("p_stock_box").style.display="block"; } }
+        if(p.controlarStock){ document.getElementById("p_stock_ctrl").checked=true; document.getElementById("p_stock_box").style.display="block"; rellenar({p_stock_min:p.stockMinimo??0,p_stock_max:p.stockMaximo??0}); } }
       const ivaEl=document.getElementById("p_iva"); if(ivaEl) ivaEl.addEventListener("change",recalcPreciosFicha);
       recalcPreciosFicha();
       prevEnvase(); prevCompCoste(); cpCargar("articulo", editar?p.id:null, "p_cp", "cpa"); }

@@ -52,6 +52,14 @@ public static class EndpointsCatalogo
             .WithSummary("Histórico de movimientos de stock del producto.")
             .RequireAuthorization();
 
+        productos.MapGet("/reposicion", ReposicionAsync)
+            .WithSummary("Artículos por debajo de su stock mínimo, con cantidad sugerida y proveedor habitual.")
+            .RequireAuthorization();
+
+        productos.MapPut("/{id:guid}/niveles-stock", NivelesStockAsync)
+            .WithSummary("Fija el stock mínimo y máximo (reposición) de un artículo.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
         productos.MapPost("/{id:guid}/stock", RegistrarStockAsync)
             .WithSummary("Registra un movimiento de stock (entrada, salida o ajuste).")
             .RequierePermiso(Permisos.ProductoGestionar);
@@ -161,6 +169,42 @@ public static class EndpointsCatalogo
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false));
+    }
+
+    public sealed record PeticionNiveles(decimal Minimo, decimal Maximo);
+
+    public sealed record ReposicionDto(Guid ProductoId, string? Referencia, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo,
+        decimal CantidadSugerida, Guid? ProveedorHabitualId, string? ProveedorHabitual, decimal PrecioCompra);
+
+    private static async Task<IResult> NivelesStockAsync(Guid id, PeticionNiveles p, IContextoEmpresa contexto, EstablecerNivelesStock caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return (await caso.EjecutarAsync(id, p.Minimo, p.Maximo, ct).ConfigureAwait(false)).ASinContenido();
+    }
+
+    private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
+        ListarProductos productosCaso, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+
+        var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
+        var productos = await productosCaso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
+        var proveedores = await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false);
+        var nombreProveedor = proveedores.ToDictionary(x => x.Id, x => x.Nombre);
+
+        var reposicion = productos
+            .Where(p => p.ControlarStock && p.StockMinimo > 0m && p.Stock < p.StockMinimo)
+            .Select(p =>
+            {
+                var objetivo = p.StockMaximo > p.StockMinimo ? p.StockMaximo : p.StockMinimo;
+                var sugerida = Math.Round(objetivo - p.Stock, 3, MidpointRounding.AwayFromZero);
+                var provNombre = p.ProveedorHabitualId is { } pid && nombreProveedor.TryGetValue(pid, out var n) ? n : null;
+                return new ReposicionDto(p.Id, p.Referencia, p.Nombre, p.Stock, p.StockMinimo, p.StockMaximo, sugerida, p.ProveedorHabitualId, provNombre, p.PrecioCompra);
+            })
+            .OrderByDescending(r => r.StockMinimo - r.StockActual)
+            .ToList();
+
+        return Results.Ok(reposicion);
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
