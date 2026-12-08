@@ -2697,7 +2697,8 @@
     async function vPrevision(){
       view('<div class="muted">Cargando…</div>');
       const hoy=new Date().toISOString().slice(0,10);
-      const [fs,gs,previsiones,cartera,cuotas]=await Promise.all([api("/facturas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/tesoreria/previsiones").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[]),api("/financiacion/cuotas-pendientes").catch(()=>[])]);
+      const saldoParam=(window._proySaldo!=null&&window._proySaldo!=="")?("&saldoInicial="+window._proySaldo):"";
+      const [fs,gs,previsiones,cartera,cuotas,proy]=await Promise.all([api("/facturas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/tesoreria/previsiones").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[]),api("/financiacion/cuotas-pendientes").catch(()=>[]),api("/tesoreria/proyeccion?semanas=12"+saldoParam).catch(()=>null)]);
       const facs=fs.filter(f=>f.estado!=="Rectificada"&&f.estado!=="Anulada");
       const [sf,sg]=await Promise.all([
         Promise.all(facs.map(f=>api("/facturas/"+f.id+"/saldo").catch(()=>null))),
@@ -2723,7 +2724,29 @@
       const cuerpo=filas.length?`<table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="num">Entrada</th><th class="num">Salida</th><th class="num">Saldo proyectado</th><th>Origen</th><th></th></tr></thead><tbody>${trs}</tbody></table>
         <p class="muted" style="font-size:12px;margin:12px 0 0">El saldo se acumula por fecha. Las filas <span style="background:repeating-linear-gradient(135deg,var(--accent-soft),var(--accent-soft) 6px,transparent 6px,transparent 12px);padding:1px 8px;border-left:3px solid var(--accent)">rayadas</span> son previsiones (ingresos/gastos aún no documentados); el resto son vencimientos reales. Usa <strong>Columnas</strong> para elegir qué ver.</p>`
         :vacio("cobros","Sin vencimientos ni previsiones","Aquí verás tus cobros y pagos pendientes. También puedes añadir ingresos o gastos previstos para completar la previsión.",`<button class="btn small" onclick="modalPrevision()">+ Añadir previsión</button>`);
-      view(kpis+panel("Previsión de tesorería",cuerpo,`<button class="btn small" onclick="modalPrevision()">+ Añadir previsión</button>`));
+      // Flujo de caja proyectado (semana a semana, con saldo de partida y detección de descubierto).
+      let panelProyeccion="";
+      if(proy && proy.tramos && proy.tramos.length){
+        const minNeg=proy.saldoMinimo<0;
+        const filas=proy.tramos.map(t=>`<tr${t.saldoProyectado<0?' style="background:#fdecea"':''}>
+          <td>${t.vencido?'<span class="pill" style="background:#fdecea;color:var(--neg)">Vencido</span>':fdate(t.desde)+' – '+fdate(t.hasta)}</td>
+          <td class="num" style="color:var(--pos)">${t.entradas?eur(t.entradas):'—'}</td>
+          <td class="num" style="color:var(--neg)">${t.salidas?eur(t.salidas):'—'}</td>
+          <td class="num">${t.neto>0?'+':''}${eur(t.neto)}</td>
+          <td class="num"><strong class="${t.saldoProyectado<0?'neg':''}">${eur(t.saldoProyectado)}</strong></td></tr>`).join("");
+        const alerta=minNeg
+          ? `<span class="pill" style="background:#fdecea;color:var(--neg)">⚠ Descubierto previsto: saldo mínimo ${eur(proy.saldoMinimo)}${proy.fechaSaldoMinimo?(' el '+fdate(proy.fechaSaldoMinimo)):''}</span>`
+          : `<span class="pill ok">Sin descubiertos previstos · saldo mínimo ${eur(proy.saldoMinimo)}</span>`;
+        panelProyeccion=panel("Flujo de caja proyectado · 12 semanas",
+          `<p class="muted" style="margin:0 0 10px">Evolución del saldo previsto combinando cobros y pagos pendientes, cuotas de financiación y previsiones. Ajusta el <strong>saldo de partida</strong> con tu posición bancaria real.</p>
+           <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+             <div><label style="font-weight:650">Saldo de partida (€)</label><input type="number" step="0.01" id="proy_saldo" value="${proy.saldoInicial}" onchange="window._proySaldo=(this.value===''?null:(parseFloat(this.value)||0));vPrevision()" style="width:160px"/></div>
+             <div><span class="muted" style="font-size:12px">Saldo proyectado a 12 sem.</span><br><strong class="${proy.saldoFinal<0?'neg':''}">${eur(proy.saldoFinal)}</strong></div>
+             <div>${alerta}</div>
+           </div>
+           <table><thead><tr><th>Semana</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Neto</th><th class="num">Saldo proyectado</th></tr></thead><tbody>${filas}</tbody></table>`);
+      }
+      view(kpis+panelProyeccion+panel("Previsión de tesorería",cuerpo,`<button class="btn small" onclick="modalPrevision()">+ Añadir previsión</button>`));
     }
     function modalPrevision(){ const hoy=new Date().toISOString().slice(0,10);
       abrir("Añadir previsión",`<div class="grid2"><div><label>Tipo</label><select id="pv_sent"><option value="Ingreso">Ingreso previsto</option><option value="Gasto">Gasto previsto</option></select></div><div><label>Fecha prevista</label><input id="pv_fecha" type="date" value="${hoy}"/></div></div>

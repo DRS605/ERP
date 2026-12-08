@@ -159,4 +159,27 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
         var saldo = await pago.Content.ReadFromJsonAsync<SaldoResp>();
         saldo!.Estado.Should().Be("Liquidado");
     }
+
+    private sealed record ProyTramoResp(string Etiqueta, bool Vencido, decimal Entradas, decimal Salidas, decimal Neto, decimal SaldoProyectado);
+    private sealed record ProyResp(decimal SaldoInicial, decimal SaldoFinal, decimal SaldoMinimo, DateOnly? FechaSaldoMinimo, List<ProyTramoResp> Tramos);
+
+    [Fact]
+    public async Task La_proyeccion_acumula_el_saldo_y_detecta_el_descubierto()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var hoy = DateTime.UtcNow.Date;
+        // Un pago previsto de 200 dentro de 3 días y un cobro previsto de 500 dentro de 20 días.
+        await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Gasto", Concepto = "Pago previsto", Importe = 200m, Fecha = hoy.AddDays(3).ToString("yyyy-MM-dd") });
+        await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro previsto", Importe = 500m, Fecha = hoy.AddDays(20).ToString("yyyy-MM-dd") });
+
+        // Con un saldo de partida de 100: el pago de 200 lo deja en −100 (descubierto) antes de recuperarse a 400.
+        var proy = await cliente.GetFromJsonAsync<ProyResp>("/tesoreria/proyeccion?saldoInicial=100&semanas=12");
+
+        proy!.SaldoInicial.Should().Be(100m);
+        proy.SaldoFinal.Should().Be(400m);       // 100 − 200 + 500
+        proy.SaldoMinimo.Should().Be(-100m);      // tras el pago, antes del cobro
+        proy.Tramos.Should().Contain(t => t.Salidas == 200m);
+        proy.Tramos.Should().Contain(t => t.Entradas == 500m);
+    }
 }

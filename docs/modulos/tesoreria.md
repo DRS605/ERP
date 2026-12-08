@@ -33,6 +33,19 @@ reales; solo proyecta. La UI monta una **malla de previsión** que combina los v
 **saldo proyectado** y distingue las previsiones a simple vista (se eliminan con un clic). RLS por
 empresa (migración `PrevisionTesoreria`).
 
+## Flujo de caja proyectado
+
+`GET /tesoreria/proyeccion?saldoInicial=&semanas=` calcula en servidor el **flujo de caja proyectado**
+semana a semana (`ProyeccionTesoreriaDto`). Consolida todos los vencimientos previstos: facturas
+emitidas pendientes de cobro (por su vencimiento), gastos pendientes de pago, cartera inicial viva,
+cuotas de préstamos y leasing, y las previsiones manuales. Agrupa por semana (más un tramo «Vencido»
+para lo atrasado), parte de un **saldo de partida** (el indicado, o por defecto el neto cobrado −
+pagado) y acumula el **saldo proyectado**, devolviendo además el **saldo mínimo** y la fecha en que se
+alcanza (detección de **descubierto**). `semanas` admite de 1 a 26 (12 por defecto). El cálculo usa una
+única consulta por lote del liquidado por documento, en lugar de N consultas. En la interfaz es el panel
+«Flujo de caja proyectado» (saldo de partida editable; tramos en rojo cuando el saldo previsto es
+negativo).
+
 ## Conciliación bancaria (Norma 43)
 
 `POST /tesoreria/conciliacion` recibe el contenido de un extracto bancario en formato **Norma 43**

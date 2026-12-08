@@ -124,7 +124,21 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Elimina una previsión.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
+        rutas.MapGet("/tesoreria/proyeccion", ProyeccionAsync)
+            .WithTags("Tesorería").WithSummary("Flujo de caja proyectado semana a semana (saldo previsto).")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         return rutas;
+    }
+
+    private static async Task<IResult> ProyeccionAsync(decimal? saldoInicial, int? semanas, IContextoEmpresa contexto, ProyectarTesoreria caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, saldoInicial, semanas ?? 12, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> RemesaAsync(GenerarRemesaComando comando, IContextoEmpresa contexto, GenerarRemesaSepa caso, CancellationToken ct)
