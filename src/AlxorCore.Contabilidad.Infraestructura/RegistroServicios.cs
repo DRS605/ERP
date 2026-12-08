@@ -49,6 +49,8 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarPerdidasGanancias>();
         servicios.AddScoped<GenerarBalanceSituacion>();
         servicios.AddScoped<GenerarCuentasAnuales>();
+        servicios.AddScoped<GenerarEstadoFlujos>();
+        servicios.AddScoped<GenerarEstadoCambiosPatrimonio>();
         servicios.AddScoped<CalcularRatiosFinancieros>();
         servicios.AddScoped<CompararEjercicios>();
         servicios.AddScoped<CerrarEjercicio>();

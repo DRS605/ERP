@@ -1789,7 +1789,7 @@
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
-      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif,pvr,ratios,comp]=await Promise.all([
+      const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif,pvr,ratios,comp,efe,ecpn]=await Promise.all([
         api("/contabilidad/config"),
         api("/contabilidad/diario?ejercicio="+anio),
         api("/contabilidad/balance?ejercicio="+anio),
@@ -1805,6 +1805,8 @@
         api("/contabilidad/presupuesto-vs-real?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/ratios?ejercicio="+anio).catch(()=>null),
         api("/contabilidad/comparativa?ejercicio="+anio+"&anios=3").catch(()=>null),
+        api("/contabilidad/flujos-efectivo?ejercicio="+anio).catch(()=>null),
+        api("/contabilidad/cambios-patrimonio?ejercicio="+anio).catch(()=>null),
       ]);
       window._ctaOpts=cuentas;
       const modo=cfg.modo||"Simple";
@@ -2077,10 +2079,34 @@
           <tr><td>Impuesto sobre beneficios</td><td class="num">${eur(-pg.impuestoSociedades)}</td></tr>
           <tr style="border-top:2px solid var(--line)"><td><strong>Resultado del ejercicio</strong></td><td class="num"><strong>${eur(pg.resultadoEjercicio)}</strong></td></tr>
           </tbody></table>`;
+        // Estado de Flujos de Efectivo (EFE) y Estado de Cambios en el Patrimonio Neto (ECPN).
+        let efeHtml="";
+        if(efe){
+          efeHtml=`<label style="margin-top:18px;display:block;font-weight:650">Estado de Flujos de Efectivo</label>
+            <table><tbody>
+              <tr><td>Flujos de efectivo de las actividades de explotación</td><td class="num">${eur(efe.flujosExplotacion)}</td></tr>
+              <tr><td>Flujos de efectivo de las actividades de inversión</td><td class="num">${eur(efe.flujosInversion)}</td></tr>
+              <tr><td>Flujos de efectivo de las actividades de financiación</td><td class="num">${eur(efe.flujosFinanciacion)}</td></tr>
+              <tr style="border-top:1px solid var(--line)"><td><strong>Variación neta del efectivo</strong></td><td class="num"><strong>${eur(efe.variacionNeta)}</strong></td></tr>
+              <tr><td>Efectivo al inicio del ejercicio</td><td class="num">${eur(efe.efectivoInicial)}</td></tr>
+              <tr style="border-top:2px solid var(--line)"><td><strong>Efectivo al final del ejercicio</strong></td><td class="num"><strong>${eur(efe.efectivoFinal)}</strong></td></tr>
+            </tbody></table>`;
+        }
+        let ecpnHtml="";
+        if(ecpn){
+          ecpnHtml=`<label style="margin-top:18px;display:block;font-weight:650">Estado de Cambios en el Patrimonio Neto</label>
+            <table><tbody>
+              <tr><td>Patrimonio neto al inicio del ejercicio</td><td class="num">${eur(ecpn.saldoInicial)}</td></tr>
+              <tr><td>(+) Resultado del ejercicio</td><td class="num">${eur(ecpn.resultado)}</td></tr>
+              <tr><td>(±) Otras variaciones (aportaciones, distribución…)</td><td class="num">${eur(ecpn.otrasVariaciones)}</td></tr>
+              <tr style="border-top:2px solid var(--line)"><td><strong>Patrimonio neto al final del ejercicio</strong></td><td class="num"><strong>${eur(ecpn.saldoFinal)}</strong></td></tr>
+            </tbody></table>`;
+        }
         panelAnuales=panel("Cuentas Anuales · "+anio,
           `<p class="muted" style="margin:0 0 10px">Modelo abreviado PGC-Pymes ${b.cuadra?'<span class="pill ok">Balance cuadra</span>':'<span class="pill wait">Descuadre</span>'} (aproximación, a validar con la gestoría).</p>
            <div class="grid2" style="align-items:start">${activo}${pasivo}</div>
-           <label style="margin-top:16px;display:block;font-weight:650">Cuenta de Pérdidas y Ganancias</label>${pygTabla}`);
+           <label style="margin-top:16px;display:block;font-weight:650">Cuenta de Pérdidas y Ganancias</label>${pygTabla}
+           ${efeHtml}${ecpnHtml}`);
       }
       let panelIS="";
       if(is200){

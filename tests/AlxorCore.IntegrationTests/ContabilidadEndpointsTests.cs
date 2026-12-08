@@ -569,4 +569,47 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
         ext.TotalDebe.Should().Be(500m);
         ext.TotalHaber.Should().Be(0m);
     }
+
+    private sealed record EfeResp(int Ejercicio, decimal FlujosExplotacion, decimal FlujosInversion,
+        decimal FlujosFinanciacion, decimal VariacionNeta, decimal EfectivoInicial, decimal EfectivoFinal);
+
+    [Fact]
+    public async Task El_estado_de_flujos_clasifica_explotacion_inversion_y_financiacion()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Cobro de venta (explotación +5.000), compra de maquinaria pagada (inversión −3.000),
+        // aportación de capital en banco (financiación +10.000).
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-02-01", "Cobro venta", "572", 5000m, 0m, "700", 0m, 5000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-02-05", "Compra maquinaria", "213", 3000m, 0m, "572", 0m, 3000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-02-10", "Aportación capital", "572", 10000m, 0m, "100", 0m, 10000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var efe = await cliente.GetFromJsonAsync<EfeResp>("/contabilidad/flujos-efectivo?ejercicio=2026");
+
+        efe!.FlujosExplotacion.Should().Be(5000m);
+        efe.FlujosInversion.Should().Be(-3000m);
+        efe.FlujosFinanciacion.Should().Be(10000m);
+        efe.VariacionNeta.Should().Be(12000m);
+        efe.EfectivoInicial.Should().Be(0m);
+        efe.EfectivoFinal.Should().Be(12000m);
+    }
+
+    private sealed record EcpnResp(int Ejercicio, decimal SaldoInicial, decimal Resultado, decimal OtrasVariaciones, decimal SaldoFinal);
+
+    [Fact]
+    public async Task El_estado_de_cambios_en_el_patrimonio_aisla_el_resultado()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        // Aportación de capital 10.000 y una venta de 5.000 (resultado del ejercicio).
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-01-02", "Capital", "572", 10000m, 0m, "100", 0m, 10000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await cliente.PostAsJsonAsync("/contabilidad/asientos", Asiento("2026-03-01", "Venta", "430", 5000m, 0m, "700", 0m, 5000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var ecpn = await cliente.GetFromJsonAsync<EcpnResp>("/contabilidad/cambios-patrimonio?ejercicio=2026");
+
+        ecpn!.SaldoInicial.Should().Be(0m);          // sin apertura
+        ecpn.Resultado.Should().Be(5000m);           // ingresos del ejercicio
+        ecpn.OtrasVariaciones.Should().Be(10000m);   // la aportación de capital
+        ecpn.SaldoFinal.Should().Be(15000m);         // 10.000 capital + 5.000 resultado
+    }
 }

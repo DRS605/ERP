@@ -98,6 +98,14 @@ public static class EndpointsContabilidad
             .WithSummary("Cuentas Anuales normalizadas (balance y PyG, PGC-Pymes).")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/flujos-efectivo", FlujosEfectivoAsync)
+            .WithSummary("Estado de Flujos de Efectivo (EFE): explotación, inversión y financiación.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapGet("/cambios-patrimonio", CambiosPatrimonioAsync)
+            .WithSummary("Estado de Cambios en el Patrimonio Neto (ECPN) del ejercicio.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapGet("/ratios", RatiosAsync)
             .WithSummary("Ratios financieros del ejercicio (liquidez, solvencia, endeudamiento, rentabilidad).")
             .RequierePermiso(Permisos.ContabilidadLeer);
@@ -238,6 +246,26 @@ public static class EndpointsContabilidad
     }
 
     private static async Task<IResult> VerificacionAsync(int? ejercicio, IContextoEmpresa contexto, VerificarIntegridad caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> FlujosEfectivoAsync(int? ejercicio, IContextoEmpresa contexto, GenerarEstadoFlujos caso, IReloj reloj, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, Ejercicio(ejercicio, reloj), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CambiosPatrimonioAsync(int? ejercicio, IContextoEmpresa contexto, GenerarEstadoCambiosPatrimonio caso, IReloj reloj, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {

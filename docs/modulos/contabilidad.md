@@ -215,6 +215,22 @@ resultado, total activo y patrimonio neto. En la interfaz, el panel «Comparativ
 los años en columnas con la variación del último frente al anterior (verde = mejora; en gastos, bajar
 es mejora). `anios` admite de 1 a 6 (3 por defecto).
 
+## Estados financieros: EFE y ECPN
+
+Además del balance y la cuenta de PyG, las Cuentas Anuales incluyen los otros dos estados principales,
+calculados desde los asientos del ejercicio (aproximación, a validar con la gestoría):
+
+- **Estado de Flujos de Efectivo** (`GET /contabilidad/flujos-efectivo?ejercicio=`): variación de la
+  tesorería (subgrupo 57) del ejercicio, clasificada por la contrapartida de cada movimiento en flujos
+  de **explotación**, **inversión** (contrapartida en inmovilizado grupo 2 o inversiones financieras
+  53/54) y **financiación** (grupo 1 o deudas financieras 50/51/52/55), con el efectivo al inicio (de
+  los asientos de apertura) y al final. La regularización y el cierre se excluyen.
+- **Estado de Cambios en el Patrimonio Neto** (`GET /contabilidad/cambios-patrimonio?ejercicio=`): parte
+  del patrimonio neto de apertura, suma el resultado del ejercicio y recoge el resto de variaciones
+  (aportaciones, distribución) hasta el patrimonio neto final (`EstadoCambiosPatrimonioDto`).
+
+En la interfaz aparecen bajo el panel «Cuentas Anuales», tras el balance y la PyG.
+
 ## Informes contables y extracto de cuenta
 
 El módulo cubre los informes contables habituales, todos acotados por ejercicio: **libro diario**
