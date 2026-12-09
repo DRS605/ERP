@@ -131,6 +131,11 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.Codigo).HasColumnName("codigo").HasMaxLength(Familia.LongitudMaximaCodigo);
         builder.Property(f => f.PadreId).HasColumnName("padre_id");
         builder.Property(f => f.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(f => f.CuentaVentas).HasColumnName("cuenta_ventas").HasMaxLength(15);
+        builder.Property(f => f.CuentaCompras).HasColumnName("cuenta_compras").HasMaxLength(15);
+        builder.Property(f => f.CodigoIvaDefecto).HasColumnName("codigo_iva_defecto").HasMaxLength(15);
+        builder.Property(f => f.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");
+        builder.Property(f => f.MargenObjetivo).HasColumnName("margen_objetivo").HasColumnType("numeric(5,2)");
         builder.Property(f => f.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(f => f.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 

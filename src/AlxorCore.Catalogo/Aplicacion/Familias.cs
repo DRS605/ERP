@@ -13,7 +13,12 @@ public sealed record FamiliaDto(
     Guid? PadreId,
     bool Activo,
     string RutaCompleta,
-    int Nivel);
+    int Nivel,
+    string? CuentaVentas = null,
+    string? CuentaCompras = null,
+    string? CodigoIvaDefecto = null,
+    Guid? ProveedorHabitualId = null,
+    decimal? MargenObjetivo = null);
 
 /// <summary>Nodo del árbol de familias (una familia con sus subfamilias anidadas).</summary>
 public sealed record FamiliaArbolDto(
@@ -24,7 +29,9 @@ public sealed record FamiliaArbolDto(
     IReadOnlyList<FamiliaArbolDto> Hijos);
 
 /// <summary>Datos para crear o actualizar una familia.</summary>
-public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null);
+public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null,
+    string? CuentaVentas = null, string? CuentaCompras = null, string? CodigoIvaDefecto = null,
+    Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null);
 
 /// <summary>Repositorio de familias (escritura y carga completa del árbol).</summary>
 public interface IRepositorioFamilias
@@ -147,6 +154,7 @@ public sealed class CrearFamilia
             return Resultado.Fallo<FamiliaDto>(familia.Error);
         }
 
+        familia.Valor.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj);
         _familias.Agregar(familia.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(await ComponerDtoAsync(grupoId, familia.Valor, ct).ConfigureAwait(false));
@@ -157,7 +165,8 @@ public sealed class CrearFamilia
         var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
         var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel);
+        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
+            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo);
     }
 }
 
@@ -217,6 +226,8 @@ public sealed class ActualizarFamilia
             return Resultado.Fallo<FamiliaDto>(actualizar.Error);
         }
 
+        familia.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj);
+
         if (activo)
         {
             familia.Activar(_reloj);
@@ -230,7 +241,8 @@ public sealed class ActualizarFamilia
 
         porId[familia.Id] = familia;
         var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        return Resultado.Ok(new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel));
+        return Resultado.Ok(new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
+            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo));
     }
 }
 
@@ -286,7 +298,8 @@ public sealed class ListarFamilias
             .Select(f =>
             {
                 var (ruta, nivel) = ArbolFamilias.RutaYNivel(f, porId);
-                return new FamiliaDto(f.Id, f.Nombre, f.Codigo, f.PadreId, f.Activo, ruta, nivel);
+                return new FamiliaDto(f.Id, f.Nombre, f.Codigo, f.PadreId, f.Activo, ruta, nivel,
+                    f.CuentaVentas, f.CuentaCompras, f.CodigoIvaDefecto, f.ProveedorHabitualId, f.MargenObjetivo);
             })
             .OrderBy(f => f.RutaCompleta, StringComparer.OrdinalIgnoreCase)
             .ToList();

@@ -216,3 +216,17 @@ duplicados ignorando mayúsculas) + activa. API `GET/POST/PUT/DELETE /caracteris
 esquema `catalogo`, tabla `caracteristica` (columna `valores` como `text[]`), migración
 `CatalogoCaracteristicas`. UI: panel **«Características»** en Datos maestros → Catálogo. Tests:
 unitarios de normalización e integración del CRUD y aislamiento por grupo.
+
+## Contabilización e IVA por familia
+
+La familia gana valores por defecto **heredables** por sus artículos (todos opcionales):
+
+- **Cuenta de ventas/ingresos** (700…) y **cuenta de compras/gastos** (600…): las usa la
+  contabilización automática cuando el artículo no tiene cuenta propia (complementa las reglas de
+  contabilización existentes).
+- **IVA por defecto** (código, p. ej. `IVA21`) y **margen objetivo** (%) informativo.
+
+Campos aditivos de `Familia` (se normalizan: cuentas e IVA en mayúsculas, margen 0-100). Migración
+`FamiliaContabilizacion`. API: `PeticionFamilia`/`DatosFamilia`/`FamiliaDto` (mismo `POST`/`PUT`
+`/familias`). UI: sección desplegable **«Contabilización e IVA por defecto»** en la ficha de familia.
+Tests: unitarios de normalización e integración de alta/edición y relectura.

@@ -118,13 +118,32 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("codigo");
 
+                    b.Property<string>("CodigoIvaDefecto")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("codigo_iva_defecto");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("CuentaCompras")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("cuenta_compras");
+
+                    b.Property<string>("CuentaVentas")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("cuenta_ventas");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<decimal?>("MargenObjetivo")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("margen_objetivo");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -135,6 +154,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("PadreId")
                         .HasColumnType("uuid")
                         .HasColumnName("padre_id");
+
+                    b.Property<Guid?>("ProveedorHabitualId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_habitual_id");
 
                     b.HasKey("Id");
 

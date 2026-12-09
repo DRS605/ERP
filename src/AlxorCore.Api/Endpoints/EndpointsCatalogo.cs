@@ -133,7 +133,12 @@ public static class EndpointsCatalogo
     }
 
     /// <summary>Cuerpo de la petición para crear o actualizar una familia.</summary>
-    public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true);
+    public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true,
+        string? CuentaVentas = null, string? CuentaCompras = null, string? CodigoIvaDefecto = null,
+        Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null);
+
+    private static DatosFamilia ADatos(PeticionFamilia p) =>
+        new(p.Nombre, p.Codigo, p.PadreId, p.CuentaVentas, p.CuentaCompras, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo);
 
     private static async Task<IResult> ListarFamiliasAsync(IContextoEmpresa contexto, ListarFamilias caso, CancellationToken ct)
     {
@@ -162,12 +167,12 @@ public static class EndpointsCatalogo
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var r = await caso.EjecutarAsync(contexto.GrupoId.Value, new DatosFamilia(peticion.Nombre, peticion.Codigo, peticion.PadreId), ct).ConfigureAwait(false);
+        var r = await caso.EjecutarAsync(contexto.GrupoId.Value, ADatos(peticion), ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/familias/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> ActualizarFamiliaAsync(Guid id, PeticionFamilia peticion, ActualizarFamilia caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, new DatosFamilia(peticion.Nombre, peticion.Codigo, peticion.PadreId), peticion.Activo, ct).ConfigureAwait(false)).AOk();
+        (await caso.EjecutarAsync(id, ADatos(peticion), peticion.Activo, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> EliminarFamiliaAsync(Guid id, EliminarFamilia caso, CancellationToken ct)
     {

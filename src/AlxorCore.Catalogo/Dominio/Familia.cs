@@ -46,9 +46,49 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
 
     public bool Activo { get; private set; }
 
+    // --- Contabilización e IVA por familia (heredable por sus artículos) ---
+
+    /// <summary>Cuenta contable de <b>ventas/ingresos</b> por defecto de los artículos de la familia (700…). Null = según reglas.</summary>
+    public string? CuentaVentas { get; private set; }
+
+    /// <summary>Cuenta contable de <b>compras/gastos</b> por defecto (600…). Null = según reglas.</summary>
+    public string? CuentaCompras { get; private set; }
+
+    /// <summary>Código de IVA por defecto para los artículos de la familia (p. ej. <c>IVA21</c>). Null = sin defecto.</summary>
+    public string? CodigoIvaDefecto { get; private set; }
+
+    /// <summary>Proveedor habitual por defecto de la familia. Null = sin proveedor.</summary>
+    public Guid? ProveedorHabitualId { get; private set; }
+
+    /// <summary>Margen objetivo (%) de la familia, informativo/heredable. Null = sin objetivo.</summary>
+    public decimal? MargenObjetivo { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
+
+    /// <summary>Fija la contabilización y los valores por defecto de la familia (todos opcionales).</summary>
+    public void EstablecerContabilizacion(string? cuentaVentas, string? cuentaCompras, string? codigoIvaDefecto, Guid? proveedorHabitualId, decimal? margenObjetivo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        CuentaVentas = NormalizarCuenta(cuentaVentas);
+        CuentaCompras = NormalizarCuenta(cuentaCompras);
+        CodigoIvaDefecto = string.IsNullOrWhiteSpace(codigoIvaDefecto) ? null : codigoIvaDefecto.Trim().ToUpperInvariant();
+        ProveedorHabitualId = proveedorHabitualId is { } g && g != Guid.Empty ? g : null;
+        MargenObjetivo = margenObjetivo is >= 0m and <= 100m ? margenObjetivo : null;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    private static string? NormalizarCuenta(string? v)
+    {
+        if (string.IsNullOrWhiteSpace(v))
+        {
+            return null;
+        }
+
+        var limpio = v.Trim();
+        return limpio.Length > 15 ? limpio[..15] : limpio;
+    }
 
     public static Resultado<Familia> Crear(Guid grupoId, string? nombre, Guid? padreId, string? codigo, IReloj reloj)
     {
