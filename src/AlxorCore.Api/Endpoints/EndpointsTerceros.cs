@@ -44,6 +44,18 @@ public static class EndpointsTerceros
             .WithSummary("Importa clientes desde CSV (previsualiza o confirma).")
             .RequierePermiso(Permisos.ClienteGestionar);
 
+        clientes.MapGet("/siguiente-codigo", async (IContextoEmpresa contexto, IRepositorioClientes repo, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                return Results.Ok(new { codigo = await repo.SiguienteCodigoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
+            })
+            .WithSummary("Siguiente código de cliente libre del grupo.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
         var proveedores = rutas.MapGroup("/proveedores").WithTags("Proveedores");
 
         proveedores.MapGet("", ListarProvAsync)
@@ -65,6 +77,18 @@ public static class EndpointsTerceros
         proveedores.MapPost("/importar", ImportarProveedoresAsync)
             .WithSummary("Importa proveedores por lotes desde CSV (previsualizar o aplicar).")
             .RequierePermiso(Permisos.GastoGestionar);
+
+        proveedores.MapGet("/siguiente-codigo", async (IContextoEmpresa contexto, IRepositorioProveedores repo, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                return Results.Ok(new { codigo = await repo.SiguienteCodigoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
+            })
+            .WithSummary("Siguiente código de proveedor libre del grupo.")
+            .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapPut("/{id:guid}", ActualizarProvAsync)
             .WithSummary("Actualiza un proveedor.")

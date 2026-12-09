@@ -4259,6 +4259,10 @@
       return panel("Campos personalizados",intro+cuerpo,`<button class="btn small" onclick="modalCampoPersonalizado()">+ Nuevo campo</button>`)
         +'<div style="height:16px"></div>'+panel("Campos de serie obligatorios",introEst+estBloques);
     }
+    // Pide al servidor el siguiente código libre y lo coloca en el campo.
+    async function codigoSiguiente(ruta, inputId, hintId, raiz){
+      try{ const r=await api("/"+ruta+"/siguiente-codigo"); document.getElementById(inputId).value=r.codigo||""; ctaDesdeCodigo(inputId,hintId,raiz); }catch(e){ toast(e.message,"err"); }
+    }
     // Muestra la cuenta contable derivada de un código: raíz (430/400) + código con ceros a la izquierda.
     function ctaDesdeCodigo(inputId, hintId, raiz){
       const hint=document.getElementById(hintId); if(!hint) return;
@@ -4488,7 +4492,7 @@
       rellenar({cond_iban:c.ibanDomiciliacion||"",cond_cta:c.cuentaContable||""});
     }
     async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
-      {id:"cli_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><input id="c_codigo" class="mono" placeholder="(automático)" oninput="ctaDesdeCodigo('c_codigo','c_codigo_cta','430')"/><div id="c_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
+      {id:"cli_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="c_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('c_codigo','c_codigo_cta','430')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('clientes','c_codigo','c_codigo_cta','430')">Siguiente</button></div><div id="c_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
         <label style="margin-top:14px">Tipo (opcional, para reglas de contabilización)</label>
@@ -4514,7 +4518,7 @@
       cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); cpEstandarMarcar("cliente"); }
     async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
       abrir(pr?"Editar proveedor":"Nuevo proveedor",tabs([
-      {id:"prov_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><input id="pr_codigo" class="mono" placeholder="(automático)" oninput="ctaDesdeCodigo('pr_codigo','pr_codigo_cta','400')"/><div id="pr_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
+      {id:"prov_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="pr_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('pr_codigo','pr_codigo_cta','400')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('proveedores','pr_codigo','pr_codigo_cta','400')">Siguiente</button></div><div id="pr_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="pr_nif"/></div><div><label>IRPF (opcional)</label><input id="pr_irpf" type="number" value="0"/></div></div>
         <div class="grid2"><div><label>Forma de pago</label><select id="pr_pago">${fp}</select></div><div><label>Email (opcional)</label><input id="pr_email"/></div></div>
         <label style="margin-top:14px">NIF-IVA intracomunitario (opcional, para el modelo 349)</label>
