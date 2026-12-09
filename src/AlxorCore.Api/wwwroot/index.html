@@ -534,8 +534,16 @@
       } catch(e){ err.textContent=e.message||"No se pudo iniciar sesión."; }
     }
     async function activarEmpresa(emp){
-      const sel=await api("/empresas/"+emp.id+"/seleccionar",{method:"POST"});
-      token=sel.token; empresa=emp; arrancar();
+      try{
+        const sel=await api("/empresas/"+emp.id+"/seleccionar",{method:"POST"});
+        token=sel.token; empresa=emp; arrancar();
+      }catch(e){
+        if(/dos pasos/i.test(e.message||"")){
+          window._emp2faPendiente=emp;
+          alert("Esta empresa exige verificación en dos pasos. Vamos a activarla en tu cuenta para poder entrar.");
+          preparar2fa();
+        } else { throw e; }
+      }
     }
     async function modalEmpresas(){
       const lista=await api("/empresas");
@@ -3490,14 +3498,23 @@
       }catch(e){ toast(e.message,"err"); }
     }
     async function panelSeguridadHtml(){
-      const e=await api("/auth/2fa").catch(()=>({activo:false,codigosRecuperacionPendientes:0}));
+      const [e,emp]=await Promise.all([api("/auth/2fa").catch(()=>({activo:false,codigosRecuperacionPendientes:0})),api("/empresas/actual").catch(()=>null)]);
       const cuerpo=e.activo
         ? `<p class="muted" style="margin:0 0 12px">La verificación en dos pasos está <strong style="color:var(--pos)">activa</strong>. Te quedan <strong>${e.codigosRecuperacionPendientes}</strong> códigos de recuperación.</p>
            <button class="btn small ghost" onclick="desactivar2fa()">Desactivar 2FA</button>`
         : `<p class="muted" style="margin:0 0 12px">Añade una segunda capa de seguridad: al entrar pedirá un código de tu app de autenticación (Google Authenticator, Authy, 1Password…).</p>
            <button class="btn small" onclick="preparar2fa()">Activar verificación en dos pasos</button>`;
-      return panel("Seguridad · verificación en dos pasos (2FA)",cuerpo);
+      const exige=emp&&emp.exigirDobleFactor;
+      const politica=`<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"/>
+        <p style="margin:0 0 6px"><strong>Política de la empresa</strong></p>
+        <p class="muted" style="margin:0 0 10px;font-size:12.5px">Si la activas, <strong>todos los usuarios</strong> deberán tener la verificación en dos pasos para entrar en esta empresa. Quien no la tenga, no podrá acceder hasta activarla.</p>
+        <label class="sw"><input type="checkbox" id="exige2fa" ${exige?"checked":""} onchange="toggleExigir2fa(this.checked)"/> Exigir 2FA a todos los usuarios de la empresa</label>`;
+      return panel("Seguridad · verificación en dos pasos (2FA)",cuerpo+politica);
     }
+    async function toggleExigir2fa(v){
+      try{ await api("/empresas/actual/exigir-2fa",{method:"PUT",body:JSON.stringify({exigir:v})});
+        toast(v?"La empresa exige 2FA a sus usuarios.":"Ya no se exige 2FA.","ok");
+      }catch(e){ toast(e.message,"err"); const el=document.getElementById("exige2fa"); if(el)el.checked=!v; } }
     async function preparar2fa(){
       try{
         const p=await api("/auth/2fa/preparar",{method:"POST"});
@@ -3513,7 +3530,9 @@
             abrir("Guarda tus códigos de recuperación",
               `<p class="muted" style="margin:0 0 10px">Guárdalos en un lugar seguro: sirven para entrar si pierdes el móvil. <strong>No se volverán a mostrar.</strong></p>
                <div style="background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;line-height:1.9">${lista}</div>`,()=>{});
-            document.getElementById("modalOk").style.display="none"; toast("Verificación en dos pasos activada.","ok"); if(vista==="ajustes")vAjustes(); });
+            document.getElementById("modalOk").style.display="none"; toast("Verificación en dos pasos activada.","ok");
+            if(window._emp2faPendiente){ const emp=window._emp2faPendiente; window._emp2faPendiente=null; setTimeout(()=>activarEmpresa(emp),300); }
+            else if(vista==="ajustes")vAjustes(); });
       }catch(e){ toast(e.message,"err"); }
     }
     async function desactivar2fa(){ if(!confirm("¿Desactivar la verificación en dos pasos?")) return;

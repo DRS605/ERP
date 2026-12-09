@@ -137,6 +137,12 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email_contacto");
 
+                    b.Property<bool>("ExigirDobleFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("exigir_doble_factor");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");

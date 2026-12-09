@@ -48,6 +48,10 @@ public static class EndpointsOrganizacion
             .WithSummary("Fija el método de valoración de existencias/consumos de la empresa (parámetro de implantación).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        empresas.MapPut("/actual/exigir-2fa", ExigirDobleFactorAsync)
+            .WithSummary("Exige (o no) la verificación en dos pasos a todos los usuarios de la empresa.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         empresas.MapPut("/actual/control-riesgo", ControlRiesgoAsync)
             .WithSummary("Fija el control de riesgo de la empresa (avisar o bloquear al superar el límite).")
             .RequierePermiso(Permisos.EmpresaAjustes);
@@ -191,7 +195,8 @@ public static class EndpointsOrganizacion
         return Results.Ok(empresas);
     }
 
-    private static async Task<IResult> SeleccionarAsync(Guid empresaId, ClaimsPrincipal usuario, SeleccionarEmpresa caso, CancellationToken ct)
+    private static async Task<IResult> SeleccionarAsync(Guid empresaId, ClaimsPrincipal usuario, SeleccionarEmpresa caso,
+        AlxorCore.Identidad.Aplicacion.CasosDeUso.ConsultarDobleFactor dobleFactor, CancellationToken ct)
     {
         var identidad = usuario.ObtenerIdentidad();
         if (identidad is null)
@@ -199,7 +204,10 @@ public static class EndpointsOrganizacion
             return ResultadosHttp.AProblema(Error.NoAutenticado("auth.token_invalido", "El token no identifica al usuario."));
         }
 
-        var resultado = await caso.EjecutarAsync(identidad, empresaId, ct).ConfigureAwait(false);
+        var estado = await dobleFactor.EjecutarAsync(identidad.Id, ct).ConfigureAwait(false);
+        var dobleFactorActivo = estado.EsCorrecto && estado.Valor.Activo;
+
+        var resultado = await caso.EjecutarAsync(identidad, empresaId, dobleFactorActivo, ct).ConfigureAwait(false);
         return resultado.AOk();
     }
 
@@ -223,6 +231,16 @@ public static class EndpointsOrganizacion
 
         var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
         return resultado.AOk();
+    }
+
+    private static async Task<IResult> ExigirDobleFactorAsync(ExigirDobleFactorComando comando, IContextoEmpresa contexto, ActualizarExigirDobleFactor caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> MetodoValoracionAsync(MetodoValoracionComando comando, IContextoEmpresa contexto, ActualizarMetodoValoracion caso, CancellationToken ct)

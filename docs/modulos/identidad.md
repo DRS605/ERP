@@ -70,6 +70,23 @@ Los errores se devuelven como `ProblemDetails` (RFC 7807) con un `codigo` establ
 el `Resultado` del dominio: validación → 400, no autenticado → 401, prohibido → 403, no encontrado
 → 404, conflicto → 409.
 
+## Verificación en dos pasos (2FA)
+
+2FA basado en **TOTP** (RFC 6238, compatible con Google Authenticator, Authy, 1Password…), con
+**códigos de recuperación** (de un solo uso, guardados cifrados) por si se pierde el móvil:
+
+- `POST /auth/2fa/preparar` genera un secreto y el URI `otpauth://`; `POST /auth/2fa/activar` lo activa
+  verificando un código y devuelve los códigos de recuperación; `GET /auth/2fa` da el estado;
+  `POST /auth/2fa/desactivar` lo desactiva. En el **login**, si el usuario tiene 2FA activo, el primer
+  intento devuelve un reto (`requiere2fa`) y debe repetirse con el código (TOTP o de recuperación).
+
+**Política de empresa (cumplimiento):** una empresa puede **exigir 2FA** a todos sus usuarios
+(`PUT /empresas/actual/exigir-2fa`, permiso `empresa.ajustes`; el flag `ExigirDobleFactor` viaja en
+`EmpresaDto`). La exigencia se comprueba **al seleccionar la empresa** (`SeleccionarEmpresa`): si la
+empresa la exige y el usuario no tiene 2FA activo —comprobado en vivo— la selección se rechaza con
+`empresa.exige_2fa` (403) y no se emite token de empresa. El usuario puede activar su 2FA con el token
+base de login (los endpoints `/auth/2fa/*` no requieren empresa) y volver a entrar.
+
 ## Reglas e invariantes
 
 - El **correo es único** en la plataforma (índice único) y se normaliza (minúsculas, sin espacios).

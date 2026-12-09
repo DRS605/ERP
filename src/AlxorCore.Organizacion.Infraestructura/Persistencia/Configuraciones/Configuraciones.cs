@@ -45,6 +45,7 @@ internal sealed class ConfiguracionEmpresa : IEntityTypeConfiguration<Empresa>
         builder.Property(e => e.MetodoValoracion).HasColumnName("metodo_valoracion").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(e => e.ControlRiesgo).HasColumnName("control_riesgo").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(e => e.Plan).HasColumnName("plan").HasMaxLength(20).HasConversion<string>().HasDefaultValue(AlxorCore.Organizacion.Dominio.PlanSuscripcion.Autonomo).IsRequired();
+        builder.Property(e => e.ExigirDobleFactor).HasColumnName("exigir_doble_factor").HasDefaultValue(false).IsRequired();
         builder.Property(e => e.Telefono).HasColumnName("telefono").HasMaxLength(40);
         builder.Property(e => e.Web).HasColumnName("web").HasMaxLength(120);
         builder.Property(e => e.EmailContacto).HasColumnName("email_contacto").HasMaxLength(254);

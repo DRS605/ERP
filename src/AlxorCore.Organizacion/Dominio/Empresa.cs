@@ -94,6 +94,9 @@ public sealed class Empresa : RaizAgregado<Guid>
     /// <summary>Logotipo (PNG) que se imprime en la cabecera de los documentos. Opcional.</summary>
     public byte[]? LogoPng { get; private set; }
 
+    /// <summary>Si es verdadero, los usuarios deben tener la verificación en dos pasos activa para entrar.</summary>
+    public bool ExigirDobleFactor { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -229,6 +232,14 @@ public sealed class Empresa : RaizAgregado<Guid>
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ControlRiesgo = control;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>Exige (o no) la verificación en dos pasos a todos los usuarios al entrar en esta empresa.</summary>
+    public void EstablecerExigirDobleFactor(bool exigir, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ExigirDobleFactor = exigir;
         ActualizadoEn = reloj.AhoraUtc;
     }
 }
