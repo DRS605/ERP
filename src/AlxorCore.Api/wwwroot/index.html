@@ -98,9 +98,17 @@
     .navhead:hover { background: var(--side-hover); color:#fff; }
     .navhead .chev { width:15px; height:15px; margin-left:auto; stroke: currentColor; fill:none; stroke-width:2; opacity:.5; transition: transform .18s; }
     .navgroup.closed .chev { transform: rotate(-90deg); }
-    .subnav { overflow:hidden; max-height: 320px; transition: max-height .2s ease; }
+    .subnav { overflow:hidden; max-height: 1600px; transition: max-height .25s ease; }
     .navgroup.closed .subnav { max-height: 0; }
     nav a.navsub { padding: 8px 12px 8px 42px; font-weight: 480; margin-bottom: 1px; font-size:13.5px; }
+    .navsubgroup { margin: 2px 0; }
+    .navsubhead { display:flex; align-items:center; gap:8px; padding: 7px 12px 7px 30px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--side-muted); cursor: pointer; user-select:none; border-radius:8px; }
+    .navsubhead:hover { color:#fff; background: var(--side-hover); }
+    .navsubhead .chev2 { width:13px; height:13px; margin-left:auto; stroke: currentColor; fill:none; stroke-width:2.2; opacity:.55; transition: transform .18s; }
+    .navsubgroup.closed .chev2 { transform: rotate(-90deg); }
+    .subnav2 { overflow:hidden; max-height: 600px; transition: max-height .2s ease; }
+    .navsubgroup.closed .subnav2 { max-height: 0; }
+    .subnav2 a.navsub { padding-left: 52px; }
     .sidebar .spacer { flex:1; }
     .userbox { display:flex; align-items:center; gap:10px; padding: 12px 10px 4px; border-top: 1px solid rgba(255,255,255,.10); margin-top:6px; }
     .userbox .avatar { width:34px; height:34px; }
@@ -487,8 +495,17 @@
       { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
-      { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_formas","Formas de pago",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_riesgo","Control de riesgo",1],["cfg_cobro","Datos de cobro (SEPA)",2],["cfg_saldos","Saldos iniciales",2],["cfg_plantilla","Plantilla de documentos",1]] },
-      { t:"grupo", k:"admin", l:"Administración", cerrado:true, items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["cfg_modulos","Módulos",1],["cfg_plan","Plan y suscripción",1],["aprobaciones","Aprobaciones",3],["integraciones","API y webhooks",3],["cfg_importacion","Importar datos",1],["cfg_implantacion","Asistente de implantación",1],["cfg_apariencia","Apariencia",1],["cfg_personalizacion","Personalización",1],["cfg_sistema","Sistema y backups",1],["ajustes","Ver todo en una página",1]] },
+      { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
+        { s:"Terceros", items:[["clientes","Clientes",1],["proveedores","Proveedores",1]] },
+        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_actividades","Actividades de negocio",1]] },
+        { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
+        { s:"Condiciones comerciales", items:[["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
+      ] },
+      { t:"grupo", k:"admin", l:"Administración", cerrado:true, items:[
+        { s:"Seguridad y usuarios", items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["aprobaciones","Aprobaciones",3]] },
+        { s:"Plataforma", items:[["cfg_modulos","Módulos",1],["cfg_plan","Plan y suscripción",1],["integraciones","API y webhooks",3],["cfg_apariencia","Apariencia",1],["cfg_personalizacion","Personalización",1],["cfg_sistema","Sistema y backups",1]] },
+        { s:"Puesta en marcha", items:[["cfg_implantacion","Asistente de implantación",1],["cfg_importacion","Importar datos",1],["ajustes","Ver todo en una página",1]] },
+      ] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
     const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", bancos:"Cuentas bancarias", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
@@ -499,13 +516,22 @@
           if (!moduloActivo(n.k, n.min)) return "";
           return `<a class="navitem" data-k="${n.k}" onclick="ir('${n.k}')">${ICON[n.k]}<span>${n.l}</span></a>`;
         }
-        const visibles = n.items.filter(it => moduloActivo(it[0], it[2]));
-        if (!visibles.length) return "";   // carpeta sin opciones para este plan: se oculta
-        const links = visibles.map(([k,l]) => `<a class="navsub" data-k="${k}" onclick="ir('${k}')"><span>${l}</span></a>`).join("");
-        return `<div class="navgroup${n.cerrado?' closed':''}" data-g="${n.k}"><div class="navhead" onclick="toggleGrupo('${n.k}')">${ICON[n.k]}<span>${n.l}</span><svg class="chev" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6"/></svg></div><div class="subnav">${links}</div></div>`;
+        const inner = renderNavItems(n.items);
+        if (!inner) return "";   // carpeta sin opciones para este plan: se oculta
+        return `<div class="navgroup${n.cerrado?' closed':''}" data-g="${n.k}"><div class="navhead" onclick="toggleGrupo('${n.k}')">${ICON[n.k]}<span>${n.l}</span><svg class="chev" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6"/></svg></div><div class="subnav">${inner}</div></div>`;
+      }).join("");
+    }
+    const navLeaf = ([k,l]) => `<a class="navsub" data-k="${k}" onclick="ir('${k}')"><span>${l}</span></a>`;
+    function renderNavItems(items){
+      return items.map(it => {
+        if (Array.isArray(it)) return moduloActivo(it[0], it[2]) ? navLeaf(it) : "";
+        const vis = it.items.filter(x => moduloActivo(x[0], x[2]));   // subgrupo anidado
+        if (!vis.length) return "";
+        return `<div class="navsubgroup"><div class="navsubhead" onclick="toggleSub(this)"><span>${it.s}</span><svg class="chev2" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6"/></svg></div><div class="subnav2">${vis.map(navLeaf).join("")}</div></div>`;
       }).join("");
     }
     function toggleGrupo(g){ document.querySelector(`.navgroup[data-g="${g}"]`).classList.toggle("closed"); }
+    function toggleSub(el){ el.closest(".navsubgroup").classList.toggle("closed"); }
 
     async function api(path, opts={}) {
       const h = Object.assign({ "Content-Type":"application/json" }, opts.headers||{});
@@ -620,7 +646,7 @@
       if(vista==="tpv" && k!=="tpv" && typeof tpvParar==="function") tpvParar(); vista=k;
       document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active",a.dataset.k===k));
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
-      const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed");
+      const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed"); const sg=act&&act.closest(".navsubgroup"); if(sg) sg.classList.remove("closed");
       document.getElementById("viewTitle").textContent=TITULOS[k]||(CFG[k]&&CFG[k].t)||k;
       if(CFG[k]){ vCfg(k); return; }
       ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,bancos:vCuentasBanco,cartera:vCartera,financiacion:vFinanciacion,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
@@ -3464,6 +3490,29 @@
       const intro=`<p class="muted" style="margin:0 0 16px">Cada serie numera sus facturas de forma <strong>correlativa y sin huecos</strong>, y reinicia el contador cada ejercicio. Al emitir una factura podrás elegir en qué serie va.</p>`;
       return panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
     }
+    async function panelTiposIvaHtml(){
+      const lista=await api("/tipos-iva");
+      const pct=v=>Number(v).toLocaleString("es-ES",{minimumFractionDigits:0,maximumFractionDigits:2})+" %";
+      const filas=lista.slice().sort((a,b)=>b.porcentaje-a.porcentaje||(a.codigo<b.codigo?-1:1)).map(t=>{
+        const rec=t.recargoEquivalencia>0?pct(t.recargoEquivalencia):'<span class="muted">—</span>';
+        const estado=t.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>';
+        const clase=t.repercute?t.clase:`${t.clase} · <span class="muted">no repercute</span>`;
+        return `<tr><td><strong class="mono">${t.codigo}</strong></td><td>${t.nombre}</td><td class="num mono">${pct(t.porcentaje)}</td><td class="num mono">${rec}</td><td class="muted" style="font-size:12.5px">${clase}</td><td>${estado}</td></tr>`;}).join("");
+      const cuerpo=lista.length?`<table><thead><tr><th>Código</th><th>Nombre</th><th class="num">Tipo</th><th class="num">R. equiv.</th><th>Clase</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("ajustes","Sin tipos de IVA","El catálogo estándar español (21 %, 10 %, 4 %, exento…) se siembra automáticamente la primera vez que se factura.");
+      const intro=`<p class="muted" style="margin:0 0 16px">Catálogo de tipos de IVA/IGIC de la empresa. Al emitir una factura, cada línea resuelve aquí su porcentaje y su clase; si un código no existe, se aplica el respaldo estatal vigente.</p>`;
+      return panel("Tipos de IVA",intro+cuerpo);
+    }
+    async function panelActividadesHtml(){
+      const lista=await api("/actividades");
+      const filas=lista.slice().sort((a,b)=>a.nombre<b.nombre?-1:1).map(a=>{
+        const estado=a.activa?'<span class="pill ok">Activa</span>':'<span class="pill wait">Inactiva</span>';
+        return `<tr><td><strong>${a.nombre}</strong></td><td>${estado}</td></tr>`;}).join("");
+      const cuerpo=lista.length?`<table><thead><tr><th>Actividad de negocio</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("ajustes","Sin actividades de negocio","Define las actividades (líneas o divisiones de negocio) para segmentar la operativa y la visibilidad por usuario.");
+      const intro=`<p class="muted" style="margin:0 0 16px">Las actividades de negocio (líneas o divisiones) permiten segmentar la operativa y controlar qué áreas y artículos ve cada usuario.</p>`;
+      return panel("Actividades de negocio",intro+cuerpo);
+    }
     // Registro de secciones de configuración/maestros: cada una renderiza su panel por separado (menú en árbol).
     const CFG = {
       cfg_datos:{t:"Datos de empresa",f:()=>panelDatosHtml()},
@@ -3475,6 +3524,8 @@
       cfg_cobro:{t:"Datos de cobro (SEPA)",f:()=>panelCobroHtml()},
       cfg_saldos:{t:"Saldos iniciales",f:()=>panelSaldosInicialesHtml()},
       cfg_plantilla:{t:"Plantilla de documentos",f:panelPlantillaHtml},
+      cfg_iva:{t:"Tipos de IVA",f:panelTiposIvaHtml},
+      cfg_actividades:{t:"Actividades de negocio",f:panelActividadesHtml},
       cfg_usuarios:{t:"Usuarios",f:panelUsuariosHtml},
       cfg_roles:{t:"Roles y permisos",f:panelRolesHtml},
       cfg_seguridad:{t:"Seguridad · verificación en dos pasos",f:panelSeguridadHtml},
