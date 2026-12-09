@@ -1414,6 +1414,7 @@
       view('<div class="muted">Cargando…</div>');
       const ordenes=await api("/produccion/ordenes");
       const acc=o=>{ const b=[];
+        if(o.estado==="Planificada"||o.estado==="EnCurso"){ b.push(`<button class="btn small ghost" title="Disponibilidad de componentes" onclick="verDisponibilidadOrden('${o.id}')">Materiales</button>`); }
         if(o.estado==="Planificada"){ b.push(`<button class="btn small secondary" onclick="accionOrden('${o.id}','iniciar')">Iniciar</button>`); }
         if(o.estado==="Planificada"||o.estado==="EnCurso"){ b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="accionOrden('${o.id}','terminar')">Terminar</button>`); b.push(`<button class="btn small ghost" onclick="accionOrden('${o.id}','cancelar')" title="Cancelar">✕</button>`); }
         return b.join(" "); };
@@ -1424,6 +1425,15 @@
     }
     async function accionOrden(id,accion){ if(accion==="cancelar"&&!confirm("¿Cancelar la orden?"))return;
       try{ await api(`/produccion/ordenes/${id}/${accion}`,{method:"POST"}); toast("Orden "+({iniciar:"iniciada",terminar:"terminada · stock actualizado",cancelar:"cancelada"}[accion])+".","ok"); vProduccion(); }catch(e){ toast(e.message,"err"); } }
+    async function verDisponibilidadOrden(id){
+      let d; try{ d=await api("/produccion/ordenes/"+id+"/disponibilidad"); }catch(e){ toast(e.message,"err"); return; }
+      const filas=(d.componentes||[]).map(c=>`<tr><td>${cpEscapar(c.nombre)}</td><td class="num">${numCant(c.necesaria)}</td><td class="num">${numCant(c.fisico)}</td><td class="num">${c.falta>0?`<strong class="neg" style="color:var(--neg)">${numCant(c.falta)}</strong>`:'<span class="muted">—</span>'}</td></tr>`).join("");
+      const estado=d.completa?'<span class="pill ok">Hay stock de todos los componentes</span>':'<span class="pill wait">Faltan componentes (cómpralos o fabrícalos)</span>';
+      abrir("Disponibilidad de componentes",`<p style="margin:0 0 10px">${estado}</p>
+        <table><thead><tr><th>Componente</th><th class="num">Necesario</th><th class="num">Físico</th><th class="num">Falta</th></tr></thead><tbody>${filas}</tbody></table>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">Lo que falte alimenta automáticamente las <strong>necesidades de compra</strong> (Pedidos de compra).</p>`, null);
+      document.getElementById("modalOk").style.display="none";
+    }
     async function modalOrden(){
       const [prods,almacenes]=await Promise.all([api("/productos").catch(()=>[]),api("/inventario/almacenes").catch(()=>[])]);
       const compuestos=prods.filter(p=>p.esCompuesto);
@@ -1785,7 +1795,7 @@
       const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor habitual</span>'}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num"><strong>${numCant(n.aComprar)}</strong></td><td class="num">${eur(n.precioCompra)}</td></tr>`).join("");
       const accion=conProv.length?`<button class="btn small" onclick="generarEncargos()">Generar ${conProv.length} encargo(s)</button>`:"";
       return panel("Necesidades de compra (por ventas)",
-        `<p class="muted" style="margin:0 0 10px">Demanda pendiente de los pedidos de venta menos el stock físico y lo ya pedido a proveedor. Lo que falta es lo que hay que comprar.</p>
+        `<p class="muted" style="margin:0 0 10px">Demanda pendiente (pedidos de venta + componentes de órdenes de fabricación abiertas) menos el stock físico y lo ya pedido a proveedor. Lo que falta es lo que hay que comprar.</p>
          <table><thead><tr><th>Artículo</th><th>Proveedor habitual</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">A comprar</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
         accion);
     }

@@ -28,15 +28,17 @@ public sealed record EncargosGeneradosDto(
 public sealed class NecesidadesCompra
 {
     private readonly IDemandaVentas _demanda;
+    private readonly IDemandaProduccion _demandaProduccion;
     private readonly IExistenciasConsulta _existencias;
     private readonly IRepositorioPedidos _pedidos;
     private readonly IConsultaProductos _productos;
     private readonly IConsultaProveedores _proveedores;
 
-    public NecesidadesCompra(IDemandaVentas demanda, IExistenciasConsulta existencias, IRepositorioPedidos pedidos,
-        IConsultaProductos productos, IConsultaProveedores proveedores)
+    public NecesidadesCompra(IDemandaVentas demanda, IDemandaProduccion demandaProduccion, IExistenciasConsulta existencias,
+        IRepositorioPedidos pedidos, IConsultaProductos productos, IConsultaProveedores proveedores)
     {
         _demanda = demanda;
+        _demandaProduccion = demandaProduccion;
         _existencias = existencias;
         _pedidos = pedidos;
         _productos = productos;
@@ -45,7 +47,17 @@ public sealed class NecesidadesCompra
 
     public async Task<IReadOnlyList<NecesidadCompraDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var demanda = await _demanda.PendientePorProductoAsync(empresaId, ct).ConfigureAwait(false);
+        // Demanda total = pendiente de servir de ventas + componentes de órdenes de fabricación abiertas.
+        var ventas = await _demanda.PendientePorProductoAsync(empresaId, ct).ConfigureAwait(false);
+        var produccion = await _demandaProduccion.ComponentesPendientesAsync(empresaId, ct).ConfigureAwait(false);
+
+        var demandaPorProducto = new Dictionary<Guid, decimal>();
+        foreach (var d in ventas.Concat(produccion))
+        {
+            demandaPorProducto[d.ProductoId] = demandaPorProducto.GetValueOrDefault(d.ProductoId, 0m) + d.Cantidad;
+        }
+
+        var demanda = demandaPorProducto.Select(kv => new DemandaProducto(kv.Key, kv.Value)).ToList();
         if (demanda.Count == 0)
         {
             return [];

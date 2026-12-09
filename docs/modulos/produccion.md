@@ -30,6 +30,7 @@ Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_se
 |---|---|---|---|
 | `GET` | `/produccion/ordenes` | `produccion.leer` | Lista las órdenes de fabricación. |
 | `GET` | `/produccion/ordenes/{id}` | `produccion.leer` | Obtiene una orden. |
+| `GET` | `/produccion/ordenes/{id}/disponibilidad` | `produccion.leer` | Stock de los componentes: necesario, físico y lo que falta. |
 | `POST` | `/produccion/ordenes` | `produccion.gestionar` | Crea una orden (planifica la lista de materiales). **201** |
 | `POST` | `/produccion/ordenes/{id}/iniciar` | `produccion.gestionar` | Pasa a EnCurso. |
 | `POST` | `/produccion/ordenes/{id}/terminar` | `produccion.gestionar` | Consume componentes y produce el artículo. |
@@ -42,6 +43,16 @@ Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_se
 - El consumo/producción de stock se hace por el puerto `IMontajeProduccion`, implementado sobre el
   **montaje** del Inventario (`MontajeArticulo`). No es una transacción única entre módulos: cada
   módulo guarda su parte (mejora futura, *outbox*).
+- La **disponibilidad de componentes** cruza el plan de la orden con el stock físico multi-almacén por
+  el puerto `IExistenciasConsulta` (Inventario).
+
+## MRP ligero: la producción alimenta las compras
+
+La **demanda de componentes** de las órdenes abiertas (planificadas o en curso) se expone por el puerto
+`IDemandaProduccion` (lo implementa Producción). Compras la suma a la demanda de ventas al calcular las
+**necesidades de compra** (`GET /compras/necesidades-venta`): así el aprovisionamiento tiene en cuenta
+tanto lo que se vende como lo que hay que fabricar, netando contra el stock físico y lo ya pedido a
+proveedor. Lo que falte de un componente se convierte en un encargo a su proveedor habitual.
 
 ## Persistencia
 

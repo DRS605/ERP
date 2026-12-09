@@ -16,6 +16,7 @@ public static class EndpointsProduccion
         var g = rutas.MapGroup("/produccion/ordenes").WithTags("Producción");
         g.MapGet("", ListarAsync).WithSummary("Lista las órdenes de fabricación.").RequierePermiso(Permisos.ProduccionLeer);
         g.MapGet("/{id:guid}", ObtenerAsync).WithSummary("Obtiene una orden de fabricación.").RequierePermiso(Permisos.ProduccionLeer);
+        g.MapGet("/{id:guid}/disponibilidad", DisponibilidadAsync).WithSummary("Comprueba el stock de los componentes de la orden (necesario, físico y lo que falta).").RequierePermiso(Permisos.ProduccionLeer);
         g.MapPost("", CrearAsync).WithSummary("Crea una orden de fabricación (planifica la lista de materiales).").RequierePermiso(Permisos.ProduccionGestionar);
         g.MapPost("/{id:guid}/iniciar", IniciarAsync).WithSummary("Inicia la fabricación.").RequierePermiso(Permisos.ProduccionGestionar);
         g.MapPost("/{id:guid}/terminar", TerminarAsync).WithSummary("Termina la orden: consume componentes y produce el artículo.").RequierePermiso(Permisos.ProduccionGestionar);
@@ -33,6 +34,13 @@ public static class EndpointsProduccion
     {
         var dto = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
         return dto is null ? ResultadosHttp.AProblema(Error.NoEncontrado("orden.no_encontrada", "No se encontró la orden.")) : Results.Ok(dto);
+    }
+
+    private static async Task<IResult> DisponibilidadAsync(Guid id, IContextoEmpresa c, ComprobarDisponibilidadOrden caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.EjecutarAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> CrearAsync(CrearOrdenComando comando, IContextoEmpresa c, CrearOrden caso, CancellationToken ct)

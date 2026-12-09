@@ -65,7 +65,9 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 Calcula, por artículo, `aComprar = max(0, demanda_venta − físico − pendiente_de_recibir)`, donde:
 
 - **demanda_venta**: pendiente de servir de los pedidos de venta **confirmados o servidos** (puerto
-  `IDemandaVentas`, lo implementa Facturación).
+  `IDemandaVentas`, lo implementa Facturación), **más** los componentes de las órdenes de fabricación
+  abiertas (puerto `IDemandaProduccion`, lo implementa Producción): así se aprovisiona tanto lo que se
+  vende como lo que hay que fabricar.
 - **físico**: stock multi-almacén total del artículo (puerto `IExistenciasConsulta`, lo implementa
   Inventario) — se usa el **físico**, no el disponible, porque el stock reservado cubre esa misma demanda.
 - **pendiente_de_recibir**: lo ya pedido a proveedor y aún no recibido (pedidos de compra confirmados o
