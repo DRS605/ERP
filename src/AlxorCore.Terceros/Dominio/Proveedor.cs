@@ -77,6 +77,12 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     /// </summary>
     public string? Codigo { get; private set; }
 
+    /// <summary>
+    /// ¿Es un <b>acreedor</b> (prestaciones de servicios ajenas a la actividad principal, cuenta 410) en
+    /// lugar de un proveedor de la actividad (cuenta 400)? Cambia la raíz de su cuenta contable.
+    /// </summary>
+    public bool EsAcreedor { get; private set; }
+
     public string? NifFiscal { get; private set; }
 
     public string? Email { get; private set; }
@@ -131,6 +137,9 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     /// <summary>Establece el tipo/categoría del proveedor (se recorta; vacío = sin tipo).</summary>
     /// <summary>Fija el código de proveedor (dígitos, sin ceros a la izquierda; vacío = sin código).</summary>
     public void EstablecerCodigo(string? codigo) => Codigo = Cliente.NormalizarCodigo(codigo);
+
+    /// <summary>Marca el proveedor como acreedor (cuenta 410) o como proveedor de la actividad (cuenta 400).</summary>
+    public void EstablecerEsAcreedor(bool esAcreedor) => EsAcreedor = esAcreedor;
 
     public void EstablecerTipo(string? tipo)
     {

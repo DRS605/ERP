@@ -189,3 +189,21 @@ de contabilización para elegir la cuenta.
   el botón «Siguiente» de la ficha).
 
 Migración `CategoriaTercero` (tabla `categoria_tercero`).
+
+## Acreedores frente a proveedores
+
+Un proveedor puede marcarse como **acreedor** (campo `EsAcreedor`): un tercero que presta servicios
+ajenos a la actividad principal (gestoría, suministros, servicios varios). La diferencia es la **cuenta
+raíz**:
+
+- **Proveedor** de la actividad → raíz **400**.
+- **Acreedor** por prestaciones de servicios → raíz **410**.
+
+El código del tercero funciona igual en ambos casos; lo que cambia es la raíz: el código `7` de un
+proveedor es `40000007` y el de un acreedor `41000007`. El enum contable `TipoTerceroContable` gana el
+valor `Acreedor` (raíz 410) y la ficha, el listado y la subcuenta usan 400 o 410 según la marca.
+
+- **Ficha**: casilla «Es acreedor (cuenta 410…)»; la cuenta derivada y la subcuenta cambian en vivo.
+- **Listado**: columna «Clase» (Proveedor / Acreedor).
+
+Migración `ProveedorAcreedor` (columna `es_acreedor`).

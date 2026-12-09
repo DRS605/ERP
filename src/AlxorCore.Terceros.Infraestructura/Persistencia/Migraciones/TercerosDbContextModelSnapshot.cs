@@ -440,6 +440,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<bool>("EsAcreedor")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_acreedor");
+
                     b.Property<string>("FormaPago")
                         .IsRequired()
                         .HasMaxLength(20)

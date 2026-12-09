@@ -40,4 +40,15 @@ public class ProveedorTests
         p.PorcentajeIrpfDefecto.Should().Be(15m);
         p.FormaPago.Should().Be(FormaPago.Domiciliacion);
     }
+
+    [Fact]
+    public void Un_proveedor_puede_marcarse_como_acreedor()
+    {
+        var p = Proveedor.Crear(Guid.NewGuid(), "Gestoría", null, null, Direccion.Vacia, 0m, FormaPago.NoIndicada, new RelojFijo()).Valor;
+        p.EsAcreedor.Should().BeFalse();
+
+        p.EstablecerEsAcreedor(true);
+
+        p.EsAcreedor.Should().BeTrue();
+    }
 }

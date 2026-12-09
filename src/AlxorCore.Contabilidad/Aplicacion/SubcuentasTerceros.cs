@@ -9,6 +9,9 @@ public enum TipoTerceroContable
     Cliente = 1,
     Proveedor = 2,
     Trabajador = 3,
+
+    /// <summary>Acreedor por prestaciones de servicios ajenas a la actividad principal (raíz 410).</summary>
+    Acreedor = 4,
 }
 
 /// <summary>Subcuenta contable asignada a un tercero.</summary>
@@ -25,6 +28,7 @@ public static class SubcuentasTerceros
     {
         TipoTerceroContable.Cliente => PlanBasico.CuentaClientes,      // 430
         TipoTerceroContable.Proveedor => PlanBasico.CuentaProveedores, // 400
+        TipoTerceroContable.Acreedor => PlanBasico.CuentaAcreedores,   // 410
         TipoTerceroContable.Trabajador => PlanBasico.CuentaTrabajadores, // 465
         _ => PlanBasico.CuentaClientes,
     };

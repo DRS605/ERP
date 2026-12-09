@@ -195,6 +195,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(Proveedor.LongitudMaximaNombre).IsRequired();
         builder.Property(p => p.Codigo).HasColumnName("codigo").HasMaxLength(Proveedor.LongitudMaximaCodigo);
+        builder.Property(p => p.EsAcreedor).HasColumnName("es_acreedor").IsRequired();
         builder.Property(p => p.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
         builder.Property(p => p.Email).HasColumnName("email").HasMaxLength(254);
         builder.OwnsOne(p => p.Direccion, d =>
