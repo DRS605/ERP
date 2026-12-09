@@ -71,8 +71,12 @@ public static class RegistroServicios
         servicios.AddScoped<RechazarPresupuesto>();
 
         // Ciclo de venta: pedido de venta y albarán de entrega.
-        servicios.AddScoped<IRepositorioPedidosVenta, RepositorioPedidosVenta>();
-        servicios.AddScoped<IRepositorioAlbaranesVenta, RepositorioAlbaranesVenta>();
+        servicios.AddScoped<RepositorioPedidosVenta>();
+        servicios.AddScoped<IRepositorioPedidosVenta>(sp => sp.GetRequiredService<RepositorioPedidosVenta>());
+        servicios.AddScoped<IConsultaPedidosVenta>(sp => sp.GetRequiredService<RepositorioPedidosVenta>());
+        servicios.AddScoped<RepositorioAlbaranesVenta>();
+        servicios.AddScoped<IRepositorioAlbaranesVenta>(sp => sp.GetRequiredService<RepositorioAlbaranesVenta>());
+        servicios.AddScoped<IConsultaAlbaranesVenta>(sp => sp.GetRequiredService<RepositorioAlbaranesVenta>());
         servicios.AddScoped<CrearPedidoVenta>();
         servicios.AddScoped<DecidirPedidoVenta>();
         servicios.AddScoped<ListarPedidosVenta>();

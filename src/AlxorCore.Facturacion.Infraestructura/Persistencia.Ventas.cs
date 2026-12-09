@@ -81,7 +81,7 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
     }
 }
 
-internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta
+internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsultaPedidosVenta
 {
     private readonly FacturacionDbContext _contexto;
 
@@ -106,6 +106,8 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta
         return p is null ? null : PedidoVentaDto.Desde(p);
     }
 
+    public Task<PedidoVentaDto?> ObtenerAsync(Guid id, CancellationToken ct = default) => ObtenerDtoAsync(id, ct);
+
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
         var max = await _contexto.PedidosVenta.Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio)
@@ -114,13 +116,20 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta
     }
 }
 
-internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta
+internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IConsultaAlbaranesVenta
 {
     private readonly FacturacionDbContext _contexto;
 
     public RepositorioAlbaranesVenta(FacturacionDbContext contexto) => _contexto = contexto;
 
     public void Agregar(AlbaranVenta albaran) => _contexto.AlbaranesVenta.Add(albaran);
+
+    public async Task<AlbaranVentaDto?> ObtenerAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default)
+    {
+        var a = await _contexto.AlbaranesVenta.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.EmpresaId == empresaId && x.Id == albaranId, ct).ConfigureAwait(false);
+        return a is null ? null : AlbaranVentaDto.Desde(a);
+    }
 
     public async Task<IReadOnlyList<AlbaranVentaDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
     {

@@ -12,6 +12,9 @@ public sealed record EnviarFacturaPeticion(string Email);
 /// <summary>Petición para enviar un presupuesto por correo.</summary>
 public sealed record EnviarPresupuestoPeticion(string Email);
 
+/// <summary>Petición para enviar un documento de venta por correo.</summary>
+public sealed record EnviarDocumentoPeticion(string Email);
+
 /// <summary>Endpoints REST del módulo Documentos (PDF y correo de facturas).</summary>
 public static class EndpointsDocumentos
 {
@@ -33,6 +36,22 @@ public static class EndpointsDocumentos
 
         rutas.MapPost("/presupuestos/{id:guid}/enviar", EnviarPresupuestoAsync)
             .WithTags("Documentos").WithSummary("Envía el presupuesto por correo con el PDF adjunto.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapGet("/pedidos-venta/{id:guid}/pdf", PdfPedidoVentaAsync)
+            .WithTags("Documentos").WithSummary("Descarga el PDF de un pedido de venta.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapPost("/pedidos-venta/{id:guid}/enviar", EnviarPedidoVentaAsync)
+            .WithTags("Documentos").WithSummary("Envía el pedido de venta por correo con el PDF adjunto.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapGet("/albaranes-venta/{id:guid}/pdf", PdfAlbaranVentaAsync)
+            .WithTags("Documentos").WithSummary("Descarga el PDF de un albarán de venta.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapPost("/albaranes-venta/{id:guid}/enviar", EnviarAlbaranVentaAsync)
+            .WithTags("Documentos").WithSummary("Envía el albarán de venta por correo con el PDF adjunto.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         return rutas;
@@ -83,6 +102,54 @@ public static class EndpointsDocumentos
         }
 
         var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, new EnviarPresupuestoComando(id, peticion.Email), ct).ConfigureAwait(false);
+        return resultado.ASinContenido();
+    }
+
+    private static async Task<IResult> PdfPedidoVentaAsync(Guid id, IContextoEmpresa contexto, GenerarPdfPedidoVenta caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto
+            ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
+            : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> EnviarPedidoVentaAsync(Guid id, EnviarDocumentoPeticion peticion, IContextoEmpresa contexto, EnviarPedidoVentaPorEmail caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, new EnviarPedidoVentaComando(id, peticion.Email), ct).ConfigureAwait(false);
+        return resultado.ASinContenido();
+    }
+
+    private static async Task<IResult> PdfAlbaranVentaAsync(Guid id, IContextoEmpresa contexto, GenerarPdfAlbaranVenta caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto
+            ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
+            : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> EnviarAlbaranVentaAsync(Guid id, EnviarDocumentoPeticion peticion, IContextoEmpresa contexto, EnviarAlbaranVentaPorEmail caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, new EnviarAlbaranVentaComando(id, peticion.Email), ct).ConfigureAwait(false);
         return resultado.ASinContenido();
     }
 }

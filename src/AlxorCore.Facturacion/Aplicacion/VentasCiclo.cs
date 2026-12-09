@@ -46,6 +46,18 @@ public interface IRepositorioAlbaranesVenta
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 }
 
+/// <summary>Lectura de un pedido de venta por id (para generar su documento).</summary>
+public interface IConsultaPedidosVenta
+{
+    Task<PedidoVentaDto?> ObtenerAsync(Guid id, CancellationToken ct = default);
+}
+
+/// <summary>Lectura de un albarán de venta por id (para generar su documento).</summary>
+public interface IConsultaAlbaranesVenta
+{
+    Task<AlbaranVentaDto?> ObtenerAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default);
+}
+
 // ----------------------------------------------------------------------------- Comandos
 public sealed record LineaPedidoVentaComando(string Descripcion, decimal Cantidad, decimal PrecioUnitario,
     string? CodigoIva = "IVA21", decimal PorcentajeDescuento = 0m, Guid? ProductoId = null);

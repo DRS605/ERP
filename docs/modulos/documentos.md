@@ -25,11 +25,28 @@ El validador del dominio (`Empresa.EstablecerPlantillaDocumento`) rechaza colore
 que no sean PNG. Los datos se exponen en `EmpresaDto` (que ahora incluye dirección, contacto, color,
 pie y logo) y `GET /empresas/actual` los devuelve para previsualizar.
 
+Además de la factura, se generan e imprimen/envían el **presupuesto**, la **carta de porte**, el
+**pedido de venta** (confirmación de pedido, importes base; el IVA se liquida al facturar) y el
+**albarán de venta** (nota de entrega, sin importes, con hueco de «recibí conforme»). El cliente del
+albarán se toma de su pedido de origen.
+
 ## Correo
 
-`POST /facturas/{id}/enviar` con `{ "email": "..." }` envía la factura con el PDF adjunto. En el MVP
-el envío es un **stub** (registra en el log); el proveedor real (SMTP/servicio) se añadirá sin
-cambiar el puerto `IServicioCorreo`.
+`POST /…/enviar` con `{ "email": "..." }` envía el documento con el PDF adjunto. El envío es **real por
+SMTP** cuando hay configuración (sección `Correo`); si no la hay, se usa un **stub** que registra en el
+log. Ambos comparten el puerto `IServicioCorreo`, así que el resto del sistema no cambia.
+
+Configuración (sección `Correo`, p. ej. en `appsettings`/variables de entorno):
+
+| Clave | Descripción |
+|---|---|
+| `Host` | Servidor SMTP. **Si está vacío, se usa el stub.** |
+| `Puerto` | Puerto (por defecto 587). |
+| `Usuario` / `Clave` | Credenciales (opcionales; si no hay usuario, se envía sin autenticar). |
+| `Desde` / `Nombre` | Remitente y nombre mostrado. |
+| `Seguridad` | `starttls` (por defecto) o `ssl` activan TLS; `ninguna` lo desactiva. |
+
+Implementado con `System.Net.Mail` (sin dependencias externas).
 
 ## API
 
@@ -37,12 +54,18 @@ cambiar el puerto `IServicioCorreo`.
 |---|---|---|---|
 | `GET` | `/facturas/{id}/pdf` | permiso `factura.leer` | Descarga el PDF. |
 | `POST` | `/facturas/{id}/enviar` | permiso `factura.leer` | Envía la factura por correo. |
+| `GET` | `/presupuestos/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del presupuesto. |
+| `GET` | `/pedidos-venta/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del pedido de venta. |
+| `GET` | `/albaranes-venta/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del albarán. |
 | `PUT` | `/empresas/actual/plantilla` | permiso `empresa.ajustes` | Configura la plantilla (logo, color, contacto, pie). |
 
 ## Puertos
 
-- `IGeneradorPdfFactura` → implementado con QuestPDF.
-- `IServicioCorreo` → stub que se sustituirá por el proveedor real.
+- `IGeneradorPdfFactura` / `IGeneradorPdfPresupuesto` / `IGeneradorPdfCartaPorte` /
+  `IGeneradorPdfPedidoVenta` / `IGeneradorPdfAlbaranVenta` → implementados con QuestPDF.
+- `IServicioCorreo` → SMTP real (`System.Net.Mail`) si está configurado; si no, stub de log.
+- Lectura de pedidos/albaranes de venta por `IConsultaPedidosVenta` / `IConsultaAlbaranesVenta`
+  (Facturación).
 
 ## Tests
 

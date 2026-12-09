@@ -1,5 +1,7 @@
 using AlxorCore.Documentos.Aplicacion;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura;
@@ -17,12 +19,27 @@ public static class RegistroServicios
         servicios.AddScoped<IGeneradorPdfFactura, GeneradorPdfFacturaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfPresupuesto, GeneradorPdfPresupuestoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfCartaPorte, GeneradorPdfCartaPorteQuestPdf>();
-        servicios.AddScoped<IServicioCorreo, ServicioCorreoStub>();
+        servicios.AddScoped<IGeneradorPdfPedidoVenta, GeneradorPdfPedidoVentaQuestPdf>();
+        servicios.AddScoped<IGeneradorPdfAlbaranVenta, GeneradorPdfAlbaranVentaQuestPdf>();
+
+        // Correo real por SMTP si está configurado (sección «Correo»); si no, el stub que registra en el log.
+        servicios.AddScoped<IServicioCorreo>(sp =>
+        {
+            var config = sp.GetRequiredService<IConfiguration>();
+            return ServicioCorreoSmtp.EstaConfigurado(config)
+                ? new ServicioCorreoSmtp(config, sp.GetRequiredService<ILogger<ServicioCorreoSmtp>>())
+                : new ServicioCorreoStub(sp.GetRequiredService<ILogger<ServicioCorreoStub>>());
+        });
+
         servicios.AddScoped<GenerarPdfCartaPorte>();
         servicios.AddScoped<GenerarPdfFactura>();
         servicios.AddScoped<EnviarFacturaPorEmail>();
         servicios.AddScoped<GenerarPdfPresupuesto>();
         servicios.AddScoped<EnviarPresupuestoPorEmail>();
+        servicios.AddScoped<GenerarPdfPedidoVenta>();
+        servicios.AddScoped<EnviarPedidoVentaPorEmail>();
+        servicios.AddScoped<GenerarPdfAlbaranVenta>();
+        servicios.AddScoped<EnviarAlbaranVentaPorEmail>();
 
         return servicios;
     }

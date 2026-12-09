@@ -987,6 +987,14 @@
       }catch(e){ toast(e.message,"err"); } }
     async function enviarPresupuesto(id){ const email=prompt("Email del cliente para enviarle el presupuesto:"); if(!email)return;
       try{ await api("/presupuestos/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Presupuesto enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
+    async function abrirPdf(ruta){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
+      if(!r.ok) throw new Error("No se pudo generar el PDF"); const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank"); setTimeout(()=>URL.revokeObjectURL(u),60000); }
+    async function pedidoVentaPdf(id){ try{ await abrirPdf(`/pedidos-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
+    async function pedidoVentaEmail(id){ const email=prompt("Email del cliente para enviarle el pedido:"); if(!email)return;
+      try{ await api("/pedidos-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Pedido enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
+    async function albaranVentaPdf(id){ try{ await abrirPdf(`/albaranes-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
+    async function albaranVentaEmail(id){ const email=prompt("Email del cliente para enviarle el albarán:"); if(!email)return;
+      try{ await api("/albaranes-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Albarán enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
     /* ---------- Remesas SEPA (adeudos domiciliados, Norma 19) ---------- */
     async function vRemesa(){
       view('<div class="muted">Cargando…</div>');
@@ -2350,7 +2358,7 @@
       view('<div class="muted">Cargando…</div>');
       const ps=await api("/pedidos-venta").catch(()=>[]);
       const acc=p=>{
-        const b=[`<button class="btn small ghost" onclick="verPedidoVenta('${p.id}')">Ver</button>`];
+        const b=[`<button class="btn small ghost" onclick="verPedidoVenta('${p.id}')">Ver</button>`,`<button class="btn small ghost" title="Descargar PDF" onclick="pedidoVentaPdf('${p.id}')">PDF</button>`,`<button class="btn small ghost" title="Enviar por correo" onclick="pedidoVentaEmail('${p.id}')">✉</button>`];
         if(p.estado==="Borrador"){ b.push(`<button class="btn small" onclick="confirmarPedidoVenta('${p.id}')">Confirmar</button>`); b.push(`<button class="btn small ghost" onclick="cancelarPedidoVenta('${p.id}')">✕</button>`); }
         else if(p.estado==="Confirmado"||p.estado==="Servido"){ b.push(`<button class="btn small ghost" onclick="entregarPedidoVenta('${p.id}')">Entregar</button>`); b.push(`<button class="btn small" onclick="facturarPedidoVenta('${p.id}')">Facturar</button>`); b.push(`<button class="btn small ghost" onclick="cancelarPedidoVenta('${p.id}')">✕</button>`); }
         return b.join(" ");
@@ -2394,11 +2402,11 @@
     async function verPedidoVenta(id){
       const [p,albaranes]=await Promise.all([api("/pedidos-venta/"+id),api("/pedidos-venta/"+id+"/albaranes").catch(()=>[])]);
       const lin=p.lineas.map(l=>`<tr><td>${l.descripcion}</td><td class="num">${l.cantidad}</td><td class="num">${eur(l.precioUnitario)}</td><td class="num muted">${l.cantidadServida}</td><td class="num">${eur(l.base)}</td></tr>`).join("");
-      const alb=(albaranes||[]).map(a=>`<tr><td><strong>${a.numeroCompleto}</strong></td><td class="muted">${fdate(a.fecha)}</td><td class="muted">${a.lineas.length} línea(s)</td></tr>`).join("");
-      abrir("Pedido de venta "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">${p.clienteNombre} · ${estadoPillPV(p.estado)} · Total <strong>${eur(p.total)}</strong>${p.facturaId?' · facturado':''}</p>
+      const alb=(albaranes||[]).map(a=>`<tr><td><strong>${a.numeroCompleto}</strong></td><td class="muted">${fdate(a.fecha)}</td><td class="muted">${a.lineas.length} línea(s)</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Descargar PDF" onclick="albaranVentaPdf('${a.id}')">PDF</button> <button class="btn small ghost" title="Enviar por correo" onclick="albaranVentaEmail('${a.id}')">✉</button></td></tr>`).join("");
+      abrir("Pedido de venta "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">${p.clienteNombre} · ${estadoPillPV(p.estado)} · Total <strong>${eur(p.total)}</strong>${p.facturaId?' · facturado':''} <button class="btn small ghost" onclick="pedidoVentaPdf('${p.id}')">PDF del pedido</button></p>
         <table><thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Servido</th><th class="num">Base</th></tr></thead><tbody>${lin}</tbody></table>
         <label style="margin-top:14px">Albaranes de entrega</label>
-        ${alb?`<table><thead><tr><th>Número</th><th>Fecha</th><th>Líneas</th></tr></thead><tbody>${alb}</tbody></table>`:'<p class="muted">Sin albaranes todavía.</p>'}`,
+        ${alb?`<table><thead><tr><th>Número</th><th>Fecha</th><th>Líneas</th><th></th></tr></thead><tbody>${alb}</tbody></table>`:'<p class="muted">Sin albaranes todavía.</p>'}`,
         null);
       document.getElementById("modalOk").style.display="none";
     }
