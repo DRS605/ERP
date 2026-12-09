@@ -95,6 +95,12 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     /// <summary>Límite de riesgo (crédito) concedido al cliente. Null = sin límite. Editable.</summary>
     public decimal? LimiteRiesgo { get; private set; }
 
+    /// <summary>
+    /// Sujeto (persona física/jurídica) del que este cliente es un <i>rol</i>. Permite que un mismo NIF
+    /// sea a la vez cliente y proveedor sin duplicar su identidad. Null en clientes aún no vinculados.
+    /// </summary>
+    public Guid? SujetoId { get; private set; }
+
     public bool Activo { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
@@ -144,6 +150,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
 
     /// <summary>Fija el límite de riesgo del cliente (null o negativo = sin límite).</summary>
     public void EstablecerLimiteRiesgo(decimal? limite) => LimiteRiesgo = limite is > 0m ? limite : null;
+
+    /// <summary>Vincula el cliente a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
+    public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;
 
     /// <summary>
     /// Marca al cliente como Administración Pública y fija sus centros administrativos <b>DIR3</b>

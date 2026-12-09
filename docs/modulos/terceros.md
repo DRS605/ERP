@@ -55,3 +55,42 @@ en `/productos/importar` (columnas *nombre*, *código/ean*, *precio*, *iva*, *ti
 (forma de pago habitual: transferencia, domiciliación, efectivo, tarjeta, pagaré, confirming u otro),
 Activo }. CRUD en `/proveedores` (escritura con permiso `gasto.gestionar`). Los usa el módulo Gastos
 para enlazar cada gasto a un proveedor y copiar su nombre.
+
+## Sujetos (identidad fiscal raíz) y roles
+
+Hasta ahora `Cliente` y `Proveedor` eran entidades planas e independientes: el mismo NIF que compra y
+vende se daba de alta **dos veces**. El agregado **`Sujeto`** corrige esa raíz.
+
+Un **`Sujeto`** es la persona física o jurídica a la que se refiere cualquier tercero. Guarda la
+identidad fiscal **única por grupo**: { TipoSujeto (física/jurídica), TipoIdentificador (NIF, NIE,
+pasaporte, NIF-IVA, otro), Identificador normalizado, Nombre/razón social, Apellidos (física),
+PaisEmisor, Activo }. Cliente, Proveedor y (más adelante) Acreedor son **roles** que *cuelgan* de un
+sujeto mediante `SujetoId`, sin duplicar identidad ni historial. Un mismo sujeto puede ser a la vez
+cliente y proveedor.
+
+- **Identificador normalizado**: al guardarlo se conservan solo letras y dígitos y se pasa a
+  mayúsculas (`B-12.345.674` → `B12345674`), de modo que las variantes de un mismo NIF se reconocen
+  como el mismo sujeto.
+- **Unicidad**: índice único parcial `(grupo_id, identificador)` cuando hay identificador. El
+  consumidor final sin NIF se admite (identificador nulo, sin tipo).
+- **Dedupe**: `POST /sujetos/resolver` **resuelve o crea** un sujeto por su identificador: si ya
+  existe uno con ese NIF lo reutiliza (devuelve `creado:false`); si no, lo da de alta. Es la pieza que
+  evita identidades duplicadas al dar de alta terceros.
+
+### API
+
+- `GET /sujetos?texto=&incluirInactivos=` — búsqueda paginada por nombre o identificador; cada sujeto
+  indica los **roles** que desempeña (`esCliente`, `esProveedor`).
+- `GET /sujetos/{id}` · `POST /sujetos` · `PUT /sujetos/{id}` — alta/edición (permiso
+  `cliente.gestionar`; lectura `cliente.leer`).
+- `POST /sujetos/resolver` — resolver-o-crear por identificador (dedupe).
+- `POST /clientes/{id}/sujeto` y `POST /proveedores/{id}/sujeto` — vinculan (o desvinculan, con
+  `sujetoId` nulo) el rol a un sujeto.
+
+### Persistencia y tests
+
+- Esquema `terceros`, tabla `sujeto` (RLS por grupo); `cliente.sujeto_id` y `proveedor.sujeto_id`
+  añadidos de forma **aditiva** (migración `SujetoRaizTerceros`), sin romper lo existente.
+- **Unitarios**: validación y normalización de `Sujeto`, `NombreCompleto`, intracomunitario,
+  vinculación de rol. **Integración**: alta, dedupe por identificador, conflicto 409, un mismo sujeto
+  como cliente y proveedor, búsqueda y aislamiento por grupo.

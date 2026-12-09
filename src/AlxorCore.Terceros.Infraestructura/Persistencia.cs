@@ -25,6 +25,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
 
+    public DbSet<Sujeto> Sujetos => Set<Sujeto>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -62,6 +64,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.FormaPagoDefectoId).HasColumnName("forma_pago_defecto_id");
         builder.Property(c => c.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(c => c.LimiteRiesgo).HasColumnName("limite_riesgo").HasColumnType("numeric(14,2)");
+        builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -178,6 +181,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(p => p.LimiteRiesgo).HasColumnName("limite_riesgo").HasColumnType("numeric(14,2)");
         builder.Property(p => p.Iban).HasColumnName("iban").HasMaxLength(34);
+        builder.Property(p => p.SujetoId).HasColumnName("sujeto_id");
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -259,6 +263,102 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
 
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
         return consulta.Where(p => p.ActividadNegocioId == null || ids.Contains(p.ActividadNegocioId.Value));
+    }
+}
+
+internal sealed class ConfiguracionSujeto : IEntityTypeConfiguration<Sujeto>
+{
+    public void Configure(EntityTypeBuilder<Sujeto> builder)
+    {
+        builder.ToTable("sujeto");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id");
+        builder.Property(s => s.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(s => s.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(s => s.TipoIdentificador).HasColumnName("tipo_identificador").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(s => s.Identificador).HasColumnName("identificador").HasMaxLength(Sujeto.LongitudMaximaIdentificador);
+        builder.Property(s => s.Nombre).HasColumnName("nombre").HasMaxLength(Sujeto.LongitudMaximaNombre).IsRequired();
+        builder.Property(s => s.PrimerApellido).HasColumnName("primer_apellido").HasMaxLength(Sujeto.LongitudMaximaApellido);
+        builder.Property(s => s.SegundoApellido).HasColumnName("segundo_apellido").HasMaxLength(Sujeto.LongitudMaximaApellido);
+        builder.Property(s => s.PaisEmisor).HasColumnName("pais_emisor").HasMaxLength(2).IsRequired();
+        builder.Property(s => s.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(s => s.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(s => new { s.GrupoId, s.Nombre }).HasDatabaseName("ix_sujeto_grupo_nombre");
+        // Unicidad del identificador fiscal dentro del grupo (solo cuando lo tiene): dedupe por NIF.
+        builder.HasIndex(s => new { s.GrupoId, s.Identificador })
+            .IsUnique()
+            .HasFilter("identificador IS NOT NULL")
+            .HasDatabaseName("ux_sujeto_grupo_identificador");
+        builder.Ignore(s => s.EventosDominio);
+        builder.Ignore(s => s.NombreCompleto);
+        builder.Ignore(s => s.EsIntracomunitario);
+    }
+}
+
+internal sealed class RepositorioSujetos : IRepositorioSujetos, IConsultaSujetos
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioSujetos(TercerosDbContext contexto) => _contexto = contexto;
+
+    public Task<Sujeto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Sujetos.SingleOrDefaultAsync(s => s.Id == id, ct);
+
+    public Task<Sujeto?> ObtenerPorIdentificadorAsync(Guid grupoId, string identificadorNormalizado, CancellationToken ct = default) =>
+        _contexto.Sujetos.SingleOrDefaultAsync(s => s.Identificador == identificadorNormalizado, ct);
+
+    public void Agregar(Sujeto sujeto) => _contexto.Sujetos.Add(sujeto);
+
+    public async Task<SujetoDto?> ObtenerAsync(Guid sujetoId, CancellationToken ct = default)
+    {
+        var sujeto = await _contexto.Sujetos.SingleOrDefaultAsync(s => s.Id == sujetoId, ct).ConfigureAwait(false);
+        if (sujeto is null)
+        {
+            return null;
+        }
+
+        var esCliente = await _contexto.Clientes.AnyAsync(c => c.SujetoId == sujetoId, ct).ConfigureAwait(false);
+        var esProveedor = await _contexto.Proveedores.AnyAsync(p => p.SujetoId == sujetoId, ct).ConfigureAwait(false);
+        return SujetoDto.Desde(sujeto, esCliente, esProveedor);
+    }
+
+    public async Task<PaginaResultado<SujetoDto>> BuscarAsync(Guid grupoId, string? texto, bool incluirInactivos, Paginacion paginacion, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(paginacion);
+
+        var consulta = _contexto.Sujetos.AsQueryable();
+        if (!incluirInactivos)
+        {
+            consulta = consulta.Where(s => s.Activo);
+        }
+
+        if (!string.IsNullOrWhiteSpace(texto))
+        {
+            var patron = $"%{texto.Trim()}%";
+            consulta = consulta.Where(s =>
+                EF.Functions.ILike(s.Nombre, patron) ||
+                (s.PrimerApellido != null && EF.Functions.ILike(s.PrimerApellido, patron)) ||
+                (s.Identificador != null && EF.Functions.ILike(s.Identificador, patron)));
+        }
+
+        var total = await consulta.CountAsync(ct).ConfigureAwait(false);
+        var sujetos = await consulta
+            .OrderBy(s => s.Nombre)
+            .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        var ids = sujetos.Select(s => s.Id).ToList();
+        var idsCliente = await _contexto.Clientes.Where(c => c.SujetoId != null && ids.Contains(c.SujetoId!.Value))
+            .Select(c => c.SujetoId!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var idsProveedor = await _contexto.Proveedores.Where(p => p.SujetoId != null && ids.Contains(p.SujetoId!.Value))
+            .Select(p => p.SujetoId!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var setCliente = idsCliente.ToHashSet();
+        var setProveedor = idsProveedor.ToHashSet();
+
+        var dtos = sujetos.Select(s => SujetoDto.Desde(s, setCliente.Contains(s.Id), setProveedor.Contains(s.Id))).ToList();
+        return PaginaResultado<SujetoDto>.Crear(dtos, total, paginacion);
     }
 }
 

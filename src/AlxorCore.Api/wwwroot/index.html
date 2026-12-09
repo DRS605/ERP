@@ -485,7 +485,8 @@
     let ESADMIN = false; // ¿el usuario es administrador de la plataforma? (ve "Instalaciones")
     let MODULOS_ACTIVOS = null; // claves de módulos activos de la empresa (null = aún sin cargar: se usa el plan).
     // ¿está activo este módulo? Si aún no se ha cargado la lista, se cae al criterio del plan.
-    const moduloActivo = (k, min) => (typeof k === "string" && k.startsWith("cfg_")) ? true : (MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN));
+    const NUCLEO_SIEMPRE = ["sujetos"];
+    const moduloActivo = (k, min) => (typeof k === "string" && (k.startsWith("cfg_") || NUCLEO_SIEMPRE.includes(k))) ? true : (MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN));
     const NAV = [
       { t:"item", k:"inicio", l:"Inicio", min:1 },
       { t:"grupo", k:"ventas", l:"Ventas", items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1]] },
@@ -496,7 +497,7 @@
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
-        { s:"Terceros", items:[["clientes","Clientes",1],["proveedores","Proveedores",1]] },
+        { s:"Terceros", items:[["sujetos","Sujetos (identidad fiscal)",1],["clientes","Clientes",1],["proveedores","Proveedores",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
@@ -508,7 +509,7 @@
       ] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
-    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", bancos:"Cuentas bancarias", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
+    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", sujetos:"Sujetos · identidad fiscal", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", bancos:"Cuentas bancarias", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
     function renderNav() {
       return NAV.map(n => {
         if (n.t === "item") {
@@ -649,7 +650,7 @@
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed"); const sg=act&&act.closest(".navsubgroup"); if(sg) sg.classList.remove("closed");
       document.getElementById("viewTitle").textContent=TITULOS[k]||(CFG[k]&&CFG[k].t)||k;
       if(CFG[k]){ vCfg(k); return; }
-      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,bancos:vCuentasBanco,cartera:vCartera,financiacion:vFinanciacion,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
+      ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,sujetos:vSujetos,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,bancos:vCuentasBanco,cartera:vCartera,financiacion:vFinanciacion,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
     }
     const view = h => { document.getElementById("view").innerHTML=h; try{ mejorarTablas(); }catch(e){} };
 
@@ -1351,6 +1352,45 @@
         fila:p=>`<tr><td>${ini(p.nombre)}<strong>${p.nombre}</strong></td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted">${mapa[p.id]||"—"}</td><td class="right"><button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
         vacio:["proveedores","Sin proveedores todavía","Da de alta a tus proveedores para asociarlos a tus gastos.",`<button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button>`],
       });
+    }
+    const SUJ_TIPOID=[["Nif","NIF / CIF"],["Nie","NIE"],["Pasaporte","Pasaporte"],["NifIva","NIF-IVA intracom."],["Otro","Otro"],["SinIdentificar","Sin identificar"]];
+    const sujTipoIdLabel=c=>(SUJ_TIPOID.find(x=>x[0]===c)||[c,c])[1];
+    async function vSujetos() {
+      view('<div class="muted">Cargando…</div>');
+      const ini = n => `<span class="avatar mini">${(n||'?').slice(0,1).toUpperCase()}</span>`;
+      const roles=s=>{
+        const r=[];
+        if(s.esCliente) r.push('<span class="pill ok" style="margin-right:4px">Cliente</span>');
+        if(s.esProveedor) r.push('<span class="pill part">Proveedor</span>');
+        return r.length?r.join(""):'<span class="muted">—</span>';
+      };
+      listaServidor({
+        clave:"sujetos", endpoint:"/sujetos", titulo:"Sujetos · identidad fiscal",
+        acciones:`<button class="btn small" onclick="modalSujeto()">+ Nuevo sujeto</button>`,
+        filtros:[{id:"su_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Nombre o identificador…"}],
+        cabecera:`<tr><th>Nombre / razón social</th><th>Identificador</th><th>Clase</th><th>Roles</th><th></th></tr>`,
+        fila:s=>`<tr><td>${ini(s.nombre)}<strong>${s.nombreCompleto||s.nombre}</strong>${s.esIntracomunitario?' <span class="pill wait" style="margin-left:6px">Intracom.</span>':''}</td><td class="mono">${s.identificador||'<span class="muted">—</span>'}</td><td class="muted" style="font-size:12.5px">${sujTipoIdLabel(s.tipoIdentificador)}</td><td>${roles(s)}</td><td class="right"><button class="btn small secondary" onclick="editarSujeto('${s.id}')">Editar</button></td></tr>`,
+        vacio:["articulos","Sin sujetos todavía","Un sujeto es la identidad fiscal (un NIF) de la que cuelgan los roles de cliente y proveedor. Da de alta el primero.",`<button class="btn small" onclick="modalSujeto()">+ Nuevo sujeto</button>`],
+      });
+      const intro=document.querySelector('#view .panel'); if(intro) intro.insertAdjacentHTML('afterbegin','<p class="muted" style="margin:0 0 14px">Un <b>sujeto</b> es la persona física o jurídica (un NIF único) de la que cuelgan los roles. El mismo sujeto puede ser cliente y proveedor sin duplicar su identidad.</p>');
+    }
+    async function editarSujeto(id){ try{ const s=await api("/sujetos/"+id); modalSujeto(s); }catch(e){ toast(e.message,"err"); } }
+    function modalSujeto(s){
+      const id=s&&s.id;
+      const tipoSel=k=>`<select id="su_tipo" onchange="document.getElementById('su_apellidos').style.display=this.value==='Fisica'?'grid':'none'">${[["Juridica","Persona jurídica (razón social)"],["Fisica","Persona física"]].map(([v,n])=>`<option value="${v}"${(k||'Juridica')===v?' selected':''}>${n}</option>`).join("")}</select>`;
+      const tipoIdSel=k=>`<select id="su_tipoid">${SUJ_TIPOID.map(([v,n])=>`<option value="${v}"${(k||'Nif')===v?' selected':''}>${n}</option>`).join("")}</select>`;
+      const esFisica=(s&&s.tipo)==='Fisica';
+      abrir(id?"Editar sujeto":"Nuevo sujeto",`
+        <div class="grid2"><div><label>Naturaleza</label>${tipoSel(s&&s.tipo)}</div><div><label>Clase de identificador</label>${tipoIdSel(s&&s.tipoIdentificador)}</div></div>
+        <div class="grid2"><div><label>Identificador fiscal</label><input id="su_ident" class="mono" placeholder="Ej. B12345674"/></div><div><label>País emisor</label><input id="su_pais" maxlength="2" placeholder="ES" style="text-transform:uppercase"/></div></div>
+        <label>Nombre / razón social</label><input id="su_nombre" placeholder="Ej. Bodega del Sol SL"/>
+        <div id="su_apellidos" class="grid2" style="display:${esFisica?'grid':'none'}"><div><label>Primer apellido</label><input id="su_ap1"/></div><div><label>Segundo apellido</label><input id="su_ap2"/></div></div>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">El identificador se normaliza (solo letras y números) y es único por grupo: evita dar de alta dos veces el mismo NIF.</p>`,
+        async()=>{
+          const body=JSON.stringify({tipo:val("su_tipo"),tipoIdentificador:val("su_tipoid"),identificador:val("su_ident")||null,nombre:val("su_nombre")||null,primerApellido:val("su_ap1")||null,segundoApellido:val("su_ap2")||null,paisEmisor:val("su_pais")||"ES"});
+          try{ await api("/sujetos"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); toast("Sujeto guardado.","ok"); ir("sujetos"); }catch(e){ toast(e.message,"err"); }
+        });
+      if(s){ rellenar({su_ident:s.identificador||"",su_pais:s.paisEmisor||"ES",su_nombre:s.nombre,su_ap1:s.primerApellido||"",su_ap2:s.segundoApellido||""}); }
     }
     async function vProductos() {
       view('<div class="muted">Cargando…</div>');

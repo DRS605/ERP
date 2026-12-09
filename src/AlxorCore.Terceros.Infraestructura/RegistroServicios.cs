@@ -48,6 +48,17 @@ public static class RegistroServicios
         servicios.AddScoped<BuscarProveedores>();
         servicios.AddScoped<ObtenerProveedor>();
 
+        servicios.AddScoped<RepositorioSujetos>();
+        servicios.AddScoped<IRepositorioSujetos>(sp => sp.GetRequiredService<RepositorioSujetos>());
+        servicios.AddScoped<IConsultaSujetos>(sp => sp.GetRequiredService<RepositorioSujetos>());
+        servicios.AddScoped<CrearSujeto>();
+        servicios.AddScoped<ActualizarSujeto>();
+        servicios.AddScoped<ResolverOCrearSujeto>();
+        servicios.AddScoped<BuscarSujetos>();
+        servicios.AddScoped<ObtenerSujeto>();
+        servicios.AddScoped<VincularSujetoACliente>();
+        servicios.AddScoped<VincularSujetoAProveedor>();
+
         return servicios;
     }
 }

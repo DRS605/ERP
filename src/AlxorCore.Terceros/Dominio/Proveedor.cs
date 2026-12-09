@@ -109,6 +109,12 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     /// <summary>IBAN del proveedor para pagarle por transferencia/confirming. Opcional.</summary>
     public string? Iban { get; private set; }
 
+    /// <summary>
+    /// Sujeto (persona física/jurídica) del que este proveedor es un <i>rol</i>. Permite que un mismo
+    /// NIF sea a la vez proveedor y cliente sin duplicar su identidad. Null si aún no está vinculado.
+    /// </summary>
+    public Guid? SujetoId { get; private set; }
+
     public bool Activo { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
@@ -140,6 +146,9 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     /// <summary>Fija el IBAN del proveedor (se normaliza; vacío = sin IBAN).</summary>
     public void EstablecerIban(string? iban) =>
         Iban = string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+
+    /// <summary>Vincula el proveedor a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
+    public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;
 
     public static Resultado<Proveedor> Crear(
         Guid grupoId, string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, FormaPago formaPago, IReloj reloj, string? nifIva = null)

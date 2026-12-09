@@ -120,6 +120,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("recargo_equivalencia");
 
+                    b.Property<Guid?>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
                     b.Property<string>("Tipo")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -204,6 +208,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("irpf_defecto");
 
+                    b.Property<Guid?>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
                     b.Property<string>("Tipo")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -215,6 +223,81 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_proveedor_grupo_nombre");
 
                     b.ToTable("proveedor", "terceros");
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.Sujeto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Identificador")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("identificador");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("PaisEmisor")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("pais_emisor");
+
+                    b.Property<string>("PrimerApellido")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("primer_apellido");
+
+                    b.Property<string>("SegundoApellido")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("segundo_apellido");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("TipoIdentificador")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_identificador");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Identificador")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sujeto_grupo_identificador")
+                        .HasFilter("identificador IS NOT NULL");
+
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_sujeto_grupo_nombre");
+
+                    b.ToTable("sujeto", "terceros");
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.Cliente", b =>

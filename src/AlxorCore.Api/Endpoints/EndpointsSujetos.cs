@@ -1,0 +1,102 @@
+using AlxorCore.Api.Comun;
+using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Consultas;
+using AlxorCore.Nucleo.Multiempresa;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Terceros.Aplicacion;
+
+namespace AlxorCore.Api.Endpoints;
+
+/// <summary>Endpoints REST de sujetos (identidad fiscal raíz de terceros) y vinculación de roles.</summary>
+public static class EndpointsSujetos
+{
+    /// <summary>Petición para vincular/desvincular un tercero a un sujeto.</summary>
+    public sealed record VincularSujetoPeticion(Guid? SujetoId);
+
+    /// <summary>Respuesta de «resolver o crear»: el sujeto y si hubo que darlo de alta.</summary>
+    public sealed record ResolverSujetoRespuesta(SujetoDto Sujeto, bool Creado);
+
+    public static IEndpointRouteBuilder MapearSujetos(this IEndpointRouteBuilder rutas)
+    {
+        ArgumentNullException.ThrowIfNull(rutas);
+
+        var sujetos = rutas.MapGroup("/sujetos").WithTags("Sujetos");
+
+        sujetos.MapGet("", BuscarAsync)
+            .WithSummary("Busca sujetos por nombre o identificador fiscal (paginado), con los roles que desempeña cada uno.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        sujetos.MapGet("/{id:guid}", ObtenerAsync)
+            .WithSummary("Obtiene un sujeto y los roles (cliente/proveedor) que desempeña.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        sujetos.MapPost("", CrearAsync)
+            .WithSummary("Crea un sujeto (controla que el identificador fiscal no esté duplicado).")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        sujetos.MapPost("/resolver", ResolverAsync)
+            .WithSummary("Resuelve un sujeto por su identificador fiscal; lo crea si no existe (dedupe por NIF).")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        sujetos.MapPut("/{id:guid}", ActualizarAsync)
+            .WithSummary("Actualiza un sujeto.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        rutas.MapPost("/clientes/{id:guid}/sujeto", VincularClienteAsync)
+            .WithSummary("Vincula el cliente a un sujeto (o lo desvincula con sujetoId nulo).")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        rutas.MapPost("/proveedores/{id:guid}/sujeto", VincularProveedorAsync)
+            .WithSummary("Vincula el proveedor a un sujeto (o lo desvincula con sujetoId nulo).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        return rutas;
+    }
+
+    private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, BuscarSujetos caso,
+        string? texto, bool? incluirInactivos, int? pagina, int? tamanoPagina, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, texto, incluirInactivos ?? false, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ObtenerAsync(Guid id, ObtenerSujeto caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> CrearAsync(DatosSujeto datos, IContextoEmpresa contexto, CrearSujeto caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto ? resultado.ACreado($"/sujetos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> ResolverAsync(DatosSujeto datos, IContextoEmpresa contexto, ResolverOCrearSujeto caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto
+            ? Results.Ok(new ResolverSujetoRespuesta(resultado.Valor.Sujeto, resultado.Valor.Creado))
+            : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> ActualizarAsync(Guid id, DatosSujeto datos, ActualizarSujeto caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> VincularClienteAsync(Guid id, VincularSujetoPeticion peticion, VincularSujetoACliente caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(id, peticion.SujetoId, ct).ConfigureAwait(false)).ASinContenido();
+
+    private static async Task<IResult> VincularProveedorAsync(Guid id, VincularSujetoPeticion peticion, VincularSujetoAProveedor caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(id, peticion.SujetoId, ct).ConfigureAwait(false)).ASinContenido();
+}
