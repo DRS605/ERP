@@ -183,6 +183,14 @@ public sealed class ServicioReservasStock : IReservasStock
         return true;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
+    {
+        var activas = await _reservas.ListarActivasPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);
+        return activas
+            .GroupBy(r => r.ProductoId)
+            .ToDictionary(g => g.Key, g => ConsultarDisponibilidad.Round(g.Sum(x => x.Cantidad)));
+    }
+
     public async Task LiberarPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(origenTipo))

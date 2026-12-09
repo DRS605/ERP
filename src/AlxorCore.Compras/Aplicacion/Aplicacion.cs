@@ -297,11 +297,12 @@ public sealed class RecibirMercancia
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
     private readonly IEntradaInventarioCompras? _inventario;
+    private readonly IAsignacionVentas? _asignacionVentas;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
-        IReloj reloj, IEntradaInventarioCompras? inventario = null)
+        IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null)
     {
-        _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj; _inventario = inventario;
+        _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj; _inventario = inventario; _asignacionVentas = asignacionVentas;
     }
 
     public async Task<Resultado<AlbaranDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, RecibirMercanciaComando comando, CancellationToken ct = default)
@@ -348,6 +349,7 @@ public sealed class RecibirMercancia
         if (comando.AlmacenId is { } almacenId && _inventario is not null)
         {
             var referencia = $"Albarán {numero}";
+            var recibidos = new HashSet<Guid>();
             foreach (var r in recepciones)
             {
                 var lp = pedido.Lineas.Single(l => l.Id == r.LineaPedidoId);
@@ -359,6 +361,13 @@ public sealed class RecibirMercancia
                 var lote = comando.Lineas!.First(x => x.LineaPedidoId == r.LineaPedidoId).Lote;
                 await _inventario.RegistrarEntradaAsync(empresaId, productoId, almacenId, pedido.ProveedorId,
                     r.Cantidad, referencia, fecha, lote, lp.PrecioUnitario, ct).ConfigureAwait(false);
+                recibidos.Add(productoId);
+            }
+
+            // El stock recién entrado se asigna (reserva) a los pedidos de venta que lo esperaban.
+            if (recibidos.Count > 0 && _asignacionVentas is not null)
+            {
+                await _asignacionVentas.AsignarEntradaAsync(empresaId, recibidos, ct).ConfigureAwait(false);
             }
         }
 

@@ -22,6 +22,9 @@ public interface IReservasStock
     Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
         IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default);
 
+    /// <summary>Reservado activo (por artículo) de un documento de origen, para saber cuánto le queda por reservar.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
+
     /// <summary>Libera todas las reservas activas de un documento de origen (al cancelar o servir por completo).</summary>
     Task LiberarPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 }

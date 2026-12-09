@@ -77,6 +77,13 @@ borrador por proveedor (precio = precio de compra de la ficha), reutilizando `Cr
 Es distinto de la **reposición por stock mínimo** (`punto de pedido`), que mira `StockMinimo`: aquí el
 disparador es la demanda real de ventas.
 
+**Asignación al recibir (cierre del circuito):** cuando se **recibe** un pedido de compra indicando
+almacén, además de dar entrada al stock, el stock recién entrado se **reserva a los pedidos de venta** que
+lo esperaban (puerto `IAsignacionVentas`, lo implementa Facturación). Recorre los pedidos vivos con
+demanda del artículo de **más antiguo a más reciente** y reserva lo que a cada uno le falte por cubrir
+(pendiente de servir − ya reservado), hasta agotar el disponible. Así el ciclo queda trazado:
+venta → necesidad → encargo → recepción → reserva de vuelta al pedido de venta.
+
 ## Composición
 
 - Resuelve el proveedor en **Terceros** (`IConsultaProveedores`) al crear un pedido con `ProveedorId`.

@@ -89,6 +89,12 @@ El ciclo de venta lo usa con `origenTipo = "PedidoVenta"` y `origenId = pedido.I
 
 Cada módulo guarda en su propia unidad de trabajo (consistencia eventual entre módulos).
 
+Al **recibir un encargo de compra** (módulo Compras), el stock recién entrado se reserva a los pedidos de
+venta que lo originaron: Compras llama al puerto `IAsignacionVentas` (que implementa Facturación), el cual
+reserva el nuevo disponible a la demanda pendiente sin cubrir, de pedido más antiguo a más reciente. Para
+saber cuánto le falta a cada pedido usa `IReservasStock.ReservadoActivoPorOrigenAsync` (reservado activo
+por documento) frente a su pendiente de servir.
+
 > Nota: el descuento de existencias que hace `EmitirFactura` (puerto `IStockVentas`) actúa sobre el
 > stock **simple** del Catálogo (`ExistenciaSimple`, solo artículos con control de stock), que es
 > independiente del stock **multi-almacén** del Inventario donde viven reservas y albaranes.

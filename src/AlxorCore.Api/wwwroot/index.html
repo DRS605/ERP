@@ -1812,7 +1812,7 @@
         const loteInput=seg!=="Ninguno"?`<input class="rec-lote" placeholder="${seg==="Serie"?"Nº de serie":"Lote"}" title="${seg==="Serie"?"Número de serie":"Lote"}"/>`:'<span></span>';
         return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="display:grid;grid-template-columns:3fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${l.pendienteRecibir})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/>${loteInput}</div>`;}).join("");
       const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
-      const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="muted" style="font-weight:400;font-size:12px">— da entrada automática al stock (ubicación por defecto)</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
+      const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="muted" style="font-weight:400;font-size:12px">— da entrada al stock y reserva lo recibido a los pedidos de venta que lo esperan</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
       abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${new Date().toISOString().slice(0,10)}"/></div><div><label>Nº albarán proveedor (opcional)</label><input id="rec_ref"/></div></div>
         ${almBloque}
         <label style="margin-top:12px">Cantidades recibidas</label>${filas||'<p class="muted">Este pedido ya está recibido por completo.</p>'}`,
@@ -1822,7 +1822,7 @@
           const falta=lineas.find(l=>l._seg&&l._seg!=="Ninguno"&&!l.lote);
           if(falta&&val("rec_alm")) throw new Error("Indica el lote o número de serie de las líneas trazadas.");
           await api(`/compras/pedidos/${id}/recibir`,{method:"POST",body:JSON.stringify({fecha:val("rec_fecha"),referencia:val("rec_ref")||null,almacenId:val("rec_alm")||null,lineas:lineas.map(({_seg,...l})=>l)})});
-          toast("Recepción registrada (albarán).","ok"); vPedidos(); });
+          toast(val("rec_alm")?"Recepción registrada: stock dado de alta y asignado a ventas.":"Recepción registrada (albarán).","ok"); vPedidos(); });
     }
     function modalFacturarPedido(id){
       const iva=["IVA21","IVA10","IVA4","IVA0"].map(c=>`<option value="${c}"${c==="IVA21"?" selected":""}>${c.replace("IVA","")+" %"}</option>`).join("");
