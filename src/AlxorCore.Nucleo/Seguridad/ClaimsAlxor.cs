@@ -14,4 +14,7 @@ public static class ClaimsAlxor
 
     /// <summary>Permiso concedido (puede aparecer varias veces, uno por permiso).</summary>
     public const string Permiso = "permiso";
+
+    /// <summary>Cliente al que pertenece un token de acceso al portal (acceso acotado a sus documentos).</summary>
+    public const string ClienteId = "cliente_id";
 }

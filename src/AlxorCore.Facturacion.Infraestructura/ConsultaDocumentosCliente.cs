@@ -1,0 +1,60 @@
+using AlxorCore.Facturacion.Aplicacion;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlxorCore.Facturacion.Infraestructura;
+
+/// <summary>Implementación del puerto <see cref="IConsultaDocumentosCliente"/> para el portal de cliente.</summary>
+internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
+{
+    private readonly FacturacionDbContext _contexto;
+
+    public ConsultaDocumentosCliente(FacturacionDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<FacturaClienteDto>> FacturasAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        var facturas = await _contexto.Facturas.AsNoTracking()
+            .Where(f => f.EmpresaId == empresaId && f.ClienteId == clienteId)
+            .OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.Numero)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return facturas.Select(f => new FacturaClienteDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, f.Estado.ToString())).ToList();
+    }
+
+    public async Task<IReadOnlyList<DocumentoClienteDto>> PedidosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        var pedidos = await _contexto.PedidosVenta.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId)
+            .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Numero)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return pedidos.Select(p => new DocumentoClienteDto(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, p.Total, p.Estado.ToString())).ToList();
+    }
+
+    public async Task<IReadOnlyList<DocumentoClienteDto>> PresupuestosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        var presupuestos = await _contexto.Presupuestos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId)
+            .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return presupuestos.Select(p => new DocumentoClienteDto(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Total, p.Estado.ToString())).ToList();
+    }
+
+    public async Task<IReadOnlyList<DocumentoClienteDto>> AlbaranesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
+            .Where(a => a.EmpresaId == empresaId && a.ClienteId == clienteId)
+            .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return albaranes.Select(a => new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, 0m, "Entregado")).ToList();
+    }
+
+    public Task<bool> FacturaEsDelClienteAsync(Guid empresaId, Guid facturaId, Guid clienteId, CancellationToken ct = default) =>
+        _contexto.Facturas.AsNoTracking().AnyAsync(f => f.EmpresaId == empresaId && f.Id == facturaId && f.ClienteId == clienteId, ct);
+
+    public Task<bool> PedidoEsDelClienteAsync(Guid empresaId, Guid pedidoId, Guid clienteId, CancellationToken ct = default) =>
+        _contexto.PedidosVenta.AsNoTracking().AnyAsync(p => p.EmpresaId == empresaId && p.Id == pedidoId && p.ClienteId == clienteId, ct);
+
+    public Task<bool> PresupuestoEsDelClienteAsync(Guid empresaId, Guid presupuestoId, Guid clienteId, CancellationToken ct = default) =>
+        _contexto.Presupuestos.AsNoTracking().AnyAsync(p => p.EmpresaId == empresaId && p.Id == presupuestoId && p.ClienteId == clienteId, ct);
+
+    public Task<bool> AlbaranEsDelClienteAsync(Guid empresaId, Guid albaranId, Guid clienteId, CancellationToken ct = default) =>
+        _contexto.AlbaranesVenta.AsNoTracking().AnyAsync(a => a.EmpresaId == empresaId && a.Id == albaranId && a.ClienteId == clienteId, ct);
+}

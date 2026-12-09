@@ -1284,9 +1284,19 @@
         clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc,
         filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Nombre, NIF o email…"}],
         cabecera:`<tr><th>Nombre</th><th>NIF</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:c=>`<tr><td>${ini(c.nombre)}<strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted">${c.email||"—"}</td><td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted">${mapa[c.id]||"—"}</td><td class="right"><button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
+        fila:c=>`<tr><td>${ini(c.nombre)}<strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted">${c.email||"—"}</td><td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted">${mapa[c.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">Portal</button> <button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
         vacio:["clientes","Sin clientes todavía","Añade tu primer cliente o impórtalos desde un CSV.",`<button class="btn small" onclick="modalCliente()">+ Nuevo cliente</button>`],
       });
+    }
+    async function accesoPortal(id){
+      try{
+        const r=await api("/clientes/"+id+"/portal/acceso",{method:"POST",body:JSON.stringify({diasValidez:30})});
+        const url=location.origin+r.enlace;
+        abrir("Acceso al portal del cliente",`<p class="muted" style="margin:0 0 10px">Comparte este enlace con tu cliente para que consulte y descargue sus documentos y su estado de cuenta. Caduca el ${new Date(r.expiraEn).toLocaleDateString("es-ES")}.</p>
+          <input id="portal_url" value="${url}" readonly style="width:100%;font-size:12px" onclick="this.select()"/>`,
+          async()=>{ try{ await navigator.clipboard.writeText(url); toast("Enlace copiado.","ok"); }catch{ toast("Copia el enlace manualmente.","err"); } });
+        document.getElementById("modalOk").textContent="Copiar enlace";
+      }catch(e){ toast(e.message,"err"); }
     }
     async function vProveedores() {
       view('<div class="muted">Cargando…</div>');

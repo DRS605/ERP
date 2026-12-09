@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Portal de cliente</title>
+<style>
+  :root{--accent:#0EA5B7;--line:#e5e7eb;--muted:#6b7280;--bg:#f6f8fa;--panel:#fff;--text:#111827}
+  @media (prefers-color-scheme: dark){:root{--line:#2a2f3a;--muted:#9aa4b2;--bg:#0f1115;--panel:#161a21;--text:#e8eaed}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+  header{background:var(--accent);color:#fff;padding:18px 20px}
+  header h1{margin:0;font-size:17px;font-weight:650}
+  header .sub{opacity:.9;font-size:12.5px;margin-top:2px}
+  main{max-width:900px;margin:0 auto;padding:16px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .panel h2{margin:0 0 12px;font-size:14px}
+  .kpis{display:flex;flex-wrap:wrap;gap:10px}
+  .tile{flex:1;min-width:150px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .tile .l{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted)}
+  .tile .v{font-size:20px;font-weight:700;margin-top:3px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:13px}
+  th{color:var(--muted);font-weight:600}
+  td.num,th.num{text-align:right}
+  .muted{color:var(--muted)}
+  .btn{display:inline-block;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:7px;padding:5px 10px;font-size:12px;cursor:pointer;text-decoration:none}
+  .pend{color:#b7791f;font-weight:600}
+  .vencida{color:#c0392b}
+  .aviso{padding:40px 20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1 id="titulo">Portal de cliente</h1><div class="sub" id="subtitulo">Tus documentos y estado de cuenta</div></header>
+<main id="app"><div class="aviso">Cargando…</div></main>
+<script>
+const token=new URLSearchParams(location.hash.slice(1)).get("token");
+const app=document.getElementById("app");
+const eur=n=>(Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fdate=s=>s?new Date(s+"T00:00:00").toLocaleDateString("es-ES"):"";
+function claim(name){ try{ const p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))); return p[name]; }catch{ return null; } }
+async function api(ruta){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}}); if(!r.ok) throw new Error("No disponible"); return r.json(); }
+async function pdf(ruta){ try{ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}}); if(!r.ok) throw new Error(); const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank"); setTimeout(()=>URL.revokeObjectURL(u),60000);}catch{ alert("No se pudo abrir el PDF."); } }
+window.pdf=pdf;
+
+function filasDoc(lista,tipo,ruta){
+  if(!lista||!lista.length) return `<p class="muted">Sin ${tipo}.</p>`;
+  return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>`+
+    lista.map(d=>`<tr><td><strong>${esc(d.numeroCompleto)}</strong></td><td class="muted">${fdate(d.fecha)}</td><td class="num">${d.total>0?eur(d.total):"—"}</td><td class="muted">${esc(d.estado)}</td><td class="num"><button class="btn" onclick="pdf('/portal/${ruta}/${d.id}/pdf')">PDF</button></td></tr>`).join("")+
+    `</tbody></table>`;
+}
+
+(async()=>{
+  if(!token){ app.innerHTML='<div class="aviso">Falta el enlace de acceso. Pide a tu proveedor un enlace al portal.</div>'; return; }
+  const nombre=claim("nombre"); if(nombre){ document.getElementById("titulo").textContent=nombre; }
+  let r; try{ r=await api("/portal/resumen"); }catch{ app.innerHTML='<div class="aviso">El acceso no es válido o ha caducado. Pide a tu proveedor un enlace nuevo.</div>'; return; }
+  const hoy=new Date().toISOString().slice(0,10);
+  const fil=(r.facturas||[]).map(f=>{
+    const vencida=f.pendiente>0&&f.fechaVencimiento<hoy;
+    return `<tr><td><strong>${esc(f.numeroCompleto)}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="muted ${vencida?'vencida':''}">${fdate(f.fechaVencimiento)}</td><td class="num">${eur(f.total)}</td><td class="num ${f.pendiente>0?'pend':''}">${f.pendiente>0?eur(f.pendiente):"Cobrada"}</td><td class="num"><button class="btn" onclick="pdf('/portal/facturas/${f.id}/pdf')">PDF</button></td></tr>`;
+  }).join("");
+  const facturas=(r.facturas&&r.facturas.length)
+    ? `<table><thead><tr><th>Número</th><th>Fecha</th><th>Vencimiento</th><th class="num">Total</th><th class="num">Pendiente</th><th></th></tr></thead><tbody>${fil}</tbody></table>`
+    : '<p class="muted">Sin facturas.</p>';
+  app.innerHTML=`
+    <div class="panel"><h2>Estado de cuenta</h2>
+      <div class="kpis">
+        <div class="tile"><div class="l">Total facturado</div><div class="v">${eur(r.totalFacturado)}</div></div>
+        <div class="tile"><div class="l">Pendiente de pago</div><div class="v" style="color:${r.totalPendiente>0?'#b7791f':'inherit'}">${eur(r.totalPendiente)}</div></div>
+      </div></div>
+    <div class="panel"><h2>Facturas</h2>${facturas}</div>
+    <div class="panel"><h2>Pedidos</h2>${filasDoc(r.pedidos,"pedidos","pedidos")}</div>
+    <div class="panel"><h2>Albaranes de entrega</h2>${filasDoc(r.albaranes,"albaranes","albaranes")}</div>
+    <div class="panel"><h2>Presupuestos</h2>${filasDoc(r.presupuestos,"presupuestos","presupuestos")}</div>`;
+})();
+</script>
+</body>
+</html>

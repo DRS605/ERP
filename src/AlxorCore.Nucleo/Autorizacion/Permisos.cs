@@ -60,6 +60,13 @@ public static class Permisos
     public const string InformeLeer = "informe.leer";
     public const string DatosExportar = "datos.exportar";
 
+    /// <summary>
+    /// Acceso al portal de cliente (self-service). No es un permiso de usuario interno ni se concede por
+    /// rol: lo lleva únicamente el token de acceso que la empresa emite para un cliente, acotando la
+    /// consulta a los documentos de ese cliente.
+    /// </summary>
+    public const string PortalAcceso = "portal.acceso";
+
     // Aprobaciones (flujo de autorización con segregación de funciones)
     public const string AprobacionConfigurar = "aprobacion.configurar";
     public const string AprobacionAprobar = "aprobacion.aprobar";

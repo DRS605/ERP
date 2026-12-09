@@ -34,6 +34,7 @@ public static class RegistroServicios
         servicios.AddScoped<SugerirArticulosDeCliente>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IDemandaVentas, ConsultaDemandaVentas>();
         servicios.AddScoped<IConsultaEmbudoVentas, ConsultaEmbudoVentas>();
+        servicios.AddScoped<IConsultaDocumentosCliente, ConsultaDocumentosCliente>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAsignacionVentas, AsignacionVentas>();
 
         // Bandeja de salida (outbox transaccional): atomicidad entre emitir factura y encolar su

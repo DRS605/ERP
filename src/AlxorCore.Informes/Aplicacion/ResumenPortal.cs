@@ -1,0 +1,63 @@
+using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Tesoreria.Aplicacion;
+using AlxorCore.Tesoreria.Dominio;
+
+namespace AlxorCore.Informes.Aplicacion;
+
+/// <summary>Una factura del cliente en el portal, con lo pendiente de cobro.</summary>
+public sealed record FacturaPortalDto(
+    Guid Id, string NumeroCompleto, DateOnly FechaEmision, DateOnly FechaVencimiento,
+    decimal Total, decimal Pendiente, string Estado);
+
+/// <summary>
+/// Resumen del portal de un cliente: su estado de cuenta (facturas con lo pendiente y el total pendiente)
+/// y sus documentos (pedidos, presupuestos, albaranes).
+/// </summary>
+public sealed record ResumenPortalDto(
+    decimal TotalFacturado, decimal TotalPendiente,
+    IReadOnlyList<FacturaPortalDto> Facturas,
+    IReadOnlyList<DocumentoClienteDto> Pedidos,
+    IReadOnlyList<DocumentoClienteDto> Presupuestos,
+    IReadOnlyList<DocumentoClienteDto> Albaranes);
+
+/// <summary>
+/// Compone el resumen del portal: cruza las facturas del cliente con lo liquidado en Tesorería para el
+/// pendiente de cobro, y añade sus pedidos, presupuestos y albaranes. Las facturas anuladas o rectificadas
+/// no cuentan como deuda (pendiente 0).
+/// </summary>
+public sealed class GenerarResumenPortal
+{
+    private readonly IConsultaDocumentosCliente _documentos;
+    private readonly IConsultaTesoreria _tesoreria;
+
+    public GenerarResumenPortal(IConsultaDocumentosCliente documentos, IConsultaTesoreria tesoreria)
+    {
+        _documentos = documentos;
+        _tesoreria = tesoreria;
+    }
+
+    public async Task<ResumenPortalDto> EjecutarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        var facturas = await _documentos.FacturasAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+        var pedidos = await _documentos.PedidosAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+        var presupuestos = await _documentos.PresupuestosAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+        var albaranes = await _documentos.AlbaranesAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+
+        var liquidado = facturas.Count > 0
+            ? await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false)
+            : new Dictionary<Guid, decimal>();
+
+        var lineas = facturas.Select(f =>
+        {
+            var cuenta = EstadosVenta.Cuenta(f.Estado);
+            var pendiente = cuenta ? Redondeo.Dos(Math.Max(0m, f.Total - liquidado.GetValueOrDefault(f.Id, 0m))) : 0m;
+            return new FacturaPortalDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, pendiente, f.Estado);
+        }).ToList();
+
+        var totalFacturado = Redondeo.Dos(facturas.Where(f => EstadosVenta.Cuenta(f.Estado)).Sum(f => f.Total));
+        var totalPendiente = Redondeo.Dos(lineas.Sum(l => l.Pendiente));
+
+        return new ResumenPortalDto(totalFacturado, totalPendiente, lineas, pedidos, presupuestos, albaranes);
+    }
+}

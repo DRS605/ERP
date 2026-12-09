@@ -21,6 +21,12 @@ public sealed class FakeProveedorTokens : IProveedorTokens
         ArgumentNullException.ThrowIfNull(usuario);
         return new TokenAcceso("token-" + usuario.Id, new DateTimeOffset(2026, 1, 1, 13, 0, 0, TimeSpan.Zero));
     }
+
+    public TokenAcceso GenerarTokenPortal(AlcancePortal alcance)
+    {
+        ArgumentNullException.ThrowIfNull(alcance);
+        return new TokenAcceso("portal-" + alcance.ClienteId, new DateTimeOffset(2026, 1, 1, 13, 0, 0, TimeSpan.Zero));
+    }
 }
 
 /// <summary>Servicio de verificación de email de prueba: cuenta los envíos.</summary>
