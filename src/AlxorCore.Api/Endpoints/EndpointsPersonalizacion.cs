@@ -23,6 +23,9 @@ public static class EndpointsPersonalizacion
     /// <summary>Cuerpo para guardar los valores de los campos de una instancia (clave → valor).</summary>
     public sealed record PeticionValores(Dictionary<string, string?> Valores);
 
+    /// <summary>Cuerpo para marcar obligatorio (o no) un campo de serie de una entidad.</summary>
+    public sealed record PeticionEstandar(string Entidad, string Clave, bool Obligatorio);
+
     public static IEndpointRouteBuilder MapearPersonalizacion(this IEndpointRouteBuilder rutas)
     {
         ArgumentNullException.ThrowIfNull(rutas);
@@ -95,6 +98,31 @@ public static class EndpointsPersonalizacion
                 return r.ASinContenido();
             })
             .WithSummary("Elimina un campo personalizado y sus valores.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        grupo.MapGet("/estandar", async (string? entidad, IContextoEmpresa ctx, ListarCamposEstandar caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null)
+                {
+                    return SinEmpresa();
+                }
+
+                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, entidad, ct).ConfigureAwait(false));
+            })
+            .WithSummary("Campos de serie de una entidad con su obligatoriedad en la empresa.")
+            .RequireAuthorization();
+
+        grupo.MapPut("/estandar", async (PeticionEstandar p, IContextoEmpresa ctx, EstablecerObligatorioEstandar caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null)
+                {
+                    return SinEmpresa();
+                }
+
+                var r = await caso.EjecutarAsync(ctx.EmpresaId.Value, p.Entidad, p.Clave, p.Obligatorio, ct).ConfigureAwait(false);
+                return r.ASinContenido();
+            })
+            .WithSummary("Marca obligatorio (o no) un campo de serie para la empresa.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         grupo.MapGet("/valores/{entidad}/{entidadId:guid}", async (string entidad, Guid entidadId, IContextoEmpresa ctx, ObtenerValores caso, CancellationToken ct) =>

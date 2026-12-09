@@ -42,6 +42,12 @@ public interface IRepositorioPersonalizacion
     Task<IReadOnlyList<ValorCampoPersonalizado>> ListarValoresAsync(Guid empresaId, Guid entidadId, CancellationToken ct = default);
 
     void AgregarValor(ValorCampoPersonalizado valor);
+
+    Task<IReadOnlyList<ReglaCampoEstandar>> ListarReglasEstandarAsync(Guid empresaId, string? entidad, CancellationToken ct = default);
+
+    Task<ReglaCampoEstandar?> ObtenerReglaEstandarAsync(Guid empresaId, string entidad, string clave, CancellationToken ct = default);
+
+    void AgregarReglaEstandar(ReglaCampoEstandar regla);
 }
 
 /// <summary>Caso de uso: listar las entidades que admiten campos personalizados.</summary>
@@ -334,5 +340,114 @@ public sealed class GuardarValores
             default:
                 return Resultado.Ok<string?>(v);
         }
+    }
+}
+
+/// <summary>Un campo de serie de una entidad con su estado de obligatoriedad en la empresa.</summary>
+public sealed record CampoEstandarDto(string Clave, string Etiqueta, bool Obligatorio);
+
+/// <summary>Caso de uso: listar los campos de serie configurables de una entidad con su obligatoriedad actual.</summary>
+public sealed class ListarCamposEstandar
+{
+    private readonly IRepositorioPersonalizacion _repositorio;
+
+    public ListarCamposEstandar(IRepositorioPersonalizacion repositorio) => _repositorio = repositorio;
+
+    public async Task<IReadOnlyList<CampoEstandarDto>> EjecutarAsync(Guid empresaId, string? entidad, CancellationToken ct = default)
+    {
+        var campos = CamposEstandarCatalogo.PorEntidad(entidad);
+        if (campos.Count == 0)
+        {
+            return Array.Empty<CampoEstandarDto>();
+        }
+
+        var reglas = (await _repositorio.ListarReglasEstandarAsync(empresaId, EntidadesPersonalizables.Normalizar(entidad), ct).ConfigureAwait(false))
+            .ToDictionary(r => r.Clave, r => r.Obligatorio, StringComparer.OrdinalIgnoreCase);
+
+        return campos
+            .Select(c => new CampoEstandarDto(c.Clave, c.Etiqueta, reglas.TryGetValue(c.Clave, out var obl) && obl))
+            .ToList();
+    }
+}
+
+/// <summary>Caso de uso: marcar (o desmarcar) un campo de serie como obligatorio en la empresa.</summary>
+public sealed class EstablecerObligatorioEstandar
+{
+    private readonly IRepositorioPersonalizacion _repositorio;
+    private readonly IUnidadDeTrabajoPersonalizacion _unidad;
+    private readonly IReloj _reloj;
+
+    public EstablecerObligatorioEstandar(IRepositorioPersonalizacion repositorio, IUnidadDeTrabajoPersonalizacion unidad, IReloj reloj)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, string? entidad, string? clave, bool obligatorio, CancellationToken ct = default)
+    {
+        var ent = EntidadesPersonalizables.Normalizar(entidad);
+        if (ent is null || !CamposEstandarCatalogo.EsValido(ent, clave))
+        {
+            return Resultado.Fallo(Error.Validacion("campo_estandar.clave_invalida", "Ese campo de serie no se puede configurar en esta entidad."));
+        }
+
+        var regla = await _repositorio.ObtenerReglaEstandarAsync(empresaId, ent, clave!.Trim().ToLowerInvariant(), ct).ConfigureAwait(false);
+        if (regla is null)
+        {
+            var creada = ReglaCampoEstandar.Crear(empresaId, ent, clave, obligatorio, _reloj);
+            if (creada.EsFallo)
+            {
+                return Resultado.Fallo(creada.Error);
+            }
+
+            _repositorio.AgregarReglaEstandar(creada.Valor);
+        }
+        else
+        {
+            regla.Establecer(obligatorio, _reloj);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}
+
+/// <summary>
+/// Caso de uso: validar que los campos de serie marcados obligatorios en la empresa vienen rellenos.
+/// Lo invocan los endpoints de cada maestra antes de guardar; <paramref name="valores"/> lleva el valor
+/// (o null) de cada campo de serie por su clave. Falla con el primer obligatorio vacío.
+/// </summary>
+public sealed class ValidarCamposEstandar
+{
+    private readonly IRepositorioPersonalizacion _repositorio;
+
+    public ValidarCamposEstandar(IRepositorioPersonalizacion repositorio) => _repositorio = repositorio;
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, string? entidad, IReadOnlyDictionary<string, string?> valores, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(valores);
+
+        var ent = EntidadesPersonalizables.Normalizar(entidad);
+        if (ent is null)
+        {
+            return Resultado.Ok();
+        }
+
+        var obligatorios = (await _repositorio.ListarReglasEstandarAsync(empresaId, ent, ct).ConfigureAwait(false))
+            .Where(r => r.Obligatorio)
+            .ToList();
+
+        foreach (var regla in obligatorios)
+        {
+            valores.TryGetValue(regla.Clave, out var valor);
+            if (string.IsNullOrWhiteSpace(valor))
+            {
+                var etiqueta = CamposEstandarCatalogo.Etiqueta(ent, regla.Clave);
+                return Resultado.Fallo(Error.Validacion("campo_estandar.obligatorio", $"El campo «{etiqueta}» es obligatorio en esta empresa."));
+            }
+        }
+
+        return Resultado.Ok();
     }
 }

@@ -6,6 +6,7 @@ using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Personalizacion.Aplicacion;
 using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Api.Endpoints;
@@ -80,6 +81,28 @@ public static class EndpointsTerceros
         return usuarioId is null ? null : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, area, ct).ConfigureAwait(false);
     }
 
+    // Comprueba los campos de serie marcados obligatorios por la empresa (NIF, email…) antes de guardar.
+    private static Task<Resultado> ValidarEstandarAsync(IContextoEmpresa ctx, ValidarCamposEstandar validar, string entidad, Dictionary<string, string?> campos, CancellationToken ct) =>
+        ctx.EmpresaId is Guid emp ? validar.EjecutarAsync(emp, entidad, campos, ct) : Task.FromResult(Resultado.Ok());
+
+    private static Dictionary<string, string?> CamposEstandarCliente(DatosCliente d) => new()
+    {
+        ["nif"] = d.NifFiscal,
+        ["email"] = d.Email,
+        ["tipo"] = d.Tipo,
+        ["forma_pago"] = d.FormaPagoDefectoId?.ToString(),
+        ["iban"] = d.Iban,
+    };
+
+    private static Dictionary<string, string?> CamposEstandarProveedor(DatosProveedor d) => new()
+    {
+        ["nif"] = d.NifFiscal,
+        ["email"] = d.Email,
+        ["tipo"] = d.Tipo,
+        ["forma_pago"] = d.FormaPagoDefectoId?.ToString(),
+        ["iban"] = d.Iban,
+    };
+
     private static async Task<IResult> ListarProvAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarProveedores caso, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
@@ -120,11 +143,17 @@ public static class EndpointsTerceros
     private static async Task<IResult> ObtenerProvAsync(Guid id, ObtenerProveedor caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> CrearProvAsync(DatosProveedor datos, IContextoEmpresa contexto, CrearProveedor caso, CancellationToken ct)
+    private static async Task<IResult> CrearProvAsync(DatosProveedor datos, IContextoEmpresa contexto, CrearProveedor caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var estandar = await ValidarEstandarAsync(contexto, validar, "proveedor", CamposEstandarProveedor(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
@@ -157,8 +186,16 @@ public static class EndpointsTerceros
         return Results.Ok(resultado);
     }
 
-    private static async Task<IResult> ActualizarProvAsync(Guid id, DatosProveedor datos, ActualizarProveedor caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ActualizarProvAsync(Guid id, DatosProveedor datos, IContextoEmpresa contexto, ActualizarProveedor caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        var estandar = await ValidarEstandarAsync(contexto, validar, "proveedor", CamposEstandarProveedor(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        return (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarClientes caso, CancellationToken ct)
     {
@@ -174,11 +211,17 @@ public static class EndpointsTerceros
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerCliente caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> CrearAsync(DatosCliente datos, IContextoEmpresa contexto, CrearCliente caso, CancellationToken ct)
+    private static async Task<IResult> CrearAsync(DatosCliente datos, IContextoEmpresa contexto, CrearCliente caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var estandar = await ValidarEstandarAsync(contexto, validar, "cliente", CamposEstandarCliente(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
@@ -211,6 +254,14 @@ public static class EndpointsTerceros
         return Results.Ok(resultado);
     }
 
-    private static async Task<IResult> ActualizarAsync(Guid id, DatosCliente datos, ActualizarCliente caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ActualizarAsync(Guid id, DatosCliente datos, IContextoEmpresa contexto, ActualizarCliente caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        var estandar = await ValidarEstandarAsync(contexto, validar, "cliente", CamposEstandarCliente(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        return (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    }
 }

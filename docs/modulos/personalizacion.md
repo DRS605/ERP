@@ -71,3 +71,37 @@ Esquema `personalizacion`:
   por `(empresa_id, entidad_id)` para componer la ficha.
 
 Migración `MigracionInicialPersonalizacion`.
+
+## Entidades admitidas
+
+El motor se aplica a: **clientes, proveedores, sujetos, artículos, familias, facturas y gastos**.
+Añadir una entidad nueva es registrarla en `EntidadesPersonalizables` y montar su ficha con la carga y
+el guardado de valores (`cpCargar`/`cpGuardar` en la UI).
+
+## Campos de serie obligatorios por instalación
+
+Además de añadir campos nuevos, cada empresa puede exigir **campos que ya trae la ficha de fábrica**
+(el NIF del cliente, el código de la familia…) sin tocar el modelo. Es un *overlay* por empresa: solo
+se guardan las desviaciones (un campo marcado obligatorio); lo que no tiene regla sigue opcional.
+
+- **Catálogo** (en código, `CamposEstandarCatalogo`): los campos de serie que cada entidad permite
+  exigir. No incluye los que ya son obligatorios de fábrica (el nombre, el IVA del artículo…). De
+  serie: cliente/proveedor (NIF, email, tipo, forma de pago, IBAN), sujeto (identificador), artículo
+  (código/EAN, familia, proveedor habitual, código de barras) y familia (código, cuenta de ventas,
+  cuenta de compras, IVA por defecto).
+- **Validación en servidor**: los endpoints de alta/edición de cada maestra consultan
+  `ValidarCamposEstandar` antes de guardar; si falta un obligatorio, devuelven `400` con
+  `campo_estandar.obligatorio` y **no** se persiste nada. La obligatoriedad de los campos *nuevos* se
+  valida, como siempre, al guardar sus valores.
+- **Interfaz**: *Ajustes → Personalización → «Campos de serie obligatorios»* (una casilla por campo y
+  entidad). En la ficha, el campo exigido muestra un asterisco rojo y pierde el «(opcional)».
+
+### API
+
+- `GET /personalizacion/estandar?entidad=<e>` — campos de serie de la entidad con su obligatoriedad.
+- `PUT /personalizacion/estandar` — `{ entidad, clave, obligatorio }` (permiso de ajustes de empresa).
+
+## Persistencia (añadido)
+
+- `regla_campo_estandar` — overlay de obligatoriedad, único por `(empresa_id, entidad, clave)`, con RLS
+  por empresa. Migración `CamposEstandarObligatorios`.

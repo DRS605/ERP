@@ -35,6 +35,9 @@ public static class RegistroServicios
         servicios.AddScoped<EliminarCampo>();
         servicios.AddScoped<ObtenerValores>();
         servicios.AddScoped<GuardarValores>();
+        servicios.AddScoped<ListarCamposEstandar>();
+        servicios.AddScoped<EstablecerObligatorioEstandar>();
+        servicios.AddScoped<ValidarCamposEstandar>();
 
         return servicios;
     }

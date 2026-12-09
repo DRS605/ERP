@@ -24,6 +24,8 @@ public sealed class PersonalizacionDbContext : DbContextEmpresaBase, IUnidadDeTr
 
     public DbSet<ValorCampoPersonalizado> Valores => Set<ValorCampoPersonalizado>();
 
+    public DbSet<ReglaCampoEstandar> ReglasEstandar => Set<ReglaCampoEstandar>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -79,6 +81,24 @@ internal sealed class ConfiguracionValorCampoPersonalizado : IEntityTypeConfigur
     }
 }
 
+internal sealed class ConfiguracionReglaCampoEstandar : IEntityTypeConfiguration<ReglaCampoEstandar>
+{
+    public void Configure(EntityTypeBuilder<ReglaCampoEstandar> b)
+    {
+        b.ToTable("regla_campo_estandar");
+        b.HasKey(r => r.Id);
+        b.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(r => r.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(r => r.Entidad).HasColumnName("entidad").HasMaxLength(40).IsRequired();
+        b.Property(r => r.Clave).HasColumnName("clave").HasMaxLength(60).IsRequired();
+        b.Property(r => r.Obligatorio).HasColumnName("obligatorio").IsRequired();
+        b.Property(r => r.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        b.HasIndex(r => new { r.EmpresaId, r.Entidad, r.Clave }).IsUnique().HasDatabaseName("ux_regla_campo_estandar_empresa_entidad_clave");
+        b.Ignore(r => r.EventosDominio);
+    }
+}
+
 internal sealed class RepositorioPersonalizacion : IRepositorioPersonalizacion
 {
     private readonly PersonalizacionDbContext _ctx;
@@ -115,6 +135,22 @@ internal sealed class RepositorioPersonalizacion : IRepositorioPersonalizacion
         await _ctx.Valores.Where(v => v.EmpresaId == empresaId && v.EntidadId == entidadId).ToListAsync(ct).ConfigureAwait(false);
 
     public void AgregarValor(ValorCampoPersonalizado valor) => _ctx.Valores.Add(valor);
+
+    public async Task<IReadOnlyList<ReglaCampoEstandar>> ListarReglasEstandarAsync(Guid empresaId, string? entidad, CancellationToken ct = default)
+    {
+        var consulta = _ctx.ReglasEstandar.Where(r => r.EmpresaId == empresaId);
+        if (!string.IsNullOrWhiteSpace(entidad))
+        {
+            consulta = consulta.Where(r => r.Entidad == entidad);
+        }
+
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<ReglaCampoEstandar?> ObtenerReglaEstandarAsync(Guid empresaId, string entidad, string clave, CancellationToken ct = default) =>
+        _ctx.ReglasEstandar.SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.Entidad == entidad && r.Clave == clave, ct);
+
+    public void AgregarReglaEstandar(ReglaCampoEstandar regla) => _ctx.ReglasEstandar.Add(regla);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

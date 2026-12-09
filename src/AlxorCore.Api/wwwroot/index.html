@@ -1402,7 +1402,7 @@
           try{ const g=await api("/sujetos"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); await cpGuardar("sujeto", id?id:(g&&g.id), "cpsuj"); toast("Sujeto guardado.","ok"); ir("sujetos"); }catch(e){ toast(e.message,"err"); }
         });
       if(s){ rellenar({su_ident:s.identificador||"",su_pais:s.paisEmisor||"ES",su_nombre:s.nombre,su_ap1:s.primerApellido||"",su_ap2:s.segundoApellido||""}); }
-      cpCargar("sujeto", s?s.id:null, "su_cp", "cpsuj");
+      cpCargar("sujeto", s?s.id:null, "su_cp", "cpsuj"); cpEstandarMarcar("sujeto");
     }
     const USO_DIR=[["Fiscal","Fiscal"],["Envio","Envío/entrega"],["Facturacion","Facturación"],["Otra","Otra"]];
     const usoDirLabel=u=>(USO_DIR.find(x=>x[0]===u)||[u,u])[1];
@@ -1545,7 +1545,7 @@
           toast(f?"Familia actualizada.":"Familia creada.","ok"); vFamilias();
         });
       if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_cv:f.cuentaVentas||"",fa_cc:f.cuentaCompras||"",fa_iva:f.codigoIvaDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
-      cpCargar("familia", f?f.id:null, "fa_cp", "cpfam");
+      cpCargar("familia", f?f.id:null, "fa_cp", "cpfam"); cpEstandarMarcar("familia");
     }
     async function borrarFamilia(id){
       const f=_cacheFamilias.find(x=>x.id===id);
@@ -4247,7 +4247,29 @@
           return `<div style="margin-top:14px"><div style="font-weight:600;font-size:13px;margin-bottom:6px">${nombreEnt(ent)}</div><table><thead><tr><th>Campo</th><th>Tipo</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
         }).join("");
       }
-      return panel("Campos personalizados",intro+cuerpo,`<button class="btn small" onclick="modalCampoPersonalizado()">+ Nuevo campo</button>`);
+      // Campos de serie: marcar obligatorios los que ya vienen en la ficha, por instalación.
+      const entsEstandar=[["cliente","Clientes"],["proveedor","Proveedores"],["sujeto","Sujetos"],["articulo","Artículos"],["familia","Familias"]];
+      const estData=await Promise.all(entsEstandar.map(e=>api(`/personalizacion/estandar?entidad=${e[0]}`).catch(()=>[])));
+      const estBloques=entsEstandar.map((e,i)=>{
+        const campos=estData[i]||[]; if(!campos.length) return "";
+        const filas=campos.map(c=>`<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-weight:500"><input type="checkbox" style="width:auto" ${c.obligatorio?'checked':''} onchange="cpEstandarToggle('${e[0]}','${c.clave}',this.checked)"/> ${cpEscapar(c.etiqueta)}</label>`).join("");
+        return `<details style="margin-top:10px;border:1px solid var(--line);border-radius:11px;padding:10px 14px"><summary style="cursor:pointer;font-weight:600;font-size:13px">${e[1]}</summary><div style="margin-top:8px">${filas}</div></details>`;
+      }).join("");
+      const introEst=`<p class="muted" style="margin:0 0 6px">Marca qué campos de los que ya trae la ficha quieres exigir en tu empresa (el NIF del cliente, la cuenta de la familia…). Se validan al guardar.</p>`;
+      return panel("Campos personalizados",intro+cuerpo,`<button class="btn small" onclick="modalCampoPersonalizado()">+ Nuevo campo</button>`)
+        +'<div style="height:16px"></div>'+panel("Campos de serie obligatorios",introEst+estBloques);
+    }
+    async function cpEstandarToggle(entidad,clave,obligatorio){ try{ await api("/personalizacion/estandar",{method:"PUT",body:JSON.stringify({entidad,clave,obligatorio})}); toast(obligatorio?"Campo marcado como obligatorio.":"Campo ya no es obligatorio.","ok"); }catch(e){ toast(e.message,"err"); } }
+    // Mapa clave de campo de serie → id del input en cada ficha (para marcar el obligatorio con *).
+    const CP_ESTANDAR_MAP={cliente:{nif:"c_nif",email:"c_email",tipo:"c_tipo",forma_pago:"c_forma",iban:"c_iban"},proveedor:{nif:"pr_nif",email:"pr_email",tipo:"pr_tipo",forma_pago:"pr_forma",iban:"pr_iban"},sujeto:{identificador:"su_ident"},articulo:{referencia:"p_ref",familia:"p_familiaId",proveedor:"p_prov",codigo_barras:"p_ean"},familia:{codigo:"fa_codigo",cuenta_ventas:"fa_cv",cuenta_compras:"fa_cc",iva_defecto:"fa_iva"}};
+    async function cpEstandarMarcar(entidad){
+      const map=CP_ESTANDAR_MAP[entidad]; if(!map) return;
+      let campos=[]; try{ campos=await api(`/personalizacion/estandar?entidad=${entidad}`); }catch(e){ return; }
+      campos.filter(c=>c.obligatorio).forEach(c=>{
+        const id=map[c.clave]; if(!id) return; const el=document.getElementById(id); if(!el) return;
+        const lab=el.previousElementSibling;
+        if(lab&&lab.tagName==="LABEL"&&!lab.querySelector(".req-mark")){ lab.innerHTML=lab.innerHTML.replace(/\s*\(opcional[^)]*\)/i,""); lab.insertAdjacentHTML("beforeend",' <span class="req-mark" style="color:var(--neg)">*</span>'); }
+      });
     }
     function modalCampoPersonalizado(c){
       const entOpts=_cpEntidades.map(e=>`<option value="${e.clave}" ${c&&c.entidad===e.clave?'selected':''}>${cpEscapar(e.nombre)}</option>`).join("");
@@ -4481,7 +4503,7 @@
       ]),
       async()=>{ const r=val("c_riesgo"); const b=JSON.stringify({nombre:val("c_nombre"),nifFiscal:val("c_nif")||null,email:val("c_email")||null,porcentajeIrpfDefecto:Number(val("c_irpf")),recargoEquivalencia:document.getElementById("c_recargo").checked,iban:val("c_iban")||null,mandatoReferencia:val("c_mref")||null,mandatoFecha:val("c_mfecha")||null,nifIva:val("c_iva")||null,tipo:val("c_tipo")||null,formaPagoDefectoId:val("c_forma")||null,limiteRiesgo:r?Number(r):null,esAdministracionPublica:document.getElementById("c_aapp").checked,dir3OficinaContable:val("c_oc")||null,dir3OrganoGestor:val("c_og")||null,dir3UnidadTramitadora:val("c_ut")||null}); const resp=await api("/clientes"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:b}); const cid=c?c.id:(resp&&resp.id); await guardarSubcuentaCampo("Cliente", cid, val("c_nombre"), "c_cuenta"); await cpGuardar("cliente", cid, "cpc"); vClientes(); });
       if(c){ rellenar({c_nombre:c.nombre,c_nif:c.nifFiscal,c_email:c.email,c_irpf:c.porcentajeIrpfDefecto,c_iban:c.iban,c_mref:c.mandatoReferencia,c_mfecha:c.mandatoFecha,c_iva:c.nifIva,c_tipo:c.tipo,c_riesgo:c.limiteRiesgo,c_oc:c.dir3OficinaContable,c_og:c.dir3OrganoGestor,c_ut:c.dir3UnidadTramitadora}); document.getElementById("c_recargo").checked=!!c.recargoEquivalencia; document.getElementById("c_aapp").checked=!!c.esAdministracionPublica; document.getElementById("c_dir3").style.display=c.esAdministracionPublica?"block":"none"; }
-      cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); }
+      cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); cpEstandarMarcar("cliente"); }
     async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
       abrir(pr?"Editar proveedor":"Nuevo proveedor",tabs([
       {id:"prov_datos",label:"Datos",html:`<label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="pr_nif"/></div><div><label>IRPF (opcional)</label><input id="pr_irpf" type="number" value="0"/></div></div>
@@ -4497,7 +4519,7 @@
       ]),
       async()=>{ const r=val("pr_riesgo"); const b=JSON.stringify({nombre:val("pr_nombre"),nifFiscal:val("pr_nif")||null,email:val("pr_email")||null,porcentajeIrpfDefecto:Number(val("pr_irpf")),formaPago:val("pr_pago"),nifIva:val("pr_iva")||null,tipo:val("pr_tipo")||null,formaPagoDefectoId:val("pr_forma")||null,limiteRiesgo:r?Number(r):null,iban:val("pr_iban")||null}); const resp=await api("/proveedores"+(pr?"/"+pr.id:""),{method:pr?"PUT":"POST",body:b}); const pid=pr?pr.id:(resp&&resp.id); await guardarSubcuentaCampo("Proveedor", pid, val("pr_nombre"), "pr_cuenta"); await cpGuardar("proveedor", pid, "cpp"); vProveedores(); });
       if(pr) rellenar({pr_nombre:pr.nombre,pr_nif:pr.nifFiscal,pr_email:pr.email,pr_irpf:pr.porcentajeIrpfDefecto,pr_pago:pr.formaPago,pr_iva:pr.nifIva,pr_tipo:pr.tipo,pr_riesgo:pr.limiteRiesgo,pr_iban:pr.iban});
-      cargarSubcuentaCampo("Proveedor", pr?pr.id:null, "pr_cuenta"); cpCargar("proveedor", pr?pr.id:null, "pr_cp", "cpp"); }
+      cargarSubcuentaCampo("Proveedor", pr?pr.id:null, "pr_cuenta"); cpCargar("proveedor", pr?pr.id:null, "pr_cp", "cpp"); cpEstandarMarcar("proveedor"); }
     async function modalProducto(p){ _modalAncho=true; const [provs,prods,fams]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[]),api("/familias").catch(()=>[])]);
       const provOpts=`<option value="">— Sin asignar —</option>`+provs.map(x=>`<option value="${x.id}">${x.nombre}</option>`).join("");
       const famOpts=`<option value="">— Sin familia —</option>`+fams.filter(f=>f.activo).map(f=>`<option value="${f.id}">${'  '.repeat(f.nivel)}${f.nombre}</option>`).join("");
@@ -4574,7 +4596,7 @@
         if(p.controlarStock){ document.getElementById("p_stock_ctrl").checked=true; document.getElementById("p_stock_box").style.display="block"; rellenar({p_stock_min:p.stockMinimo??0,p_stock_max:p.stockMaximo??0}); } }
       const ivaEl=document.getElementById("p_iva"); if(ivaEl) ivaEl.addEventListener("change",recalcPreciosFicha);
       recalcPreciosFicha();
-      prevEnvase(); prevCompCoste(); cpCargar("articulo", editar?p.id:null, "p_cp", "cpa"); }
+      prevEnvase(); prevCompCoste(); cpCargar("articulo", editar?p.id:null, "p_cp", "cpa"); cpEstandarMarcar("articulo"); }
     function compLineaHtml(prodId,cant){ const po=(window._compProdOpts||''); const opts=prodId?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):po; return `<div class="cmp-comp" style="display:grid;grid-template-columns:3fr 1fr;gap:8px;margin-bottom:6px"><select class="cc-prod" onchange="prevCompCoste()"><option value="">— Componente —</option>${opts}</select><input class="cc-cant" type="number" step="0.001" placeholder="Cantidad" value="${cant??''}" oninput="prevCompCoste()"/></div>`; }
     function prevCompCoste(){ const el=document.getElementById("p_comp_coste"); if(!el)return; const map=window._compProdMap||{}; let total=0,n=0;
       document.querySelectorAll('#p_comp_lineas .cmp-comp').forEach(r=>{ const pr=map[r.querySelector('.cc-prod').value]; const c=Number(r.querySelector('.cc-cant').value||0); if(pr&&c>0){ total+=(pr.precioCompra||0)*c; n++; } });

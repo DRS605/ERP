@@ -90,6 +90,45 @@ namespace AlxorCore.Personalizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("campo_personalizado", "personalizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Personalizacion.Dominio.ReglaCampoEstandar", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("clave");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Entidad")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("entidad");
+
+                    b.Property<bool>("Obligatorio")
+                        .HasColumnType("boolean")
+                        .HasColumnName("obligatorio");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Entidad", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_regla_campo_estandar_empresa_entidad_clave");
+
+                    b.ToTable("regla_campo_estandar", "personalizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Personalizacion.Dominio.ValorCampoPersonalizado", b =>
                 {
                     b.Property<Guid>("Id")

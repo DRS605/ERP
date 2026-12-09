@@ -8,6 +8,7 @@ using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Personalizacion.Aplicacion;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -140,6 +141,26 @@ public static class EndpointsCatalogo
     private static DatosFamilia ADatos(PeticionFamilia p) =>
         new(p.Nombre, p.Codigo, p.PadreId, p.CuentaVentas, p.CuentaCompras, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo);
 
+    // Comprueba los campos de serie marcados obligatorios por la empresa antes de guardar.
+    private static Task<Resultado> ValidarEstandarAsync(IContextoEmpresa ctx, ValidarCamposEstandar validar, string entidad, Dictionary<string, string?> campos, CancellationToken ct) =>
+        ctx.EmpresaId is Guid emp ? validar.EjecutarAsync(emp, entidad, campos, ct) : Task.FromResult(Resultado.Ok());
+
+    private static Dictionary<string, string?> CamposEstandarFamilia(PeticionFamilia p) => new()
+    {
+        ["codigo"] = p.Codigo,
+        ["cuenta_ventas"] = p.CuentaVentas,
+        ["cuenta_compras"] = p.CuentaCompras,
+        ["iva_defecto"] = p.CodigoIvaDefecto,
+    };
+
+    private static Dictionary<string, string?> CamposEstandarArticulo(DatosProducto d) => new()
+    {
+        ["referencia"] = d.Referencia,
+        ["familia"] = d.FamiliaId?.ToString(),
+        ["proveedor"] = d.ProveedorHabitualId?.ToString(),
+        ["codigo_barras"] = d.CodigoBarras,
+    };
+
     private static async Task<IResult> ListarFamiliasAsync(IContextoEmpresa contexto, ListarFamilias caso, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
@@ -160,19 +181,33 @@ public static class EndpointsCatalogo
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> CrearFamiliaAsync(PeticionFamilia peticion, IContextoEmpresa contexto, CrearFamilia caso, CancellationToken ct)
+    private static async Task<IResult> CrearFamiliaAsync(PeticionFamilia peticion, IContextoEmpresa contexto, CrearFamilia caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var estandar = await ValidarEstandarAsync(contexto, validar, "familia", CamposEstandarFamilia(peticion), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
         var r = await caso.EjecutarAsync(contexto.GrupoId.Value, ADatos(peticion), ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/familias/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ActualizarFamiliaAsync(Guid id, PeticionFamilia peticion, ActualizarFamilia caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, ADatos(peticion), peticion.Activo, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ActualizarFamiliaAsync(Guid id, PeticionFamilia peticion, IContextoEmpresa contexto, ActualizarFamilia caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        var estandar = await ValidarEstandarAsync(contexto, validar, "familia", CamposEstandarFamilia(peticion), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        return (await caso.EjecutarAsync(id, ADatos(peticion), peticion.Activo, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> EliminarFamiliaAsync(Guid id, EliminarFamilia caso, CancellationToken ct)
     {
@@ -266,19 +301,33 @@ public static class EndpointsCatalogo
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, datos, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> CrearAsync(DatosProducto datos, IContextoEmpresa contexto, CrearProducto caso, CancellationToken ct)
+    private static async Task<IResult> CrearAsync(DatosProducto datos, IContextoEmpresa contexto, CrearProducto caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
         if (contexto.GrupoId is null || contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", CamposEstandarArticulo(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/productos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ActualizarAsync(Guid id, DatosProducto datos, ActualizarProducto caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ActualizarAsync(Guid id, DatosProducto datos, IContextoEmpresa contexto, ActualizarProducto caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", CamposEstandarArticulo(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        return (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> ComposicionAsync(Guid id, ObtenerComposicion caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();

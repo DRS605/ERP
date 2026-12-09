@@ -3,6 +3,7 @@ using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Personalizacion.Aplicacion;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
 
@@ -125,16 +126,27 @@ public static class EndpointsSujetos
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerSujeto caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> CrearAsync(DatosSujeto datos, IContextoEmpresa contexto, CrearSujeto caso, CancellationToken ct)
+    private static async Task<IResult> CrearAsync(DatosSujeto datos, IContextoEmpresa contexto, CrearSujeto caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var estandar = await ValidarEstandarSujetoAsync(contexto, validar, datos, ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/sujetos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
+
+    private static Task<Resultado> ValidarEstandarSujetoAsync(IContextoEmpresa ctx, ValidarCamposEstandar validar, DatosSujeto datos, CancellationToken ct) =>
+        ctx.EmpresaId is Guid emp
+            ? validar.EjecutarAsync(emp, "sujeto", new Dictionary<string, string?> { ["identificador"] = datos.Identificador }, ct)
+            : Task.FromResult(Resultado.Ok());
 
     private static async Task<IResult> ResolverAsync(DatosSujeto datos, IContextoEmpresa contexto, ResolverOCrearSujeto caso, CancellationToken ct)
     {
@@ -149,8 +161,16 @@ public static class EndpointsSujetos
             : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ActualizarAsync(Guid id, DatosSujeto datos, ActualizarSujeto caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ActualizarAsync(Guid id, DatosSujeto datos, IContextoEmpresa contexto, ActualizarSujeto caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        var estandar = await ValidarEstandarSujetoAsync(contexto, validar, datos, ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        return (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> VincularClienteAsync(Guid id, VincularSujetoPeticion peticion, VincularSujetoACliente caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, peticion.SujetoId, ct).ConfigureAwait(false)).ASinContenido();
