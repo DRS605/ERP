@@ -466,6 +466,8 @@
     ICON.informespanel = ICON.informes;
     ICON.equipo = ICON.personal;
     ICON.config = ICON.ajustes;
+    ICON.maestros = ICON.articulos;
+    ICON.admin = ICON.ajustes;
     ICON.instalaciones = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>';
 
     // Menú agrupado en carpetas: Ventas, Compras y Artículos.
@@ -475,7 +477,7 @@
     let ESADMIN = false; // ¿el usuario es administrador de la plataforma? (ve "Instalaciones")
     let MODULOS_ACTIVOS = null; // claves de módulos activos de la empresa (null = aún sin cargar: se usa el plan).
     // ¿está activo este módulo? Si aún no se ha cargado la lista, se cae al criterio del plan.
-    const moduloActivo = (k, min) => MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN);
+    const moduloActivo = (k, min) => (typeof k === "string" && k.startsWith("cfg_")) ? true : (MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN));
     const NAV = [
       { t:"item", k:"inicio", l:"Inicio", min:1 },
       { t:"grupo", k:"ventas", l:"Ventas", items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1]] },
@@ -485,7 +487,8 @@
       { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
-      { t:"grupo", k:"config", l:"Configuración", cerrado:true, items:[["ajustes","Ajustes",1],["aprobaciones","Aprobaciones",3],["integraciones","API y webhooks",3]] },
+      { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_formas","Formas de pago",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_riesgo","Control de riesgo",1],["cfg_cobro","Datos de cobro (SEPA)",2],["cfg_saldos","Saldos iniciales",2],["cfg_plantilla","Plantilla de documentos",1]] },
+      { t:"grupo", k:"admin", l:"Administración", cerrado:true, items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["cfg_modulos","Módulos",1],["cfg_plan","Plan y suscripción",1],["aprobaciones","Aprobaciones",3],["integraciones","API y webhooks",3],["cfg_importacion","Importar datos",1],["cfg_implantacion","Asistente de implantación",1],["cfg_apariencia","Apariencia",1],["cfg_personalizacion","Personalización",1],["cfg_sistema","Sistema y backups",1],["ajustes","Ver todo en una página",1]] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
     const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", bancos:"Cuentas bancarias", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
@@ -612,12 +615,14 @@
     function closeMenu(){ const s=document.querySelector(".sidebar"), b=document.getElementById("backdrop"); if(s)s.classList.remove("open"); if(b)b.classList.remove("show"); }
     function ir(k){ closeMenu();
       // No se puede entrar a un módulo desactivado para esta empresa (ni por ⌘K ni por enlace directo).
-      if(MODULOS_ACTIVOS && k!=="instalaciones" && !moduloActivo(k)) k="inicio";
+      // Las secciones de configuración/maestros (cfg_*) no son módulos: no pasan por el filtro.
+      if(MODULOS_ACTIVOS && k!=="instalaciones" && !CFG[k] && !moduloActivo(k)) k="inicio";
       if(vista==="tpv" && k!=="tpv" && typeof tpvParar==="function") tpvParar(); vista=k;
       document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active",a.dataset.k===k));
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed");
-      document.getElementById("viewTitle").textContent=TITULOS[k]||k;
+      document.getElementById("viewTitle").textContent=TITULOS[k]||(CFG[k]&&CFG[k].t)||k;
+      if(CFG[k]){ vCfg(k); return; }
       ({inicio:vInicio,presupuestos:vPresupuestos,facturas:vFacturas,tpv:vTpv,recurrentes:vRecurrentes,pedidosventa:vPedidosVenta,clientes:vClientes,productos:vProductos,familias:vFamilias,gastos:vGastos,solicitudes:vSolicitudes,pedidos:vPedidos,inventario:vInventario,agro:vAgro,recepcion:vRecepcion,proveedores:vProveedores,cobros:vCobros,remesas:vRemesa,pagos:vPagos,conciliacion:vConciliacion,produccion:vProduccion,personal:vPersonal,proyectos:vProyectos,prevision:vPrevision,bancos:vCuentasBanco,cartera:vCartera,financiacion:vFinanciacion,informes:vInformes,gestion:vGestion,contabilidad:vContabilidad,inmovilizado:vInmovilizado,divisas:vDivisas,aprobaciones:vAprobaciones,integraciones:vIntegraciones,ajustes:vAjustes,instalaciones:vInstalaciones}[k])();
     }
     const view = h => { document.getElementById("view").innerHTML=h; try{ mejorarTablas(); }catch(e){} };
@@ -3448,6 +3453,46 @@
       if(it){ rellenar({i_nombre:it.nombre,i_contacto:it.contacto,i_email:it.email,i_tel:it.telefono,i_pob:it.poblacion,i_cuota:it.cuotaMensual,i_cobro:it.proximoCobro||"",i_notas:it.notas}); }
     }
     async function estadoInstalacion(id,estado){ try{ await api(`/plataforma/instalaciones/${id}/estado`,{method:"POST",body:JSON.stringify({estado})}); toast("Estado: "+estado,"ok"); vInstalaciones(); }catch(e){ toast(e.message,"err"); } }
+    async function panelSeriesHtml(){
+      const series=await api("/series");
+      const filas=series.sort((a,b)=>b.ejercicio-a.ejercicio||(a.prefijo<b.prefijo?-1:1)).map(s=>{
+        const prox=`${s.prefijo}${s.ejercicio}/${String(s.siguienteNumero).padStart(6,"0")}`;
+        const def=s.prefijo==="FA"?'<span class="pill part" style="margin-left:8px">Por defecto</span>':"";
+        return `<tr><td><strong class="mono">${s.prefijo}</strong>${def}</td><td class="muted">${s.tipoDocumento}</td><td class="muted">${s.ejercicio}</td><td class="num mono">${prox}</td></tr>`;}).join("");
+      const cuerpo=series.length?`<table><thead><tr><th>Serie</th><th>Documento</th><th>Ejercicio</th><th class="num">Próximo número</th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("ajustes","Aún no hay series propias","La serie <b>FA</b> se crea sola al emitir tu primera factura. Crea más series (p. ej. <b>R</b> para rectificativas o <b>T</b> para tickets) cuando las necesites.",`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
+      const intro=`<p class="muted" style="margin:0 0 16px">Cada serie numera sus facturas de forma <strong>correlativa y sin huecos</strong>, y reinicia el contador cada ejercicio. Al emitir una factura podrás elegir en qué serie va.</p>`;
+      return panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
+    }
+    // Registro de secciones de configuración/maestros: cada una renderiza su panel por separado (menú en árbol).
+    const CFG = {
+      cfg_datos:{t:"Datos de empresa",f:()=>panelDatosHtml()},
+      cfg_series:{t:"Series y numeración",f:async()=>(await panelSeriesHtml())+(await panelAsignacionesHtml())},
+      cfg_formas:{t:"Formas de pago",f:panelFormasPagoHtml},
+      cfg_centros:{t:"Centros de coste",f:panelCentrosCosteHtml},
+      cfg_valoracion:{t:"Método de valoración",f:panelValoracionHtml},
+      cfg_riesgo:{t:"Control de riesgo",f:panelRiesgoHtml},
+      cfg_cobro:{t:"Datos de cobro (SEPA)",f:()=>panelCobroHtml()},
+      cfg_saldos:{t:"Saldos iniciales",f:()=>panelSaldosInicialesHtml()},
+      cfg_plantilla:{t:"Plantilla de documentos",f:panelPlantillaHtml},
+      cfg_usuarios:{t:"Usuarios",f:panelUsuariosHtml},
+      cfg_roles:{t:"Roles y permisos",f:panelRolesHtml},
+      cfg_seguridad:{t:"Seguridad · verificación en dos pasos",f:panelSeguridadHtml},
+      cfg_auditoria:{t:"Auditoría",f:panelAuditoriaHtml},
+      cfg_modulos:{t:"Módulos",f:panelModulosHtml},
+      cfg_plan:{t:"Plan y suscripción",f:panelPlanHtml},
+      cfg_importacion:{t:"Importar datos",f:()=>panelImportacionHtml()},
+      cfg_implantacion:{t:"Asistente de implantación",f:()=>panelImplantacionHtml()},
+      cfg_apariencia:{t:"Apariencia",f:()=>panelAparienciaHtml()},
+      cfg_personalizacion:{t:"Personalización",f:panelPersonalizacionHtml},
+      cfg_sistema:{t:"Sistema y backups",f:panelSistemaHtml},
+    };
+    async function vCfg(k){
+      view('<div class="muted">Cargando…</div>');
+      const c=CFG[k]; if(!c){ view(vacio("ajustes","Sección no disponible","")); return; }
+      let html=""; try{ html=await c.f(); }catch(e){ html=""; }
+      view(html||panel(c.t,'<p class="muted">No tienes permiso para esta sección, o aún no hay datos que mostrar.</p>'));
+    }
     async function vAjustes() {
       view('<div class="muted">Cargando…</div>');
       const series=await api("/series");
