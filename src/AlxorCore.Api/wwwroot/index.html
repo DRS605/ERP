@@ -172,6 +172,14 @@
     tbody tr { border-bottom: 1px solid #f3f4f6; }
     tbody tr:last-child { border-bottom:none; }
     tbody tr:hover { background:#fafbfc; }
+    /* Listado limpio: filas más altas, cabecera marcada y separadores suaves. */
+    table.lista-limpia thead th { background:var(--bg); padding-top:12px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+    table.lista-limpia thead th:first-child { border-top-left-radius:10px; }
+    table.lista-limpia thead th:last-child { border-top-right-radius:10px; }
+    table.lista-limpia td { padding:16px 20px; font-size:14px; }
+    table.lista-limpia tbody tr { border-bottom:1px solid var(--line); }
+    table.lista-limpia tbody tr:hover { background:var(--accent-soft); }
+    :root[data-theme="dark"] table.lista-limpia tbody tr:hover { background:rgba(52,211,153,.10); }
     td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; white-space:nowrap; }
     .pill { display:inline-block; padding: 3px 10px; border-radius:999px; font-size:11.5px; font-weight:650; white-space:nowrap; }
     .pill.ok { background:#e7f6ee; color:var(--pos); } .pill.wait { background:#fdf2e3; color:var(--warn); } .pill.part { background: var(--accent-soft); color: var(--accent); } .pill.neg { background:#fdecea; color:var(--neg); }
@@ -885,7 +893,7 @@
       res.innerHTML = '<div class="muted">Cargando…</div>';
       let pg; try { pg = await api(`${cfg.endpoint}?${qs.toString()}`); } catch(e){ res.innerHTML = `<p class="muted">Error: ${e.message}</p>`; return; }
       if (!pg.total){ res.innerHTML = activos ? '<div class="empty"><h3>Sin resultados</h3><p class="muted">No hay registros con esos filtros. Prueba a ampliar la búsqueda o pulsa Limpiar.</p></div>' : vacio(...cfg.vacio); return; }
-      res.innerHTML = `<table><thead>${cfg.cabecera}</thead><tbody>${pg.elementos.map(cfg.fila).join('')}</tbody></table>${lsPaginador(clave, pg)}`;
+      res.innerHTML = `<table class="${cfg.claseTabla||''}"><thead>${cfg.cabecera}</thead><tbody>${pg.elementos.map(cfg.fila).join('')}</tbody></table>${lsPaginador(clave, pg)}`;
     }
     function lsPaginador(clave, pg){
       if (pg.totalPaginas <= 1) return `<p class="muted" style="font-size:12px;margin:12px 0 0">${pg.total} resultado${pg.total===1?'':'s'}.</p>`;
@@ -1333,10 +1341,10 @@
       const ini = n => `<span class="avatar mini">${(n||'?').slice(0,1).toUpperCase()}</span>`;
       const acc=`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('clientes')">↥ Importar CSV</button><button class="btn small" onclick="modalCliente()">+ Nuevo cliente</button></div>`;
       listaServidor({
-        clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc,
+        clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc, claseTabla:"lista-limpia",
         filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
-        cabecera:`<tr><th>Código</th><th>Nombre</th><th>NIF</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:c=>`<tr><td class="mono"><strong>${c.codigo||"—"}</strong></td><td><strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted">${c.email||"—"}</td><td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted">${mapa[c.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de cobro en esta empresa" onclick="modalCondiciones('clientes','${c.id}','${(c.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small ghost" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">Portal</button> <button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
+        cabecera:`<tr><th>Código</th><th>Nombre</th><th>NIF</th><th>Cuenta</th><th></th></tr>`,
+        fila:c=>`<tr><td class="mono"><strong>${c.codigo||"—"}</strong></td><td><strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted mono">${mapa[c.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de cobro en esta empresa" onclick="modalCondiciones('clientes','${c.id}','${(c.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small ghost" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">Portal</button> <button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
         vacio:["clientes","Sin clientes todavía","Añade tu primer cliente o impórtalos desde un CSV.",`<button class="btn small" onclick="modalCliente()">+ Nuevo cliente</button>`],
       });
     }
@@ -1357,11 +1365,11 @@
       const ini = n => `<span class="avatar mini">${(n||'?').slice(0,1).toUpperCase()}</span>`;
       const pago=c=>({NoIndicada:"—",Transferencia:"Transferencia",Domiciliacion:"Domiciliación",Efectivo:"Efectivo",Tarjeta:"Tarjeta",Pagare:"Pagaré",Confirming:"Confirming",Otro:"Otro"}[c]||"—");
       listaServidor({
-        clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores",
+        clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores", claseTabla:"lista-limpia",
         acciones:`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('proveedores')">↥ Importar CSV</button><button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button></div>`,
         filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
-        cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Forma de pago</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?'<span class="pill wait">Acreedor</span>':'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted">${mapa[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
+        cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Cuenta</th><th></th></tr>`,
+        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?'<span class="pill wait">Acreedor</span>':'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted mono">${mapa[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
         vacio:["proveedores","Sin proveedores todavía","Da de alta a tus proveedores para asociarlos a tus gastos.",`<button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button>`],
       });
     }
