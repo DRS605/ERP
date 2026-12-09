@@ -146,3 +146,22 @@ Persistencia: esquema `terceros`, tablas `direccion_sujeto`, `contacto_sujeto`,
 `cuenta_bancaria_sujeto` (RLS por grupo; índice por sujeto), migración `ContactabilidadSujeto`.
 **Tests**: unitarios de validación/normalización (IBAN, contacto) e integración del CRUD de las tres
 colecciones. UI: botón **«Ficha»** en cada sujeto con las tres secciones.
+
+## Código de cliente y proveedor
+
+Cada cliente y proveedor tiene un **código** propio, único por grupo, que es la parte significativa de
+su cuenta contable: con raíz `430` (clientes) / `400` (proveedores), el código `1` corresponde a la
+cuenta `43000001`. Es lo que en Hispatec identifica al tercero en listados, búsquedas y documentos.
+
+- **Autonumerado**: si no se indica, toma el siguiente libre del grupo (máximo numérico + 1). Es
+  editable y se normaliza a su forma canónica (solo dígitos, sin ceros a la izquierda; `0001` = `1`).
+- **Único por grupo**: índice único `(grupo_id, codigo)`; dos terceros no pueden compartir código.
+- **Buscable**: el buscador de clientes/proveedores matchea por código además de nombre, NIF y email.
+- **Cuenta derivada**: la ficha muestra la cuenta contable que resulta del código (`430`/`400` + código
+  con ceros a la izquierda hasta la longitud de subcuenta). La asignación de la subcuenta de último
+  nivel (modo Completo) sigue gestionándose en Contabilidad.
+
+Migración `CodigoTercero` (columna `codigo` en `cliente` y `proveedor`).
+
+> Pendiente (incremento de Contabilidad): el estilo de **auxiliares** (la `430` como cuenta de mayor y
+> el código como auxiliar del apunte) frente al desglose en cuentas de último nivel.
