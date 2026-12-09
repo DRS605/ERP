@@ -222,6 +222,20 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
     }
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> PendienteRecibirPorProductoAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        // Lo ya pedido a proveedor y aún no recibido: pedidos confirmados o parcialmente recibidos.
+        var filas = await _contexto.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido))
+            .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
+                .Select(l => new { ProductoId = l.ProductoId!.Value, Pendiente = l.Cantidad - l.CantidadRecibida }))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return filas.Where(x => x.Pendiente > 0m)
+            .GroupBy(x => x.ProductoId)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Sum(x => x.Pendiente), 3, MidpointRounding.AwayFromZero));
+    }
 }
 
 internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes

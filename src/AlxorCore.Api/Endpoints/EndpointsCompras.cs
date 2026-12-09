@@ -38,6 +38,12 @@ public static class EndpointsCompras
         sug.MapGet("/articulo/{productoId:guid}/proveedores", ProveedoresDeArticuloAsync)
             .WithSummary("Proveedores a los que se suele comprar este artículo (aprendido del histórico).").RequierePermiso(Permisos.CompraLeer);
 
+        var nec = rutas.MapGroup("/compras/necesidades-venta").WithTags("Compras · Aprovisionamiento");
+        nec.MapGet("", NecesidadesVentaAsync)
+            .WithSummary("Necesidades de compra según la demanda de los pedidos de venta (pendiente − físico − pedido).").RequierePermiso(Permisos.CompraLeer);
+        nec.MapPost("/generar", GenerarEncargosAsync)
+            .WithSummary("Genera pedidos de compra (borrador) agrupados por proveedor habitual.").RequierePermiso(Permisos.CompraGestionar);
+
         return rutas;
     }
 
@@ -116,6 +122,19 @@ public static class EndpointsCompras
     {
         if (Empresa(contexto) is null) return SinEmpresa();
         return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, comando, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> NecesidadesVentaAsync(IContextoEmpresa contexto, NecesidadesCompra caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is null) return SinEmpresa();
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> GenerarEncargosAsync(GenerarEncargosComando? comando, IContextoEmpresa contexto, GenerarEncargosCompra caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is null) return SinEmpresa();
+        var r = await caso.EjecutarAsync(contexto.EmpresaId!.Value, comando ?? new GenerarEncargosComando(), ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));

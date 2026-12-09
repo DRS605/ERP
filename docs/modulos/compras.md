@@ -55,9 +55,33 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 | `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |
 
+**Aprovisionamiento por demanda de venta** (`/compras/necesidades-venta`)
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `GET` | `/compras/necesidades-venta` | `compra.leer` | Necesidades de compra deducidas de los pedidos de venta. |
+| `POST` | `/compras/necesidades-venta/generar` | `compra.gestionar` | Genera pedidos de compra (borrador) por proveedor habitual. |
+
+Calcula, por artículo, `aComprar = max(0, demanda_venta − físico − pendiente_de_recibir)`, donde:
+
+- **demanda_venta**: pendiente de servir de los pedidos de venta **confirmados o servidos** (puerto
+  `IDemandaVentas`, lo implementa Facturación).
+- **físico**: stock multi-almacén total del artículo (puerto `IExistenciasConsulta`, lo implementa
+  Inventario) — se usa el **físico**, no el disponible, porque el stock reservado cubre esa misma demanda.
+- **pendiente_de_recibir**: lo ya pedido a proveedor y aún no recibido (pedidos de compra confirmados o
+  parcialmente recibidos).
+
+`generar` agrupa las necesidades por **proveedor habitual** del artículo y crea un pedido de compra en
+borrador por proveedor (precio = precio de compra de la ficha), reutilizando `CrearPedido`. Los artículos
+**sin proveedor habitual** no se encargan: se devuelven en `sinProveedor` para que el usuario decida.
+Es distinto de la **reposición por stock mínimo** (`punto de pedido`), que mira `StockMinimo`: aquí el
+disparador es la demanda real de ventas.
+
 ## Composición
 
 - Resuelve el proveedor en **Terceros** (`IConsultaProveedores`) al crear un pedido con `ProveedorId`.
+- El aprovisionamiento por ventas lee la demanda y el stock de otros módulos por **puertos en el núcleo**
+  (`IDemandaVentas`, `IExistenciasConsulta`) y la ficha del artículo por `IConsultaProductos` (Catálogo).
 - La factura del pedido se contabiliza por el puerto **`IContabilizador`** de Recepción/Contabilidad,
   así que respeta el **modo de contabilidad** (Simple = gasto; Completo = gasto + asiento). No es
   una transacción única entre módulos (mejora futura).

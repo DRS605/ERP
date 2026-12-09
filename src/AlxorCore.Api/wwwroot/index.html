@@ -1748,7 +1748,7 @@
 
     async function vPedidos(){
       view('<div class="muted">Cargando…</div>');
-      const ps=await api("/compras/pedidos");
+      const [ps,nec]=await Promise.all([api("/compras/pedidos"),api("/compras/necesidades-venta").catch(()=>[])]);
       const acc=p=>{
         const b=[];
         if(p.estado==="Borrador") b.push(`<button class="btn small secondary" onclick="accionPedido('${p.id}','confirmar')">Confirmar</button>`);
@@ -1759,8 +1759,24 @@
       const filas=ps.map(p=>`<tr><td><strong>${p.proveedorTexto}</strong><div class="muted" style="font-size:12px">Pedido nº ${p.numeroCompleto} · ${fdate(p.fecha)} · ${p.lineas.length} línea(s)${p.recibidoCompleto?' · recibido':''}</div></td><td class="num">${eur(p.total)}</td><td class="right">${estadoPillCompra(p.estado)}</td><td class="right" style="white-space:nowrap">${acc(p)}</td></tr>`).join("");
       const tabla=ps.length?`<table><thead><tr><th>Proveedor</th><th class="num">Total</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("compras","Sin pedidos de compra","Crea un pedido a proveedor (o conviértelo desde una solicitud aprobada).",`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`);
-      view(panel("Pedidos de compra",tabla,`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`));
+      view(panelNecesidades(nec)+panel("Pedidos de compra",tabla,`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`));
     }
+    function panelNecesidades(nec){
+      if(!nec||!nec.length) return "";
+      const conProv=nec.filter(n=>n.proveedorHabitualId);
+      const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor habitual</span>'}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num"><strong>${numCant(n.aComprar)}</strong></td><td class="num">${eur(n.precioCompra)}</td></tr>`).join("");
+      const accion=conProv.length?`<button class="btn small" onclick="generarEncargos()">Generar ${conProv.length} encargo(s)</button>`:"";
+      return panel("Necesidades de compra (por ventas)",
+        `<p class="muted" style="margin:0 0 10px">Demanda pendiente de los pedidos de venta menos el stock físico y lo ya pedido a proveedor. Lo que falta es lo que hay que comprar.</p>
+         <table><thead><tr><th>Artículo</th><th>Proveedor habitual</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">A comprar</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
+        accion);
+    }
+    async function generarEncargos(){
+      if(!confirm("Se generarán pedidos de compra en borrador, agrupados por proveedor habitual. ¿Continuar?"))return;
+      try{ const r=await api("/compras/necesidades-venta/generar",{method:"POST",body:JSON.stringify({})});
+        const nped=r.pedidos?.length||0, nsin=r.sinProveedor?.length||0;
+        toast(`${nped} pedido(s) de compra creado(s)`+(nsin?`; ${nsin} artículo(s) sin proveedor habitual`:"")+".","ok"); vPedidos();
+      }catch(e){ toast(e.message,"err"); } }
     async function modalPedido(prov, lineas, solId){
       const [provs,prods]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[])]);
       const opts=provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");

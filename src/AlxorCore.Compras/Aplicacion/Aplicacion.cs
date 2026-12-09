@@ -67,6 +67,9 @@ public interface IRepositorioPedidos
 
     /// <summary>Proveedores a los que se suele comprar este artículo, por frecuencia y recencia (con su último precio).</summary>
     Task<IReadOnlyList<SugerenciaProveedorCompra>> ProveedoresFrecuentesDeArticuloAsync(Guid empresaId, Guid productoId, int limite, CancellationToken ct = default);
+
+    /// <summary>Cantidad pendiente de recibir por artículo (pedidos confirmados o parcialmente recibidos).</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> PendienteRecibirPorProductoAsync(Guid empresaId, CancellationToken ct = default);
 }
 
 public interface IRepositorioAlbaranes
