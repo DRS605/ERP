@@ -159,4 +159,61 @@ public sealed class InventarioEndpointsTests : IClassFixture<FabricaApiPruebas>
         reglas.Should().Contain(r => r.ProveedorId == null && r.UbicacionId == ubiGeneral.Id);
         reglas.Should().Contain(r => r.ProveedorId == proveedor && r.UbicacionId == ubiProv.Id);
     }
+
+    private sealed record DispAlmResp(Guid AlmacenId, decimal Fisico, decimal Reservado, decimal Disponible);
+    private sealed record DisponibilidadResp(Guid ProductoId, decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal, List<DispAlmResp> PorAlmacen);
+    private sealed record ReservaResp(Guid Id, Guid AlmacenId, decimal Cantidad, string Estado);
+
+    [Fact]
+    public async Task Reservar_stock_descuenta_del_disponible_y_respeta_el_limite()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var prod = (await (await cliente.PostAsJsonAsync("/productos", new { Nombre = "Tornillos", PrecioUnitario = 1m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<ProductoIdResp>())!;
+        var alm = (await (await cliente.PostAsJsonAsync("/inventario/almacenes", new { Codigo = "R1", Nombre = "Reservas" })).Content.ReadFromJsonAsync<AlmacenResp>())!;
+        await cliente.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 10m });
+
+        (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}"))!.DisponibleTotal.Should().Be(10m);
+
+        // Reservar 4 de los 10.
+        (await cliente.PostAsJsonAsync("/inventario/reservas", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 4m, Referencia = "Pedido A" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}");
+        disp!.ReservadoTotal.Should().Be(4m);
+        disp.DisponibleTotal.Should().Be(6m);
+
+        // No se puede reservar 7 (solo quedan 6 disponibles).
+        (await cliente.PostAsJsonAsync("/inventario/reservas", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 7m }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Reservar los 6 restantes sí.
+        (await cliente.PostAsJsonAsync("/inventario/reservas", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 6m }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}"))!.DisponibleTotal.Should().Be(0m);
+
+        // Liberar la reserva de 4 devuelve disponible.
+        var reservas = await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prod.Id}");
+        var reserva4 = reservas!.Single(r => r.Cantidad == 4m);
+        (await cliente.PostAsync($"/inventario/reservas/{reserva4.Id}/liberar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}"))!.DisponibleTotal.Should().Be(4m);
+    }
+
+    [Fact]
+    public async Task Servir_una_reserva_genera_la_salida_de_stock()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var prod = (await (await cliente.PostAsJsonAsync("/productos", new { Nombre = "Cajas", PrecioUnitario = 2m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<ProductoIdResp>())!;
+        var alm = (await (await cliente.PostAsJsonAsync("/inventario/almacenes", new { Codigo = "R2", Nombre = "Serv" })).Content.ReadFromJsonAsync<AlmacenResp>())!;
+        await cliente.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 10m });
+
+        await cliente.PostAsJsonAsync("/inventario/reservas", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 3m });
+        var reserva = (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?productoId={prod.Id}"))!.Single();
+
+        (await cliente.PostAsync($"/inventario/reservas/{reserva.Id}/servir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // La salida redujo el físico de 10 a 7; ya no hay reserva activa.
+        var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}");
+        disp!.FisicoTotal.Should().Be(7m);
+        disp.ReservadoTotal.Should().Be(0m);
+        disp.DisponibleTotal.Should().Be(7m);
+    }
 }

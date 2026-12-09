@@ -370,6 +370,74 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("partida", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.ReservaStock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<decimal>("Cantidad")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("cantidad");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Lote")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("lote");
+
+                    b.Property<Guid?>("OrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("origen_id");
+
+                    b.Property<string>("OrigenTipo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("origen_tipo");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("referencia");
+
+                    b.Property<DateTimeOffset?>("ResueltoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resuelto_en");
+
+                    b.Property<Guid?>("UbicacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ubicacion_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "ProductoId", "AlmacenId", "Estado")
+                        .HasDatabaseName("ix_reserva_producto_almacen_estado");
+
+                    b.ToTable("reserva_stock", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Ubicacion", b =>
                 {
                     b.Property<Guid>("Id")

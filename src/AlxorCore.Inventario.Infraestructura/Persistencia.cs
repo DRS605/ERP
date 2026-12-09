@@ -30,6 +30,8 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<Partida> Partidas => Set<Partida>();
     public DbSet<Clasificacion> Clasificaciones => Set<Clasificacion>();
 
+    public DbSet<ReservaStock> Reservas => Set<ReservaStock>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -84,6 +86,30 @@ internal sealed class ConfiguracionExistencia : IEntityTypeConfiguration<Existen
         b.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);
         b.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.AlmacenId, x.UbicacionId, x.Lote }).HasDatabaseName("ix_existencia_clave");
+        b.Ignore(x => x.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionReservaStock : IEntityTypeConfiguration<ReservaStock>
+{
+    public void Configure(EntityTypeBuilder<ReservaStock> b)
+    {
+        b.ToTable("reserva_stock");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
+        b.Property(x => x.AlmacenId).HasColumnName("almacen_id").IsRequired();
+        b.Property(x => x.UbicacionId).HasColumnName("ubicacion_id");
+        b.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);
+        b.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+        b.Property(x => x.OrigenTipo).HasColumnName("origen_tipo").HasMaxLength(40).IsRequired();
+        b.Property(x => x.OrigenId).HasColumnName("origen_id");
+        b.Property(x => x.Referencia).HasColumnName("referencia").HasMaxLength(ReservaStock.LongitudMaximaReferencia);
+        b.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(10).HasConversion<string>().IsRequired();
+        b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.Property(x => x.ResueltoEn).HasColumnName("resuelto_en");
+        b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.AlmacenId, x.Estado }).HasDatabaseName("ix_reserva_producto_almacen_estado");
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -279,6 +305,50 @@ internal sealed class RepositorioExistencias : IRepositorioExistencias
             join u in _ctx.Ubicaciones.AsNoTracking() on e.UbicacionId equals u.Id into uj
             from u in uj.DefaultIfEmpty()
             select new ExistenciaDto(e.ProductoId, e.AlmacenId, a.Nombre, e.UbicacionId, u != null ? u.Codigo : null, e.Cantidad, e.Lote);
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+}
+
+internal sealed class RepositorioReservas : IRepositorioReservas
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioReservas(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(ReservaStock reserva) => _ctx.Reservas.Add(reserva);
+
+    public Task<ReservaStock?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Reservas.FirstOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorAlmacenAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    {
+        var filas = await _ctx.Reservas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId && r.ProductoId == productoId && r.Estado == EstadoReserva.Activa)
+            .GroupBy(r => r.AlmacenId)
+            .Select(g => new { AlmacenId = g.Key, Reservado = g.Sum(x => x.Cantidad) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return filas.ToDictionary(f => f.AlmacenId, f => f.Reservado);
+    }
+
+    public async Task<IReadOnlyList<ReservaStockDto>> ListarAsync(Guid empresaId, string? estado, Guid? productoId, CancellationToken ct = default)
+    {
+        var origen = _ctx.Reservas.AsNoTracking().Where(r => r.EmpresaId == empresaId);
+        if (productoId is { } p)
+        {
+            origen = origen.Where(r => r.ProductoId == p);
+        }
+
+        if (!string.IsNullOrWhiteSpace(estado) && Enum.TryParse<EstadoReserva>(estado, ignoreCase: true, out var e))
+        {
+            origen = origen.Where(r => r.Estado == e);
+        }
+
+        var consulta =
+            from r in origen
+            join a in _ctx.Almacenes.AsNoTracking() on r.AlmacenId equals a.Id into aj
+            from a in aj.DefaultIfEmpty()
+            orderby r.CreadoEn descending
+            select new ReservaStockDto(r.Id, r.ProductoId, r.AlmacenId, a != null ? a.Nombre : "—", r.UbicacionId, r.Lote,
+                r.Cantidad, r.OrigenTipo, r.OrigenId, r.Referencia, r.Estado.ToString(), r.CreadoEn);
         return await consulta.ToListAsync(ct).ConfigureAwait(false);
     }
 }

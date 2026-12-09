@@ -26,6 +26,12 @@ public static class EndpointsInventario
         g.MapGet("/caducidades", CaducidadesAsync).WithSummary("Lotes con stock que caducan en los próximos N días (incluye los ya caducados). Parámetro: dias (por defecto 30).").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/fefo/{productoId:guid}", FefoAsync).WithSummary("Lotes con stock de un artículo ordenados por caducidad (FEFO): el primero es el que debe salir.").RequierePermiso(Permisos.InventarioLeer);
 
+        g.MapGet("/disponibilidad/{productoId:guid}", DisponibilidadAsync).WithSummary("Disponibilidad de un artículo (físico − reservado) por almacén.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/reservas", ReservasAsync).WithSummary("Reservas de stock (filtros opcionales: estado, productoId).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/reservas", ReservarAsync).WithSummary("Reserva stock de un artículo en un almacén (si hay disponible).").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/reservas/{id:guid}/liberar", LiberarReservaAsync).WithSummary("Libera (cancela) una reserva; el stock vuelve a estar disponible.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/reservas/{id:guid}/servir", ServirReservaAsync).WithSummary("Sirve una reserva: genera la salida de stock (picking).").RequierePermiso(Permisos.InventarioGestionar);
+
         // Agro: fincas y partidas de campo (trazabilidad de origen: palé → partida → finca).
         g.MapGet("/fincas", ListarFincasAsync).WithSummary("Lista las fincas (parcelas de cultivo).").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/fincas", CrearFincaAsync).WithSummary("Crea una finca.").RequierePermiso(Permisos.InventarioGestionar);
@@ -142,6 +148,33 @@ public static class EndpointsInventario
     {
         if (c.EmpresaId is null) return SinEmpresa();
         var r = await caso.TraspasarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok() : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> DisponibilidadAsync(Guid productoId, IContextoEmpresa c, ConsultarDisponibilidad caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.EjecutarAsync(c.EmpresaId.Value, productoId, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> ReservasAsync(string? estado, Guid? productoId, IContextoEmpresa c, ListarReservas caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.EjecutarAsync(c.EmpresaId.Value, estado, productoId, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> ReservarAsync(ReservarComando cmd, IContextoEmpresa c, GestionReservas caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.ReservarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> LiberarReservaAsync(Guid id, IContextoEmpresa c, GestionReservas caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.LiberarAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok() : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> ServirReservaAsync(Guid id, IContextoEmpresa c, GestionReservas caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.ServirAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.Ok() : ResultadosHttp.AProblema(r.Error);
     }
 

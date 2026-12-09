@@ -40,6 +40,24 @@ Al dar entrada a mercancía de un proveedor se resuelve la ubicación así:
 Esto permite, por ejemplo, que un mismo artículo se ubique en `RECEPCIÓN-A` cuando llega del
 proveedor X y en la ubicación estándar del almacén para el resto.
 
+## Reservas de stock (disponible vs físico)
+
+Las reservas evitan comprometer dos veces el mismo stock. Se modelan como un **libro mayor**
+independiente (`ReservaStock`): cada reserva (normalmente por un pedido de venta) resta del
+**disponible** mientras está `Activa`. El **disponible** de un artículo en un almacén es el stock
+**físico menos las reservas activas**; nunca es negativo.
+
+- `GET /inventario/disponibilidad/{productoId}` → físico, reservado y disponible, total y por almacén.
+- `POST /inventario/reservas` `{ productoId, almacenId, cantidad, origenTipo?, origenId?, referencia? }`
+  reserva si hay disponible suficiente (`reserva.sin_disponible` si no).
+- `GET /inventario/reservas?estado=&productoId=` lista las reservas.
+- `POST /inventario/reservas/{id}/liberar` cancela la reserva (el stock vuelve a estar disponible).
+- `POST /inventario/reservas/{id}/servir` marca la reserva **servida** y genera la **salida** de stock
+  (picking).
+
+El reservado por almacén se calcula con `GROUP BY` sobre las reservas activas. Tabla `reserva_stock`
+con RLS (migración `ReservaStock`). En la interfaz, el panel «Disponibilidad y reservas».
+
 ## API
 
 | Método | Ruta | Auth | Descripción |

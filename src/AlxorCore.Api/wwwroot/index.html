@@ -1585,10 +1585,42 @@
         :vacio("productos","Sin almacenes","Crea tu primer almacén para llevar stock por ubicaciones.",`<button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button>`);
       const hayCompuestos=_cacheProdInv.some(x=>x.esCompuesto);
       const btnMontaje=hayCompuestos?`<button class="btn small ghost" onclick="modalMontaje()">Montar compuesto</button> `:'';
+      const prodOpts=(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.codigo?(p.codigo+' · '):'')}${cpEscapar(p.nombre)}</option>`).join("");
+      const panelResv=panel("Disponibilidad y reservas",
+        `<p class="muted" style="margin:0 0 10px">Elige un artículo para ver su <strong>disponible</strong> (físico − reservado) por almacén y gestionar reservas de stock (para no vender dos veces lo mismo).</p>
+         <div style="min-width:260px;max-width:520px;margin-bottom:12px"><label style="font-weight:650">Artículo</label>
+           <select id="resv_prod" onchange="invDisponibilidad(this.value)"><option value="">— Selecciona un artículo —</option>${prodOpts}</select></div>
+         <div id="resv_box"><p class="muted">Selecciona un artículo.</p></div>`);
       view(`<div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
-        +`<div id="inv_stock"></div>`);
+        +`<div id="inv_stock"></div>`+panelResv);
       invReposicion();
     }
+    async function invDisponibilidad(productoId){
+      const box=document.getElementById("resv_box"); if(!box) return;
+      if(!productoId){ box.innerHTML='<p class="muted">Selecciona un artículo.</p>'; return; }
+      window._resvProd=productoId;
+      box.innerHTML='<p class="muted">Cargando…</p>';
+      try{
+        const [disp,resv]=await Promise.all([api("/inventario/disponibilidad/"+productoId),api("/inventario/reservas?estado=Activa&productoId="+productoId).catch(()=>[])]);
+        const filasDisp=(disp.porAlmacen||[]).map(a=>`<tr><td>${cpEscapar(a.almacenNombre)}</td><td class="num">${numCant(a.fisico)}</td><td class="num" style="color:#b7791f">${numCant(a.reservado)}</td><td class="num"><strong class="${a.disponible<=0?'neg':''}">${numCant(a.disponible)}</strong></td></tr>`).join("");
+        const tablaDisp=`<table><thead><tr><th>Almacén</th><th class="num">Físico</th><th class="num">Reservado</th><th class="num">Disponible</th></tr></thead><tbody>${filasDisp||'<tr><td colspan="4" class="muted">Sin stock.</td></tr>'}
+          <tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${numCant(disp.fisicoTotal)}</strong></td><td class="num"><strong>${numCant(disp.reservadoTotal)}</strong></td><td class="num"><strong>${numCant(disp.disponibleTotal)}</strong></td></tr></tbody></table>`;
+        const filasResv=(resv||[]).map(r=>`<tr><td class="muted">${cpEscapar(r.almacenNombre)}</td><td class="num">${numCant(r.cantidad)}</td><td>${cpEscapar(r.origenTipo)}${r.referencia?' · '+cpEscapar(r.referencia):''}</td><td class="muted" style="white-space:nowrap">${fdate(r.creadoEn)}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="invServirReserva('${r.id}')">Servir</button> <button class="btn small ghost" onclick="invLiberarReserva('${r.id}')" title="Liberar">✕</button></td></tr>`).join("");
+        const tablaResv=(resv&&resv.length)?`<label style="font-weight:650;display:block;margin:14px 0 6px">Reservas activas</label>
+          <table><thead><tr><th>Almacén</th><th class="num">Cantidad</th><th>Origen</th><th>Fecha</th><th></th></tr></thead><tbody>${filasResv}</tbody></table>`:'';
+        box.innerHTML=tablaDisp+tablaResv+`<div style="margin-top:12px"><button class="btn small" onclick="modalReservar('${productoId}')">+ Reservar stock</button></div>`;
+      }catch(e){ box.innerHTML='<p style="color:#c0392b">'+cpEscapar(e.message)+'</p>'; }
+    }
+    function modalReservar(productoId){
+      const almOpts=(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
+      abrir("Reservar stock",
+        `<div class="grid2"><div><label>Almacén</label><select id="rv_alm">${almOpts}</select></div><div><label>Cantidad</label><input id="rv_cant" type="number" step="0.001" min="0" value="0"/></div></div>
+         <label>Referencia (opcional)</label><input id="rv_ref" placeholder="Ej. Pedido 2026-0042"/>`,
+        async()=>{ await api("/inventario/reservas",{method:"POST",body:JSON.stringify({productoId,almacenId:val("rv_alm"),cantidad:parseFloat(val("rv_cant")||"0")||0,origenTipo:"Manual",referencia:val("rv_ref")||null})});
+          toast("Stock reservado.","ok"); invDisponibilidad(productoId); });
+    }
+    async function invLiberarReserva(id){ if(!confirm("¿Liberar esta reserva? El stock vuelve a estar disponible."))return; try{ await api("/inventario/reservas/"+id+"/liberar",{method:"POST"}); toast("Reserva liberada.","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
+    async function invServirReserva(id){ if(!confirm("¿Servir esta reserva? Se generará la salida de stock."))return; try{ await api("/inventario/reservas/"+id+"/servir",{method:"POST"}); toast("Reserva servida (salida registrada).","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
     async function invReposicion(){
       const cont=document.getElementById("inv_repos"); if(!cont) return;
       let rep=[]; try{ rep=await api("/productos/reposicion"); }catch(e){ return; }

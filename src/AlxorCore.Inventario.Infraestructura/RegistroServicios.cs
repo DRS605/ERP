@@ -28,6 +28,7 @@ public static class RegistroServicios
         servicios.AddScoped<IUnidadDeTrabajoInventario>(sp => sp.GetRequiredService<InventarioDbContext>());
         servicios.AddScoped<IRepositorioAlmacenes, RepositorioAlmacenes>();
         servicios.AddScoped<IRepositorioExistencias, RepositorioExistencias>();
+        servicios.AddScoped<IRepositorioReservas, RepositorioReservas>();
         servicios.AddScoped<IRepositorioMovimientos, RepositorioMovimientos>();
         servicios.AddScoped<IRepositorioUbicacionesDefecto, RepositorioUbicacionesDefecto>();
         servicios.AddScoped<IRepositorioLotes, RepositorioLotes>();
@@ -38,6 +39,9 @@ public static class RegistroServicios
         servicios.AddScoped<GestionAlmacenes>();
         servicios.AddScoped<MovimientosInventario>();
         servicios.AddScoped<ConsultasInventario>();
+        servicios.AddScoped<GestionReservas>();
+        servicios.AddScoped<ListarReservas>();
+        servicios.AddScoped<ConsultarDisponibilidad>();
         servicios.AddScoped<UbicacionesPorDefecto>();
         servicios.AddScoped<TrazabilidadLote>();
         servicios.AddScoped<GestionLotes>();
