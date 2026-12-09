@@ -67,6 +67,34 @@ public static class EndpointsSujetos
             .WithSummary("Fija las condiciones del proveedor en la empresa activa.")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        // --- Colecciones 1:N del sujeto: direcciones, contactos, cuentas bancarias ---
+        sujetos.MapGet("/{id:guid}/direcciones", async (Guid id, DireccionesSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Direcciones de un sujeto (fiscal, de envío…).").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/direcciones", async (Guid id, DatosDireccionSujeto datos, DireccionesSujeto caso, CancellationToken ct) => (await caso.CrearAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Añade una dirección a un sujeto.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapPut("/direcciones/{did:guid}", async (Guid did, DatosDireccionSujeto datos, DireccionesSujeto caso, CancellationToken ct) => (await caso.ActualizarAsync(did, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza una dirección.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapDelete("/direcciones/{did:guid}", async (Guid did, DireccionesSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(did, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una dirección.").RequierePermiso(Permisos.ClienteGestionar);
+
+        sujetos.MapGet("/{id:guid}/contactos", async (Guid id, ContactosSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Personas de contacto de un sujeto.").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/contactos", async (Guid id, DatosContactoSujeto datos, ContactosSujeto caso, CancellationToken ct) => (await caso.CrearAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Añade un contacto a un sujeto.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapPut("/contactos/{cid:guid}", async (Guid cid, DatosContactoSujeto datos, ContactosSujeto caso, CancellationToken ct) => (await caso.ActualizarAsync(cid, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza un contacto.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapDelete("/contactos/{cid:guid}", async (Guid cid, ContactosSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(cid, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un contacto.").RequierePermiso(Permisos.ClienteGestionar);
+
+        sujetos.MapGet("/{id:guid}/cuentas-bancarias", async (Guid id, CuentasBancariasSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Cuentas bancarias de un sujeto.").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/cuentas-bancarias", async (Guid id, DatosCuentaBancariaSujeto datos, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.CrearAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Añade una cuenta bancaria a un sujeto.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapPut("/cuentas-bancarias/{bid:guid}", async (Guid bid, DatosCuentaBancariaSujeto datos, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.ActualizarAsync(bid, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza una cuenta bancaria.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapDelete("/cuentas-bancarias/{bid:guid}", async (Guid bid, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(bid, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una cuenta bancaria.").RequierePermiso(Permisos.ClienteGestionar);
+
         return rutas;
     }
 

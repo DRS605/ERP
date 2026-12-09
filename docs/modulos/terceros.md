@@ -124,3 +124,25 @@ UI: botón **«Condiciones»** en cada cliente y proveedor.
 > contabilización, subcuentas de tercero, pendientes, diario/mayor/balance, cuentas anuales, modelo
 > 200, cierre) ya los proporciona el módulo **Contabilidad**; este overlay es la capa de terceros que
 > lo complementa y que alimenta la cartera de tesorería.
+
+## Direcciones, contactos y cuentas bancarias (1:N por sujeto)
+
+El `Sujeto` deja de tener una única dirección embebida: ahora cuelgan de él tres colecciones **1:N**
+(modelo Hispatec `Direcciones`/`PersonaContacto`/`CuentasBancariasSujeto`):
+
+- **`DireccionSujeto`** — varias direcciones con su **uso** (fiscal, de envío/entrega, de facturación,
+  otra), etiqueta, dirección postal y marca de predeterminada.
+- **`ContactoSujeto`** — personas de contacto (nombre, cargo, teléfono, móvil, email, principal).
+- **`CuentaBancariaSujeto`** — cuentas (IBAN normalizado, BIC, titular, predeterminada) para domiciliar
+  cobros o pagar.
+
+### API
+
+- `GET/POST /sujetos/{id}/direcciones`, `PUT/DELETE /sujetos/direcciones/{did}`.
+- `GET/POST /sujetos/{id}/contactos`, `PUT/DELETE /sujetos/contactos/{cid}`.
+- `GET/POST /sujetos/{id}/cuentas-bancarias`, `PUT/DELETE /sujetos/cuentas-bancarias/{bid}`.
+
+Persistencia: esquema `terceros`, tablas `direccion_sujeto`, `contacto_sujeto`,
+`cuenta_bancaria_sujeto` (RLS por grupo; índice por sujeto), migración `ContactabilidadSujeto`.
+**Tests**: unitarios de validación/normalización (IBAN, contacto) e integración del CRUD de las tres
+colecciones. UI: botón **«Ficha»** en cada sujeto con las tres secciones.

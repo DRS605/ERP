@@ -29,6 +29,12 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
 
+    public DbSet<DireccionSujeto> DireccionesSujeto => Set<DireccionSujeto>();
+
+    public DbSet<ContactoSujeto> ContactosSujeto => Set<ContactoSujeto>();
+
+    public DbSet<CuentaBancariaSujeto> CuentasBancariasSujeto => Set<CuentaBancariaSujeto>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -397,6 +403,100 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
         _contexto.CondicionesTerceros.SingleOrDefaultAsync(c => c.Tipo == tipo && c.TerceroId == terceroId, ct);
 
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
+}
+
+internal sealed class ConfiguracionDireccionSujeto : IEntityTypeConfiguration<DireccionSujeto>
+{
+    public void Configure(EntityTypeBuilder<DireccionSujeto> builder)
+    {
+        builder.ToTable("direccion_sujeto");
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.Id).HasColumnName("id");
+        builder.Property(d => d.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(d => d.SujetoId).HasColumnName("sujeto_id").IsRequired();
+        builder.Property(d => d.Uso).HasColumnName("uso").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(d => d.Nombre).HasColumnName("nombre").HasMaxLength(DireccionSujeto.LongitudMaximaNombre);
+        builder.OwnsOne(d => d.Direccion, x =>
+        {
+            x.Property(p => p.Calle).HasColumnName("calle").HasMaxLength(200);
+            x.Property(p => p.CodigoPostal).HasColumnName("cp").HasMaxLength(10);
+            x.Property(p => p.Poblacion).HasColumnName("poblacion").HasMaxLength(120);
+            x.Property(p => p.Provincia).HasColumnName("provincia").HasMaxLength(120);
+            x.Property(p => p.Pais).HasColumnName("pais").HasMaxLength(2);
+        });
+        builder.Property(d => d.Predeterminada).HasColumnName("predeterminada").IsRequired();
+        builder.Property(d => d.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(d => d.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(d => d.SujetoId).HasDatabaseName("ix_direccion_sujeto_sujeto");
+        builder.Ignore(d => d.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionContactoSujeto : IEntityTypeConfiguration<ContactoSujeto>
+{
+    public void Configure(EntityTypeBuilder<ContactoSujeto> builder)
+    {
+        builder.ToTable("contacto_sujeto");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id");
+        builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(c => c.SujetoId).HasColumnName("sujeto_id").IsRequired();
+        builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(ContactoSujeto.LongitudMaxima).IsRequired();
+        builder.Property(c => c.Cargo).HasColumnName("cargo").HasMaxLength(ContactoSujeto.LongitudMaxima);
+        builder.Property(c => c.Telefono).HasColumnName("telefono").HasMaxLength(ContactoSujeto.LongitudMaxima);
+        builder.Property(c => c.Movil).HasColumnName("movil").HasMaxLength(ContactoSujeto.LongitudMaxima);
+        builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(ContactoSujeto.LongitudMaxima);
+        builder.Property(c => c.Principal).HasColumnName("principal").IsRequired();
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(c => c.SujetoId).HasDatabaseName("ix_contacto_sujeto_sujeto");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionCuentaBancariaSujeto : IEntityTypeConfiguration<CuentaBancariaSujeto>
+{
+    public void Configure(EntityTypeBuilder<CuentaBancariaSujeto> builder)
+    {
+        builder.ToTable("cuenta_bancaria_sujeto");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id");
+        builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(c => c.SujetoId).HasColumnName("sujeto_id").IsRequired();
+        builder.Property(c => c.Iban).HasColumnName("iban").HasMaxLength(34).IsRequired();
+        builder.Property(c => c.Bic).HasColumnName("bic").HasMaxLength(11);
+        builder.Property(c => c.Titular).HasColumnName("titular").HasMaxLength(CuentaBancariaSujeto.LongitudMaximaTitular);
+        builder.Property(c => c.Predeterminada).HasColumnName("predeterminada").IsRequired();
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(c => c.SujetoId).HasDatabaseName("ix_cuenta_bancaria_sujeto_sujeto");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad
+{
+    private readonly TercerosDbContext _c;
+
+    public RepositorioContactabilidad(TercerosDbContext c) => _c = c;
+
+    public async Task<IReadOnlyList<DireccionSujeto>> DireccionesAsync(Guid sujetoId, CancellationToken ct = default) =>
+        await _c.DireccionesSujeto.Where(d => d.SujetoId == sujetoId).OrderByDescending(d => d.Predeterminada).ToListAsync(ct).ConfigureAwait(false);
+    public Task<DireccionSujeto?> DireccionAsync(Guid id, CancellationToken ct = default) => _c.DireccionesSujeto.SingleOrDefaultAsync(d => d.Id == id, ct);
+    public void AgregarDireccion(DireccionSujeto d) => _c.DireccionesSujeto.Add(d);
+    public void EliminarDireccion(DireccionSujeto d) => _c.DireccionesSujeto.Remove(d);
+
+    public async Task<IReadOnlyList<ContactoSujeto>> ContactosAsync(Guid sujetoId, CancellationToken ct = default) =>
+        await _c.ContactosSujeto.Where(x => x.SujetoId == sujetoId).OrderByDescending(x => x.Principal).ThenBy(x => x.Nombre).ToListAsync(ct).ConfigureAwait(false);
+    public Task<ContactoSujeto?> ContactoAsync(Guid id, CancellationToken ct = default) => _c.ContactosSujeto.SingleOrDefaultAsync(x => x.Id == id, ct);
+    public void AgregarContacto(ContactoSujeto c) => _c.ContactosSujeto.Add(c);
+    public void EliminarContacto(ContactoSujeto c) => _c.ContactosSujeto.Remove(c);
+
+    public async Task<IReadOnlyList<CuentaBancariaSujeto>> CuentasAsync(Guid sujetoId, CancellationToken ct = default) =>
+        await _c.CuentasBancariasSujeto.Where(x => x.SujetoId == sujetoId).OrderByDescending(x => x.Predeterminada).ToListAsync(ct).ConfigureAwait(false);
+    public Task<CuentaBancariaSujeto?> CuentaAsync(Guid id, CancellationToken ct = default) => _c.CuentasBancariasSujeto.SingleOrDefaultAsync(x => x.Id == id, ct);
+    public void AgregarCuenta(CuentaBancariaSujeto c) => _c.CuentasBancariasSujeto.Add(c);
+    public void EliminarCuenta(CuentaBancariaSujeto c) => _c.CuentasBancariasSujeto.Remove(c);
 }
 
 /// <summary>Adapta el overlay de condiciones de terceros al puerto de cobro que consume Facturación.</summary>

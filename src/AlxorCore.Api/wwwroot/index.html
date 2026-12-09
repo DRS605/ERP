@@ -1369,7 +1369,7 @@
         acciones:`<button class="btn small" onclick="modalSujeto()">+ Nuevo sujeto</button>`,
         filtros:[{id:"su_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Nombre o identificador…"}],
         cabecera:`<tr><th>Nombre / razón social</th><th>Identificador</th><th>Clase</th><th>Roles</th><th></th></tr>`,
-        fila:s=>`<tr><td>${ini(s.nombre)}<strong>${s.nombreCompleto||s.nombre}</strong>${s.esIntracomunitario?' <span class="pill wait" style="margin-left:6px">Intracom.</span>':''}</td><td class="mono">${s.identificador||'<span class="muted">—</span>'}</td><td class="muted" style="font-size:12.5px">${sujTipoIdLabel(s.tipoIdentificador)}</td><td>${roles(s)}</td><td class="right"><button class="btn small secondary" onclick="editarSujeto('${s.id}')">Editar</button></td></tr>`,
+        fila:s=>`<tr><td>${ini(s.nombre)}<strong>${s.nombreCompleto||s.nombre}</strong>${s.esIntracomunitario?' <span class="pill wait" style="margin-left:6px">Intracom.</span>':''}</td><td class="mono">${s.identificador||'<span class="muted">—</span>'}</td><td class="muted" style="font-size:12.5px">${sujTipoIdLabel(s.tipoIdentificador)}</td><td>${roles(s)}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Direcciones, contactos y cuentas bancarias" onclick="verSujeto('${s.id}','${(s.nombreCompleto||s.nombre||'').replace(/['\\]/g,'')}')">Ficha</button> <button class="btn small secondary" onclick="editarSujeto('${s.id}')">Editar</button></td></tr>`,
         vacio:["articulos","Sin sujetos todavía","Un sujeto es la identidad fiscal (un NIF) de la que cuelgan los roles de cliente y proveedor. Da de alta el primero.",`<button class="btn small" onclick="modalSujeto()">+ Nuevo sujeto</button>`],
       });
       const intro=document.querySelector('#view .panel'); if(intro) intro.insertAdjacentHTML('afterbegin','<p class="muted" style="margin:0 0 14px">Un <b>sujeto</b> es la persona física o jurídica (un NIF único) de la que cuelgan los roles. El mismo sujeto puede ser cliente y proveedor sin duplicar su identidad.</p>');
@@ -1391,6 +1391,60 @@
           try{ await api("/sujetos"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); toast("Sujeto guardado.","ok"); ir("sujetos"); }catch(e){ toast(e.message,"err"); }
         });
       if(s){ rellenar({su_ident:s.identificador||"",su_pais:s.paisEmisor||"ES",su_nombre:s.nombre,su_ap1:s.primerApellido||"",su_ap2:s.segundoApellido||""}); }
+    }
+    const USO_DIR=[["Fiscal","Fiscal"],["Envio","Envío/entrega"],["Facturacion","Facturación"],["Otra","Otra"]];
+    const usoDirLabel=u=>(USO_DIR.find(x=>x[0]===u)||[u,u])[1];
+    async function verSujeto(id,nombre){
+      view('<div class="muted">Cargando…</div>');
+      const [dirs,cons,cts]=await Promise.all([api("/sujetos/"+id+"/direcciones").catch(()=>[]),api("/sujetos/"+id+"/contactos").catch(()=>[]),api("/sujetos/"+id+"/cuentas-bancarias").catch(()=>[])]);
+      window._suj={id,nombre,dirs,cons,cts};
+      const chk=b=>b?'<span class="pill ok">Sí</span>':'<span class="muted">—</span>';
+      const tDir=(dirs||[]).map(d=>`<tr><td>${usoDirLabel(d.uso)}</td><td><strong>${d.nombre||'<span class="muted">—</span>'}</strong></td><td class="muted">${[d.calle,d.codigoPostal,d.poblacion,d.provincia].filter(Boolean).join(", ")||"—"}</td><td>${chk(d.predeterminada)}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalDireccion('${d.id}')">Editar</button> <button class="btn small ghost" onclick="borrarSujHijo('direcciones','${d.id}')">✕</button></td></tr>`).join("");
+      const tCon=(cons||[]).map(c=>`<tr><td><strong>${c.nombre}</strong>${c.principal?' <span class="pill part" style="margin-left:6px">Principal</span>':''}</td><td class="muted">${c.cargo||"—"}</td><td class="muted">${[c.telefono,c.movil].filter(Boolean).join(" / ")||"—"}</td><td class="muted">${c.email||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalContacto('${c.id}')">Editar</button> <button class="btn small ghost" onclick="borrarSujHijo('contactos','${c.id}')">✕</button></td></tr>`).join("");
+      const tCta=(cts||[]).map(c=>`<tr><td class="mono">${c.iban}</td><td class="muted mono">${c.bic||"—"}</td><td class="muted">${c.titular||"—"}</td><td>${chk(c.predeterminada)}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalCuenta('${c.id}')">Editar</button> <button class="btn small ghost" onclick="borrarSujHijo('cuentas-bancarias','${c.id}')">✕</button></td></tr>`).join("");
+      const sec=(tit,cols,filas,accion,vacio)=>panel(tit,(filas?`<table><thead><tr>${cols}</tr></thead><tbody>${filas}</tbody></table>`:`<p class="muted" style="margin:0">${vacio}</p>`),accion);
+      const back=`<p class="muted" style="margin:0 0 14px"><a onclick="ir('sujetos')" style="cursor:pointer;color:var(--brand2);font-weight:600">← Sujetos</a> · Ficha de <b>${nombre}</b>: sus direcciones, contactos y cuentas bancarias (modelo 1:N que cuelga del sujeto).</p>`;
+      view(back
+        +sec("Direcciones",`<th>Uso</th><th>Etiqueta</th><th>Dirección</th><th>Predet.</th><th></th>`,tDir,`<button class="btn small" onclick="modalDireccion()">+ Dirección</button>`,"Sin direcciones.")
+        +'<div style="height:14px"></div>'
+        +sec("Personas de contacto",`<th>Nombre</th><th>Cargo</th><th>Teléfono</th><th>Email</th><th></th>`,tCon,`<button class="btn small" onclick="modalContacto()">+ Contacto</button>`,"Sin contactos.")
+        +'<div style="height:14px"></div>'
+        +sec("Cuentas bancarias",`<th>IBAN</th><th>BIC</th><th>Titular</th><th>Predet.</th><th></th>`,tCta,`<button class="btn small" onclick="modalCuenta()">+ Cuenta</button>`,"Sin cuentas bancarias."));
+    }
+    async function borrarSujHijo(col,id){ if(!confirm("¿Eliminar?"))return; const s=window._suj||{}; try{ await api("/sujetos/"+col+"/"+id,{method:"DELETE"}); toast("Eliminado.","ok"); verSujeto(s.id,s.nombre); }catch(e){ toast(e.message,"err"); } }
+    function modalDireccion(id){
+      const s=window._suj||{}; const d=id?(s.dirs||[]).find(x=>x.id===id):null;
+      const usoSel=k=>`<select id="dir_uso">${USO_DIR.map(([v,n])=>`<option value="${v}"${(k||'Fiscal')===v?' selected':''}>${n}</option>`).join("")}</select>`;
+      abrir(id?"Editar dirección":"Nueva dirección",`
+        <div class="grid2"><div><label>Uso</label>${usoSel(d&&d.uso)}</div><div><label>Etiqueta</label><input id="dir_nombre" placeholder="Ej. Almacén central"/></div></div>
+        <label>Calle</label><input id="dir_calle"/>
+        <div class="grid2"><div><label>Código postal</label><input id="dir_cp"/></div><div><label>Población</label><input id="dir_pob"/></div></div>
+        <div class="grid2"><div><label>Provincia</label><input id="dir_prov"/></div><div><label>País (ISO)</label><input id="dir_pais" maxlength="2" placeholder="ES" style="text-transform:uppercase"/></div></div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="dir_pred" type="checkbox" style="width:auto"/> Predeterminada para su uso</label>`,
+        async()=>{ const body=JSON.stringify({uso:val("dir_uso"),nombre:val("dir_nombre")||null,calle:val("dir_calle")||null,codigoPostal:val("dir_cp")||null,poblacion:val("dir_pob")||null,provincia:val("dir_prov")||null,pais:val("dir_pais")||"ES",predeterminada:document.getElementById("dir_pred").checked});
+          try{ await api(id?("/sujetos/direcciones/"+id):("/sujetos/"+s.id+"/direcciones"),{method:id?"PUT":"POST",body}); toast("Dirección guardada.","ok"); verSujeto(s.id,s.nombre); }catch(e){ toast(e.message,"err"); } });
+      if(d){ rellenar({dir_nombre:d.nombre||"",dir_calle:d.calle||"",dir_cp:d.codigoPostal||"",dir_pob:d.poblacion||"",dir_prov:d.provincia||"",dir_pais:d.pais||"ES"}); document.getElementById("dir_pred").checked=!!d.predeterminada; }
+    }
+    function modalContacto(id){
+      const s=window._suj||{}; const c=id?(s.cons||[]).find(x=>x.id===id):null;
+      abrir(id?"Editar contacto":"Nuevo contacto",`
+        <div class="grid2"><div><label>Nombre</label><input id="con_nombre"/></div><div><label>Cargo</label><input id="con_cargo" placeholder="Ej. Compras"/></div></div>
+        <div class="grid2"><div><label>Teléfono</label><input id="con_tel"/></div><div><label>Móvil</label><input id="con_mov"/></div></div>
+        <label>Email</label><input id="con_email"/>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="con_pr" type="checkbox" style="width:auto"/> Contacto principal</label>`,
+        async()=>{ const body=JSON.stringify({nombre:val("con_nombre")||null,cargo:val("con_cargo")||null,telefono:val("con_tel")||null,movil:val("con_mov")||null,email:val("con_email")||null,principal:document.getElementById("con_pr").checked});
+          try{ await api(id?("/sujetos/contactos/"+id):("/sujetos/"+s.id+"/contactos"),{method:id?"PUT":"POST",body}); toast("Contacto guardado.","ok"); verSujeto(s.id,s.nombre); }catch(e){ toast(e.message,"err"); } });
+      if(c){ rellenar({con_nombre:c.nombre,con_cargo:c.cargo||"",con_tel:c.telefono||"",con_mov:c.movil||"",con_email:c.email||""}); document.getElementById("con_pr").checked=!!c.principal; }
+    }
+    function modalCuenta(id){
+      const s=window._suj||{}; const c=id?(s.cts||[]).find(x=>x.id===id):null;
+      abrir(id?"Editar cuenta bancaria":"Nueva cuenta bancaria",`
+        <label>IBAN</label><input id="cta_iban" class="mono" placeholder="ES76 2100 0418 4502 0005 1332"/>
+        <div class="grid2"><div><label>BIC/SWIFT</label><input id="cta_bic" class="mono" placeholder="CAIXESBBXXX"/></div><div><label>Titular <span class="muted">(si difiere)</span></label><input id="cta_tit"/></div></div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="cta_pred" type="checkbox" style="width:auto"/> Predeterminada</label>`,
+        async()=>{ const body=JSON.stringify({iban:val("cta_iban")||null,bic:val("cta_bic")||null,titular:val("cta_tit")||null,predeterminada:document.getElementById("cta_pred").checked});
+          try{ await api(id?("/sujetos/cuentas-bancarias/"+id):("/sujetos/"+s.id+"/cuentas-bancarias"),{method:id?"PUT":"POST",body}); toast("Cuenta guardada.","ok"); verSujeto(s.id,s.nombre); }catch(e){ toast(e.message,"err"); } });
+      if(c){ rellenar({cta_iban:c.iban,cta_bic:c.bic||"",cta_tit:c.titular||""}); document.getElementById("cta_pred").checked=!!c.predeterminada; }
     }
     async function vProductos() {
       view('<div class="muted">Cargando…</div>');

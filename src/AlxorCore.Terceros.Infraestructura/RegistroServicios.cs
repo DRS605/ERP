@@ -64,6 +64,11 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerCondicionesTercero>();
         servicios.AddScoped<GuardarCondicionesTercero>();
 
+        servicios.AddScoped<IRepositorioContactabilidad, RepositorioContactabilidad>();
+        servicios.AddScoped<DireccionesSujeto>();
+        servicios.AddScoped<ContactosSujeto>();
+        servicios.AddScoped<CuentasBancariasSujeto>();
+
         return servicios;
     }
 }
