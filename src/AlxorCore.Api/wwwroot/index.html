@@ -216,8 +216,12 @@
 
     .modal-bg { position:fixed; inset:0; background: rgba(14,17,22,.4); display:none; place-items:center; padding: 24px; z-index: 30; }
     .modal { background:#fff; border-radius: 18px; width:100%; max-width: 560px; box-shadow: 0 24px 60px rgba(16,24,40,.28); }
+    .modal.wide { max-width: 1040px; }
     .modal-head { padding: 18px 22px; border-bottom:1px solid var(--line); font-weight:700; font-size:16px; }
     .modal-body { padding: 20px 22px; max-height: 64vh; overflow:auto; }
+    .modal.wide .modal-body { max-height: 82vh; padding: 24px 28px; }
+    /* En modal ancho, las parejas de campos ocupan más y respiran mejor. */
+    .modal.wide .grid2 { gap: 16px 22px; }
     .modal-foot { padding: 16px 22px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:10px; }
     .row { display:grid; grid-template-columns: 1fr 88px 108px 104px; gap: 10px; align-items:end; }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
@@ -367,7 +371,7 @@
 
   <!-- MODAL -->
   <div class="modal-bg" id="modalBg">
-    <div class="modal">
+    <div class="modal" id="modalPanel">
       <div class="modal-head" id="modalTitle"></div>
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-foot">
@@ -498,7 +502,7 @@
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
         { s:"Terceros", items:[["sujetos","Sujetos (identidad fiscal)",1],["clientes","Clientes",1],["proveedores","Proveedores",1]] },
-        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_actividades","Actividades de negocio",1]] },
+        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
@@ -3669,6 +3673,36 @@
       const intro=`<p class="muted" style="margin:0 0 16px">Las actividades de negocio (líneas o divisiones) permiten segmentar la operativa y controlar qué áreas y artículos ve cada usuario.</p>`;
       return panel("Actividades de negocio",intro+cuerpo);
     }
+    async function panelCaracteristicasHtml(){
+      const lista=await api("/caracteristicas").catch(()=>[]);
+      window._caract=lista;
+      const filas=(lista||[]).map(c=>{
+        const vals=(c.valores||[]).map(v=>`<span class="pill" style="margin:0 4px 4px 0;background:#eef2f7;color:#334155">${v}</span>`).join("")||'<span class="muted">—</span>';
+        const estado=c.activa?'<span class="pill ok">Activa</span>':'<span class="pill wait">Inactiva</span>';
+        return `<tr><td><strong>${c.nombre}</strong></td><td>${vals}</td><td>${estado}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalCaracteristica('${c.id}')">Editar</button> <button class="btn small ghost" onclick="eliminarCaracteristica('${c.id}')">✕</button></td></tr>`;}).join("");
+      const cuerpo=(lista&&lista.length)?`<table><thead><tr><th>Característica</th><th>Valores</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("articulos","Sin características","Define ejes de variante reutilizables (p. ej. «Color» = Rojo/Verde/Azul, «Talla» = S/M/L) para crear variantes eligiendo de la lista en vez de texto libre.",`<button class="btn small" onclick="modalCaracteristica()">+ Nueva característica</button>`);
+      const intro=`<p class="muted" style="margin:0 0 16px">Las características son los <b>ejes de variante</b> definidos una vez con sus valores permitidos. Al crear variantes de un artículo se eligen valores de estas listas, evitando erratas y permitiendo agrupar de forma consistente.</p>`;
+      return panel("Características",intro+cuerpo,`<button class="btn small" onclick="modalCaracteristica()">+ Nueva característica</button>`);
+    }
+    function modalCaracteristica(id){
+      const c=id?(window._caract||[]).find(x=>x.id===id):null;
+      abrir(id?"Editar característica":"Nueva característica",`
+        <label>Nombre</label><input id="car_nombre" placeholder="Ej. Color, Talla, Acabado"/>
+        <label>Valores permitidos <span class="muted">(uno por línea)</span></label>
+        <textarea id="car_valores" rows="6" style="width:100%" placeholder="Rojo&#10;Verde&#10;Azul"></textarea>
+        ${id?`<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="car_activa" type="checkbox" style="width:auto" checked/> Activa</label>`:''}`,
+        async()=>{
+          const valores=(val("car_valores")||"").split("\n").map(s=>s.trim()).filter(Boolean);
+          const body=JSON.stringify({nombre:val("car_nombre")||null,valores,activa:id?document.getElementById("car_activa").checked:true});
+          try{ await api(id?("/caracteristicas/"+id):"/caracteristicas",{method:id?"PUT":"POST",body}); toast("Característica guardada.","ok"); ir("cfg_caracteristicas"); }catch(e){ toast(e.message,"err"); }
+        });
+      if(c){ rellenar({car_nombre:c.nombre}); document.getElementById("car_valores").value=(c.valores||[]).join("\n"); const a=document.getElementById("car_activa"); if(a) a.checked=!!c.activa; }
+    }
+    async function eliminarCaracteristica(id){
+      if(!confirm("¿Eliminar esta característica?"))return;
+      try{ await api("/caracteristicas/"+id,{method:"DELETE"}); toast("Característica eliminada.","ok"); ir("cfg_caracteristicas"); }catch(e){ toast(e.message,"err"); }
+    }
     // Registro de secciones de configuración/maestros: cada una renderiza su panel por separado (menú en árbol).
     const CFG = {
       cfg_datos:{t:"Datos de empresa",f:()=>panelDatosHtml()},
@@ -3682,6 +3716,7 @@
       cfg_plantilla:{t:"Plantilla de documentos",f:panelPlantillaHtml},
       cfg_iva:{t:"Tipos de IVA",f:panelTiposIvaHtml},
       cfg_actividades:{t:"Actividades de negocio",f:panelActividadesHtml},
+      cfg_caracteristicas:{t:"Características",f:panelCaracteristicasHtml},
       cfg_usuarios:{t:"Usuarios",f:panelUsuariosHtml},
       cfg_roles:{t:"Roles y permisos",f:panelRolesHtml},
       cfg_seguridad:{t:"Seguridad · verificación en dos pasos",f:panelSeguridadHtml},
@@ -4297,7 +4332,8 @@
 
     /* modales */
     let modalSave=null;
-    function abrir(t,b,f){ document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=f; document.getElementById("modalOk").style.display=""; document.getElementById("modalBg").style.display="grid"; }
+    let _modalAncho=false;
+    function abrir(t,b,f,ancho){ const w = ancho!==undefined?ancho:_modalAncho; _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=f; document.getElementById("modalOk").style.display=""; document.getElementById("modalPanel").classList.toggle("wide",!!w); document.getElementById("modalBg").style.display="grid"; }
     function cerrarModal(){ document.getElementById("modalBg").style.display="none"; modalSave=null; }
     async function guardarModal(){ if(modalSave){ try{ await modalSave(); cerrarModal(); }catch(e){ alert(e.message); } } }
     const val=id=>document.getElementById(id).value;
@@ -4392,7 +4428,7 @@
         });
       rellenar({cond_iban:c.ibanDomiciliacion||"",cond_cta:c.cuentaContable||""});
     }
-    async function modalCliente(c){ _cacheFormasPago=await api("/formas-pago").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",`<label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
+    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",`<label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
       <label style="margin-top:14px">Domiciliación bancaria (opcional, para remesas SEPA)</label>
       <input id="c_iban" placeholder="IBAN del cliente (ES..)"/>
@@ -4413,7 +4449,7 @@
       async()=>{ const r=val("c_riesgo"); const b=JSON.stringify({nombre:val("c_nombre"),nifFiscal:val("c_nif")||null,email:val("c_email")||null,porcentajeIrpfDefecto:Number(val("c_irpf")),recargoEquivalencia:document.getElementById("c_recargo").checked,iban:val("c_iban")||null,mandatoReferencia:val("c_mref")||null,mandatoFecha:val("c_mfecha")||null,nifIva:val("c_iva")||null,tipo:val("c_tipo")||null,formaPagoDefectoId:val("c_forma")||null,limiteRiesgo:r?Number(r):null,esAdministracionPublica:document.getElementById("c_aapp").checked,dir3OficinaContable:val("c_oc")||null,dir3OrganoGestor:val("c_og")||null,dir3UnidadTramitadora:val("c_ut")||null}); const resp=await api("/clientes"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:b}); const cid=c?c.id:(resp&&resp.id); await guardarSubcuentaCampo("Cliente", cid, val("c_nombre"), "c_cuenta"); await cpGuardar("cliente", cid, "cpc"); vClientes(); });
       if(c){ rellenar({c_nombre:c.nombre,c_nif:c.nifFiscal,c_email:c.email,c_irpf:c.porcentajeIrpfDefecto,c_iban:c.iban,c_mref:c.mandatoReferencia,c_mfecha:c.mandatoFecha,c_iva:c.nifIva,c_tipo:c.tipo,c_riesgo:c.limiteRiesgo,c_oc:c.dir3OficinaContable,c_og:c.dir3OrganoGestor,c_ut:c.dir3UnidadTramitadora}); document.getElementById("c_recargo").checked=!!c.recargoEquivalencia; document.getElementById("c_aapp").checked=!!c.esAdministracionPublica; document.getElementById("c_dir3").style.display=c.esAdministracionPublica?"block":"none"; }
       cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); }
-    async function modalProveedor(pr){ _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
+    async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
       abrir(pr?"Editar proveedor":"Nuevo proveedor",`<label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="pr_nif"/></div><div><label>IRPF (opcional)</label><input id="pr_irpf" type="number" value="0"/></div></div>
       <div class="grid2"><div><label>Forma de pago</label><select id="pr_pago">${fp}</select></div><div><label>Email (opcional)</label><input id="pr_email"/></div></div>
       <label style="margin-top:14px">NIF-IVA intracomunitario (opcional, para el modelo 349)</label>
@@ -4427,7 +4463,7 @@
       async()=>{ const r=val("pr_riesgo"); const b=JSON.stringify({nombre:val("pr_nombre"),nifFiscal:val("pr_nif")||null,email:val("pr_email")||null,porcentajeIrpfDefecto:Number(val("pr_irpf")),formaPago:val("pr_pago"),nifIva:val("pr_iva")||null,tipo:val("pr_tipo")||null,formaPagoDefectoId:val("pr_forma")||null,limiteRiesgo:r?Number(r):null,iban:val("pr_iban")||null}); const resp=await api("/proveedores"+(pr?"/"+pr.id:""),{method:pr?"PUT":"POST",body:b}); const pid=pr?pr.id:(resp&&resp.id); await guardarSubcuentaCampo("Proveedor", pid, val("pr_nombre"), "pr_cuenta"); await cpGuardar("proveedor", pid, "cpp"); vProveedores(); });
       if(pr) rellenar({pr_nombre:pr.nombre,pr_nif:pr.nifFiscal,pr_email:pr.email,pr_irpf:pr.porcentajeIrpfDefecto,pr_pago:pr.formaPago,pr_iva:pr.nifIva,pr_tipo:pr.tipo,pr_riesgo:pr.limiteRiesgo,pr_iban:pr.iban});
       cargarSubcuentaCampo("Proveedor", pr?pr.id:null, "pr_cuenta"); cpCargar("proveedor", pr?pr.id:null, "pr_cp", "cpp"); }
-    async function modalProducto(p){ const [provs,prods,fams]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[]),api("/familias").catch(()=>[])]);
+    async function modalProducto(p){ _modalAncho=true; const [provs,prods,fams]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[]),api("/familias").catch(()=>[])]);
       const provOpts=`<option value="">— Sin asignar —</option>`+provs.map(x=>`<option value="${x.id}">${x.nombre}</option>`).join("");
       const famOpts=`<option value="">— Sin familia —</option>`+fams.filter(f=>f.activo).map(f=>`<option value="${f.id}">${'  '.repeat(f.nivel)}${f.nombre}</option>`).join("");
       const editar=p&&p.id;

@@ -203,3 +203,16 @@ Son campos del propio `Producto` (aditivos, se normalizan: país a ISO-2, textos
 positivos → nulos). Migración `ArticuloLogistica`. API: viajan en `DatosProducto`/`ProductoDto`
 (mismo `POST`/`PUT /productos`). UI: sección desplegable **«Logística y comercio exterior»** en la
 ficha del artículo. Tests: unitarios de normalización e integración de alta y relectura.
+
+## Catálogo de características (ejes de variante)
+
+Las **variantes** de artículo (plantilla/variante con atributos como Talla=M, Color=Rojo) ya existían.
+El **catálogo de características** las eleva: define cada eje una sola vez con sus **valores
+permitidos** —«Color» = Rojo/Verde/Azul, «Talla» = S/M/L— para elegir de la lista en vez de escribir
+texto libre, evitando erratas y permitiendo agrupar y filtrar de forma consistente.
+
+`Caracteristica` (maestro del grupo): nombre + lista de valores (se normalizan: recorte y sin
+duplicados ignorando mayúsculas) + activa. API `GET/POST/PUT/DELETE /caracteristicas`. Persistencia:
+esquema `catalogo`, tabla `caracteristica` (columna `valores` como `text[]`), migración
+`CatalogoCaracteristicas`. UI: panel **«Características»** en Datos maestros → Catálogo. Tests:
+unitarios de normalización e integración del CRUD y aislamiento por grupo.

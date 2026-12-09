@@ -492,6 +492,41 @@ internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamil
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>
+internal sealed class ConfiguracionCaracteristica : IEntityTypeConfiguration<Caracteristica>
+{
+    public void Configure(EntityTypeBuilder<Caracteristica> builder)
+    {
+        builder.ToTable("caracteristica");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id");
+        builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(Caracteristica.LongitudMaximaNombre).IsRequired();
+        builder.PrimitiveCollection(c => c.Valores).HasColumnName("valores");
+        builder.Property(c => c.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_caracteristica_grupo_nombre");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioCaracteristicas : IRepositorioCaracteristicas
+{
+    private readonly CatalogoDbContext _contexto;
+
+    public RepositorioCaracteristicas(CatalogoDbContext contexto) => _contexto = contexto;
+
+    public Task<Caracteristica?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Set<Caracteristica>().SingleOrDefaultAsync(c => c.Id == id, ct);
+
+    public async Task<IReadOnlyList<Caracteristica>> ListarAsync(Guid grupoId, CancellationToken ct = default) =>
+        await _contexto.Set<Caracteristica>().OrderBy(c => c.Nombre).ToListAsync(ct).ConfigureAwait(false);
+
+    public void Agregar(Caracteristica c) => _contexto.Set<Caracteristica>().Add(c);
+
+    public void Eliminar(Caracteristica c) => _contexto.Set<Caracteristica>().Remove(c);
+}
+
 public sealed class CatalogoDbContextFactory : IDesignTimeDbContextFactory<CatalogoDbContext>
 {
     public CatalogoDbContext CreateDbContext(string[] args)

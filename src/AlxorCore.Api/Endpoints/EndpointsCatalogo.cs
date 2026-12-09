@@ -107,6 +107,28 @@ public static class EndpointsCatalogo
             .WithSummary("Elimina una familia (solo si no tiene subfamilias ni artículos).")
             .RequierePermiso(Permisos.ProductoGestionar);
 
+        var caract = rutas.MapGroup("/caracteristicas").WithTags("Características");
+        caract.MapGet("", async (IContextoEmpresa contexto, ListarCaracteristicas caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false)))
+            .WithSummary("Lista las características (ejes de variante con sus valores: Color, Talla…).")
+            .RequierePermiso(Permisos.ProductoLeer);
+        caract.MapPost("", async (DatosCaracteristica datos, IContextoEmpresa contexto, CrearCaracteristica caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : (await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Crea una característica con sus valores permitidos.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        caract.MapPut("/{id:guid}", async (Guid id, DatosCaracteristica datos, ActualizarCaracteristica caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza una característica.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        caract.MapDelete("/{id:guid}", async (Guid id, EliminarCaracteristica caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una característica.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
         return rutas;
     }
 
