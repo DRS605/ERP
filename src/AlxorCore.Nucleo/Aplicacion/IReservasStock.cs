@@ -14,6 +14,14 @@ public interface IReservasStock
     Task ReservarParaOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia,
         IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default);
 
+    /// <summary>
+    /// Da salida real de stock por las cantidades entregadas de un documento (al emitir el albarán):
+    /// consume las reservas activas de ese origen (desde los almacenes reservados) y, si se entrega más
+    /// de lo reservado, descuenta el resto del disponible del artículo. Best-effort, no falla la entrega.
+    /// </summary>
+    Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
+        IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default);
+
     /// <summary>Libera todas las reservas activas de un documento de origen (al cancelar o servir por completo).</summary>
     Task LiberarPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 }

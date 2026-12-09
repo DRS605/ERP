@@ -106,4 +106,37 @@ public sealed class ReservaStock : RaizAgregadoEmpresa<Guid>
         ResueltoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
+
+    /// <summary>
+    /// Consume (sirve) parte o toda la reserva al entregar la mercancía: reduce la cantidad viva.
+    /// Si se agota, la reserva queda <see cref="EstadoReserva.Servida"/>. Permite entregas parciales.
+    /// </summary>
+    public Resultado Consumir(decimal cantidad, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado != EstadoReserva.Activa)
+        {
+            return Resultado.Fallo(Error.Conflicto("reserva.no_activa", "La reserva ya no está activa."));
+        }
+
+        if (cantidad <= 0m)
+        {
+            return Resultado.Fallo(Error.Validacion("reserva.consumo_invalido", "La cantidad a servir debe ser mayor que cero."));
+        }
+
+        var c = Math.Round(cantidad, 3, MidpointRounding.AwayFromZero);
+        if (c > Cantidad)
+        {
+            return Resultado.Fallo(Error.Validacion("reserva.consumo_excesivo", "No puedes servir más de lo reservado."));
+        }
+
+        Cantidad = Math.Round(Cantidad - c, 3, MidpointRounding.AwayFromZero);
+        if (Cantidad <= 0m)
+        {
+            Estado = EstadoReserva.Servida;
+            ResueltoEn = reloj.AhoraUtc;
+        }
+
+        return Resultado.Ok();
+    }
 }

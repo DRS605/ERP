@@ -45,4 +45,37 @@ public sealed class ReservaStockTests
         // Ya no está activa: no se puede volver a resolver.
         r.Resolver(EstadoReserva.Servida, Reloj).EsFallo.Should().BeTrue();
     }
+
+    [Fact]
+    public void Consumir_parcial_reduce_la_cantidad_y_sigue_activa()
+    {
+        var r = ReservaStock.Crear(Empresa, Guid.NewGuid(), Guid.NewGuid(), null, null, 5m, "PedidoVenta", Guid.NewGuid(), null, Reloj).Valor;
+
+        r.Consumir(2m, Reloj).EsCorrecto.Should().BeTrue();
+        r.Cantidad.Should().Be(3m);
+        r.Estado.Should().Be(EstadoReserva.Activa);
+        r.ResueltoEn.Should().BeNull();
+    }
+
+    [Fact]
+    public void Consumir_todo_deja_la_reserva_servida()
+    {
+        var r = ReservaStock.Crear(Empresa, Guid.NewGuid(), Guid.NewGuid(), null, null, 4m, "PedidoVenta", Guid.NewGuid(), null, Reloj).Valor;
+
+        r.Consumir(4m, Reloj).EsCorrecto.Should().BeTrue();
+        r.Cantidad.Should().Be(0m);
+        r.Estado.Should().Be(EstadoReserva.Servida);
+        r.ResueltoEn.Should().Be(Reloj.AhoraUtc);
+    }
+
+    [Fact]
+    public void No_se_puede_consumir_mas_de_lo_reservado_ni_una_reserva_resuelta()
+    {
+        var r = ReservaStock.Crear(Empresa, Guid.NewGuid(), Guid.NewGuid(), null, null, 3m, "PedidoVenta", Guid.NewGuid(), null, Reloj).Valor;
+        r.Consumir(5m, Reloj).EsFallo.Should().BeTrue();
+        r.Consumir(0m, Reloj).EsFallo.Should().BeTrue();
+
+        r.Resolver(EstadoReserva.Liberada, Reloj);
+        r.Consumir(1m, Reloj).EsFallo.Should().BeTrue();
+    }
 }

@@ -204,14 +204,17 @@ public sealed class EntregarPedido
     private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
+    private readonly IReservasStock _reservas;
     private readonly IReloj _reloj;
 
-    public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
+    public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
+        IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, IReloj reloj)
     {
         _pedidos = pedidos;
         _albaranes = albaranes;
         _resolverSerie = resolverSerie;
         _unidad = unidad;
+        _reservas = reservas;
         _reloj = reloj;
     }
 
@@ -254,6 +257,17 @@ public sealed class EntregarPedido
 
         _albaranes.Agregar(albaran.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+
+        // El albarán es la salida real de stock: descuenta el físico de lo entregado y consume la reserva.
+        var entregadas = lineasAlbaran
+            .Where(l => l.ProductoId is not null)
+            .Select(l => new LineaAReservar(l.ProductoId!.Value, l.Cantidad))
+            .ToList();
+        if (entregadas.Count > 0)
+        {
+            await _reservas.ServirDeOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, entregadas, ct).ConfigureAwait(false);
+        }
+
         return Resultado.Ok(AlbaranVentaDto.Desde(albaran.Valor));
     }
 }

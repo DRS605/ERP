@@ -70,16 +70,28 @@ y se inyecta por DI:
 - `LiberarPorOrigenAsync(empresaId, origenTipo, origenId)` — libera todas las reservas activas del
   documento.
 
+Además, `ServirDeOrigenAsync(empresaId, origenTipo, origenId, lineas)` da la **salida real** de stock
+de lo entregado: consume las reservas vivas del documento (desde los almacenes reservados, FIFO por
+antigüedad) con `ReservaStock.Consumir` —que admite entregas **parciales**— y, si se entrega más de lo
+reservado, descuenta el resto del disponible del artículo. Registra los movimientos de salida.
+
 El ciclo de venta lo usa con `origenTipo = "PedidoVenta"` y `origenId = pedido.Id`:
 
 - **Confirmar** un pedido → reserva el pendiente de servir de las líneas **con artículo**
   (las líneas de servicio sin `productoId` se ignoran). La referencia de la reserva es el número
   completo del pedido.
+- **Entregar** (albarán) → **salida real** del stock multi-almacén de lo entregado y consumo de la
+  reserva proporcional. Es el punto logístico en que la mercancía deja el almacén. Entregar reservado
+  no cambia el disponible (baja físico y reservado a la vez); solo baja el físico.
 - **Cancelar** un pedido → libera sus reservas.
-- **Facturar** un pedido → libera sus reservas, porque la factura ya da la **salida real** del stock
-  (si no, el disponible quedaría restado dos veces).
+- **Facturar** un pedido → libera cualquier reserva viva restante (p. ej. si se factura sin haber
+  entregado todo). La salida de existencias ya la dio el albarán, así que no se descuenta dos veces.
 
 Cada módulo guarda en su propia unidad de trabajo (consistencia eventual entre módulos).
+
+> Nota: el descuento de existencias que hace `EmitirFactura` (puerto `IStockVentas`) actúa sobre el
+> stock **simple** del Catálogo (`ExistenciaSimple`, solo artículos con control de stock), que es
+> independiente del stock **multi-almacén** del Inventario donde viven reservas y albaranes.
 
 ## API
 

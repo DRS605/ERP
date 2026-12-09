@@ -202,6 +202,43 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task El_albaran_da_salida_real_de_stock_y_consume_la_reserva()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var (prodId, _, pedido) = await CrearPedidoConStockAsync(cliente, stock: 10m, pedido: 4m);
+        await cliente.PostAsync($"/pedidos-venta/{pedido.Id}/confirmar", null);
+        var lineaId = pedido.Lineas.Single().Id;
+
+        // Físico 10, reservado 4, disponible 6 tras confirmar.
+        var d0 = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
+        (d0!.FisicoTotal, d0.ReservadoTotal, d0.DisponibleTotal).Should().Be((10m, 4m, 6m));
+
+        // Entrega parcial de 1: el físico baja a 9 y la reserva viva se reduce a 3 (disponible sigue en 6).
+        (await cliente.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/entregar", new
+        {
+            Lineas = new[] { new { LineaPedidoId = lineaId, Cantidad = 1m } },
+        })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var d1 = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
+        d1!.FisicoTotal.Should().Be(9m);
+        d1.ReservadoTotal.Should().Be(3m);
+        d1.DisponibleTotal.Should().Be(6m);
+
+        // Entrega del resto (3): físico 6, sin reservas vivas y pedido servido por completo.
+        (await cliente.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/entregar", new
+        {
+            Lineas = new[] { new { LineaPedidoId = lineaId, Cantidad = 3m } },
+        })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var d2 = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
+        d2!.FisicoTotal.Should().Be(6m);
+        d2.ReservadoTotal.Should().Be(0m);
+        d2.DisponibleTotal.Should().Be(6m);
+
+        var recargado = await cliente.GetFromJsonAsync<PedidoResp>($"/pedidos-venta/{pedido.Id}");
+        recargado!.ServidoCompleto.Should().BeTrue();
+        (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Se_puede_crear_un_pedido_desde_un_presupuesto()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
