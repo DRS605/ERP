@@ -478,10 +478,10 @@
     const moduloActivo = (k, min) => MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN);
     const NAV = [
       { t:"item", k:"inicio", l:"Inicio", min:1 },
-      { t:"grupo", k:"ventas", l:"Ventas", items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1],["cobros","Cobros",1]] },
-      { t:"grupo", k:"compras", l:"Compras y gastos", items:[["proveedores","Proveedores",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2],["recepcion","Buzón de facturas",1],["gastos","Gastos",1],["pagos","Pagos",1]] },
+      { t:"grupo", k:"ventas", l:"Ventas", items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1]] },
+      { t:"grupo", k:"compras", l:"Compras y gastos", items:[["proveedores","Proveedores",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2],["recepcion","Buzón de facturas",1],["gastos","Gastos",1]] },
       { t:"grupo", k:"articulos", l:"Artículos y almacén", items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["produccion","Producción",3],["agro","Agro · Trazabilidad",2]] },
-      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["bancos","Cuentas bancarias",1],["cartera","Cartera inicial",2],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2],["financiacion","Préstamos y leasing",2],["prevision","Previsión de tesorería",1]] },
+      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["bancos","Cuentas bancarias",1],["cobros","Cobros",1],["pagos","Pagos",1],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2],["cartera","Cartera inicial",2],["financiacion","Préstamos y leasing",2],["prevision","Previsión de tesorería",1]] },
       { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
