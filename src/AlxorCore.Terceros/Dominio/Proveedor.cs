@@ -44,6 +44,7 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
 {
     public const int LongitudMaximaNombre = 200;
     public const int LongitudMaximaTipo = 80;
+    public const int LongitudMaximaCodigo = 12;
     public const decimal IrpfMaximo = 60m;
 
     private Proveedor(Guid id)
@@ -69,6 +70,12 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     }
 
     public string Nombre { get; private set; }
+
+    /// <summary>
+    /// Código de proveedor (único por grupo). Es la parte significativa de la cuenta contable: con raíz
+    /// 400, el código «1» corresponde a la cuenta 40000001. Se autonumera si no se indica y es editable.
+    /// </summary>
+    public string? Codigo { get; private set; }
 
     public string? NifFiscal { get; private set; }
 
@@ -122,6 +129,9 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     public DateTimeOffset ActualizadoEn { get; private set; }
 
     /// <summary>Establece el tipo/categoría del proveedor (se recorta; vacío = sin tipo).</summary>
+    /// <summary>Fija el código de proveedor (dígitos, sin ceros a la izquierda; vacío = sin código).</summary>
+    public void EstablecerCodigo(string? codigo) => Codigo = Cliente.NormalizarCodigo(codigo);
+
     public void EstablecerTipo(string? tipo)
     {
         var limpia = string.IsNullOrWhiteSpace(tipo) ? null : tipo.Trim();

@@ -52,6 +52,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Id).HasColumnName("id");
         builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(Cliente.LongitudMaximaNombre).IsRequired();
+        builder.Property(c => c.Codigo).HasColumnName("codigo").HasMaxLength(Cliente.LongitudMaximaCodigo);
         builder.Property(c => c.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
         builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(254);
         builder.OwnsOne(c => c.Direccion, d =>
@@ -82,6 +83,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Dir3UnidadTramitadora).HasColumnName("dir3_unidad_tramitadora").HasMaxLength(Cliente.LongitudMaximaDir3);
 
         builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_cliente_grupo_nombre");
+        builder.HasIndex(c => new { c.GrupoId, c.Codigo }).IsUnique().HasDatabaseName("ux_cliente_grupo_codigo");
         builder.Ignore(c => c.EventosDominio);
         builder.Ignore(c => c.CentrosDir3Completos);
     }
@@ -97,6 +99,24 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         _contexto.Clientes.SingleOrDefaultAsync(c => c.Id == id, ct);
 
     public void Agregar(Cliente cliente) => _contexto.Clientes.Add(cliente);
+
+    public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        var codigos = await _contexto.Clientes.Where(c => c.Codigo != null).Select(c => c.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        long maximo = 0;
+        foreach (var cod in codigos)
+        {
+            if (long.TryParse(cod, out var n) && n > maximo)
+            {
+                maximo = n;
+            }
+        }
+
+        return (maximo + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Clientes.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct);
 
     public async Task<ClienteDto?> ObtenerAsync(Guid clienteId, CancellationToken ct = default)
     {
@@ -134,6 +154,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(c =>
                 EF.Functions.ILike(c.Nombre, patron) ||
+                (c.Codigo != null && EF.Functions.ILike(c.Codigo, patron)) ||
                 (c.NifFiscal != null && EF.Functions.ILike(c.NifFiscal, patron)) ||
                 (c.Email != null && EF.Functions.ILike(c.Email, patron)));
         }
@@ -171,6 +192,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.Id).HasColumnName("id");
         builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(Proveedor.LongitudMaximaNombre).IsRequired();
+        builder.Property(p => p.Codigo).HasColumnName("codigo").HasMaxLength(Proveedor.LongitudMaximaCodigo);
         builder.Property(p => p.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
         builder.Property(p => p.Email).HasColumnName("email").HasMaxLength(254);
         builder.OwnsOne(p => p.Direccion, d =>
@@ -195,6 +217,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         builder.HasIndex(p => new { p.GrupoId, p.Nombre }).HasDatabaseName("ix_proveedor_grupo_nombre");
+        builder.HasIndex(p => new { p.GrupoId, p.Codigo }).IsUnique().HasDatabaseName("ux_proveedor_grupo_codigo");
         builder.Ignore(p => p.EventosDominio);
     }
 }
@@ -209,6 +232,24 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         _contexto.Proveedores.SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public void Agregar(Proveedor proveedor) => _contexto.Proveedores.Add(proveedor);
+
+    public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        var codigos = await _contexto.Proveedores.Where(p => p.Codigo != null).Select(p => p.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        long maximo = 0;
+        foreach (var cod in codigos)
+        {
+            if (long.TryParse(cod, out var n) && n > maximo)
+            {
+                maximo = n;
+            }
+        }
+
+        return (maximo + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Proveedores.AnyAsync(p => p.Codigo == codigo && (exceptoId == null || p.Id != exceptoId), ct);
 
     public async Task<ProveedorDto?> ObtenerAsync(Guid proveedorId, CancellationToken ct = default)
     {
@@ -246,6 +287,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(p =>
                 EF.Functions.ILike(p.Nombre, patron) ||
+                (p.Codigo != null && EF.Functions.ILike(p.Codigo, patron)) ||
                 (p.NifFiscal != null && EF.Functions.ILike(p.NifFiscal, patron)) ||
                 (p.Email != null && EF.Functions.ILike(p.Email, patron)));
         }

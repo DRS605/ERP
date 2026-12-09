@@ -42,6 +42,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("codigo");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -130,6 +135,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("tipo");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cliente_grupo_codigo");
 
                     b.HasIndex("GrupoId", "Nombre")
                         .HasDatabaseName("ix_cliente_grupo_nombre");
@@ -374,6 +383,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("codigo");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -436,6 +450,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("tipo");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_proveedor_grupo_codigo");
 
                     b.HasIndex("GrupoId", "Nombre")
                         .HasDatabaseName("ix_proveedor_grupo_nombre");

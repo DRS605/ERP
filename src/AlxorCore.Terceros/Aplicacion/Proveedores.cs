@@ -8,12 +8,12 @@ namespace AlxorCore.Terceros.Aplicacion;
 
 /// <summary>Vista de un proveedor.</summary>
 public sealed record ProveedorDto(
-    Guid Id, string Nombre, string? NifFiscal, string? Email,
+    Guid Id, string Nombre, string? Codigo, string? NifFiscal, string? Email,
     string Calle, string CodigoPostal, string Poblacion, string Provincia, string Pais,
     decimal PorcentajeIrpfDefecto, bool Activo, FormaPago FormaPago, string? NifIva, string? Tipo, Guid? FormaPagoDefectoId, decimal? LimiteRiesgo, string? Iban, Guid? ActividadNegocioId = null)
 {
     public static ProveedorDto Desde(Proveedor p) => new(
-        p.Id, p.Nombre, p.NifFiscal, p.Email,
+        p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
         p.Direccion.Calle, p.Direccion.CodigoPostal, p.Direccion.Poblacion, p.Direccion.Provincia, p.Direccion.Pais,
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, p.Iban, p.ActividadNegocioId);
 }
@@ -24,6 +24,12 @@ public interface IRepositorioProveedores
     Task<Proveedor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Proveedor proveedor);
+
+    /// <summary>Siguiente código de proveedor libre del grupo (máximo numérico + 1; «1» si no hay ninguno).</summary>
+    Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);
+
+    /// <summary>¿Ya existe ese código de proveedor en el grupo (excluyendo opcionalmente uno)?</summary>
+    Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de lectura de proveedores (las usan la API y el módulo Gastos).</summary>
@@ -54,7 +60,8 @@ public sealed record DatosProveedor(
     Guid? FormaPagoDefectoId = null,
     decimal? LimiteRiesgo = null,
     string? Iban = null,
-    Guid? ActividadNegocioId = null);
+    Guid? ActividadNegocioId = null,
+    string? Codigo = null);
 
 /// <summary>Caso de uso: crear un proveedor.</summary>
 public sealed class CrearProveedor
@@ -86,6 +93,14 @@ public sealed class CrearProveedor
         proveedor.Valor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         proveedor.Valor.EstablecerIban(datos.Iban);
         proveedor.Valor.EstablecerActividad(datos.ActividadNegocioId);
+
+        var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _proveedores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
+        if (await _proveedores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<ProveedorDto>(Error.Validacion("proveedor.codigo_duplicado", $"Ya existe un proveedor con el código «{codigo}»."));
+        }
+
+        proveedor.Valor.EstablecerCodigo(codigo);
         _proveedores.Agregar(proveedor.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProveedorDto.Desde(proveedor.Valor));
@@ -128,6 +143,14 @@ public sealed class ActualizarProveedor
         proveedor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         proveedor.EstablecerIban(datos.Iban);
         proveedor.EstablecerActividad(datos.ActividadNegocioId);
+
+        var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? proveedor.Codigo ?? await _proveedores.SiguienteCodigoAsync(proveedor.GrupoId, ct).ConfigureAwait(false);
+        if (codigo != proveedor.Codigo && await _proveedores.ExisteCodigoAsync(proveedor.GrupoId, codigo, proveedorId, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<ProveedorDto>(Error.Validacion("proveedor.codigo_duplicado", $"Ya existe un proveedor con el código «{codigo}»."));
+        }
+
+        proveedor.EstablecerCodigo(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProveedorDto.Desde(proveedor));
     }

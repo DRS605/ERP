@@ -16,6 +16,7 @@ public sealed record FiltroTerceros(string? Texto = null, bool IncluirInactivos 
 public sealed record ClienteDto(
     Guid Id,
     string Nombre,
+    string? Codigo,
     string? NifFiscal,
     string? Email,
     string Calle,
@@ -47,7 +48,7 @@ public sealed record ClienteDto(
         && !string.IsNullOrWhiteSpace(Dir3UnidadTramitadora);
 
     public static ClienteDto Desde(Cliente c) => new(
-        c.Id, c.Nombre, c.NifFiscal, c.Email,
+        c.Id, c.Nombre, c.Codigo, c.NifFiscal, c.Email,
         c.Direccion.Calle, c.Direccion.CodigoPostal, c.Direccion.Poblacion, c.Direccion.Provincia, c.Direccion.Pais,
         c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, c.Iban, c.MandatoReferencia, c.MandatoFecha, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
         c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId);
@@ -59,6 +60,12 @@ public interface IRepositorioClientes
     Task<Cliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Cliente cliente);
+
+    /// <summary>Siguiente código de cliente libre del grupo (máximo numérico + 1; «1» si no hay ninguno).</summary>
+    Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);
+
+    /// <summary>¿Ya existe ese código de cliente en el grupo (excluyendo opcionalmente un cliente)?</summary>
+    Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de lectura de clientes (las usan la propia API y otros módulos como Facturación).</summary>

@@ -18,6 +18,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     public const int LongitudMaximaNombre = 200;
     public const int LongitudMaximaTipo = 80;
     public const int LongitudMaximaDir3 = 20;
+    public const int LongitudMaximaCodigo = 12;
     public const decimal IrpfMaximo = 60m;
 
     private Cliente(Guid id)
@@ -46,6 +47,12 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     }
 
     public string Nombre { get; private set; }
+
+    /// <summary>
+    /// Código de cliente (único por grupo). Es la parte significativa de la cuenta contable: con raíz
+    /// 430, el código «1» corresponde a la cuenta 43000001. Se autonumera si no se indica y es editable.
+    /// </summary>
+    public string? Codigo { get; private set; }
 
     public string? NifFiscal { get; private set; }
 
@@ -128,6 +135,29 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
         && !string.IsNullOrWhiteSpace(Dir3OficinaContable)
         && !string.IsNullOrWhiteSpace(Dir3OrganoGestor)
         && !string.IsNullOrWhiteSpace(Dir3UnidadTramitadora);
+
+    /// <summary>Fija el código de cliente (dígitos, sin ceros a la izquierda; vacío = sin código).</summary>
+    public void EstablecerCodigo(string? codigo) => Codigo = NormalizarCodigo(codigo);
+
+    /// <summary>
+    /// Normaliza un código a su forma canónica: solo dígitos, sin ceros a la izquierda. Devuelve null si
+    /// no queda ningún dígito significativo. Así «0001» y «1» son el mismo código.
+    /// </summary>
+    public static string? NormalizarCodigo(string? codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return null;
+        }
+
+        var digitos = new string(codigo.Where(char.IsDigit).ToArray()).TrimStart('0');
+        if (digitos.Length == 0)
+        {
+            return null;
+        }
+
+        return digitos.Length > LongitudMaximaCodigo ? digitos[..LongitudMaximaCodigo] : digitos;
+    }
 
     /// <summary>Establece el tipo/categoría del cliente (se recorta; vacío = sin tipo).</summary>
     public void EstablecerTipo(string? tipo)

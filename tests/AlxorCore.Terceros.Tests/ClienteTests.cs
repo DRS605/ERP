@@ -99,3 +99,37 @@ public class ClienteTests
         cliente.CentrosDir3Completos.Should().BeFalse();
     }
 }
+
+public class CodigoTerceroTests
+{
+    private static readonly IReloj Reloj = new RelojFijo();
+    private static readonly Guid Grupo = Guid.NewGuid();
+
+    [Theory]
+    [InlineData("1", "1")]
+    [InlineData("0001", "1")]
+    [InlineData("  00042  ", "42")]
+    [InlineData("C-430-7", "4307")]
+    [InlineData("000", null)]
+    [InlineData("abc", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Normaliza_el_codigo_a_su_forma_canonica(string? entrada, string? esperado) =>
+        Cliente.NormalizarCodigo(entrada).Should().Be(esperado);
+
+    [Fact]
+    public void Establecer_codigo_en_cliente_lo_normaliza()
+    {
+        var cliente = Cliente.Crear(Grupo, "Cliente SL", null, null, Direccion.Vacia, 0m, Reloj).Valor;
+        cliente.EstablecerCodigo("0007");
+        cliente.Codigo.Should().Be("7");
+    }
+
+    [Fact]
+    public void Establecer_codigo_en_proveedor_lo_normaliza()
+    {
+        var proveedor = Proveedor.Crear(Grupo, "Proveedor SL", null, null, Direccion.Vacia, 0m, FormaPago.NoIndicada, Reloj).Valor;
+        proveedor.EstablecerCodigo("00013");
+        proveedor.Codigo.Should().Be("13");
+    }
+}
