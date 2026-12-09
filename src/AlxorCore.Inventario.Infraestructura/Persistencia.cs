@@ -329,6 +329,14 @@ internal sealed class RepositorioReservas : IRepositorioReservas
         return filas.ToDictionary(f => f.AlmacenId, f => f.Reservado);
     }
 
+    public async Task<IReadOnlyList<ReservaStock>> ListarActivasPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
+    {
+        var lista = await _ctx.Reservas
+            .Where(r => r.EmpresaId == empresaId && r.OrigenTipo == origenTipo && r.OrigenId == origenId && r.Estado == EstadoReserva.Activa)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return lista;
+    }
+
     public async Task<IReadOnlyList<ReservaStockDto>> ListarAsync(Guid empresaId, string? estado, Guid? productoId, CancellationToken ct = default)
     {
         var origen = _ctx.Reservas.AsNoTracking().Where(r => r.EmpresaId == empresaId);

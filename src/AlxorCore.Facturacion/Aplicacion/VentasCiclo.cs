@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -129,20 +130,40 @@ public sealed class CrearPedidoVenta
 
 public sealed class DecidirPedidoVenta
 {
+    /// <summary>Tipo de origen con el que el módulo de inventario agrupa las reservas de un pedido de venta.</summary>
+    public const string OrigenReserva = "PedidoVenta";
+
     private readonly IRepositorioPedidosVenta _repo;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
+    private readonly IReservasStock _reservas;
 
-    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IUnidadDeTrabajoFacturacion unidad)
+    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas)
     {
         _repo = repo;
         _unidad = unidad;
+        _reservas = reservas;
     }
 
-    public Task<Resultado<PedidoVentaDto>> ConfirmarAsync(Guid id, CancellationToken ct = default) => CambiarAsync(id, p => p.Confirmar(), ct);
+    /// <summary>Confirma el pedido y reserva (best-effort) el stock pendiente de servir de sus líneas con artículo.</summary>
+    public Task<Resultado<PedidoVentaDto>> ConfirmarAsync(Guid id, CancellationToken ct = default) =>
+        CambiarAsync(id, p => p.Confirmar(), async (p, c) =>
+        {
+            var lineas = p.Lineas
+                .Where(l => l.ProductoId is not null && l.PendienteServir > 0m)
+                .Select(l => new LineaAReservar(l.ProductoId!.Value, l.PendienteServir))
+                .ToList();
+            if (lineas.Count > 0)
+            {
+                await _reservas.ReservarParaOrigenAsync(p.EmpresaId, OrigenReserva, p.Id, p.NumeroCompleto, lineas, c).ConfigureAwait(false);
+            }
+        }, ct);
 
-    public Task<Resultado<PedidoVentaDto>> CancelarAsync(Guid id, CancellationToken ct = default) => CambiarAsync(id, p => p.Cancelar(), ct);
+    /// <summary>Cancela el pedido y libera cualquier reserva de stock asociada.</summary>
+    public Task<Resultado<PedidoVentaDto>> CancelarAsync(Guid id, CancellationToken ct = default) =>
+        CambiarAsync(id, p => p.Cancelar(), (p, c) => _reservas.LiberarPorOrigenAsync(p.EmpresaId, OrigenReserva, p.Id, c), ct);
 
-    private async Task<Resultado<PedidoVentaDto>> CambiarAsync(Guid id, Func<PedidoVenta, Resultado> accion, CancellationToken ct)
+    private async Task<Resultado<PedidoVentaDto>> CambiarAsync(Guid id, Func<PedidoVenta, Resultado> accion,
+        Func<PedidoVenta, CancellationToken, Task> despuesDeGuardar, CancellationToken ct)
     {
         var pedido = await _repo.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
         if (pedido is null)
@@ -157,6 +178,7 @@ public sealed class DecidirPedidoVenta
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        await despuesDeGuardar(pedido, ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoVentaDto.Desde(pedido));
     }
 }
@@ -254,12 +276,14 @@ public sealed class FacturarPedidoVenta
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly EmitirFactura _emitir;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
+    private readonly IReservasStock _reservas;
 
-    public FacturarPedidoVenta(IRepositorioPedidosVenta pedidos, EmitirFactura emitir, IUnidadDeTrabajoFacturacion unidad)
+    public FacturarPedidoVenta(IRepositorioPedidosVenta pedidos, EmitirFactura emitir, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas)
     {
         _pedidos = pedidos;
         _emitir = emitir;
         _unidad = unidad;
+        _reservas = reservas;
     }
 
     public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, FacturarPedidoVentaComando comando, CancellationToken ct = default)
@@ -305,6 +329,9 @@ public sealed class FacturarPedidoVenta
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+
+        // La factura ya ha dado salida real al stock: la reserva soft deja de tener sentido (si no, se restaría dos veces).
+        await _reservas.LiberarPorOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, ct).ConfigureAwait(false);
         return Resultado.Ok(factura.Valor);
     }
 }

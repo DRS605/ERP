@@ -2340,7 +2340,8 @@
         return b.join(" ");
       };
       const filas=ps.map(p=>`<tr><td><strong>${p.numeroCompleto}</strong></td><td>${p.clienteNombre}</td><td class="muted">${fdate(p.fecha)}</td><td class="num"><strong>${eur(p.total)}</strong></td><td class="right">${estadoPillPV(p.estado)}</td><td class="right" style="white-space:nowrap">${acc(p)}</td></tr>`).join("");
-      const cuerpo=ps.length?`<table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+      const nota=ps.length?`<p class="muted" style="margin:0 0 10px">Al <strong>confirmar</strong> un pedido se <strong>reserva</strong> automáticamente el stock de sus artículos (visible en Inventario › Disponibilidad y reservas). Al <strong>cancelar</strong> se libera; al <strong>facturar</strong>, la factura da la salida real.</p>`:"";
+      const cuerpo=ps.length?nota+`<table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("facturas","Sin pedidos de venta","Crea un pedido de venta, entrégalo con albaranes y factúralo cuando quieras (genera una factura real).",`<button class="btn small" onclick="modalPedidoVenta()">+ Nuevo pedido</button>`);
       view(panel("Pedidos de venta",cuerpo,`<button class="btn small" onclick="modalPedidoVenta()">+ Nuevo pedido</button>`));
     }
@@ -2359,7 +2360,7 @@
           await api("/pedidos-venta",{method:"POST",body:JSON.stringify({clienteId:val("pv_cli"),lineas})}); toast("Pedido de venta creado.","ok"); vPedidosVenta(); });
       facTotal();
     }
-    async function confirmarPedidoVenta(id){ try{ await api("/pedidos-venta/"+id+"/confirmar",{method:"POST"}); toast("Pedido confirmado.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
+    async function confirmarPedidoVenta(id){ try{ await api("/pedidos-venta/"+id+"/confirmar",{method:"POST"}); toast("Pedido confirmado y stock reservado.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
     async function cancelarPedidoVenta(id){ if(!confirm("¿Cancelar este pedido de venta?"))return; try{ await api("/pedidos-venta/"+id+"/cancelar",{method:"POST"}); toast("Pedido cancelado.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
     async function facturarPedidoVenta(id){ if(!confirm("Se generará una factura real a partir del pedido. ¿Continuar?"))return;
       try{ const f=await api("/pedidos-venta/"+id+"/facturar",{method:"POST",body:JSON.stringify({})}); toast("Factura "+f.numeroCompleto+" emitida.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }

@@ -58,6 +58,29 @@ independiente (`ReservaStock`): cada reserva (normalmente por un pedido de venta
 El reservado por almacén se calcula con `GROUP BY` sobre las reservas activas. Tabla `reserva_stock`
 con RLS (migración `ReservaStock`). En la interfaz, el panel «Disponibilidad y reservas».
 
+### Enganche con el ciclo de venta
+
+Para no acoplar Facturación con Inventario, el enganche usa un **puerto** en el núcleo,
+`AlxorCore.Nucleo.Aplicacion.IReservasStock`, que Inventario implementa (`ServicioReservasStock`)
+y se inyecta por DI:
+
+- `ReservarParaOrigenAsync(empresaId, origenTipo, origenId, referencia, lineas)` — reserva
+  (best-effort) las líneas de un documento. Reparte cada artículo entre almacenes por **disponible**
+  (de mayor a menor); si no hay disponible suficiente, reserva lo que haya y no falla.
+- `LiberarPorOrigenAsync(empresaId, origenTipo, origenId)` — libera todas las reservas activas del
+  documento.
+
+El ciclo de venta lo usa con `origenTipo = "PedidoVenta"` y `origenId = pedido.Id`:
+
+- **Confirmar** un pedido → reserva el pendiente de servir de las líneas **con artículo**
+  (las líneas de servicio sin `productoId` se ignoran). La referencia de la reserva es el número
+  completo del pedido.
+- **Cancelar** un pedido → libera sus reservas.
+- **Facturar** un pedido → libera sus reservas, porque la factura ya da la **salida real** del stock
+  (si no, el disponible quedaría restado dos veces).
+
+Cada módulo guarda en su propia unidad de trabajo (consistencia eventual entre módulos).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |

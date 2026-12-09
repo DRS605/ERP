@@ -31,6 +31,9 @@ public interface IRepositorioReservas
     /// <summary>Reservado activo por almacén para un artículo (suma con <c>GROUP BY</c>).</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorAlmacenAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
 
+    /// <summary>Reservas activas de un documento de origen (rastreadas, para poder resolverlas).</summary>
+    Task<IReadOnlyList<ReservaStock>> ListarActivasPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
+
     Task<IReadOnlyList<ReservaStockDto>> ListarAsync(Guid empresaId, string? estado, Guid? productoId, CancellationToken ct = default);
 }
 

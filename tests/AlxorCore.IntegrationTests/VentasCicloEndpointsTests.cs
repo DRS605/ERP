@@ -121,6 +121,86 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
         (await cliente.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/facturar", new { })).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
+    private sealed record ProductoIdResp(Guid Id);
+    private sealed record AlmacenResp(Guid Id, string Codigo, string Nombre);
+    private sealed record DispAlmResp(Guid AlmacenId, decimal Fisico, decimal Reservado, decimal Disponible);
+    private sealed record DisponibilidadResp(Guid ProductoId, decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal, List<DispAlmResp> PorAlmacen);
+    private sealed record ReservaResp(Guid Id, Guid AlmacenId, decimal Cantidad, string OrigenTipo, Guid? OrigenId, string? Referencia, string Estado);
+
+    private static async Task<(Guid ProductoId, Guid AlmacenId, PedidoResp Pedido)> CrearPedidoConStockAsync(HttpClient c, decimal stock, decimal pedido)
+    {
+        var clienteId = await CrearClienteAsync(c);
+        var prod = (await (await c.PostAsJsonAsync("/productos", new { Nombre = "Artículo reservable", PrecioUnitario = 10m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<ProductoIdResp>())!;
+        var alm = (await (await c.PostAsJsonAsync("/inventario/almacenes", new { Codigo = "ENG", Nombre = "Enganche" })).Content.ReadFromJsonAsync<AlmacenResp>())!;
+        await c.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = stock });
+
+        var r = await c.PostAsJsonAsync("/pedidos-venta", new
+        {
+            ClienteId = clienteId,
+            Lineas = new[] { new { ProductoId = prod.Id, Descripcion = "Artículo reservable", Cantidad = pedido, PrecioUnitario = 10m, CodigoIva = "IVA21", PorcentajeDescuento = 0m } },
+        });
+        r.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (prod.Id, alm.Id, (await r.Content.ReadFromJsonAsync<PedidoResp>())!);
+    }
+
+    [Fact]
+    public async Task Confirmar_un_pedido_reserva_el_stock_de_sus_articulos()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var (prodId, _, pedido) = await CrearPedidoConStockAsync(cliente, stock: 10m, pedido: 4m);
+
+        // Antes de confirmar no hay reserva alguna.
+        (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}"))!.DisponibleTotal.Should().Be(10m);
+
+        (await cliente.PostAsync($"/pedidos-venta/{pedido.Id}/confirmar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // El disponible baja en la cantidad del pedido y la reserva queda enganchada al pedido.
+        var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
+        disp!.ReservadoTotal.Should().Be(4m);
+        disp.DisponibleTotal.Should().Be(6m);
+
+        var reservas = await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}");
+        var reserva = reservas!.Single();
+        reserva.OrigenTipo.Should().Be("PedidoVenta");
+        reserva.OrigenId.Should().Be(pedido.Id);
+        reserva.Referencia.Should().Be(pedido.NumeroCompleto);
+        reserva.Cantidad.Should().Be(4m);
+    }
+
+    [Fact]
+    public async Task Cancelar_un_pedido_libera_su_reserva_de_stock()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var (prodId, _, pedido) = await CrearPedidoConStockAsync(cliente, stock: 10m, pedido: 4m);
+        await cliente.PostAsync($"/pedidos-venta/{pedido.Id}/confirmar", null);
+        (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}"))!.DisponibleTotal.Should().Be(6m);
+
+        (await cliente.PostAsync($"/pedidos-venta/{pedido.Id}/cancelar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Al cancelar, el stock vuelve a estar disponible y no quedan reservas activas.
+        var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
+        disp!.ReservadoTotal.Should().Be(0m);
+        disp.DisponibleTotal.Should().Be(10m);
+        (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Facturar_un_pedido_libera_la_reserva_porque_la_factura_da_salida_real()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var (prodId, _, pedido) = await CrearPedidoConStockAsync(cliente, stock: 10m, pedido: 4m);
+        await cliente.PostAsync($"/pedidos-venta/{pedido.Id}/confirmar", null);
+
+        (await cliente.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/facturar", new { })).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Al facturar, la reserva soft se libera (la factura es ya la salida real): el disponible NO queda
+        // restado dos veces, sino que coincide con el físico y no quedan reservas activas del pedido.
+        var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
+        disp!.ReservadoTotal.Should().Be(0m);
+        disp.DisponibleTotal.Should().Be(disp.FisicoTotal);
+        (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Se_puede_crear_un_pedido_desde_un_presupuesto()
     {
