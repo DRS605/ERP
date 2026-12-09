@@ -4,6 +4,7 @@ using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -50,7 +51,36 @@ public static class EndpointsSujetos
             .WithSummary("Vincula el proveedor a un sujeto (o lo desvincula con sujetoId nulo).")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        rutas.MapGet("/clientes/{id:guid}/condiciones", (Guid id, ObtenerCondicionesTercero caso, CancellationToken ct) => CondicionesAsync(TipoTercero.Cliente, id, caso, ct))
+            .WithSummary("Condiciones del cliente en la empresa activa (cuenta, forma de cobro, días, IBAN).")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        rutas.MapPut("/clientes/{id:guid}/condiciones", (Guid id, DatosCondicionesTercero datos, IContextoEmpresa contexto, GuardarCondicionesTercero caso, CancellationToken ct) => GuardarCondicionesAsync(TipoTercero.Cliente, id, datos, contexto, caso, ct))
+            .WithSummary("Fija las condiciones del cliente en la empresa activa.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        rutas.MapGet("/proveedores/{id:guid}/condiciones", (Guid id, ObtenerCondicionesTercero caso, CancellationToken ct) => CondicionesAsync(TipoTercero.Proveedor, id, caso, ct))
+            .WithSummary("Condiciones del proveedor en la empresa activa (cuenta, forma de pago, días, IBAN).")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        rutas.MapPut("/proveedores/{id:guid}/condiciones", (Guid id, DatosCondicionesTercero datos, IContextoEmpresa contexto, GuardarCondicionesTercero caso, CancellationToken ct) => GuardarCondicionesAsync(TipoTercero.Proveedor, id, datos, contexto, caso, ct))
+            .WithSummary("Fija las condiciones del proveedor en la empresa activa.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
         return rutas;
+    }
+
+    private static async Task<IResult> CondicionesAsync(TipoTercero tipo, Guid terceroId, ObtenerCondicionesTercero caso, CancellationToken ct) =>
+        Results.Ok(await caso.EjecutarAsync(tipo, terceroId, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> GuardarCondicionesAsync(TipoTercero tipo, Guid terceroId, DatosCondicionesTercero datos, IContextoEmpresa contexto, GuardarCondicionesTercero caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, terceroId, datos, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, BuscarSujetos caso,

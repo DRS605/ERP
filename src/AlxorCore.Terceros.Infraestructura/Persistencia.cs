@@ -27,6 +27,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<Sujeto> Sujetos => Set<Sujeto>();
 
+    public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -360,6 +362,41 @@ internal sealed class RepositorioSujetos : IRepositorioSujetos, IConsultaSujetos
         var dtos = sujetos.Select(s => SujetoDto.Desde(s, setCliente.Contains(s.Id), setProveedor.Contains(s.Id))).ToList();
         return PaginaResultado<SujetoDto>.Crear(dtos, total, paginacion);
     }
+}
+
+internal sealed class ConfiguracionCondicionesTercero : IEntityTypeConfiguration<CondicionesTerceroEmpresa>
+{
+    public void Configure(EntityTypeBuilder<CondicionesTerceroEmpresa> builder)
+    {
+        builder.ToTable("condiciones_tercero_empresa");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id");
+        builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(c => c.Tipo).HasColumnName("tipo").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(c => c.TerceroId).HasColumnName("tercero_id").IsRequired();
+        builder.Property(c => c.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(CondicionesTerceroEmpresa.LongitudMaximaCuenta);
+        builder.Property(c => c.FormaPagoId).HasColumnName("forma_pago_id");
+        builder.Property(c => c.DiasVencimiento).HasColumnName("dias_vencimiento").IsRequired();
+        builder.Property(c => c.DiaVencimientoFijo).HasColumnName("dia_vencimiento_fijo").IsRequired();
+        builder.Property(c => c.IbanDomiciliacion).HasColumnName("iban_domiciliacion").HasMaxLength(34);
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(c => new { c.EmpresaId, c.Tipo, c.TerceroId }).IsUnique().HasDatabaseName("ux_condiciones_tercero_empresa");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTercero
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioCondicionesTercero(TercerosDbContext contexto) => _contexto = contexto;
+
+    public Task<CondicionesTerceroEmpresa?> ObtenerAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default) =>
+        _contexto.CondicionesTerceros.SingleOrDefaultAsync(c => c.Tipo == tipo && c.TerceroId == terceroId, ct);
+
+    public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

@@ -94,3 +94,33 @@ cliente y proveedor.
 - **Unitarios**: validación y normalización de `Sujeto`, `NombreCompleto`, intracomunitario,
   vinculación de rol. **Integración**: alta, dedupe por identificador, conflicto 409, un mismo sujeto
   como cliente y proveedor, búsqueda y aislamiento por grupo.
+
+## Condiciones por empresa (overlay de terceros)
+
+El cliente/proveedor es un maestro del **grupo**, pero sus **condiciones comerciales y contables
+pueden diferir en cada empresa** del grupo (modelo Hispatec `ClientesEmpresas`/`ProveedoresEmpresa`).
+`CondicionesTerceroEmpresa` guarda esa capa por empresa para cada tercero:
+
+- `FormaPagoId` — forma de **cobro** (cliente) o de **pago** (proveedor) por defecto en esta empresa.
+- `DiasVencimiento` (0 = usar los de la forma) y `DiaVencimientoFijo` (día del mes, habitual en
+  domiciliaciones). Son los datos con los que la **cartera** (tesorería) calcula los vencimientos.
+- `IbanDomiciliacion` — IBAN para domiciliar cobros (adeudos SEPA) o pagar por transferencia.
+- `CuentaContable` — cuenta/subcuenta del tercero en esta empresa (null = la subcuenta automática que
+  gestiona Contabilidad: 430/400 + correlativo).
+
+### API
+
+- `GET /clientes/{id}/condiciones` · `GET /proveedores/{id}/condiciones` — condiciones del tercero en
+  la **empresa activa** (vacías si aún no tiene overlay).
+- `PUT /clientes/{id}/condiciones` · `PUT /proveedores/{id}/condiciones` — fija (upsert) las
+  condiciones (permisos `cliente.gestionar` / `gasto.gestionar`).
+
+Persistencia: esquema `terceros`, tabla `condiciones_tercero_empresa` (RLS por empresa; único por
+empresa+tipo+tercero), migración `CondicionesTerceroEmpresa`. **Tests**: unitarios de validación y
+normalización; integración de upsert, relectura, independencia cliente/proveedor y validación de días.
+UI: botón **«Condiciones»** en cada cliente y proveedor.
+
+> Nota: el **plan contable, los asientos y la contabilización automática de facturas** (reglas de
+> contabilización, subcuentas de tercero, pendientes, diario/mayor/balance, cuentas anuales, modelo
+> 200, cierre) ya los proporciona el módulo **Contabilidad**; este overlay es la capa de terceros que
+> lo complementa y que alimenta la cartera de tesorería.

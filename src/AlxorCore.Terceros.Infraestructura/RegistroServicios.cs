@@ -59,6 +59,10 @@ public static class RegistroServicios
         servicios.AddScoped<VincularSujetoACliente>();
         servicios.AddScoped<VincularSujetoAProveedor>();
 
+        servicios.AddScoped<IRepositorioCondicionesTercero, RepositorioCondicionesTercero>();
+        servicios.AddScoped<ObtenerCondicionesTercero>();
+        servicios.AddScoped<GuardarCondicionesTercero>();
+
         return servicios;
     }
 }
