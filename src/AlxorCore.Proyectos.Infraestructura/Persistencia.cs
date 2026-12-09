@@ -51,6 +51,8 @@ internal sealed class ConfiguracionProyecto : IEntityTypeConfiguration<Proyecto>
         b.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         b.Property(p => p.CerradoEn).HasColumnName("cerrado_en");
+        b.Property(p => p.FacturaId).HasColumnName("factura_id");
+        b.Property(p => p.ImporteFacturado).HasColumnName("importe_facturado").HasColumnType("numeric(14,2)").IsRequired();
         b.OwnsMany(p => p.Imputaciones, i =>
         {
             i.ToTable("imputacion");

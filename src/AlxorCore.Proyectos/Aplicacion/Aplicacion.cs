@@ -15,20 +15,23 @@ public sealed record ImputacionDto(Guid Id, string Tipo, DateOnly Fecha, string 
 
 /// <summary>Resumen de un proyecto (para el listado).</summary>
 public sealed record ProyectoDto(Guid Id, int Ejercicio, int Numero, string Nombre, Guid? ClienteId, string? ClienteNombre,
-    string Estado, DateOnly FechaInicio, decimal Presupuesto, decimal CosteReal, decimal Desviacion)
+    string Estado, DateOnly FechaInicio, decimal Presupuesto, decimal CosteReal, decimal Desviacion,
+    Guid? FacturaId, decimal ImporteFacturado, decimal? Margen)
 {
     public static ProyectoDto Desde(Proyecto p) => new(p.Id, p.Ejercicio, p.Numero, p.Nombre, p.ClienteId, p.ClienteNombre,
-        p.Estado.ToString(), p.FechaInicio, p.Presupuesto, p.CosteReal, p.Desviacion);
+        p.Estado.ToString(), p.FechaInicio, p.Presupuesto, p.CosteReal, p.Desviacion, p.FacturaId, p.ImporteFacturado, p.Margen);
 }
 
 /// <summary>Detalle de un proyecto con sus imputaciones y subtotales por tipo.</summary>
 public sealed record ProyectoDetalleDto(Guid Id, int Ejercicio, int Numero, string Nombre, Guid? ClienteId, string? ClienteNombre,
     string Estado, DateOnly FechaInicio, decimal Presupuesto, decimal CosteManoObra, decimal CosteMateriales,
-    decimal CosteGastos, decimal CosteReal, decimal Desviacion, IReadOnlyList<ImputacionDto> Imputaciones)
+    decimal CosteGastos, decimal CosteReal, decimal Desviacion, Guid? FacturaId, decimal ImporteFacturado, decimal? Margen,
+    IReadOnlyList<ImputacionDto> Imputaciones)
 {
     public static ProyectoDetalleDto Desde(Proyecto p) => new(p.Id, p.Ejercicio, p.Numero, p.Nombre, p.ClienteId, p.ClienteNombre,
         p.Estado.ToString(), p.FechaInicio, p.Presupuesto, p.CosteManoObra, p.CosteMateriales, p.CosteGastos, p.CosteReal,
-        p.Desviacion, p.Imputaciones.OrderBy(i => i.Fecha).Select(ImputacionDto.Desde).ToList());
+        p.Desviacion, p.FacturaId, p.ImporteFacturado, p.Margen,
+        p.Imputaciones.OrderBy(i => i.Fecha).Select(ImputacionDto.Desde).ToList());
 }
 
 // ---------------------------------------------------------------------------- Puertos

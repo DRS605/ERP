@@ -86,6 +86,7 @@ public static class RegistroServicios
         servicios.AddScoped<EntregarPedido>();
         servicios.AddScoped<ListarAlbaranesVenta>();
         servicios.AddScoped<FacturarPedidoVenta>();
+        servicios.AddScoped<FacturarProyecto>();
 
         // Carta de porte (documento de control del transporte).
         servicios.AddScoped<RepositorioCartasPorte>();

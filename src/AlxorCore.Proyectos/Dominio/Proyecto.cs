@@ -125,6 +125,12 @@ public sealed class Proyecto : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset? CerradoEn { get; private set; }
 
+    /// <summary>Factura emitida al cliente por el proyecto (null si aún no se ha facturado).</summary>
+    public Guid? FacturaId { get; private set; }
+
+    /// <summary>Base imponible facturada al cliente (ingreso del proyecto).</summary>
+    public decimal ImporteFacturado { get; private set; }
+
     public IReadOnlyList<Imputacion> Imputaciones => _imputaciones;
 
     // Totales derivados (no se persisten).
@@ -138,6 +144,9 @@ public sealed class Proyecto : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Presupuesto − coste real. Positivo = por debajo del presupuesto.</summary>
     public decimal Desviacion => Redondeo.Dos(Presupuesto - CosteReal);
+
+    /// <summary>Si está facturado: ingreso (base facturada) − coste real. Null si aún no se ha facturado.</summary>
+    public decimal? Margen => FacturaId is null ? null : Redondeo.Dos(ImporteFacturado - CosteReal);
 
     private decimal Suma(TipoImputacion tipo) => Redondeo.Dos(_imputaciones.Where(i => i.Tipo == tipo).Sum(i => i.Importe));
 
@@ -266,6 +275,26 @@ public sealed class Proyecto : RaizAgregadoEmpresa<Guid>
     {
         ArgumentNullException.ThrowIfNull(reloj);
         Estado = EstadoProyecto.Cancelado;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Enlaza la factura emitida al cliente por el proyecto (registra el ingreso para el margen).</summary>
+    public Resultado Facturar(Guid facturaId, decimal importeBase, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado is EstadoProyecto.Cancelado)
+        {
+            return Resultado.Fallo(Error.Conflicto("proyecto.cancelado", "Un proyecto cancelado no se puede facturar."));
+        }
+
+        if (FacturaId is not null)
+        {
+            return Resultado.Fallo(Error.Conflicto("proyecto.ya_facturado", "El proyecto ya está facturado."));
+        }
+
+        FacturaId = facturaId;
+        ImporteFacturado = Redondeo.Dos(importeBase);
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

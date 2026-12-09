@@ -1,4 +1,5 @@
 using AlxorCore.Api.Comun;
+using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -25,8 +26,16 @@ public static class EndpointsProyectos
         g.MapPost("/{id:guid}/material", MaterialAsync).WithSummary("Imputa material (valorado según el método de la empresa).").RequierePermiso(Permisos.ProyectoGestionar);
         g.MapPost("/{id:guid}/gasto", GastoAsync).WithSummary("Imputa un gasto directo.").RequierePermiso(Permisos.ProyectoGestionar);
         g.MapDelete("/{id:guid}/imputaciones/{imputacionId:guid}", EliminarImputacionAsync).WithSummary("Elimina una imputación.").RequierePermiso(Permisos.ProyectoGestionar);
+        g.MapPost("/{id:guid}/facturar", FacturarAsync).WithSummary("Factura el proyecto al cliente desde lo imputado (genera una factura real y calcula el margen).").RequierePermiso(Permisos.FacturaEmitir);
 
         return rutas;
+    }
+
+    private static async Task<IResult> FacturarAsync(Guid id, FacturarProyectoComando comando, IContextoEmpresa c, FacturarProyecto caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null) return SinEmpresa();
+        var r = await caso.EjecutarAsync(c.EmpresaId.Value, id, comando ?? new FacturarProyectoComando(), ct).ConfigureAwait(false);
+        return r.EsCorrecto ? r.ACreado($"/facturas/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));

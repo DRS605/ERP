@@ -64,9 +64,17 @@ namespace AlxorCore.Proyectos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
 
+                    b.Property<Guid?>("FacturaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("factura_id");
+
                     b.Property<DateOnly>("FechaInicio")
                         .HasColumnType("date")
                         .HasColumnName("fecha_inicio");
+
+                    b.Property<decimal>("ImporteFacturado")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe_facturado");
 
                     b.Property<string>("Nombre")
                         .IsRequired()

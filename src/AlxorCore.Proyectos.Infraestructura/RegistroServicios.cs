@@ -29,6 +29,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioProyectos, RepositorioProyectos>();
         servicios.AddScoped<ITarifaPersona, TarifaPersonaPersonal>();
         servicios.AddScoped<IConsultaArticuloProyectos, ConsultaArticuloProyectosCatalogo>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IProyectosFacturacion, ServicioProyectosFacturacion>();
 
         servicios.AddScoped<CrearProyecto>();
         servicios.AddScoped<ActualizarProyecto>();

@@ -1519,10 +1519,21 @@
         ${kpi("Gastos",eur(p.costeGastos))}
         ${kpi("Coste real",eur(p.costeReal))}
         ${kpi("Desviación",(p.desviacion>0?'+':'')+eur(p.desviacion),p.desviacion<0?'var(--neg,#d9534f)':'var(--pos,#0a7a4a)')}
+        ${p.facturaId?kpi("Facturado",eur(p.importeFacturado)):""}
+        ${p.margen!=null?kpi("Margen",(p.margen>0?'+':'')+eur(p.margen),p.margen<0?'var(--neg,#d9534f)':'var(--pos,#0a7a4a)'):""}
       </div>`;
       const editBtn=abierto?`<button class="btn small ghost" onclick='modalProyecto(${JSON.stringify({id:p.id,nombre:p.nombre,presupuesto:p.presupuesto,clienteNombre:p.clienteNombre})})'>Editar</button>`:"";
-      const cab=`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn small ghost" onclick="vProyectos()">← Proyectos</button><strong style="font-size:16px">PRY ${p.numero}/${p.ejercicio} · ${p.nombre}</strong>${estadoPillPry(p.estado)}</div><div style="display:flex;gap:8px">${estadoBtns} ${editBtn}</div></div>`;
+      const facturarBtn=p.facturaId
+        ? `<button class="btn small ghost" onclick="abrirFactura('${p.facturaId}')" title="Ver la factura del proyecto">Ver factura</button>`
+        : (p.clienteId&&p.costeReal>0&&p.estado!=="Cancelado"?`<button class="btn small" onclick="modalFacturarProyecto('${id}')">Facturar</button>`:"");
+      const cab=`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn small ghost" onclick="vProyectos()">← Proyectos</button><strong style="font-size:16px">PRY ${p.numero}/${p.ejercicio} · ${p.nombre}</strong>${estadoPillPry(p.estado)}</div><div style="display:flex;gap:8px">${facturarBtn} ${estadoBtns} ${editBtn}</div></div>`;
       view(panel("",cab+resumen+botones+'<div style="height:12px"></div>'+tabla));
+    }
+    async function modalFacturarProyecto(id){
+      abrir("Facturar proyecto",`<p class="muted" style="margin:0 0 10px">Se generará una <strong>factura real</strong> al cliente a partir del coste imputado (mano de obra, materiales y gastos), aplicando el margen indicado. El margen del proyecto será el ingreso menos el coste.</p>
+        <label>Margen sobre coste (%)</label><input id="fp_margen" type="number" step="0.01" value="20"/>`,
+        async()=>{ const f=await api("/proyectos/"+id+"/facturar",{method:"POST",body:JSON.stringify({porcentajeMargen:Number(val("fp_margen")||0)})});
+          toast("Factura "+f.numeroCompleto+" emitida.","ok"); verProyecto(id); });
     }
     async function accionProyecto(id,accion){ if(accion==="cancelar"&&!confirm("¿Cancelar el proyecto?"))return;
       try{ await api(`/proyectos/${id}/${accion}`,{method:"POST"}); toast("Proyecto "+({cerrar:"cerrado",reabrir:"reabierto",cancelar:"cancelado"}[accion])+".","ok"); verProyecto(id); }catch(e){ toast(e.message,"err"); } }

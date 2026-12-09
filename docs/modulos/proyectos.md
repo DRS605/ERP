@@ -43,6 +43,19 @@ copian en la línea, de modo que un cambio posterior de tarifa o de coste no alt
 | `POST` | `/proyectos/{id}/material` | `proyecto.gestionar` | Imputa material (valorado según el método de la empresa). |
 | `POST` | `/proyectos/{id}/gasto` | `proyecto.gestionar` | Imputa un gasto directo. |
 | `DELETE` | `/proyectos/{id}/imputaciones/{imputacionId}` | `proyecto.gestionar` | Elimina una imputación. |
+| `POST` | `/proyectos/{id}/facturar` | `factura.emitir` | Factura el proyecto al cliente desde lo imputado. **201** |
+
+## Facturación y margen
+
+`POST /proyectos/{id}/facturar` genera una **factura real** al cliente del proyecto a partir del coste
+imputado **agrupado por tipo** (una línea por mano de obra, materiales y gastos con importe > 0),
+aplicando el `PorcentajeMargen` indicado (recargo sobre el coste; 0 = a coste). Reutiliza `EmitirFactura`
+(numeración, VeriFactu, vencimientos, contabilización), enlaza la factura al proyecto (`FacturaId`) y
+registra el **ingreso** (`ImporteFacturado`, base facturada). Con eso, el **margen real** del proyecto es
+`ImporteFacturado − CosteReal` (expuesto en el DTO como `Margen`, null hasta facturar).
+
+Requiere que el proyecto tenga **cliente** (`proyecto.sin_cliente`) y **coste imputado**
+(`proyecto.sin_coste`); no se factura dos veces (`proyecto.ya_facturado`) ni un proyecto cancelado.
 
 ## Puertos (fronteras entre módulos)
 
@@ -50,6 +63,8 @@ copian en la línea, de modo que un cambio posterior de tarifa o de coste no alt
 - `IValoracionArticulos` (puerto del **Núcleo**, implementado por **Inventario**) → coste unitario
   del material según el método de valoración de la empresa.
 - `IConsultaArticuloProyectos` → nombre del artículo del **Catálogo** para describir la línea.
+- `IProyectosFacturacion` (puerto del **Núcleo**, implementado por **Proyectos**) → lo usa **Facturación**
+  (`FacturarProyecto`) para leer los costes facturables y enlazar la factura emitida sin acoplarse a Proyectos.
 
 Proyectos no accede a la base de datos de otros módulos: todo pasa por estos puertos.
 
