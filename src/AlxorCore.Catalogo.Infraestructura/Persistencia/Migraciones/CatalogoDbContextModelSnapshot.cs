@@ -201,6 +201,24 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<decimal?>("Alto")
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("alto");
+
+                    b.Property<decimal?>("Ancho")
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("ancho");
+
+                    b.Property<string>("CodigoBarras")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo_barras");
+
+                    b.Property<string>("CodigoIntrastat")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo_intrastat");
+
                     b.Property<string>("CodigoIva")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -223,6 +241,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("es_plantilla");
 
+                    b.Property<string>("Fabricante")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("fabricante");
+
                     b.Property<decimal>("FactorCompra")
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("factor_compra");
@@ -240,15 +263,37 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("familia_id");
 
+                    b.Property<decimal?>("Fondo")
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("fondo");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<string>("Marca")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("marca");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("PaisOrigen")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("pais_origen");
+
+                    b.Property<decimal?>("PesoBruto")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("peso_bruto");
+
+                    b.Property<decimal?>("PesoNeto")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("peso_neto");
 
                     b.Property<decimal>("PrecioCompra")
                         .HasColumnType("numeric(12,2)")

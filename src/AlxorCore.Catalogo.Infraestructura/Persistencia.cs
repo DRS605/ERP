@@ -73,6 +73,16 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.StockMinimo).HasColumnName("stock_minimo").HasColumnType("numeric(14,3)").IsRequired();
         builder.Property(p => p.StockMaximo).HasColumnName("stock_maximo").HasColumnType("numeric(14,3)").IsRequired();
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
+        builder.Property(p => p.PesoNeto).HasColumnName("peso_neto").HasColumnType("numeric(12,3)");
+        builder.Property(p => p.PesoBruto).HasColumnName("peso_bruto").HasColumnType("numeric(12,3)");
+        builder.Property(p => p.Alto).HasColumnName("alto").HasColumnType("numeric(10,2)");
+        builder.Property(p => p.Ancho).HasColumnName("ancho").HasColumnType("numeric(10,2)");
+        builder.Property(p => p.Fondo).HasColumnName("fondo").HasColumnType("numeric(10,2)");
+        builder.Property(p => p.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
+        builder.Property(p => p.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(20);
+        builder.Property(p => p.CodigoBarras).HasColumnName("codigo_barras").HasMaxLength(20);
+        builder.Property(p => p.Marca).HasColumnName("marca").HasMaxLength(80);
+        builder.Property(p => p.Fabricante).HasColumnName("fabricante").HasMaxLength(120);
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();

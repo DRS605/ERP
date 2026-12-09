@@ -24,7 +24,17 @@ public sealed record DatosProducto(
     SeguimientoArticulo Seguimiento = SeguimientoArticulo.Ninguno,
     string? Familia = null,
     Guid? FamiliaId = null,
-    Guid? ActividadNegocioId = null);
+    Guid? ActividadNegocioId = null,
+    decimal? PesoNeto = null,
+    decimal? PesoBruto = null,
+    decimal? Alto = null,
+    decimal? Ancho = null,
+    decimal? Fondo = null,
+    string? PaisOrigen = null,
+    string? CodigoIntrastat = null,
+    string? CodigoBarras = null,
+    string? Marca = null,
+    string? Fabricante = null);
 
 /// <summary>Caso de uso: crear un producto en la empresa activa.</summary>
 public sealed class CrearProducto
@@ -70,6 +80,7 @@ public sealed class CrearProducto
         }
 
         producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
+        producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.CodigoBarras, datos.Marca, datos.Fabricante);
         _productos.Agregar(producto.Valor);
         _historico.Agregar(HistoricoPrecio.Registrar(grupoId, producto.Valor.Id, producto.Valor.PrecioUnitario, producto.Valor.PrecioCompra, _reloj.AhoraUtc));
 
@@ -135,6 +146,7 @@ public sealed class ActualizarProducto
         }
 
         producto.EstablecerActividad(datos.ActividadNegocioId);
+        producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.CodigoBarras, datos.Marca, datos.Fabricante);
 
         // Solo dejamos rastro en el histórico si algún precio cambió.
         if (producto.PrecioUnitario != precioVentaAnterior || producto.PrecioCompra != precioCompraAnterior)

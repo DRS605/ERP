@@ -333,6 +333,70 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
+    // --- Ficha logística y de comercio exterior (opcionales) ---
+
+    /// <summary>Peso neto de una unidad (kg). Null = no informado.</summary>
+    public decimal? PesoNeto { get; private set; }
+
+    /// <summary>Peso bruto de una unidad con embalaje (kg).</summary>
+    public decimal? PesoBruto { get; private set; }
+
+    /// <summary>Alto de una unidad (cm).</summary>
+    public decimal? Alto { get; private set; }
+
+    /// <summary>Ancho de una unidad (cm).</summary>
+    public decimal? Ancho { get; private set; }
+
+    /// <summary>Fondo/profundidad de una unidad (cm).</summary>
+    public decimal? Fondo { get; private set; }
+
+    /// <summary>País de origen de la mercancía (ISO-3166 alfa-2). Para Intrastat y etiquetado.</summary>
+    public string? PaisOrigen { get; private set; }
+
+    /// <summary>Código de la nomenclatura combinada (TARIC/Intrastat) de la mercancía.</summary>
+    public string? CodigoIntrastat { get; private set; }
+
+    /// <summary>Código de barras / EAN-13 principal del artículo.</summary>
+    public string? CodigoBarras { get; private set; }
+
+    /// <summary>Marca comercial del artículo.</summary>
+    public string? Marca { get; private set; }
+
+    /// <summary>Fabricante del artículo.</summary>
+    public string? Fabricante { get; private set; }
+
+    /// <summary>Establece la ficha logística y de comercio exterior (todos los campos opcionales).</summary>
+    public void EstablecerFichaLogistica(decimal? pesoNeto, decimal? pesoBruto, decimal? alto, decimal? ancho, decimal? fondo,
+        string? paisOrigen, string? codigoIntrastat, string? codigoBarras, string? marca, string? fabricante)
+    {
+        PesoNeto = Positivo(pesoNeto);
+        PesoBruto = Positivo(pesoBruto);
+        Alto = Positivo(alto);
+        Ancho = Positivo(ancho);
+        Fondo = Positivo(fondo);
+        PaisOrigen = NormalizarPais(paisOrigen);
+        CodigoIntrastat = TextoCorto(codigoIntrastat, 20);
+        CodigoBarras = TextoCorto(codigoBarras, 20);
+        Marca = TextoCorto(marca, 80);
+        Fabricante = TextoCorto(fabricante, 120);
+    }
+
+    private static decimal? Positivo(decimal? v) => v is > 0m ? v : null;
+
+    private static string? NormalizarPais(string? pais) =>
+        string.IsNullOrWhiteSpace(pais) ? null : pais.Trim().ToUpperInvariant()[..Math.Min(2, pais.Trim().Length)];
+
+    private static string? TextoCorto(string? v, int max)
+    {
+        if (string.IsNullOrWhiteSpace(v))
+        {
+            return null;
+        }
+
+        var limpio = v.Trim();
+        return limpio.Length > max ? limpio[..max] : limpio;
+    }
+
     public static Resultado<Producto> Crear(
         Guid grupoId, string? referencia, string? nombre, TipoProducto tipo, decimal precioUnitario, decimal precioCompra, string? codigoIva, string? unidad, IReloj reloj, Guid? proveedorHabitualId = null, bool controlarStock = false,
         string? unidadCompra = null, decimal factorCompra = 1m, string? unidadVenta = null, decimal factorVenta = 1m, SeguimientoArticulo seguimiento = SeguimientoArticulo.Ninguno)

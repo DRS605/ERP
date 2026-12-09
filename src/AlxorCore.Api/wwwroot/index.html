@@ -4487,9 +4487,20 @@
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="p_stock_ctrl" type="checkbox" style="width:auto" onchange="document.getElementById('p_stock_box').style.display=this.checked?'block':'none'"/> Llevar control de stock (existencias)</label>
       <div id="p_stock_box" style="display:none;margin-top:8px"><label>Stock inicial (en unidad base)${editar?' <span class="muted">(no se modifica al editar; usa el botón de stock)</span>':''}</label><input id="p_stock_ini" type="number" step="0.001" value="0" ${editar?'disabled':''}/>
         <div class="grid2" style="margin-top:10px"><div><label>Stock mínimo <span class="muted" style="font-weight:400;font-size:11px">(punto de reposición)</span></label><input id="p_stock_min" type="number" step="0.001" value="0"/></div><div><label>Stock máximo <span class="muted" style="font-weight:400;font-size:11px">(objetivo al reponer)</span></label><input id="p_stock_max" type="number" step="0.001" value="0"/></div></div></div>
+      <details style="margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:10px 12px">
+        <summary style="cursor:pointer;font-weight:600;font-size:13px">Logística y comercio exterior</summary>
+        <div style="margin-top:10px">
+          <div class="grid2"><div><label>Código de barras / EAN</label><input id="p_ean" class="mono"/></div><div><label>País de origen (ISO)</label><input id="p_pais" maxlength="2" placeholder="ES" style="text-transform:uppercase"/></div></div>
+          <div class="grid2"><div><label>Marca</label><input id="p_marca"/></div><div><label>Fabricante</label><input id="p_fab"/></div></div>
+          <div class="grid2"><div><label>Peso neto (kg)</label><input id="p_pneto" type="number" step="0.001"/></div><div><label>Peso bruto (kg)</label><input id="p_pbruto" type="number" step="0.001"/></div></div>
+          <label>Dimensiones (cm) — alto · ancho · fondo</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><input id="p_alto" type="number" step="0.01" placeholder="Alto"/><input id="p_ancho" type="number" step="0.01" placeholder="Ancho"/><input id="p_fondo" type="number" step="0.01" placeholder="Fondo"/></div>
+          <label>Código Intrastat / TARIC</label><input id="p_intra" class="mono" placeholder="Ej. 07020000"/>
+        </div>
+      </details>
       <p class="muted" style="font-size:12px;margin:10px 0 0">El precio de compra sirve para calcular el margen en el informe de beneficio. El stock se descuenta automáticamente al facturar.</p><div id="p_cp"></div>`,
       async()=>{ const fc=Number(val("p_fcompra")||1)||1, fv=Number(val("p_fventa")||1)||1;
-        const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:(p&&p.tipo)?p.tipo:"Servicio",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0)});
+        const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:(p&&p.tipo)?p.tipo:"Servicio",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0),pesoNeto:Number(val("p_pneto"))||null,pesoBruto:Number(val("p_pbruto"))||null,alto:Number(val("p_alto"))||null,ancho:Number(val("p_ancho"))||null,fondo:Number(val("p_fondo"))||null,paisOrigen:val("p_pais")||null,codigoIntrastat:val("p_intra")||null,codigoBarras:val("p_ean")||null,marca:val("p_marca")||null,fabricante:val("p_fab")||null});
         const guardado=await api("/productos"+(editar?"/"+p.id:""),{method:editar?"PUT":"POST",body:b});
         // Niveles de reposición (stock mínimo/máximo) si se lleva control de stock.
         if(document.getElementById("p_stock_ctrl").checked){
@@ -4502,7 +4513,7 @@
         }
         await cpGuardar("articulo", guardado.id, "cpa");
         vProductos(); });
-      if(p){ rellenar({p_nombre:p.nombre,p_ref:p.referencia,p_precio:p.precioUnitario,p_compra:p.precioCompra,p_iva:p.codigoIva,p_prov:p.proveedorHabitualId,p_familiaId:p.familiaId,p_unidad:p.unidad||"ud",p_ucompra:p.unidadCompra,p_fcompra:p.factorCompra??1,p_uventa:p.unidadVenta,p_fventa:p.factorVenta??1,p_seguimiento:p.seguimiento||"Ninguno"});
+      if(p){ rellenar({p_nombre:p.nombre,p_ref:p.referencia,p_precio:p.precioUnitario,p_compra:p.precioCompra,p_iva:p.codigoIva,p_prov:p.proveedorHabitualId,p_familiaId:p.familiaId,p_unidad:p.unidad||"ud",p_ucompra:p.unidadCompra,p_fcompra:p.factorCompra??1,p_uventa:p.unidadVenta,p_fventa:p.factorVenta??1,p_seguimiento:p.seguimiento||"Ninguno",p_ean:p.codigoBarras||"",p_pais:p.paisOrigen||"",p_marca:p.marca||"",p_fab:p.fabricante||"",p_pneto:p.pesoNeto??"",p_pbruto:p.pesoBruto??"",p_alto:p.alto??"",p_ancho:p.ancho??"",p_fondo:p.fondo??"",p_intra:p.codigoIntrastat||""});
         if(p.controlarStock){ document.getElementById("p_stock_ctrl").checked=true; document.getElementById("p_stock_box").style.display="block"; rellenar({p_stock_min:p.stockMinimo??0,p_stock_max:p.stockMaximo??0}); } }
       const ivaEl=document.getElementById("p_iva"); if(ivaEl) ivaEl.addEventListener("change",recalcPreciosFicha);
       recalcPreciosFicha();

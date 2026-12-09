@@ -189,3 +189,17 @@ operaciones antiguas (toman el tipo que regía entonces).
 Persistencia: esquema `catalogo`, tabla `tipo_impositivo` (RLS por empresa), migración
 `TiposImpositivos`. **Tests**: unitarios de validación y resolución (vigencia por fecha y preferencia
 de centro); integración de alta/edición/baja y del vigente según la fecha de operación.
+
+## Ficha logística y de comercio exterior del artículo
+
+Además de precio, IVA, unidades y stock, el artículo guarda su **ficha logística** (todo opcional):
+
+- **Dimensiones** (alto/ancho/fondo, cm) y **peso** neto y bruto (kg).
+- **Código de barras / EAN** y **marca** y **fabricante**.
+- **País de origen** (ISO-3166 alfa-2) y **código Intrastat/TARIC** de la nomenclatura combinada, para
+  comercio exterior y etiquetado.
+
+Son campos del propio `Producto` (aditivos, se normalizan: país a ISO-2, textos recortados, valores no
+positivos → nulos). Migración `ArticuloLogistica`. API: viajan en `DatosProducto`/`ProductoDto`
+(mismo `POST`/`PUT /productos`). UI: sección desplegable **«Logística y comercio exterior»** en la
+ficha del artículo. Tests: unitarios de normalización e integración de alta y relectura.
