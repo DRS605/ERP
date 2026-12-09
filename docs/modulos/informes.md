@@ -112,6 +112,22 @@ Los dos últimos cruzan los documentos con lo liquidado en Tesorería mediante u
 (`IConsultaTesoreria.LiquidadoPorDocumentosAsync`, un solo `GROUP BY`) para calcular el pendiente sin
 una consulta por documento. Todos requieren el permiso `informe.leer`.
 
+### Cuadro de mando comercial
+
+`GET /informes/cuadro-mando-comercial?desde=&hasta=` consolida la visión comercial del periodo:
+
+- **KPIs**: facturado (base imponible), margen bruto y % de margen, nº de facturas, **ticket medio**
+  (facturado ÷ nº facturas) y nº de clientes activos.
+- **Embudo** presupuesto → pedido → albarán → factura: recuento e importe (base) de cada etapa y la
+  **tasa de conversión** respecto a la etapa anterior. Las etapas previas (presupuestos, pedidos no
+  cancelados, albaranes) las aporta Facturación por el puerto `IConsultaEmbudoVentas`; la etapa de
+  facturas se deduce de las ventas reales del periodo (misma regla que el resto: excluye anuladas y
+  rectificadas), para no duplicar el criterio de «qué cuenta como venta».
+- **Rankings**: top 5 de clientes (por base) y de artículos (por margen).
+
+Se compone reutilizando los informes existentes (ventas por cliente/artículo, beneficio) más el puerto
+del embudo; sin persistencia propia. En la pantalla *Análisis de gestión* se muestra como primer panel.
+
 ## Cierre de caja (arqueo diario)
 
 `GET /informes/cierre-caja?dia=` devuelve el **cierre de caja** de un día a partir de los movimientos
@@ -131,6 +147,7 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/sii` | permiso `datos.exportar` | XML del SII (libro de facturas emitidas o recibidas de un mes). |
 | `GET` | `/informes/ventas-cliente` | permiso `informe.leer` | Ventas por cliente del periodo. |
 | `GET` | `/informes/ventas-articulo` | permiso `informe.leer` | Ventas por artículo (con margen). |
+| `GET` | `/informes/cuadro-mando-comercial` | permiso `informe.leer` | KPIs, embudo comercial y rankings. |
 | `GET` | `/informes/compras-proveedor` | permiso `informe.leer` | Compras/gastos por proveedor. |
 | `GET` | `/informes/comparativa-mensual` | permiso `informe.leer` | Ventas/gastos/resultado mes a mes. |
 | `GET` | `/informes/rotacion-stock` | permiso `informe.leer` | Rotación y cobertura de existencias. |

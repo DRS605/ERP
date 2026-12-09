@@ -3068,7 +3068,7 @@
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
-      const [comp,vc,va,cp,rot,aging,rc]=await Promise.all([
+      const [comp,vc,va,cp,rot,aging,rc,cm]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/ventas-articulo?desde=${d}&hasta=${h}`).catch(()=>null),
@@ -3076,9 +3076,11 @@
         api(`/informes/rotacion-stock?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/aging-cartera`).catch(()=>null),
         api(`/analitica/resultado-por-centro?desde=${d}&hasta=${h}`).catch(()=>null),
+        api(`/informes/cuadro-mando-comercial?desde=${d}&hasta=${h}`).catch(()=>null),
       ]);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
+        +(cm?panelCuadroMando(cm):"")
         +(comp?panelComparativa(comp):"")
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
         +(aging?panelAging(aging):"")
@@ -3088,6 +3090,30 @@
         +(cp?panelComprasProveedor(cp):"")
         +(rot?panelRotacion(rot):""));
       cargarTercerosExtracto();
+    }
+    function panelCuadroMando(cm){
+      const tile=(l,v,sub)=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div>${sub?`<div class="muted" style="font-size:11px">${sub}</div>`:''}</div>`;
+      const kpis=`<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+        ${tile("Facturado",eur(cm.facturado),"base imponible")}
+        ${tile("Margen bruto",eur(cm.margenBruto),`${numCant(cm.margenPorcentaje)}%`)}
+        ${tile("Nº facturas",cm.numFacturas)}
+        ${tile("Ticket medio",eur(cm.ticketMedio))}
+        ${tile("Clientes",cm.numClientes)}</div>`;
+      const maxN=Math.max(1,...cm.embudo.map(e=>e.numero));
+      const emb=cm.embudo.map(e=>{
+        const w=Math.round(100*e.numero/maxN);
+        const conv=e.conversionPorcentaje!=null?`<span class="muted" style="font-size:11px">· ${numCant(e.conversionPorcentaje)}% conv.</span>`:'';
+        const imp=e.importe>0?` · ${eur(e.importe)}`:'';
+        return `<div style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span><strong>${e.etapa}</strong> ${e.numero}${imp} ${conv}</span></div>
+          <div style="background:var(--line);border-radius:4px;height:14px;margin-top:3px"><div style="width:${Math.max(w,3)}%;height:14px;background:var(--accent);border-radius:4px"></div></div></div>`;}).join("");
+      const tc=(cm.topClientes||[]).map(c=>`<tr><td>${cpEscapar(c.cliente)}</td><td class="num">${c.numFacturas}</td><td class="num"><strong>${eur(c.base)}</strong></td></tr>`).join("");
+      const ta=(cm.topArticulos||[]).map(x=>`<tr><td>${cpEscapar(x.descripcion)}</td><td class="num">${numCant(x.unidades)}</td><td class="num">${eur(x.ingresos)}</td><td class="num"><strong>${eur(x.margen)}</strong></td></tr>`).join("");
+      const tablas=`<div class="grid2" style="margin-top:14px;gap:16px">
+        <div><label>Top clientes</label>${tc?`<table><thead><tr><th>Cliente</th><th class="num">Fras.</th><th class="num">Base</th></tr></thead><tbody>${tc}</tbody></table>`:'<p class="muted">Sin ventas.</p>'}</div>
+        <div><label>Top artículos (margen)</label>${ta?`<table><thead><tr><th>Artículo</th><th class="num">Uds.</th><th class="num">Ingresos</th><th class="num">Margen</th></tr></thead><tbody>${ta}</tbody></table>`:'<p class="muted">Sin ventas.</p>'}</div></div>`;
+      return panel("Cuadro de mando comercial",
+        `<p class="muted" style="font-size:12px;margin:0 0 12px">Embudo presupuesto → pedido → albarán → factura y KPIs comerciales del ejercicio.</p>
+         ${kpis}<label>Embudo comercial</label><div style="margin-top:6px">${emb}</div>${tablas}`);
     }
     function panelResultadoCentro(rc){
       const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td><td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");
