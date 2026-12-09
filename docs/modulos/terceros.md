@@ -165,3 +165,27 @@ Migración `CodigoTercero` (columna `codigo` en `cliente` y `proveedor`).
 
 > Pendiente (incremento de Contabilidad): el estilo de **auxiliares** (la `430` como cuenta de mayor y
 > el código como auxiliar del apunte) frente al desglose en cuentas de último nivel.
+
+## Maestro de tipos de cliente/proveedor
+
+Los clientes y proveedores se clasifican por **tipo** elegido de un maestro propio (antes era texto
+libre). Es la forma en que Hispatec agrupa terceros: el tipo aparece en la ficha y alimenta las reglas
+de contabilización para elegir la cuenta.
+
+- **Entidad `CategoriaTercero`** (por grupo): nombre, **ámbito** (`Cliente` / `Proveedor` / `Ambos`) y
+  activo. El nombre es único por grupo (sin distinguir mayúsculas).
+- **No rompe la contabilización**: la ficha sigue guardando el *nombre* del tipo en el tercero, que es
+  con lo que casan las reglas de contabilización; el maestro solo aporta un vocabulario controlado.
+- **Ficha**: el campo «Tipo» pasa a ser un desplegable alimentado por el maestro (filtrado por ámbito);
+  si un tercero tenía un valor que ya no está en el maestro, se conserva marcado «(en desuso)».
+- **Pantalla**: *Datos maestros → Tipos de cliente/proveedor* (crear, editar, activar/desactivar, borrar).
+
+### API
+
+- `GET /tipos-tercero?ambito=<Cliente|Proveedor|Ambos>&soloActivos=` — lista (el ámbito incluye los de
+  `Ambos`).
+- `POST /tipos-tercero`, `PUT /tipos-tercero/{id}`, `DELETE /tipos-tercero/{id}`.
+- `GET /clientes/siguiente-codigo` y `GET /proveedores/siguiente-codigo` — siguiente código libre (para
+  el botón «Siguiente» de la ficha).
+
+Migración `CategoriaTercero` (tabla `categoria_tercero`).

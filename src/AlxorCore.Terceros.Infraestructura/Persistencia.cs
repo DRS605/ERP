@@ -27,6 +27,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<Sujeto> Sujetos => Set<Sujeto>();
 
+    public DbSet<CategoriaTercero> TiposTercero => Set<CategoriaTercero>();
+
     public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
 
     public DbSet<DireccionSujeto> DireccionesSujeto => Set<DireccionSujeto>();
@@ -314,6 +316,64 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
         return consulta.Where(p => p.ActividadNegocioId == null || ids.Contains(p.ActividadNegocioId.Value));
     }
+}
+
+internal sealed class ConfiguracionCategoriaTercero : IEntityTypeConfiguration<CategoriaTercero>
+{
+    public void Configure(EntityTypeBuilder<CategoriaTercero> builder)
+    {
+        builder.ToTable("categoria_tercero");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(t => t.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(CategoriaTercero.LongitudMaximaNombre).IsRequired();
+        builder.Property(t => t.Ambito).HasColumnName("ambito").HasConversion<string>().HasMaxLength(12).IsRequired();
+        builder.Property(t => t.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(t => new { t.GrupoId, t.Nombre }).IsUnique().HasDatabaseName("ux_categoria_tercero_grupo_nombre");
+        builder.Ignore(t => t.EventosDominio);
+        builder.Ignore(t => t.AplicaACliente);
+        builder.Ignore(t => t.AplicaAProveedor);
+    }
+}
+
+internal sealed class RepositorioCategoriasTercero : IRepositorioCategoriasTercero
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioCategoriasTercero(TercerosDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<CategoriaTercero>> ListarAsync(Guid grupoId, AmbitoCategoria? ambito, bool soloActivos, CancellationToken ct = default)
+    {
+        var consulta = _contexto.TiposTercero.AsQueryable();
+        if (soloActivos)
+        {
+            consulta = consulta.Where(t => t.Activo);
+        }
+
+        if (ambito is { } a)
+        {
+            consulta = a == AmbitoCategoria.Cliente
+                ? consulta.Where(t => t.Ambito == AmbitoCategoria.Cliente || t.Ambito == AmbitoCategoria.Ambos)
+                : a == AmbitoCategoria.Proveedor
+                    ? consulta.Where(t => t.Ambito == AmbitoCategoria.Proveedor || t.Ambito == AmbitoCategoria.Ambos)
+                    : consulta;
+        }
+
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<CategoriaTercero?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.TiposTercero.SingleOrDefaultAsync(t => t.Id == id, ct);
+
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.TiposTercero.AnyAsync(t => EF.Functions.ILike(t.Nombre, nombre) && (exceptoId == null || t.Id != exceptoId), ct);
+
+    public void Agregar(CategoriaTercero tipo) => _contexto.TiposTercero.Add(tipo);
+
+    public void Eliminar(CategoriaTercero tipo) => _contexto.TiposTercero.Remove(tipo);
 }
 
 internal sealed class ConfiguracionSujeto : IEntityTypeConfiguration<Sujeto>

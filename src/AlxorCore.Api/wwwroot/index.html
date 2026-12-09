@@ -509,7 +509,7 @@
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
-        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1]] },
+        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
@@ -3745,6 +3745,7 @@
       cfg_implantacion:{t:"Asistente de implantación",f:()=>panelImplantacionHtml()},
       cfg_apariencia:{t:"Apariencia",f:()=>panelAparienciaHtml()},
       cfg_personalizacion:{t:"Personalización",f:panelPersonalizacionHtml},
+      cfg_tipos_tercero:{t:"Tipos de cliente/proveedor",f:panelTiposTerceroHtml},
       cfg_sistema:{t:"Sistema y backups",f:panelSistemaHtml},
     };
     async function vCfg(k){
@@ -4224,6 +4225,34 @@
         });
       if(c){ rellenar({cc_cod:c.codigo,cc_nom:c.nombre}); document.getElementById("cc_act").checked=!!c.activo; }
     }
+    const TT_AMBITO={Cliente:"Solo clientes",Proveedor:"Solo proveedores",Ambos:"Clientes y proveedores"};
+    async function panelTiposTerceroHtml(){
+      const tipos=await api("/tipos-tercero").catch(()=>[]);
+      const intro=`<p class="muted" style="margin:0 0 12px">Clasifica clientes y proveedores por tipo (p. ej. «Mayorista», «Intracomunitario»). El tipo aparece en la ficha del tercero y permite elegir su cuenta contable mediante reglas de contabilización.</p>`;
+      let cuerpo;
+      if(!tipos.length){
+        cuerpo=vacio("clientes","Aún no hay tipos","Crea el primero: «Mayorista», «Minorista», «Intracomunitario»…",`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
+      } else {
+        const filas=tipos.map(t=>`<tr><td><strong>${cpEscapar(t.nombre)}</strong></td><td class="muted">${TT_AMBITO[t.ambito]||t.ambito}</td><td>${t.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
+          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalTipoTercero(${JSON.stringify(t).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarTipoTercero('${t.id}','${cpEscapar(t.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Tipo</th><th>Ámbito</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      }
+      return panel("Tipos de cliente/proveedor",intro+cuerpo,`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
+    }
+    function modalTipoTercero(t){
+      const ambOpts=[["Cliente","Solo clientes"],["Proveedor","Solo proveedores"],["Ambos","Clientes y proveedores"]].map(o=>`<option value="${o[0]}" ${t&&t.ambito===o[0]?'selected':''}>${o[1]}</option>`).join("");
+      abrir(t?"Editar tipo":"Nuevo tipo de tercero",`
+        <label>Nombre</label><input id="tt_nombre" placeholder="Ej. Mayorista, Intracomunitario…"/>
+        <label style="margin-top:12px">¿A quién se aplica?</label><select id="tt_ambito">${ambOpts}</select>
+        ${t?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="tt_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
+        async()=>{
+          const body={nombre:val("tt_nombre"),ambito:val("tt_ambito"),activo:t?document.getElementById("tt_activo").checked:true};
+          await api("/tipos-tercero"+(t?"/"+t.id:""),{method:t?"PUT":"POST",body:JSON.stringify(body)});
+          toast(t?"Tipo actualizado.":"Tipo creado.","ok"); vCfg("cfg_tipos_tercero");
+        });
+      if(t){ rellenar({tt_nombre:t.nombre,tt_ambito:t.ambito}); if(document.getElementById("tt_activo")) document.getElementById("tt_activo").checked=t.activo; }
+    }
+    async function borrarTipoTercero(id,nombre){ if(!confirm(`¿Borrar el tipo «${nombre}»?`))return; try{ await api("/tipos-tercero/"+id,{method:"DELETE"}); toast("Tipo borrado.","ok"); vCfg("cfg_tipos_tercero"); }catch(e){ toast(e.message,"err"); } }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);
@@ -4258,6 +4287,13 @@
       const introEst=`<p class="muted" style="margin:0 0 6px">Marca qué campos de los que ya trae la ficha quieres exigir en tu empresa (el NIF del cliente, la cuenta de la familia…). Se validan al guardar.</p>`;
       return panel("Campos personalizados",intro+cuerpo,`<button class="btn small" onclick="modalCampoPersonalizado()">+ Nuevo campo</button>`)
         +'<div style="height:16px"></div>'+panel("Campos de serie obligatorios",introEst+estBloques);
+    }
+    // Desplegable de tipo de tercero desde el maestro; conserva el valor actual aunque ya no esté activo.
+    function selTipoTercero(id, tipos, actual){
+      const opts=['<option value="">— Sin tipo —</option>']; let hay=false;
+      (tipos||[]).forEach(t=>{ const sel=(actual&&actual===t.nombre)?' selected':''; if(sel)hay=true; opts.push(`<option value="${cpEscapar(t.nombre)}"${sel}>${cpEscapar(t.nombre)}</option>`); });
+      if(actual && !hay) opts.push(`<option value="${cpEscapar(actual)}" selected>${cpEscapar(actual)} (en desuso)</option>`);
+      return `<select id="${id}">${opts.join("")}</select>`;
     }
     // Pide al servidor el siguiente código libre y lo coloca en el campo.
     async function codigoSiguiente(ruta, inputId, hintId, raiz){
@@ -4491,12 +4527,12 @@
         });
       rellenar({cond_iban:c.ibanDomiciliacion||"",cond_cta:c.cuentaContable||""});
     }
-    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
+    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposCli=await api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
       {id:"cli_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="c_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('c_codigo','c_codigo_cta','430')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('clientes','c_codigo','c_codigo_cta','430')">Siguiente</button></div><div id="c_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
-        <label style="margin-top:14px">Tipo (opcional, para reglas de contabilización)</label>
-        <input id="c_tipo" placeholder="Ej. Nacional, Intracomunitario, Minorista"/>
+        <label style="margin-top:14px">Tipo <span class="muted" style="font-weight:400">(clasifica y elige cuenta por reglas)</span></label>
+        ${selTipoTercero("c_tipo",_tiposCli,c&&c.tipo)}
         <label style="margin-top:14px">Cuenta contable (430…)</label><input id="c_cuenta" placeholder="—"/><div id="c_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>`},
       {id:"cli_cobro",label:"Cobro",html:`<label>Domiciliación bancaria (opcional, para remesas SEPA)</label>
         <input id="c_iban" placeholder="IBAN del cliente (ES..)"/>
@@ -4516,15 +4552,15 @@
       if(c){ rellenar({c_codigo:c.codigo,c_nombre:c.nombre,c_nif:c.nifFiscal,c_email:c.email,c_irpf:c.porcentajeIrpfDefecto,c_iban:c.iban,c_mref:c.mandatoReferencia,c_mfecha:c.mandatoFecha,c_iva:c.nifIva,c_tipo:c.tipo,c_riesgo:c.limiteRiesgo,c_oc:c.dir3OficinaContable,c_og:c.dir3OrganoGestor,c_ut:c.dir3UnidadTramitadora}); document.getElementById("c_recargo").checked=!!c.recargoEquivalencia; document.getElementById("c_aapp").checked=!!c.esAdministracionPublica; document.getElementById("c_dir3").style.display=c.esAdministracionPublica?"block":"none"; }
       ctaDesdeCodigo("c_codigo","c_codigo_cta","430");
       cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); cpEstandarMarcar("cliente"); }
-    async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
+    async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposProv=await api("/tipos-tercero?ambito=Proveedor&soloActivos=true").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
       abrir(pr?"Editar proveedor":"Nuevo proveedor",tabs([
       {id:"prov_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="pr_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('pr_codigo','pr_codigo_cta','400')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('proveedores','pr_codigo','pr_codigo_cta','400')">Siguiente</button></div><div id="pr_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="pr_nif"/></div><div><label>IRPF (opcional)</label><input id="pr_irpf" type="number" value="0"/></div></div>
         <div class="grid2"><div><label>Forma de pago</label><select id="pr_pago">${fp}</select></div><div><label>Email (opcional)</label><input id="pr_email"/></div></div>
         <label style="margin-top:14px">NIF-IVA intracomunitario (opcional, para el modelo 349)</label>
         <input id="pr_iva" placeholder="Ej. IT12345678901"/>
-        <label style="margin-top:14px">Tipo (opcional, para reglas de contabilización)</label>
-        <input id="pr_tipo" placeholder="Ej. Servicios, Suministros, Profesional"/>
+        <label style="margin-top:14px">Tipo <span class="muted" style="font-weight:400">(clasifica y elige cuenta por reglas)</span></label>
+        ${selTipoTercero("pr_tipo",_tiposProv,pr&&pr.tipo)}
         <label style="margin-top:14px">Cuenta contable (400…)</label><input id="pr_cuenta" placeholder="—"/><div id="pr_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>`},
       {id:"prov_pago",label:"Pago",html:`<label>Forma de pago habitual (opcional)</label>${formaPagoSel("pr_forma",pr&&pr.formaPagoDefectoId)}
         <label style="margin-top:14px">Límite de riesgo (€, opcional)</label><input id="pr_riesgo" type="number" step="0.01" placeholder="Sin límite"/>

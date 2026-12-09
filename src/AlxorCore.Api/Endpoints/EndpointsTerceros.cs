@@ -8,6 +8,7 @@ using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Personalizacion.Aplicacion;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -94,8 +95,56 @@ public static class EndpointsTerceros
             .WithSummary("Actualiza un proveedor.")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        var tipos = rutas.MapGroup("/tipos-tercero").WithTags("Tipos de tercero");
+
+        tipos.MapGet("", async (AmbitoCategoria? ambito, bool? soloActivos, IContextoEmpresa contexto, ListarCategoriasTercero caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, ambito, soloActivos ?? false, ct).ConfigureAwait(false));
+            })
+            .WithSummary("Lista los tipos de tercero (opcionalmente por ámbito y solo activos).")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        tipos.MapPost("", async (PeticionTipoTercero p, IContextoEmpresa contexto, CrearCategoriaTercero caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, new DatosCategoriaTercero(p.Nombre, p.Ambito), ct).ConfigureAwait(false);
+                return r.EsCorrecto ? r.ACreado("/tipos-tercero") : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Crea un tipo de tercero.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        tipos.MapPut("/{id:guid}", async (Guid id, PeticionTipoTercero p, IContextoEmpresa contexto, ActualizarCategoriaTercero caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, id, new DatosCategoriaTercero(p.Nombre, p.Ambito), p.Activo, ct).ConfigureAwait(false);
+                return r.AOk();
+            })
+            .WithSummary("Edita un tipo de tercero.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        tipos.MapDelete("/{id:guid}", async (Guid id, EliminarCategoriaTercero caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un tipo de tercero.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         return rutas;
     }
+
+    /// <summary>Cuerpo para crear o editar un tipo de tercero.</summary>
+    public sealed record PeticionTipoTercero(string Nombre, AmbitoCategoria Ambito, bool Activo = true);
 
     // Resuelve las actividades que el usuario puede ver en un área (null = todas / sin restricción).
     private static async Task<IReadOnlyCollection<Guid>?> ActividadesPermitidasAsync(
