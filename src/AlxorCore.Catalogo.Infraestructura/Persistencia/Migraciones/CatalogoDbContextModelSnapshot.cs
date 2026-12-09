@@ -318,6 +318,98 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("producto", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.TipoImpositivo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<Guid?>("CentroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("CuentaGastosIngresos")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("cuenta_gastos_ingresos");
+
+                    b.Property<string>("CuentaIva")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("cuenta_iva");
+
+                    b.Property<string>("CuentaRecargo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("cuenta_recargo");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<bool>("EsDeducible")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_deducible");
+
+                    b.Property<bool>("EsOperacionAsimilada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_operacion_asimilada");
+
+                    b.Property<DateOnly>("FechaAplicacion")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_aplicacion");
+
+                    b.Property<string>("Libro")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("libro");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<decimal>("PorcentajeIva")
+                        .HasColumnType("numeric(8,5)")
+                        .HasColumnName("porcentaje_iva");
+
+                    b.Property<decimal>("PorcentajeRecargo")
+                        .HasColumnType("numeric(8,5)")
+                        .HasColumnName("porcentaje_recargo");
+
+                    b.Property<string>("Regimen")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("regimen");
+
+                    b.Property<string>("Territorio")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("territorio");
+
+                    b.Property<Guid>("TipoIvaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tipo_iva_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TipoIvaId", "FechaAplicacion")
+                        .HasDatabaseName("ix_tipo_impositivo_tipoiva_fecha");
+
+                    b.ToTable("tipo_impositivo", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.TipoIva", b =>
                 {
                     b.Property<Guid>("Id")

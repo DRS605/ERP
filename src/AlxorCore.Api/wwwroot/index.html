@@ -3539,7 +3539,7 @@
         const rec=t.recargoEquivalencia>0?pct(t.recargoEquivalencia):'<span class="muted">—</span>';
         const estado=t.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>';
         const clase=t.repercute?claseIvaLabel(t.clase):`${claseIvaLabel(t.clase)} · <span class="muted">no repercute</span>`;
-        return `<tr><td><strong class="mono">${t.codigo}</strong></td><td>${t.nombre}</td><td class="num mono">${pct(t.porcentaje)}</td><td class="num mono">${rec}</td><td class="muted" style="font-size:12.5px">${clase}</td><td>${estado}</td><td class="right"><button class="btn small secondary" onclick="modalTipoIva('${t.id}')">Editar</button></td></tr>`;}).join("");
+        return `<tr><td><strong class="mono">${t.codigo}</strong></td><td>${t.nombre}</td><td class="num mono">${pct(t.porcentaje)}</td><td class="num mono">${rec}</td><td class="muted" style="font-size:12.5px">${clase}</td><td>${estado}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Tipos impositivos vigentes por centro y fecha" onclick="verImpositivos('${t.id}','${t.codigo}')">Tipos vigentes</button> <button class="btn small secondary" onclick="modalTipoIva('${t.id}')">Editar</button></td></tr>`;}).join("");
       const cuerpo=lista.length?`<table><thead><tr><th>Código</th><th>Nombre</th><th class="num">Tipo</th><th class="num">R. equiv.</th><th>Clase</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("ajustes","Sin tipos de IVA","El catálogo estándar español (21 %, 10 %, 4 %, exento…) se siembra automáticamente la primera vez que se factura.",`<button class="btn small" onclick="modalTipoIva()">+ Nuevo tipo de IVA</button>`);
       const intro=`<p class="muted" style="margin:0 0 16px">Catálogo de tipos de IVA/IGIC de la empresa. Al emitir una factura, cada línea resuelve aquí su porcentaje y su clase; si un código no existe, se aplica el respaldo estatal vigente.</p>`;
@@ -3561,6 +3561,49 @@
           try{ await api("/tipos-iva"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); toast("Tipo de IVA guardado.","ok"); ir("cfg_iva"); }catch(e){ toast(e.message,"err"); }
         });
       if(t){ rellenar({iva_cod:t.codigo,iva_nombre:t.nombre,iva_pct:t.porcentaje,iva_rec:t.recargoEquivalencia,iva_mencion:t.mencionFactura||""}); document.getElementById("iva_activo").checked=!!t.activo; }
+    }
+    const IMP_TERRITORIOS=[["Peninsular","Península y Baleares · IVA"],["Canarias","Canarias · IGIC"],["CeutaMelilla","Ceuta y Melilla · IPSI"],["Intracomunitario","Intracomunitario"],["Extracomunitario","Extracomunitario"]];
+    const IMP_REGIMENES=[["General","General"],["RecargoEquivalencia","Recargo de equivalencia"],["AgriculturaREAGP","Agricultura · REAGP"],["CriterioCaja","Criterio de caja"],["Simplificado","Simplificado"],["Especial","Especial · margen"]];
+    const IMP_LIBROS=[["Repercutido","Repercutido · emitidas"],["Soportado","Soportado · recibidas"]];
+    const impLabel=(arr,v)=>(arr.find(x=>x[0]===v)||[v,v])[1];
+    async function verImpositivos(tipoIvaId,codigo){
+      view('<div class="muted">Cargando…</div>');
+      let lista=[]; try{ lista=await api("/tipos-iva/"+tipoIvaId+"/impositivos"); }catch(e){ lista=[]; } if(!Array.isArray(lista)) lista=[];
+      window._imp={tipoIvaId,codigo,lista};
+      const pct=v=>Number(v).toLocaleString("es-ES",{minimumFractionDigits:0,maximumFractionDigits:3})+" %";
+      const filas=lista.map(t=>{
+        const rec=t.porcentajeRecargo>0?pct(t.porcentajeRecargo):'<span class="muted">—</span>';
+        const centro=t.centroId?'<span class="pill part">Centro</span>':'<span class="muted">General</span>';
+        const ded=t.libro==="Soportado"?(t.esDeducible?'<span class="pill ok">Deducible</span>':'<span class="pill neg">No deducible</span>'):'<span class="muted">—</span>';
+        const cuentas=[t.cuentaIva,t.cuentaRecargo,t.cuentaGastosIngresos].filter(Boolean).join(" · ")||'<span class="muted">—</span>';
+        return `<tr><td class="mono">${fdate(t.fechaAplicacion)}</td><td>${centro}</td><td class="num mono">${pct(t.porcentajeIva)}</td><td class="num mono">${rec}</td><td class="muted" style="font-size:12.5px">${impLabel(IMP_TERRITORIOS,t.territorio)}</td><td class="muted" style="font-size:12.5px">${impLabel(IMP_REGIMENES,t.regimen)}</td><td class="muted" style="font-size:12.5px">${impLabel(IMP_LIBROS,t.libro)}</td><td>${ded}</td><td class="muted mono" style="font-size:12px">${cuentas}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalImpositivo('${t.id}')">Editar</button> <button class="btn small ghost" onclick="eliminarImpositivo('${t.id}')" title="Eliminar">✕</button></td></tr>`;}).join("");
+      const tabla=lista.length?`<table><thead><tr><th>Desde</th><th>Ámbito</th><th class="num">% IVA</th><th class="num">% Rec.</th><th>Territorio</th><th>Régimen</th><th>Libro</th><th>Deducible</th><th>Cuentas</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("ajustes","Sin tipos impositivos","Añade el porcentaje y desde qué fecha rige. Al facturar (o refacturar), cada operación toma el tipo vigente en su fecha.");
+      const intro=`<p class="muted" style="margin:0 0 14px"><a onclick="ir('cfg_iva')" style="cursor:pointer;color:var(--brand2);font-weight:600">← Tipos de IVA</a> · Un tipo impositivo es el <b>porcentaje vigente</b> de <b class="mono">${codigo}</b> desde una fecha y para un centro, con su cuenta contable, territorio, régimen y libro. El 21&nbsp;% no es fijo: es «21&nbsp;% desde 01/09/2012», y al refacturar una operación antigua se aplica el que regía entonces.</p>`;
+      view(panel("Tipos impositivos · "+codigo,intro+tabla,`<button class="btn small" onclick="modalImpositivo()">+ Nuevo tipo impositivo</button>`));
+    }
+    function modalImpositivo(id){
+      const ctx=window._imp||{}; const t=id?(ctx.lista||[]).find(x=>x.id===id):null;
+      const sel=(arr,idc,k)=>`<select id="${idc}">${arr.map(([v,n])=>`<option value="${v}"${(k||arr[0][0])===v?" selected":""}>${n}</option>`).join("")}</select>`;
+      abrir(id?"Editar tipo impositivo":"Nuevo tipo impositivo",`
+        <div class="grid2"><div><label>Rige desde</label><input id="imp_fecha" type="date"/></div><div><label>Orden</label><input id="imp_orden" type="number" value="${t?.orden??1}" min="1"/></div></div>
+        <div class="grid2"><div><label>% IVA/IGIC</label><input id="imp_iva" type="number" step="0.001" value="${t?.porcentajeIva??0}"/></div><div><label>% Recargo equivalencia</label><input id="imp_rec" type="number" step="0.001" value="${t?.porcentajeRecargo??0}"/></div></div>
+        <div class="grid2"><div><label>Territorio</label>${sel(IMP_TERRITORIOS,"imp_terr",t?.territorio)}</div><div><label>Régimen</label>${sel(IMP_REGIMENES,"imp_reg",t?.regimen)}</div></div>
+        <div class="grid2"><div><label>Libro</label>${sel(IMP_LIBROS,"imp_libro",t?.libro)}</div><div><label style="display:flex;align-items:center;gap:8px;margin-top:26px;font-weight:500;cursor:pointer"><input id="imp_ded" type="checkbox" style="width:auto" checked/> IVA soportado deducible</label></div></div>
+        <label>Cuentas contables <span class="muted">(opcional; se usarán al contabilizar)</span></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><input id="imp_cta_iva" class="mono" placeholder="Cta. IVA (p. ej. 4770…)"/><input id="imp_cta_rec" class="mono" placeholder="Cta. recargo"/><input id="imp_cta_gi" class="mono" placeholder="Cta. gasto/ingreso"/></div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="imp_asim" type="checkbox" style="width:auto"/> Operación asimilada</label>`,
+        async()=>{
+          const body=JSON.stringify({centroId:null,fechaAplicacion:val("imp_fecha"),orden:Number(val("imp_orden")||1),porcentajeIva:Number(val("imp_iva")||0),porcentajeRecargo:Number(val("imp_rec")||0),territorio:val("imp_terr"),regimen:val("imp_reg"),libro:val("imp_libro"),esDeducible:document.getElementById("imp_ded").checked,esOperacionAsimilada:document.getElementById("imp_asim").checked,cuentaIva:val("imp_cta_iva")||null,cuentaRecargo:val("imp_cta_rec")||null,cuentaGastosIngresos:val("imp_cta_gi")||null});
+          if(!val("imp_fecha")){ toast("Indica desde qué fecha rige.","err"); return; }
+          try{ await api(id?("/tipos-iva/impositivos/"+id):("/tipos-iva/"+ctx.tipoIvaId+"/impositivos"),{method:id?"PUT":"POST",body}); toast("Tipo impositivo guardado.","ok"); verImpositivos(ctx.tipoIvaId,ctx.codigo); }catch(e){ toast(e.message,"err"); }
+        });
+      if(t){ rellenar({imp_fecha:(t.fechaAplicacion||"").slice(0,10),imp_orden:t.orden,imp_iva:t.porcentajeIva,imp_rec:t.porcentajeRecargo,imp_cta_iva:t.cuentaIva||"",imp_cta_rec:t.cuentaRecargo||"",imp_cta_gi:t.cuentaGastosIngresos||""}); document.getElementById("imp_ded").checked=!!t.esDeducible; document.getElementById("imp_asim").checked=!!t.esOperacionAsimilada; }
+    }
+    async function eliminarImpositivo(id){
+      if(!confirm("¿Eliminar este tipo impositivo?"))return;
+      const ctx=window._imp||{};
+      try{ await api("/tipos-iva/impositivos/"+id,{method:"DELETE"}); toast("Tipo impositivo eliminado.","ok"); verImpositivos(ctx.tipoIvaId,ctx.codigo); }catch(e){ toast(e.message,"err"); }
     }
     async function panelActividadesHtml(){
       const lista=await api("/actividades");

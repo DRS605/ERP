@@ -43,6 +43,12 @@ public static class RegistroServicios
         servicios.AddScoped<ListarTiposIva>();
         servicios.AddScoped<CrearTipoIva>();
         servicios.AddScoped<ActualizarTipoIva>();
+        servicios.AddScoped<IRepositorioTiposImpositivos, RepositorioTiposImpositivos>();
+        servicios.AddScoped<ListarTiposImpositivos>();
+        servicios.AddScoped<CrearTipoImpositivo>();
+        servicios.AddScoped<ActualizarTipoImpositivo>();
+        servicios.AddScoped<EliminarTipoImpositivo>();
+        servicios.AddScoped<ResolverTipoImpositivo>();
         servicios.AddScoped<RepositorioFamilias>();
         servicios.AddScoped<IRepositorioFamilias>(sp => sp.GetRequiredService<RepositorioFamilias>());
         servicios.AddScoped<IConsultaFamilias>(sp => sp.GetRequiredService<RepositorioFamilias>());

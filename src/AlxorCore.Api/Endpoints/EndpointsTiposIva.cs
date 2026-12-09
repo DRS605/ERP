@@ -28,6 +28,26 @@ public static class EndpointsTiposIva
             .WithSummary("Actualiza un tipo de IVA (nombre, porcentaje, recargo, clase, mención y estado).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        g.MapGet("/{id:guid}/impositivos", ListarImpositivosAsync)
+            .WithSummary("Lista los tipos impositivos (versiones por centro y fecha) de un tipo de IVA.")
+            .RequireAuthorization();
+
+        g.MapPost("/{id:guid}/impositivos", CrearImpositivoAsync)
+            .WithSummary("Añade un tipo impositivo (porcentaje vigente desde una fecha, por centro, con cuentas, territorio, régimen y libro).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        g.MapGet("/{id:guid}/impositivos/vigente", ResolverImpositivoAsync)
+            .WithSummary("Resuelve el tipo impositivo vigente de un tipo de IVA en un centro y a una fecha.")
+            .RequireAuthorization();
+
+        g.MapPut("/impositivos/{impId:guid}", ActualizarImpositivoAsync)
+            .WithSummary("Actualiza un tipo impositivo.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        g.MapDelete("/impositivos/{impId:guid}", EliminarImpositivoAsync)
+            .WithSummary("Elimina un tipo impositivo.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         return rutas;
     }
 
@@ -62,5 +82,38 @@ public static class EndpointsTiposIva
         ArgumentNullException.ThrowIfNull(peticion);
         var datos = new DatosTipoIva(peticion.Codigo, peticion.Nombre, peticion.Porcentaje, peticion.RecargoEquivalencia, peticion.Clase, peticion.MencionFactura);
         return (await caso.EjecutarAsync(id, datos, peticion.Activo, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> ListarImpositivosAsync(Guid id, ListarTiposImpositivos caso, CancellationToken ct) =>
+        Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> CrearImpositivoAsync(Guid id, DatosTipoImpositivo datos, IContextoEmpresa contexto, CrearTipoImpositivo caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, datos, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? r.ACreado($"/tipos-iva/impositivos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> ActualizarImpositivoAsync(Guid impId, DatosTipoImpositivo datos, ActualizarTipoImpositivo caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+        return (await caso.EjecutarAsync(impId, datos, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> EliminarImpositivoAsync(Guid impId, EliminarTipoImpositivo caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(impId, ct).ConfigureAwait(false)).ASinContenido();
+
+    private static async Task<IResult> ResolverImpositivoAsync(Guid id, ResolverTipoImpositivo caso, DateOnly? fecha, Guid? centroId, LibroIva? libro, CancellationToken ct)
+    {
+        var f = fecha ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var vigente = await caso.EjecutarAsync(id, centroId, f, libro, ct).ConfigureAwait(false);
+        return vigente is null
+            ? ResultadosHttp.AProblema(Error.NoEncontrado("tipoimpositivo.sin_vigente", "No hay ningún tipo impositivo vigente para esa fecha/centro."))
+            : Results.Ok(vigente);
     }
 }

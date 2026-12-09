@@ -33,6 +33,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<TipoIva> TiposIva => Set<TipoIva>();
 
+    public DbSet<TipoImpositivo> TiposImpositivos => Set<TipoImpositivo>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -222,6 +224,53 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
             ? null
             : new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura);
     }
+}
+
+internal sealed class ConfiguracionTipoImpositivo : IEntityTypeConfiguration<TipoImpositivo>
+{
+    public void Configure(EntityTypeBuilder<TipoImpositivo> builder)
+    {
+        builder.ToTable("tipo_impositivo");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).HasColumnName("id");
+        builder.Property(t => t.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(t => t.TipoIvaId).HasColumnName("tipo_iva_id").IsRequired();
+        builder.Property(t => t.CentroId).HasColumnName("centro_id");
+        builder.Property(t => t.FechaAplicacion).HasColumnName("fecha_aplicacion").IsRequired();
+        builder.Property(t => t.Orden).HasColumnName("orden").IsRequired();
+        builder.Property(t => t.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(8,5)").IsRequired();
+        builder.Property(t => t.PorcentajeRecargo).HasColumnName("porcentaje_recargo").HasColumnType("numeric(8,5)").IsRequired();
+        builder.Property(t => t.Territorio).HasColumnName("territorio").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(t => t.Regimen).HasColumnName("regimen").HasMaxLength(25).HasConversion<string>().IsRequired();
+        builder.Property(t => t.Libro).HasColumnName("libro").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(t => t.EsDeducible).HasColumnName("es_deducible").IsRequired();
+        builder.Property(t => t.EsOperacionAsimilada).HasColumnName("es_operacion_asimilada").IsRequired();
+        builder.Property(t => t.CuentaIva).HasColumnName("cuenta_iva").HasMaxLength(TipoImpositivo.LongitudMaximaCuenta);
+        builder.Property(t => t.CuentaRecargo).HasColumnName("cuenta_recargo").HasMaxLength(TipoImpositivo.LongitudMaximaCuenta);
+        builder.Property(t => t.CuentaGastosIngresos).HasColumnName("cuenta_gastos_ingresos").HasMaxLength(TipoImpositivo.LongitudMaximaCuenta);
+        builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(t => new { t.TipoIvaId, t.FechaAplicacion }).HasDatabaseName("ix_tipo_impositivo_tipoiva_fecha");
+        builder.Ignore(t => t.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioTiposImpositivos : IRepositorioTiposImpositivos
+{
+    private readonly CatalogoDbContext _contexto;
+
+    public RepositorioTiposImpositivos(CatalogoDbContext contexto) => _contexto = contexto;
+
+    public Task<TipoImpositivo?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.TiposImpositivos.SingleOrDefaultAsync(t => t.Id == id, ct);
+
+    public async Task<IReadOnlyList<TipoImpositivo>> ListarPorTipoIvaAsync(Guid tipoIvaId, CancellationToken ct = default) =>
+        await _contexto.TiposImpositivos.Where(t => t.TipoIvaId == tipoIvaId).ToListAsync(ct).ConfigureAwait(false);
+
+    public void Agregar(TipoImpositivo tipo) => _contexto.TiposImpositivos.Add(tipo);
+
+    public void Eliminar(TipoImpositivo tipo) => _contexto.TiposImpositivos.Remove(tipo);
 }
 
 internal sealed class ConfiguracionExistenciaSimple : IEntityTypeConfiguration<ExistenciaSimple>

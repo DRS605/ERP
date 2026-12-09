@@ -157,3 +157,35 @@ empresa). El repositorio ofrece escritura (`IRepositorioProductos`, `IRepositori
 - **Integración**: listar impuestos, CRUD de productos, histórico de precios (alta + cambios),
   aislamiento por empresa; familias (subfamilias con ruta, árbol anidado, veto de ciclos, asignación a
   artículo con sincronización del texto, y protección de borrado con subfamilias/artículos).
+
+## Tipos impositivos (IVA versionado por centro y fecha)
+
+El **tipo de IVA** (`TipoIva`) es la cabecera: código, clase, exento/IGIC/ISP, mención. El
+**tipo impositivo** (`TipoImpositivo`) es la **serie histórica** del porcentaje: el 21 % no es un
+número fijo sino «21 % desde 01/09/2012». Cada línea guarda:
+
+- `FechaAplicacion` (desde cuándo rige) y `CentroId` (null = general; permite IGIC en Canarias por
+  centro). Varias líneas por centro/fecha mediante `Orden`.
+- `PorcentajeIva`, `PorcentajeRecargo`.
+- `Territorio` (península/Canarias/Ceuta-Melilla/intracomunitario/extracomunitario), `Regimen`
+  (general, recargo de equivalencia, REAGP, criterio de caja, simplificado, especial) y `Libro`
+  (repercutido = emitidas / soportado = recibidas).
+- `EsDeducible` (prorrata del soportado), `EsOperacionAsimilada`.
+- Cuentas contables `CuentaIva`, `CuentaRecargo`, `CuentaGastosIngresos` (opcionales; las usará
+  Contabilidad para el asiento automático).
+
+**Resolución del vigente**: dado un tipo de IVA, un centro y una fecha, se toma el de mayor
+`FechaAplicacion ≤ fecha`, prefiriendo el específico del centro sobre el general. Es lo que usan
+Facturación y Contabilidad para el porcentaje y las cuentas correctos, incluido al **refacturar**
+operaciones antiguas (toman el tipo que regía entonces).
+
+### API
+
+- `GET /tipos-iva/{id}/impositivos` — versiones de un tipo de IVA.
+- `POST /tipos-iva/{id}/impositivos` · `PUT /tipos-iva/impositivos/{impId}` ·
+  `DELETE /tipos-iva/impositivos/{impId}` — alta/edición/baja (permiso `empresa.ajustes`).
+- `GET /tipos-iva/{id}/impositivos/vigente?fecha=&centroId=&libro=` — resuelve el vigente.
+
+Persistencia: esquema `catalogo`, tabla `tipo_impositivo` (RLS por empresa), migración
+`TiposImpositivos`. **Tests**: unitarios de validación y resolución (vigencia por fecha y preferencia
+de centro); integración de alta/edición/baja y del vigente según la fecha de operación.
