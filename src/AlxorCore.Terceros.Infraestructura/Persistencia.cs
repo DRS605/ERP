@@ -399,6 +399,20 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
 }
 
+/// <summary>Adapta el overlay de condiciones de terceros al puerto de cobro que consume Facturación.</summary>
+internal sealed class AdaptadorCondicionesCobro : ICondicionesCobroCliente
+{
+    private readonly IRepositorioCondicionesTercero _repo;
+
+    public AdaptadorCondicionesCobro(IRepositorioCondicionesTercero repo) => _repo = repo;
+
+    public async Task<CondicionesCobroCliente?> ObtenerAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        var c = await _repo.ObtenerAsync(TipoTercero.Cliente, clienteId, ct).ConfigureAwait(false);
+        return c is null ? null : new CondicionesCobroCliente(c.FormaPagoId, c.DiasVencimiento, c.DiaVencimientoFijo, c.IbanDomiciliacion);
+    }
+}
+
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>
 public sealed class TercerosDbContextFactory : IDesignTimeDbContextFactory<TercerosDbContext>
 {

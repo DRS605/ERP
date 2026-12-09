@@ -197,3 +197,12 @@ numeración 100 % sin huecos ante fallos (misma transacción factura + serie) es
   listar/obtener, cliente inexistente (404) y aislamiento por empresa. En recurrentes: crear/listar,
   `procesar` emite una factura y avanza la fecha, recurrencia pausada no emite, y aislamiento por
   empresa.
+
+## Vencimiento desde las condiciones del cliente
+
+Al emitir una factura, el vencimiento se resuelve en este orden: la forma de pago indicada en el
+comando → las **condiciones del cliente en la empresa** (overlay de Terceros: forma de cobro, días y
+**día fijo de mes**) → la forma de pago habitual del cliente. Si las condiciones fijan un **día fijo**
+(p. ej. «a 30 días, vencimiento el día 5»), la fecha se traslada a ese día del mes (el de ese mes si
+aún no ha pasado, o el del siguiente), ajustando los meses cortos. Así el vencimiento que alimenta la
+cartera/tesorería refleja las condiciones pactadas por empresa, no solo un plazo plano.
