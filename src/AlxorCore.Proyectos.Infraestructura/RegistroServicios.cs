@@ -36,6 +36,7 @@ public static class RegistroServicios
         servicios.AddScoped<CambiarEstadoProyecto>();
         servicios.AddScoped<ImputarCostes>();
         servicios.AddScoped<ListarProyectos>();
+        servicios.AddScoped<RentabilidadProyectos>();
         servicios.AddScoped<ObtenerProyecto>();
 
         return servicios;

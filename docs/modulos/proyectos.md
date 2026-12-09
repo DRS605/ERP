@@ -44,6 +44,7 @@ copian en la línea, de modo que un cambio posterior de tarifa o de coste no alt
 | `POST` | `/proyectos/{id}/gasto` | `proyecto.gestionar` | Imputa un gasto directo. |
 | `DELETE` | `/proyectos/{id}/imputaciones/{imputacionId}` | `proyecto.gestionar` | Elimina una imputación. |
 | `POST` | `/proyectos/{id}/facturar` | `factura.emitir` | Factura el proyecto al cliente desde lo imputado. **201** |
+| `GET` | `/proyectos/rentabilidad` | `proyecto.leer` | Rentabilidad de la cartera: coste, facturado y margen (totales + por proyecto). |
 
 ## Facturación y margen
 
@@ -56,6 +57,10 @@ registra el **ingreso** (`ImporteFacturado`, base facturada). Con eso, el **marg
 
 Requiere que el proyecto tenga **cliente** (`proyecto.sin_cliente`) y **coste imputado**
 (`proyecto.sin_coste`); no se factura dos veces (`proyecto.ya_facturado`) ni un proyecto cancelado.
+
+`GET /proyectos/rentabilidad` agrega la cartera (excluye cancelados y proyectos vacíos): coste total,
+facturado total y **margen total** (y % sobre facturado), con el detalle por proyecto. Se muestra como
+panel **«Rentabilidad de proyectos»** en el cuadro de mando (*Análisis de gestión*).
 
 ## Puertos (fronteras entre módulos)
 

@@ -16,6 +16,7 @@ public static class EndpointsProyectos
 
         var g = rutas.MapGroup("/proyectos").WithTags("Proyectos");
         g.MapGet("", ListarAsync).WithSummary("Lista los proyectos con su coste real y desviación.").RequierePermiso(Permisos.ProyectoLeer);
+        g.MapGet("/rentabilidad", RentabilidadAsync).WithSummary("Rentabilidad de la cartera de proyectos (coste, facturado y margen).").RequierePermiso(Permisos.ProyectoLeer);
         g.MapGet("/{id:guid}", ObtenerAsync).WithSummary("Obtiene el detalle de un proyecto (imputaciones y subtotales).").RequierePermiso(Permisos.ProyectoLeer);
         g.MapPost("", CrearAsync).WithSummary("Crea un proyecto.").RequierePermiso(Permisos.ProyectoGestionar);
         g.MapPut("/{id:guid}", ActualizarAsync).WithSummary("Actualiza los datos del proyecto (nombre, cliente, presupuesto).").RequierePermiso(Permisos.ProyectoGestionar);
@@ -41,6 +42,9 @@ public static class EndpointsProyectos
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     private static async Task<IResult> ListarAsync(IContextoEmpresa c, ListarProyectos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.EjecutarAsync(c.EmpresaId.Value, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> RentabilidadAsync(IContextoEmpresa c, RentabilidadProyectos caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.EjecutarAsync(c.EmpresaId.Value, ct).ConfigureAwait(false));
 
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerProyecto caso, CancellationToken ct)

@@ -3107,7 +3107,7 @@
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
-      const [comp,vc,va,cp,rot,aging,rc,cm]=await Promise.all([
+      const [comp,vc,va,cp,rot,aging,rc,cm,rp]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/ventas-articulo?desde=${d}&hasta=${h}`).catch(()=>null),
@@ -3116,10 +3116,12 @@
         api(`/informes/aging-cartera`).catch(()=>null),
         api(`/analitica/resultado-por-centro?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/cuadro-mando-comercial?desde=${d}&hasta=${h}`).catch(()=>null),
+        api(`/proyectos/rentabilidad`).catch(()=>null),
       ]);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(cm?panelCuadroMando(cm):"")
+        +(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")
         +(comp?panelComparativa(comp):"")
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
         +(aging?panelAging(aging):"")
@@ -3153,6 +3155,20 @@
       return panel("Cuadro de mando comercial",
         `<p class="muted" style="font-size:12px;margin:0 0 12px">Embudo presupuesto → pedido → albarán → factura y KPIs comerciales del ejercicio.</p>
          ${kpis}<label>Embudo comercial</label><div style="margin-top:6px">${emb}</div>${tablas}`);
+    }
+    function panelRentabilidadProyectos(rp){
+      const neg='var(--neg,#d9534f)', pos='var(--pos,#0a7a4a)';
+      const tile=(l,v)=>`<div style="flex:1;min-width:140px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div></div>`;
+      const kpis=`<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        ${tile("Coste total",eur(rp.totalCoste))}
+        ${tile("Facturado",eur(rp.totalFacturado))}
+        <div style="flex:1;min-width:140px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">Margen</div><div style="font-size:19px;font-weight:700;margin-top:2px;color:${rp.totalMargen<0?neg:pos}">${(rp.totalMargen>0?'+':'')+eur(rp.totalMargen)} <span class="muted" style="font-size:12px">(${numCant(rp.margenPorcentaje)}%)</span></div></div></div>`;
+      const filas=rp.proyectos.map(p=>{
+        const m=p.facturado?`<strong style="color:${(p.margen||0)<0?neg:pos}">${((p.margen||0)>0?'+':'')+eur(p.margen)}</strong>`:'<span class="muted">sin facturar</span>';
+        return `<tr><td><strong>PRY ${p.numero}/${p.ejercicio}</strong> ${cpEscapar(p.nombre)}${p.clienteNombre?`<div class="muted" style="font-size:11px">${cpEscapar(p.clienteNombre)}</div>`:''}</td><td class="right">${estadoPillPry(p.estado)}</td><td class="num">${eur(p.costeReal)}</td><td class="num">${p.facturado?eur(p.importeFacturado):'—'}</td><td class="num">${m}</td></tr>`;}).join("");
+      return panel("Rentabilidad de proyectos",
+        `<p class="muted" style="font-size:12px;margin:0 0 12px">Coste imputado frente a lo facturado al cliente. El margen aparece cuando el proyecto está facturado.</p>
+         ${kpis}<table><thead><tr><th>Proyecto</th><th class="right">Estado</th><th class="num">Coste</th><th class="num">Facturado</th><th class="num">Margen</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function panelResultadoCentro(rc){
       const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td><td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");

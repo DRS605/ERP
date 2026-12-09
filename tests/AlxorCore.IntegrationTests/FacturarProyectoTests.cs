@@ -50,6 +50,30 @@ public sealed class FacturarProyectoTests : IClassFixture<FabricaApiPruebas>
         (await cliente.PostAsJsonAsync($"/proyectos/{proyecto}/facturar", new { PorcentajeMargen = 0m })).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
+    private sealed record RentProyectoResp(Guid Id, decimal CosteReal, decimal ImporteFacturado, decimal? Margen, bool Facturado);
+    private sealed record RentabilidadResp(decimal TotalCoste, decimal TotalFacturado, decimal TotalMargen, decimal MargenPorcentaje, List<RentProyectoResp> Proyectos);
+
+    [Fact]
+    public async Task La_rentabilidad_de_proyectos_agrega_coste_facturado_y_margen()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Rent SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var proyecto = await CrearProyectoAsync(cliente, clienteId);
+        await cliente.PostAsJsonAsync($"/proyectos/{proyecto}/gasto", new { Concepto = "Obra", Importe = 1000m });
+        await cliente.PostAsJsonAsync($"/proyectos/{proyecto}/facturar", new { PorcentajeMargen = 20m });
+
+        var rent = await cliente.GetFromJsonAsync<RentabilidadResp>("/proyectos/rentabilidad");
+        var p = rent!.Proyectos.Single(x => x.Id == proyecto);
+        p.CosteReal.Should().Be(1000m);
+        p.ImporteFacturado.Should().Be(1200m);
+        p.Margen.Should().Be(200m);
+        p.Facturado.Should().BeTrue();
+
+        rent.TotalCoste.Should().BeGreaterThanOrEqualTo(1000m);
+        rent.TotalFacturado.Should().BeGreaterThanOrEqualTo(1200m);
+        rent.TotalMargen.Should().BeGreaterThanOrEqualTo(200m);
+    }
+
     [Fact]
     public async Task No_se_factura_sin_cliente_ni_sin_coste_imputado()
     {
