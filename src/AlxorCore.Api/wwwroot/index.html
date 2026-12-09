@@ -974,7 +974,7 @@
       // Solo se puede rectificar/anular una factura ordinaria emitida (no tickets, rectificativas ni ya rectificadas/anuladas).
       const rectBtn=f=>(f.estado==="Emitida"&&f.tipo==="Ordinaria")?`<button class="btn small secondary" onclick="modalRectificar('${f.id}')">Rectificar</button> <button class="btn small ghost" onclick="modalAnular('${f.id}','${f.numeroCompleto}')" title="Anular (antifraude: no se borra)">Anular</button>`:"";
       listaServidor({
-        clave:"facturas", endpoint:"/facturas/buscar", titulo:"Facturas emitidas",
+        clave:"facturas", endpoint:"/facturas/buscar", titulo:"Facturas emitidas", claseTabla:"lista-limpia",
         acciones:`<button class="btn small" onclick="modalFactura()">+ Nueva factura</button>`,
         filtros:[
           {id:"f_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"200px",ph:"Nº, cliente o NIF…"},
@@ -1386,7 +1386,7 @@
         return r.length?r.join(""):'<span class="muted">—</span>';
       };
       listaServidor({
-        clave:"sujetos", endpoint:"/sujetos", titulo:"Sujetos · identidad fiscal",
+        clave:"sujetos", endpoint:"/sujetos", titulo:"Sujetos · identidad fiscal", claseTabla:"lista-limpia",
         acciones:`<button class="btn small" onclick="modalSujeto()">+ Nuevo sujeto</button>`,
         filtros:[{id:"su_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Nombre o identificador…"}],
         cabecera:`<tr><th>Nombre / razón social</th><th>Identificador</th><th>Clase</th><th>Roles</th><th></th></tr>`,
@@ -1479,7 +1479,7 @@
       const famOpts=[["","Todas las familias"]].concat((fams||[]).filter(f=>f.activo).map(f=>[f.id,`${'— '.repeat(f.nivel)}${f.nombre}`]));
       const acciones=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small ghost" onclick="modalImportarFactura()">Importar factura proveedor</button><button class="btn small ghost" onclick="modalImportarPrecios()">Importar precios</button><button class="btn small ghost" onclick="modalImportar('productos')">↥ CSV</button><button class="btn small" onclick="modalProducto()">+ Nuevo</button></div>`;
       listaServidor({
-        clave:"productos", endpoint:"/productos/buscar", titulo:"Artículos", acciones,
+        clave:"productos", endpoint:"/productos/buscar", titulo:"Artículos", acciones, claseTabla:"lista-limpia",
         filtros:[
           {id:"pr_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"220px",ph:"Nombre o código…"},
           {id:"pr_fam",param:"familiaId",tipo:"select",label:"Familia",opciones:famOpts},
@@ -2828,7 +2828,7 @@
     function vGastos() {
       const estadoPill=g=>g.estado==="Anulado"?'<span class="pill neg">Anulado</span>':'<span class="pill ok">Registrado</span>';
       listaServidor({
-        clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos",
+        clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos", claseTabla:"lista-limpia",
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,
         filtros:[
           {id:"g_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"200px",ph:"Concepto o proveedor…"},
