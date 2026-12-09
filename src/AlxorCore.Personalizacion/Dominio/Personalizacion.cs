@@ -41,7 +41,9 @@ public static class EntidadesPersonalizables
     [
         new("cliente", "Clientes"),
         new("proveedor", "Proveedores"),
+        new("sujeto", "Sujetos"),
         new("articulo", "Artículos"),
+        new("familia", "Familias"),
         new("factura", "Facturas"),
         new("gasto", "Gastos"),
     ];

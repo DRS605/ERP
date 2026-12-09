@@ -1396,12 +1396,13 @@
         <div class="grid2"><div><label>Identificador fiscal</label><input id="su_ident" class="mono" placeholder="Ej. B12345674"/></div><div><label>País emisor</label><input id="su_pais" maxlength="2" placeholder="ES" style="text-transform:uppercase"/></div></div>
         <label>Nombre / razón social</label><input id="su_nombre" placeholder="Ej. Bodega del Sol SL"/>
         <div id="su_apellidos" class="grid2" style="display:${esFisica?'grid':'none'}"><div><label>Primer apellido</label><input id="su_ap1"/></div><div><label>Segundo apellido</label><input id="su_ap2"/></div></div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">El identificador se normaliza (solo letras y números) y es único por grupo: evita dar de alta dos veces el mismo NIF.</p>`,
+        <p class="muted" style="font-size:12px;margin:10px 0 0">El identificador se normaliza (solo letras y números) y es único por grupo: evita dar de alta dos veces el mismo NIF.</p><div id="su_cp"></div>`,
         async()=>{
           const body=JSON.stringify({tipo:val("su_tipo"),tipoIdentificador:val("su_tipoid"),identificador:val("su_ident")||null,nombre:val("su_nombre")||null,primerApellido:val("su_ap1")||null,segundoApellido:val("su_ap2")||null,paisEmisor:val("su_pais")||"ES"});
-          try{ await api("/sujetos"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); toast("Sujeto guardado.","ok"); ir("sujetos"); }catch(e){ toast(e.message,"err"); }
+          try{ const g=await api("/sujetos"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); await cpGuardar("sujeto", id?id:(g&&g.id), "cpsuj"); toast("Sujeto guardado.","ok"); ir("sujetos"); }catch(e){ toast(e.message,"err"); }
         });
       if(s){ rellenar({su_ident:s.identificador||"",su_pais:s.paisEmisor||"ES",su_nombre:s.nombre,su_ap1:s.primerApellido||"",su_ap2:s.segundoApellido||""}); }
+      cpCargar("sujeto", s?s.id:null, "su_cp", "cpsuj");
     }
     const USO_DIR=[["Fiscal","Fiscal"],["Envio","Envío/entrega"],["Facturacion","Facturación"],["Otra","Otra"]];
     const usoDirLabel=u=>(USO_DIR.find(x=>x[0]===u)||[u,u])[1];
@@ -1536,13 +1537,15 @@
              <p class="muted" style="font-size:11px;margin:6px 0 0">Los artículos de la familia heredan estos valores por defecto; las cuentas se usan al contabilizar cuando el artículo no tiene una propia.</p>
            </div>
          </details>
-         <p class="muted" style="font-size:12px;margin:10px 0 0">Elige una familia padre para crear una <strong>subfamilia</strong>. Una familia no puede colgar de una de sus propias subfamilias.</p>`,
+         <p class="muted" style="font-size:12px;margin:10px 0 0">Elige una familia padre para crear una <strong>subfamilia</strong>. Una familia no puede colgar de una de sus propias subfamilias.</p><div id="fa_cp"></div>`,
         async()=>{
           const b=JSON.stringify({nombre:val("fa_nombre"),codigo:val("fa_codigo")||null,padreId:val("fa_padre")||null,activo:f?document.getElementById("fa_activo").checked:true,cuentaVentas:val("fa_cv")||null,cuentaCompras:val("fa_cc")||null,codigoIvaDefecto:val("fa_iva")||null,margenObjetivo:Number(val("fa_margen"))||null});
-          await api("/familias"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
+          const g=await api("/familias"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
+          await cpGuardar("familia", f?f.id:(g&&g.id), "cpfam");
           toast(f?"Familia actualizada.":"Familia creada.","ok"); vFamilias();
         });
       if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_cv:f.cuentaVentas||"",fa_cc:f.cuentaCompras||"",fa_iva:f.codigoIvaDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
+      cpCargar("familia", f?f.id:null, "fa_cp", "cpfam");
     }
     async function borrarFamilia(id){
       const f=_cacheFamilias.find(x=>x.id===id);
