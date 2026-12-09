@@ -894,6 +894,7 @@
       let pg; try { pg = await api(`${cfg.endpoint}?${qs.toString()}`); } catch(e){ res.innerHTML = `<p class="muted">Error: ${e.message}</p>`; return; }
       if (!pg.total){ res.innerHTML = activos ? '<div class="empty"><h3>Sin resultados</h3><p class="muted">No hay registros con esos filtros. Prueba a ampliar la búsqueda o pulsa Limpiar.</p></div>' : vacio(...cfg.vacio); return; }
       res.innerHTML = `<table class="${cfg.claseTabla||''}"><thead>${cfg.cabecera}</thead><tbody>${pg.elementos.map(cfg.fila).join('')}</tbody></table>${lsPaginador(clave, pg)}`;
+      try{ mejorarTablas(); }catch(e){}
     }
     function lsPaginador(clave, pg){
       if (pg.totalPaginas <= 1) return `<p class="muted" style="font-size:12px;margin:12px 0 0">${pg.total} resultado${pg.total===1?'':'s'}.</p>`;
@@ -1343,8 +1344,8 @@
       listaServidor({
         clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc, claseTabla:"lista-limpia",
         filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
-        cabecera:`<tr><th>Código</th><th>Nombre</th><th>NIF</th><th>Cuenta</th><th></th></tr>`,
-        fila:c=>`<tr><td class="mono"><strong>${c.codigo||"—"}</strong></td><td><strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted mono">${mapa[c.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de cobro en esta empresa" onclick="modalCondiciones('clientes','${c.id}','${(c.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small ghost" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">Portal</button> <button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
+        cabecera:`<tr><th>Código</th><th>Nombre</th><th>NIF</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
+        fila:c=>`<tr><td class="mono"><strong>${c.codigo||"—"}</strong></td><td><strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted">${c.email||"—"}</td><td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${mapa[c.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de cobro en esta empresa" onclick="modalCondiciones('clientes','${c.id}','${(c.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small ghost" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">Portal</button> <button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
         vacio:["clientes","Sin clientes todavía","Añade tu primer cliente o impórtalos desde un CSV.",`<button class="btn small" onclick="modalCliente()">+ Nuevo cliente</button>`],
       });
     }
@@ -1368,8 +1369,8 @@
         clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores", claseTabla:"lista-limpia",
         acciones:`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('proveedores')">↥ Importar CSV</button><button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button></div>`,
         filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
-        cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Cuenta</th><th></th></tr>`,
-        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?'<span class="pill wait">Acreedor</span>':'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted mono">${mapa[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
+        cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Forma de pago</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
+        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?'<span class="pill wait">Acreedor</span>':'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${mapa[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
         vacio:["proveedores","Sin proveedores todavía","Da de alta a tus proveedores para asociarlos a tus gastos.",`<button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button>`],
       });
     }
