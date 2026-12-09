@@ -207,3 +207,22 @@ valor `Acreedor` (raíz 410) y la ficha, el listado y la subcuenta usan 400 o 41
 - **Listado**: columna «Clase» (Proveedor / Acreedor).
 
 Migración `ProveedorAcreedor` (columna `es_acreedor`).
+
+## Comerciales / agentes
+
+Maestro de **comerciales/agentes** del grupo. Se dan de alta una vez y se asignan a los clientes desde
+su ficha para saber quién los atiende y con qué **comisión por defecto**, base para liquidar comisiones
+de venta (Hispatec lo resuelve igual: agente en la ficha del cliente que arrastra el documento de venta).
+
+- **Entidad `Comercial`** (por grupo): nombre, email (opcional), **comisión por defecto** (0–100 %) y
+  activo. El nombre es único por grupo (sin distinguir mayúsculas).
+- **Asignación**: la ficha de cliente incluye un desplegable «Comercial / agente (opcional)» alimentado
+  por los comerciales activos; el cliente guarda `ComercialId`.
+- **Pantalla**: *Datos maestros → Comerciales / Agentes* (crear, editar, activar/desactivar, borrar).
+
+### API
+
+- `GET /comerciales?soloActivos=` — lista los comerciales del grupo.
+- `POST /comerciales`, `PUT /comerciales/{id}`, `DELETE /comerciales/{id}`.
+
+Migración `Comerciales` (tabla `comercial` y columna `cliente.comercial_id`).

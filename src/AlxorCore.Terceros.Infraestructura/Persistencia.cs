@@ -29,6 +29,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<CategoriaTercero> TiposTercero => Set<CategoriaTercero>();
 
+    public DbSet<Comercial> Comerciales => Set<Comercial>();
+
     public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
 
     public DbSet<DireccionSujeto> DireccionesSujeto => Set<DireccionSujeto>();
@@ -75,6 +77,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.FormaPagoDefectoId).HasColumnName("forma_pago_defecto_id");
         builder.Property(c => c.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(c => c.LimiteRiesgo).HasColumnName("limite_riesgo").HasColumnType("numeric(14,2)");
+        builder.Property(c => c.ComercialId).HasColumnName("comercial_id");
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -317,6 +320,54 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
         return consulta.Where(p => p.ActividadNegocioId == null || ids.Contains(p.ActividadNegocioId.Value));
     }
+}
+
+internal sealed class ConfiguracionComercial : IEntityTypeConfiguration<Comercial>
+{
+    public void Configure(EntityTypeBuilder<Comercial> builder)
+    {
+        builder.ToTable("comercial");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(Comercial.LongitudMaximaNombre).IsRequired();
+        builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(254);
+        builder.Property(c => c.ComisionPorcentaje).HasColumnName("comision_porcentaje").HasColumnType("numeric(5,2)").IsRequired();
+        builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(c => new { c.GrupoId, c.Nombre }).IsUnique().HasDatabaseName("ux_comercial_grupo_nombre");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioComerciales : IRepositorioComerciales
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioComerciales(TercerosDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<Comercial>> ListarAsync(Guid grupoId, bool soloActivos, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Comerciales.AsQueryable();
+        if (soloActivos)
+        {
+            consulta = consulta.Where(c => c.Activo);
+        }
+
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<Comercial?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Comerciales.SingleOrDefaultAsync(c => c.Id == id, ct);
+
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Comerciales.AnyAsync(c => EF.Functions.ILike(c.Nombre, nombre) && (exceptoId == null || c.Id != exceptoId), ct);
+
+    public void Agregar(Comercial comercial) => _contexto.Comerciales.Add(comercial);
+
+    public void Eliminar(Comercial comercial) => _contexto.Comerciales.Remove(comercial);
 }
 
 internal sealed class ConfiguracionCategoriaTercero : IEntityTypeConfiguration<CategoriaTercero>

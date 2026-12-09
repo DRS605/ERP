@@ -140,11 +140,59 @@ public static class EndpointsTerceros
             .WithSummary("Elimina un tipo de tercero.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        var comerciales = rutas.MapGroup("/comerciales").WithTags("Comerciales");
+
+        comerciales.MapGet("", async (bool? soloActivos, IContextoEmpresa contexto, ListarComerciales caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, soloActivos ?? false, ct).ConfigureAwait(false));
+            })
+            .WithSummary("Lista los comerciales/agentes del grupo.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        comerciales.MapPost("", async (PeticionComercial p, IContextoEmpresa contexto, CrearComercial caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, new DatosComercial(p.Nombre, p.Email, p.ComisionPorcentaje), ct).ConfigureAwait(false);
+                return r.EsCorrecto ? r.ACreado("/comerciales") : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Crea un comercial.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        comerciales.MapPut("/{id:guid}", async (Guid id, PeticionComercial p, IContextoEmpresa contexto, ActualizarComercial caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, id, new DatosComercial(p.Nombre, p.Email, p.ComisionPorcentaje), p.Activo, ct).ConfigureAwait(false);
+                return r.AOk();
+            })
+            .WithSummary("Edita un comercial.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        comerciales.MapDelete("/{id:guid}", async (Guid id, EliminarComercial caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un comercial.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         return rutas;
     }
 
     /// <summary>Cuerpo para crear o editar un tipo de tercero.</summary>
     public sealed record PeticionTipoTercero(string Nombre, AmbitoCategoria Ambito, bool Activo = true);
+
+    /// <summary>Cuerpo para crear o editar un comercial.</summary>
+    public sealed record PeticionComercial(string Nombre, string? Email, decimal ComisionPorcentaje, bool Activo = true);
 
     // Resuelve las actividades que el usuario puede ver en un área (null = todas / sin restricción).
     private static async Task<IReadOnlyCollection<Guid>?> ActividadesPermitidasAsync(

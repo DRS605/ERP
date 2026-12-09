@@ -75,6 +75,12 @@ public static class RegistroServicios
         servicios.AddScoped<ActualizarCategoriaTercero>();
         servicios.AddScoped<EliminarCategoriaTercero>();
 
+        servicios.AddScoped<IRepositorioComerciales, RepositorioComerciales>();
+        servicios.AddScoped<ListarComerciales>();
+        servicios.AddScoped<CrearComercial>();
+        servicios.AddScoped<ActualizarComercial>();
+        servicios.AddScoped<EliminarComercial>();
+
         return servicios;
     }
 }

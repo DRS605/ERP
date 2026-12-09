@@ -102,6 +102,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     /// <summary>Límite de riesgo (crédito) concedido al cliente. Null = sin límite. Editable.</summary>
     public decimal? LimiteRiesgo { get; private set; }
 
+    /// <summary>Comercial/agente que atiende al cliente (maestro de comerciales). Null = sin asignar.</summary>
+    public Guid? ComercialId { get; private set; }
+
     /// <summary>
     /// Sujeto (persona física/jurídica) del que este cliente es un <i>rol</i>. Permite que un mismo NIF
     /// sea a la vez cliente y proveedor sin duplicar su identidad. Null en clientes aún no vinculados.
@@ -180,6 +183,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
 
     /// <summary>Fija el límite de riesgo del cliente (null o negativo = sin límite).</summary>
     public void EstablecerLimiteRiesgo(decimal? limite) => LimiteRiesgo = limite is > 0m ? limite : null;
+
+    /// <summary>Asigna el comercial/agente que atiende al cliente (Guid.Empty o null = sin asignar).</summary>
+    public void EstablecerComercial(Guid? comercialId) => ComercialId = comercialId is { } c && c != Guid.Empty ? c : null;
 
     /// <summary>Vincula el cliente a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
     public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;

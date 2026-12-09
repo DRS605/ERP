@@ -517,7 +517,7 @@
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
-        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1]] },
+        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
@@ -3755,6 +3755,7 @@
       cfg_apariencia:{t:"Apariencia",f:()=>panelAparienciaHtml()},
       cfg_personalizacion:{t:"Personalización",f:panelPersonalizacionHtml},
       cfg_tipos_tercero:{t:"Tipos de cliente/proveedor",f:panelTiposTerceroHtml},
+      cfg_comerciales:{t:"Comerciales / Agentes",f:panelComercialesHtml},
       cfg_sistema:{t:"Sistema y backups",f:panelSistemaHtml},
     };
     async function vCfg(k){
@@ -4234,6 +4235,32 @@
         });
       if(c){ rellenar({cc_cod:c.codigo,cc_nom:c.nombre}); document.getElementById("cc_act").checked=!!c.activo; }
     }
+    async function panelComercialesHtml(){
+      const cs=await api("/comerciales").catch(()=>[]);
+      const intro=`<p class="muted" style="margin:0 0 12px">Da de alta a tus comerciales/agentes y asígnalos a los clientes desde su ficha. La comisión por defecto servirá de base para liquidar comisiones de venta.</p>`;
+      let cuerpo;
+      if(!cs.length){
+        cuerpo=vacio("clientes","Aún no hay comerciales","Crea el primero y asígnalo a tus clientes.",`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
+      } else {
+        const filas=cs.map(c=>`<tr><td><strong>${cpEscapar(c.nombre)}</strong></td><td class="muted">${c.email?cpEscapar(c.email):"—"}</td><td class="num">${c.comisionPorcentaje>0?c.comisionPorcentaje+"%":"—"}</td><td>${c.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
+          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalComercial(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarComercial('${c.id}','${cpEscapar(c.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Comercial</th><th>Email</th><th class="num">Comisión</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      }
+      return panel("Comerciales / Agentes",intro+cuerpo,`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
+    }
+    function modalComercial(c){
+      abrir(c?"Editar comercial":"Nuevo comercial",`
+        <label>Nombre</label><input id="co_nombre" placeholder="Ej. Juan Ruiz"/>
+        <div class="grid2"><div><label>Email (opcional)</label><input id="co_email"/></div><div><label>Comisión por defecto (%)</label><input id="co_com" type="number" step="0.01" min="0" max="100" value="0"/></div></div>
+        ${c?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="co_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
+        async()=>{
+          const body={nombre:val("co_nombre"),email:val("co_email")||null,comisionPorcentaje:Number(val("co_com")||0),activo:c?document.getElementById("co_activo").checked:true};
+          await api("/comerciales"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:JSON.stringify(body)});
+          toast(c?"Comercial actualizado.":"Comercial creado.","ok"); vCfg("cfg_comerciales");
+        });
+      if(c){ rellenar({co_nombre:c.nombre,co_email:c.email,co_com:c.comisionPorcentaje}); if(document.getElementById("co_activo")) document.getElementById("co_activo").checked=c.activo; }
+    }
+    async function borrarComercial(id,nombre){ if(!confirm(`¿Borrar el comercial «${nombre}»?`))return; try{ await api("/comerciales/"+id,{method:"DELETE"}); toast("Comercial borrado.","ok"); vCfg("cfg_comerciales"); }catch(e){ toast(e.message,"err"); } }
     const TT_AMBITO={Cliente:"Solo clientes",Proveedor:"Solo proveedores",Ambos:"Clientes y proveedores"};
     async function panelTiposTerceroHtml(){
       const tipos=await api("/tipos-tercero").catch(()=>[]);
@@ -4539,13 +4566,15 @@
         });
       rellenar({cond_iban:c.ibanDomiciliacion||"",cond_cta:c.cuentaContable||""});
     }
-    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposCli=await api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
+    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposCli=await api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]); const _comerciales=await api("/comerciales?soloActivos=true").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
       {id:"cli_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="c_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('c_codigo','c_codigo_cta','430')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('clientes','c_codigo','c_codigo_cta','430')">Siguiente</button></div><div id="c_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
         <label style="margin-top:14px">Tipo <span class="muted" style="font-weight:400">(clasifica y elige cuenta por reglas)</span></label>
         ${selTipoTercero("c_tipo",_tiposCli,c&&c.tipo)}
-        <label style="margin-top:14px">Cuenta contable (430…)</label><input id="c_cuenta" placeholder="—"/><div id="c_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>`},
+        <label style="margin-top:14px">Cuenta contable (430…)</label><input id="c_cuenta" placeholder="—"/><div id="c_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>
+        <label style="margin-top:14px">Comercial / agente (opcional)</label>
+        <select id="c_comercial"><option value="">— Sin asignar —</option>${(_comerciales||[]).map(x=>`<option value="${x.id}" ${c&&c.comercialId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.comisionPorcentaje>0?' · '+x.comisionPorcentaje+'%':''}</option>`).join("")}</select>`},
       {id:"cli_cobro",label:"Cobro",html:`<label>Domiciliación bancaria (opcional, para remesas SEPA)</label>
         <input id="c_iban" placeholder="IBAN del cliente (ES..)"/>
         <div class="grid2"><div><label>Referencia del mandato</label><input id="c_mref" placeholder="Ej. MND-0001"/></div><div><label>Fecha del mandato</label><input id="c_mfecha" type="date"/></div></div>
@@ -4560,7 +4589,7 @@
           <label style="margin-top:8px">Unidad tramitadora</label><input id="c_ut" placeholder="Ej. L01280796"/>
         </div>`}
       ]),
-      async()=>{ const r=val("c_riesgo"); const b=JSON.stringify({codigo:val("c_codigo")||null,nombre:val("c_nombre"),nifFiscal:val("c_nif")||null,email:val("c_email")||null,porcentajeIrpfDefecto:Number(val("c_irpf")),recargoEquivalencia:document.getElementById("c_recargo").checked,iban:val("c_iban")||null,mandatoReferencia:val("c_mref")||null,mandatoFecha:val("c_mfecha")||null,nifIva:val("c_iva")||null,tipo:val("c_tipo")||null,formaPagoDefectoId:val("c_forma")||null,limiteRiesgo:r?Number(r):null,esAdministracionPublica:document.getElementById("c_aapp").checked,dir3OficinaContable:val("c_oc")||null,dir3OrganoGestor:val("c_og")||null,dir3UnidadTramitadora:val("c_ut")||null}); const resp=await api("/clientes"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:b}); const cid=c?c.id:(resp&&resp.id); await guardarSubcuentaCampo("Cliente", cid, val("c_nombre"), "c_cuenta"); await cpGuardar("cliente", cid, "cpc"); vClientes(); });
+      async()=>{ const r=val("c_riesgo"); const b=JSON.stringify({codigo:val("c_codigo")||null,nombre:val("c_nombre"),nifFiscal:val("c_nif")||null,email:val("c_email")||null,porcentajeIrpfDefecto:Number(val("c_irpf")),recargoEquivalencia:document.getElementById("c_recargo").checked,iban:val("c_iban")||null,mandatoReferencia:val("c_mref")||null,mandatoFecha:val("c_mfecha")||null,nifIva:val("c_iva")||null,tipo:val("c_tipo")||null,formaPagoDefectoId:val("c_forma")||null,limiteRiesgo:r?Number(r):null,esAdministracionPublica:document.getElementById("c_aapp").checked,dir3OficinaContable:val("c_oc")||null,dir3OrganoGestor:val("c_og")||null,dir3UnidadTramitadora:val("c_ut")||null,comercialId:val("c_comercial")||null}); const resp=await api("/clientes"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:b}); const cid=c?c.id:(resp&&resp.id); await guardarSubcuentaCampo("Cliente", cid, val("c_nombre"), "c_cuenta"); await cpGuardar("cliente", cid, "cpc"); vClientes(); });
       if(c){ rellenar({c_codigo:c.codigo,c_nombre:c.nombre,c_nif:c.nifFiscal,c_email:c.email,c_irpf:c.porcentajeIrpfDefecto,c_iban:c.iban,c_mref:c.mandatoReferencia,c_mfecha:c.mandatoFecha,c_iva:c.nifIva,c_tipo:c.tipo,c_riesgo:c.limiteRiesgo,c_oc:c.dir3OficinaContable,c_og:c.dir3OrganoGestor,c_ut:c.dir3UnidadTramitadora}); document.getElementById("c_recargo").checked=!!c.recargoEquivalencia; document.getElementById("c_aapp").checked=!!c.esAdministracionPublica; document.getElementById("c_dir3").style.display=c.esAdministracionPublica?"block":"none"; }
       ctaDesdeCodigo("c_codigo","c_codigo_cta","430");
       cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); cpEstandarMarcar("cliente"); }
