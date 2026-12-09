@@ -39,7 +39,7 @@ const app=document.getElementById("app");
 const eur=n=>(Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fdate=s=>s?new Date(s+"T00:00:00").toLocaleDateString("es-ES"):"";
-function claim(name){ try{ const p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))); return p[name]; }catch{ return null; } }
+function claim(name){ try{ const b=atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")); const json=decodeURIComponent(b.split("").map(c=>"%"+("00"+c.charCodeAt(0).toString(16)).slice(-2)).join("")); return JSON.parse(json)[name]; }catch{ return null; } }
 async function api(ruta){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}}); if(!r.ok) throw new Error("No disponible"); return r.json(); }
 async function pdf(ruta){ try{ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}}); if(!r.ok) throw new Error(); const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank"); setTimeout(()=>URL.revokeObjectURL(u),60000);}catch{ alert("No se pudo abrir el PDF."); } }
 window.pdf=pdf;
