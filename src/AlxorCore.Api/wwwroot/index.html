@@ -1018,7 +1018,15 @@
       xml:'<svg viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>',
       ban:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>',
       rect:'<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/></svg>',
+      edit:'<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+      link:'<svg viewBox="0 0 24 24"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>',
+      cfg:'<svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></svg>',
+      check:'<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+      x:'<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+      mail:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
     };
+    const _ini2=n=>{const p=(n||'?').trim().split(/\s+/);return (((p[0]||'')[0]||'')+((p[1]||'')[0]||'')).toUpperCase()||'·';};
+    const _cliCell=(nombre,sub)=>`<div class="cli-cell"><span class="avatar-ini">${_ini2(nombre)}</span><div><div class="nom">${cpEscapar(nombre||'—')}</div>${sub?`<div class="sub mono">${cpEscapar(sub)}</div>`:''}</div></div>`;
     function vFacturas() {
       const tipoPill=f=>f.tipo==="Simplificada"?'<span class="pill part" style="margin-left:8px">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part" style="margin-left:8px">Rectificativa</span>':"");
       const estadoPill=f=>{const c=f.estado==="Rectificada"?"wait":(f.estado==="Anulada"?"neg":"ok");return `<span class="pill ${c}"${f.estado==="Anulada"&&f.motivoAnulacion?` title="${(f.motivoAnulacion||'').replace(/"/g,'&quot;')}"`:''}>${f.estado}</span>`;};
@@ -1087,14 +1095,32 @@
       view('<div class="muted">Cargando…</div>');
       const ps=await api("/presupuestos");
       const badge=e=>e==="Aceptado"?'<span class="pill ok">Facturado</span>':(e==="Rechazado"?'<span class="pill wait">Rechazado</span>':'<span class="pill part">Borrador</span>');
-      const gestion=p=>p.estado==="Borrador"
-        ? `<button class="btn small" onclick="aceptarPresupuesto('${p.id}')">Convertir en factura</button> <button class="btn small ghost" onclick="editarPresupuesto('${p.id}')">Editar</button> <button class="btn small secondary" onclick="rechazarPresupuesto('${p.id}')">Rechazar</button> `
-        : "";
-      const acciones=p=>`${gestion(p)}<button class="btn small ghost" onclick="pdfPresupuesto('${p.id}')">PDF</button> <button class="btn small ghost" onclick="enviarPresupuesto('${p.id}')" title="Enviar por email">✉</button>`;
-      const filas=ps.map(p=>`<tr><td><strong>${p.numeroCompleto}</strong></td><td>${p.clienteNombre}</td><td class="muted">${fdate(p.fecha)}</td><td class="muted">${fdate(p.validez)}</td><td class="num"><strong>${eur(p.total)}</strong></td><td class="right">${badge(p.estado)}</td><td class="right" style="white-space:nowrap">${acciones(p)}</td></tr>`).join("");
-      const cuerpo=ps.length?`<table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th>Válido hasta</th><th class="num">Total</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+      const acts=p=>`<div class="acts">`
+        +(p.estado==="Borrador"?`<button class="actbtn" title="Convertir en factura" onclick="aceptarPresupuesto('${p.id}')">${_actIcon.check}</button>`:``)
+        +(p.estado==="Borrador"?`<button class="actbtn" title="Editar" onclick="editarPresupuesto('${p.id}')">${_actIcon.edit}</button>`:``)
+        +`<button class="actbtn" title="Descargar PDF" onclick="pdfPresupuesto('${p.id}')">${_actIcon.pdf}</button>`
+        +`<button class="actbtn" title="Enviar por email" onclick="enviarPresupuesto('${p.id}')">${_actIcon.mail}</button>`
+        +(p.estado==="Borrador"?`<button class="actbtn danger" title="Rechazar" onclick="rechazarPresupuesto('${p.id}')">${_actIcon.x}</button>`:``)
+        +`</div>`;
+      // KPIs
+      const borr=ps.filter(p=>p.estado==="Borrador"), acep=ps.filter(p=>p.estado==="Aceptado");
+      const importeBorr=borr.reduce((a,p)=>a+(Number(p.total)||0),0);
+      const kpis=ps.length?`<div class="kpis">
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Presupuestos</div><div class="val">${ps.length}</div></div>
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">${borr.length}</span></div><div class="lbl">En oferta (borrador)</div><div class="val">${eur(importeBorr)}</div></div>
+        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Convertidos en factura</div><div class="val">${acep.length}</div></div>
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Tasa de conversión</div><div class="val">${ps.length?Math.round(acep.length/ps.length*100):0}%</div></div>
+      </div>`:"";
+      const filas=ps.map(p=>`<tr>`
+        +`<td><a onclick="pdfPresupuesto('${p.id}')" style="cursor:pointer;font-weight:700;color:var(--accent)" title="Ver PDF">${p.numeroCompleto}</a></td>`
+        +`<td>${_cliCell(p.clienteNombre,'')}</td>`
+        +`<td class="muted">${fdate(p.fecha)}<div class="sub" style="font-size:11px">válido hasta ${fdate(p.validez)}</div></td>`
+        +`<td class="num"><span class="imp-total">${eur(p.total)}</span></td>`
+        +`<td class="right">${badge(p.estado)}</td>`
+        +`<td>${acts(p)}</td></tr>`).join("");
+      const cuerpo=ps.length?`<div style="overflow-x:auto"><table class="lista-limpia"><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>`
         :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura con un clic.",`<button class="btn small" onclick="modalPresupuesto()">+ Nuevo presupuesto</button>`);
-      view(panel("",cuerpo,`<button class="btn small" onclick="modalPresupuesto()">+ Nuevo presupuesto</button>`));
+      view(kpis+panel("Presupuestos y ofertas",cuerpo,`<button class="btn small" onclick="modalPresupuesto()">+ Nuevo presupuesto</button>`));
     }
     async function modalPresupuesto(src){ const cs=await api("/clientes"); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
@@ -1421,11 +1447,32 @@
       const mapa={}; (subs||[]).forEach(s=>mapa[s.terceroId]=s.cuentaCodigo);
       const ini = n => `<span class="avatar mini">${(n||'?').slice(0,1).toUpperCase()}</span>`;
       const acc=`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('clientes')">↥ Importar CSV</button><button class="btn small" onclick="modalCliente()">+ Nuevo cliente</button></div>`;
+      const actsCli=c=>{const nom=(c.nombre||'').replace(/['\\]/g,'');return `<div class="acts">`
+        +`<button class="actbtn" title="Condiciones de cobro en esta empresa" onclick="modalCondiciones('clientes','${c.id}','${nom}')">${_actIcon.cfg}</button>`
+        +`<button class="actbtn" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">${_actIcon.link}</button>`
+        +`<button class="actbtn" title="Editar" onclick="editarCliente('${c.id}')">${_actIcon.edit}</button>`
+        +`</div>`;};
       listaServidor({
         clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc, claseTabla:"lista-limpia",
+        resumen: async ()=>{
+          const cs=await api("/clientes").catch(()=>[]);
+          const tot=cs.length, act=cs.filter(c=>c.activo!==false).length, conCom=cs.filter(c=>c.comercialId).length, conTar=cs.filter(c=>c.tarifaId).length;
+          return `<div class="kpis">
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Clientes dados de alta</div><div class="val">${tot}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div><span class="pill ok">${tot?Math.round(act/tot*100):0}%</span></div><div class="lbl">Activos</div><div class="val">${act}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Con comercial asignado</div><div class="val">${conCom}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Con tarifa propia</div><div class="val">${conTar}</div></div>
+          </div>`;
+        },
         filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
-        cabecera:`<tr><th>Código</th><th>Nombre</th><th>NIF</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:c=>`<tr><td class="mono"><strong>${c.codigo||"—"}</strong></td><td><strong>${c.nombre}</strong></td><td class="muted">${c.nifFiscal||"—"}</td><td class="muted">${c.email||"—"}</td><td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${mapa[c.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de cobro en esta empresa" onclick="modalCondiciones('clientes','${c.id}','${(c.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small ghost" title="Generar acceso al portal del cliente" onclick="accesoPortal('${c.id}')">Portal</button> <button class="btn small secondary" onclick="editarCliente('${c.id}')">Editar</button></td></tr>`,
+        cabecera:`<tr><th>Código</th><th>Cliente</th><th>NIF</th><th class="num">IRPF</th><th>Cuenta</th><th class="right">Acciones</th></tr>`,
+        fila:c=>`<tr>`
+          +`<td class="mono"><strong>${c.codigo||"—"}</strong></td>`
+          +`<td>${_cliCell(c.nombre, c.email||'')}</td>`
+          +`<td class="muted mono">${c.nifFiscal||"—"}</td>`
+          +`<td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td>`
+          +`<td class="muted mono">${mapa[c.id]||"—"}</td>`
+          +`<td>${actsCli(c)}</td></tr>`,
         vacio:["clientes","Sin clientes todavía","Añade tu primer cliente o impórtalos desde un CSV.",`<button class="btn small" onclick="modalCliente()">+ Nuevo cliente</button>`],
       });
     }
@@ -2910,6 +2957,21 @@
       listaServidor({
         clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos", claseTabla:"lista-limpia",
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,
+        resumen: async ()=>{
+          const gs=await api("/gastos").catch(()=>[]);
+          const anio=new Date().getFullYear(), mes=new Date().getMonth();
+          const reg=(gs||[]).filter(g=>g.estado!=="Anulado");
+          const anioG=reg.filter(g=>(g.fecha||"").slice(0,4)==String(anio));
+          const total=anioG.reduce((a,g)=>a+(Number(g.total)||0),0);
+          const iva=anioG.reduce((a,g)=>a+((Number(g.total)||0)-(Number(g.baseImponible)||0)),0);
+          const mesG=anioG.filter(g=>Number((g.fecha||"").slice(5,7))-1===mes).reduce((a,g)=>a+(Number(g.total)||0),0);
+          return `<div class="kpis">
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastado ${anio}</div><div class="val">${eur(total)}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastos registrados ${anio}</div><div class="val">${anioG.length}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">IVA soportado ${anio}</div><div class="val">${eur(iva)}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.pago}</div></div><div class="lbl">Gastado este mes</div><div class="val">${eur(mesG)}</div></div>
+          </div>`;
+        },
         filtros:[
           {id:"g_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"200px",ph:"Concepto o proveedor…"},
           {id:"g_est",param:"estado",tipo:"select",label:"Estado",opciones:[["","Todos"],["Registrado","Registrado"],["Anulado","Anulado"]]},
@@ -2919,7 +2981,13 @@
           {id:"g_max",param:"importeMax",tipo:"numero",label:"Importe ≤",ancho:"110px",ph:"€"},
         ],
         cabecera:`<tr><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th class="num">Base</th><th class="num">Total</th><th class="right">Estado</th></tr>`,
-        fila:g=>`<tr><td><strong>${g.concepto}</strong></td><td class="muted">${g.proveedorTexto||"—"}</td><td class="muted">${fdate(g.fecha)}</td><td class="num">${eur(g.baseImponible)}</td><td class="num"><strong>${eur(g.total)}</strong></td><td class="right">${estadoPill(g)}</td></tr>`,
+        fila:g=>`<tr>`
+          +`<td><strong>${cpEscapar(g.concepto)}</strong></td>`
+          +`<td>${g.proveedorTexto?_cliCell(g.proveedorTexto,''):'<span class="muted">—</span>'}</td>`
+          +`<td class="muted">${fdate(g.fecha)}</td>`
+          +`<td class="num">${eur(g.baseImponible)}<div class="sub muted" style="font-size:11px">IVA ${eur((Number(g.total)||0)-(Number(g.baseImponible)||0))}</div></td>`
+          +`<td class="num"><span class="imp-total">${eur(g.total)}</span></td>`
+          +`<td class="right">${estadoPill(g)}</td></tr>`,
         vacio:["gastos","Sin gastos todavía","Registra tus gastos y asígnalos a un proveedor.",`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`],
       });
     }
