@@ -111,21 +111,27 @@ public sealed class GenerarAgingCartera
         var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => EstadosVenta.Cuenta(f.Estado))
             .ToList();
-        var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
+        var ids = facturas.Select(f => f.Id).ToList();
+        var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
+        var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
 
         var acumulado = new Dictionary<string, TramoAgingDto>();
         foreach (var f in facturas)
         {
             var cobrado = liquidado.TryGetValue(f.Id, out var l) ? l : 0m;
-            var pendiente = Redondeo.Dos(f.Total - cobrado);
-            if (pendiente <= 0m)
+            // Cada vencimiento con su pendiente (el cobrado se reparte FIFO: cubre antes los más antiguos)
+            // y se clasifica por SU fecha, no por una fecha única de la factura.
+            foreach (var p in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos))
             {
-                continue;
-            }
+                if (p.Pendiente <= 0m)
+                {
+                    continue;
+                }
 
-            var tramo = Clasificar(hoy.DayNumber - f.FechaVencimiento.DayNumber);
-            var prev = acumulado.TryGetValue(tramo, out var v) ? v : new TramoAgingDto(tramo, 0, 0m);
-            acumulado[tramo] = prev with { NumDocumentos = prev.NumDocumentos + 1, Importe = Redondeo.Dos(prev.Importe + pendiente) };
+                var tramo = Clasificar(hoy.DayNumber - p.Fecha.DayNumber);
+                var prev = acumulado.TryGetValue(tramo, out var v) ? v : new TramoAgingDto(tramo, 0, 0m);
+                acumulado[tramo] = prev with { NumDocumentos = prev.NumDocumentos + 1, Importe = Redondeo.Dos(prev.Importe + p.Pendiente) };
+            }
         }
 
         var tramos = Orden
@@ -133,6 +139,108 @@ public sealed class GenerarAgingCartera
             .ToList();
 
         return new AgingCarteraDto(hoy, Redondeo.Dos(tramos.Sum(t => t.Importe)), tramos);
+    }
+
+    private static string Clasificar(int diasVencido) => diasVencido switch
+    {
+        <= 0 => "Por vencer",
+        <= 30 => "1-30 días",
+        <= 60 => "31-60 días",
+        <= 90 => "61-90 días",
+        _ => "Más de 90 días",
+    };
+}
+
+/// <summary>Un vencimiento con su importe y lo que queda pendiente tras repartir lo cobrado.</summary>
+public sealed record VencimientoPendiente(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente);
+
+/// <summary>
+/// Reparto de lo cobrado entre los vencimientos de una factura. El cobro se registra contra la factura
+/// entera (Tesorería); aquí se imputa <b>FIFO</b> (cubre antes los vencimientos más antiguos) para saber
+/// cuánto queda pendiente en cada plazo y poder envejecer la cartera por la fecha de cada vencimiento.
+/// </summary>
+public static class CarteraMultiplazo
+{
+    public static IReadOnlyList<VencimientoPendiente> PendientePorVencimiento(
+        Guid facturaId, decimal total, DateOnly fechaVencimientoFactura, decimal cobrado,
+        IReadOnlyDictionary<Guid, IReadOnlyList<AlxorCore.Facturacion.Aplicacion.VencimientoFacturaDto>> vencimientos)
+    {
+        var lista = vencimientos.TryGetValue(facturaId, out var vs) && vs.Count > 0
+            ? vs
+            : new[] { new AlxorCore.Facturacion.Aplicacion.VencimientoFacturaDto(1, fechaVencimientoFactura, total) };
+
+        var resultado = new List<VencimientoPendiente>(lista.Count);
+        var restante = cobrado;
+        foreach (var v in lista.OrderBy(v => v.Fecha).ThenBy(v => v.Numero))
+        {
+            var aplicado = Math.Max(0m, Math.Min(restante, v.Importe));
+            restante -= aplicado;
+            resultado.Add(new VencimientoPendiente(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(v.Importe - aplicado)));
+        }
+
+        return resultado;
+    }
+}
+
+/// <summary>Una línea de la cartera de cobro: un vencimiento pendiente de una factura.</summary>
+public sealed record LineaCarteraVencimientoDto(
+    Guid FacturaId, string NumeroCompleto, Guid? ClienteId, string ClienteNombre,
+    int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo);
+
+/// <summary>Cartera de cobro detallada por vencimientos pendientes.</summary>
+public sealed record CarteraVencimientosDto(DateOnly ALaFecha, decimal TotalPendiente, IReadOnlyList<LineaCarteraVencimientoDto> Vencimientos);
+
+/// <summary>
+/// Caso de uso: cartera de cobro <b>detallada por vencimientos</b>. Lista cada plazo pendiente de cobro de
+/// cada factura (con su fecha, importe y días vencido), repartiendo lo cobrado FIFO. Es la cartera
+/// multiplazo: una factura a 30/60/90 aparece como tres líneas que se van saldando por orden.
+/// </summary>
+public sealed class GenerarCarteraVencimientos
+{
+    private static readonly string[] Orden = ["Por vencer", "1-30 días", "31-60 días", "61-90 días", "Más de 90 días"];
+
+    private readonly IConsultaFacturas _facturas;
+    private readonly IConsultaTesoreria _tesoreria;
+    private readonly IReloj _reloj;
+
+    public GenerarCarteraVencimientos(IConsultaFacturas facturas, IConsultaTesoreria tesoreria, IReloj reloj)
+    {
+        _facturas = facturas;
+        _tesoreria = tesoreria;
+        _reloj = reloj;
+    }
+
+    public async Task<CarteraVencimientosDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => EstadosVenta.Cuenta(f.Estado))
+            .ToList();
+        var ids = facturas.Select(f => f.Id).ToList();
+        var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
+        var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
+
+        var lineas = new List<LineaCarteraVencimientoDto>();
+        foreach (var f in facturas)
+        {
+            var cobrado = liquidado.TryGetValue(f.Id, out var l) ? l : 0m;
+            var pendientes = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos);
+            var totalPlazos = pendientes.Count;
+            foreach (var p in pendientes)
+            {
+                if (p.Pendiente <= 0m)
+                {
+                    continue;
+                }
+
+                var dias = hoy.DayNumber - p.Fecha.DayNumber;
+                lineas.Add(new LineaCarteraVencimientoDto(
+                    f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre, p.Numero, totalPlazos, p.Fecha, p.Importe, p.Pendiente, Math.Max(0, dias), Clasificar(dias)));
+            }
+        }
+
+        lineas = lineas.OrderBy(x => x.Fecha).ThenBy(x => x.NumeroCompleto).ToList();
+        return new CarteraVencimientosDto(hoy, Redondeo.Dos(lineas.Sum(x => x.Pendiente)), lineas);
     }
 
     private static string Clasificar(int diasVencido) => diasVencido switch

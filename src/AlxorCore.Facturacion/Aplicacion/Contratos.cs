@@ -107,7 +107,13 @@ public interface IConsultaFacturas
 
     /// <summary>Suma (base imponible) de las facturas emitidas por centro de coste en un periodo (informe analítico).</summary>
     Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
+
+    /// <summary>Vencimientos (plazos de cobro) de un conjunto de facturas, para la cartera multiplazo.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>> VencimientosPorFacturaAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);
 }
+
+/// <summary>Un vencimiento (plazo de cobro) de una factura: su número de orden, su fecha y su importe.</summary>
+public sealed record VencimientoFacturaDto(int Numero, DateOnly Fecha, decimal Importe);
 
 /// <summary>Suma (base imponible) de facturas imputadas a un centro de coste (null = sin centro) en un periodo.</summary>
 public sealed record TotalCentroFactura(Guid? CentroCosteId, decimal Base);

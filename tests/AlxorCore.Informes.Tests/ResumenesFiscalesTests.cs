@@ -30,6 +30,8 @@ public class ResumenesFiscalesTests
 
         public Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TotalCentroFactura>>([]);
+        public Task<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>> VencimientosPorFacturaAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>>(new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>());
     }
 
     private sealed class FakeGastos(IReadOnlyList<GastoDto> lista) : IConsultaGastos

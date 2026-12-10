@@ -8,6 +8,13 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Facturación/Informes: **Cartera multiplazo** — `VencimientoFactura` (owned por Factura, generado al
+  emitir con el calculador de la forma de pago). Aging y nueva **cartera por vencimientos**
+  (`/informes/cartera-vencimientos`) expanden por plazo repartiendo el cobrado **FIFO**; el modelo de
+  cobros (Movimiento contra la factura) no cambia. Calculador puro `CalendarioVencimientos` en Núcleo
+  (compartido con FormaPago). Migración `VencimientosFactura`, UI en *Análisis de gestión*, tests
+  (3 FIFO + 2 integración end-to-end) y `docs/modulos/cartera-multiplazo.md`. Regresión 31/31 verde.
+  **Cierra el pendiente que dejaron los plazos de pago.**
 - Organización: **Plazos de pago múltiples** en formas de pago (`FormaPago` gana NumeroPlazos,
   DiasEntrePlazos, DiaPagoFijo + calculador `CalcularVencimientos` que reparte el total en N
   vencimientos con día de pago fijo; `ResumenPlazos`). Migración `FormaPagoPlazos`, UI en el modal de

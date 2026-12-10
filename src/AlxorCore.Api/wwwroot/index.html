@@ -3263,7 +3263,7 @@
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
-      const [comp,vc,va,cp,rot,aging,rc,cm,rp]=await Promise.all([
+      const [comp,vc,va,cp,rot,aging,rc,cm,rp,cvs]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/ventas-articulo?desde=${d}&hasta=${h}`).catch(()=>null),
@@ -3273,6 +3273,7 @@
         api(`/analitica/resultado-por-centro?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/cuadro-mando-comercial?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/proyectos/rentabilidad`).catch(()=>null),
+        api(`/informes/cartera-vencimientos`).catch(()=>null),
       ]);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
@@ -3281,6 +3282,7 @@
         +(comp?panelComparativa(comp):"")
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
         +(aging?panelAging(aging):"")
+        +(cvs?panelCarteraVencimientos(cvs):"")
         +panelExtractoHtml()
         +(vc?panelVentasCliente(vc):"")
         +(va?panelVentasArticulo(va):"")
@@ -3350,6 +3352,13 @@
         ?`<table><thead><tr><th>Antigüedad</th><th class="num">Documentos</th><th class="num">Pendiente</th></tr></thead><tbody>${filas}<tr><td><strong>Total pendiente</strong></td><td></td><td class="num"><strong>${eur(a.totalPendiente)}</strong></td></tr></tbody></table>`
         :'<p class="muted">Sin saldos pendientes de cobro.</p>';
       return panel(`Cartera de cobro · antigüedad a ${fdate(a.aLaFecha)}`,cuerpo);
+    }
+    function panelCarteraVencimientos(c){
+      if(!c.vencimientos||!c.vencimientos.length) return "";
+      const filas=c.vencimientos.map(v=>`<tr><td><strong>${cpEscapar(v.numeroCompleto)}</strong>${v.totalPlazos>1?` <span class="muted">(${v.numero}/${v.totalPlazos})</span>`:''}</td><td>${cpEscapar(v.clienteNombre)}</td><td class="muted">${fdate(v.fecha)}</td><td class="num">${eur(v.importe)}</td><td class="num"><strong>${eur(v.pendiente)}</strong></td><td>${v.diasVencido>0?`<span class="pill wait">${v.diasVencido} d · ${v.tramo}</span>`:'<span class="pill ok">Por vencer</span>'}</td></tr>`).join("");
+      const cuerpo=`<p class="muted" style="font-size:12px;margin:0 0 10px">Cada plazo de cobro pendiente (las facturas a plazos —30/60/90— aparecen como varias líneas que se saldan por orden). El cobro imputa primero los vencimientos más antiguos.</p>
+        <table><thead><tr><th>Factura</th><th>Cliente</th><th>Vencimiento</th><th class="num">Importe</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}<tr><td colspan="4"></td><td class="num"><strong>${eur(c.totalPendiente)}</strong></td><td></td></tr></tbody></table>`;
+      return panel("Cartera de cobro · vencimientos (multiplazo)",cuerpo);
     }
     function panelVentasCliente(v){
       if(!v.clientes.length) return panel("Ventas por cliente",'<p class="muted">Sin ventas en el periodo.</p>');

@@ -135,6 +135,19 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Ignore(l => l.CosteTotal);
             linea.Ignore(l => l.Margen);
         });
+
+        builder.OwnsMany(f => f.Vencimientos, venc =>
+        {
+            venc.ToTable("vencimiento_factura");
+            venc.WithOwner().HasForeignKey("factura_id");
+            venc.HasKey(v => v.Id);
+            venc.Property(v => v.Id).HasColumnName("id");
+            venc.Property(v => v.EmpresaId).HasColumnName("empresa_id").IsRequired();
+            venc.Property(v => v.Numero).HasColumnName("numero").IsRequired();
+            venc.Property(v => v.Fecha).HasColumnName("fecha").IsRequired();
+            venc.Property(v => v.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            venc.HasIndex("factura_id").HasDatabaseName("ix_vencimiento_factura_factura");
+        });
     }
 }
 
@@ -407,6 +420,26 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .GroupBy(f => f.CentroCosteId)
             .Select(x => new TotalCentroFactura(x.Key, x.Sum(f => f.BaseImponible)))
             .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>> VencimientosPorFacturaAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default)
+    {
+        if (facturaIds.Count == 0)
+        {
+            return new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>();
+        }
+
+        var ids = facturaIds as IReadOnlyList<Guid> ?? facturaIds.ToList();
+        var filas = await _contexto.Facturas
+            .Where(f => f.EmpresaId == empresaId && ids.Contains(f.Id))
+            .Select(f => new
+            {
+                f.Id,
+                Vencs = f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
+            })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return filas.ToDictionary(x => x.Id, x => (IReadOnlyList<VencimientoFacturaDto>)x.Vencs);
     }
 }
 

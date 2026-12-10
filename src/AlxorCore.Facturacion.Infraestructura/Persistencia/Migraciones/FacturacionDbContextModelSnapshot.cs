@@ -814,7 +814,46 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasForeignKey("factura_id");
                         });
 
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.VencimientoFactura", "Vencimientos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("EmpresaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("empresa_id");
+
+                            b1.Property<DateOnly>("Fecha")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha");
+
+                            b1.Property<decimal>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<int>("Numero")
+                                .HasColumnType("integer")
+                                .HasColumnName("numero");
+
+                            b1.Property<Guid>("factura_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("factura_id")
+                                .HasDatabaseName("ix_vencimiento_factura_factura");
+
+                            b1.ToTable("vencimiento_factura", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("factura_id");
+                        });
+
                     b.Navigation("Lineas");
+
+                    b.Navigation("Vencimientos");
                 });
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.FacturaRecurrente", b =>

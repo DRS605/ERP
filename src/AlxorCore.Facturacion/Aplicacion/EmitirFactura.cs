@@ -208,6 +208,13 @@ public sealed class EmitirFactura
         var fechaVencimiento = CalcularVencimiento(fechaEmision, diasVencimiento, condiciones?.DiaVencimientoFijo ?? 0);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? cliente.PorcentajeIrpfDefecto;
 
+        // Plazos de la forma de pago (para generar los vencimientos de la cartera multiplazo). El día de
+        // pago fijo lo aporta la forma de pago o, si no, el overlay de condiciones del cliente.
+        var generaVencimiento = formaPago?.GeneraVencimiento ?? (diasVencimiento > 0);
+        var numeroPlazos = formaPago?.NumeroPlazos ?? 1;
+        var diasEntrePlazos = formaPago?.DiasEntrePlazos ?? 0;
+        var diaPagoFijo = formaPago?.DiaPagoFijo ?? (condiciones is { DiaVencimientoFijo: > 0 } ? condiciones.DiaVencimientoFijo : (int?)null);
+
         // La actividad de negocio se hereda del cliente, salvo que se indique una en el comando
         // (el acceso del usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         var clienteFacturado = new ClienteFacturado(
@@ -265,6 +272,7 @@ public sealed class EmitirFactura
 
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
         factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);
 

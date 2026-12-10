@@ -29,6 +29,7 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarInformePorActividad>();
         servicios.AddScoped<GenerarExtractoTercero>();
         servicios.AddScoped<GenerarAgingCartera>();
+        servicios.AddScoped<GenerarCarteraVencimientos>();
 
         return servicios;
     }

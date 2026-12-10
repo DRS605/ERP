@@ -28,6 +28,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public const decimal TicketImporteMaximo = 3000m;
 
     private readonly List<LineaFactura> _lineas = [];
+    private readonly List<VencimientoFactura> _vencimientos = [];
 
     private Factura(Guid id)
         : base(id, Guid.Empty)
@@ -171,6 +172,27 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     }
 
     public IReadOnlyList<LineaFactura> Lineas => _lineas.AsReadOnly();
+
+    /// <summary>Vencimientos (plazos de cobro) de la factura. Su suma es el total. Un único vencimiento = pago en un plazo.</summary>
+    public IReadOnlyList<VencimientoFactura> Vencimientos => _vencimientos.AsReadOnly();
+
+    /// <summary>
+    /// Genera los vencimientos repartiendo el total de la factura según la forma de pago (días al primer
+    /// plazo, número de plazos, días entre plazos y día de pago fijo). Se llama tras emitir, con el total
+    /// ya calculado; deja también <see cref="FechaVencimiento"/> en la fecha del último plazo.
+    /// </summary>
+    public void GenerarVencimientos(bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo)
+    {
+        _vencimientos.Clear();
+        var calc = CalendarioVencimientos.Calcular(Total, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diaPagoFijo);
+        var n = 1;
+        foreach (var v in calc)
+        {
+            _vencimientos.Add(new VencimientoFactura(EmpresaId, n++, v.Fecha, v.Importe));
+        }
+
+        FechaVencimiento = _vencimientos[^1].Fecha;
+    }
 
     /// <summary>
     /// Emite una factura ordinaria, calculando sus importes (IVA por línea + retención de IRPF) y

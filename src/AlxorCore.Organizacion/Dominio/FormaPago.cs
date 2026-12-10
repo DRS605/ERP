@@ -116,47 +116,15 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
     /// último absorbe el redondeo) y la fecha ajustada al día de pago fijo si lo hay. Una forma de pago
     /// que no genera vencimiento devuelve un único vencimiento al contado en la fecha base.
     /// </summary>
-    public IReadOnlyList<VencimientoCalculado> CalcularVencimientos(decimal total, DateOnly fechaBase)
-    {
-        var plazos = GeneraVencimiento ? Math.Max(1, NumeroPlazos) : 1;
-        var lista = new List<VencimientoCalculado>(plazos);
-        var cuota = Redondeo.Dos(total / plazos);
-        decimal acumulado = 0m;
-
-        for (var i = 0; i < plazos; i++)
-        {
-            var dias = GeneraVencimiento ? DiasVencimiento + (i * DiasEntrePlazos) : 0;
-            var fecha = AjustarDiaFijo(fechaBase.AddDays(dias));
-            var importe = i == plazos - 1 ? total - acumulado : cuota;
-            acumulado += importe;
-            lista.Add(new VencimientoCalculado(fecha, importe));
-        }
-
-        return lista;
-    }
+    public IReadOnlyList<VencimientoCalculado> CalcularVencimientos(decimal total, DateOnly fechaBase) =>
+        CalendarioVencimientos
+            .Calcular(total, fechaBase, GeneraVencimiento, DiasVencimiento, NumeroPlazos, DiasEntrePlazos, DiaPagoFijo)
+            .Select(v => new VencimientoCalculado(v.Fecha, v.Importe))
+            .ToList();
 
     /// <summary>Fecha del último vencimiento para un importe dado (equivale a la fecha de vencimiento clásica).</summary>
     public DateOnly FechaUltimoVencimiento(DateOnly fechaBase) =>
         CalcularVencimientos(0m, fechaBase)[^1].Fecha;
-
-    private DateOnly AjustarDiaFijo(DateOnly fecha)
-    {
-        if (DiaPagoFijo is not { } dia)
-        {
-            return fecha;
-        }
-
-        var diasMes = DateTime.DaysInMonth(fecha.Year, fecha.Month);
-        var ajustada = new DateOnly(fecha.Year, fecha.Month, Math.Min(dia, diasMes));
-        return ajustada < fecha ? SiguienteMesConDia(fecha, dia) : ajustada;
-    }
-
-    private static DateOnly SiguienteMesConDia(DateOnly fecha, int dia)
-    {
-        var siguiente = fecha.AddMonths(1);
-        var diasMes = DateTime.DaysInMonth(siguiente.Year, siguiente.Month);
-        return new DateOnly(siguiente.Year, siguiente.Month, Math.Min(dia, diasMes));
-    }
 
     private static Error? Validar(ref string? nombre, ref int diasVencimiento, bool generaVencimiento, ref int numeroPlazos, ref int diasEntrePlazos, int? diaPagoFijo)
     {

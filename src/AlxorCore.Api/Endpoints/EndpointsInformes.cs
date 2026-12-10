@@ -116,6 +116,10 @@ public static class EndpointsInformes
             .WithSummary("Antigüedad de la cartera de cobro pendiente, por tramos de vencimiento.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/cartera-vencimientos", CarteraVencimientosAsync)
+            .WithSummary("Cartera de cobro detallada por vencimientos (multiplazo), con días vencido y pendiente.")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/sii", SiiAsync)
             .WithSummary("Genera el XML del SII (libro de facturas emitidas o recibidas) de un mes.")
             .RequierePermiso(Permisos.DatosExportar);
@@ -451,6 +455,12 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> AgingCarteraAsync(IContextoEmpresa contexto, GenerarAgingCartera caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CarteraVencimientosAsync(IContextoEmpresa contexto, GenerarCarteraVencimientos caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
