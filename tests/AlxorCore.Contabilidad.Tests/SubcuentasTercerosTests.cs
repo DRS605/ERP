@@ -15,6 +15,21 @@ public sealed class SubcuentasTercerosTests
     }
 
     [Fact]
+    public void RaizDe_usa_el_PGC_si_no_hay_configuracion()
+    {
+        SubcuentasTerceros.RaizDe(null, TipoTerceroContable.Cliente).Should().Be("430");
+    }
+
+    [Fact]
+    public void RaizDe_usa_la_raiz_personalizada_de_la_empresa()
+    {
+        var cfg = new AlxorCore.Contabilidad.Dominio.ConfiguracionContabilidad(Guid.NewGuid(), AlxorCore.Contabilidad.Dominio.ModoContabilidad.Completo);
+        cfg.CambiarRaices(("4300", "430"), (null, "400"), (null, "410"), (null, "465"));
+        SubcuentasTerceros.RaizDe(cfg, TipoTerceroContable.Cliente).Should().Be("4300");
+        SubcuentasTerceros.RaizDe(cfg, TipoTerceroContable.Proveedor).Should().Be("400");
+    }
+
+    [Fact]
     public void El_primer_codigo_rellena_la_secuencia_hasta_la_longitud()
     {
         SubcuentasTerceros.SiguienteCodigo("430", 8, Array.Empty<string>()).Should().Be("43000001");

@@ -277,6 +277,29 @@ manual:
 El flag `PermitirAsientosDescuadrados` vive en `ConfiguracionContabilidad` (clave = `empresa_id`,
 columna `permitir_asientos_descuadrados`, por defecto `false`).
 
+## Raíces contables de tercero (configurables por empresa)
+
+Por defecto las subcuentas de tercero cuelgan de las raíces del PGC: **430** clientes, **400**
+proveedores, **410** acreedores, **465** trabajadores. Cada empresa puede personalizarlas (p. ej. usar
+`4300` para clientes y numerar `43000001`, `43000002`…), con dos salvaguardas que mantienen la
+contabilidad sana:
+
+- **Dentro del grupo del PGC**: la raíz personalizada **debe empezar por la raíz estándar** (`430` →
+  `4300`, `43000`…). Así toda subcuenta sigue agregándose bajo el mismo nodo del plan y los informes
+  (balance de situación, cuentas anuales, PyG) no se ven afectados. Una raíz fuera de grupo se rechaza
+  (400 `contabilidad.raiz_fuera_grupo`); también se validan el formato numérico
+  (`contabilidad.raiz_invalida`) y la longitud máxima (`contabilidad.raiz_larga`,
+  `LongitudRaizMaxima` = longitud de subcuenta − 1).
+- **Solo en implantación**: una raíz **no puede cambiarse una vez existen subcuentas individuales** de
+  ese tipo (409 `contabilidad.raiz_en_uso`), para no dejarlas huérfanas. Es una decisión a tomar antes
+  de empezar a operar.
+
+`PUT /contabilidad/raices-tercero` con `{ "clientes": "4300", "proveedores": null, ... }` (vacío o `null`
+= estándar del PGC) y devuelve la configuración con las raíces **efectivas**. `GET /contabilidad/config`
+incluye `raizClientes`, `raizProveedores`, `raizAcreedores` y `raizTrabajadores` (siempre resueltas al
+valor efectivo). Las columnas `raiz_clientes`/`raiz_proveedores`/`raiz_acreedores`/`raiz_trabajadores`
+en `config_contabilidad` guardan solo la personalización (`null` = PGC).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -291,9 +314,10 @@ columna `permitir_asientos_descuadrados`, por defecto `false`).
 | `POST` | `/contabilidad/asientos` | `contabilidad.gestionar` | Crea un asiento manual. **201** |
 | `GET` | `/contabilidad/modo` | `contabilidad.leer` | Modo de contabilidad actual. |
 | `PUT` | `/contabilidad/modo` | `contabilidad.gestionar` | Cambia el modo (Simple / Completo). |
-| `GET` | `/contabilidad/config` | `contabilidad.leer` | Modo, contabilización automática, longitud de subcuenta y si permite descuadres. |
+| `GET` | `/contabilidad/config` | `contabilidad.leer` | Modo, contabilización automática, longitud de subcuenta, descuadres y raíces de tercero. |
 | `PUT` | `/contabilidad/contabilizacion-automatica` | `contabilidad.gestionar` | Activa/desactiva la contabilización automática. |
 | `PUT` | `/contabilidad/permitir-descuadres` | `contabilidad.gestionar` | Permite/impide asientos manuales descuadrados. |
+| `PUT` | `/contabilidad/raices-tercero` | `contabilidad.gestionar` | Personaliza las raíces contables de tercero (deben extender la raíz PGC). |
 | `GET` | `/contabilidad/pendientes` | `contabilidad.leer` | Documentos pendientes de contabilizar (panel). |
 | `PUT` | `/contabilidad/pendientes/{id}/fecha-registro` | `contabilidad.gestionar` | Cambia la fecha de registro de un pendiente. **204** |
 | `POST` | `/contabilidad/pendientes/contabilizar` | `contabilidad.gestionar` | Contabiliza (asienta) los pendientes indicados. |

@@ -2239,6 +2239,15 @@
           `<p class="muted" style="margin:0 0 10px">Elige la cuenta de ingreso/gasto según la <strong>familia del artículo</strong> y/o el <strong>tipo de cliente/proveedor</strong>. Gana la regla más específica (familia + tipo &gt; familia &gt; tipo &gt; genérica).</p>`+tablaR,
           `<button class="btn small" onclick="modalRegla()">+ Nueva regla</button>`);
       }
+      // Raíces contables de tercero (solo modo Completo): personalizar 430/400/410/465 por empresa.
+      let panelRaices="";
+      if(modo==="Completo"){
+        const ri=(id,lbl,val,def)=>`<div><label>${lbl} <span class="muted" style="font-weight:400">(PGC ${def})</span></label><input id="${id}" value="${val||''}" placeholder="${def}" style="padding:6px 8px;font-size:13px"/></div>`;
+        panelRaices=panel("Raíces contables de tercero",
+          `<p class="muted" style="margin:0 0 10px">Raíz de las subcuentas por tipo de tercero. Vacío = estándar del PGC. Si la personalizas debe <strong>empezar por la raíz estándar</strong> (p. ej. 4300) y solo puede cambiarse <strong>antes</strong> de asignar subcuentas individuales. Ajuste de implantación.</p>
+           <div class="grid2">${ri('raiz_cli','Clientes',cfg.raizClientes,'430')}${ri('raiz_prov','Proveedores',cfg.raizProveedores,'400')}${ri('raiz_acre','Acreedores',cfg.raizAcreedores,'410')}${ri('raiz_trab','Trabajadores',cfg.raizTrabajadores,'465')}</div>`,
+          `<button class="btn small" onclick="guardarRaices()">Guardar raíces</button>`);
+      }
       // Diario
       const asientoHtml=a=>{
         const ap=a.apuntes.map(p=>`<tr><td style="padding-left:24px" class="muted">${p.cuentaCodigo}${p.concepto?(' · '+p.concepto):''}</td><td class="num">${p.debe>0?eur(p.debe):''}</td><td class="num">${p.haber>0?eur(p.haber):''}</td></tr>`).join("");
@@ -2506,6 +2515,7 @@
       view(banner
         +panelPend
         +panelReglas
+        +panelRaices
         +panel("Libro diario · "+anio,diarioTabla,`<button class="btn small" onclick="modalAsiento()">+ Nuevo asiento</button>`)
         +panel("Balance de sumas y saldos · "+anio,balTabla)
         +panelPyg
@@ -2644,6 +2654,14 @@
       try{ await api("/contabilidad/permitir-descuadres",{method:"PUT",body:JSON.stringify({permitir})});
         toast(permitir?"Se permiten asientos manuales descuadrados.":"Los asientos manuales deben cuadrar.","ok");
       }catch(e){ toast(e.message,"err"); vContabilidad(); }
+    }
+    async function guardarRaices(){
+      const norm=v=>{v=(v||'').trim();return v===''?null:v;};
+      try{ await api("/contabilidad/raices-tercero",{method:"PUT",body:JSON.stringify({
+          clientes:norm(val('raiz_cli')), proveedores:norm(val('raiz_prov')),
+          acreedores:norm(val('raiz_acre')), trabajadores:norm(val('raiz_trab'))})});
+        toast("Raíces contables actualizadas.","ok"); vContabilidad();
+      }catch(e){ toast(e.message,"err"); }
     }
     async function cambiarFechaRegPend(id,fecha){
       try{ await api("/contabilidad/pendientes/"+id+"/fecha-registro",{method:"PUT",body:JSON.stringify({fecha})});

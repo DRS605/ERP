@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Dominio;
+using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Contabilidad.Dominio;
@@ -58,6 +59,25 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public bool PermitirAsientosDescuadrados { get; private set; }
 
+    /// <summary>Longitud máxima admitida para una raíz de tercero (debe dejar sitio a la secuencia).</summary>
+    public const int LongitudRaizMaxima = LongitudSubcuentaMaxima - 1;
+
+    /// <summary>
+    /// Raíz contable de las subcuentas de <b>cliente</b> para esta empresa. <c>null</c> usa el valor del
+    /// PGC (430). Si se personaliza, debe <b>empezar por la raíz estándar</b> (p. ej. 4300) para que
+    /// las subcuentas sigan agregándose bajo el mismo grupo del plan y los informes no se vean afectados.
+    /// </summary>
+    public string? RaizClientes { get; private set; }
+
+    /// <summary>Raíz de subcuentas de <b>proveedor</b>. <c>null</c> usa el valor del PGC (400).</summary>
+    public string? RaizProveedores { get; private set; }
+
+    /// <summary>Raíz de subcuentas de <b>acreedor</b>. <c>null</c> usa el valor del PGC (410).</summary>
+    public string? RaizAcreedores { get; private set; }
+
+    /// <summary>Raíz de subcuentas de <b>trabajador</b>. <c>null</c> usa el valor del PGC (465).</summary>
+    public string? RaizTrabajadores { get; private set; }
+
     /// <summary>
     /// Fecha de bloqueo contable: el periodo <b>hasta esta fecha, inclusive</b>, está cerrado y no
     /// admite nuevos asientos, modificaciones ni contabilizaciones con fecha igual o anterior. Es la
@@ -80,6 +100,62 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     }
 
     public void CambiarPermitirDescuadres(bool permitir) => PermitirAsientosDescuadrados = permitir;
+
+    /// <summary>
+    /// Personaliza (o restablece, con <c>null</c>) las raíces contables de los tipos de tercero. Cada
+    /// raíz se valida contra su valor estándar del PGC (<paramref name="clientes"/>.defecto, etc.): si se
+    /// indica, debe ser numérica, empezar por la raíz estándar y no superar <see cref="LongitudRaizMaxima"/>
+    /// dígitos. Un valor igual al estándar (o vacío) equivale a <c>null</c> (sin personalizar). Validación
+    /// atómica: si alguna falla no se cambia ninguna.
+    /// </summary>
+    public Resultado CambiarRaices(
+        (string? Valor, string Defecto) clientes,
+        (string? Valor, string Defecto) proveedores,
+        (string? Valor, string Defecto) acreedores,
+        (string? Valor, string Defecto) trabajadores)
+    {
+        var c = NormalizarRaiz(clientes.Valor, clientes.Defecto, "clientes");
+        if (c.EsFallo) { return Resultado.Fallo(c.Error); }
+        var p = NormalizarRaiz(proveedores.Valor, proveedores.Defecto, "proveedores");
+        if (p.EsFallo) { return Resultado.Fallo(p.Error); }
+        var a = NormalizarRaiz(acreedores.Valor, acreedores.Defecto, "acreedores");
+        if (a.EsFallo) { return Resultado.Fallo(a.Error); }
+        var t = NormalizarRaiz(trabajadores.Valor, trabajadores.Defecto, "trabajadores");
+        if (t.EsFallo) { return Resultado.Fallo(t.Error); }
+
+        RaizClientes = c.Valor;
+        RaizProveedores = p.Valor;
+        RaizAcreedores = a.Valor;
+        RaizTrabajadores = t.Valor;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Normaliza una raíz: <c>null</c>/vacía/igual al estándar → <c>null</c>; si no, valida formato.</summary>
+    private static Resultado<string?> NormalizarRaiz(string? valor, string defecto, string campo)
+    {
+        var v = valor?.Trim();
+        if (string.IsNullOrEmpty(v) || v == defecto)
+        {
+            return Resultado.Ok<string?>(null);
+        }
+
+        if (!v.All(char.IsDigit))
+        {
+            return Resultado.Fallo<string?>(Error.Validacion("contabilidad.raiz_invalida", $"La raíz de {campo} debe ser numérica."));
+        }
+
+        if (!v.StartsWith(defecto, StringComparison.Ordinal))
+        {
+            return Resultado.Fallo<string?>(Error.Validacion("contabilidad.raiz_fuera_grupo", $"La raíz de {campo} debe empezar por {defecto} (el grupo del PGC) para no afectar a los informes."));
+        }
+
+        if (v.Length > LongitudRaizMaxima)
+        {
+            return Resultado.Fallo<string?>(Error.Validacion("contabilidad.raiz_larga", $"La raíz de {campo} no puede superar {LongitudRaizMaxima} dígitos."));
+        }
+
+        return Resultado.Ok<string?>(v);
+    }
 
     /// <summary>
     /// Fija (o retira, con <c>null</c>) la fecha de bloqueo contable. Avanzarla cierra más periodos;

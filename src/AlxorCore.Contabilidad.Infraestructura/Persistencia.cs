@@ -108,6 +108,10 @@ internal sealed class ConfiguracionConfigContabilidad : IEntityTypeConfiguration
         builder.Property(c => c.ContabilizacionAutomatica).HasColumnName("contabilizacion_automatica").IsRequired();
         builder.Property(c => c.LongitudSubcuenta).HasColumnName("longitud_subcuenta").IsRequired().HasDefaultValue(ConfiguracionContabilidad.LongitudSubcuentaDefecto);
         builder.Property(c => c.PermitirAsientosDescuadrados).HasColumnName("permitir_asientos_descuadrados").IsRequired().HasDefaultValue(false);
+        builder.Property(c => c.RaizClientes).HasColumnName("raiz_clientes").HasMaxLength(ConfiguracionContabilidad.LongitudRaizMaxima);
+        builder.Property(c => c.RaizProveedores).HasColumnName("raiz_proveedores").HasMaxLength(ConfiguracionContabilidad.LongitudRaizMaxima);
+        builder.Property(c => c.RaizAcreedores).HasColumnName("raiz_acreedores").HasMaxLength(ConfiguracionContabilidad.LongitudRaizMaxima);
+        builder.Property(c => c.RaizTrabajadores).HasColumnName("raiz_trabajadores").HasMaxLength(ConfiguracionContabilidad.LongitudRaizMaxima);
         builder.Property(c => c.FechaBloqueo).HasColumnName("fecha_bloqueo");
         builder.Property(c => c.BloqueoActualizadoEn).HasColumnName("bloqueo_actualizado_en");
         builder.Ignore(c => c.EventosDominio);

@@ -17,6 +17,9 @@ public sealed record ContabilizacionAutomaticaPeticion(bool Automatica);
 /// <summary>Petición para permitir/impedir asientos manuales descuadrados.</summary>
 public sealed record PermitirDescuadresPeticion(bool Permitir);
 
+/// <summary>Petición para personalizar las raíces contables de los tipos de tercero (null/vacío = PGC).</summary>
+public sealed record RaicesTerceroPeticion(string? Clientes, string? Proveedores, string? Acreedores, string? Trabajadores);
+
 /// <summary>Petición para cambiar la fecha de registro de un documento pendiente.</summary>
 public sealed record CambiarFechaRegistroPeticion(DateOnly Fecha);
 
@@ -151,6 +154,10 @@ public static class EndpointsContabilidad
 
         grupo.MapPut("/permitir-descuadres", PermitirDescuadresAsync)
             .WithSummary("Permite o impide guardar asientos manuales descuadrados (por defecto: no).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapPut("/raices-tercero", RaicesTerceroAsync)
+            .WithSummary("Personaliza las raíces contables de cliente/proveedor/acreedor/trabajador (deben extender la raíz PGC).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapGet("/bloqueo", BloqueoAsync)
@@ -534,6 +541,18 @@ public static class EndpointsContabilidad
 
         await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Permitir, ct).ConfigureAwait(false);
         return Results.Ok(await config.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> RaicesTerceroAsync(RaicesTerceroPeticion peticion, IContextoEmpresa contexto, CambiarRaicesTercero caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, new RaicesTerceroComando(peticion.Clientes, peticion.Proveedores, peticion.Acreedores, peticion.Trabajadores), ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> PendientesAsync(IContextoEmpresa contexto, ListarPendientesContabilizar caso, CancellationToken ct)

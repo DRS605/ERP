@@ -197,7 +197,15 @@ public sealed class EncolarDocumento : IColaContabilizacion
 }
 
 /// <summary>Configuración contable de la empresa: modo, contabilización automática y longitud de subcuenta.</summary>
-public sealed record ConfigContabilidadDto(string Modo, bool ContabilizacionAutomatica, int LongitudSubcuenta, bool PermitirAsientosDescuadrados);
+public sealed record ConfigContabilidadDto(
+    string Modo,
+    bool ContabilizacionAutomatica,
+    int LongitudSubcuenta,
+    bool PermitirAsientosDescuadrados,
+    string RaizClientes,
+    string RaizProveedores,
+    string RaizAcreedores,
+    string RaizTrabajadores);
 
 /// <summary>Lee la configuración contable de la empresa (por defecto: Simple, sin automática).</summary>
 public sealed class ObtenerConfigContabilidad
@@ -212,7 +220,95 @@ public sealed class ObtenerConfigContabilidad
             (c?.Modo ?? ModoContabilidad.Simple).ToString(),
             c?.ContabilizacionAutomatica ?? false,
             c?.LongitudSubcuenta ?? ConfiguracionContabilidad.LongitudSubcuentaDefecto,
-            c?.PermitirAsientosDescuadrados ?? false);
+            c?.PermitirAsientosDescuadrados ?? false,
+            SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Cliente),
+            SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Proveedor),
+            SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Acreedor),
+            SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Trabajador));
+    }
+}
+
+/// <summary>Datos para personalizar las raíces contables de los tipos de tercero.</summary>
+public sealed record RaicesTerceroComando(string? Clientes, string? Proveedores, string? Acreedores, string? Trabajadores);
+
+/// <summary>
+/// Personaliza las raíces contables de cliente/proveedor/acreedor/trabajador de la empresa. Cada raíz
+/// debe empezar por su raíz estándar del PGC (430/400/410/465) para no romper los informes. No se permite
+/// cambiar la raíz de un tipo que ya tiene subcuentas individuales asignadas (evita dejarlas huérfanas):
+/// es una decisión de implantación, antes de operar.
+/// </summary>
+public sealed class CambiarRaicesTercero
+{
+    private readonly IRepositorioConfigContabilidad _config;
+    private readonly IRepositorioCuentas _cuentas;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+
+    public CambiarRaicesTercero(IRepositorioConfigContabilidad config, IRepositorioCuentas cuentas, IUnidadDeTrabajoContabilidad unidad)
+    {
+        _config = config;
+        _cuentas = cuentas;
+        _unidad = unidad;
+    }
+
+    public async Task<Resultado<ConfigContabilidadDto>> EjecutarAsync(Guid empresaId, RaicesTerceroComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+
+        var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        var nueva = config is null;
+        config ??= new ConfiguracionContabilidad(empresaId, ModoContabilidad.Simple);
+
+        // Guard: una raíz no se cambia si ya hay subcuentas individuales de ese tipo (quedarían huérfanas).
+        var cambios = new (TipoTerceroContable Tipo, string? Nuevo)[]
+        {
+            (TipoTerceroContable.Cliente, comando.Clientes),
+            (TipoTerceroContable.Proveedor, comando.Proveedores),
+            (TipoTerceroContable.Acreedor, comando.Acreedores),
+            (TipoTerceroContable.Trabajador, comando.Trabajadores),
+        };
+        foreach (var (tipo, nuevo) in cambios)
+        {
+            var efectivaActual = SubcuentasTerceros.RaizDe(config, tipo);
+            var efectivaNueva = string.IsNullOrWhiteSpace(nuevo) || nuevo!.Trim() == SubcuentasTerceros.Raiz(tipo)
+                ? SubcuentasTerceros.Raiz(tipo)
+                : nuevo!.Trim();
+            if (efectivaNueva != efectivaActual)
+            {
+                var subcuentas = await _cuentas.SubcuentasPorTipoAsync(empresaId, tipo.ToString(), ct).ConfigureAwait(false);
+                if (subcuentas.Count > 0)
+                {
+                    return Resultado.Fallo<ConfigContabilidadDto>(Error.Conflicto(
+                        "contabilidad.raiz_en_uso",
+                        $"No se puede cambiar la raíz de {tipo.ToString().ToLowerInvariant()}: ya hay subcuentas individuales asignadas. Es un ajuste de implantación."));
+                }
+            }
+        }
+
+        var resultado = config.CambiarRaices(
+            (comando.Clientes, SubcuentasTerceros.Raiz(TipoTerceroContable.Cliente)),
+            (comando.Proveedores, SubcuentasTerceros.Raiz(TipoTerceroContable.Proveedor)),
+            (comando.Acreedores, SubcuentasTerceros.Raiz(TipoTerceroContable.Acreedor)),
+            (comando.Trabajadores, SubcuentasTerceros.Raiz(TipoTerceroContable.Trabajador)));
+        if (resultado.EsFallo)
+        {
+            return Resultado.Fallo<ConfigContabilidadDto>(resultado.Error);
+        }
+
+        if (nueva)
+        {
+            _config.Agregar(config);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(new ConfigContabilidadDto(
+            config.Modo.ToString(),
+            config.ContabilizacionAutomatica,
+            config.LongitudSubcuenta,
+            config.PermitirAsientosDescuadrados,
+            SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Cliente),
+            SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Proveedor),
+            SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Acreedor),
+            SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Trabajador)));
     }
 }
 

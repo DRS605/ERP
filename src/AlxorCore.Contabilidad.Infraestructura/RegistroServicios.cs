@@ -89,6 +89,7 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerConfigContabilidad>();
         servicios.AddScoped<CambiarContabilizacionAutomatica>();
         servicios.AddScoped<CambiarPermitirDescuadres>();
+        servicios.AddScoped<CambiarRaicesTercero>();
         servicios.AddScoped<ListarPendientesContabilizar>();
         servicios.AddScoped<CambiarFechaRegistro>();
         servicios.AddScoped<ContabilizarPendientes>();

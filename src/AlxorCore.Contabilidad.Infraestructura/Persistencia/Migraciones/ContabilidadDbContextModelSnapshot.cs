@@ -110,6 +110,26 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue(false)
                         .HasColumnName("permitir_asientos_descuadrados");
 
+                    b.Property<string>("RaizAcreedores")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("raiz_acreedores");
+
+                    b.Property<string>("RaizClientes")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("raiz_clientes");
+
+                    b.Property<string>("RaizProveedores")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("raiz_proveedores");
+
+                    b.Property<string>("RaizTrabajadores")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("raiz_trabajadores");
+
                     b.HasKey("Id");
 
                     b.ToTable("config_contabilidad", "contabilidad");

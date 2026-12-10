@@ -24,6 +24,7 @@ public sealed record SubcuentaTerceroDto(string Tipo, Guid TerceroId, string Cue
 /// </summary>
 public static class SubcuentasTerceros
 {
+    /// <summary>Raíz estándar del PGC para un tipo de tercero (430/400/410/465).</summary>
     public static string Raiz(TipoTerceroContable tipo) => tipo switch
     {
         TipoTerceroContable.Cliente => PlanBasico.CuentaClientes,      // 430
@@ -32,6 +33,24 @@ public static class SubcuentasTerceros
         TipoTerceroContable.Trabajador => PlanBasico.CuentaTrabajadores, // 465
         _ => PlanBasico.CuentaClientes,
     };
+
+    /// <summary>
+    /// Raíz <b>efectiva</b> de un tipo de tercero para una empresa: la personalizada en su configuración
+    /// si la hay, o la estándar del PGC. La personalizada siempre empieza por la estándar (validado al
+    /// guardarla), así que las subcuentas siguen bajo el mismo grupo del plan.
+    /// </summary>
+    public static string RaizDe(ConfiguracionContabilidad? config, TipoTerceroContable tipo)
+    {
+        var over = tipo switch
+        {
+            TipoTerceroContable.Cliente => config?.RaizClientes,
+            TipoTerceroContable.Proveedor => config?.RaizProveedores,
+            TipoTerceroContable.Acreedor => config?.RaizAcreedores,
+            TipoTerceroContable.Trabajador => config?.RaizTrabajadores,
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(over) ? Raiz(tipo) : over!;
+    }
 
     /// <summary>
     /// Siguiente código libre para una raíz y longitud dadas, a partir de los códigos ya existentes.
@@ -128,7 +147,7 @@ public sealed class ObtenerSiguienteSubcuenta
         var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         var modo = config?.Modo ?? ModoContabilidad.Simple;
         var longitud = config?.LongitudSubcuenta ?? ConfiguracionContabilidad.LongitudSubcuentaDefecto;
-        var raiz = SubcuentasTerceros.Raiz(tipo);
+        var raiz = SubcuentasTerceros.RaizDe(config, tipo);
         if (modo != ModoContabilidad.Completo)
         {
             return new SubcuentaTerceroDto(tipo.ToString(), Guid.Empty, raiz, false);
@@ -169,7 +188,7 @@ public sealed class ObtenerSubcuentaTercero
     {
         var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         var modo = config?.Modo ?? ModoContabilidad.Simple;
-        var raiz = SubcuentasTerceros.Raiz(tipo);
+        var raiz = SubcuentasTerceros.RaizDe(config, tipo);
         if (modo != ModoContabilidad.Completo)
         {
             return new SubcuentaTerceroDto(tipo.ToString(), terceroId, raiz, false);
@@ -208,7 +227,7 @@ public sealed class AsignarSubcuentaTercero
         var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         var modo = config?.Modo ?? ModoContabilidad.Simple;
         var longitud = config?.LongitudSubcuenta ?? ConfiguracionContabilidad.LongitudSubcuentaDefecto;
-        var raiz = SubcuentasTerceros.Raiz(comando.Tipo);
+        var raiz = SubcuentasTerceros.RaizDe(config, comando.Tipo);
 
         // Modo Simple: no hay subcuenta individual; todos comparten la raíz.
         if (modo != ModoContabilidad.Completo)

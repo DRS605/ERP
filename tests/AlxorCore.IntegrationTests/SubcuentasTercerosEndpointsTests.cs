@@ -128,4 +128,42 @@ public sealed class SubcuentasTercerosEndpointsTests : IClassFixture<FabricaApiP
         asiento.Apuntes.Should().Contain(x => x.CuentaCodigo == "43000001" && x.Debe == 1210m);
         asiento.Apuntes.Should().NotContain(x => x.CuentaCodigo == "430");
     }
+
+    private sealed record ConfigRaicesResp(string RaizClientes, string RaizProveedores, string RaizAcreedores, string RaizTrabajadores);
+
+    [Fact]
+    public async Task Personalizar_la_raiz_de_cliente_cambia_la_autonumeracion()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await ModoAsync(cliente, "Completo");
+
+        var cfg = await (await cliente.PutAsJsonAsync("/contabilidad/raices-tercero", new { Clientes = "4300" }))
+            .Content.ReadFromJsonAsync<ConfigRaicesResp>();
+        cfg!.RaizClientes.Should().Be("4300");
+        cfg.RaizProveedores.Should().Be("400"); // sin tocar => PGC
+
+        // La subcuenta siguiente usa la nueva raíz (longitud 8 => 4300 + 4 dígitos).
+        (await cliente.GetFromJsonAsync<SubcuentaResp>("/contabilidad/subcuenta-siguiente?tipo=Cliente"))!.CuentaCodigo.Should().Be("43000001");
+        var asignada = await (await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = Guid.NewGuid(), Nombre = "Nuevo" })).Content.ReadFromJsonAsync<SubcuentaResp>();
+        asignada!.CuentaCodigo.Should().StartWith("4300");
+    }
+
+    [Fact]
+    public async Task Una_raiz_fuera_del_grupo_del_PGC_devuelve_400()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        (await cliente.PutAsJsonAsync("/contabilidad/raices-tercero", new { Clientes = "5700" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task No_se_puede_cambiar_la_raiz_si_ya_hay_subcuentas_asignadas()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await ModoAsync(cliente, "Completo");
+        await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = Guid.NewGuid(), Nombre = "Ya asignado" });
+
+        (await cliente.PutAsJsonAsync("/contabilidad/raices-tercero", new { Clientes = "4300" }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
 }
