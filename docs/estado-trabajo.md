@@ -1,0 +1,47 @@
+# Estado de trabajo — Core Evolution
+
+> Nota de continuidad. Si se pierde el hilo de la conversación, **leer este fichero
+> primero**. Refleja dónde estamos, qué está hecho y qué sigue. El trabajo real vive
+> en git (commits pusheados) y en los ficheros del repo, no en el chat.
+
+Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
+
+## Hecho y pusheado (últimos incrementos)
+
+- `d9317f2` — Terceros: maestro de **comerciales/agentes** y asignación en cliente
+  (dominio `Comercial`, API `/comerciales`, migración, 9 tests unitarios + 6 de
+  integración, docs en `docs/modulos/terceros.md`). **Incremento cerrado.**
+- `173ed97` — UI: estilo limpio también en facturas, sujetos, artículos y gastos.
+- `34930d1` — UI: columnas elegibles y multifiltro en los listados paginados.
+
+## En curso
+
+**Estudio de Hispatec como mapa funcional** (NO copia literal — referencia de dominio
+para construir implementación original, en español, Clean Architecture).
+
+- Extractor de catálogo listo: `scratchpad/hispatec-esquema.sql` (8 consultas sobre
+  catálogos de SQL Server → exportar cada rejilla a CSV).
+- Pendiente del usuario: ejecutar en SSMS y traer los CSV a la carpeta scratchpad
+  (`2_resumen_por_esquema.csv` + `1_tablas.csv` primero, para triaje rápido).
+- Reglas: el esquema de Hispatec **no se commitea** (queda en scratchpad), **solo
+  catálogo** (nada de datos de negocio / INSERTs), y se usa para reimplementar, no copiar.
+
+## Backlog ficha clientes/proveedores (puede reordenarse tras el estudio Hispatec)
+
+1. ~~Agente/comercial~~ ✅ hecho (`d9317f2`)
+2. Riesgo vivo (crédito consumido / pendiente de cobro + aviso al facturar) —
+   existe `RiesgoEndpointsTests.cs`, **auditar antes de construir**.
+3. Zona / ruta de reparto.
+4. Observaciones + datos de envío.
+5. Tarifas / listas de precios + descuento comercial.
+
+Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
+
+## Recordatorios de proceso
+
+- Un módulo terminado por completo antes del siguiente (dominio · API · persistencia ·
+  tests unitarios · tests integración · documentación).
+- `Resultado`/`Error` (Validacion→400, NoEncontrado→404, Conflicto→409). Multiempresa.
+- Compilación estricta `TreatWarningsAsErrors`.
+- Para no disparar compactaciones: ficheros grandes (esquemas, dumps) van a disco, no
+  al chat; se leen desde el scratchpad.
