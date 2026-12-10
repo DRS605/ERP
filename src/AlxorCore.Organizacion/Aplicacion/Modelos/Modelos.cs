@@ -5,10 +5,10 @@ namespace AlxorCore.Organizacion.Aplicacion.Modelos;
 
 /// <summary>Vista completa de una empresa.</summary>
 /// <summary>Vista de una forma de pago (modalidad: contado, aplazada…).</summary>
-public sealed record FormaPagoDto(Guid Id, string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico, bool Activo)
+public sealed record FormaPagoDto(Guid Id, string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico, bool Activo, int NumeroPlazos, int DiasEntrePlazos, int? DiaPagoFijo, string ResumenPlazos)
 {
     public static FormaPagoDto Desde(AlxorCore.Organizacion.Dominio.FormaPago f) =>
-        new(f.Id, f.Nombre, f.GeneraVencimiento, f.DiasVencimiento, f.RegistrarPagoAutomatico, f.Activo);
+        new(f.Id, f.Nombre, f.GeneraVencimiento, f.DiasVencimiento, f.RegistrarPagoAutomatico, f.Activo, f.NumeroPlazos, f.DiasEntrePlazos, f.DiaPagoFijo, f.ResumenPlazos);
 }
 
 public sealed record EmpresaDto(

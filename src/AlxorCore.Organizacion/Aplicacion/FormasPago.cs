@@ -6,7 +6,7 @@ using AlxorCore.Organizacion.Dominio;
 namespace AlxorCore.Organizacion.Aplicacion;
 
 /// <summary>Datos de una forma de pago (crear/actualizar).</summary>
-public sealed record DatosFormaPago(string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico);
+public sealed record DatosFormaPago(string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico, int NumeroPlazos = 1, int DiasEntrePlazos = 0, int? DiaPagoFijo = null);
 
 /// <summary>Lista las formas de pago de la empresa activa.</summary>
 public sealed class ListarFormasPago
@@ -44,7 +44,7 @@ public sealed class GuardarFormaPago
                 return Resultado.Fallo<FormaPagoDto>(Error.NoEncontrado("forma_pago.no_encontrada", "La forma de pago no existe."));
             }
 
-            var r = existente.Actualizar(datos.Nombre, datos.GeneraVencimiento, datos.DiasVencimiento, datos.RegistrarPagoAutomatico);
+            var r = existente.Actualizar(datos.Nombre, datos.GeneraVencimiento, datos.DiasVencimiento, datos.RegistrarPagoAutomatico, datos.NumeroPlazos, datos.DiasEntrePlazos, datos.DiaPagoFijo);
             if (r.EsFallo)
             {
                 return Resultado.Fallo<FormaPagoDto>(r.Error);
@@ -54,7 +54,7 @@ public sealed class GuardarFormaPago
         }
         else
         {
-            var creada = FormaPago.Crear(empresaId, datos.Nombre, datos.GeneraVencimiento, datos.DiasVencimiento, datos.RegistrarPagoAutomatico);
+            var creada = FormaPago.Crear(empresaId, datos.Nombre, datos.GeneraVencimiento, datos.DiasVencimiento, datos.RegistrarPagoAutomatico, datos.NumeroPlazos, datos.DiasEntrePlazos, datos.DiaPagoFijo);
             if (creada.EsFallo)
             {
                 return Resultado.Fallo<FormaPagoDto>(creada.Error);

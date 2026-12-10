@@ -3963,7 +3963,7 @@
       const formas=await api("/formas-pago").catch(()=>[]);
       _cacheFormasPago=formas;
       const comp=f=>{
-        const venc=f.generaVencimiento?(f.diasVencimiento>0?(f.diasVencimiento+" días"):"contado"):"sin vencimiento";
+        const venc=f.generaVencimiento?(f.resumenPlazos||(f.diasVencimiento>0?(f.diasVencimiento+" días"):"contado")):"sin vencimiento";
         const pago=f.registrarPagoAutomatico?'<span class="pill ok" style="margin-left:6px">registra el pago</span>':"";
         return `${venc}${pago}`;
       };
@@ -3981,16 +3981,22 @@
       abrir(f?"Editar forma de pago":"Nueva forma de pago",`
         <label>Nombre</label><input id="fp_nombre" placeholder="Ej. Contado (pagado), Transferencia 30 días"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_venc" type="checkbox" style="width:auto" onchange="document.getElementById('fp_dias_box').style.display=this.checked?'block':'none'"/> Genera vencimiento (documento aplazado)</label>
-        <div id="fp_dias_box" style="display:none;margin-top:8px"><label>Días hasta el vencimiento</label><input id="fp_dias" type="number" value="30"/></div>
+        <div id="fp_dias_box" style="display:none;margin-top:8px">
+          <div class="grid2"><div><label>Días hasta el 1er vencimiento</label><input id="fp_dias" type="number" value="30"/></div><div><label>Nº de plazos</label><input id="fp_plazos" type="number" min="1" max="36" value="1" oninput="document.getElementById('fp_entre_box').style.display=Number(this.value)>1?'block':'none'"/></div></div>
+          <div class="grid2"><div id="fp_entre_box" style="display:none"><label>Días entre plazos</label><input id="fp_entre" type="number" value="30"/></div><div><label>Día de pago fijo (opcional)</label><input id="fp_diafijo" type="number" min="1" max="31" placeholder="—"/></div></div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Ej. 30/60/90 días: 30 al 1er vencimiento, 3 plazos, 30 días entre plazos. El día de pago fijo mueve cada vencimiento a ese día del mes.</p>
+        </div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_pago" type="checkbox" style="width:auto"/> Registrar el pago automáticamente (documento ya pagado)</label>
         <p class="muted" style="font-size:12px;margin:10px 0 0">Si el pago lo registras a mano, deja esta casilla desmarcada para no duplicarlo.</p>`,
         async()=>{
           const genera=document.getElementById("fp_venc").checked;
-          const b=JSON.stringify({nombre:val("fp_nombre"),generaVencimiento:genera,diasVencimiento:genera?Number(val("fp_dias")||0):0,registrarPagoAutomatico:document.getElementById("fp_pago").checked});
+          const plazos=genera?Math.max(1,Number(val("fp_plazos")||1)):1;
+          const diafijo=val("fp_diafijo");
+          const b=JSON.stringify({nombre:val("fp_nombre"),generaVencimiento:genera,diasVencimiento:genera?Number(val("fp_dias")||0):0,registrarPagoAutomatico:document.getElementById("fp_pago").checked,numeroPlazos:plazos,diasEntrePlazos:plazos>1?Number(val("fp_entre")||0):0,diaPagoFijo:diafijo?Number(diafijo):null});
           await api("/formas-pago"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
           toast("Forma de pago guardada.","ok"); vAjustes();
         });
-      if(f){ rellenar({fp_nombre:f.nombre,fp_dias:f.diasVencimiento||30}); document.getElementById("fp_venc").checked=!!f.generaVencimiento; document.getElementById("fp_dias_box").style.display=f.generaVencimiento?"block":"none"; document.getElementById("fp_pago").checked=!!f.registrarPagoAutomatico; }
+      if(f){ rellenar({fp_nombre:f.nombre,fp_dias:f.diasVencimiento||30,fp_plazos:f.numeroPlazos||1,fp_entre:f.diasEntrePlazos||30,fp_diafijo:f.diaPagoFijo||""}); document.getElementById("fp_venc").checked=!!f.generaVencimiento; document.getElementById("fp_dias_box").style.display=f.generaVencimiento?"block":"none"; document.getElementById("fp_entre_box").style.display=(f.numeroPlazos||1)>1?"block":"none"; document.getElementById("fp_pago").checked=!!f.registrarPagoAutomatico; }
     }
     async function eliminarFormaPago(id){
       if(!confirm("¿Desactivar esta forma de pago?"))return;

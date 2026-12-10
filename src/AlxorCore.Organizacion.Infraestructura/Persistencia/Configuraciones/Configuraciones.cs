@@ -214,9 +214,13 @@ internal sealed class ConfiguracionFormaPago : IEntityTypeConfiguration<FormaPag
         builder.Property(f => f.Nombre).HasColumnName("nombre").HasMaxLength(FormaPago.LongitudMaximaNombre).IsRequired();
         builder.Property(f => f.GeneraVencimiento).HasColumnName("genera_vencimiento").IsRequired();
         builder.Property(f => f.DiasVencimiento).HasColumnName("dias_vencimiento").IsRequired();
+        builder.Property(f => f.NumeroPlazos).HasColumnName("numero_plazos").IsRequired().HasDefaultValue(1);
+        builder.Property(f => f.DiasEntrePlazos).HasColumnName("dias_entre_plazos").IsRequired().HasDefaultValue(0);
+        builder.Property(f => f.DiaPagoFijo).HasColumnName("dia_pago_fijo");
         builder.Property(f => f.RegistrarPagoAutomatico).HasColumnName("registrar_pago_automatico").IsRequired();
         builder.Property(f => f.Activo).HasColumnName("activo").IsRequired();
         builder.HasIndex(f => f.EmpresaId).HasDatabaseName("ix_forma_pago_empresa");
         builder.Ignore(f => f.EventosDominio);
+        builder.Ignore(f => f.ResumenPlazos);
     }
 }

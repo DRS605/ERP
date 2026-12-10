@@ -243,6 +243,16 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
 
+                    b.Property<int?>("DiaPagoFijo")
+                        .HasColumnType("integer")
+                        .HasColumnName("dia_pago_fijo");
+
+                    b.Property<int>("DiasEntrePlazos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("dias_entre_plazos");
+
                     b.Property<int>("DiasVencimiento")
                         .HasColumnType("integer")
                         .HasColumnName("dias_vencimiento");
@@ -260,6 +270,12 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("nombre");
+
+                    b.Property<int>("NumeroPlazos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("numero_plazos");
 
                     b.Property<bool>("RegistrarPagoAutomatico")
                         .HasColumnType("boolean")

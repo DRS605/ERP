@@ -73,3 +73,24 @@ aceptan `formaPagoDefectoId`.
 
 Vencimientos en varios plazos (p. ej. 30/60/90) generando una cartera multiplazo (hoy es un único
 vencimiento por documento).
+
+## Plazos de pago múltiples
+
+Además del vencimiento único (días desde la fecha del documento), una forma de pago puede repartir el
+importe en **varios plazos** y ajustarlos a un **día de pago fijo** del mes:
+
+- **Número de plazos** (`NumeroPlazos`, 1–36): en cuántos vencimientos se reparte el importe (1 = pago
+  único).
+- **Días entre plazos** (`DiasEntrePlazos`): separación entre vencimientos consecutivos. Con
+  `DiasVencimiento = 30`, `NumeroPlazos = 3` y `DiasEntrePlazos = 30` se obtiene **30/60/90 días**.
+- **Día de pago fijo** (`DiaPagoFijo`, 1–31, opcional): cada vencimiento se mueve a ese día del mes (p.
+  ej. «siempre el día 5»); si el día ya pasó, salta al mes siguiente.
+
+El dominio expone `FormaPago.CalcularVencimientos(total, fechaBase)`, que reparte el total a partes
+iguales (el último plazo absorbe el redondeo, de modo que la suma cuadra con el total) y aplica el día de
+pago fijo. El resumen legible (`ResumenPlazos`, p. ej. «30/60/90 días, día 5» o «Contado») se muestra en
+el listado. El campo `dias_vencimiento` sigue siendo el del **primer** plazo.
+
+> Pendiente (otro incremento, afecta a la cartera): hoy la factura guarda **un** `FechaVencimiento`; para
+> persistir y proyectar los N vencimientos en la cartera de efectos hay que extender Factura y la
+> proyección de tesorería. El calculador y el maestro ya están listos para ese paso.

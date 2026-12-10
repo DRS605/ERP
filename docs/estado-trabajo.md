@@ -8,6 +8,11 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Organización: **Plazos de pago múltiples** en formas de pago (`FormaPago` gana NumeroPlazos,
+  DiasEntrePlazos, DiaPagoFijo + calculador `CalcularVencimientos` que reparte el total en N
+  vencimientos con día de pago fijo; `ResumenPlazos`). Migración `FormaPagoPlazos`, UI en el modal de
+  forma de pago, 10 tests unitarios + 3 de integración, docs. **Pendiente (otro incremento):** hilar
+  los N vencimientos en la cartera (hoy la factura guarda un único FechaVencimiento).
 - Terceros: maestro **Transportistas** (`Transportista`: nombre único, código, NIF, teléfono, email) +
   asignación `Cliente.TransportistaHabitualId`. API `/transportistas`, migración `Transportistas`,
   UI *Datos maestros → Transportistas* + desplegable en ficha de cliente, 4 tests unitarios + 4 de
