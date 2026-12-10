@@ -157,6 +157,38 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         }
     }
 
+    public const int LongitudMaximaDireccionEnvio = 300;
+
+    /// <summary>Almacén de salida de la mercancía de esta factura (dimensión logística). Null = sin almacén.</summary>
+    public Guid? AlmacenId { get; private set; }
+
+    /// <summary>Nombre del almacén de salida congelado al emitir (para el documento y los listados). Null = sin almacén.</summary>
+    public string? AlmacenNombre { get; private set; }
+
+    /// <summary>
+    /// Dirección de envío (lugar de entrega) cuando difiere de la dirección fiscal del cliente. Texto libre
+    /// congelado en la factura; si está vacío, la entrega se hace en la dirección fiscal. Se imprime en el
+    /// documento y es la base del albarán.
+    /// </summary>
+    public string? DireccionEnvio { get; private set; }
+
+    /// <summary>Fija el almacén de salida (id y nombre) y la dirección de envío de la factura.</summary>
+    public void EstablecerEnvio(Guid? almacenId, string? almacenNombre, string? direccionEnvio)
+    {
+        if (almacenId is { } a && a != Guid.Empty)
+        {
+            AlmacenId = a;
+            AlmacenNombre = Recortar(almacenNombre, LongitudMaximaComercial);
+        }
+        else
+        {
+            AlmacenId = null;
+            AlmacenNombre = null;
+        }
+
+        DireccionEnvio = Recortar(direccionEnvio, LongitudMaximaDireccionEnvio);
+    }
+
     /// <summary>
     /// Mención(es) legal(es) que deben figurar en la factura por la naturaleza del IVA de sus líneas
     /// (exención, no sujeción, inversión del sujeto pasivo, operación intracomunitaria…). Null = ninguna.

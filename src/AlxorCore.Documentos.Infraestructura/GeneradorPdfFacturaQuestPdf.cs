@@ -67,6 +67,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         {
                             col.Item().Text($"Comercial: {factura.ComercialNombre}");
                         }
+
+                        if (!string.IsNullOrWhiteSpace(factura.AlmacenNombre))
+                        {
+                            col.Item().Text($"Almacén: {factura.AlmacenNombre}");
+                        }
                     });
                 });
 
@@ -79,6 +84,12 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         if (!string.IsNullOrWhiteSpace(factura.ClienteNif))
                         {
                             cliente.Item().Text($"NIF: {factura.ClienteNif}");
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(factura.DireccionEnvio))
+                        {
+                            cliente.Item().PaddingTop(4).Text("Enviar a").Bold().FontSize(9);
+                            cliente.Item().Text(factura.DireccionEnvio).FontSize(9).FontColor(Colors.Grey.Darken2);
                         }
                     });
 

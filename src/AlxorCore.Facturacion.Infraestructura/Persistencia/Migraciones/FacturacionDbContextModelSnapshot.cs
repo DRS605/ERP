@@ -194,6 +194,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("actividad_negocio_id");
 
+                    b.Property<Guid?>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<string>("AlmacenNombre")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("almacen_nombre");
+
                     b.Property<decimal>("BaseImponible")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("base_imponible");
@@ -257,6 +266,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("CuotaIva")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva");
+
+                    b.Property<string>("DireccionEnvio")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("direccion_envio");
 
                     b.Property<int>("Ejercicio")
                         .HasColumnType("integer")

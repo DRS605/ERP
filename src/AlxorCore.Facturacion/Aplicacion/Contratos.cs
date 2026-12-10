@@ -51,7 +51,10 @@ public sealed record FacturaDto(
     string? Referencia = null,
     string? Observaciones = null,
     Guid? ComercialId = null,
-    string? ComercialNombre = null)
+    string? ComercialNombre = null,
+    Guid? AlmacenId = null,
+    string? AlmacenNombre = null,
+    string? DireccionEnvio = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -64,7 +67,8 @@ public sealed record FacturaDto(
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio)).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
-        ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre);
+        ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
+        AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio);
 }
 
 /// <summary>Resumen de factura para listados y libros de IVA.</summary>

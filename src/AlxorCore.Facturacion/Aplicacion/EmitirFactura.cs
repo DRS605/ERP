@@ -40,7 +40,9 @@ public sealed record EmitirFacturaComando(
     IReadOnlyList<CargoComando>? Cargos = null,
     string? Referencia = null,
     string? Observaciones = null,
-    Guid? ComercialId = null);
+    Guid? ComercialId = null,
+    Guid? AlmacenId = null,
+    string? DireccionEnvio = null);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -73,6 +75,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente _condicionesCobro;
     private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
     private readonly IRepositorioComerciales _comerciales;
+    private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IReloj _reloj;
 
     public EmitirFactura(
@@ -93,12 +96,14 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente condicionesCobro,
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
         IRepositorioComerciales comerciales,
+        AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IReloj reloj)
     {
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
         _precios = precios;
         _comerciales = comerciales;
+        _almacenes = almacenes;
         _clientes = clientes;
         _productos = productos;
         _numeracion = numeracion;
@@ -292,6 +297,18 @@ public sealed class EmitirFactura
         {
             var comercial = await _comerciales.ObtenerPorIdAsync(cmid, ct).ConfigureAwait(false);
             factura.Valor.EstablecerComercial(comercial is null ? null : cmid, comercial?.Nombre);
+        }
+
+        // Almacén de salida (dimensión logística) y dirección de envío. El nombre del almacén se congela;
+        // si el id no corresponde a un almacén de la empresa, la factura queda sin almacén.
+        if (comando.AlmacenId is { } almId)
+        {
+            var nombreAlmacen = await _almacenes.NombreAsync(empresaId, almId, ct).ConfigureAwait(false);
+            factura.Valor.EstablecerEnvio(nombreAlmacen is null ? null : almId, nombreAlmacen, comando.DireccionEnvio);
+        }
+        else
+        {
+            factura.Valor.EstablecerEnvio(null, null, comando.DireccionEnvio);
         }
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);

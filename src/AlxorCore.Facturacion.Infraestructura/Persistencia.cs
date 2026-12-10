@@ -85,6 +85,9 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.Observaciones).HasColumnName("observaciones").HasMaxLength(Factura.LongitudMaximaObservaciones);
         builder.Property(f => f.ComercialId).HasColumnName("comercial_id");
         builder.Property(f => f.ComercialNombre).HasColumnName("comercial_nombre").HasMaxLength(Factura.LongitudMaximaComercial);
+        builder.Property(f => f.AlmacenId).HasColumnName("almacen_id");
+        builder.Property(f => f.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(Factura.LongitudMaximaComercial);
+        builder.Property(f => f.DireccionEnvio).HasColumnName("direccion_envio").HasMaxLength(Factura.LongitudMaximaDireccionEnvio);
 
         builder.Property(f => f.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(f => f.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();

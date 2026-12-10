@@ -84,7 +84,11 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
   `FacturaResumen`, PDF (línea *Comercial*), modal (desplegable *Comercial*) y ficha de
   detalle; la **liquidación de comisiones** pasa a usar el comercial congelado de la factura
   (cae al del cliente en facturas antiguas). 3 tests de integración. **Pendiente de commit.**
-- Almacén de salida + dirección de envío (multi-dirección del sujeto). *(pendiente)*
+- **Factura: almacén de salida + dirección de envío** — `Factura.AlmacenId`/`AlmacenNombre`
+  (congelado vía puerto `IConsultaAlmacenes`, Inventario→Núcleo→Facturación) y `DireccionEnvio`
+  (texto, 300). Comando, `FacturaDto`, migración `FacturaAlmacenEnvio`, PDF (*Almacén* en
+  cabecera + bloque *Enviar a*), modal (desplegable almacén + cuadro de envío) y ficha. 3 tests.
+  **Pendiente de commit.** *(autocompletar el envío desde las direcciones del sujeto: futuro)*
 - Condición de entrega / Incoterms, portes. *(pendiente)*
 - Descuento de pronto pago. *(pendiente)*
 - Tarifa también en pedido/albarán. *(futuro)*

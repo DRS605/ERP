@@ -200,6 +200,23 @@ del cliente en facturas antiguas que aún no lo tienen (compatibilidad hacia atr
 factura hay un desplegable *Comercial* («— Según el cliente —» por defecto); el PDF imprime una
 línea *Comercial* en la cabecera y la ficha de la factura lo muestra junto a la referencia.
 
+## Almacén de salida y dirección de envío
+
+La factura guarda, como dimensión **logística** (no fiscal, no altera importes):
+
+- **Almacén de salida** (`AlmacenId` + `AlmacenNombre`): el almacén desde el que se expide la
+  mercancía. El nombre se congela al emitir resolviéndolo por el puerto
+  `IConsultaAlmacenes` (lo publica Inventario; Facturación no depende de ese módulo). Si el id no
+  corresponde a un almacén de la empresa, la factura queda sin almacén.
+- **Dirección de envío** (`DireccionEnvio`, máx. 300): lugar de entrega cuando difiere de la
+  dirección fiscal del cliente (texto libre congelado). Vacía = se entrega en la dirección fiscal.
+
+Ambos se fijan con `Factura.EstablecerEnvio` y viajan en `EmitirFacturaComando`
+(`AlmacenId`, `DireccionEnvio`). El PDF imprime el *Almacén* en la cabecera y un bloque *Enviar a*
+bajo el cliente; el modal de factura ofrece el desplegable de almacén y un cuadro de dirección de
+envío, y la ficha de detalle los muestra. *Mejora futura: autocompletar la dirección de envío
+eligiéndola entre las direcciones del sujeto del cliente.*
+
 ## Persistencia
 
 - Esquema **`facturacion`**: `factura` y `linea_factura`; `factura_recurrente` y `linea_recurrente`
