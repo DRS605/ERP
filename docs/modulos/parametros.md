@@ -125,6 +125,34 @@ Contabilidad) adelantando el control al momento de **crear** el documento.
 - Fecha nula elimina el bloqueo y vuelve a permitir la fecha.
 - Tipo no bloqueable o desconocido → 400.
 
+## Cargos/abonos por defecto
+
+Recargos o descuentos de documento que se **aplican automáticamente** a las facturas de venta: recargo
+financiero, gastos de gestión, ecotasa, descuento comercial… Cada uno tiene un **concepto**, un **valor**
+(importe fijo o porcentaje sobre el neto), un **código de IVA**, y los indicadores **abono** (resta) y
+**activo**. Se añaden como líneas de la factura por el mismo motor que el resto de cargos de documento.
+
+- Un **porcentaje** se calcula sobre el neto de las líneas de producto; un **abono** resta.
+- Son **por empresa**. El comando de emisión acepta `OmitirCargosDefecto` para no aplicarlos en una
+  factura concreta.
+
+### Diseño
+
+- Agregado **`CargoAbonoDefecto`** (`AlxorCore.Facturacion`), por empresa. Validación: concepto y código
+  de IVA obligatorios, valor ≥ 0 (el signo lo da *abono*), porcentaje ≤ 100.
+- `EmitirFactura` añade los **activos** (orden ascendente) a la lista de cargos del documento antes de
+  expandirlos a líneas, salvo que el comando indique `OmitirCargosDefecto`.
+- API: `GET/POST /parametros/cargos-defecto`, `PUT /parametros/cargos-defecto/{id}`,
+  `PUT /parametros/cargos-defecto/{id}/activo` y `DELETE /parametros/cargos-defecto/{id}`. Permiso:
+  *ajustes de empresa*.
+
+### Tests
+
+- Crear y listar; concepto/IVA obligatorios, valor negativo y porcentaje > 100 → 400.
+- Un cargo fijo de 10 sobre una base de 100 → base 110, total 133,10.
+- Un abono del 10% → base 90, total 108,90.
+- `OmitirCargosDefecto` y un cargo desactivado no se aplican.
+
 ## Referencia: los parámetros de Hispatec
 
 Como referencia de dominio (no copia), Hispatec gestiona los parámetros con una **tabla central

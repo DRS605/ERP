@@ -46,7 +46,8 @@ public sealed record EmitirFacturaComando(
     string? Incoterm = null,
     Guid? TransportistaId = null,
     PortesFactura Portes = PortesFactura.NoAplica,
-    decimal DescuentoProntoPago = 0m);
+    decimal DescuentoProntoPago = 0m,
+    bool OmitirCargosDefecto = false);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -82,6 +83,7 @@ public sealed class EmitirFactura
     private readonly IRepositorioTransportistas _transportistas;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IControlBloqueoDocumentos _control;
+    private readonly IRepositorioCargosDefecto _cargosDefecto;
     private readonly IReloj _reloj;
 
     public EmitirFactura(
@@ -105,9 +107,11 @@ public sealed class EmitirFactura
         IRepositorioTransportistas transportistas,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IControlBloqueoDocumentos control,
+        IRepositorioCargosDefecto cargosDefecto,
         IReloj reloj)
     {
         _control = control;
+        _cargosDefecto = cargosDefecto;
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
         _precios = precios;
@@ -191,6 +195,18 @@ public sealed class EmitirFactura
         // Descuento por pronto pago (cabecera): se traduce a un abono de documento, con el IVA de la
         // primera línea de producto, para que reduzca base, IVA y total por el mismo motor que los cargos.
         var cargos = new List<CargoComando>(comando.Cargos ?? []);
+
+        // Cargos/abonos por defecto de la empresa (recargo financiero, ecotasa, descuento comercial…):
+        // se aplican automáticamente, salvo que el comando los omita. El % se calcula sobre el neto igual
+        // que el resto de cargos de documento.
+        if (!comando.OmitirCargosDefecto)
+        {
+            foreach (var d in await _cargosDefecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false))
+            {
+                cargos.Add(new CargoComando(d.Concepto, d.Valor, d.CodigoIva, d.Porcentaje, d.EsAbono));
+            }
+        }
+
         var prontoPago = Math.Clamp(comando.DescuentoProntoPago, 0m, 100m);
         if (prontoPago > 0m && lineas.Count > 0)
         {

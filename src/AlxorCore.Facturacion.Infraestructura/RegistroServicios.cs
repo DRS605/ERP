@@ -43,6 +43,8 @@ public static class RegistroServicios
         servicios.AddScoped<EncolarSalida>();
         servicios.AddScoped<DespacharSalida>();
 
+        servicios.AddScoped<IRepositorioCargosDefecto, RepositorioCargosDefecto>();
+        servicios.AddScoped<GestionCargosDefecto>();
         servicios.AddScoped<EmitirFactura>();
         servicios.AddScoped<EmitirTicket>();
         servicios.AddScoped<EmitirRectificativa>();

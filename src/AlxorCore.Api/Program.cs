@@ -258,6 +258,7 @@ app.MapearTerceros();
 app.MapearSujetos();
 app.MapearActividades();
 app.MapearParametros();
+app.MapearCargosDefecto();
 app.MapearCatalogo();
 app.MapearTiposIva();
 app.MapearFacturacion();

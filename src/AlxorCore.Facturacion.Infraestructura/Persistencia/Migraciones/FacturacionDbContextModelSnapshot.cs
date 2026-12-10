@@ -77,6 +77,65 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("albaran_venta", "facturacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.CargoAbonoDefecto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("CodigoIva")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("codigo_iva");
+
+                    b.Property<string>("Concepto")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("concepto");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<bool>("EsAbono")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_abono");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<bool>("Porcentaje")
+                        .HasColumnType("boolean")
+                        .HasColumnName("porcentaje");
+
+                    b.Property<decimal>("Valor")
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("valor");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Activo", "Orden")
+                        .HasDatabaseName("ix_cargo_abono_defecto_empresa");
+
+                    b.ToTable("cargo_abono_defecto", "facturacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.CartaPorte", b =>
                 {
                     b.Property<Guid>("Id")

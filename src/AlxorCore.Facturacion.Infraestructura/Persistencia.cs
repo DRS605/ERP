@@ -36,6 +36,8 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<MensajeSalida> MensajesSalida => Set<MensajeSalida>();
 
+    public DbSet<CargoAbonoDefecto> CargosAbonoDefecto => Set<CargoAbonoDefecto>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -537,6 +539,48 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
             .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId))
             .ToList();
     }
+}
+
+internal sealed class ConfiguracionCargoAbonoDefecto : IEntityTypeConfiguration<CargoAbonoDefecto>
+{
+    public void Configure(EntityTypeBuilder<CargoAbonoDefecto> builder)
+    {
+        builder.ToTable("cargo_abono_defecto");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id");
+        builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(c => c.Concepto).HasColumnName("concepto").HasMaxLength(CargoAbonoDefecto.LongitudConcepto).IsRequired();
+        builder.Property(c => c.Valor).HasColumnName("valor").HasColumnType("numeric(14,4)").IsRequired();
+        builder.Property(c => c.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+        builder.Property(c => c.Porcentaje).HasColumnName("porcentaje").IsRequired();
+        builder.Property(c => c.EsAbono).HasColumnName("es_abono").IsRequired();
+        builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(c => c.Orden).HasColumnName("orden").IsRequired();
+        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(c => new { c.EmpresaId, c.Activo, c.Orden }).HasDatabaseName("ix_cargo_abono_defecto_empresa");
+        builder.Ignore(c => c.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioCargosDefecto : IRepositorioCargosDefecto
+{
+    private readonly FacturacionDbContext _contexto;
+
+    public RepositorioCargosDefecto(FacturacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(CargoAbonoDefecto cargo) => _contexto.CargosAbonoDefecto.Add(cargo);
+
+    public void Eliminar(CargoAbonoDefecto cargo) => _contexto.CargosAbonoDefecto.Remove(cargo);
+
+    public Task<CargoAbonoDefecto?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _contexto.CargosAbonoDefecto.SingleOrDefaultAsync(c => c.Id == id, ct);
+
+    public async Task<IReadOnlyList<CargoAbonoDefecto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.CargosAbonoDefecto.AsNoTracking().OrderBy(c => c.Orden).ThenBy(c => c.Concepto).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CargoAbonoDefecto>> ListarActivosAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.CargosAbonoDefecto.AsNoTracking().Where(c => c.Activo).OrderBy(c => c.Orden).ToListAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

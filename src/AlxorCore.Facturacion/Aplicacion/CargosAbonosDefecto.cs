@@ -1,0 +1,108 @@
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>Cargo/abono por defecto de la empresa.</summary>
+public sealed record CargoAbonoDefectoDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono, bool Activo, int Orden)
+{
+    public static CargoAbonoDefectoDto Desde(CargoAbonoDefecto c) =>
+        new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono, c.Activo, c.Orden);
+}
+
+/// <summary>Datos para crear o actualizar un cargo/abono por defecto.</summary>
+public sealed record CargoAbonoDefectoComando(string Concepto, decimal Valor, string CodigoIva, bool Porcentaje = false, bool EsAbono = false, int Orden = 0);
+
+/// <summary>Repositorio de cargos/abonos por defecto (por empresa).</summary>
+public interface IRepositorioCargosDefecto
+{
+    void Agregar(CargoAbonoDefecto cargo);
+
+    void Eliminar(CargoAbonoDefecto cargo);
+
+    Task<CargoAbonoDefecto?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+
+    Task<IReadOnlyList<CargoAbonoDefecto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Solo los activos, en orden de aplicación (para el motor de facturación).</summary>
+    Task<IReadOnlyList<CargoAbonoDefecto>> ListarActivosAsync(Guid empresaId, CancellationToken ct = default);
+}
+
+/// <summary>Caso de uso: gestionar (CRUD) los cargos/abonos por defecto de la empresa.</summary>
+public sealed class GestionCargosDefecto
+{
+    private readonly IRepositorioCargosDefecto _repositorio;
+    private readonly IUnidadDeTrabajoFacturacion _unidad;
+    private readonly IReloj _reloj;
+
+    public GestionCargosDefecto(IRepositorioCargosDefecto repositorio, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<IReadOnlyList<CargoAbonoDefectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(CargoAbonoDefectoDto.Desde).ToList();
+
+    public async Task<Resultado<CargoAbonoDefectoDto>> CrearAsync(Guid empresaId, CargoAbonoDefectoComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+        var creado = CargoAbonoDefecto.Crear(empresaId, comando.Concepto, comando.Valor, comando.CodigoIva, comando.Porcentaje, comando.EsAbono, comando.Orden, _reloj);
+        if (creado.EsFallo)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(creado.Error);
+        }
+
+        _repositorio.Agregar(creado.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(CargoAbonoDefectoDto.Desde(creado.Valor));
+    }
+
+    public async Task<Resultado<CargoAbonoDefectoDto>> ActualizarAsync(Guid empresaId, Guid id, CargoAbonoDefectoComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+        var cargo = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (cargo is null)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+        }
+
+        var r = cargo.Actualizar(comando.Concepto, comando.Valor, comando.CodigoIva, comando.Porcentaje, comando.EsAbono, comando.Orden, _reloj);
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(r.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(CargoAbonoDefectoDto.Desde(cargo));
+    }
+
+    public async Task<Resultado> ActivarAsync(Guid empresaId, Guid id, bool activo, CancellationToken ct = default)
+    {
+        var cargo = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (cargo is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+        }
+
+        cargo.Activar(activo, _reloj);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+
+    public async Task<Resultado> EliminarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var cargo = await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (cargo is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+        }
+
+        _repositorio.Eliminar(cargo);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}
