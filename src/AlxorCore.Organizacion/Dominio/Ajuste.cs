@@ -1,0 +1,161 @@
+using System.Globalization;
+using AlxorCore.Nucleo.Dominio;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+
+namespace AlxorCore.Organizacion.Dominio;
+
+/// <summary>Tipo de dato de un ajuste del catálogo. Determina cómo se valida y se interpreta el valor (texto).</summary>
+public enum TipoAjuste
+{
+    Texto,
+    Entero,
+    Numero,
+    Booleano,
+}
+
+/// <summary>
+/// Definición de un ajuste del <b>catálogo</b> (no un valor): clave estable, sección para agrupar en la UI,
+/// tipo de dato, valor por defecto y descripción. El catálogo es fijo en código (no editable en runtime),
+/// como en la mayoría de ERP la lista de parámetros la define el fabricante; lo configurable es el valor.
+/// </summary>
+public sealed record DefinicionAjuste(string Clave, string Seccion, TipoAjuste Tipo, string ValorPorDefecto, string Descripcion);
+
+/// <summary>
+/// Catálogo de <b>ajustes</b> de la instalación: la lista de parámetros tipados que Core reconoce. Cada
+/// ajuste se resuelve en cascada (valor de empresa → valor de grupo → valor por defecto del catálogo),
+/// evitando crear una columna o un agregado por cada opción simple.
+/// </summary>
+public static class CatalogoAjustes
+{
+    // Claves estables (contrato consumido por otros módulos vía IAjustes). No cambiar una vez publicadas.
+    public const string DecimalesPrecios = "decimales.precios";
+    public const string DecimalesCantidades = "decimales.cantidades";
+    public const string DivisaFuncional = "divisa.funcional";
+    public const string VentasPreciosIvaIncluido = "ventas.precios_iva_incluido";
+    public const string UnidadMedidaGeneral = "general.unidad_medida";
+
+    /// <summary>Definiciones reconocidas, en orden de presentación.</summary>
+    public static readonly IReadOnlyList<DefinicionAjuste> Definiciones = new[]
+    {
+        new DefinicionAjuste(DecimalesPrecios, "General", TipoAjuste.Entero, "2", "Número de decimales por defecto en los precios."),
+        new DefinicionAjuste(DecimalesCantidades, "General", TipoAjuste.Entero, "2", "Número de decimales por defecto en las cantidades."),
+        new DefinicionAjuste(DivisaFuncional, "General", TipoAjuste.Texto, "EUR", "Divisa funcional por defecto (código ISO)."),
+        new DefinicionAjuste(UnidadMedidaGeneral, "General", TipoAjuste.Texto, "UD", "Unidad de medida general por defecto."),
+        new DefinicionAjuste(VentasPreciosIvaIncluido, "Ventas", TipoAjuste.Booleano, "false", "Los precios de las líneas de venta se tratan con IVA incluido."),
+    };
+
+    private static readonly Dictionary<string, DefinicionAjuste> PorClave =
+        Definiciones.ToDictionary(d => d.Clave, StringComparer.Ordinal);
+
+    /// <summary>Devuelve la definición de una clave, o <c>null</c> si no está en el catálogo.</summary>
+    public static DefinicionAjuste? Buscar(string? clave) =>
+        clave is not null && PorClave.TryGetValue(clave, out var def) ? def : null;
+
+    /// <summary>Normaliza un valor según el tipo (recorta, pasa booleanos a <c>true/false</c>); <c>null</c> si no es válido.</summary>
+    public static string? Normalizar(DefinicionAjuste definicion, string? valor)
+    {
+        ArgumentNullException.ThrowIfNull(definicion);
+        var v = (valor ?? string.Empty).Trim();
+        switch (definicion.Tipo)
+        {
+            case TipoAjuste.Texto:
+                return v;
+            case TipoAjuste.Entero:
+                return int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+                    ? n.ToString(CultureInfo.InvariantCulture) : null;
+            case TipoAjuste.Numero:
+                return decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)
+                    ? d.ToString(CultureInfo.InvariantCulture) : null;
+            case TipoAjuste.Booleano:
+                if (bool.TryParse(v, out var b))
+                {
+                    return b ? "true" : "false";
+                }
+
+                return v is "1" ? "true" : v is "0" ? "false" : null;
+            default:
+                return null;
+        }
+    }
+}
+
+/// <summary>
+/// <b>Ajuste</b>: valor almacenado de un parámetro del catálogo para un grupo, con posible <b>override por
+/// empresa</b>. Una fila con <see cref="EmpresaId"/> nulo es el valor de grupo; con empresa, el override de
+/// esa empresa. Pertenece al grupo (holding). El valor se guarda como texto y se valida contra el tipo del
+/// catálogo (<see cref="CatalogoAjustes"/>).
+/// </summary>
+public sealed class Ajuste : RaizAgregadoGrupo<Guid>
+{
+    private Ajuste(Guid id)
+        : base(id, Guid.Empty)
+    {
+        Clave = null!;
+        Valor = null!;
+    }
+
+    private Ajuste(Guid id, Guid grupoId, Guid? empresaId, string clave, string valor, DateTimeOffset ahora)
+        : base(id, grupoId)
+    {
+        EmpresaId = empresaId;
+        Clave = clave;
+        Valor = valor;
+        CreadoEn = ahora;
+        ActualizadoEn = ahora;
+    }
+
+    /// <summary>Empresa del override; <c>null</c> para el valor de grupo.</summary>
+    public Guid? EmpresaId { get; private set; }
+
+    /// <summary>Clave del ajuste (debe existir en <see cref="CatalogoAjustes"/>).</summary>
+    public string Clave { get; private set; }
+
+    /// <summary>Valor como texto, interpretado según el tipo del catálogo.</summary>
+    public string Valor { get; private set; }
+
+    public DateTimeOffset CreadoEn { get; private set; }
+
+    public DateTimeOffset ActualizadoEn { get; private set; }
+
+    public static Resultado<Ajuste> Crear(Guid grupoId, Guid? empresaId, string? clave, string? valor, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+
+        var definicion = CatalogoAjustes.Buscar(clave);
+        if (definicion is null)
+        {
+            return Resultado.Fallo<Ajuste>(Error.Validacion("ajuste.clave_desconocida", "El ajuste indicado no existe en el catálogo."));
+        }
+
+        var normalizado = CatalogoAjustes.Normalizar(definicion, valor);
+        if (normalizado is null)
+        {
+            return Resultado.Fallo<Ajuste>(Error.Validacion("ajuste.valor_invalido", $"El valor no es válido para un ajuste de tipo {definicion.Tipo}."));
+        }
+
+        return Resultado.Ok(new Ajuste(Guid.NewGuid(), grupoId, empresaId, definicion.Clave, normalizado, reloj.AhoraUtc));
+    }
+
+    /// <summary>Cambia el valor, validándolo contra el tipo del catálogo.</summary>
+    public Resultado EstablecerValor(string? valor, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+
+        var definicion = CatalogoAjustes.Buscar(Clave);
+        if (definicion is null)
+        {
+            return Resultado.Fallo(Error.Validacion("ajuste.clave_desconocida", "El ajuste indicado no existe en el catálogo."));
+        }
+
+        var normalizado = CatalogoAjustes.Normalizar(definicion, valor);
+        if (normalizado is null)
+        {
+            return Resultado.Fallo(Error.Validacion("ajuste.valor_invalido", $"El valor no es válido para un ajuste de tipo {definicion.Tipo}."));
+        }
+
+        Valor = normalizado;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+}

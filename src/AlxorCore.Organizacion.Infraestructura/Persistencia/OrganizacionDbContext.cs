@@ -48,6 +48,8 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
 
     public DbSet<ParametroCodificacion> ParametrosCodificacion => Set<ParametroCodificacion>();
 
+    public DbSet<Ajuste> Ajustes => Set<Ajuste>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

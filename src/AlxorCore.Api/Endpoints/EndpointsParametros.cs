@@ -26,11 +26,26 @@ public static class EndpointsParametros
             .WithSummary("Fija la longitud del código (relleno con ceros) de los maestros.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        g.MapGet("/ajustes", ListarAjustesAsync)
+            .WithSummary("Catálogo de ajustes con su valor efectivo (empresa → grupo → defecto).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        g.MapPut("/ajustes", GuardarAjustesAsync)
+            .WithSummary("Fija el valor de uno o varios ajustes en su ámbito (grupo o empresa).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        g.MapDelete("/ajustes/{ambito}/{clave}", EliminarAjusteAsync)
+            .WithSummary("Elimina el valor de un ajuste en un ámbito (revierte al valor de grupo o al defecto).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         return rutas;
     }
 
     /// <summary>Un parámetro de codificación a guardar.</summary>
     public sealed record ParametroCodificacionPeticion(string Entidad, int Longitud);
+
+    /// <summary>Un ajuste a guardar: clave, ámbito («grupo» o «empresa») y valor.</summary>
+    public sealed record AjustePeticion(string Clave, string Ambito, string? Valor);
 
     private static async Task<IResult> ListarCodificacionAsync(IContextoEmpresa contexto, GestionParametrosCodificacion caso, CancellationToken ct)
     {
@@ -60,5 +75,72 @@ public static class EndpointsParametros
         }
 
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> ListarAjustesAsync(IContextoEmpresa contexto, GestionAjustes caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.ListarAsync(contexto.GrupoId.Value, contexto.EmpresaId, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> GuardarAjustesAsync(IReadOnlyList<AjustePeticion> peticion, IContextoEmpresa contexto, GestionAjustes caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        foreach (var p in peticion)
+        {
+            if (!TryParsearAmbito(p.Ambito, out var ambito))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("ajuste.ambito_invalido", "El ámbito debe ser «grupo» o «empresa»."));
+            }
+
+            var r = await caso.GuardarAsync(contexto.GrupoId.Value, contexto.EmpresaId, ambito, p.Clave, p.Valor, ct).ConfigureAwait(false);
+            if (r.EsFallo)
+            {
+                return ResultadosHttp.AProblema(r.Error);
+            }
+        }
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> EliminarAjusteAsync(string ambito, string clave, IContextoEmpresa contexto, GestionAjustes caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (!TryParsearAmbito(ambito, out var ambitoValor))
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("ajuste.ambito_invalido", "El ámbito debe ser «grupo» o «empresa»."));
+        }
+
+        var r = await caso.EliminarAsync(contexto.GrupoId.Value, contexto.EmpresaId, ambitoValor, clave, ct).ConfigureAwait(false);
+        return r.EsFallo ? ResultadosHttp.AProblema(r.Error) : Results.NoContent();
+    }
+
+    private static bool TryParsearAmbito(string? ambito, out AmbitoAjuste valor)
+    {
+        switch ((ambito ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            case "grupo":
+                valor = AmbitoAjuste.Grupo;
+                return true;
+            case "empresa":
+                valor = AmbitoAjuste.Empresa;
+                return true;
+            default:
+                valor = AmbitoAjuste.Grupo;
+                return false;
+        }
     }
 }

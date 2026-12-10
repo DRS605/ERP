@@ -1,9 +1,10 @@
 # Parámetros de la instalación
 
 Sección **Parámetros** (en *Administración*) para los ajustes tipados de la instalación. Core evita la
-"bolsa" genérica de miles de parámetros clave/valor (difícil de mantener) a favor de **parámetros
-tipados por área**, con su propia pantalla y validación. El primer bloque es la **codificación de
-maestros**.
+"bolsa" genérica de miles de parámetros clave/valor sin tipo (difícil de mantener) a favor de un modelo
+**tipado**: parámetros estructurados por área cuando la configuración es compleja (codificación, series,
+contabilidad…), y un **registro de ajustes** de catálogo cerrado para el resto de opciones simples
+(decimales, divisa, flags). Ambos validan el valor; nada es texto libre sin reglas.
 
 ## Codificación de maestros (longitud de código)
 
@@ -39,6 +40,50 @@ códigos **nuevos**; los existentes no se tocan.
 - Listar devuelve siempre las tres entidades (0 por defecto).
 - Longitud fuera de rango (0–12) → 400.
 
+## Registro de ajustes (catálogo tipado con resolución grupo/empresa)
+
+Para las opciones **simples** (un valor por parámetro) Core usa un **registro de ajustes**: un catálogo
+**cerrado y tipado** definido en código (`CatalogoAjustes`), no una bolsa abierta. Cada ajuste tiene
+clave estable, sección, tipo (`Texto`/`Entero`/`Numero`/`Booleano`), valor por defecto y descripción.
+Solo se **almacena el valor**, y únicamente cuando difiere del defecto.
+
+**Resolución en cascada**: el valor efectivo es `override de empresa → valor de grupo → valor por
+defecto del catálogo`. Así un holding fija un valor para todo el grupo y una empresa concreta puede
+sobreescribirlo, sin duplicar configuración.
+
+### Catálogo inicial
+
+| Clave | Tipo | Defecto | Sección |
+|-------|------|---------|---------|
+| `decimales.precios` | Entero | 2 | General |
+| `decimales.cantidades` | Entero | 2 | General |
+| `divisa.funcional` | Texto | EUR | General |
+| `general.unidad_medida` | Texto | UD | General |
+| `ventas.precios_iva_incluido` | Booleano | false | Ventas |
+
+Ampliar el catálogo es añadir una `DefinicionAjuste` (una línea), sin tocar esquema ni migración.
+
+### Diseño
+
+- Agregado **`Ajuste`** (`AlxorCore.Organizacion`), por grupo, con `EmpresaId` **nullable**: fila con
+  empresa nula = valor de grupo; con empresa = override. Dos índices únicos **filtrados** (uno para
+  `empresa_id IS NULL`, otro para `IS NOT NULL`) porque PostgreSQL trata los NULL como distintos.
+- El valor se guarda como texto y se **valida contra el tipo** del catálogo al crear/modificar.
+- Puerto **`IAjustes`** (`AlxorCore.Nucleo.Aplicacion`): lo publica Organización (adaptador
+  `AdaptadorAjustes`) con lectores tipados (`ObtenerEnteroAsync`, `ObtenerBooleanoAsync`…) que ya
+  aplican la cascada. Cualquier módulo lo consume sin acoplarse al almacenamiento.
+- API: `GET /parametros/ajustes` (catálogo con valor de grupo, de empresa y efectivo),
+  `PUT /parametros/ajustes` (lista `{clave, ambito, valor}`, ámbito `grupo`|`empresa`) y
+  `DELETE /parametros/ajustes/{ambito}/{clave}` (revierte al nivel superior). Permiso: *ajustes de empresa*.
+
+### Tests
+
+- Listar devuelve el catálogo con valores por defecto (sin overrides).
+- Guardar en grupo fija el valor efectivo.
+- El override de empresa prevalece sobre el de grupo.
+- Eliminar el override de empresa revierte al valor de grupo.
+- Clave desconocida, valor no válido para el tipo y ámbito inválido → 400.
+
 ## Referencia: los parámetros de Hispatec
 
 Como referencia de dominio (no copia), Hispatec gestiona los parámetros con una **tabla central
@@ -46,6 +91,10 @@ Como referencia de dominio (no copia), Hispatec gestiona los parámetros con una
 `ParametrosEntorno` y **cientos de tablas `Configuracion*` tipadas** por subsistema (fiscal 347/349,
 retenciones, VeriFactu, riesgo, auditoría, impresos/etiquetas/contadores, menús, integración con
 terceros, cuentas de cierre/resultado, parametrización de cultivo…), y una **codificación por
-segmentos/máscara** (`CodificacionArticulos`, `CodificacionConceptos`). Core toma la idea de parámetros
-tipados por área, pero evita la bolsa genérica masiva. *Posible evolución futura: código por segmentos
+segmentos/máscara** (`CodificacionArticulos`, `CodificacionConceptos`). Su `ParametrosEntorno` resuelve
+cada valor por una jerarquía **GrupoEmpresarial → Empresa → Centro → Usuario** con override por nivel.
+
+Core toma la idea de parámetros tipados por área y la **resolución en cascada** (hoy grupo → empresa, en
+el registro de ajustes), pero evita la bolsa genérica masiva y sin tipo: el catálogo es cerrado y tipado.
+*Posibles evoluciones futuras: niveles de resolución adicionales (centro, usuario); código por segmentos
 (prefijo + máscara), no solo longitud.*

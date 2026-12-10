@@ -60,6 +60,56 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("actividad_negocio", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Ajuste", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("clave");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Valor")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("valor");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ajuste_grupo_clave")
+                        .HasFilter("empresa_id IS NULL");
+
+                    b.HasIndex("GrupoId", "EmpresaId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ajuste_grupo_empresa_clave")
+                        .HasFilter("empresa_id IS NOT NULL");
+
+                    b.ToTable("ajuste", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.AsignacionSerie", b =>
                 {
                     b.Property<Guid>("Id")

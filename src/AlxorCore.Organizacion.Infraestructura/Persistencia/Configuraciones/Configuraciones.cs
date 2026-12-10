@@ -241,3 +241,27 @@ internal sealed class ConfiguracionFormaPago : IEntityTypeConfiguration<FormaPag
         builder.Ignore(f => f.ResumenPlazos);
     }
 }
+
+internal sealed class ConfiguracionAjuste : IEntityTypeConfiguration<Ajuste>
+{
+    public void Configure(EntityTypeBuilder<Ajuste> builder)
+    {
+        builder.ToTable("ajuste");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).HasColumnName("id");
+        builder.Property(a => a.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(a => a.EmpresaId).HasColumnName("empresa_id");
+        builder.Property(a => a.Clave).HasColumnName("clave").HasMaxLength(80).IsRequired();
+        builder.Property(a => a.Valor).HasColumnName("valor").HasMaxLength(500).IsRequired();
+        builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(a => a.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        // El valor de grupo (empresa_id NULL) es único por clave; el override de empresa es único por (empresa, clave).
+        // Dos índices filtrados porque PostgreSQL trata los NULL como distintos en un índice único normal.
+        builder.HasIndex(a => new { a.GrupoId, a.Clave })
+            .IsUnique().HasFilter("empresa_id IS NULL").HasDatabaseName("ux_ajuste_grupo_clave");
+        builder.HasIndex(a => new { a.GrupoId, a.EmpresaId, a.Clave })
+            .IsUnique().HasFilter("empresa_id IS NOT NULL").HasDatabaseName("ux_ajuste_grupo_empresa_clave");
+        builder.Ignore(a => a.EventosDominio);
+    }
+}

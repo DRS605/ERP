@@ -54,6 +54,9 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioParametrosCodificacion, RepositorioParametrosCodificacion>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IFormatoCodigos, AdaptadorFormatoCodigos>();
         servicios.AddScoped<GestionParametrosCodificacion>();
+        servicios.AddScoped<IRepositorioAjustes, RepositorioAjustes>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAjustes, AdaptadorAjustes>();
+        servicios.AddScoped<GestionAjustes>();
 
         servicios.AddScoped<CrearActividad>();
         servicios.AddScoped<ListarActividades>();

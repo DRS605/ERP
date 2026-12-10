@@ -307,3 +307,56 @@ internal sealed class AdaptadorFormatoCodigos : AlxorCore.Nucleo.Aplicacion.IFor
         return ParametroCodificacion.Formatear(numero, longitud);
     }
 }
+
+internal sealed class RepositorioAjustes : IRepositorioAjustes
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioAjustes(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(Ajuste ajuste) => _contexto.Ajustes.Add(ajuste);
+
+    public void Eliminar(Ajuste ajuste) => _contexto.Ajustes.Remove(ajuste);
+
+    public Task<Ajuste?> ObtenerAsync(Guid grupoId, Guid? empresaId, string clave, CancellationToken ct = default) =>
+        _contexto.Ajustes.SingleOrDefaultAsync(a => a.EmpresaId == empresaId && a.Clave == clave, ct);
+
+    public async Task<IReadOnlyList<Ajuste>> ListarAsync(Guid grupoId, CancellationToken ct = default) =>
+        await _contexto.Ajustes.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+}
+
+/// <summary>
+/// Adaptador del puerto <see cref="AlxorCore.Nucleo.Aplicacion.IAjustes"/>: resuelve el valor efectivo de un
+/// ajuste aplicando la cascada empresa → grupo → valor por defecto del catálogo, y lo convierte al tipo
+/// pedido. El filtro global por grupo garantiza que solo ve ajustes del grupo activo.
+/// </summary>
+internal sealed class AdaptadorAjustes : AlxorCore.Nucleo.Aplicacion.IAjustes
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public AdaptadorAjustes(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public async Task<string> ObtenerTextoAsync(Guid grupoId, Guid? empresaId, string clave, CancellationToken ct = default)
+    {
+        var definicion = CatalogoAjustes.Buscar(clave)
+            ?? throw new InvalidOperationException($"El ajuste «{clave}» no está en el catálogo.");
+
+        var filas = await _contexto.Ajustes.AsNoTracking()
+            .Where(a => a.Clave == clave && (a.EmpresaId == null || a.EmpresaId == empresaId))
+            .Select(a => new { a.EmpresaId, a.Valor })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        var valorEmpresa = empresaId is null ? null : filas.FirstOrDefault(f => f.EmpresaId == empresaId)?.Valor;
+        var valorGrupo = filas.FirstOrDefault(f => f.EmpresaId == null)?.Valor;
+        return valorEmpresa ?? valorGrupo ?? definicion.ValorPorDefecto;
+    }
+
+    public async Task<int> ObtenerEnteroAsync(Guid grupoId, Guid? empresaId, string clave, CancellationToken ct = default) =>
+        int.Parse(await ObtenerTextoAsync(grupoId, empresaId, clave, ct).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
+
+    public async Task<decimal> ObtenerDecimalAsync(Guid grupoId, Guid? empresaId, string clave, CancellationToken ct = default) =>
+        decimal.Parse(await ObtenerTextoAsync(grupoId, empresaId, clave, ct).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
+
+    public async Task<bool> ObtenerBooleanoAsync(Guid grupoId, Guid? empresaId, string clave, CancellationToken ct = default) =>
+        bool.Parse(await ObtenerTextoAsync(grupoId, empresaId, clave, ct).ConfigureAwait(false));
+}
