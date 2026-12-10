@@ -3278,7 +3278,7 @@
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
-      const [comp,vc,va,cp,rot,aging,rc,cm,rp,cvs]=await Promise.all([
+      const [comp,vc,va,cp,rot,aging,rc,cm,rp,cvs,com]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/ventas-articulo?desde=${d}&hasta=${h}`).catch(()=>null),
@@ -3289,6 +3289,7 @@
         api(`/informes/cuadro-mando-comercial?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/proyectos/rentabilidad`).catch(()=>null),
         api(`/informes/cartera-vencimientos`).catch(()=>null),
+        api(`/informes/comisiones?desde=${d}&hasta=${h}`).catch(()=>null),
       ]);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
@@ -3298,6 +3299,7 @@
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
         +(aging?panelAging(aging):"")
         +(cvs?panelCarteraVencimientos(cvs):"")
+        +(com?panelComisiones(com):"")
         +panelExtractoHtml()
         +(vc?panelVentasCliente(vc):"")
         +(va?panelVentasArticulo(va):"")
@@ -3374,6 +3376,13 @@
       const cuerpo=`<p class="muted" style="font-size:12px;margin:0 0 10px">Cada plazo de cobro pendiente (las facturas a plazos —30/60/90— aparecen como varias líneas que se saldan por orden). El cobro imputa primero los vencimientos más antiguos.</p>
         <table><thead><tr><th>Factura</th><th>Cliente</th><th>Vencimiento</th><th class="num">Importe</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}<tr><td colspan="4"></td><td class="num"><strong>${eur(c.totalPendiente)}</strong></td><td></td></tr></tbody></table>`;
       return panel("Cartera de cobro · vencimientos (multiplazo)",cuerpo);
+    }
+    function panelComisiones(c){
+      if(!c.comerciales||!c.comerciales.length) return "";
+      const filas=c.comerciales.map(x=>`<tr><td><strong>${cpEscapar(x.comercial)}</strong></td><td class="num">${x.comisionPorcentaje>0?x.comisionPorcentaje+"%":"—"}</td><td class="num">${x.numFacturas}</td><td class="num">${eur(x.baseFacturada)}</td><td class="num"><strong>${x.comision>0?eur(x.comision):"—"}</strong></td></tr>`).join("");
+      const cuerpo=`<p class="muted" style="font-size:12px;margin:0 0 10px">Comisión a liquidar a cada comercial: su % sobre la base facturada a sus clientes en el periodo. Las ventas de clientes sin comercial se listan aparte.</p>
+        <table><thead><tr><th>Comercial</th><th class="num">%</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">Comisión</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td></tr></tbody></table>`;
+      return panel("Comisiones de comerciales",cuerpo);
     }
     function panelVentasCliente(v){
       if(!v.clientes.length) return panel("Ventas por cliente",'<p class="muted">Sin ventas en el periodo.</p>');

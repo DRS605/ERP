@@ -8,6 +8,11 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Informes: **Comisiones de comerciales** — informe que liquida comisiones por comercial en un periodo
+  (factura→cliente→comercial, % sobre base facturada; ventas sin comercial aparte).
+  `/informes/comisiones`, UI en *Análisis de gestión*, 1 test de integración end-to-end, docs. Completa
+  el maestro de comerciales. UI: también se quitaron los «(opcional)», se modernizaron los select y se
+  pasaron los párrafos de ayuda a tooltips (icono «i»).
 - Facturación/Informes: **Cartera multiplazo** — `VencimientoFactura` (owned por Factura, generado al
   emitir con el calculador de la forma de pago). Aging y nueva **cartera por vencimientos**
   (`/informes/cartera-vencimientos`) expanden por plazo repartiendo el cobrado **FIFO**; el modelo de

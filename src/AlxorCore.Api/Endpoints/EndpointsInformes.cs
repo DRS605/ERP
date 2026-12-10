@@ -120,6 +120,10 @@ public static class EndpointsInformes
             .WithSummary("Cartera de cobro detallada por vencimientos (multiplazo), con días vencido y pendiente.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/comisiones", ComisionesAsync)
+            .WithSummary("Liquidación de comisiones de comerciales en un periodo (factura → cliente → comercial).")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/sii", SiiAsync)
             .WithSummary("Genera el XML del SII (libro de facturas emitidas o recibidas) de un mes.")
             .RequierePermiso(Permisos.DatosExportar);
@@ -464,6 +468,13 @@ public static class EndpointsInformes
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null || contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, contexto.GrupoId.Value, d, h, ct).ConfigureAwait(false));
     }
 
     private static (DateOnly Desde, DateOnly Hasta) RangoPorDefecto(DateOnly? desde, DateOnly? hasta)
