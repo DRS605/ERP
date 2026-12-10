@@ -130,6 +130,46 @@ public static class EndpointsCatalogo
             .WithSummary("Elimina una característica.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
+        var tarifas = rutas.MapGroup("/tarifas").WithTags("Tarifas");
+        tarifas.MapGet("", async (bool? soloActivas, IContextoEmpresa contexto, ListarTarifas caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, soloActivas ?? false, ct).ConfigureAwait(false)))
+            .WithSummary("Lista las tarifas (listas de precios) del grupo.")
+            .RequierePermiso(Permisos.ProductoLeer);
+        tarifas.MapPost("", async (DatosTarifa datos, IContextoEmpresa contexto, CrearTarifa caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : (await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Crea una tarifa.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        tarifas.MapPut("/{id:guid}", async (Guid id, DatosTarifa datos, ActualizarTarifa caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza una tarifa.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        tarifas.MapDelete("/{id:guid}", async (Guid id, EliminarTarifa caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una tarifa y sus precios.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        tarifas.MapGet("/{id:guid}/precios", async (Guid id, ListarPreciosTarifa caso, CancellationToken ct) =>
+            Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Lista las líneas de precio de una tarifa.")
+            .RequierePermiso(Permisos.ProductoLeer);
+        tarifas.MapPut("/{id:guid}/precios", async (Guid id, DatosPrecioTarifa datos, EstablecerPrecioTarifa caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Fija (crea o actualiza) el precio de un producto en la tarifa.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        tarifas.MapDelete("/precios/{precioId:guid}", async (Guid precioId, EliminarPrecioTarifa caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(precioId, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Quita un producto de una tarifa.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+        tarifas.MapGet("/resolver-precio", async (Guid productoId, Guid? tarifaId, DateOnly? fecha, IContextoEmpresa contexto, ResolverPrecioVenta caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : (await caso.EjecutarAsync(contexto.GrupoId.Value, productoId, tarifaId, fecha, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Resuelve el precio de venta de un producto según la tarifa indicada, la de por defecto o el catálogo.")
+            .RequierePermiso(Permisos.ProductoLeer);
+
         return rutas;
     }
 

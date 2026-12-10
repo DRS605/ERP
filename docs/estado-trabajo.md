@@ -8,6 +8,13 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Catálogo: **Tarifas / listas de precios** (entidades `Tarifa` + `PrecioTarifa`: nombre/código
+  únicos, vigencia, por-defecto exclusiva, descuento y precio neto). Resolución de precio en
+  cascada **tarifa del cliente → tarifa por defecto → catálogo**. Asignación `Cliente.TarifaId`.
+  API `/tarifas` (CRUD + líneas + `resolver-precio`), migraciones `Tarifas` y `ClienteTarifa`,
+  UI *Condiciones comerciales → Tarifas* con gestión de líneas + desplegable en ficha de cliente,
+  15 tests unitarios + 7 de integración, `docs/modulos/tarifas.md`. **Hueco general (no agro).**
+  Pendiente: enganchar la resolución en las líneas de pedido/factura de venta (incremento futuro).
 - Terceros: maestro de **agricultores/socios** (agregado `Agricultor` en paralelo a Cliente/
   Proveedor: código único por grupo con raíz 400, IBAN e IRPF agrario, condición de socio con
   nº y fecha de alta, `SujetoId`). API `/agricultores` (CRUD + búsqueda + siguiente-código),

@@ -261,6 +261,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("sujeto_id");
 
+                    b.Property<Guid?>("TarifaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tarifa_id");
+
                     b.Property<string>("Tipo")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")

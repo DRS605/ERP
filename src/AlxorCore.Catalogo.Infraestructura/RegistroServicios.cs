@@ -79,6 +79,16 @@ public static class RegistroServicios
         servicios.AddScoped<ListarFamilias>();
         servicios.AddScoped<ListarArbolFamilias>();
 
+        servicios.AddScoped<IRepositorioTarifas, RepositorioTarifas>();
+        servicios.AddScoped<ListarTarifas>();
+        servicios.AddScoped<CrearTarifa>();
+        servicios.AddScoped<ActualizarTarifa>();
+        servicios.AddScoped<EliminarTarifa>();
+        servicios.AddScoped<ListarPreciosTarifa>();
+        servicios.AddScoped<EstablecerPrecioTarifa>();
+        servicios.AddScoped<EliminarPrecioTarifa>();
+        servicios.AddScoped<ResolverPrecioVenta>();
+
         return servicios;
     }
 }

@@ -1,8 +1,10 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Dominio;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +36,10 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
     public DbSet<TipoIva> TiposIva => Set<TipoIva>();
 
     public DbSet<TipoImpositivo> TiposImpositivos => Set<TipoImpositivo>();
+
+    public DbSet<Tarifa> Tarifas => Set<Tarifa>();
+
+    public DbSet<PrecioTarifa> PreciosTarifa => Set<PrecioTarifa>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -530,6 +536,124 @@ internal sealed class RepositorioCaracteristicas : IRepositorioCaracteristicas
     public void Agregar(Caracteristica c) => _contexto.Set<Caracteristica>().Add(c);
 
     public void Eliminar(Caracteristica c) => _contexto.Set<Caracteristica>().Remove(c);
+}
+
+internal sealed class ConfiguracionTarifa : IEntityTypeConfiguration<Tarifa>
+{
+    public void Configure(EntityTypeBuilder<Tarifa> builder)
+    {
+        builder.ToTable("tarifa");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(t => t.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(Tarifa.LongitudMaximaNombre).IsRequired();
+        builder.Property(t => t.Codigo).HasColumnName("codigo").HasMaxLength(Tarifa.LongitudMaximaCodigo);
+        builder.Property(t => t.EsDefecto).HasColumnName("es_defecto").IsRequired();
+        builder.Property(t => t.FechaInicio).HasColumnName("fecha_inicio");
+        builder.Property(t => t.FechaFin).HasColumnName("fecha_fin");
+        builder.Property(t => t.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(t => new { t.GrupoId, t.Nombre }).IsUnique().HasDatabaseName("ux_tarifa_grupo_nombre");
+        builder.HasIndex(t => new { t.GrupoId, t.Codigo }).IsUnique().HasDatabaseName("ux_tarifa_grupo_codigo");
+        builder.Ignore(t => t.EventosDominio);
+    }
+}
+
+internal sealed class ConfiguracionPrecioTarifa : IEntityTypeConfiguration<PrecioTarifa>
+{
+    public void Configure(EntityTypeBuilder<PrecioTarifa> builder)
+    {
+        builder.ToTable("precio_tarifa");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(p => p.TarifaId).HasColumnName("tarifa_id").IsRequired();
+        builder.Property(p => p.ProductoId).HasColumnName("producto_id").IsRequired();
+        builder.Property(p => p.Precio).HasColumnName("precio").HasColumnType("numeric(14,4)").IsRequired();
+        builder.Property(p => p.DescuentoPorcentaje).HasColumnName("descuento_porcentaje").HasColumnType("numeric(5,2)").IsRequired();
+        builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(p => new { p.TarifaId, p.ProductoId }).IsUnique().HasDatabaseName("ux_precio_tarifa_tarifa_producto");
+        builder.Ignore(p => p.EventosDominio);
+        builder.Ignore(p => p.PrecioNeto);
+    }
+}
+
+internal sealed class RepositorioTarifas : IRepositorioTarifas
+{
+    private readonly CatalogoDbContext _contexto;
+
+    public RepositorioTarifas(CatalogoDbContext contexto) => _contexto = contexto;
+
+    public Task<Tarifa?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Tarifas.SingleOrDefaultAsync(t => t.Id == id, ct);
+
+    public async Task<IReadOnlyList<Tarifa>> ListarAsync(Guid grupoId, bool soloActivas, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Tarifas.AsQueryable();
+        if (soloActivas)
+        {
+            consulta = consulta.Where(t => t.Activa);
+        }
+
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<Tarifa?> ObtenerDefectoAsync(Guid grupoId, CancellationToken ct = default) =>
+        _contexto.Tarifas.Where(t => t.EsDefecto).OrderBy(t => t.Nombre).FirstOrDefaultAsync(ct);
+
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Tarifas.AnyAsync(t => EF.Functions.ILike(t.Nombre, nombre) && (exceptoId == null || t.Id != exceptoId), ct);
+
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Tarifas.AnyAsync(t => t.Codigo != null && t.Codigo == codigo && (exceptoId == null || t.Id != exceptoId), ct);
+
+    public async Task QuitarDefectoAsync(Guid grupoId, Guid? exceptoId, CancellationToken ct = default)
+    {
+        var otras = await _contexto.Tarifas.Where(t => t.EsDefecto && (exceptoId == null || t.Id != exceptoId)).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var t in otras)
+        {
+            t.EstablecerDefecto(false, new RelojSistema());
+        }
+    }
+
+    public void Agregar(Tarifa tarifa) => _contexto.Tarifas.Add(tarifa);
+
+    public void Eliminar(Tarifa tarifa) => _contexto.Tarifas.Remove(tarifa);
+
+    public Task<int> ContarLineasAsync(Guid tarifaId, CancellationToken ct = default) =>
+        _contexto.PreciosTarifa.CountAsync(p => p.TarifaId == tarifaId, ct);
+
+    public async Task<IReadOnlyList<PrecioTarifaDto>> ListarPreciosAsync(Guid tarifaId, CancellationToken ct = default)
+    {
+        var filas = await (
+            from p in _contexto.PreciosTarifa
+            where p.TarifaId == tarifaId
+            join pr in _contexto.Productos on p.ProductoId equals pr.Id into gj
+            from pr in gj.DefaultIfEmpty()
+            select new { p.Id, p.ProductoId, Nombre = pr != null ? pr.Nombre : null, Referencia = pr != null ? pr.Referencia : null, p.Precio, p.DescuentoPorcentaje })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return filas
+            .OrderBy(f => f.Nombre, StringComparer.OrdinalIgnoreCase)
+            .Select(f => new PrecioTarifaDto(
+                f.Id, f.ProductoId, f.Nombre ?? "(producto eliminado)", f.Referencia, f.Precio, f.DescuentoPorcentaje,
+                Redondeo.Dos(f.Precio * (1m - (f.DescuentoPorcentaje / 100m)))))
+            .ToList();
+    }
+
+    public Task<PrecioTarifa?> ObtenerPrecioAsync(Guid tarifaId, Guid productoId, CancellationToken ct = default) =>
+        _contexto.PreciosTarifa.SingleOrDefaultAsync(p => p.TarifaId == tarifaId && p.ProductoId == productoId, ct);
+
+    public Task<PrecioTarifa?> ObtenerPrecioPorIdAsync(Guid precioId, CancellationToken ct = default) =>
+        _contexto.PreciosTarifa.SingleOrDefaultAsync(p => p.Id == precioId, ct);
+
+    public void AgregarPrecio(PrecioTarifa precio) => _contexto.PreciosTarifa.Add(precio);
+
+    public void EliminarPrecio(PrecioTarifa precio) => _contexto.PreciosTarifa.Remove(precio);
 }
 
 public sealed class CatalogoDbContextFactory : IDesignTimeDbContextFactory<CatalogoDbContext>
