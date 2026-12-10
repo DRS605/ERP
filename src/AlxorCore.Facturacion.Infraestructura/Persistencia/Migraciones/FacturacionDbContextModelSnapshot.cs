@@ -241,6 +241,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("cliente_provincia");
 
+                    b.Property<Guid?>("ComercialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comercial_id");
+
+                    b.Property<string>("ComercialNombre")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("comercial_nombre");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");

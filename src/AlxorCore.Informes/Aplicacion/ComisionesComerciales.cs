@@ -49,10 +49,13 @@ public sealed class GenerarComisionesComerciales
 
         foreach (var f in facturas)
         {
-            if (f.ClienteId is Guid cid && comercialDeCliente.TryGetValue(cid, out var comId) && datosComercial.ContainsKey(comId))
+            // Comercial de la venta: el congelado en la factura al emitir (refleja quién la realizó aunque
+            // luego cambie el comercial del cliente) o, en facturas antiguas sin ese dato, el del cliente.
+            var comId = f.ComercialId ?? (f.ClienteId is Guid cid && comercialDeCliente.TryGetValue(cid, out var cc) ? cc : (Guid?)null);
+            if (comId is { } cm && datosComercial.ContainsKey(cm))
             {
-                acumulado.TryGetValue(comId, out var cur);
-                acumulado[comId] = (cur.Base + f.BaseImponible, cur.Num + 1);
+                acumulado.TryGetValue(cm, out var cur);
+                acumulado[cm] = (cur.Base + f.BaseImponible, cur.Num + 1);
             }
             else
             {

@@ -49,7 +49,9 @@ public sealed record FacturaDto(
     string? MencionFiscal = null,
     Guid? CentroCosteId = null,
     string? Referencia = null,
-    string? Observaciones = null)
+    string? Observaciones = null,
+    Guid? ComercialId = null,
+    string? ComercialNombre = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -61,14 +63,15 @@ public sealed record FacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio)).ToList(),
-        MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones);
+        MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
+        ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre);
 }
 
 /// <summary>Resumen de factura para listados y libros de IVA.</summary>
 public sealed record FacturaResumen(
     Guid Id, string NumeroCompleto, DateOnly FechaEmision, DateOnly FechaVencimiento, string ClienteNombre,
     string? ClienteNif, decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total, string Estado, string Tipo,
-    Guid? ClienteId, Guid? ActividadNegocioId = null);
+    Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null);
 
 /// <summary>
 /// Filtros de búsqueda de facturas en servidor. Todos son opcionales (null = no filtra por ese

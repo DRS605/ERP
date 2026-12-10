@@ -184,6 +184,22 @@ Ambos se fijan con `Factura.EstablecerReferenciaObservaciones`, que recorta y no
 se exponen en `FacturaDto` y se rellenan en el modal de factura con ayuda por tooltip; al **copiar**
 una factura se arrastran como punto de partida.
 
+## Comercial de la venta
+
+La factura guarda el **comercial/agente** al que se atribuye la venta, congelado al emitir
+(`ComercialId` + `ComercialNombre`, vía `Factura.EstablecerComercial`). Se resuelve en este orden:
+
+1. el comercial indicado en `EmitirFacturaComando.ComercialId`, si viene;
+2. en su defecto, el **comercial habitual del cliente** (`Cliente.ComercialId`);
+3. si no hay ninguno, la factura queda sin comercial.
+
+El nombre se copia del maestro de comerciales en el momento de emitir, de modo que el documento y
+los listados muestran quién vendió aunque después cambie el comercial del cliente o su nombre. La
+**liquidación de comisiones** usa este dato congelado de la factura y solo cae al comercial actual
+del cliente en facturas antiguas que aún no lo tienen (compatibilidad hacia atrás). En el modal de
+factura hay un desplegable *Comercial* («— Según el cliente —» por defecto); el PDF imprime una
+línea *Comercial* en la cabecera y la ficha de la factura lo muestra junto a la referencia.
+
 ## Persistencia
 
 - Esquema **`facturacion`**: `factura` y `linea_factura`; `factura_recurrente` y `linea_recurrente`

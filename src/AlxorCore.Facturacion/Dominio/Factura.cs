@@ -130,6 +130,33 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         return limpio.Length > max ? limpio[..max] : limpio;
     }
 
+    public const int LongitudMaximaComercial = 120;
+
+    /// <summary>
+    /// Comercial/agente al que se atribuye la venta, congelado al emitir (snapshot). Al fijarse en la
+    /// factura, la liquidación de comisiones se atribuye al comercial que la realizó aunque después
+    /// cambie el comercial habitual del cliente. Null = sin comercial.
+    /// </summary>
+    public Guid? ComercialId { get; private set; }
+
+    /// <summary>Nombre del comercial en el momento de emitir (para el documento y los listados). Null = sin comercial.</summary>
+    public string? ComercialNombre { get; private set; }
+
+    /// <summary>Fija el comercial de la factura (id y nombre congelados). Null/vacío = sin comercial.</summary>
+    public void EstablecerComercial(Guid? comercialId, string? nombre)
+    {
+        if (comercialId is { } c && c != Guid.Empty)
+        {
+            ComercialId = c;
+            ComercialNombre = Recortar(nombre, LongitudMaximaComercial);
+        }
+        else
+        {
+            ComercialId = null;
+            ComercialNombre = null;
+        }
+    }
+
     /// <summary>
     /// Mención(es) legal(es) que deben figurar en la factura por la naturaleza del IVA de sus líneas
     /// (exención, no sujeción, inversión del sujeto pasivo, operación intracomunitaria…). Null = ninguna.

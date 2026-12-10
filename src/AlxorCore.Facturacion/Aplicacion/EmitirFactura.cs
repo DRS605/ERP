@@ -39,7 +39,8 @@ public sealed record EmitirFacturaComando(
     Guid? CentroCosteId = null,
     IReadOnlyList<CargoComando>? Cargos = null,
     string? Referencia = null,
-    string? Observaciones = null);
+    string? Observaciones = null,
+    Guid? ComercialId = null);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -71,6 +72,7 @@ public sealed class EmitirFactura
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente _condicionesCobro;
     private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
+    private readonly IRepositorioComerciales _comerciales;
     private readonly IReloj _reloj;
 
     public EmitirFactura(
@@ -90,11 +92,13 @@ public sealed class EmitirFactura
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente condicionesCobro,
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
+        IRepositorioComerciales comerciales,
         IReloj reloj)
     {
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
         _precios = precios;
+        _comerciales = comerciales;
         _clientes = clientes;
         _productos = productos;
         _numeracion = numeracion;
@@ -280,6 +284,15 @@ public sealed class EmitirFactura
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
         factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
         factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones);
+
+        // Comercial de la venta: el indicado en el comando o, por defecto, el comercial habitual del
+        // cliente. Se congela su nombre; si el id no corresponde a un comercial, la factura queda sin él.
+        var comercialId = comando.ComercialId ?? cliente.ComercialId;
+        if (comercialId is { } cmid)
+        {
+            var comercial = await _comerciales.ObtenerPorIdAsync(cmid, ct).ConfigureAwait(false);
+            factura.Valor.EstablecerComercial(comercial is null ? null : cmid, comercial?.Nombre);
+        }
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);

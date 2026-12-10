@@ -62,6 +62,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         {
                             col.Item().Text($"Ref.: {factura.Referencia}");
                         }
+
+                        if (!string.IsNullOrWhiteSpace(factura.ComercialNombre))
+                        {
+                            col.Item().Text($"Comercial: {factura.ComercialNombre}");
+                        }
                     });
                 });
 

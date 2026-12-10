@@ -72,20 +72,22 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 - `d4420fe` — Informes: **liquidación de comisiones de comerciales** (% sobre base).
 - `fe3f6c8` — Facturación: aplicar la **tarifa del cliente en las líneas de venta**
   (puerto `IResolverPrecioTarifa` en Núcleo + adaptador en Catálogo).
-- **Factura: referencia externa + observaciones** (respuesta a «la pantalla de factura
-  muy floja»): `Factura.Referencia` (60) y `Factura.Observaciones` (1000), cableado en
-  `EmitirFacturaComando`, columnas EF + migración `FacturaReferenciaObservaciones`,
-  `FacturaDto`, PDF (líneas *Ref.* / *Vencimiento* en cabecera + bloque de observaciones),
-  UI del modal de factura (campo referencia + textarea observaciones con tooltips,
-  prefijado al copiar), 2 tests de integración. **Pendiente de commit.**
+- `5251842` — Factura: **referencia externa + observaciones** (respuesta a «la pantalla
+  de factura muy floja»): `Factura.Referencia` (60) y `Factura.Observaciones` (1000),
+  `EmitirFacturaComando`, columnas EF + migración, `FacturaDto`, PDF (líneas *Ref.* /
+  *Vencimiento* en cabecera + bloque de observaciones), UI del modal con tooltips, 2 tests.
 
-## Backlog de enriquecimiento de la factura (elegir siguiente)
+### Enriquecimiento de la factura (los 4 pedidos por el usuario)
 
-- Vendedor/comercial en la factura (hoy solo en cliente).
-- Almacén de salida + dirección de envío (multi-dirección del sujeto).
-- Condición de entrega / Incoterms, portes.
-- Descuento de pronto pago.
-- Tarifa también en pedido/albarán.
+- **Factura: comercial/vendedor** — `Factura.ComercialId` + `ComercialNombre` congelados al
+  emitir (comando → cliente → ninguno), migración `FacturaComercial`, `FacturaDto` +
+  `FacturaResumen`, PDF (línea *Comercial*), modal (desplegable *Comercial*) y ficha de
+  detalle; la **liquidación de comisiones** pasa a usar el comercial congelado de la factura
+  (cae al del cliente en facturas antiguas). 3 tests de integración. **Pendiente de commit.**
+- Almacén de salida + dirección de envío (multi-dirección del sujeto). *(pendiente)*
+- Condición de entrega / Incoterms, portes. *(pendiente)*
+- Descuento de pronto pago. *(pendiente)*
+- Tarifa también en pedido/albarán. *(futuro)*
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 
