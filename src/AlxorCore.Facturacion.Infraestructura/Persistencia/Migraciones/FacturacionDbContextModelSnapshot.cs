@@ -267,6 +267,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva");
 
+                    b.Property<decimal>("DescuentoProntoPago")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("descuento_pronto_pago");
+
                     b.Property<string>("DireccionEnvio")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")

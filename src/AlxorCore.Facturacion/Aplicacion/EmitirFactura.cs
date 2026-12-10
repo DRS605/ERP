@@ -45,7 +45,8 @@ public sealed record EmitirFacturaComando(
     string? DireccionEnvio = null,
     string? Incoterm = null,
     Guid? TransportistaId = null,
-    PortesFactura Portes = PortesFactura.NoAplica);
+    PortesFactura Portes = PortesFactura.NoAplica,
+    decimal DescuentoProntoPago = 0m);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -178,14 +179,23 @@ public sealed class EmitirFactura
 
         var lineas = resolucion.Valor;
 
+        // Descuento por pronto pago (cabecera): se traduce a un abono de documento, con el IVA de la
+        // primera línea de producto, para que reduzca base, IVA y total por el mismo motor que los cargos.
+        var cargos = new List<CargoComando>(comando.Cargos ?? []);
+        var prontoPago = Math.Clamp(comando.DescuentoProntoPago, 0m, 100m);
+        if (prontoPago > 0m && lineas.Count > 0)
+        {
+            cargos.Add(new CargoComando($"Descuento por pronto pago ({prontoPago:0.##}%)", prontoPago, lineas[0].CodigoIva, Porcentaje: true, EsAbono: true));
+        }
+
         // Cargos y abonos de documento (portes, comisión %, descuento global): se expanden a líneas
         // calculadas con su propio IVA. El % se aplica sobre el neto de las líneas de producto.
-        if (comando.Cargos is { Count: > 0 })
+        if (cargos.Count > 0)
         {
             static decimal PrecioEfectivo(NuevaLinea l) => l.PrecioEnUnidadPrecio is { } p ? p * l.FactorPrecio : l.PrecioUnitario;
             var neto = lineas.Sum(l => PrecioEfectivo(l) * l.Cantidad * (1 - (l.PorcentajeDescuento / 100m)));
             var cargoComandos = new List<LineaComando>();
-            foreach (var cargo in comando.Cargos)
+            foreach (var cargo in cargos)
             {
                 var importe = cargo.Porcentaje ? Math.Round(cargo.Valor / 100m * neto, 2, MidpointRounding.AwayFromZero) : cargo.Valor;
                 if (cargo.EsAbono)
@@ -329,6 +339,7 @@ public sealed class EmitirFactura
         }
 
         factura.Valor.EstablecerExpedicion(comando.Incoterm, transportistaId, transportistaNombre, comando.Portes);
+        factura.Valor.EstablecerProntoPago(prontoPago);
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);

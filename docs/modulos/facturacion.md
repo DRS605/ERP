@@ -235,6 +235,17 @@ Se fijan con `Factura.EstablecerExpedicion` y viajan en `EmitirFacturaComando` (
 modal ofrece los tres selectores y la ficha de detalle los muestra. El **importe** de los portes, si se
 cobra, se sigue añadiendo como un **cargo** de documento (sección *Cargos y descuentos*).
 
+## Descuento por pronto pago
+
+La cabecera admite un **descuento por pronto pago** (`DescuentoProntoPago`, 0–100 %). Es un descuento
+comercial que se aplica **en la emisión**: se traduce a una línea de **abono** «Descuento por pronto
+pago (X%)» con el IVA de la primera línea de producto, de modo que reduce **base, IVA y total** por el
+mismo motor que los cargos (una sola fuente de cálculo). Como los vencimientos se reparten sobre el
+total, el descuento también reduce los importes de la **cartera**. El porcentaje se conserva en la
+cabecera (`Factura.EstablecerProntoPago`, acotado a 0–100) para el documento: el PDF imprime *Pronto
+pago: X%* en la cabecera (además de la línea de abono en el detalle) y el modal ofrece el campo del
+porcentaje. *Variante futura: pronto pago condicional (descuento solo si se cobra antes de una fecha).*
+
 ## Persistencia
 
 - Esquema **`facturacion`**: `factura` y `linea_factura`; `factura_recurrente` y `linea_recurrente`

@@ -87,6 +87,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         {
                             col.Item().Text($"Portes: {(factura.Portes == AlxorCore.Facturacion.Dominio.PortesFactura.Pagados ? "pagados" : "debidos")}");
                         }
+
+                        if (factura.DescuentoProntoPago > 0m)
+                        {
+                            col.Item().Text($"Pronto pago: {factura.DescuentoProntoPago:0.##}%");
+                        }
                     });
                 });
 

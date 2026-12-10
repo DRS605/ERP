@@ -226,6 +226,17 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>
+    /// Descuento por pronto pago aplicado a la factura (0–100 %). Es un descuento comercial que se aplica
+    /// en la emisión (reduce base, IVA y total mediante una línea de abono); el porcentaje se conserva en
+    /// la cabecera para el documento. 0 = sin descuento por pronto pago.
+    /// </summary>
+    public decimal DescuentoProntoPago { get; private set; }
+
+    /// <summary>Fija el porcentaje de descuento por pronto pago (se acota a 0–100).</summary>
+    public void EstablecerProntoPago(decimal porcentaje) =>
+        DescuentoProntoPago = Math.Clamp(porcentaje, 0m, 100m);
+
+    /// <summary>
     /// Mención(es) legal(es) que deben figurar en la factura por la naturaleza del IVA de sus líneas
     /// (exención, no sujeción, inversión del sujeto pasivo, operación intracomunitaria…). Null = ninguna.
     /// </summary>

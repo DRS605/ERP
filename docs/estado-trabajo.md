@@ -94,8 +94,13 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
   y `Portes` (`NoAplica`/`Pagados`/`Debidos`, conversor con parseo seguro). Enum `PortesFactura`,
   comando, `FacturaDto`, migración `FacturaExpedicion`, PDF, modal (3 selectores) y ficha. 3 tests.
   **Pendiente de commit.** El importe de los portes sigue yendo como cargo de documento.
-- Descuento de pronto pago. *(pendiente)*
+- **Factura: descuento por pronto pago** — `Factura.DescuentoProntoPago` (0–100, acotado). Se aplica
+  en la emisión como **abono** «Descuento por pronto pago (X%)» con el IVA de la 1ª línea, así reduce
+  base/IVA/total (y los vencimientos de la cartera) por el motor de cargos. Comando, `FacturaDto`,
+  migración `FacturaProntoPago`, PDF (*Pronto pago: X%*), modal y ficha. 2 tests. **Pendiente de commit.**
 - Tarifa también en pedido/albarán. *(futuro)*
+
+**Los 4 incrementos de enriquecimiento de la factura pedidos por el usuario quedan cerrados.**
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 
