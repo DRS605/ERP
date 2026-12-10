@@ -11,4 +11,7 @@ public enum ControlRiesgo
 
     /// <summary>Bloquea la operación si se supera el límite.</summary>
     Bloqueo = 2,
+
+    /// <summary>Permite la operación pero fuerza el <b>cobro al contado</b> (sin aplazamiento) al superar el límite.</summary>
+    ForzarContado = 3,
 }

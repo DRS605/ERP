@@ -4113,16 +4113,18 @@
     async function panelRiesgoHtml(){
       const emp=await api("/empresas/actual");
       const modo=emp.controlRiesgo||"Aviso";
-      const cuerpo=`<p class="muted" style="margin:0 0 12px">Cuando un cliente o proveedor supera su <strong>límite de riesgo</strong> (editable en su ficha) al emitir un documento, el programa puede solo <strong>avisar</strong> o <strong>bloquear</strong> la operación.</p>
+      const cuerpo=`<p class="muted" style="margin:0 0 12px">Cuando un cliente o proveedor supera su <strong>límite de riesgo</strong> (editable en su ficha) al emitir un documento, el programa puede <strong>avisar</strong>, <strong>bloquear</strong> la operación o <strong>forzar el cobro al contado</strong> (solo en facturas de venta; en compras equivale a avisar).</p>
         <label>Control de riesgo</label>
-        <select style="max-width:260px" onchange="cambiarControlRiesgo(this.value)">
+        <select style="max-width:300px" onchange="cambiarControlRiesgo(this.value)">
           <option value="Aviso"${modo==="Aviso"?" selected":""}>Avisar (no bloquea)</option>
           <option value="Bloqueo"${modo==="Bloqueo"?" selected":""}>Bloquear al superar el límite</option>
+          <option value="ForzarContado"${modo==="ForzarContado"?" selected":""}>Forzar cobro al contado (ventas)</option>
         </select>`;
       return panel("Control de riesgo",cuerpo);
     }
     async function cambiarControlRiesgo(modo){
-      try{ await api("/empresas/actual/control-riesgo",{method:"PUT",body:JSON.stringify({controlRiesgo:modo})}); toast("Control de riesgo: "+(modo==="Bloqueo"?"bloquear":"avisar"),"ok"); }
+      const etq={Aviso:"avisar",Bloqueo:"bloquear",ForzarContado:"forzar contado"};
+      try{ await api("/empresas/actual/control-riesgo",{method:"PUT",body:JSON.stringify({controlRiesgo:modo})}); toast("Control de riesgo: "+(etq[modo]||modo),"ok"); }
       catch(e){ toast(e.message,"err"); vAjustes(); }
     }
     let _cacheFormasPago=[];

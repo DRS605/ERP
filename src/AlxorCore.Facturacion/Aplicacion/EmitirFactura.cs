@@ -287,13 +287,28 @@ public sealed class EmitirFactura
             if (riesgoVivo + totalProyectado > limiteRiesgo)
             {
                 var emp = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-                if ((emp?.ControlRiesgo ?? ControlRiesgo.Aviso) == ControlRiesgo.Bloqueo)
+                var politica = emp?.ControlRiesgo ?? ControlRiesgo.Aviso;
+                if (politica == ControlRiesgo.Bloqueo)
                 {
                     return Resultado.Fallo<FacturaDto>(Error.Conflicto("riesgo.superado",
                         $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €): riesgo vivo {riesgoVivo:F2} € + esta factura {totalProyectado:F2} €."));
                 }
 
-                avisoRiesgo = $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €). Riesgo tras esta factura: {riesgoVivo + totalProyectado:F2} €.";
+                if (politica == ControlRiesgo.ForzarContado)
+                {
+                    // Se emite, pero se fuerza el cobro al contado: un único vencimiento en la fecha de emisión.
+                    generaVencimiento = false;
+                    diasVencimiento = 0;
+                    numeroPlazos = 1;
+                    diasEntrePlazos = 0;
+                    diaPagoFijo = null;
+                    fechaVencimiento = fechaEmision;
+                    avisoRiesgo = $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €): se fuerza el cobro al contado.";
+                }
+                else
+                {
+                    avisoRiesgo = $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €). Riesgo tras esta factura: {riesgoVivo + totalProyectado:F2} €.";
+                }
             }
         }
 

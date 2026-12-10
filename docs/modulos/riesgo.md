@@ -1,13 +1,14 @@
 # Control de riesgo por cliente y proveedor
 
 Límite de riesgo (crédito) **editable** por cliente y por proveedor, con control **configurable por
-empresa**: al emitir un documento que haría superar el límite, el programa puede solo **avisar** o
-**bloquear** la operación.
+empresa**: al emitir un documento que haría superar el límite, el programa puede **avisar**, **bloquear**
+la operación o **forzar el cobro al contado**.
 
 ## Modelo
 
 - `Cliente.LimiteRiesgo` y `Proveedor.LimiteRiesgo` (`decimal?`, editable; null o ≤ 0 = sin límite).
-- `Empresa.ControlRiesgo` (`Aviso` por defecto / `Bloqueo`), enum transversal en `AlxorCore.Nucleo`.
+- `Empresa.ControlRiesgo` (`Aviso` por defecto / `Bloqueo` / `ForzarContado`), enum transversal en
+  `AlxorCore.Nucleo`.
 
 ## Riesgo vivo
 
@@ -26,6 +27,9 @@ Si el tercero tiene límite y `riesgo vivo + total del documento > límite`:
 - **Aviso**: la operación continúa y la respuesta incluye `AvisoRiesgo` (texto), que la UI muestra
   como aviso no bloqueante.
 - **Bloqueo**: la operación se rechaza con `409 Conflicto` (`riesgo.superado`).
+- **ForzarContado**: la factura de venta **se emite**, pero se fuerza el cobro al contado (un único
+  vencimiento en la fecha de emisión, sin aplazamiento ni plazos) y se devuelve `AvisoRiesgo`. Es una
+  acción propia de ventas; en gastos (compras) se comporta como **Aviso**.
 
 En facturas la comprobación se hace **antes de numerar**, calculando el total con una factura
 provisional (número 0) que se descarta, de modo que un bloqueo **no consume número** (no crea huecos).
@@ -35,7 +39,7 @@ En gastos se comprueba antes de guardar. Los tickets de TPV (contado) no aplican
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `PUT` | `/empresas/actual/control-riesgo` | Fija el modo (`Aviso`/`Bloqueo`). |
+| `PUT` | `/empresas/actual/control-riesgo` | Fija el modo (`Aviso`/`Bloqueo`/`ForzarContado`). |
 
 El límite se fija con `limiteRiesgo` en `/clientes` y `/proveedores`. Las facturas y gastos devuelven
 `avisoRiesgo` cuando procede.
@@ -49,7 +53,7 @@ El límite se fija con `limiteRiesgo` en `/clientes` y `/proveedores`. Las factu
 ## UI
 
 - Campo **Límite de riesgo (€)** en las fichas de cliente y proveedor.
-- **Ajustes → Control de riesgo**: elegir avisar o bloquear.
+- **Ajustes → Control de riesgo**: elegir avisar, bloquear o forzar cobro al contado.
 - Al facturar o registrar un gasto se muestra el aviso si se supera el límite (y se impide en modo
   bloqueo).
 
