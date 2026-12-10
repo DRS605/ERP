@@ -89,7 +89,11 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
   (texto, 300). Comando, `FacturaDto`, migración `FacturaAlmacenEnvio`, PDF (*Almacén* en
   cabecera + bloque *Enviar a*), modal (desplegable almacén + cuadro de envío) y ficha. 3 tests.
   **Pendiente de commit.** *(autocompletar el envío desde las direcciones del sujeto: futuro)*
-- Condición de entrega / Incoterms, portes. *(pendiente)*
+- **Factura: entrega/Incoterms + portes** — `Factura.Incoterm` (Incoterms 2020 validados),
+  `TransportistaId`/`TransportistaNombre` (congelado; defecto = transportista habitual del cliente)
+  y `Portes` (`NoAplica`/`Pagados`/`Debidos`, conversor con parseo seguro). Enum `PortesFactura`,
+  comando, `FacturaDto`, migración `FacturaExpedicion`, PDF, modal (3 selectores) y ficha. 3 tests.
+  **Pendiente de commit.** El importe de los portes sigue yendo como cargo de documento.
 - Descuento de pronto pago. *(pendiente)*
 - Tarifa también en pedido/albarán. *(futuro)*
 

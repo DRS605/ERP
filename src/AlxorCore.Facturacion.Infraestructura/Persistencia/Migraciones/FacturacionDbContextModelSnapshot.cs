@@ -331,6 +331,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(64)")
                         .HasColumnName("id_registro");
 
+                    b.Property<string>("Incoterm")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("incoterm");
+
                     b.Property<string>("MencionFiscal")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -370,6 +375,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("PorcentajeIrpf")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("porcentaje_irpf");
+
+                    b.Property<string>("Portes")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("portes");
 
                     b.Property<string>("Prefijo")
                         .IsRequired()
@@ -412,6 +423,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("total");
+
+                    b.Property<Guid?>("TransportistaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transportista_id");
+
+                    b.Property<string>("TransportistaNombre")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("transportista_nombre");
 
                     b.HasKey("Id");
 

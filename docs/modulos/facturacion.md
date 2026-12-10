@@ -217,6 +217,24 @@ bajo el cliente; el modal de factura ofrece el desplegable de almacén y un cuad
 envío, y la ficha de detalle los muestra. *Mejora futura: autocompletar la dirección de envío
 eligiéndola entre las direcciones del sujeto del cliente.*
 
+## Condición de entrega: Incoterm, transportista y portes
+
+La factura recoge las condiciones de **expedición** (informativas en el documento; no alteran importes):
+
+- **Incoterm** (`Incoterm`): condición de entrega **Incoterms 2020** (EXW, FCA, FAS, FOB, CFR, CIF,
+  CPT, CIP, DAP, DPU, DDP). Se normaliza (mayúsculas) y se valida contra esa lista; un valor no
+  reconocido se descarta.
+- **Transportista de la expedición** (`TransportistaId` + `TransportistaNombre`): el indicado o, por
+  defecto, el **transportista habitual del cliente** (`Cliente.TransportistaHabitualId`). El nombre se
+  congela al emitir, vía `IRepositorioTransportistas`.
+- **Portes** (`Portes`: `NoAplica` | `Pagados` | `Debidos`): quién paga el transporte. Se guarda como
+  texto (conversor con parseo seguro: un valor desconocido se lee como `NoAplica`).
+
+Se fijan con `Factura.EstablecerExpedicion` y viajan en `EmitirFacturaComando` (`Incoterm`,
+`TransportistaId`, `Portes`). El PDF imprime *Entrega*, *Transportista* y *Portes* en la cabecera; el
+modal ofrece los tres selectores y la ficha de detalle los muestra. El **importe** de los portes, si se
+cobra, se sigue añadiendo como un **cargo** de documento (sección *Cargos y descuentos*).
+
 ## Persistencia
 
 - Esquema **`facturacion`**: `factura` y `linea_factura`; `factura_recurrente` y `linea_recurrente`

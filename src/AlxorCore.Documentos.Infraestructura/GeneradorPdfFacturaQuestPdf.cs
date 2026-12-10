@@ -72,6 +72,21 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         {
                             col.Item().Text($"Almacén: {factura.AlmacenNombre}");
                         }
+
+                        if (!string.IsNullOrWhiteSpace(factura.Incoterm))
+                        {
+                            col.Item().Text($"Entrega: {factura.Incoterm}");
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(factura.TransportistaNombre))
+                        {
+                            col.Item().Text($"Transportista: {factura.TransportistaNombre}");
+                        }
+
+                        if (factura.Portes != AlxorCore.Facturacion.Dominio.PortesFactura.NoAplica)
+                        {
+                            col.Item().Text($"Portes: {(factura.Portes == AlxorCore.Facturacion.Dominio.PortesFactura.Pagados ? "pagados" : "debidos")}");
+                        }
                     });
                 });
 

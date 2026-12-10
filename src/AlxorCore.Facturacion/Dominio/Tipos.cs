@@ -25,6 +25,19 @@ public enum TipoFactura
     Simplificada = 3,
 }
 
+/// <summary>Condición de los portes (quién paga el transporte): es informativa en el documento.</summary>
+public enum PortesFactura
+{
+    /// <summary>No se indica condición de portes.</summary>
+    NoAplica = 0,
+
+    /// <summary>Portes pagados: el transporte lo paga el emisor (destino).</summary>
+    Pagados = 1,
+
+    /// <summary>Portes debidos: el transporte lo paga el destinatario a la entrega.</summary>
+    Debidos = 2,
+}
+
 /// <summary>
 /// Datos del cliente que se "congelan" en la factura al emitirla (invariante fiscal F4). En una
 /// factura simplificada (ticket) el destinatario puede no estar identificado; en ese caso

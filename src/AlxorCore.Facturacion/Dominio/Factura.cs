@@ -189,6 +189,42 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         DireccionEnvio = Recortar(direccionEnvio, LongitudMaximaDireccionEnvio);
     }
 
+    /// <summary>Incoterms 2020 admitidos como condición de entrega.</summary>
+    public static readonly IReadOnlySet<string> IncotermsValidos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    { "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP" };
+
+    /// <summary>Condición de entrega (Incoterms 2020, p. ej. «EXW», «CIF»). Null = sin indicar.</summary>
+    public string? Incoterm { get; private set; }
+
+    /// <summary>Transportista de la expedición (snapshot al emitir). Null = sin transportista.</summary>
+    public Guid? TransportistaId { get; private set; }
+
+    /// <summary>Nombre del transportista congelado al emitir. Null = sin transportista.</summary>
+    public string? TransportistaNombre { get; private set; }
+
+    /// <summary>Condición de portes (quién paga el transporte). Informativa.</summary>
+    public PortesFactura Portes { get; private set; }
+
+    /// <summary>Fija la condición de entrega: Incoterm, transportista de la expedición y condición de portes.</summary>
+    public void EstablecerExpedicion(string? incoterm, Guid? transportistaId, string? transportistaNombre, PortesFactura portes)
+    {
+        var codigo = incoterm?.Trim().ToUpperInvariant();
+        Incoterm = !string.IsNullOrWhiteSpace(codigo) && IncotermsValidos.Contains(codigo) ? codigo : null;
+
+        if (transportistaId is { } t && t != Guid.Empty)
+        {
+            TransportistaId = t;
+            TransportistaNombre = Recortar(transportistaNombre, LongitudMaximaComercial);
+        }
+        else
+        {
+            TransportistaId = null;
+            TransportistaNombre = null;
+        }
+
+        Portes = portes;
+    }
+
     /// <summary>
     /// Mención(es) legal(es) que deben figurar en la factura por la naturaleza del IVA de sus líneas
     /// (exención, no sujeción, inversión del sujeto pasivo, operación intracomunitaria…). Null = ninguna.

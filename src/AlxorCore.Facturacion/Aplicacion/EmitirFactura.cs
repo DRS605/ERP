@@ -42,7 +42,10 @@ public sealed record EmitirFacturaComando(
     string? Observaciones = null,
     Guid? ComercialId = null,
     Guid? AlmacenId = null,
-    string? DireccionEnvio = null);
+    string? DireccionEnvio = null,
+    string? Incoterm = null,
+    Guid? TransportistaId = null,
+    PortesFactura Portes = PortesFactura.NoAplica);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -75,6 +78,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente _condicionesCobro;
     private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
     private readonly IRepositorioComerciales _comerciales;
+    private readonly IRepositorioTransportistas _transportistas;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IReloj _reloj;
 
@@ -96,6 +100,7 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente condicionesCobro,
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
         IRepositorioComerciales comerciales,
+        IRepositorioTransportistas transportistas,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IReloj reloj)
     {
@@ -103,6 +108,7 @@ public sealed class EmitirFactura
         _condicionesCobro = condicionesCobro;
         _precios = precios;
         _comerciales = comerciales;
+        _transportistas = transportistas;
         _almacenes = almacenes;
         _clientes = clientes;
         _productos = productos;
@@ -310,6 +316,19 @@ public sealed class EmitirFactura
         {
             factura.Valor.EstablecerEnvio(null, null, comando.DireccionEnvio);
         }
+
+        // Condición de entrega: Incoterm, transportista de la expedición (el indicado o el habitual del
+        // cliente) y condición de portes. El nombre del transportista se congela.
+        var transportistaId = comando.TransportistaId ?? cliente.TransportistaHabitualId;
+        string? transportistaNombre = null;
+        if (transportistaId is { } trid)
+        {
+            var transportista = await _transportistas.ObtenerPorIdAsync(trid, ct).ConfigureAwait(false);
+            transportistaId = transportista is null ? null : trid;
+            transportistaNombre = transportista?.Nombre;
+        }
+
+        factura.Valor.EstablecerExpedicion(comando.Incoterm, transportistaId, transportistaNombre, comando.Portes);
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);

@@ -46,6 +46,9 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
 internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
 {
+    private static PortesFactura ParsePortes(string? valor) =>
+        Enum.TryParse<PortesFactura>(valor, out var p) ? p : PortesFactura.NoAplica;
+
     public void Configure(EntityTypeBuilder<Factura> builder)
     {
         builder.ToTable("factura");
@@ -88,6 +91,11 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.AlmacenId).HasColumnName("almacen_id");
         builder.Property(f => f.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(Factura.LongitudMaximaComercial);
         builder.Property(f => f.DireccionEnvio).HasColumnName("direccion_envio").HasMaxLength(Factura.LongitudMaximaDireccionEnvio);
+        builder.Property(f => f.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+        builder.Property(f => f.TransportistaId).HasColumnName("transportista_id");
+        builder.Property(f => f.TransportistaNombre).HasColumnName("transportista_nombre").HasMaxLength(Factura.LongitudMaximaComercial);
+        builder.Property(f => f.Portes).HasColumnName("portes").HasMaxLength(10)
+            .HasConversion(v => v.ToString(), v => ParsePortes(v));
 
         builder.Property(f => f.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(f => f.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
