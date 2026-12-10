@@ -665,19 +665,33 @@ internal sealed class AdaptadorPrecioTarifa : AlxorCore.Nucleo.Aplicacion.IResol
 
     public async Task<decimal?> PrecioAsync(Guid? tarifaId, Guid productoId, DateOnly fecha, CancellationToken ct = default)
     {
-        if (tarifaId is not { } tid)
+        // 1) La tarifa del cliente, si la tiene y está vigente y contiene el producto.
+        if (tarifaId is { } tid)
         {
-            return null;
+            var tarifa = await _tarifas.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
+            if (tarifa is not null && tarifa.EstaVigente(fecha))
+            {
+                var linea = await _tarifas.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
+                if (linea is not null)
+                {
+                    return linea.PrecioNeto;
+                }
+            }
         }
 
-        var tarifa = await _tarifas.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
-        if (tarifa is null || !tarifa.EstaVigente(fecha))
+        // 2) Si no, la tarifa por defecto del grupo (la que se aplica a quien no tiene otra), si está
+        //    vigente y contiene el producto. Así el precio de catálogo solo se usa como último recurso.
+        var defecto = await _tarifas.ObtenerDefectoAsync(Guid.Empty, ct).ConfigureAwait(false);
+        if (defecto is not null && defecto.Id != tarifaId && defecto.EstaVigente(fecha))
         {
-            return null;
+            var lineaDefecto = await _tarifas.ObtenerPrecioAsync(defecto.Id, productoId, ct).ConfigureAwait(false);
+            if (lineaDefecto is not null)
+            {
+                return lineaDefecto.PrecioNeto;
+            }
         }
 
-        var linea = await _tarifas.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
-        return linea?.PrecioNeto;
+        return null;
     }
 }
 

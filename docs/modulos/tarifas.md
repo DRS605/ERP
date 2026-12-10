@@ -29,10 +29,12 @@ cliente, en lugar de con un único precio de venta. Es una pieza general de cual
 
 ### Aplicación en las líneas de venta
 
-Al **emitir una factura**, una línea con **artículo y sin precio** toma su precio de la **tarifa del
-cliente** (puerto `IResolverPrecioTarifa`, publicado por Catálogo y consumido por Facturación): si el
-cliente tiene tarifa vigente y el artículo está en ella, se usa su precio neto; si no, el precio de
-catálogo. Un **precio explícito** en la línea siempre manda sobre la tarifa.
+Al **emitir una factura**, una línea con **artículo y sin precio** se resuelve por el puerto
+`IResolverPrecioTarifa` (publicado por Catálogo y consumido por Facturación) siguiendo la **misma
+prioridad** de arriba: primero la **tarifa del cliente** (si está vigente y tiene el artículo), después
+la **tarifa por defecto** del grupo (si está vigente y tiene el artículo) y, en último término, el
+**precio de catálogo**. Así, un cliente sin tarifa propia —o cuya tarifa no incluye ese artículo— se
+factura con la tarifa por defecto si la hay. Un **precio explícito** en la línea siempre manda.
 
 En la **interfaz** de factura, cada línea tiene un selector de artículo: al elegirlo se traen su
 descripción, su IVA y el **precio resuelto por la tarifa del cliente** (vía `resolver-precio`), que

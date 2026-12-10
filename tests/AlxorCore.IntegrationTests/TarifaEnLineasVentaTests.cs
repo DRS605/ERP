@@ -68,6 +68,37 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task Sin_tarifa_propia_se_aplica_la_tarifa_por_defecto_del_grupo()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var producto = await CrearProducto(cli, "Artículo D", 100m);
+        var defecto = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "PVP", EsDefecto = true })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
+        await cli.PutAsJsonAsync($"/tarifas/{defecto}/precios", new { ProductoId = producto, Precio = 80m });
+        // Cliente sin tarifa asignada.
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin tarifa propia", NifFiscal = "B12345662" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+        var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
+
+        factura.Lineas[0].PrecioUnitario.Should().Be(80m);
+    }
+
+    [Fact]
+    public async Task Si_la_tarifa_del_cliente_no_tiene_el_producto_cae_a_la_tarifa_por_defecto()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var producto = await CrearProducto(cli, "Artículo DD", 100m);
+        var defecto = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "General", EsDefecto = true })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
+        await cli.PutAsJsonAsync($"/tarifas/{defecto}/precios", new { ProductoId = producto, Precio = 85m });
+        // La tarifa del cliente existe pero NO contiene este producto.
+        var propia = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "Cliente VIP" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente VIP SL", NifFiscal = "B12345663", TarifaId = propia })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+        var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
+
+        factura.Lineas[0].PrecioUnitario.Should().Be(85m);
+    }
+
+    [Fact]
     public async Task Un_precio_explicito_tiene_prioridad_sobre_la_tarifa()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
