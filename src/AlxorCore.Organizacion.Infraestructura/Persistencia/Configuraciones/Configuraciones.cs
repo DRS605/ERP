@@ -159,6 +159,7 @@ internal sealed class ConfiguracionParametroCodificacion : IEntityTypeConfigurat
         builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(p => p.Entidad).HasColumnName("entidad").HasMaxLength(40).IsRequired();
         builder.Property(p => p.Longitud).HasColumnName("longitud").IsRequired();
+        builder.Property(p => p.Prefijo).HasColumnName("prefijo").HasMaxLength(6).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         builder.HasIndex(p => new { p.GrupoId, p.Entidad }).IsUnique().HasDatabaseName("ux_parametro_codificacion_grupo_entidad");

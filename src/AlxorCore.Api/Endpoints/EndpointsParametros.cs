@@ -51,7 +51,7 @@ public static class EndpointsParametros
     }
 
     /// <summary>Un parámetro de codificación a guardar.</summary>
-    public sealed record ParametroCodificacionPeticion(string Entidad, int Longitud);
+    public sealed record ParametroCodificacionPeticion(string Entidad, int Longitud, string? Prefijo = null);
 
     /// <summary>Un ajuste a guardar: clave, ámbito («grupo» o «empresa») y valor.</summary>
     public sealed record AjustePeticion(string Clave, string Ambito, string? Valor);
@@ -79,7 +79,7 @@ public static class EndpointsParametros
 
         foreach (var p in peticion)
         {
-            var r = await caso.GuardarAsync(contexto.GrupoId.Value, p.Entidad, p.Longitud, ct).ConfigureAwait(false);
+            var r = await caso.GuardarAsync(contexto.GrupoId.Value, p.Entidad, p.Longitud, p.Prefijo, ct).ConfigureAwait(false);
             if (r.EsFallo)
             {
                 return ResultadosHttp.AProblema(r.Error);

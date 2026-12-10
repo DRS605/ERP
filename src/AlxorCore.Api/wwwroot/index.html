@@ -4291,21 +4291,22 @@
     async function panelParametrosHtml(){
       const ps=await api("/parametros/codificacion").catch(()=>[]);
       const LBL={cliente:"Clientes",proveedor:"Proveedores",agricultor:"Agricultores / Socios"};
-      const fila=p=>`<div style="display:grid;grid-template-columns:220px 130px 1fr;gap:16px;align-items:end;margin-bottom:16px">
+      const fila=p=>`<div style="display:grid;grid-template-columns:200px 110px 110px 1fr;gap:16px;align-items:end;margin-bottom:16px">
         <div><label>${LBL[p.entidad]||p.entidad}</label><div class="muted" style="font-size:11.5px">código autonumerado, único por grupo</div></div>
         <div><label>Longitud <span class="tip" data-tip="Nº de dígitos a los que se rellena el código con ceros a la izquierda. 0 = sin relleno (el número tal cual).">i</span></label><input type="number" min="0" max="12" id="pc_${p.entidad}" value="${p.longitud}" oninput="pcPreview('${p.entidad}')"/></div>
+        <div><label>Prefijo <span class="tip" data-tip="Texto fijo que antecede al número (p. ej. CLI). Prefijo + longitud no pueden superar 12 caracteres.">i</span></label><input type="text" maxlength="6" id="pcx_${p.entidad}" value="${p.prefijo||''}" oninput="pcPreview('${p.entidad}')"/></div>
         <div><label>&nbsp;</label><div class="muted mono" id="pcp_${p.entidad}" style="padding:10px 0"></div></div>
       </div>`;
-      const cuerpo=`<p class="muted" style="margin:0 0 16px">Fija la <strong>longitud fija</strong> del código autonumerado de cada maestro. El siguiente código se rellena con ceros a la izquierda hasta esa longitud (<strong>0 = sin relleno</strong>). No cambia los códigos ya existentes; se aplica a los <strong>nuevos</strong>.</p>
+      const cuerpo=`<p class="muted" style="margin:0 0 16px">Fija el <strong>prefijo</strong> y la <strong>longitud fija</strong> del código autonumerado de cada maestro. El siguiente código es el prefijo seguido del número rellenado con ceros a la izquierda hasta esa longitud (<strong>0 = sin relleno</strong>). No cambia los códigos ya existentes; se aplica a los <strong>nuevos</strong>.</p>
         ${(ps||[]).map(fila).join("")}
         <button class="btn small" style="margin-top:4px" onclick="guardarParametrosCodificacion()">Guardar parámetros</button>`;
       setTimeout(()=>{ (ps||[]).forEach(p=>pcPreview(p.entidad)); },0);
       return panel("Parámetros · codificación de maestros",cuerpo);
     }
-    function pcPreview(ent){ const el=document.getElementById('pc_'+ent); if(!el) return; const l=Math.max(0,Math.min(12,Number(el.value||0))); const out=l>0?'7'.padStart(l,'0'):'7'; const e=document.getElementById('pcp_'+ent); if(e) e.textContent='Ejemplo: 7 → '+out; }
+    function pcPreview(ent){ const el=document.getElementById('pc_'+ent); if(!el) return; const l=Math.max(0,Math.min(12,Number(el.value||0))); const px=(document.getElementById('pcx_'+ent)?.value||'').trim().toUpperCase(); const out=px+(l>0?'7'.padStart(l,'0'):'7'); const e=document.getElementById('pcp_'+ent); if(e) e.textContent='Ejemplo: 7 → '+out; }
     async function guardarParametrosCodificacion(){ try{
       const ents=['cliente','proveedor','agricultor'];
-      const body=ents.filter(e=>document.getElementById('pc_'+e)).map(e=>({entidad:e,longitud:Number(val('pc_'+e))||0}));
+      const body=ents.filter(e=>document.getElementById('pc_'+e)).map(e=>({entidad:e,longitud:Number(val('pc_'+e))||0,prefijo:(document.getElementById('pcx_'+e)?.value||'').trim()}));
       await api("/parametros/codificacion",{method:"PUT",body:JSON.stringify(body)}); toast("Parámetros guardados. Se aplican a los próximos códigos.","ok");
     }catch(e){ toast(e.message,"err"); } }
     function panelCobroHtml(){

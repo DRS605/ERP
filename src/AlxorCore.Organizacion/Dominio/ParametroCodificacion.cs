@@ -16,6 +16,9 @@ public sealed class ParametroCodificacion : RaizAgregadoGrupo<Guid>
     /// <summary>Longitud máxima admitida para el relleno (coincide con el tamaño de columna del código de tercero).</summary>
     public const int LongitudMaxima = 12;
 
+    /// <summary>Longitud máxima del prefijo. Prefijo + relleno no deben superar <see cref="LongitudMaxima"/>.</summary>
+    public const int PrefijoMaximo = 6;
+
     /// <summary>Entidades cuyo código autonumerado admite longitud fija.</summary>
     public static readonly IReadOnlyList<string> EntidadesValidas = new[] { "cliente", "proveedor", "agricultor" };
 
@@ -23,13 +26,15 @@ public sealed class ParametroCodificacion : RaizAgregadoGrupo<Guid>
         : base(id, Guid.Empty)
     {
         Entidad = null!;
+        Prefijo = string.Empty;
     }
 
-    private ParametroCodificacion(Guid id, Guid grupoId, string entidad, int longitud, DateTimeOffset ahora)
+    private ParametroCodificacion(Guid id, Guid grupoId, string entidad, int longitud, string prefijo, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         Entidad = entidad;
         Longitud = longitud;
+        Prefijo = prefijo;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
     }
@@ -40,11 +45,14 @@ public sealed class ParametroCodificacion : RaizAgregadoGrupo<Guid>
     /// <summary>Número de dígitos a los que se rellena el código con ceros a la izquierda. 0 = sin relleno.</summary>
     public int Longitud { get; private set; }
 
+    /// <summary>Prefijo fijo que antecede al número (p. ej. «CLI»). Cadena vacía = sin prefijo.</summary>
+    public string Prefijo { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
-    public static Resultado<ParametroCodificacion> Crear(Guid grupoId, string? entidad, int longitud, IReloj reloj)
+    public static Resultado<ParametroCodificacion> Crear(Guid grupoId, string? entidad, int longitud, string? prefijo, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -54,24 +62,28 @@ public sealed class ParametroCodificacion : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo<ParametroCodificacion>(Error.Validacion("parametro.entidad_invalida", "La entidad del parámetro de codificación no es válida."));
         }
 
-        if (longitud < 0 || longitud > LongitudMaxima)
+        var validado = ValidarLongitudPrefijo(longitud, prefijo);
+        if (validado.EsFallo)
         {
-            return Resultado.Fallo<ParametroCodificacion>(Error.Validacion("parametro.longitud_invalida", $"La longitud del código debe estar entre 0 y {LongitudMaxima}."));
+            return Resultado.Fallo<ParametroCodificacion>(validado.Error);
         }
 
-        return Resultado.Ok(new ParametroCodificacion(Guid.NewGuid(), grupoId, clave, longitud, reloj.AhoraUtc));
+        return Resultado.Ok(new ParametroCodificacion(Guid.NewGuid(), grupoId, clave, longitud, validado.Valor, reloj.AhoraUtc));
     }
 
-    /// <summary>Actualiza la longitud del relleno (0–20).</summary>
-    public Resultado EstablecerLongitud(int longitud, IReloj reloj)
+    /// <summary>Actualiza la longitud del relleno y el prefijo.</summary>
+    public Resultado Establecer(int longitud, string? prefijo, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
-        if (longitud < 0 || longitud > LongitudMaxima)
+
+        var validado = ValidarLongitudPrefijo(longitud, prefijo);
+        if (validado.EsFallo)
         {
-            return Resultado.Fallo(Error.Validacion("parametro.longitud_invalida", $"La longitud del código debe estar entre 0 y {LongitudMaxima}."));
+            return validado;
         }
 
         Longitud = longitud;
+        Prefijo = validado.Valor;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
@@ -83,16 +95,44 @@ public sealed class ParametroCodificacion : RaizAgregadoGrupo<Guid>
         return EntidadesValidas.Contains(clave) ? clave : null;
     }
 
-    /// <summary>
-    /// Formatea un número correlativo según la longitud configurada: lo rellena con ceros a la izquierda
-    /// hasta <see cref="Longitud"/>. Si el número ya es más largo, se deja tal cual (no se trunca).
-    /// </summary>
-    public string Formatear(long numero) => Formatear(numero, Longitud);
+    /// <summary>Normaliza un prefijo (recorta y pasa a mayúsculas). Cadena vacía = sin prefijo.</summary>
+    public static string NormalizarPrefijo(string? prefijo) => (prefijo ?? string.Empty).Trim().ToUpperInvariant();
 
-    /// <summary>Formatea un número con la longitud dada (0 = sin relleno).</summary>
-    public static string Formatear(long numero, int longitud)
+    /// <summary>
+    /// Formatea un número correlativo: antepone el prefijo al número rellenado con ceros a la izquierda
+    /// hasta <see cref="Longitud"/>. Si el número ya es más largo, no se trunca.
+    /// </summary>
+    public string Formatear(long numero) => Formatear(numero, Longitud, Prefijo);
+
+    /// <summary>Formatea un número con la longitud dada (0 = sin relleno), sin prefijo.</summary>
+    public static string Formatear(long numero, int longitud) => Formatear(numero, longitud, string.Empty);
+
+    /// <summary>Formatea un número con la longitud dada y un prefijo opcional.</summary>
+    public static string Formatear(long numero, int longitud, string? prefijo)
     {
         var texto = numero.ToString(CultureInfo.InvariantCulture);
-        return longitud > 0 && texto.Length < longitud ? texto.PadLeft(longitud, '0') : texto;
+        var relleno = longitud > 0 && texto.Length < longitud ? texto.PadLeft(longitud, '0') : texto;
+        return NormalizarPrefijo(prefijo) + relleno;
+    }
+
+    private static Resultado<string> ValidarLongitudPrefijo(int longitud, string? prefijo)
+    {
+        if (longitud < 0 || longitud > LongitudMaxima)
+        {
+            return Resultado.Fallo<string>(Error.Validacion("parametro.longitud_invalida", $"La longitud del código debe estar entre 0 y {LongitudMaxima}."));
+        }
+
+        var p = NormalizarPrefijo(prefijo);
+        if (p.Length > PrefijoMaximo)
+        {
+            return Resultado.Fallo<string>(Error.Validacion("parametro.prefijo_largo", $"El prefijo no puede superar {PrefijoMaximo} caracteres."));
+        }
+
+        if (p.Length + longitud > LongitudMaxima)
+        {
+            return Resultado.Fallo<string>(Error.Validacion("parametro.codigo_largo", $"El prefijo más la longitud no pueden superar {LongitudMaxima} caracteres."));
+        }
+
+        return Resultado.Ok(p);
     }
 }

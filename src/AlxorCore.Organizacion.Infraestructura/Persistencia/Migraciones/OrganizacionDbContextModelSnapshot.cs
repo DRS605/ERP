@@ -591,6 +591,14 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("integer")
                         .HasColumnName("longitud");
 
+                    b.Property<string>("Prefijo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasDefaultValue("")
+                        .HasColumnName("prefijo");
+
                     b.HasKey("Id");
 
                     b.HasIndex("GrupoId", "Entidad")

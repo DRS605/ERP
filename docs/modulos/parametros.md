@@ -6,39 +6,41 @@ Sección **Parámetros** (en *Administración*) para los ajustes tipados de la i
 contabilidad…), y un **registro de ajustes** de catálogo cerrado para el resto de opciones simples
 (decimales, divisa, flags). Ambos validan el valor; nada es texto libre sin reglas.
 
-## Codificación de maestros (longitud de código)
+## Codificación de maestros (prefijo + longitud de código)
 
-Fija la **longitud fija** del código autonumerado de cada maestro. El siguiente código se rellena con
-**ceros a la izquierda** hasta esa longitud (`0` = sin relleno, el número tal cual). Afecta solo a los
-códigos **nuevos**; los existentes no se tocan.
+Fija el **prefijo** y la **longitud fija** del código autonumerado de cada maestro. El siguiente código es
+el prefijo seguido del número rellenado con **ceros a la izquierda** hasta esa longitud (`0` = sin relleno,
+el número tal cual). Afecta solo a los códigos **nuevos**; los existentes no se tocan.
 
 - **Entidades**: `cliente`, `proveedor`, `agricultor` (sus códigos son únicos **por grupo**).
-- **Rango**: 0–12 (12 = tamaño de la columna de código de tercero).
-- Ejemplo: con longitud 7, el siguiente código es `0000001`, luego `0000002`…
+- **Longitud**: 0–12. **Prefijo**: hasta 6 caracteres (se normaliza a mayúsculas). **Prefijo + longitud
+  ≤ 12** (tamaño de la columna de código de tercero).
+- Ejemplo: prefijo `CLI` y longitud 5 → `CLI00001`, luego `CLI00002`… Sin prefijo y longitud 7 → `0000001`.
 
 ### Diseño
 
 - Agregado **`ParametroCodificacion`** (`AlxorCore.Organizacion`), por grupo, único `(grupo, entidad)`.
-  Guarda la `Longitud` y sabe `Formatear(numero)` (relleno con ceros; si el número ya es más largo, no
-  se trunca).
+  Guarda `Longitud` y `Prefijo` y sabe `Formatear(numero)` (prefijo + relleno con ceros; si el número ya
+  es más largo, no se trunca). `Establecer(longitud, prefijo)` valida que prefijo + longitud ≤ 12.
 - Puerto **`IFormatoCodigos`** (`AlxorCore.Nucleo.Aplicacion`): lo publica Organización (adaptador
   `AdaptadorFormatoCodigos`) y lo consume **Terceros** en `SiguienteCodigoAsync` de cliente, proveedor y
   agricultor. Sin parámetro, devuelve el número sin relleno (compatibilidad hacia atrás).
 - El código autonumerado se guarda con **`EstablecerCodigoExacto`**, que conserva el relleno. El
   `EstablecerCodigo` normal (entrada manual) sigue **normalizando** (solo dígitos, sin ceros a la
   izquierda) para deduplicar lo que teclea el usuario; por eso se separan los dos caminos.
-- API: `GET /parametros/codificacion` (longitud por entidad, siempre las tres) y
-  `PUT /parametros/codificacion` (lista `{entidad, longitud}`). Permiso: *ajustes de empresa*.
-- UI: *Administración → Parámetros*, con un campo de longitud por maestro y una vista previa en vivo
-  («Ejemplo: 7 → 0000007»).
+- API: `GET /parametros/codificacion` (prefijo y longitud por entidad, siempre las tres) y
+  `PUT /parametros/codificacion` (lista `{entidad, longitud, prefijo}`). Permiso: *ajustes de empresa*.
+- UI: *Administración → Parámetros*, con campos de longitud y prefijo por maestro y una vista previa en
+  vivo («Ejemplo: 7 → CLI00007»).
 
 ### Tests
 
 - Sin parámetro, el código no lleva relleno (`1`).
 - Con longitud 7, cliente nuevo → `0000001`, y el siguiente → `0000002`.
 - La longitud es independiente por maestro (cliente 4, proveedor 6 → `0001` / `000001`).
-- Listar devuelve siempre las tres entidades (0 por defecto).
-- Longitud fuera de rango (0–12) → 400.
+- El prefijo se antepone (`CLI` + longitud 5 → `CLI00001`); listar incluye el prefijo.
+- Listar devuelve siempre las tres entidades (0 y sin prefijo por defecto).
+- Longitud fuera de rango (0–12) y prefijo + longitud > 12 → 400.
 
 ## Registro de ajustes (catálogo tipado con resolución grupo/empresa)
 

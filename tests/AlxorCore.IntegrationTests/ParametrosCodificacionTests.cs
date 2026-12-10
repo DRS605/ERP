@@ -87,5 +87,38 @@ public sealed class ParametrosCodificacionTests : IClassFixture<FabricaApiPrueba
         resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
-    private sealed record ParametroResp(string Entidad, int Longitud);
+    [Fact]
+    public async Task El_prefijo_se_antepone_al_codigo()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var resp = await cli.PutAsJsonAsync("/parametros/codificacion", new[] { new { Entidad = "cliente", Longitud = 5, Prefijo = "cli" } });
+        resp.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var siguiente = await cli.GetFromJsonAsync<CodigoResp>("/clientes/siguiente-codigo");
+        siguiente!.Codigo.Should().Be("CLI00001");
+
+        var id = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente prefijo", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        (await cli.GetFromJsonAsync<ClienteResp>($"/clientes/{id}"))!.Codigo.Should().Be("CLI00001");
+    }
+
+    [Fact]
+    public async Task Listar_incluye_el_prefijo_configurado()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await cli.PutAsJsonAsync("/parametros/codificacion", new[] { new { Entidad = "proveedor", Longitud = 4, Prefijo = "PRV" } });
+
+        var lista = await cli.GetFromJsonAsync<List<ParametroResp>>("/parametros/codificacion");
+        lista!.Single(p => p.Entidad == "proveedor").Prefijo.Should().Be("PRV");
+        lista.Single(p => p.Entidad == "cliente").Prefijo.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Prefijo_mas_longitud_mayor_que_doce_devuelve_400()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var resp = await cli.PutAsJsonAsync("/parametros/codificacion", new[] { new { Entidad = "cliente", Longitud = 10, Prefijo = "CLIE" } });
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    private sealed record ParametroResp(string Entidad, int Longitud, string Prefijo);
 }

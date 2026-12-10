@@ -5,10 +5,10 @@ using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 
-/// <summary>Longitud fija del código autonumerado de una entidad (0 = sin relleno).</summary>
-public sealed record ParametroCodificacionDto(string Entidad, int Longitud)
+/// <summary>Codificación del código autonumerado de una entidad: longitud de relleno (0 = sin relleno) y prefijo.</summary>
+public sealed record ParametroCodificacionDto(string Entidad, int Longitud, string Prefijo)
 {
-    public static ParametroCodificacionDto Desde(ParametroCodificacion p) => new(p.Entidad, p.Longitud);
+    public static ParametroCodificacionDto Desde(ParametroCodificacion p) => new(p.Entidad, p.Longitud, p.Prefijo);
 }
 
 /// <summary>Repositorio de parámetros de codificación (por grupo).</summary>
@@ -39,18 +39,18 @@ public sealed class GestionParametrosCodificacion
         _reloj = reloj;
     }
 
-    /// <summary>Longitud configurada para cada entidad válida (0 si no hay parámetro).</summary>
+    /// <summary>Codificación configurada para cada entidad válida (longitud 0 y sin prefijo si no hay parámetro).</summary>
     public async Task<IReadOnlyList<ParametroCodificacionDto>> ListarAsync(Guid grupoId, CancellationToken ct = default)
     {
         var existentes = (await _repositorio.ListarAsync(grupoId, ct).ConfigureAwait(false))
-            .ToDictionary(p => p.Entidad, p => p.Longitud);
+            .ToDictionary(p => p.Entidad, p => p);
         return ParametroCodificacion.EntidadesValidas
-            .Select(e => new ParametroCodificacionDto(e, existentes.TryGetValue(e, out var l) ? l : 0))
+            .Select(e => existentes.TryGetValue(e, out var p) ? ParametroCodificacionDto.Desde(p) : new ParametroCodificacionDto(e, 0, string.Empty))
             .ToList();
     }
 
-    /// <summary>Fija (crea o actualiza) la longitud del código de una entidad.</summary>
-    public async Task<Resultado> GuardarAsync(Guid grupoId, string? entidad, int longitud, CancellationToken ct = default)
+    /// <summary>Fija (crea o actualiza) la longitud y el prefijo del código de una entidad.</summary>
+    public async Task<Resultado> GuardarAsync(Guid grupoId, string? entidad, int longitud, string? prefijo, CancellationToken ct = default)
     {
         var clave = ParametroCodificacion.Normalizar(entidad);
         if (clave is null)
@@ -61,7 +61,7 @@ public sealed class GestionParametrosCodificacion
         var existente = await _repositorio.ObtenerAsync(grupoId, clave, ct).ConfigureAwait(false);
         if (existente is null)
         {
-            var creado = ParametroCodificacion.Crear(grupoId, clave, longitud, _reloj);
+            var creado = ParametroCodificacion.Crear(grupoId, clave, longitud, prefijo, _reloj);
             if (creado.EsFallo)
             {
                 return Resultado.Fallo(creado.Error);
@@ -71,7 +71,7 @@ public sealed class GestionParametrosCodificacion
         }
         else
         {
-            var r = existente.EstablecerLongitud(longitud, _reloj);
+            var r = existente.Establecer(longitud, prefijo, _reloj);
             if (r.EsFallo)
             {
                 return r;

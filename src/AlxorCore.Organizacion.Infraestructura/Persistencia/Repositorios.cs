@@ -296,15 +296,21 @@ internal sealed class AdaptadorFormatoCodigos : AlxorCore.Nucleo.Aplicacion.IFor
     {
         var clave = ParametroCodificacion.Normalizar(entidad);
         var longitud = 0;
+        var prefijo = string.Empty;
         if (clave is not null)
         {
-            longitud = await _contexto.ParametrosCodificacion.AsNoTracking()
+            var cfg = await _contexto.ParametrosCodificacion.AsNoTracking()
                 .Where(p => p.Entidad == clave)
-                .Select(p => (int?)p.Longitud)
-                .FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? 0;
+                .Select(p => new { p.Longitud, p.Prefijo })
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (cfg is not null)
+            {
+                longitud = cfg.Longitud;
+                prefijo = cfg.Prefijo;
+            }
         }
 
-        return ParametroCodificacion.Formatear(numero, longitud);
+        return ParametroCodificacion.Formatear(numero, longitud, prefijo);
     }
 }
 
