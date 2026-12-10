@@ -14,7 +14,7 @@
     :root {
       /* Paleta Core Evolution: menta sobre riel berenjena; base clara para trabajar.
          (Se puede cambiar en vivo desde Ajustes → Apariencia; ver PALETAS en el script.) */
-      --ink: #0f172a; --muted: #64748b; --line: #e6e9ee; --bg: #f5f4f8; --surface: #ffffff;
+      --ink: #0f172a; --muted: #64748b; --line: #e6e9ee; --bg: #f5f4f8; --surface: #ffffff; --field: #f3f5f9;
       --brand1: #34d399; --brand2: #10b981; --accent: #047857; --accent-soft: #d2f7e6;
       --on-accent: #06351f; --navy: #0f172a;
       /* Rail lateral berenjena (centro de mando) */
@@ -26,7 +26,7 @@
     }
     /* Tema oscuro opcional (se activa con el botón; el claro es el de trabajo por defecto). */
     :root[data-theme="dark"] {
-      --ink: #e7eaf0; --muted: #94a3b8; --line: #232a36; --bg: #0b0f17; --surface: #131a25;
+      --ink: #e7eaf0; --muted: #94a3b8; --line: #232a36; --bg: #0b0f17; --surface: #131a25; --field: #0e1621;
       --accent-soft: rgba(52,211,153,.16); --navy: #e7eaf0;
       --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.45);
     }
@@ -72,8 +72,16 @@
     .login-card h1 { font-size: 22px; letter-spacing: -.02em; margin: 6px 0 4px; }
     .login-card .sub { color: var(--muted); margin: 0 0 24px; }
     label { display:block; font-size: 12.5px; color: var(--muted); margin: 14px 0 6px; font-weight: 500; }
-    input, select { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 11px; background:#fff; font-size: 14px; color: var(--ink); outline: none; transition: border-color .15s, box-shadow .15s; }
-    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    input, select, textarea { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--field); font-size: 14px; color: var(--ink); outline: none; transition: border-color .15s, box-shadow .15s, background .15s; }
+    input:hover, select:hover, textarea:hover { border-color: #cbd5e1; }
+    :root[data-theme="dark"] input:hover, :root[data-theme="dark"] select:hover, :root[data-theme="dark"] textarea:hover { border-color: #334155; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+    select { appearance: none; -webkit-appearance: none; -moz-appearance: none; cursor: pointer; padding-right: 38px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 13px center; }
+    select:hover, select:focus { border-color: var(--accent);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23047857' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 13px center; }
     .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; background: var(--grad); color:var(--on-accent); border:none; border-radius:11px; padding: 12px 16px; font-weight:650; font-size:14px; width:100%; margin-top: 22px; box-shadow: 0 6px 16px rgba(16,185,129,.28); white-space:nowrap; }
     .btn:hover { filter: brightness(1.03); }
     .btn.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); box-shadow:none; width:auto; margin:0; padding:10px 15px; }
@@ -610,8 +618,8 @@
     }
     function modalNuevaEmpresa(){
       abrir("Nueva empresa",`<label>Razón social</label><input id="e_nombre" placeholder="Mi empresa SL"/>
-        <div class="grid2"><div><label>NIF</label><input id="e_nif" placeholder="B12345678"/></div><div><label>Población (opcional)</label><input id="e_pob"/></div></div>
-        <div class="grid2"><div><label>Provincia (opcional)</label><input id="e_prov"/></div><div><label>Código postal (opcional)</label><input id="e_cp"/></div></div>`,
+        <div class="grid2"><div><label>NIF</label><input id="e_nif" placeholder="B12345678"/></div><div><label>Población</label><input id="e_pob"/></div></div>
+        <div class="grid2"><div><label>Provincia</label><input id="e_prov"/></div><div><label>Código postal</label><input id="e_cp"/></div></div>`,
         async()=>{ const nueva=await api("/empresas",{method:"POST",body:JSON.stringify({razonSocial:val("e_nombre"),nif:val("e_nif"),poblacion:val("e_pob")||null,provincia:val("e_prov")||null,codigoPostal:val("e_cp")||null})});
           toast("Empresa creada.","ok"); await activarEmpresa(nueva); }); }
 
@@ -1502,7 +1510,7 @@
           <label>Nueva variante — atributos</label>
           <div id="var_atrs">${varAtrHtml("Talla","")}${varAtrHtml("Color","")}</div>
           <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('var_atrs').insertAdjacentHTML('beforeend',varAtrHtml('',''))">+ Añadir atributo</button>
-          <div class="grid2" style="margin-top:10px"><div><label>Código / EAN (opcional)</label><input id="var_ref"/></div><div><label>Precio de venta (opcional)</label><input id="var_precio" type="number" step="0.01" placeholder="hereda del padre"/></div></div>
+          <div class="grid2" style="margin-top:10px"><div><label>Código / EAN</label><input id="var_ref"/></div><div><label>Precio de venta</label><input id="var_precio" type="number" step="0.01" placeholder="hereda del padre"/></div></div>
         </div>`,
         async()=>{ const atributos=[...document.querySelectorAll('#var_atrs .var-atr')].map(r=>({nombre:(r.querySelector('.va-nom').value||'').trim(),valor:(r.querySelector('.va-val').value||'').trim()})).filter(a=>a.nombre&&a.valor);
           if(!atributos.length) throw new Error("Indica al menos un atributo (p. ej. Talla y su valor).");
@@ -1536,7 +1544,7 @@
       const padreOpts=`<option value="">— Ninguna (familia raíz) —</option>`+_cacheFamilias.filter(x=>!f||x.id!==f.id).map(x=>`<option value="${x.id}">${'  '.repeat(x.nivel)}${x.nombre}</option>`).join("");
       abrir(f?"Editar familia":"Nueva familia",
         `<label>Nombre</label><input id="fa_nombre" placeholder="Ej. Bebidas"/>
-         <div class="grid2"><div><label>Código (opcional)</label><input id="fa_codigo" placeholder="Ej. BEB"/></div><div><label>Familia padre (opcional)</label><select id="fa_padre">${padreOpts}</select></div></div>
+         <div class="grid2"><div><label>Código</label><input id="fa_codigo" placeholder="Ej. BEB"/></div><div><label>Familia padre</label><select id="fa_padre">${padreOpts}</select></div></div>
          ${f?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fa_activo" type="checkbox" style="width:auto" checked/> Familia activa</label>`:''}
          <details style="margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:10px 12px">
            <summary style="cursor:pointer;font-weight:600;font-size:13px">Contabilización e IVA por defecto</summary>
@@ -1631,7 +1639,7 @@
     function editarPersona(id){ modalPersona(_cachePersonal.find(p=>p.id===id)); }
     function modalPersona(p){
       abrir(p?"Editar persona":"Nueva persona",`<label>Nombre</label><input id="pe_nombre" placeholder="Nombre y apellidos"/>
-        <div class="grid2"><div><label>Puesto (opcional)</label><input id="pe_puesto" placeholder="Ej. Oficial 1ª"/></div><div><label>Tarifa por hora (€/h)</label><input id="pe_tarifa" type="number" step="0.01" value="0"/></div></div>
+        <div class="grid2"><div><label>Puesto</label><input id="pe_puesto" placeholder="Ej. Oficial 1ª"/></div><div><label>Tarifa por hora (€/h)</label><input id="pe_tarifa" type="number" step="0.01" value="0"/></div></div>
         <label style="margin-top:14px">Cuenta contable (465…)</label><input id="pe_cuenta" placeholder="—"/><div id="pe_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>
         ${p?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="pe_activo" type="checkbox" style="width:auto"/> Persona activa</label>`:''}`,
         async()=>{ const b=JSON.stringify({nombre:val("pe_nombre"),puesto:val("pe_puesto")||null,tarifaHora:Number(val("pe_tarifa")||0),activo:p?document.getElementById("pe_activo").checked:true}); const resp=await api("/personal"+(p?"/"+p.id:""),{method:p?"PUT":"POST",body:b}); await guardarSubcuentaCampo("Trabajador", p?p.id:(resp&&resp.id), val("pe_nombre"), "pe_cuenta"); toast(p?"Persona actualizada.":"Persona creada.","ok"); vPersonal(); });
@@ -1652,7 +1660,7 @@
     }
     function modalProyecto(p){
       abrir(p?"Editar proyecto":"Nuevo proyecto",`<label>Nombre</label><input id="pry_nombre" placeholder="Ej. Reforma local c/ Mayor"/>
-        <div class="grid2"><div><label>Presupuesto (€)</label><input id="pry_pres" type="number" step="0.01" value="0"/></div><div><label>Cliente (opcional)</label><input id="pry_cli" placeholder="Nombre del cliente"/></div></div>
+        <div class="grid2"><div><label>Presupuesto (€)</label><input id="pry_pres" type="number" step="0.01" value="0"/></div><div><label>Cliente</label><input id="pry_cli" placeholder="Nombre del cliente"/></div></div>
         ${p?'':'<label>Fecha de inicio</label><input id="pry_fecha" type="date"/>'}`,
         async()=>{ const b=JSON.stringify({nombre:val("pry_nombre"),presupuesto:Number(val("pry_pres")||0),clienteNombre:val("pry_cli")||null,fechaInicio:p?null:(val("pry_fecha")||null)}); const r=await api("/proyectos"+(p?"/"+p.id:""),{method:p?"PUT":"POST",body:b}); toast(p?"Proyecto actualizado.":"Proyecto creado.","ok"); if(p) verProyecto(p.id); else vProyectos(); });
       if(p){ rellenar({pry_nombre:p.nombre,pry_pres:p.presupuesto,pry_cli:p.clienteNombre}); }
@@ -1699,7 +1707,7 @@
       const personas=await api("/personal").catch(()=>[]);
       if(!personas.length){ toast("Da de alta a una persona en Personal primero.","err"); return; }
       const opts=personas.map(p=>`<option value="${p.id}">${p.nombre} · ${eur(p.tarifaHora)}/h</option>`).join("");
-      abrir("Imputar mano de obra",`<label>Persona</label><select id="im_persona">${opts}</select><div class="grid2"><div><label>Horas</label><input id="im_horas" type="number" step="0.25" value="1"/></div><div><label>Fecha</label><input id="im_fecha" type="date"/></div></div><label>Descripción (opcional)</label><input id="im_desc" placeholder="Tarea realizada"/>`,
+      abrir("Imputar mano de obra",`<label>Persona</label><select id="im_persona">${opts}</select><div class="grid2"><div><label>Horas</label><input id="im_horas" type="number" step="0.25" value="1"/></div><div><label>Fecha</label><input id="im_fecha" type="date"/></div></div><label>Descripción</label><input id="im_desc" placeholder="Tarea realizada"/>`,
         async()=>{ await api(`/proyectos/${id}/mano-obra`,{method:"POST",body:JSON.stringify({personaId:val("im_persona"),horas:Number(val("im_horas")||0),fecha:val("im_fecha")||null,descripcion:val("im_desc")||null})}); toast("Mano de obra imputada.","ok"); verProyecto(id); });
     }
     async function modalImputarMaterial(id){
@@ -1740,7 +1748,7 @@
     function modalFinca(){ abrir("Nueva finca",
       `<div class="grid2"><div><label>Código</label><input id="fi_cod" placeholder="VEGA"/></div><div><label>Nombre</label><input id="fi_nom" placeholder="La Vega"/></div></div>
        <div class="grid2"><div><label>Provincia</label><input id="fi_prov" placeholder="Almería"/></div><div><label>Superficie (ha)</label><input id="fi_sup" type="number" step="0.01"/></div></div>
-       <label>Referencia SIGPAC (opcional)</label><input id="fi_sig"/>`,
+       <label>Referencia SIGPAC</label><input id="fi_sig"/>`,
       async()=>{ await api("/inventario/fincas",{method:"POST",body:JSON.stringify({codigo:val("fi_cod"),nombre:val("fi_nom"),provincia:val("fi_prov")||null,referenciaSigpac:val("fi_sig")||null,superficieHa:val("fi_sup")?Number(val("fi_sup")):null})}); toast("Finca creada.","ok"); vAgro(); }); }
     function modalPartida(){ const po=_agroProd.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join(""); const fo=`<option value="">— Sin finca —</option>`+_agroFincas.map(f=>`<option value="${f.id}">${f.nombre}</option>`).join("");
       abrir("Nueva partida de campo",
@@ -1753,7 +1761,7 @@
       abrir("Clasificar partida "+(p?p.codigo:''),
        `<p class="muted" style="font-size:12px;margin:0 0 10px">Consume la materia bruta y da de alta las categorías comerciales. Lo que no sale a ninguna categoría es la merma.</p>
         <div class="grid2"><div><label>Artículo de campo (origen)</label><select id="cl_prod"><option value="">—</option>${po}</select></div><div><label>Almacén</label><select id="cl_alm">${ao}</select></div></div>
-        <div class="grid2"><div><label>Cantidad de origen</label><input id="cl_cant" type="number" step="0.001"/></div><div><label>Lote origen (opcional)</label><input id="cl_lote"/></div></div>
+        <div class="grid2"><div><label>Cantidad de origen</label><input id="cl_cant" type="number" step="0.001"/></div><div><label>Lote origen</label><input id="cl_lote"/></div></div>
         <label style="margin-top:12px">Categorías de salida</label><div id="cl_sal"></div>
         <button class="btn small ghost" style="margin-top:6px" onclick="clasAddSalida()">+ Añadir categoría</button>`,
        async()=>{ const salidas=_clasSalidas.filter(s=>s.prod&&s.cant>0).map(s=>({productoDestinoId:s.prod,cantidad:s.cant,categoria:s.cat||null}));
@@ -1818,7 +1826,7 @@
       const almOpts=(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
       abrir("Reservar stock",
         `<div class="grid2"><div><label>Almacén</label><select id="rv_alm">${almOpts}</select></div><div><label>Cantidad</label><input id="rv_cant" type="number" step="0.001" min="0" value="0"/></div></div>
-         <label>Referencia (opcional)</label><input id="rv_ref" placeholder="Ej. Pedido 2026-0042"/>`,
+         <label>Referencia</label><input id="rv_ref" placeholder="Ej. Pedido 2026-0042"/>`,
         async()=>{ await api("/inventario/reservas",{method:"POST",body:JSON.stringify({productoId,almacenId:val("rv_alm"),cantidad:parseFloat(val("rv_cant")||"0")||0,origenTipo:"Manual",referencia:val("rv_ref")||null})});
           toast("Stock reservado.","ok"); invDisponibilidad(productoId); });
     }
@@ -1862,7 +1870,7 @@
       }catch(e){ cont.innerHTML=''; } }
     function modalAlmacen(){ abrir("Nuevo almacén",`<div class="grid2"><div><label>Código</label><input id="alm_cod" placeholder="CENTRAL"/></div><div><label>Nombre</label><input id="alm_nom" placeholder="Almacén central"/></div></div>`,
       async()=>{ await api("/inventario/almacenes",{method:"POST",body:JSON.stringify({codigo:val("alm_cod"),nombre:val("alm_nom")})}); toast("Almacén creado.","ok"); vInventario(); }); }
-    function modalUbicacion(almId){ abrir("Nueva ubicación",`<div class="grid2"><div><label>Código</label><input id="ubi_cod" placeholder="A-1"/></div><div><label>Nombre (opcional)</label><input id="ubi_nom"/></div></div>`,
+    function modalUbicacion(almId){ abrir("Nueva ubicación",`<div class="grid2"><div><label>Código</label><input id="ubi_cod" placeholder="A-1"/></div><div><label>Nombre</label><input id="ubi_nom"/></div></div>`,
       async()=>{ await api("/inventario/ubicaciones",{method:"POST",body:JSON.stringify({almacenId:almId,codigo:val("ubi_cod"),nombre:val("ubi_nom")||null})}); toast("Ubicación creada.","ok"); }); }
     async function verStockAlmacen(almId,nombre){
       const st=await api("/inventario/stock/almacen/"+almId);
@@ -1909,7 +1917,7 @@
       return `<span class="pill ${c}">${e}</span>`;
     };
     function lineaSolHtml(){ return `<div class="cmp-lsol" style="display:grid;grid-template-columns:3fr 1fr;gap:8px;margin-bottom:6px"><input class="ls-desc" placeholder="Descripción"/><input class="ls-cant" type="number" step="0.001" placeholder="Cantidad"/></div>`; }
-    function lineaPedHtml(d,c,p,prodId){ const po=(window._prodOpts||''); const opts=po?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):''; return `<div class="cmp-lped" style="display:grid;grid-template-columns:${po?'2fr ':''}3fr 1fr 1fr;gap:8px 8px;margin-bottom:6px;align-items:start">${po?`<select class="lp-prod" title="Artículo del catálogo (opcional; permite la entrada automática al recibir)" onchange="pedLineaProd(this)"><option value="">— Sin artículo —</option>${opts}</select>`:''}<div><input class="lp-desc" placeholder="Descripción" value="${d||''}"/></div><div><input class="lp-cant" type="number" step="0.001" placeholder="Cantidad" value="${c??''}"/><div class="lp-unidad muted" style="font-size:11px;margin-top:2px"></div></div><input class="lp-prec" type="number" step="0.01" placeholder="Precio" value="${p??''}"/></div>`; }
+    function lineaPedHtml(d,c,p,prodId){ const po=(window._prodOpts||''); const opts=po?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):''; return `<div class="cmp-lped" style="display:grid;grid-template-columns:${po?'2fr ':''}3fr 1fr 1fr;gap:8px 8px;margin-bottom:6px;align-items:start">${po?`<select class="lp-prod" title="Artículo del catálogo (permite la entrada automática al recibir)" onchange="pedLineaProd(this)"><option value="">— Sin artículo —</option>${opts}</select>`:''}<div><input class="lp-desc" placeholder="Descripción" value="${d||''}"/></div><div><input class="lp-cant" type="number" step="0.001" placeholder="Cantidad" value="${c??''}"/><div class="lp-unidad muted" style="font-size:11px;margin-top:2px"></div></div><input class="lp-prec" type="number" step="0.01" placeholder="Precio" value="${p??''}"/></div>`; }
     // Al elegir un artículo en una línea de pedido: rellena descripción/precio y muestra la unidad de compra.
     function pedLineaProd(sel){ const row=sel.closest('.cmp-lped'); const prod=(window._prodMap||{})[sel.value]; const desc=row.querySelector('.lp-desc'), prec=row.querySelector('.lp-prec'), uni=row.querySelector('.lp-unidad');
       if(!prod){ if(uni) uni.textContent=""; return; }
@@ -1932,7 +1940,7 @@
       view(panel("Solicitudes de compra",tabla,`<button class="btn small" onclick="modalSolicitud()">+ Nueva solicitud</button>`));
     }
     function modalSolicitud(){
-      abrir("Nueva solicitud de compra",`<div class="grid2"><div><label>Proveedor sugerido (opcional)</label><input id="sol_prov"/></div><div><label>Notas (opcional)</label><input id="sol_notas"/></div></div>
+      abrir("Nueva solicitud de compra",`<div class="grid2"><div><label>Proveedor sugerido</label><input id="sol_prov"/></div><div><label>Notas</label><input id="sol_notas"/></div></div>
         <label style="margin-top:12px">Artículos solicitados</label><div id="sol_lineas">${lineaSolHtml()+lineaSolHtml()}</div>
         <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('sol_lineas').insertAdjacentHTML('beforeend',lineaSolHtml())">+ Añadir línea</button>`,
         async()=>{ const lineas=[...document.querySelectorAll('#sol_lineas .cmp-lsol')].map(r=>({descripcion:(r.querySelector('.ls-desc').value||'').trim(),cantidad:Number(r.querySelector('.ls-cant').value||0)})).filter(l=>l.descripcion&&l.cantidad>0);
@@ -1940,7 +1948,7 @@
           toast("Solicitud creada.","ok"); vSolicitudes(); });
     }
     async function decidirSolicitud(id,accion){
-      try{ let body=null; if(accion==="rechazar"){ const m=prompt("Motivo del rechazo (opcional):")||""; body=JSON.stringify({motivo:m}); }
+      try{ let body=null; if(accion==="rechazar"){ const m=prompt("Motivo del rechazo:")||""; body=JSON.stringify({motivo:m}); }
         await api(`/compras/solicitudes/${id}/${accion}`,{method:"POST",body}); toast("Solicitud "+(accion==="aprobar"?"aprobada":"rechazada")+".","ok"); vSolicitudes();
       }catch(e){ toast(e.message,"err"); }
     }
@@ -2016,7 +2024,7 @@
         return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="display:grid;grid-template-columns:3fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${l.pendienteRecibir})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/>${loteInput}</div>`;}).join("");
       const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
       const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="muted" style="font-weight:400;font-size:12px">— da entrada al stock y reserva lo recibido a los pedidos de venta que lo esperan</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
-      abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${new Date().toISOString().slice(0,10)}"/></div><div><label>Nº albarán proveedor (opcional)</label><input id="rec_ref"/></div></div>
+      abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${new Date().toISOString().slice(0,10)}"/></div><div><label>Nº albarán proveedor</label><input id="rec_ref"/></div></div>
         ${almBloque}
         <label style="margin-top:12px">Cantidades recibidas</label>${filas||'<p class="muted">Este pedido ya está recibido por completo.</p>'}`,
         async()=>{ const filasR=[...document.querySelectorAll('.cmp-rec')];
@@ -2478,8 +2486,8 @@
         <label>Operación</label>
         <select id="rg_sentido"><option value="Venta">Venta (cuenta de ingreso 7xx)</option><option value="Compra">Compra (cuenta de gasto 6xx)</option></select>
         <div class="grid2">
-          <div><label>Familia de artículo (opcional)</label><input id="rg_familia" placeholder="Ej. Mercaderías"/></div>
-          <div><label>Tipo de tercero (opcional)</label><input id="rg_tipo" placeholder="Ej. Intracomunitario"/></div>
+          <div><label>Familia de artículo</label><input id="rg_familia" placeholder="Ej. Mercaderías"/></div>
+          <div><label>Tipo de tercero</label><input id="rg_tipo" placeholder="Ej. Intracomunitario"/></div>
         </div>
         <label style="margin-top:14px">Cuenta contable</label>
         <select id="rg_cuenta">${ctaOpts}</select>
@@ -2589,7 +2597,7 @@
       if(!filas){ toast("No queda nada pendiente de entregar.","err"); return; }
       abrir("Albarán de entrega · pedido "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">Indica las cantidades entregadas. El albarán da la <strong>salida real</strong> de stock y consume la reserva de los artículos.</p>
         <table><thead><tr><th>Línea</th><th class="num">Pendiente</th><th>Entregar</th></tr></thead><tbody>${filas}</tbody></table>
-        <label style="margin-top:12px">Referencia (opcional)</label><input id="ent_ref" placeholder="Ej. Entrega parcial"/>`,
+        <label style="margin-top:12px">Referencia</label><input id="ent_ref" placeholder="Ej. Entrega parcial"/>`,
         async()=>{ const lineas=[...document.querySelectorAll('.ent-cant')].map(i=>({lineaPedidoId:i.dataset.id,cantidad:Number(i.value||0)})).filter(l=>l.cantidad>0);
           if(!lineas.length) throw new Error("Indica al menos una cantidad a entregar.");
           await api("/pedidos-venta/"+id+"/entregar",{method:"POST",body:JSON.stringify({lineas,referencia:val("ent_ref")||null})}); toast("Albarán registrado y salida de stock dada.","ok"); vPedidosVenta(); });
@@ -2870,14 +2878,14 @@
       abrir("Nueva partida de cartera inicial",
        `<div class="grid2"><div><label>Tipo</label><select id="pc_sent"><option value="Cobro">Cobro (cliente)</option><option value="Pago">Pago (proveedor)</option></select></div><div><label>Importe (€)</label><input id="pc_imp" type="number" step="0.01" value="0"/></div></div>
         <label>Cliente / proveedor</label><input id="pc_terc" placeholder="Nombre del tercero"/>
-        <label>Referencia (opcional)</label><input id="pc_ref" placeholder="Nº de factura del sistema anterior"/>
+        <label>Referencia</label><input id="pc_ref" placeholder="Nº de factura del sistema anterior"/>
         <div class="grid2"><div><label>Fecha de emisión</label><input id="pc_fem" type="date" value="${hoy}"/></div><div><label>Vencimiento</label><input id="pc_fv" type="date" value="${hoy}"/></div></div>`,
        async()=>{ await api("/cartera-inicial",{method:"POST",body:JSON.stringify({sentido:val("pc_sent"),terceroNombre:val("pc_terc"),referencia:val("pc_ref")||null,importe:Number(val("pc_imp")||0),fechaEmision:val("pc_fem"),vencimiento:val("pc_fv")})}); toast("Partida añadida.","ok"); vCartera(); });
     }
     function modalMovCartera(id,sentido,pend){
       const hoy=new Date().toISOString().slice(0,10); const cobro=sentido==="Cobro";
       abrir((cobro?"Registrar cobro":"Registrar pago")+" · cartera inicial",
-       `<div class="grid2"><div><label>Importe (€)</label><input id="mc_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="mc_fecha" type="date" value="${hoy}"/></div></div><label>Método (opcional)</label><input id="mc_met" placeholder="Transferencia, efectivo…"/>`,
+       `<div class="grid2"><div><label>Importe (€)</label><input id="mc_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="mc_fecha" type="date" value="${hoy}"/></div></div><label>Método</label><input id="mc_met" placeholder="Transferencia, efectivo…"/>`,
        async()=>{ await api("/cartera-inicial/"+id+"/movimiento",{method:"POST",body:JSON.stringify({importe:Number(val("mc_imp")||0),fecha:val("mc_fecha"),metodo:val("mc_met")||null})}); toast((cobro?"Cobro":"Pago")+" registrado.","ok"); (vista==="prevision"?vPrevision:vCartera)(); });
     }
     async function cartBorrar(id){ if(!confirm("¿Eliminar esta partida de cartera?")) return; try{ await api("/cartera-inicial/"+id,{method:"DELETE"}); toast("Partida eliminada.","ok"); vCartera(); }catch(e){ toast(e.message,"err"); } }
@@ -2911,7 +2919,7 @@
       abrir(edit?"Editar cuenta bancaria":"Nueva cuenta bancaria",
        `<label>Alias</label><input id="cb_alias" placeholder="Ej. Cuenta principal BBVA" value="${edit?cpEscapar(c.alias):''}"/>
         <label>IBAN</label><input id="cb_iban" placeholder="ES00 0000 0000 0000 0000 0000" value="${edit?cpEscapar(c.iban):''}" style="text-transform:uppercase"/>
-        <div class="grid2"><div><label>Banco (opcional)</label><input id="cb_banco" value="${edit&&c.banco?cpEscapar(c.banco):''}"/></div><div><label>BIC (opcional)</label><input id="cb_bic" value="${edit&&c.bic?cpEscapar(c.bic):''}"/></div></div>
+        <div class="grid2"><div><label>Banco</label><input id="cb_banco" value="${edit&&c.banco?cpEscapar(c.banco):''}"/></div><div><label>BIC</label><input id="cb_bic" value="${edit&&c.bic?cpEscapar(c.bic):''}"/></div></div>
         ${edit?'':'<label style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer"><input type="checkbox" id="cb_pred" style="width:auto"/> Marcar como predeterminada</label>'}`,
        async()=>{ const body={alias:val("cb_alias"),iban:val("cb_iban"),banco:val("cb_banco")||null,bic:val("cb_bic")||null,predeterminada:edit?c.predeterminada:(document.getElementById("cb_pred")?.checked||false)};
          if(edit) await api("/tesoreria/cuentas-bancarias/"+c.id,{method:"PUT",body:JSON.stringify(body)});
@@ -2944,7 +2952,7 @@
     function modalFinanciacion(){
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nueva financiación",
-       `<div class="grid2"><div><label>Tipo</label><select id="fi_tipo" onchange="finResidualVis()"><option value="Prestamo">Préstamo</option><option value="Leasing">Leasing / renting</option></select></div><div><label>Entidad (opcional)</label><input id="fi_ent" placeholder="Banco o financiera"/></div></div>
+       `<div class="grid2"><div><label>Tipo</label><select id="fi_tipo" onchange="finResidualVis()"><option value="Prestamo">Préstamo</option><option value="Leasing">Leasing / renting</option></select></div><div><label>Entidad</label><input id="fi_ent" placeholder="Banco o financiera"/></div></div>
         <label>Descripción</label><input id="fi_desc" placeholder="Ej. Préstamo ICO, Leasing furgoneta"/>
         <div class="grid2"><div><label>Capital (€)</label><input id="fi_cap" type="number" step="0.01" value="0"/></div><div><label>Interés anual (%)</label><input id="fi_int" type="number" step="0.01" value="0"/></div></div>
         <div class="grid2"><div><label>Nº de cuotas</label><input id="fi_n" type="number" value="12"/></div><div><label>Periodicidad (meses)</label><input id="fi_per" type="number" value="1"/></div></div>
@@ -3030,7 +3038,7 @@
     async function borrarPrevision(id){ if(!confirm("¿Eliminar esta previsión?"))return; try{ await api("/tesoreria/previsiones/"+id,{method:"DELETE"}); toast("Previsión eliminada.","ok"); vPrevision(); }catch(e){ toast(e.message,"err"); } }
     function setEscenario(retraso,impago){ window._proyEscenario={retraso,impago}; vPrevision(); }
     function modalPagoGasto(id,concepto,pend){ const hoy=new Date().toISOString().slice(0,10);
-      abrir("Registrar pago · "+concepto,`<div class="grid2"><div><label>Importe (€)</label><input id="pg_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="pg_fecha" type="date" value="${hoy}"/></div></div><label>Método (opcional)</label><input id="pg_metodo" placeholder="Transferencia, efectivo…"/>`,
+      abrir("Registrar pago · "+concepto,`<div class="grid2"><div><label>Importe (€)</label><input id="pg_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="pg_fecha" type="date" value="${hoy}"/></div></div><label>Método</label><input id="pg_metodo" placeholder="Transferencia, efectivo…"/>`,
         async()=>{ await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:id,importe:Number(val("pg_imp")||0),fecha:val("pg_fecha"),metodo:val("pg_metodo")||null})}); toast("Pago registrado.","ok"); vPrevision(); }); }
 
     async function vCobros() {
@@ -3684,7 +3692,7 @@
         <div class="grid2"><div><label>% IVA/IGIC</label><input id="imp_iva" type="number" step="0.001" value="${t?.porcentajeIva??0}"/></div><div><label>% Recargo equivalencia</label><input id="imp_rec" type="number" step="0.001" value="${t?.porcentajeRecargo??0}"/></div></div>
         <div class="grid2"><div><label>Territorio</label>${sel(IMP_TERRITORIOS,"imp_terr",t?.territorio)}</div><div><label>Régimen</label>${sel(IMP_REGIMENES,"imp_reg",t?.regimen)}</div></div>
         <div class="grid2"><div><label>Libro</label>${sel(IMP_LIBROS,"imp_libro",t?.libro)}</div><div><label style="display:flex;align-items:center;gap:8px;margin-top:26px;font-weight:500;cursor:pointer"><input id="imp_ded" type="checkbox" style="width:auto" checked/> IVA soportado deducible</label></div></div>
-        <label>Cuentas contables <span class="muted">(opcional; se usarán al contabilizar)</span></label>
+        <label>Cuentas contables <span class="muted">(se usarán al contabilizar)</span></label>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><input id="imp_cta_iva" class="mono" placeholder="Cta. IVA (p. ej. 4770…)"/><input id="imp_cta_rec" class="mono" placeholder="Cta. recargo"/><input id="imp_cta_gi" class="mono" placeholder="Cta. gasto/ingreso"/></div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="imp_asim" type="checkbox" style="width:auto"/> Operación asimilada</label>`,
         async()=>{
@@ -3992,7 +4000,7 @@
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_venc" type="checkbox" style="width:auto" onchange="document.getElementById('fp_dias_box').style.display=this.checked?'block':'none'"/> Genera vencimiento (documento aplazado)</label>
         <div id="fp_dias_box" style="display:none;margin-top:8px">
           <div class="grid2"><div><label>Días hasta el 1er vencimiento</label><input id="fp_dias" type="number" value="30"/></div><div><label>Nº de plazos</label><input id="fp_plazos" type="number" min="1" max="36" value="1" oninput="document.getElementById('fp_entre_box').style.display=Number(this.value)>1?'block':'none'"/></div></div>
-          <div class="grid2"><div id="fp_entre_box" style="display:none"><label>Días entre plazos</label><input id="fp_entre" type="number" value="30"/></div><div><label>Día de pago fijo (opcional)</label><input id="fp_diafijo" type="number" min="1" max="31" placeholder="—"/></div></div>
+          <div class="grid2"><div id="fp_entre_box" style="display:none"><label>Días entre plazos</label><input id="fp_entre" type="number" value="30"/></div><div><label>Día de pago fijo</label><input id="fp_diafijo" type="number" min="1" max="31" placeholder="—"/></div></div>
           <p class="muted" style="font-size:12px;margin:8px 0 0">Ej. 30/60/90 días: 30 al 1er vencimiento, 3 plazos, 30 días entre plazos. El día de pago fijo mueve cada vencimiento a ese día del mes.</p>
         </div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_pago" type="checkbox" style="width:auto"/> Registrar el pago automáticamente (documento ya pagado)</label>
@@ -4270,7 +4278,7 @@
     function modalComercial(c){
       abrir(c?"Editar comercial":"Nuevo comercial",`
         <label>Nombre</label><input id="co_nombre" placeholder="Ej. Juan Ruiz"/>
-        <div class="grid2"><div><label>Email (opcional)</label><input id="co_email"/></div><div><label>Comisión por defecto (%)</label><input id="co_com" type="number" step="0.01" min="0" max="100" value="0"/></div></div>
+        <div class="grid2"><div><label>Email</label><input id="co_email"/></div><div><label>Comisión por defecto (%)</label><input id="co_com" type="number" step="0.01" min="0" max="100" value="0"/></div></div>
         ${c?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="co_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
         async()=>{
           const body={nombre:val("co_nombre"),email:val("co_email")||null,comisionPorcentaje:Number(val("co_com")||0),activo:c?document.getElementById("co_activo").checked:true};
@@ -4295,8 +4303,8 @@
     }
     function modalAgricultor(a){
       abrir(a?"Editar agricultor":"Nuevo agricultor",`
-        <div class="grid2"><div><label>Nombre</label><input id="ag_nombre" placeholder="Ej. Finca El Olivar"/></div><div><label>Código (opcional)</label><input id="ag_codigo" placeholder="Autonumera"/></div></div>
-        <div class="grid2"><div><label>NIF (opcional)</label><input id="ag_nif"/></div><div><label>Email (opcional)</label><input id="ag_email"/></div></div>
+        <div class="grid2"><div><label>Nombre</label><input id="ag_nombre" placeholder="Ej. Finca El Olivar"/></div><div><label>Código</label><input id="ag_codigo" placeholder="Autonumera"/></div></div>
+        <div class="grid2"><div><label>NIF</label><input id="ag_nif"/></div><div><label>Email</label><input id="ag_email"/></div></div>
         <div class="grid2"><div><label>IBAN (para liquidaciones)</label><input id="ag_iban"/></div><div><label>IRPF agrario por defecto (%)</label><input id="ag_irpf" type="number" step="0.01" min="0" max="60" value="0"/></div></div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="ag_socio" type="checkbox" style="width:auto" onchange="document.getElementById('ag_numsocio').disabled=!this.checked"/> Es socio de la cooperativa / S.A.T.</label>
         <div class="grid2"><div><label>Nº de socio</label><input id="ag_numsocio" disabled/></div><div><label>Fecha de alta</label><input id="ag_falta" type="date"/></div></div>
@@ -4325,8 +4333,8 @@
     }
     function modalTarifa(t){
       abrir(t?"Editar tarifa":"Nueva tarifa",`
-        <div class="grid2"><div><label>Nombre</label><input id="tf_nombre" placeholder="Ej. Mayorista"/></div><div><label>Código (opcional)</label><input id="tf_codigo" placeholder="MAY"/></div></div>
-        <div class="grid2"><div><label>Vigencia desde (opcional)</label><input id="tf_desde" type="date"/></div><div><label>Vigencia hasta (opcional)</label><input id="tf_hasta" type="date"/></div></div>
+        <div class="grid2"><div><label>Nombre</label><input id="tf_nombre" placeholder="Ej. Mayorista"/></div><div><label>Código</label><input id="tf_codigo" placeholder="MAY"/></div></div>
+        <div class="grid2"><div><label>Vigencia desde</label><input id="tf_desde" type="date"/></div><div><label>Vigencia hasta</label><input id="tf_hasta" type="date"/></div></div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="tf_defecto" type="checkbox" style="width:auto"/> Tarifa por defecto (se aplica a los clientes sin tarifa)</label>
         ${t?`<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:500;cursor:pointer"><input id="tf_activa" type="checkbox" style="width:auto" checked/> Activa</label>`:''}`,
         async()=>{
@@ -4375,7 +4383,7 @@
     function modalZonaReparto(z){
       const dias=[1,2,3,4,5,6,7].map(d=>`<option value="${d}">${DIAS_REP[d]}</option>`).join("");
       abrir(z?"Editar zona/ruta":"Nueva zona/ruta",`
-        <div class="grid2"><div><label>Nombre</label><input id="zr_nombre" placeholder="Ej. Zona Norte"/></div><div><label>Código (opcional)</label><input id="zr_codigo" placeholder="NTE"/></div></div>
+        <div class="grid2"><div><label>Nombre</label><input id="zr_nombre" placeholder="Ej. Zona Norte"/></div><div><label>Código</label><input id="zr_codigo" placeholder="NTE"/></div></div>
         <div class="grid2"><div><label>Día de reparto</label><select id="zr_dia"><option value="">— Sin día fijo —</option>${dias}</select></div><div><label>Orden</label><input id="zr_orden" type="number" step="1" value="0"/></div></div>
         ${z?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="zr_activa" type="checkbox" style="width:auto" checked/> Activa</label>`:''}`,
         async()=>{
@@ -4401,9 +4409,9 @@
     }
     function modalTransportista(t){
       abrir(t?"Editar transportista":"Nuevo transportista",`
-        <div class="grid2"><div><label>Nombre</label><input id="tr_nombre" placeholder="Ej. SEUR"/></div><div><label>Código (opcional)</label><input id="tr_codigo" placeholder="SEUR"/></div></div>
-        <div class="grid2"><div><label>NIF (opcional)</label><input id="tr_nif"/></div><div><label>Teléfono (opcional)</label><input id="tr_tel"/></div></div>
-        <label>Email (opcional)</label><input id="tr_email"/>
+        <div class="grid2"><div><label>Nombre</label><input id="tr_nombre" placeholder="Ej. SEUR"/></div><div><label>Código</label><input id="tr_codigo" placeholder="SEUR"/></div></div>
+        <div class="grid2"><div><label>NIF</label><input id="tr_nif"/></div><div><label>Teléfono</label><input id="tr_tel"/></div></div>
+        <label>Email</label><input id="tr_email"/>
         ${t?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="tr_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
         async()=>{
           const body={nombre:val("tr_nombre"),codigo:val("tr_codigo")||null,nifFiscal:val("tr_nif")||null,telefono:val("tr_tel")||null,email:val("tr_email")||null,activo:t?document.getElementById("tr_activo").checked:true};
@@ -4588,7 +4596,7 @@
       await cargarRoles();
       const roles=rolesOpciones("usuario");
       abrir("Invitar usuario",`<p class="muted" style="margin:0 0 12px">Le enviaremos un enlace para que fije su contraseña y entre en tu empresa.</p>
-        <div class="grid2"><div><label>Correo electrónico</label><input id="inv_email" type="email" placeholder="persona@correo.com"/></div><div><label>Nombre (opcional)</label><input id="inv_nombre"/></div></div>
+        <div class="grid2"><div><label>Correo electrónico</label><input id="inv_email" type="email" placeholder="persona@correo.com"/></div><div><label>Nombre</label><input id="inv_nombre"/></div></div>
         <label>Rol</label><select id="inv_rol">${roles}</select>
         <div id="inv_res" style="margin-top:12px"></div>`,
         async()=>{ const r=await api("/usuarios/invitar",{method:"POST",body:JSON.stringify({email:val("inv_email"),nombre:val("inv_nombre")||null,rol:val("inv_rol")})});
@@ -4710,8 +4718,8 @@
       abrir("Condiciones · "+(nombre||""),`
         <label>Forma de ${esCliente?"cobro":"pago"}</label>${formaPagoSel("cond_forma",c.formaPagoId)}
         <div class="grid2"><div><label>Días de vencimiento <span class="muted">(0 = según la forma)</span></label><input id="cond_dias" type="number" min="0" value="${c.diasVencimiento||0}"/></div><div><label>Día fijo de mes <span class="muted">(0 = ninguno)</span></label><input id="cond_diafijo" type="number" min="0" max="31" value="${c.diaVencimientoFijo||0}"/></div></div>
-        <label>IBAN de domiciliación <span class="muted">(opcional)</span></label><input id="cond_iban" class="mono" placeholder="ES76 2100 0418 4502 0005 1332"/>
-        <label>Cuenta contable en esta empresa <span class="muted">(opcional; si se deja vacío se usa la subcuenta automática)</span></label><input id="cond_cta" class="mono" placeholder="Ej. 43000001"/>`,
+        <label>IBAN de domiciliación</label><input id="cond_iban" class="mono" placeholder="ES76 2100 0418 4502 0005 1332"/>
+        <label>Cuenta contable en esta empresa <span class="muted">(si se deja vacío se usa la subcuenta automática)</span></label><input id="cond_cta" class="mono" placeholder="Ej. 43000001"/>`,
         async()=>{
           const body=JSON.stringify({cuentaContable:val("cond_cta")||null,formaPagoId:val("cond_forma")||null,diasVencimiento:Number(val("cond_dias")||0),diaVencimientoFijo:Number(val("cond_diafijo")||0),ibanDomiciliacion:val("cond_iban")||null});
           try{ await api("/"+ruta+"/"+id+"/condiciones",{method:"PUT",body}); toast("Condiciones guardadas.","ok"); }catch(e){ toast(e.message,"err"); }
@@ -4720,25 +4728,25 @@
     }
     async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposCli=await api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]); const _comerciales=await api("/comerciales?soloActivos=true").catch(()=>[]); const _tarifas=await api("/tarifas?soloActivas=true").catch(()=>[]); const _zonas=await api("/zonas-reparto?soloActivas=true").catch(()=>[]); const _transp=await api("/transportistas?soloActivos=true").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
       {id:"cli_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="c_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('c_codigo','c_codigo_cta','430')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('clientes','c_codigo','c_codigo_cta','430')">Siguiente</button></div><div id="c_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
-        <label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
+        <label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF</label><input id="c_nif"/></div><div><label>Email</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
         <label style="margin-top:14px">Tipo <span class="muted" style="font-weight:400">(clasifica y elige cuenta por reglas)</span></label>
         ${selTipoTercero("c_tipo",_tiposCli,c&&c.tipo)}
         <label style="margin-top:14px">Cuenta contable (430…)</label><input id="c_cuenta" placeholder="—"/><div id="c_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>
-        <label style="margin-top:14px">Comercial / agente (opcional)</label>
+        <label style="margin-top:14px">Comercial / agente</label>
         <select id="c_comercial"><option value="">— Sin asignar —</option>${(_comerciales||[]).map(x=>`<option value="${x.id}" ${c&&c.comercialId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.comisionPorcentaje>0?' · '+x.comisionPorcentaje+'%':''}</option>`).join("")}</select>
-        <label style="margin-top:14px">Tarifa / lista de precios (opcional)</label>
+        <label style="margin-top:14px">Tarifa / lista de precios</label>
         <select id="c_tarifa"><option value="">— Por defecto / catálogo —</option>${(_tarifas||[]).map(x=>`<option value="${x.id}" ${c&&c.tarifaId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>
-        <label style="margin-top:14px">Zona / ruta de reparto (opcional)</label>
+        <label style="margin-top:14px">Zona / ruta de reparto</label>
         <select id="c_zona"><option value="">— Sin asignar —</option>${(_zonas||[]).map(x=>`<option value="${x.id}" ${c&&c.zonaRepartoId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>
-        <label style="margin-top:14px">Transportista habitual (opcional)</label>
+        <label style="margin-top:14px">Transportista habitual</label>
         <select id="c_transp"><option value="">— Sin asignar —</option>${(_transp||[]).map(x=>`<option value="${x.id}" ${c&&c.transportistaHabitualId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>`},
-      {id:"cli_cobro",label:"Cobro",html:`<label>Domiciliación bancaria (opcional, para remesas SEPA)</label>
+      {id:"cli_cobro",label:"Cobro",html:`<label>Domiciliación bancaria (para remesas SEPA)</label>
         <input id="c_iban" placeholder="IBAN del cliente (ES..)"/>
         <div class="grid2"><div><label>Referencia del mandato</label><input id="c_mref" placeholder="Ej. MND-0001"/></div><div><label>Fecha del mandato</label><input id="c_mfecha" type="date"/></div></div>
-        <label style="margin-top:14px">Forma de pago habitual (opcional)</label>${formaPagoSel("c_forma",c&&c.formaPagoDefectoId)}
-        <label style="margin-top:14px">Límite de riesgo (€, opcional)</label><input id="c_riesgo" type="number" step="0.01" placeholder="Sin límite"/><div id="c_cp"></div>`},
-      {id:"cli_fiscal",label:"Fiscal",html:`<label>NIF-IVA intracomunitario (opcional, para el modelo 349)</label>
+        <label style="margin-top:14px">Forma de pago habitual</label>${formaPagoSel("c_forma",c&&c.formaPagoDefectoId)}
+        <label style="margin-top:14px">Límite de riesgo (€)</label><input id="c_riesgo" type="number" step="0.01" placeholder="Sin límite"/><div id="c_cp"></div>`},
+      {id:"cli_fiscal",label:"Fiscal",html:`<label>NIF-IVA intracomunitario (para el modelo 349)</label>
         <input id="c_iva" placeholder="Ej. DE123456789"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_aapp" type="checkbox" style="width:auto" onchange="document.getElementById('c_dir3').style.display=this.checked?'block':'none'"/> Administración Pública (factura electrónica por FACe)</label>
         <div id="c_dir3" style="display:none">
@@ -4755,16 +4763,16 @@
       abrir(pr?"Editar proveedor":"Nuevo proveedor",tabs([
       {id:"prov_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="pr_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="prActualizarCta()"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('proveedores','pr_codigo','pr_codigo_cta',raizProveedor())">Siguiente</button></div><div id="pr_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-weight:500;cursor:pointer"><input id="pr_acreedor" type="checkbox" style="width:auto" onchange="prActualizarCta()"/> Es <strong>acreedor</strong> (cuenta 410 · servicios ajenos a la actividad, no proveedor de 400)</label>
-        <label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="pr_nif"/></div><div><label>IRPF (opcional)</label><input id="pr_irpf" type="number" value="0"/></div></div>
-        <div class="grid2"><div><label>Forma de pago</label><select id="pr_pago">${fp}</select></div><div><label>Email (opcional)</label><input id="pr_email"/></div></div>
-        <label style="margin-top:14px">NIF-IVA intracomunitario (opcional, para el modelo 349)</label>
+        <label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF</label><input id="pr_nif"/></div><div><label>IRPF</label><input id="pr_irpf" type="number" value="0"/></div></div>
+        <div class="grid2"><div><label>Forma de pago</label><select id="pr_pago">${fp}</select></div><div><label>Email</label><input id="pr_email"/></div></div>
+        <label style="margin-top:14px">NIF-IVA intracomunitario (para el modelo 349)</label>
         <input id="pr_iva" placeholder="Ej. IT12345678901"/>
         <label style="margin-top:14px">Tipo <span class="muted" style="font-weight:400">(clasifica y elige cuenta por reglas)</span></label>
         ${selTipoTercero("pr_tipo",_tiposProv,pr&&pr.tipo)}
         <label style="margin-top:14px">Cuenta contable (400…)</label><input id="pr_cuenta" placeholder="—"/><div id="pr_cuenta_hint" class="muted" style="font-size:12px;margin-top:4px"></div>`},
-      {id:"prov_pago",label:"Pago",html:`<label>Forma de pago habitual (opcional)</label>${formaPagoSel("pr_forma",pr&&pr.formaPagoDefectoId)}
-        <label style="margin-top:14px">Límite de riesgo (€, opcional)</label><input id="pr_riesgo" type="number" step="0.01" placeholder="Sin límite"/>
-        <label style="margin-top:14px">IBAN (para pagarle por transferencia/confirming, opcional)</label><input id="pr_iban" placeholder="ES.."/><div id="pr_cp"></div>`}
+      {id:"prov_pago",label:"Pago",html:`<label>Forma de pago habitual</label>${formaPagoSel("pr_forma",pr&&pr.formaPagoDefectoId)}
+        <label style="margin-top:14px">Límite de riesgo (€)</label><input id="pr_riesgo" type="number" step="0.01" placeholder="Sin límite"/>
+        <label style="margin-top:14px">IBAN (para pagarle por transferencia/confirming)</label><input id="pr_iban" placeholder="ES.."/><div id="pr_cp"></div>`}
       ]),
       async()=>{ const r=val("pr_riesgo"); const b=JSON.stringify({codigo:val("pr_codigo")||null,nombre:val("pr_nombre"),nifFiscal:val("pr_nif")||null,email:val("pr_email")||null,porcentajeIrpfDefecto:Number(val("pr_irpf")),formaPago:val("pr_pago"),nifIva:val("pr_iva")||null,tipo:val("pr_tipo")||null,formaPagoDefectoId:val("pr_forma")||null,limiteRiesgo:r?Number(r):null,iban:val("pr_iban")||null,esAcreedor:document.getElementById("pr_acreedor").checked}); const resp=await api("/proveedores"+(pr?"/"+pr.id:""),{method:pr?"PUT":"POST",body:b}); const pid=pr?pr.id:(resp&&resp.id); await guardarSubcuentaCampo(document.getElementById("pr_acreedor").checked?"Acreedor":"Proveedor", pid, val("pr_nombre"), "pr_cuenta"); await cpGuardar("proveedor", pid, "cpp"); vProveedores(); });
       if(pr){ rellenar({pr_codigo:pr.codigo,pr_nombre:pr.nombre,pr_nif:pr.nifFiscal,pr_email:pr.email,pr_irpf:pr.porcentajeIrpfDefecto,pr_pago:pr.formaPago,pr_iva:pr.nifIva,pr_tipo:pr.tipo,pr_riesgo:pr.limiteRiesgo,pr_iban:pr.iban}); document.getElementById("pr_acreedor").checked=!!pr.esAcreedor; }
@@ -4781,7 +4789,7 @@
       if(editar&&p.esCompuesto){ try{ const c=await api(`/productos/${p.id}/composicion`); compIni=c.componentes.map(x=>({id:x.componenteId,cant:x.cantidad})); }catch(e){} }
       abrir(editar?"Editar artículo":(p?"Nuevo artículo (copia)":"Nuevo artículo"),tabs([
       {id:"art_general",label:"General",html:`<label>Nombre</label><input id="p_nombre" placeholder="Nombre del producto o servicio"/>
-        <div class="grid2"><div><label>Código / EAN (opcional)</label><input id="p_ref" placeholder="Ej. 8412345678901"/></div><div><label>IVA</label>${ivaSel("p_iva")}</div></div>
+        <div class="grid2"><div><label>Código / EAN</label><input id="p_ref" placeholder="Ej. 8412345678901"/></div><div><label>IVA</label>${ivaSel("p_iva")}</div></div>
         <div class="grid2" style="margin-top:4px">
           <fieldset style="border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin:0">
             <legend style="font-size:13px;font-weight:600;padding:0 6px">Precio de venta</legend>
@@ -4803,8 +4811,8 @@
           </fieldset>
         </div>
         <p class="muted" style="font-size:12px;margin:8px 0 0">Introduce el precio con o sin IVA; la otra casilla se calcula según el IVA del artículo.</p>
-        <label>Proveedor habitual (opcional)</label><select id="p_prov">${provOpts}</select>
-        <label style="margin-top:14px">Familia (opcional, para reglas de contabilización)</label>
+        <label>Proveedor habitual</label><select id="p_prov">${provOpts}</select>
+        <label style="margin-top:14px">Familia (para reglas de contabilización)</label>
         <select id="p_familiaId">${famOpts}</select>
         <p class="muted" style="font-size:12px;margin:6px 0 0">Organiza los artículos por familia y subfamilia. Gestiona el árbol en <a onclick="ir('familias')" style="cursor:pointer;text-decoration:underline">Artículos → Familias</a>.</p><div id="p_cp"></div>`},
       {id:"art_stock",label:"Unidades y stock",html:`<div class="grid2"><div><label>Unidad base (stock)</label><input id="p_unidad" placeholder="ud" value="ud"/></div><div></div></div>
@@ -4856,7 +4864,7 @@
       const hist=movs.length?`<table><thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock</th></tr></thead><tbody>${movs.map(m=>`<tr><td class="muted">${new Date(m.fecha).toLocaleDateString("es-ES")}</td><td>${m.tipo}${m.motivo?` <span class="muted">· ${m.motivo}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td><td class="num">${numCant(m.stockResultante)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Sin movimientos todavía.</p>';
       abrir(`Stock · ${p?p.nombre:''}`,`<div style="margin-bottom:6px">Existencias actuales: <strong>${p?numCant(p.stock||0):'—'}</strong></div>
         <div class="grid2"><div><label>Tipo de movimiento</label><select id="st_tipo"><option value="Entrada">Entrada (compra)</option><option value="Salida">Salida (merma/rotura)</option><option value="Ajuste">Ajuste (recuento)</option></select></div><div><label>Cantidad</label><input id="st_cant" type="number" step="0.001" value="0"/></div></div>
-        <label>Motivo (opcional)</label><input id="st_motivo" placeholder="Ej. Compra a proveedor, recuento de inventario…"/>
+        <label>Motivo</label><input id="st_motivo" placeholder="Ej. Compra a proveedor, recuento de inventario…"/>
         <p class="muted" style="font-size:12px;margin:8px 0 14px">En <strong>Ajuste</strong> la cantidad es el stock real contado; en Entrada/Salida es lo que sumas o restas.</p>
         <h4 style="margin:6px 0 8px">Movimientos</h4>${hist}`,
         async()=>{ await api(`/productos/${id}/stock`,{method:"POST",body:JSON.stringify({tipo:val("st_tipo"),cantidad:Number(val("st_cant")),motivo:val("st_motivo")||null})}); vProductos(); }); }
