@@ -2200,7 +2200,9 @@
         ${modo==="Completo"?`<label style="display:flex;align-items:center;gap:8px;width:auto;margin:0;font-weight:600;font-size:13px;white-space:nowrap">
           <input type="checkbox" style="width:auto;margin:0"${auto?" checked":""} onchange="cambiarAutomatica(this.checked)"/> Contabilización automática</label>
           <label style="display:flex;align-items:center;gap:8px;width:auto;margin:0;font-weight:600;font-size:13px;white-space:nowrap">Longitud de subcuenta
-          <input type="number" min="4" max="12" value="${cfg.longitudSubcuenta||8}" onchange="cambiarLongitudSubcuenta(this.value)" style="width:70px;padding:6px 8px;font-size:13px"/></label>`:''}</div>`;
+          <input type="number" min="4" max="12" value="${cfg.longitudSubcuenta||8}" onchange="cambiarLongitudSubcuenta(this.value)" style="width:70px;padding:6px 8px;font-size:13px"/></label>
+          <label title="Permite guardar asientos manuales con debe ≠ haber (p. ej. para ajustes o migraciones). Los asientos automáticos siempre cuadran." style="display:flex;align-items:center;gap:8px;width:auto;margin:0;font-weight:600;font-size:13px;white-space:nowrap">
+          <input type="checkbox" style="width:auto;margin:0"${cfg.permitirAsientosDescuadrados?" checked":""} onchange="cambiarPermitirDescuadres(this.checked)"/> Permitir descuadres (manual)</label>`:''}</div>`;
       // Pendientes de contabilizar (solo modo Completo): el panel del contable.
       let panelPend="";
       if(modo==="Completo"){
@@ -2636,6 +2638,11 @@
     async function cambiarLongitudSubcuenta(longitud){
       try{ const r=await api("/contabilidad/longitud-subcuenta",{method:"PUT",body:JSON.stringify({longitud:Number(longitud)})});
         toast("Longitud de subcuenta: "+r.longitudSubcuenta+" dígitos.","ok");
+      }catch(e){ toast(e.message,"err"); vContabilidad(); }
+    }
+    async function cambiarPermitirDescuadres(permitir){
+      try{ await api("/contabilidad/permitir-descuadres",{method:"PUT",body:JSON.stringify({permitir})});
+        toast(permitir?"Se permiten asientos manuales descuadrados.":"Los asientos manuales deben cuadrar.","ok");
       }catch(e){ toast(e.message,"err"); vContabilidad(); }
     }
     async function cambiarFechaRegPend(id,fecha){

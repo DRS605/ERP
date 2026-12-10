@@ -16,7 +16,7 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
     private sealed record AsientoResp(Guid Id, int Ejercicio, int Numero, string Concepto, string Origen, decimal Total, List<ApunteResp> Apuntes);
     private sealed record ModoResp(string Modo);
     private sealed record FacturaRecibidaResp(Guid Id, string Estado, Guid? GastoId);
-    private sealed record ConfigResp(string Modo, bool ContabilizacionAutomatica);
+    private sealed record ConfigResp(string Modo, bool ContabilizacionAutomatica, int LongitudSubcuenta, bool PermitirAsientosDescuadrados);
     private sealed record PendienteResp(Guid Id, string Sentido, string OrigenTipo, string Referencia, string FechaDocumento, string FechaRegistro, decimal Total, string Estado, Guid? AsientoId);
     private sealed record FacturaResp(Guid Id, decimal Total);
 
@@ -81,6 +81,29 @@ public sealed class ContabilidadEndpointsTests : IClassFixture<FabricaApiPruebas
             },
         });
         crear.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Si_la_empresa_permite_descuadres_el_asiento_manual_se_crea()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var cfg = await (await cliente.PutAsJsonAsync("/contabilidad/permitir-descuadres", new { Permitir = true })).Content.ReadFromJsonAsync<ConfigResp>();
+        cfg!.PermitirAsientosDescuadrados.Should().BeTrue();
+
+        var crear = await cliente.PostAsJsonAsync("/contabilidad/asientos", new
+        {
+            Fecha = "2026-03-15",
+            Concepto = "Ajuste descuadrado",
+            Lineas = new[]
+            {
+                new { CuentaCodigo = "572", Debe = 100m, Haber = 0m },
+                new { CuentaCodigo = "700", Debe = 0m, Haber = 90m },
+            },
+        });
+        crear.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var diario = await cliente.GetFromJsonAsync<List<AsientoResp>>("/contabilidad/diario?ejercicio=2026");
+        diario!.Should().Contain(a => a.Concepto == "Ajuste descuadrado");
     }
 
     [Fact]

@@ -104,6 +104,12 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("modo");
 
+                    b.Property<bool>("PermitirAsientosDescuadrados")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("permitir_asientos_descuadrados");
+
                     b.HasKey("Id");
 
                     b.ToTable("config_contabilidad", "contabilidad");

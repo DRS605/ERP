@@ -115,7 +115,7 @@ public sealed class Asiento : RaizAgregadoEmpresa<Guid>
     public decimal TotalHaber => Redondeo.Dos(_apuntes.Sum(a => a.Haber));
 
     public static Resultado<Asiento> Crear(Guid empresaId, int ejercicio, int numero, DateOnly fecha,
-        string? concepto, string? origen, IReadOnlyList<LineaAsiento> lineas, IReloj reloj)
+        string? concepto, string? origen, IReadOnlyList<LineaAsiento> lineas, IReloj reloj, bool permitirDescuadre = false)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -152,12 +152,12 @@ public sealed class Asiento : RaizAgregadoEmpresa<Guid>
 
         var totalDebe = Redondeo.Dos(lineas.Sum(l => l.Debe));
         var totalHaber = Redondeo.Dos(lineas.Sum(l => l.Haber));
-        if (totalDebe <= 0m)
+        if (totalDebe <= 0m && totalHaber <= 0m)
         {
             return Resultado.Fallo<Asiento>(Error.Validacion("asiento.importe_cero", "El asiento no puede tener importe cero."));
         }
 
-        if (totalDebe != totalHaber)
+        if (!permitirDescuadre && totalDebe != totalHaber)
         {
             return Resultado.Fallo<Asiento>(Error.Validacion("asiento.descuadrado", $"El asiento no cuadra: debe {totalDebe} ≠ haber {totalHaber}."));
         }

@@ -81,6 +81,24 @@ public sealed class AsientoTests
     }
 
     [Fact]
+    public void Asiento_descuadrado_se_crea_si_se_permite()
+    {
+        var lineas = new List<LineaAsiento> { new("629", 100m, 0m), new("400", 0m, 90m) };
+        var r = Asiento.Crear(Empresa, 2026, 1, Fecha, "Ajuste", "Manual", lineas, Reloj, permitirDescuadre: true);
+        r.EsCorrecto.Should().BeTrue();
+        r.Valor.TotalDebe.Should().Be(100m);
+        r.Valor.TotalHaber.Should().Be(90m);
+    }
+
+    [Fact]
+    public void Asiento_a_cero_falla_aunque_se_permita_descuadre()
+    {
+        var lineas = new List<LineaAsiento> { new("629", 0m, 0m), new("400", 0m, 0m) };
+        var r = Asiento.Crear(Empresa, 2026, 1, Fecha, "Vacío", "Manual", lineas, Reloj, permitirDescuadre: true);
+        r.EsFallo.Should().BeTrue();
+    }
+
+    [Fact]
     public void Apunte_con_debe_y_haber_a_la_vez_falla()
     {
         var lineas = new List<LineaAsiento> { new("629", 100m, 100m), new("400", 0m, 100m) };

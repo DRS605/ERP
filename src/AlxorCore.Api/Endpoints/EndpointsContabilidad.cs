@@ -14,6 +14,9 @@ public sealed record CambiarModoContabilidadPeticion(ModoContabilidad Modo);
 /// <summary>Petición para activar/desactivar la contabilización automática.</summary>
 public sealed record ContabilizacionAutomaticaPeticion(bool Automatica);
 
+/// <summary>Petición para permitir/impedir asientos manuales descuadrados.</summary>
+public sealed record PermitirDescuadresPeticion(bool Permitir);
+
 /// <summary>Petición para cambiar la fecha de registro de un documento pendiente.</summary>
 public sealed record CambiarFechaRegistroPeticion(DateOnly Fecha);
 
@@ -144,6 +147,10 @@ public static class EndpointsContabilidad
 
         grupo.MapPut("/contabilizacion-automatica", ContabilizacionAutomaticaAsync)
             .WithSummary("Activa o desactiva la contabilización automática (por defecto: diferida).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapPut("/permitir-descuadres", PermitirDescuadresAsync)
+            .WithSummary("Permite o impide guardar asientos manuales descuadrados (por defecto: no).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapGet("/bloqueo", BloqueoAsync)
@@ -514,6 +521,18 @@ public static class EndpointsContabilidad
         }
 
         await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Automatica, ct).ConfigureAwait(false);
+        return Results.Ok(await config.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> PermitirDescuadresAsync(PermitirDescuadresPeticion peticion, IContextoEmpresa contexto, CambiarPermitirDescuadres caso, ObtenerConfigContabilidad config, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Permitir, ct).ConfigureAwait(false);
         return Results.Ok(await config.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
     }
 

@@ -251,12 +251,31 @@ de los libros (diario y mayor) con formato de legalización queda pendiente como
 ## Invariantes
 
 - **Cuadre**: un asiento no se crea si la suma del debe ≠ la suma del haber, o si su importe es cero.
+  La única excepción es la **entrada manual** cuando la empresa tiene activado *permitir descuadres*
+  (ver abajo); los asientos **automáticos** (facturas, cierre, saldos iniciales) siempre cuadran.
 - **Apunte válido**: cada apunte carga en el debe **o** abona en el haber (no ambos ni ninguno), con
   importes no negativos. Mínimo dos apuntes.
 - **Inmutable**: un asiento no se edita una vez creado (las correcciones se hacen con otro asiento).
 - **Ejercicio cerrado**: una vez generado el asiento de cierre, el ejercicio **no admite nuevos
   asientos** (409 `asiento.ejercicio_cerrado`), ni manuales ni de contabilización. La contabilidad de
   ese año queda congelada.
+
+## Asientos manuales descuadrados (opcional)
+
+Por defecto un asiento manual que no cuadra se rechaza (400 `asiento.descuadrado`). Algunas
+instalaciones necesitan registrar un apunte provisional descuadrado (ajustes, migración de saldos
+históricos, correcciones puntuales). Para ello la empresa puede **permitir descuadres** en la entrada
+manual:
+
+- `PUT /contabilidad/permitir-descuadres` con `{ "permitir": true }` activa la excepción y devuelve la
+  configuración (`GET /contabilidad/config` incluye `permitirAsientosDescuadrados`).
+- Solo afecta a `POST /contabilidad/asientos` (vía `CrearAsiento`). Los asientos generados por el
+  sistema (contabilización de facturas, cierre, saldos iniciales) **siguen exigiendo cuadre**.
+- Un asiento a importe cero (debe y haber a 0) se rechaza **aunque** se permitan descuadres: no aporta
+  nada. El resto de invariantes (apunte válido, mínimo dos apuntes, cuentas numéricas) se mantienen.
+
+El flag `PermitirAsientosDescuadrados` vive en `ConfiguracionContabilidad` (clave = `empresa_id`,
+columna `permitir_asientos_descuadrados`, por defecto `false`).
 
 ## API
 
@@ -272,8 +291,9 @@ de los libros (diario y mayor) con formato de legalización queda pendiente como
 | `POST` | `/contabilidad/asientos` | `contabilidad.gestionar` | Crea un asiento manual. **201** |
 | `GET` | `/contabilidad/modo` | `contabilidad.leer` | Modo de contabilidad actual. |
 | `PUT` | `/contabilidad/modo` | `contabilidad.gestionar` | Cambia el modo (Simple / Completo). |
-| `GET` | `/contabilidad/config` | `contabilidad.leer` | Modo + si contabiliza automáticamente. |
+| `GET` | `/contabilidad/config` | `contabilidad.leer` | Modo, contabilización automática, longitud de subcuenta y si permite descuadres. |
 | `PUT` | `/contabilidad/contabilizacion-automatica` | `contabilidad.gestionar` | Activa/desactiva la contabilización automática. |
+| `PUT` | `/contabilidad/permitir-descuadres` | `contabilidad.gestionar` | Permite/impide asientos manuales descuadrados. |
 | `GET` | `/contabilidad/pendientes` | `contabilidad.leer` | Documentos pendientes de contabilizar (panel). |
 | `PUT` | `/contabilidad/pendientes/{id}/fecha-registro` | `contabilidad.gestionar` | Cambia la fecha de registro de un pendiente. **204** |
 | `POST` | `/contabilidad/pendientes/contabilizar` | `contabilidad.gestionar` | Contabiliza (asienta) los pendientes indicados. |

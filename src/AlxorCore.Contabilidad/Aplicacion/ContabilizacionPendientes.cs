@@ -197,7 +197,7 @@ public sealed class EncolarDocumento : IColaContabilizacion
 }
 
 /// <summary>Configuración contable de la empresa: modo, contabilización automática y longitud de subcuenta.</summary>
-public sealed record ConfigContabilidadDto(string Modo, bool ContabilizacionAutomatica, int LongitudSubcuenta);
+public sealed record ConfigContabilidadDto(string Modo, bool ContabilizacionAutomatica, int LongitudSubcuenta, bool PermitirAsientosDescuadrados);
 
 /// <summary>Lee la configuración contable de la empresa (por defecto: Simple, sin automática).</summary>
 public sealed class ObtenerConfigContabilidad
@@ -211,7 +211,38 @@ public sealed class ObtenerConfigContabilidad
         return new ConfigContabilidadDto(
             (c?.Modo ?? ModoContabilidad.Simple).ToString(),
             c?.ContabilizacionAutomatica ?? false,
-            c?.LongitudSubcuenta ?? ConfiguracionContabilidad.LongitudSubcuentaDefecto);
+            c?.LongitudSubcuenta ?? ConfiguracionContabilidad.LongitudSubcuentaDefecto,
+            c?.PermitirAsientosDescuadrados ?? false);
+    }
+}
+
+/// <summary>Activa o desactiva los asientos descuadrados en la entrada manual.</summary>
+public sealed class CambiarPermitirDescuadres
+{
+    private readonly IRepositorioConfigContabilidad _config;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+
+    public CambiarPermitirDescuadres(IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad)
+    {
+        _config = config;
+        _unidad = unidad;
+    }
+
+    public async Task EjecutarAsync(Guid empresaId, bool permitir, CancellationToken ct = default)
+    {
+        var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (config is null)
+        {
+            config = new ConfiguracionContabilidad(empresaId, ModoContabilidad.Simple);
+            config.CambiarPermitirDescuadres(permitir);
+            _config.Agregar(config);
+        }
+        else
+        {
+            config.CambiarPermitirDescuadres(permitir);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 }
 

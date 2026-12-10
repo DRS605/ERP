@@ -324,7 +324,10 @@ public sealed class CrearAsiento
         var lineas = (comando.Lineas ?? Array.Empty<LineaAsientoComando>())
             .Select(l => new LineaAsiento(l.CuentaCodigo, l.Debe, l.Haber, l.Concepto)).ToList();
 
-        var asiento = Asiento.Crear(empresaId, ejercicio, numero, comando.Fecha, comando.Concepto, "Manual", lineas, _reloj);
+        // Solo la entrada manual puede admitir descuadres, si la empresa lo permite.
+        var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        var permitirDescuadre = config?.PermitirAsientosDescuadrados ?? false;
+        var asiento = Asiento.Crear(empresaId, ejercicio, numero, comando.Fecha, comando.Concepto, "Manual", lineas, _reloj, permitirDescuadre);
         if (asiento.EsFallo)
         {
             return Resultado.Fallo<AsientoDto>(asiento.Error);

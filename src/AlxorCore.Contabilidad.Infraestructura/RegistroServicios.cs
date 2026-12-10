@@ -88,6 +88,7 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IColaContabilizacion>(sp => sp.GetRequiredService<EncolarDocumento>());
         servicios.AddScoped<ObtenerConfigContabilidad>();
         servicios.AddScoped<CambiarContabilizacionAutomatica>();
+        servicios.AddScoped<CambiarPermitirDescuadres>();
         servicios.AddScoped<ListarPendientesContabilizar>();
         servicios.AddScoped<CambiarFechaRegistro>();
         servicios.AddScoped<ContabilizarPendientes>();

@@ -52,6 +52,13 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     public int LongitudSubcuenta { get; private set; } = LongitudSubcuentaDefecto;
 
     /// <summary>
+    /// Si es <c>true</c>, la <b>entrada manual</b> de asientos admite guardarlos descuadrados (debe ≠ haber),
+    /// útil para correcciones o asientos en elaboración. Los asientos <b>automáticos</b> (facturas, cierre,
+    /// amortizaciones…) siempre deben cuadrar. Por defecto <c>false</c>.
+    /// </summary>
+    public bool PermitirAsientosDescuadrados { get; private set; }
+
+    /// <summary>
     /// Fecha de bloqueo contable: el periodo <b>hasta esta fecha, inclusive</b>, está cerrado y no
     /// admite nuevos asientos, modificaciones ni contabilizaciones con fecha igual o anterior. Es la
     /// garantía de integridad que exige una auditoría (nadie retoca un mes ya declarado). <c>null</c>
@@ -71,6 +78,8 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     {
         LongitudSubcuenta = Math.Clamp(longitud, LongitudSubcuentaMinima, LongitudSubcuentaMaxima);
     }
+
+    public void CambiarPermitirDescuadres(bool permitir) => PermitirAsientosDescuadrados = permitir;
 
     /// <summary>
     /// Fija (o retira, con <c>null</c>) la fecha de bloqueo contable. Avanzarla cierra más periodos;
