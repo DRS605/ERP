@@ -517,7 +517,7 @@
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
-        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
+        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
@@ -3756,6 +3756,7 @@
       cfg_personalizacion:{t:"Personalización",f:panelPersonalizacionHtml},
       cfg_tipos_tercero:{t:"Tipos de cliente/proveedor",f:panelTiposTerceroHtml},
       cfg_comerciales:{t:"Comerciales / Agentes",f:panelComercialesHtml},
+      cfg_agricultores:{t:"Agricultores / Socios",f:panelAgricultoresHtml},
       cfg_sistema:{t:"Sistema y backups",f:panelSistemaHtml},
     };
     async function vCfg(k){
@@ -4261,6 +4262,36 @@
       if(c){ rellenar({co_nombre:c.nombre,co_email:c.email,co_com:c.comisionPorcentaje}); if(document.getElementById("co_activo")) document.getElementById("co_activo").checked=c.activo; }
     }
     async function borrarComercial(id,nombre){ if(!confirm(`¿Borrar el comercial «${nombre}»?`))return; try{ await api("/comerciales/"+id,{method:"DELETE"}); toast("Comercial borrado.","ok"); vCfg("cfg_comerciales"); }catch(e){ toast(e.message,"err"); } }
+    async function panelAgricultoresHtml(){
+      const as=await api("/agricultores").catch(()=>[]);
+      const intro=`<p class="muted" style="margin:0 0 12px">Da de alta a los agricultores y socios que entregan mercancía. Son el origen de la cadena agro: recepción → anticipos → liquidación. El IBAN y el IRPF agrario se usan para abonarles.</p>`;
+      let cuerpo;
+      if(!as.length){
+        cuerpo=vacio("proveedores","Aún no hay agricultores","Crea el primero para poder recepcionarle género y liquidarle.",`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
+      } else {
+        const filas=as.map(a=>`<tr><td class="muted">${a.codigo?cpEscapar(a.codigo):"—"}</td><td><strong>${cpEscapar(a.nombre)}</strong></td><td class="muted">${a.nifFiscal?cpEscapar(a.nifFiscal):"—"}</td><td>${a.esSocio?'<span class="pill ok">Socio</span>'+(a.numeroSocio?' '+cpEscapar(a.numeroSocio):''):'<span class="muted">No socio</span>'}</td><td class="num">${a.porcentajeIrpfDefecto>0?a.porcentajeIrpfDefecto+"%":"—"}</td><td>${a.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
+          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalAgricultor(${JSON.stringify(a).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarAgricultor('${a.id}','${cpEscapar(a.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Código</th><th>Agricultor</th><th>NIF</th><th>Socio</th><th class="num">IRPF</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      }
+      return panel("Agricultores / Socios",intro+cuerpo,`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
+    }
+    function modalAgricultor(a){
+      abrir(a?"Editar agricultor":"Nuevo agricultor",`
+        <div class="grid2"><div><label>Nombre</label><input id="ag_nombre" placeholder="Ej. Finca El Olivar"/></div><div><label>Código (opcional)</label><input id="ag_codigo" placeholder="Autonumera"/></div></div>
+        <div class="grid2"><div><label>NIF (opcional)</label><input id="ag_nif"/></div><div><label>Email (opcional)</label><input id="ag_email"/></div></div>
+        <div class="grid2"><div><label>IBAN (para liquidaciones)</label><input id="ag_iban"/></div><div><label>IRPF agrario por defecto (%)</label><input id="ag_irpf" type="number" step="0.01" min="0" max="60" value="0"/></div></div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="ag_socio" type="checkbox" style="width:auto" onchange="document.getElementById('ag_numsocio').disabled=!this.checked"/> Es socio de la cooperativa / S.A.T.</label>
+        <div class="grid2"><div><label>Nº de socio</label><input id="ag_numsocio" disabled/></div><div><label>Fecha de alta</label><input id="ag_falta" type="date"/></div></div>
+        ${a?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="ag_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
+        async()=>{
+          const esSocio=document.getElementById("ag_socio").checked;
+          const body={codigo:val("ag_codigo")||null,nombre:val("ag_nombre"),nifFiscal:val("ag_nif")||null,email:val("ag_email")||null,iban:val("ag_iban")||null,porcentajeIrpfDefecto:Number(val("ag_irpf")||0),esSocio,numeroSocio:esSocio?(val("ag_numsocio")||null):null,fechaAlta:val("ag_falta")||null,activo:a?document.getElementById("ag_activo").checked:true};
+          await api("/agricultores"+(a?"/"+a.id:""),{method:a?"PUT":"POST",body:JSON.stringify(body)});
+          toast(a?"Agricultor actualizado.":"Agricultor creado.","ok"); vCfg("cfg_agricultores");
+        });
+      if(a){ rellenar({ag_nombre:a.nombre,ag_codigo:a.codigo,ag_nif:a.nifFiscal,ag_email:a.email,ag_iban:a.iban,ag_irpf:a.porcentajeIrpfDefecto,ag_numsocio:a.numeroSocio,ag_falta:a.fechaAlta}); const s=document.getElementById("ag_socio"); if(s){ s.checked=a.esSocio; document.getElementById("ag_numsocio").disabled=!a.esSocio; } if(document.getElementById("ag_activo")) document.getElementById("ag_activo").checked=a.activo; }
+    }
+    async function borrarAgricultor(id,nombre){ if(!confirm(`¿Borrar el agricultor «${nombre}»?`))return; try{ await api("/agricultores/"+id,{method:"DELETE"}); toast("Agricultor borrado.","ok"); vCfg("cfg_agricultores"); }catch(e){ toast(e.message,"err"); } }
     const TT_AMBITO={Cliente:"Solo clientes",Proveedor:"Solo proveedores",Ambos:"Clientes y proveedores"};
     async function panelTiposTerceroHtml(){
       const tipos=await api("/tipos-tercero").catch(()=>[]);

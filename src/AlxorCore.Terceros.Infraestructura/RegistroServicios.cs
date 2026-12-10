@@ -81,6 +81,16 @@ public static class RegistroServicios
         servicios.AddScoped<ActualizarComercial>();
         servicios.AddScoped<EliminarComercial>();
 
+        servicios.AddScoped<RepositorioAgricultores>();
+        servicios.AddScoped<IRepositorioAgricultores>(sp => sp.GetRequiredService<RepositorioAgricultores>());
+        servicios.AddScoped<IConsultaAgricultores>(sp => sp.GetRequiredService<RepositorioAgricultores>());
+        servicios.AddScoped<CrearAgricultor>();
+        servicios.AddScoped<ActualizarAgricultor>();
+        servicios.AddScoped<ListarAgricultores>();
+        servicios.AddScoped<BuscarAgricultores>();
+        servicios.AddScoped<ObtenerAgricultor>();
+        servicios.AddScoped<EliminarAgricultor>();
+
         return servicios;
     }
 }

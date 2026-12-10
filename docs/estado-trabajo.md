@@ -8,6 +8,11 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Terceros: maestro de **agricultores/socios** (agregado `Agricultor` en paralelo a Cliente/
+  Proveedor: código único por grupo con raíz 400, IBAN e IRPF agrario, condición de socio con
+  nº y fecha de alta, `SujetoId`). API `/agricultores` (CRUD + búsqueda + siguiente-código),
+  migración `Agricultores`, UI *Datos maestros → Agricultores / Socios*, 13 tests unitarios +
+  6 de integración, docs. **Es la base de la cadena agro: recepción → anticipos → liquidación.**
 - `d9317f2` — Terceros: maestro de **comerciales/agentes** y asignación en cliente
   (dominio `Comercial`, API `/comerciales`, migración, 9 tests unitarios + 6 de
   integración, docs en `docs/modulos/terceros.md`). **Incremento cerrado.**

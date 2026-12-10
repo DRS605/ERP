@@ -23,6 +23,91 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.Agricultor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActividadNegocioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actividad_negocio_id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EsSocio")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_socio");
+
+                    b.Property<DateOnly?>("FechaAlta")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_alta");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Iban")
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)")
+                        .HasColumnName("iban");
+
+                    b.Property<string>("NifFiscal")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nif_fiscal");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("NumeroSocio")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("numero_socio");
+
+                    b.Property<decimal>("PorcentajeIrpfDefecto")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("irpf_defecto");
+
+                    b.Property<Guid?>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agricultor_grupo_codigo");
+
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_agricultor_grupo_nombre");
+
+                    b.ToTable("agricultor", "terceros");
+                });
+
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.CategoriaTercero", b =>
                 {
                     b.Property<Guid>("Id")
@@ -631,6 +716,55 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_sujeto_grupo_nombre");
 
                     b.ToTable("sujeto", "terceros");
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.Agricultor", b =>
+                {
+                    b.OwnsOne("AlxorCore.Nucleo.Comun.Direccion", "Direccion", b1 =>
+                        {
+                            b1.Property<Guid>("AgricultorId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Calle")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("direccion_calle");
+
+                            b1.Property<string>("CodigoPostal")
+                                .IsRequired()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("direccion_cp");
+
+                            b1.Property<string>("Pais")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("direccion_pais");
+
+                            b1.Property<string>("Poblacion")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("direccion_poblacion");
+
+                            b1.Property<string>("Provincia")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("direccion_provincia");
+
+                            b1.HasKey("AgricultorId");
+
+                            b1.ToTable("agricultor", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("AgricultorId");
+                        });
+
+                    b.Navigation("Direccion")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.Cliente", b =>

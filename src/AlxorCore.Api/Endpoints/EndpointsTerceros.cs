@@ -95,6 +95,45 @@ public static class EndpointsTerceros
             .WithSummary("Actualiza un proveedor.")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        var agricultores = rutas.MapGroup("/agricultores").WithTags("Agricultores");
+
+        agricultores.MapGet("", ListarAgriAsync)
+            .WithSummary("Lista los agricultores/socios del grupo.")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        agricultores.MapGet("/buscar", BuscarAgriAsync)
+            .WithSummary("Busca agricultores por texto (nombre, código, NIF, nº socio, email) con paginación.")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        agricultores.MapGet("/{id:guid}", ObtenerAgriAsync)
+            .WithSummary("Obtiene un agricultor.")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        agricultores.MapGet("/siguiente-codigo", async (IContextoEmpresa contexto, IRepositorioAgricultores repo, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                return Results.Ok(new { codigo = await repo.SiguienteCodigoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
+            })
+            .WithSummary("Siguiente código de agricultor libre del grupo.")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        agricultores.MapPost("", CrearAgriAsync)
+            .WithSummary("Crea un agricultor.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        agricultores.MapPut("/{id:guid}", ActualizarAgriAsync)
+            .WithSummary("Actualiza un agricultor.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        agricultores.MapDelete("/{id:guid}", async (Guid id, EliminarAgricultor caso, CancellationToken ct) =>
+                (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un agricultor.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
         var tipos = rutas.MapGroup("/tipos-tercero").WithTags("Tipos de tercero");
 
         tipos.MapGet("", async (AmbitoCategoria? ambito, bool? soloActivos, IContextoEmpresa contexto, ListarCategoriasTercero caso, CancellationToken ct) =>
@@ -223,6 +262,68 @@ public static class EndpointsTerceros
         ["forma_pago"] = d.FormaPagoDefectoId?.ToString(),
         ["iban"] = d.Iban,
     };
+
+    private static Dictionary<string, string?> CamposEstandarAgricultor(DatosAgricultor d) => new()
+    {
+        ["nif"] = d.NifFiscal,
+        ["email"] = d.Email,
+        ["iban"] = d.Iban,
+    };
+
+    private static async Task<IResult> ListarAgriAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarAgricultores caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
+        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> BuscarAgriAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarAgricultores caso,
+        string? texto, bool? incluirInactivos, int? pagina, int? tamanoPagina, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
+        var filtro = new FiltroTerceros(texto, incluirInactivos ?? false, permitidas);
+        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ObtenerAgriAsync(Guid id, ObtenerAgricultor caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> CrearAgriAsync(DatosAgricultor datos, IContextoEmpresa contexto, CrearAgricultor caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var estandar = await ValidarEstandarAsync(contexto, validar, "agricultor", CamposEstandarAgricultor(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto ? resultado.ACreado($"/agricultores/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> ActualizarAgriAsync(Guid id, DatosAgricultor datos, IContextoEmpresa contexto, ActualizarAgricultor caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        var estandar = await ValidarEstandarAsync(contexto, validar, "agricultor", CamposEstandarAgricultor(datos), ct).ConfigureAwait(false);
+        if (estandar.EsFallo)
+        {
+            return ResultadosHttp.AProblema(estandar.Error);
+        }
+
+        return (await caso.EjecutarAsync(id, datos, datos.Activo, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> ListarProvAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarProveedores caso, CancellationToken ct)
     {

@@ -31,6 +31,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<Comercial> Comerciales => Set<Comercial>();
 
+    public DbSet<Agricultor> Agricultores => Set<Agricultor>();
+
     public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
 
     public DbSet<DireccionSujeto> DireccionesSujeto => Set<DireccionSujeto>();
@@ -319,6 +321,138 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
 
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
         return consulta.Where(p => p.ActividadNegocioId == null || ids.Contains(p.ActividadNegocioId.Value));
+    }
+}
+
+internal sealed class ConfiguracionAgricultor : IEntityTypeConfiguration<Agricultor>
+{
+    public void Configure(EntityTypeBuilder<Agricultor> builder)
+    {
+        builder.ToTable("agricultor");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(a => a.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(a => a.Nombre).HasColumnName("nombre").HasMaxLength(Agricultor.LongitudMaximaNombre).IsRequired();
+        builder.Property(a => a.Codigo).HasColumnName("codigo").HasMaxLength(Agricultor.LongitudMaximaCodigo);
+        builder.Property(a => a.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
+        builder.Property(a => a.Email).HasColumnName("email").HasMaxLength(254);
+        builder.OwnsOne(a => a.Direccion, d =>
+        {
+            d.Property(x => x.Calle).HasColumnName("direccion_calle").HasMaxLength(200);
+            d.Property(x => x.CodigoPostal).HasColumnName("direccion_cp").HasMaxLength(10);
+            d.Property(x => x.Poblacion).HasColumnName("direccion_poblacion").HasMaxLength(120);
+            d.Property(x => x.Provincia).HasColumnName("direccion_provincia").HasMaxLength(120);
+            d.Property(x => x.Pais).HasColumnName("direccion_pais").HasMaxLength(2);
+        });
+        builder.Property(a => a.PorcentajeIrpfDefecto).HasColumnName("irpf_defecto").HasColumnType("numeric(5,2)").IsRequired();
+        builder.Property(a => a.Iban).HasColumnName("iban").HasMaxLength(34);
+        builder.Property(a => a.EsSocio).HasColumnName("es_socio").IsRequired();
+        builder.Property(a => a.NumeroSocio).HasColumnName("numero_socio").HasMaxLength(Agricultor.LongitudMaximaNumeroSocio);
+        builder.Property(a => a.FechaAlta).HasColumnName("fecha_alta");
+        builder.Property(a => a.ActividadNegocioId).HasColumnName("actividad_negocio_id");
+        builder.Property(a => a.SujetoId).HasColumnName("sujeto_id");
+        builder.Property(a => a.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(a => a.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(a => new { a.GrupoId, a.Nombre }).HasDatabaseName("ix_agricultor_grupo_nombre");
+        builder.HasIndex(a => new { a.GrupoId, a.Codigo }).IsUnique().HasDatabaseName("ux_agricultor_grupo_codigo");
+        builder.Ignore(a => a.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsultaAgricultores
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioAgricultores(TercerosDbContext contexto) => _contexto = contexto;
+
+    public Task<Agricultor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Agricultores.SingleOrDefaultAsync(a => a.Id == id, ct);
+
+    public void Agregar(Agricultor agricultor) => _contexto.Agricultores.Add(agricultor);
+
+    public void Eliminar(Agricultor agricultor) => _contexto.Agricultores.Remove(agricultor);
+
+    public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        var codigos = await _contexto.Agricultores.Where(a => a.Codigo != null).Select(a => a.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        long maximo = 0;
+        foreach (var cod in codigos)
+        {
+            if (long.TryParse(cod, out var n) && n > maximo)
+            {
+                maximo = n;
+            }
+        }
+
+        return (maximo + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Agricultores.AnyAsync(a => a.Codigo == codigo && (exceptoId == null || a.Id != exceptoId), ct);
+
+    public async Task<AgricultorDto?> ObtenerAsync(Guid agricultorId, CancellationToken ct = default)
+    {
+        var agricultor = await _contexto.Agricultores.SingleOrDefaultAsync(a => a.Id == agricultorId, ct).ConfigureAwait(false);
+        return agricultor is null ? null : AgricultorDto.Desde(agricultor);
+    }
+
+    public async Task<IReadOnlyList<AgricultorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Agricultores.AsQueryable();
+        if (!incluirInactivos)
+        {
+            consulta = consulta.Where(a => a.Activo);
+        }
+
+        consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
+
+        var agricultores = await consulta.OrderBy(a => a.Nombre).ToListAsync(ct).ConfigureAwait(false);
+        return agricultores.Select(AgricultorDto.Desde).ToList();
+    }
+
+    public async Task<PaginaResultado<AgricultorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        ArgumentNullException.ThrowIfNull(paginacion);
+
+        var consulta = _contexto.Agricultores.AsQueryable();
+        if (!filtro.IncluirInactivos)
+        {
+            consulta = consulta.Where(a => a.Activo);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{filtro.Texto.Trim()}%";
+            consulta = consulta.Where(a =>
+                EF.Functions.ILike(a.Nombre, patron) ||
+                (a.Codigo != null && EF.Functions.ILike(a.Codigo, patron)) ||
+                (a.NifFiscal != null && EF.Functions.ILike(a.NifFiscal, patron)) ||
+                (a.NumeroSocio != null && EF.Functions.ILike(a.NumeroSocio, patron)) ||
+                (a.Email != null && EF.Functions.ILike(a.Email, patron)));
+        }
+
+        consulta = FiltrarPorActividad(consulta, filtro.ActividadesPermitidas);
+
+        var total = await consulta.CountAsync(ct).ConfigureAwait(false);
+        var agricultores = await consulta
+            .OrderBy(a => a.Nombre)
+            .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return PaginaResultado<AgricultorDto>.Crear(agricultores.Select(AgricultorDto.Desde).ToList(), total, paginacion);
+    }
+
+    private static IQueryable<Agricultor> FiltrarPorActividad(IQueryable<Agricultor> consulta, IReadOnlyCollection<Guid>? actividadesPermitidas)
+    {
+        if (actividadesPermitidas is null)
+        {
+            return consulta;
+        }
+
+        var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
+        return consulta.Where(a => a.ActividadNegocioId == null || ids.Contains(a.ActividadNegocioId.Value));
     }
 }
 

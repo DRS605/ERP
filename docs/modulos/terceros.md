@@ -226,3 +226,33 @@ de venta (Hispatec lo resuelve igual: agente en la ficha del cliente que arrastr
 - `POST /comerciales`, `PUT /comerciales/{id}`, `DELETE /comerciales/{id}`.
 
 Migración `Comerciales` (tabla `comercial` y columna `cliente.comercial_id`).
+
+## Agricultores / socios
+
+Maestro de **agricultores y socios** del grupo: el origen de la cadena agro-comercial. Es la persona
+(física o jurídica) que **entrega mercancía** a la empresa para su manipulado y comercialización. A él se
+le recepciona género, se le pagan **anticipos** y se le **liquida** el resultado de la venta (módulos que
+se apoyarán en este maestro). Se modela como agregado propio, en paralelo a Cliente y Proveedor, para que
+un mismo NIF pueda ser a la vez agricultor y, p. ej., cliente sin duplicar su identidad (`SujetoId`).
+
+- **Entidad `Agricultor`** (por grupo):
+  - Datos fiscales: nombre (obligatorio), NIF (texto, opcional), email, dirección e **IBAN** (para
+    abonarle anticipos y liquidaciones).
+  - **IRPF agrario por defecto** (0–60 %), que se prerrellenará en anticipos y liquidaciones.
+  - **Código** único por grupo (autonumerado y editable), parte significativa de la cuenta contable con
+    **raíz 400** (acreedor por compra de mercancía agrícola): el código `7` → cuenta `40000007`.
+  - Condición de **socio**: casilla «Es socio» + **número de socio** y **fecha de alta**. Un agricultor
+    no socio solo entrega género; el socio pertenece a la cooperativa/S.A.T.
+  - Clasificación opcional por **actividad de negocio** (visibilidad por área, igual que proveedores).
+- **Pantalla**: *Datos maestros → Agricultores / Socios* (crear, editar, activar/desactivar, borrar) con
+  búsqueda por nombre, código, NIF, nº de socio o email.
+
+### API
+
+- `GET /agricultores` — lista los agricultores activos del grupo (filtrado por actividad visible).
+- `GET /agricultores/buscar?texto=&incluirInactivos=&pagina=&tamanoPagina=` — búsqueda paginada.
+- `GET /agricultores/{id}` · `GET /agricultores/siguiente-codigo`.
+- `POST /agricultores`, `PUT /agricultores/{id}`, `DELETE /agricultores/{id}`.
+
+Migración `Agricultores` (tabla `agricultor`, con `es_socio`, `numero_socio`, `fecha_alta` e índice único
+`ux_agricultor_grupo_codigo`).
