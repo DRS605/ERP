@@ -656,6 +656,31 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
     public void EliminarPrecio(PrecioTarifa precio) => _contexto.PreciosTarifa.Remove(precio);
 }
 
+/// <summary>Adaptador que publica el precio de tarifa como puerto de Núcleo (lo consume Facturación al emitir).</summary>
+internal sealed class AdaptadorPrecioTarifa : AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa
+{
+    private readonly IRepositorioTarifas _tarifas;
+
+    public AdaptadorPrecioTarifa(IRepositorioTarifas tarifas) => _tarifas = tarifas;
+
+    public async Task<decimal?> PrecioAsync(Guid? tarifaId, Guid productoId, DateOnly fecha, CancellationToken ct = default)
+    {
+        if (tarifaId is not { } tid)
+        {
+            return null;
+        }
+
+        var tarifa = await _tarifas.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
+        if (tarifa is null || !tarifa.EstaVigente(fecha))
+        {
+            return null;
+        }
+
+        var linea = await _tarifas.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
+        return linea?.PrecioNeto;
+    }
+}
+
 public sealed class CatalogoDbContextFactory : IDesignTimeDbContextFactory<CatalogoDbContext>
 {
     public CatalogoDbContext CreateDbContext(string[] args)

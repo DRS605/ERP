@@ -8,6 +8,11 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin
+  precio toma el de la **tarifa del cliente** (puerto `IResolverPrecioTarifa` en Núcleo, adaptador en
+  Catálogo, usado en `ResolucionLineasFactura`; el precio explícito manda). UI: selector de artículo por
+  línea en la factura que trae descripción, IVA y precio resuelto por tarifa. 4 tests de integración,
+  docs. Cierra el módulo de tarifas. Regresión facturación 26/26 + 61/61.
 - Informes: **Comisiones de comerciales** — informe que liquida comisiones por comercial en un periodo
   (factura→cliente→comercial, % sobre base facturada; ventas sin comercial aparte).
   `/informes/comisiones`, UI en *Análisis de gestión*, 1 test de integración end-to-end, docs. Completa

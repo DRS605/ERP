@@ -80,6 +80,7 @@ public static class RegistroServicios
         servicios.AddScoped<ListarArbolFamilias>();
 
         servicios.AddScoped<IRepositorioTarifas, RepositorioTarifas>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa, AdaptadorPrecioTarifa>();
         servicios.AddScoped<ListarTarifas>();
         servicios.AddScoped<CrearTarifa>();
         servicios.AddScoped<ActualizarTarifa>();

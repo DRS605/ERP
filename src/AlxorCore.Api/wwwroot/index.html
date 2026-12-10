@@ -4944,7 +4944,9 @@
         <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
         async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
       cpCargar("gasto", null, "g_cp", "cpg"); }
-    async function modalFactura(src){ const [cs,series,formas]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros()]); _cacheCli=cs; _cacheFormasPago=formas;
+    async function modalFactura(src){ const [cs,series,formas,,prods]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
+      _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
+      _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       const prefijos=[...new Set(["FA",...series.map(s=>s.prefijo)])];
       const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
@@ -4973,16 +4975,30 @@
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
       ajustarRecargoCliente(); facTotal(); facSugCliente(); cpCargar("factura", null, "f_cp", "cpf"); }
     let _facLineas=[];
+    let _facProdMap={},_facProdOpts="";
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">
+      <div style="flex:1.2"><label>Artículo</label><select title="Elige un artículo para traer su descripción y el precio de la tarifa del cliente" onchange="facLineaProd(${i},this.value)">${l.productoId?_facProdOpts.replace('value="'+l.productoId+'"','value="'+l.productoId+'" selected'):_facProdOpts}</select></div>
       <div style="flex:2"><input placeholder="Descripción" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="_facLineas[${i}].descripcion=this.value"/></div>
       <div><label>Cant.</label><input type="number" step="0.001" value="${l.cantidad}" oninput="_facLineas[${i}].cantidad=Number(this.value);facTotal()"/></div>
       <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${escTk(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input type="number" step="0.01" value="${l.pep?(Math.round(l.pep*(l.fp||1)*10000)/10000):l.precio}" ${l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="_facLineas[${i}].precio=Number(this.value);facTotal()"/></div>
       <div><label>Dto %</label><input type="number" step="0.01" value="${l.dto||0}" oninput="_facLineas[${i}].dto=Number(this.value);facTotal()"/></div>
-      <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':'IVA '+IVAPCT[c]+'%'}</option>`).join("")}</select></div>
+      <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':IVAPCT[c]+'%'}</option>`).join("")}</select></div>
       <div><button class="btn small ghost" title="Precio por unidad pactada (kg/caja/palé)" onclick="facPrecioUnidad(${i})">⚖</button></div>
       <div><button class="btn small secondary" onclick="facQuitarLinea(${i})" ${_facLineas.length<=1?'disabled':''}>✕</button></div>
     </div>`).join(""); }
+    async function facLineaProd(i,pid){
+      const l=_facLineas[i]; if(!l) return;
+      if(!pid){ l.productoId=null; facRefrescar(); return; }
+      const p=_facProdMap[pid]; if(!p) return;
+      l.productoId=pid; l.descripcion=p.nombre; if(p.codigoIva&&IVAPCT[p.codigoIva]!==undefined) l.iva=p.codigoIva;
+      l.pep=null; l.up=null; l.fp=1;
+      const cli=(_cacheCli||[]).find(c=>c.id===val("f_cli"));
+      const tar=cli&&cli.tarifaId?("&tarifaId="+cli.tarifaId):"";
+      try{ const r=await api(`/tarifas/resolver-precio?productoId=${pid}${tar}`); l.precio=(r&&typeof r.precio==="number")?r.precio:p.precioUnitario; if(r&&r.origen&&r.origen!=="Catalogo"&&r.tarifaNombre) toast("Precio de tarifa «"+r.tarifaNombre+"»","ok"); }
+      catch(e){ l.precio=p.precioUnitario; }
+      facRefrescar(); facTotal();
+    }
     function facPrecioUnidad(i){ const l=_facLineas[i];
       const u=prompt("Unidad en la que pactas el precio (p. ej. kg, caja, palé).\nDeja vacío para volver al precio normal:", l.up||"kg");
       if(u===null)return;

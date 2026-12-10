@@ -68,6 +68,7 @@ public sealed class EmitirFactura
     private readonly IConsultaRiesgo _riesgo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente _condicionesCobro;
+    private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
     private readonly IReloj _reloj;
 
     public EmitirFactura(
@@ -86,10 +87,12 @@ public sealed class EmitirFactura
         IConsultaRiesgo riesgo,
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente condicionesCobro,
+        AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
         IReloj reloj)
     {
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
+        _precios = precios;
         _clientes = clientes;
         _productos = productos;
         _numeracion = numeracion;
@@ -146,7 +149,11 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
+        // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fechaEmision = comando.FechaEmision ?? hoy;
+
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
@@ -190,8 +197,6 @@ public sealed class EmitirFactura
         }
 
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-        var fechaEmision = comando.FechaEmision ?? hoy;
         var fechaOperacion = comando.FechaOperacion ?? fechaEmision;
 
         // Forma de pago: la indicada, la de las condiciones del cliente en esta empresa, o su habitual.
@@ -352,7 +357,8 @@ internal static class ResolucionLineasFactura
 {
     public static async Task<Resultado<List<NuevaLinea>>> ResolverAsync(
         IReadOnlyList<LineaComando> lineas, IConsultaProductos productos, CancellationToken ct, bool recargoEquivalencia = false,
-        Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false)
+        Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
+        AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null)
     {
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
@@ -371,7 +377,17 @@ internal static class ResolucionLineasFactura
                 }
 
                 descripcion ??= producto.Nombre;
-                precio ??= producto.PrecioUnitario;
+                if (precio is null)
+                {
+                    // Sin precio explícito: primero la tarifa del cliente (si aplica), luego el catálogo.
+                    if (precios is not null && fechaTarifa is { } ft)
+                    {
+                        precio = await precios.PrecioAsync(tarifaId, linea.ProductoId.Value, ft, ct).ConfigureAwait(false);
+                    }
+
+                    precio ??= producto.PrecioUnitario;
+                }
+
                 codigoIva ??= producto.CodigoIva;
                 coste ??= producto.PrecioCompra;
             }

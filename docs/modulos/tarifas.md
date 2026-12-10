@@ -27,8 +27,16 @@ cliente, en lugar de con un único precio de venta. Es una pieza general de cual
    `TarifaDefecto`).
 3. En último término, el **precio de catálogo** del producto (`PrecioUnitario`, origen `Catalogo`).
 
-La resolución es consultable por API; el enganche automático en las líneas de pedido/factura de venta se
-abordará como incremento posterior (este entrega el maestro, las líneas y la asignación).
+### Aplicación en las líneas de venta
+
+Al **emitir una factura**, una línea con **artículo y sin precio** toma su precio de la **tarifa del
+cliente** (puerto `IResolverPrecioTarifa`, publicado por Catálogo y consumido por Facturación): si el
+cliente tiene tarifa vigente y el artículo está en ella, se usa su precio neto; si no, el precio de
+catálogo. Un **precio explícito** en la línea siempre manda sobre la tarifa.
+
+En la **interfaz** de factura, cada línea tiene un selector de artículo: al elegirlo se traen su
+descripción, su IVA y el **precio resuelto por la tarifa del cliente** (vía `resolver-precio`), que
+después se puede ajustar a mano. Así, vender a un cliente «Mayorista» aplica sus precios sin teclearlos.
 
 ## Pantalla
 
