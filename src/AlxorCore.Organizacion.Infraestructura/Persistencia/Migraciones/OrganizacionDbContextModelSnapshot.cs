@@ -156,6 +156,44 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("asignacion_serie", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.BloqueoDocumento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly>("FechaBloqueo")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_bloqueo");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Tipo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_bloqueo_documento_empresa_tipo");
+
+                    b.ToTable("bloqueo_documento", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Empresa", b =>
                 {
                     b.Property<Guid>("Id")

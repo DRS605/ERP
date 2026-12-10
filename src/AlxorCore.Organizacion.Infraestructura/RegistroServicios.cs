@@ -57,6 +57,9 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioAjustes, RepositorioAjustes>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAjustes, AdaptadorAjustes>();
         servicios.AddScoped<GestionAjustes>();
+        servicios.AddScoped<IRepositorioBloqueosDocumento, RepositorioBloqueosDocumento>();
+        servicios.AddScoped<IControlBloqueoDocumentos, AdaptadorControlBloqueoDocumentos>();
+        servicios.AddScoped<GestionBloqueosDocumento>();
 
         servicios.AddScoped<CrearActividad>();
         servicios.AddScoped<ListarActividades>();

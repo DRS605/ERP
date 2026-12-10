@@ -3,6 +3,7 @@ using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -38,6 +39,14 @@ public static class EndpointsParametros
             .WithSummary("Elimina el valor de un ajuste en un ámbito (revierte al valor de grupo o al defecto).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        g.MapGet("/bloqueos", ListarBloqueosAsync)
+            .WithSummary("Fecha de bloqueo de periodo por tipo de documento (null = sin bloqueo).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        g.MapPut("/bloqueos", GuardarBloqueosAsync)
+            .WithSummary("Fija (o elimina con fecha nula) el bloqueo de periodo de cada tipo de documento.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         return rutas;
     }
 
@@ -46,6 +55,9 @@ public static class EndpointsParametros
 
     /// <summary>Un ajuste a guardar: clave, ámbito («grupo» o «empresa») y valor.</summary>
     public sealed record AjustePeticion(string Clave, string Ambito, string? Valor);
+
+    /// <summary>Un bloqueo a guardar: tipo de documento y fecha de cierre (null = sin bloqueo).</summary>
+    public sealed record BloqueoPeticion(string Tipo, DateOnly? Fecha);
 
     private static async Task<IResult> ListarCodificacionAsync(IContextoEmpresa contexto, GestionParametrosCodificacion caso, CancellationToken ct)
     {
@@ -126,6 +138,41 @@ public static class EndpointsParametros
 
         var r = await caso.EliminarAsync(contexto.GrupoId.Value, contexto.EmpresaId, ambitoValor, clave, ct).ConfigureAwait(false);
         return r.EsFallo ? ResultadosHttp.AProblema(r.Error) : Results.NoContent();
+    }
+
+    private static async Task<IResult> ListarBloqueosAsync(IContextoEmpresa contexto, GestionBloqueosDocumento caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> GuardarBloqueosAsync(IReadOnlyList<BloqueoPeticion> peticion, IContextoEmpresa contexto, GestionBloqueosDocumento caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        foreach (var p in peticion)
+        {
+            if (!Enum.TryParse<TipoDocumento>(p.Tipo, ignoreCase: true, out var tipo))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("bloqueo.tipo_invalido", "Tipo de documento no reconocido."));
+            }
+
+            var r = await caso.GuardarAsync(contexto.EmpresaId.Value, tipo, p.Fecha, ct).ConfigureAwait(false);
+            if (r.EsFallo)
+            {
+                return ResultadosHttp.AProblema(r.Error);
+            }
+        }
+
+        return Results.NoContent();
     }
 
     private static bool TryParsearAmbito(string? ambito, out AmbitoAjuste valor)

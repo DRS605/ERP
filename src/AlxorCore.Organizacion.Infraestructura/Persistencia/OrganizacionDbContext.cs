@@ -50,6 +50,8 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
 
     public DbSet<Ajuste> Ajustes => Set<Ajuste>();
 
+    public DbSet<BloqueoDocumento> BloqueosDocumento => Set<BloqueoDocumento>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

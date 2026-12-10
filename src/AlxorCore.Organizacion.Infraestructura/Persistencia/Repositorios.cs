@@ -360,3 +360,41 @@ internal sealed class AdaptadorAjustes : AlxorCore.Nucleo.Aplicacion.IAjustes
     public async Task<bool> ObtenerBooleanoAsync(Guid grupoId, Guid? empresaId, string clave, CancellationToken ct = default) =>
         bool.Parse(await ObtenerTextoAsync(grupoId, empresaId, clave, ct).ConfigureAwait(false));
 }
+
+internal sealed class RepositorioBloqueosDocumento : IRepositorioBloqueosDocumento
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioBloqueosDocumento(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(BloqueoDocumento bloqueo) => _contexto.BloqueosDocumento.Add(bloqueo);
+
+    public void Eliminar(BloqueoDocumento bloqueo) => _contexto.BloqueosDocumento.Remove(bloqueo);
+
+    public Task<BloqueoDocumento?> ObtenerAsync(Guid empresaId, TipoDocumento tipo, CancellationToken ct = default) =>
+        _contexto.BloqueosDocumento.SingleOrDefaultAsync(b => b.Tipo == tipo, ct);
+
+    public async Task<IReadOnlyList<BloqueoDocumento>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.BloqueosDocumento.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+}
+
+/// <summary>
+/// Adaptador del puerto <see cref="IControlBloqueoDocumentos"/>: permite una fecha si no hay bloqueo para el
+/// tipo, o si la fecha es posterior a la fecha de bloqueo. El filtro global por empresa acota la consulta.
+/// </summary>
+internal sealed class AdaptadorControlBloqueoDocumentos : IControlBloqueoDocumentos
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public AdaptadorControlBloqueoDocumentos(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public async Task<bool> PermiteAsync(Guid empresaId, TipoDocumento tipo, DateOnly fecha, CancellationToken ct = default)
+    {
+        var fechaBloqueo = await _contexto.BloqueosDocumento.AsNoTracking()
+            .Where(b => b.Tipo == tipo)
+            .Select(b => (DateOnly?)b.FechaBloqueo)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+
+        return fechaBloqueo is null || fecha > fechaBloqueo.Value;
+    }
+}

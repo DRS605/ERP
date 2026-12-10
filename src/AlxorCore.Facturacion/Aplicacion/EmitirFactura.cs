@@ -81,6 +81,7 @@ public sealed class EmitirFactura
     private readonly IRepositorioComerciales _comerciales;
     private readonly IRepositorioTransportistas _transportistas;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
+    private readonly IControlBloqueoDocumentos _control;
     private readonly IReloj _reloj;
 
     public EmitirFactura(
@@ -103,8 +104,10 @@ public sealed class EmitirFactura
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
+        IControlBloqueoDocumentos control,
         IReloj reloj)
     {
+        _control = control;
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
         _precios = precios;
@@ -170,6 +173,12 @@ public sealed class EmitirFactura
         // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var fechaEmision = comando.FechaEmision ?? hoy;
+
+        // Cierre de periodo: no se emiten facturas con fecha dentro de un periodo bloqueado.
+        if (!await _control.PermiteAsync(empresaId, TipoDocumento.Factura, fechaEmision, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.periodo_bloqueado", "El periodo de facturación está cerrado para esa fecha."));
+        }
 
         var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision).ConfigureAwait(false);
         if (resolucion.EsFallo)

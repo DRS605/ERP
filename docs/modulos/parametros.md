@@ -84,6 +84,34 @@ Ampliar el catálogo es añadir una `DefinicionAjuste` (una línea), sin tocar e
 - Eliminar el override de empresa revierte al valor de grupo.
 - Clave desconocida, valor no válido para el tipo y ámbito inválido → 400.
 
+## Bloqueo de periodo por tipo de documento
+
+Cierre operativo por documento: fija una **fecha de bloqueo** por tipo; no se admiten documentos de ese
+tipo con fecha **igual o anterior**. Complementa al cierre contable de asientos (que ya existe en
+Contabilidad) adelantando el control al momento de **crear** el documento.
+
+- **Tipos bloqueables**: `Factura`, `Rectificativa`, `AlbaranVenta`, `AlbaranCompra` (por empresa).
+- **Enforcement activo hoy**: emisión de **factura de venta** (`EmitirFactura` rechaza con
+  `factura.periodo_bloqueado` una fecha dentro del periodo cerrado). El resto de tipos son configurables y
+  su enforcement se añade conforme cada flujo adopte el puerto.
+
+### Diseño
+
+- Agregado **`BloqueoDocumento`** (`AlxorCore.Organizacion`), por empresa, único `(empresa, tipo)`.
+  Guarda `FechaBloqueo` y sabe `PermiteFecha(fecha)` (= `fecha > FechaBloqueo`).
+- Puerto **`IControlBloqueoDocumentos`** (`AlxorCore.Organizacion.Aplicacion.Puertos`, patrón de
+  `IServicioNumeracion`): lo publica Organización (`AdaptadorControlBloqueoDocumentos`) y lo consume
+  Facturación. Sin bloqueo configurado, permite cualquier fecha (compatibilidad hacia atrás).
+- API: `GET /parametros/bloqueos` (tipos bloqueables con su fecha o `null`) y `PUT /parametros/bloqueos`
+  (lista `{tipo, fecha}`; **fecha nula elimina** el bloqueo). Permiso: *ajustes de empresa*.
+
+### Tests
+
+- Listar devuelve los tipos bloqueables sin fecha por defecto.
+- Factura con fecha dentro del periodo bloqueado → 400; fuera → se emite.
+- Fecha nula elimina el bloqueo y vuelve a permitir la fecha.
+- Tipo no bloqueable o desconocido → 400.
+
 ## Referencia: los parámetros de Hispatec
 
 Como referencia de dominio (no copia), Hispatec gestiona los parámetros con una **tabla central
