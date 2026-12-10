@@ -134,6 +134,30 @@ public static class EndpointsTerceros
             .WithSummary("Elimina un agricultor.")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        var zonas = rutas.MapGroup("/zonas-reparto").WithTags("Zonas de reparto");
+        zonas.MapGet("", async (bool? soloActivas, IContextoEmpresa contexto, ListarZonasReparto caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, soloActivas ?? false, ct).ConfigureAwait(false)))
+            .WithSummary("Lista las zonas/rutas de reparto del grupo.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        zonas.MapPost("", async (DatosZonaReparto datos, IContextoEmpresa contexto, CrearZonaReparto caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : (await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false)).ACreado("/zonas-reparto"))
+            .WithSummary("Crea una zona/ruta de reparto.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+        zonas.MapPut("/{id:guid}", async (Guid id, DatosZonaReparto datos, IContextoEmpresa contexto, ActualizarZonaReparto caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : (await caso.EjecutarAsync(contexto.GrupoId.Value, id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza una zona/ruta de reparto.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+        zonas.MapDelete("/{id:guid}", async (Guid id, EliminarZonaReparto caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una zona/ruta de reparto.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         var tipos = rutas.MapGroup("/tipos-tercero").WithTags("Tipos de tercero");
 
         tipos.MapGet("", async (AmbitoCategoria? ambito, bool? soloActivos, IContextoEmpresa contexto, ListarCategoriasTercero caso, CancellationToken ct) =>

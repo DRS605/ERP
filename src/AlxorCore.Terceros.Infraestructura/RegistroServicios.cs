@@ -91,6 +91,12 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerAgricultor>();
         servicios.AddScoped<EliminarAgricultor>();
 
+        servicios.AddScoped<IRepositorioZonasReparto, RepositorioZonasReparto>();
+        servicios.AddScoped<ListarZonasReparto>();
+        servicios.AddScoped<CrearZonaReparto>();
+        servicios.AddScoped<ActualizarZonaReparto>();
+        servicios.AddScoped<EliminarZonaReparto>();
+
         return servicios;
     }
 }

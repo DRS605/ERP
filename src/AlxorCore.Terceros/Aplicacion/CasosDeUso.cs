@@ -31,7 +31,8 @@ public sealed record DatosCliente(
     Guid? ActividadNegocioId = null,
     string? Codigo = null,
     Guid? ComercialId = null,
-    Guid? TarifaId = null);
+    Guid? TarifaId = null,
+    Guid? ZonaRepartoId = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -65,6 +66,7 @@ public sealed class CrearCliente
         cliente.Valor.EstablecerActividad(datos.ActividadNegocioId);
         cliente.Valor.EstablecerComercial(datos.ComercialId);
         cliente.Valor.EstablecerTarifa(datos.TarifaId);
+        cliente.Valor.EstablecerZonaReparto(datos.ZonaRepartoId);
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _clientes.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _clientes.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
@@ -117,6 +119,7 @@ public sealed class ActualizarCliente
         cliente.EstablecerActividad(datos.ActividadNegocioId);
         cliente.EstablecerComercial(datos.ComercialId);
         cliente.EstablecerTarifa(datos.TarifaId);
+        cliente.EstablecerZonaReparto(datos.ZonaRepartoId);
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? cliente.Codigo ?? await _clientes.SiguienteCodigoAsync(cliente.GrupoId, ct).ConfigureAwait(false);
         if (codigo != cliente.Codigo && await _clientes.ExisteCodigoAsync(cliente.GrupoId, codigo, clienteId, ct).ConfigureAwait(false))

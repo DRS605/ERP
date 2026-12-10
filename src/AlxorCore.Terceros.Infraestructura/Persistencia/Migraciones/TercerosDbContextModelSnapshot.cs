@@ -270,6 +270,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(80)")
                         .HasColumnName("tipo");
 
+                    b.Property<Guid?>("ZonaRepartoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("zona_reparto_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("GrupoId", "Codigo")
@@ -720,6 +724,56 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_sujeto_grupo_nombre");
 
                     b.ToTable("sujeto", "terceros");
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.ZonaReparto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<int?>("DiaReparto")
+                        .HasColumnType("integer")
+                        .HasColumnName("dia_reparto");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("ux_zona_reparto_grupo_nombre");
+
+                    b.ToTable("zona_reparto", "terceros");
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.Agricultor", b =>

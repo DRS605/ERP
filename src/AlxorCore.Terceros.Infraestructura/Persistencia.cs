@@ -33,6 +33,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<Agricultor> Agricultores => Set<Agricultor>();
 
+    public DbSet<ZonaReparto> ZonasReparto => Set<ZonaReparto>();
+
     public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
 
     public DbSet<DireccionSujeto> DireccionesSujeto => Set<DireccionSujeto>();
@@ -81,6 +83,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.LimiteRiesgo).HasColumnName("limite_riesgo").HasColumnType("numeric(14,2)");
         builder.Property(c => c.ComercialId).HasColumnName("comercial_id");
         builder.Property(c => c.TarifaId).HasColumnName("tarifa_id");
+        builder.Property(c => c.ZonaRepartoId).HasColumnName("zona_reparto_id");
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -455,6 +458,55 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
         return consulta.Where(a => a.ActividadNegocioId == null || ids.Contains(a.ActividadNegocioId.Value));
     }
+}
+
+internal sealed class ConfiguracionZonaReparto : IEntityTypeConfiguration<ZonaReparto>
+{
+    public void Configure(EntityTypeBuilder<ZonaReparto> builder)
+    {
+        builder.ToTable("zona_reparto");
+        builder.HasKey(z => z.Id);
+        builder.Property(z => z.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(z => z.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(z => z.Nombre).HasColumnName("nombre").HasMaxLength(ZonaReparto.LongitudMaximaNombre).IsRequired();
+        builder.Property(z => z.Codigo).HasColumnName("codigo").HasMaxLength(ZonaReparto.LongitudMaximaCodigo);
+        builder.Property(z => z.DiaReparto).HasColumnName("dia_reparto");
+        builder.Property(z => z.Orden).HasColumnName("orden").IsRequired();
+        builder.Property(z => z.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(z => z.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(z => z.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(z => new { z.GrupoId, z.Nombre }).IsUnique().HasDatabaseName("ux_zona_reparto_grupo_nombre");
+        builder.Ignore(z => z.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioZonasReparto : IRepositorioZonasReparto
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioZonasReparto(TercerosDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<ZonaReparto>> ListarAsync(Guid grupoId, bool soloActivas, CancellationToken ct = default)
+    {
+        var consulta = _contexto.ZonasReparto.AsQueryable();
+        if (soloActivas)
+        {
+            consulta = consulta.Where(z => z.Activa);
+        }
+
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<ZonaReparto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.ZonasReparto.SingleOrDefaultAsync(z => z.Id == id, ct);
+
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.ZonasReparto.AnyAsync(z => EF.Functions.ILike(z.Nombre, nombre) && (exceptoId == null || z.Id != exceptoId), ct);
+
+    public void Agregar(ZonaReparto zona) => _contexto.ZonasReparto.Add(zona);
+
+    public void Eliminar(ZonaReparto zona) => _contexto.ZonasReparto.Remove(zona);
 }
 
 internal sealed class ConfiguracionComercial : IEntityTypeConfiguration<Comercial>

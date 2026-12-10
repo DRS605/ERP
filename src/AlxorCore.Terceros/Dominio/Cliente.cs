@@ -108,6 +108,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     /// <summary>Tarifa (lista de precios) asignada al cliente. Null = se le aplica la tarifa por defecto o el catálogo.</summary>
     public Guid? TarifaId { get; private set; }
 
+    /// <summary>Zona/ruta de reparto a la que pertenece el cliente (maestro de zonas de reparto). Null = sin asignar.</summary>
+    public Guid? ZonaRepartoId { get; private set; }
+
     /// <summary>
     /// Sujeto (persona física/jurídica) del que este cliente es un <i>rol</i>. Permite que un mismo NIF
     /// sea a la vez cliente y proveedor sin duplicar su identidad. Null en clientes aún no vinculados.
@@ -192,6 +195,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
 
     /// <summary>Asigna la tarifa (lista de precios) del cliente (Guid.Empty o null = sin asignar).</summary>
     public void EstablecerTarifa(Guid? tarifaId) => TarifaId = tarifaId is { } t && t != Guid.Empty ? t : null;
+
+    /// <summary>Asigna la zona/ruta de reparto del cliente (Guid.Empty o null = sin asignar).</summary>
+    public void EstablecerZonaReparto(Guid? zonaRepartoId) => ZonaRepartoId = zonaRepartoId is { } z && z != Guid.Empty ? z : null;
 
     /// <summary>Vincula el cliente a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
     public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;

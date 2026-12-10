@@ -256,3 +256,20 @@ un mismo NIF pueda ser a la vez agricultor y, p. ej., cliente sin duplicar su id
 
 Migración `Agricultores` (tabla `agricultor`, con `es_socio`, `numero_socio`, `fecha_alta` e índice único
 `ux_agricultor_grupo_codigo`).
+
+## Zonas / rutas de reparto
+
+Maestro de **zonas o rutas de reparto** del grupo para organizar la entrega a clientes. Es una pieza
+general de logística comercial (clasificar clientes por geografía o por ruta de camión).
+
+- **Entidad `ZonaReparto`** (por grupo): nombre único, código corto opcional, **día de reparto** opcional
+  (1 = lunes … 7 = domingo), **orden** para secuenciar las paradas y estado activo.
+- **Asignación**: la ficha de cliente guarda `ZonaRepartoId` (desplegable «Zona/ruta de reparto»).
+- **Pantalla**: *Datos maestros → Zonas / rutas de reparto*. El listado se ordena por orden y luego nombre.
+
+### API
+
+- `GET /zonas-reparto?soloActivas=` — lista las zonas/rutas (ordenadas por orden y nombre).
+- `POST /zonas-reparto`, `PUT /zonas-reparto/{id}`, `DELETE /zonas-reparto/{id}`.
+
+Migración `ZonasReparto` (tabla `zona_reparto` y columna `cliente.zona_reparto_id`).

@@ -8,6 +8,10 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Terceros: maestro **Zonas / rutas de reparto** (`ZonaReparto`: nombre único, código, día de
+  reparto 1–7, orden, activa) + asignación `Cliente.ZonaRepartoId`. API `/zonas-reparto`, migración
+  `ZonasReparto`, UI *Datos maestros → Zonas/rutas* + desplegable en ficha de cliente, 6 tests
+  unitarios + 5 de integración, docs. Parte general (no agro).
 - Catálogo: **Tarifas / listas de precios** (entidades `Tarifa` + `PrecioTarifa`: nombre/código
   únicos, vigencia, por-defecto exclusiva, descuento y precio neto). Resolución de precio en
   cascada **tarifa del cliente → tarifa por defecto → catálogo**. Asignación `Cliente.TarifaId`.
