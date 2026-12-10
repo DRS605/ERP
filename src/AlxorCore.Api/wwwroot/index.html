@@ -517,7 +517,7 @@
       { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
-        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
+        { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
@@ -3759,6 +3759,7 @@
       cfg_comerciales:{t:"Comerciales / Agentes",f:panelComercialesHtml},
       cfg_agricultores:{t:"Agricultores / Socios",f:panelAgricultoresHtml},
       cfg_zonas_reparto:{t:"Zonas / rutas de reparto",f:panelZonasRepartoHtml},
+      cfg_transportistas:{t:"Transportistas",f:panelTransportistasHtml},
       cfg_sistema:{t:"Sistema y backups",f:panelSistemaHtml},
     };
     async function vCfg(k){
@@ -4370,6 +4371,33 @@
       if(z){ rellenar({zr_nombre:z.nombre,zr_codigo:z.codigo,zr_orden:z.orden}); if(z.diaReparto) document.getElementById("zr_dia").value=String(z.diaReparto); if(document.getElementById("zr_activa")) document.getElementById("zr_activa").checked=z.activa; }
     }
     async function borrarZonaReparto(id,nombre){ if(!confirm(`¿Borrar la zona/ruta «${nombre}»?`))return; try{ await api("/zonas-reparto/"+id,{method:"DELETE"}); toast("Zona/ruta borrada.","ok"); vCfg("cfg_zonas_reparto"); }catch(e){ toast(e.message,"err"); } }
+    async function panelTransportistasHtml(){
+      const ts=await api("/transportistas").catch(()=>[]);
+      const intro=`<p class="muted" style="margin:0 0 12px">Da de alta las agencias de transporte y asigna un transportista habitual a cada cliente desde su ficha. Se usan en albaranes, envíos y cartas de porte.</p>`;
+      let cuerpo;
+      if(!ts.length){
+        cuerpo=vacio("proveedores","Aún no hay transportistas","Crea el primero (p. ej. SEUR, MRW).",`<button class="btn small" onclick="modalTransportista()">+ Nuevo transportista</button>`);
+      } else {
+        const filas=ts.map(t=>`<tr><td class="muted">${t.codigo?cpEscapar(t.codigo):"—"}</td><td><strong>${cpEscapar(t.nombre)}</strong></td><td class="muted">${t.nifFiscal?cpEscapar(t.nifFiscal):"—"}</td><td class="muted">${t.telefono?cpEscapar(t.telefono):"—"}</td><td>${t.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
+          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalTransportista(${JSON.stringify(t).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarTransportista('${t.id}','${cpEscapar(t.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Código</th><th>Transportista</th><th>NIF</th><th>Teléfono</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      }
+      return panel("Transportistas",intro+cuerpo,`<button class="btn small" onclick="modalTransportista()">+ Nuevo transportista</button>`);
+    }
+    function modalTransportista(t){
+      abrir(t?"Editar transportista":"Nuevo transportista",`
+        <div class="grid2"><div><label>Nombre</label><input id="tr_nombre" placeholder="Ej. SEUR"/></div><div><label>Código (opcional)</label><input id="tr_codigo" placeholder="SEUR"/></div></div>
+        <div class="grid2"><div><label>NIF (opcional)</label><input id="tr_nif"/></div><div><label>Teléfono (opcional)</label><input id="tr_tel"/></div></div>
+        <label>Email (opcional)</label><input id="tr_email"/>
+        ${t?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="tr_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
+        async()=>{
+          const body={nombre:val("tr_nombre"),codigo:val("tr_codigo")||null,nifFiscal:val("tr_nif")||null,telefono:val("tr_tel")||null,email:val("tr_email")||null,activo:t?document.getElementById("tr_activo").checked:true};
+          await api("/transportistas"+(t?"/"+t.id:""),{method:t?"PUT":"POST",body:JSON.stringify(body)});
+          toast(t?"Transportista actualizado.":"Transportista creado.","ok"); vCfg("cfg_transportistas");
+        });
+      if(t){ rellenar({tr_nombre:t.nombre,tr_codigo:t.codigo,tr_nif:t.nifFiscal,tr_tel:t.telefono,tr_email:t.email}); if(document.getElementById("tr_activo")) document.getElementById("tr_activo").checked=t.activo; }
+    }
+    async function borrarTransportista(id,nombre){ if(!confirm(`¿Borrar el transportista «${nombre}»?`))return; try{ await api("/transportistas/"+id,{method:"DELETE"}); toast("Transportista borrado.","ok"); vCfg("cfg_transportistas"); }catch(e){ toast(e.message,"err"); } }
     const TT_AMBITO={Cliente:"Solo clientes",Proveedor:"Solo proveedores",Ambos:"Clientes y proveedores"};
     async function panelTiposTerceroHtml(){
       const tipos=await api("/tipos-tercero").catch(()=>[]);
@@ -4675,7 +4703,7 @@
         });
       rellenar({cond_iban:c.ibanDomiciliacion||"",cond_cta:c.cuentaContable||""});
     }
-    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposCli=await api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]); const _comerciales=await api("/comerciales?soloActivos=true").catch(()=>[]); const _tarifas=await api("/tarifas?soloActivas=true").catch(()=>[]); const _zonas=await api("/zonas-reparto?soloActivas=true").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
+    async function modalCliente(c){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposCli=await api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]); const _comerciales=await api("/comerciales?soloActivos=true").catch(()=>[]); const _tarifas=await api("/tarifas?soloActivas=true").catch(()=>[]); const _zonas=await api("/zonas-reparto?soloActivas=true").catch(()=>[]); const _transp=await api("/transportistas?soloActivos=true").catch(()=>[]); abrir(c?"Editar cliente":"Nuevo cliente",tabs([
       {id:"cli_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="c_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="ctaDesdeCodigo('c_codigo','c_codigo_cta','430')"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('clientes','c_codigo','c_codigo_cta','430')">Siguiente</button></div><div id="c_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label>Nombre</label><input id="c_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF (opcional)</label><input id="c_nif"/></div><div><label>Email (opcional)</label><input id="c_email"/></div></div><label>IRPF por defecto (%)</label><input id="c_irpf" type="number" value="0"/>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="c_recargo" type="checkbox" style="width:auto"/> Cliente en recargo de equivalencia (minorista)</label>
@@ -4687,7 +4715,9 @@
         <label style="margin-top:14px">Tarifa / lista de precios (opcional)</label>
         <select id="c_tarifa"><option value="">— Por defecto / catálogo —</option>${(_tarifas||[]).map(x=>`<option value="${x.id}" ${c&&c.tarifaId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>
         <label style="margin-top:14px">Zona / ruta de reparto (opcional)</label>
-        <select id="c_zona"><option value="">— Sin asignar —</option>${(_zonas||[]).map(x=>`<option value="${x.id}" ${c&&c.zonaRepartoId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>`},
+        <select id="c_zona"><option value="">— Sin asignar —</option>${(_zonas||[]).map(x=>`<option value="${x.id}" ${c&&c.zonaRepartoId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>
+        <label style="margin-top:14px">Transportista habitual (opcional)</label>
+        <select id="c_transp"><option value="">— Sin asignar —</option>${(_transp||[]).map(x=>`<option value="${x.id}" ${c&&c.transportistaHabitualId===x.id?'selected':''}>${cpEscapar(x.nombre)}${x.codigo?' · '+cpEscapar(x.codigo):''}</option>`).join("")}</select>`},
       {id:"cli_cobro",label:"Cobro",html:`<label>Domiciliación bancaria (opcional, para remesas SEPA)</label>
         <input id="c_iban" placeholder="IBAN del cliente (ES..)"/>
         <div class="grid2"><div><label>Referencia del mandato</label><input id="c_mref" placeholder="Ej. MND-0001"/></div><div><label>Fecha del mandato</label><input id="c_mfecha" type="date"/></div></div>
@@ -4702,7 +4732,7 @@
           <label style="margin-top:8px">Unidad tramitadora</label><input id="c_ut" placeholder="Ej. L01280796"/>
         </div>`}
       ]),
-      async()=>{ const r=val("c_riesgo"); const b=JSON.stringify({codigo:val("c_codigo")||null,nombre:val("c_nombre"),nifFiscal:val("c_nif")||null,email:val("c_email")||null,porcentajeIrpfDefecto:Number(val("c_irpf")),recargoEquivalencia:document.getElementById("c_recargo").checked,iban:val("c_iban")||null,mandatoReferencia:val("c_mref")||null,mandatoFecha:val("c_mfecha")||null,nifIva:val("c_iva")||null,tipo:val("c_tipo")||null,formaPagoDefectoId:val("c_forma")||null,limiteRiesgo:r?Number(r):null,esAdministracionPublica:document.getElementById("c_aapp").checked,dir3OficinaContable:val("c_oc")||null,dir3OrganoGestor:val("c_og")||null,dir3UnidadTramitadora:val("c_ut")||null,comercialId:val("c_comercial")||null,tarifaId:val("c_tarifa")||null,zonaRepartoId:val("c_zona")||null}); const resp=await api("/clientes"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:b}); const cid=c?c.id:(resp&&resp.id); await guardarSubcuentaCampo("Cliente", cid, val("c_nombre"), "c_cuenta"); await cpGuardar("cliente", cid, "cpc"); vClientes(); });
+      async()=>{ const r=val("c_riesgo"); const b=JSON.stringify({codigo:val("c_codigo")||null,nombre:val("c_nombre"),nifFiscal:val("c_nif")||null,email:val("c_email")||null,porcentajeIrpfDefecto:Number(val("c_irpf")),recargoEquivalencia:document.getElementById("c_recargo").checked,iban:val("c_iban")||null,mandatoReferencia:val("c_mref")||null,mandatoFecha:val("c_mfecha")||null,nifIva:val("c_iva")||null,tipo:val("c_tipo")||null,formaPagoDefectoId:val("c_forma")||null,limiteRiesgo:r?Number(r):null,esAdministracionPublica:document.getElementById("c_aapp").checked,dir3OficinaContable:val("c_oc")||null,dir3OrganoGestor:val("c_og")||null,dir3UnidadTramitadora:val("c_ut")||null,comercialId:val("c_comercial")||null,tarifaId:val("c_tarifa")||null,zonaRepartoId:val("c_zona")||null,transportistaHabitualId:val("c_transp")||null}); const resp=await api("/clientes"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:b}); const cid=c?c.id:(resp&&resp.id); await guardarSubcuentaCampo("Cliente", cid, val("c_nombre"), "c_cuenta"); await cpGuardar("cliente", cid, "cpc"); vClientes(); });
       if(c){ rellenar({c_codigo:c.codigo,c_nombre:c.nombre,c_nif:c.nifFiscal,c_email:c.email,c_irpf:c.porcentajeIrpfDefecto,c_iban:c.iban,c_mref:c.mandatoReferencia,c_mfecha:c.mandatoFecha,c_iva:c.nifIva,c_tipo:c.tipo,c_riesgo:c.limiteRiesgo,c_oc:c.dir3OficinaContable,c_og:c.dir3OrganoGestor,c_ut:c.dir3UnidadTramitadora}); document.getElementById("c_recargo").checked=!!c.recargoEquivalencia; document.getElementById("c_aapp").checked=!!c.esAdministracionPublica; document.getElementById("c_dir3").style.display=c.esAdministracionPublica?"block":"none"; }
       ctaDesdeCodigo("c_codigo","c_codigo_cta","430");
       cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); cpEstandarMarcar("cliente"); }

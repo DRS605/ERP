@@ -41,7 +41,8 @@ public sealed record ClienteDto(
     Guid? ActividadNegocioId = null,
     Guid? ComercialId = null,
     Guid? TarifaId = null,
-    Guid? ZonaRepartoId = null)
+    Guid? ZonaRepartoId = null,
+    Guid? TransportistaHabitualId = null)
 {
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
@@ -54,7 +55,7 @@ public sealed record ClienteDto(
         c.Id, c.Nombre, c.Codigo, c.NifFiscal, c.Email,
         c.Direccion.Calle, c.Direccion.CodigoPostal, c.Direccion.Poblacion, c.Direccion.Provincia, c.Direccion.Pais,
         c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, c.Iban, c.MandatoReferencia, c.MandatoFecha, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
-        c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId);
+        c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>

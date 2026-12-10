@@ -273,3 +273,19 @@ general de logística comercial (clasificar clientes por geografía o por ruta d
 - `POST /zonas-reparto`, `PUT /zonas-reparto/{id}`, `DELETE /zonas-reparto/{id}`.
 
 Migración `ZonasReparto` (tabla `zona_reparto` y columna `cliente.zona_reparto_id`).
+
+## Transportistas
+
+Maestro de **transportistas** (agencias/empresas de transporte) del grupo, para elegir quién reparte en
+albaranes, envíos y cartas de porte, y asignar un transportista **habitual** a cada cliente.
+
+- **Entidad `Transportista`** (por grupo): nombre único, código corto opcional (p. ej. «SEUR»), NIF,
+  teléfono, email y estado activo.
+- **Asignación**: la ficha de cliente guarda `TransportistaHabitualId` (desplegable «Transportista habitual»).
+- **Pantalla**: *Datos maestros → Transportistas*.
+
+### API
+
+- `GET /transportistas?soloActivos=` · `POST /transportistas` · `PUT /transportistas/{id}` · `DELETE /transportistas/{id}`.
+
+Migración `Transportistas` (tabla `transportista` y columna `cliente.transportista_habitual_id`).

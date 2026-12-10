@@ -8,6 +8,10 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 ## Hecho y pusheado (últimos incrementos)
 
+- Terceros: maestro **Transportistas** (`Transportista`: nombre único, código, NIF, teléfono, email) +
+  asignación `Cliente.TransportistaHabitualId`. API `/transportistas`, migración `Transportistas`,
+  UI *Datos maestros → Transportistas* + desplegable en ficha de cliente, 4 tests unitarios + 4 de
+  integración, docs. Parte general (no agro).
 - Terceros: maestro **Zonas / rutas de reparto** (`ZonaReparto`: nombre único, código, día de
   reparto 1–7, orden, activa) + asignación `Cliente.ZonaRepartoId`. API `/zonas-reparto`, migración
   `ZonasReparto`, UI *Datos maestros → Zonas/rutas* + desplegable en ficha de cliente, 6 tests

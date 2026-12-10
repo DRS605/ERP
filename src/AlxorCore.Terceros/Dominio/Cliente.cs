@@ -111,6 +111,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     /// <summary>Zona/ruta de reparto a la que pertenece el cliente (maestro de zonas de reparto). Null = sin asignar.</summary>
     public Guid? ZonaRepartoId { get; private set; }
 
+    /// <summary>Transportista habitual para las entregas al cliente (maestro de transportistas). Null = sin asignar.</summary>
+    public Guid? TransportistaHabitualId { get; private set; }
+
     /// <summary>
     /// Sujeto (persona física/jurídica) del que este cliente es un <i>rol</i>. Permite que un mismo NIF
     /// sea a la vez cliente y proveedor sin duplicar su identidad. Null en clientes aún no vinculados.
@@ -198,6 +201,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
 
     /// <summary>Asigna la zona/ruta de reparto del cliente (Guid.Empty o null = sin asignar).</summary>
     public void EstablecerZonaReparto(Guid? zonaRepartoId) => ZonaRepartoId = zonaRepartoId is { } z && z != Guid.Empty ? z : null;
+
+    /// <summary>Asigna el transportista habitual del cliente (Guid.Empty o null = sin asignar).</summary>
+    public void EstablecerTransportistaHabitual(Guid? transportistaId) => TransportistaHabitualId = transportistaId is { } t && t != Guid.Empty ? t : null;
 
     /// <summary>Vincula el cliente a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
     public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;

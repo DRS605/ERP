@@ -35,6 +35,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<ZonaReparto> ZonasReparto => Set<ZonaReparto>();
 
+    public DbSet<Transportista> Transportistas => Set<Transportista>();
+
     public DbSet<CondicionesTerceroEmpresa> CondicionesTerceros => Set<CondicionesTerceroEmpresa>();
 
     public DbSet<DireccionSujeto> DireccionesSujeto => Set<DireccionSujeto>();
@@ -84,6 +86,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.ComercialId).HasColumnName("comercial_id");
         builder.Property(c => c.TarifaId).HasColumnName("tarifa_id");
         builder.Property(c => c.ZonaRepartoId).HasColumnName("zona_reparto_id");
+        builder.Property(c => c.TransportistaHabitualId).HasColumnName("transportista_habitual_id");
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -458,6 +461,56 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
         return consulta.Where(a => a.ActividadNegocioId == null || ids.Contains(a.ActividadNegocioId.Value));
     }
+}
+
+internal sealed class ConfiguracionTransportista : IEntityTypeConfiguration<Transportista>
+{
+    public void Configure(EntityTypeBuilder<Transportista> builder)
+    {
+        builder.ToTable("transportista");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(t => t.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(Transportista.LongitudMaximaNombre).IsRequired();
+        builder.Property(t => t.Codigo).HasColumnName("codigo").HasMaxLength(Transportista.LongitudMaximaCodigo);
+        builder.Property(t => t.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
+        builder.Property(t => t.Telefono).HasColumnName("telefono").HasMaxLength(Transportista.LongitudMaximaTelefono);
+        builder.Property(t => t.Email).HasColumnName("email").HasMaxLength(254);
+        builder.Property(t => t.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(t => new { t.GrupoId, t.Nombre }).IsUnique().HasDatabaseName("ux_transportista_grupo_nombre");
+        builder.Ignore(t => t.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioTransportistas : IRepositorioTransportistas
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioTransportistas(TercerosDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<Transportista>> ListarAsync(Guid grupoId, bool soloActivos, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Transportistas.AsQueryable();
+        if (soloActivos)
+        {
+            consulta = consulta.Where(t => t.Activo);
+        }
+
+        return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<Transportista?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Transportistas.SingleOrDefaultAsync(t => t.Id == id, ct);
+
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Transportistas.AnyAsync(t => EF.Functions.ILike(t.Nombre, nombre) && (exceptoId == null || t.Id != exceptoId), ct);
+
+    public void Agregar(Transportista transportista) => _contexto.Transportistas.Add(transportista);
+
+    public void Eliminar(Transportista transportista) => _contexto.Transportistas.Remove(transportista);
 }
 
 internal sealed class ConfiguracionZonaReparto : IEntityTypeConfiguration<ZonaReparto>

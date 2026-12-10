@@ -97,6 +97,12 @@ public static class RegistroServicios
         servicios.AddScoped<ActualizarZonaReparto>();
         servicios.AddScoped<EliminarZonaReparto>();
 
+        servicios.AddScoped<IRepositorioTransportistas, RepositorioTransportistas>();
+        servicios.AddScoped<ListarTransportistas>();
+        servicios.AddScoped<CrearTransportista>();
+        servicios.AddScoped<ActualizarTransportista>();
+        servicios.AddScoped<EliminarTransportista>();
+
         return servicios;
     }
 }
