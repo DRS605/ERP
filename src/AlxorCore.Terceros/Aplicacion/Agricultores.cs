@@ -100,7 +100,7 @@ public sealed class CrearAgricultor
             return Resultado.Fallo<AgricultorDto>(Error.Validacion("agricultor.codigo_duplicado", $"Ya existe un agricultor con el código «{codigo}»."));
         }
 
-        agricultor.Valor.EstablecerCodigo(codigo);
+        agricultor.Valor.EstablecerCodigoExacto(codigo);
         _agricultores.Agregar(agricultor.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(AgricultorDto.Desde(agricultor.Valor));
@@ -152,7 +152,7 @@ public sealed class ActualizarAgricultor
             return Resultado.Fallo<AgricultorDto>(Error.Validacion("agricultor.codigo_duplicado", $"Ya existe un agricultor con el código «{codigo}»."));
         }
 
-        agricultor.EstablecerCodigo(codigo);
+        agricultor.EstablecerCodigoExacto(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(AgricultorDto.Desde(agricultor));
     }

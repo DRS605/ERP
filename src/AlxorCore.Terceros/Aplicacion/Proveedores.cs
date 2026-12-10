@@ -102,7 +102,7 @@ public sealed class CrearProveedor
             return Resultado.Fallo<ProveedorDto>(Error.Validacion("proveedor.codigo_duplicado", $"Ya existe un proveedor con el código «{codigo}»."));
         }
 
-        proveedor.Valor.EstablecerCodigo(codigo);
+        proveedor.Valor.EstablecerCodigoExacto(codigo);
         _proveedores.Agregar(proveedor.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProveedorDto.Desde(proveedor.Valor));
@@ -153,7 +153,7 @@ public sealed class ActualizarProveedor
             return Resultado.Fallo<ProveedorDto>(Error.Validacion("proveedor.codigo_duplicado", $"Ya existe un proveedor con el código «{codigo}»."));
         }
 
-        proveedor.EstablecerCodigo(codigo);
+        proveedor.EstablecerCodigoExacto(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProveedorDto.Desde(proveedor));
     }

@@ -474,6 +474,44 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("modulo_empresa", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.ParametroCodificacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Entidad")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("entidad");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<int>("Longitud")
+                        .HasColumnType("integer")
+                        .HasColumnName("longitud");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Entidad")
+                        .IsUnique()
+                        .HasDatabaseName("ux_parametro_codificacion_grupo_entidad");
+
+                    b.ToTable("parametro_codificacion", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.RolPersonalizado", b =>
                 {
                     b.Property<Guid>("Id")

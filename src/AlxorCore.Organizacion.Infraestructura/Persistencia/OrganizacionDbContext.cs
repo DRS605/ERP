@@ -46,6 +46,8 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
 
     public DbSet<RolPersonalizado> RolesPersonalizados => Set<RolPersonalizado>();
 
+    public DbSet<ParametroCodificacion> ParametrosCodificacion => Set<ParametroCodificacion>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

@@ -51,6 +51,9 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultasOrganizacion, ConsultasOrganizacion>();
         servicios.AddScoped<IServicioNumeracion, ServicioNumeracion>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConfiguracionEmpresa, ConfiguracionEmpresaOrganizacion>();
+        servicios.AddScoped<IRepositorioParametrosCodificacion, RepositorioParametrosCodificacion>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IFormatoCodigos, AdaptadorFormatoCodigos>();
+        servicios.AddScoped<GestionParametrosCodificacion>();
 
         servicios.AddScoped<CrearActividad>();
         servicios.AddScoped<ListarActividades>();

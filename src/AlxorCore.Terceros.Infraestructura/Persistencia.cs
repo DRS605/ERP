@@ -106,8 +106,13 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
 internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClientes
 {
     private readonly TercerosDbContext _contexto;
+    private readonly AlxorCore.Nucleo.Aplicacion.IFormatoCodigos _formato;
 
-    public RepositorioClientes(TercerosDbContext contexto) => _contexto = contexto;
+    public RepositorioClientes(TercerosDbContext contexto, AlxorCore.Nucleo.Aplicacion.IFormatoCodigos formato)
+    {
+        _contexto = contexto;
+        _formato = formato;
+    }
 
     public Task<Cliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Clientes.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -126,7 +131,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
             }
         }
 
-        return (maximo + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await _formato.FormatearAsync(grupoId, "cliente", maximo + 1, ct).ConfigureAwait(false);
     }
 
     public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
@@ -240,8 +245,13 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
 internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsultaProveedores
 {
     private readonly TercerosDbContext _contexto;
+    private readonly AlxorCore.Nucleo.Aplicacion.IFormatoCodigos _formato;
 
-    public RepositorioProveedores(TercerosDbContext contexto) => _contexto = contexto;
+    public RepositorioProveedores(TercerosDbContext contexto, AlxorCore.Nucleo.Aplicacion.IFormatoCodigos formato)
+    {
+        _contexto = contexto;
+        _formato = formato;
+    }
 
     public Task<Proveedor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Proveedores.SingleOrDefaultAsync(p => p.Id == id, ct);
@@ -260,7 +270,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
             }
         }
 
-        return (maximo + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await _formato.FormatearAsync(grupoId, "proveedor", maximo + 1, ct).ConfigureAwait(false);
     }
 
     public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
@@ -371,8 +381,13 @@ internal sealed class ConfiguracionAgricultor : IEntityTypeConfiguration<Agricul
 internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsultaAgricultores
 {
     private readonly TercerosDbContext _contexto;
+    private readonly AlxorCore.Nucleo.Aplicacion.IFormatoCodigos _formato;
 
-    public RepositorioAgricultores(TercerosDbContext contexto) => _contexto = contexto;
+    public RepositorioAgricultores(TercerosDbContext contexto, AlxorCore.Nucleo.Aplicacion.IFormatoCodigos formato)
+    {
+        _contexto = contexto;
+        _formato = formato;
+    }
 
     public Task<Agricultor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Agricultores.SingleOrDefaultAsync(a => a.Id == id, ct);
@@ -393,7 +408,7 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
             }
         }
 
-        return (maximo + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await _formato.FormatearAsync(grupoId, "agricultor", maximo + 1, ct).ConfigureAwait(false);
     }
 
     public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>

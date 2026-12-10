@@ -152,6 +152,16 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>
     public void EstablecerCodigo(string? codigo) => Codigo = NormalizarCodigo(codigo);
 
     /// <summary>
+    /// Fija el código ya formateado (p. ej. el autonumerado con relleno de ceros), <b>sin</b> volver a
+    /// normalizarlo, de modo que se conserva el relleno a longitud fija. Se recorta al máximo de columna.
+    /// </summary>
+    public void EstablecerCodigoExacto(string? codigo)
+    {
+        var limpio = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
+        Codigo = limpio is not null && limpio.Length > LongitudMaximaCodigo ? limpio[..LongitudMaximaCodigo] : limpio;
+    }
+
+    /// <summary>
     /// Normaliza un código a su forma canónica: solo dígitos, sin ceros a la izquierda. Devuelve null si
     /// no queda ningún dígito significativo. Así «0001» y «1» son el mismo código.
     /// </summary>

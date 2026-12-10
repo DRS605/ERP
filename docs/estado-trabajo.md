@@ -102,6 +102,20 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
 **Los 4 incrementos de enriquecimiento de la factura pedidos por el usuario quedan cerrados.**
 
+### UI de listas + Parámetros
+
+- `f47ae05` — UI: pantalla de **facturas** con KPIs, avatar de cliente y acciones icono.
+- `b961a51` — UI: mismo estilo en **clientes, presupuestos y gastos** (gancho `resumen` reutilizable
+  en el componente de listados + helpers `_cliCell`/iconos de acción).
+- **Parámetros · codificación de maestros** — sección *Parámetros* en Administración (base tipada, no
+  la bolsa clave/valor de Hispatec). Agregado `ParametroCodificacion` (Organización, por grupo),
+  puerto `IFormatoCodigos` (Núcleo) consumido por Terceros, longitud fija de código con relleno de
+  ceros para **cliente/proveedor/agricultor** (0–12). `EstablecerCodigoExacto` conserva el relleno
+  del autonumerado sin romper la normalización manual. API `/parametros/codificacion`, UI con vista
+  previa, migración `ParametroCodificacion`, 5 tests de integración (+85 unit terceros y 82 integración
+  de terceros en verde). Estudio de los parámetros de Hispatec en `docs/modulos/parametros.md`.
+  **Pendiente de commit.**
+
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 
 ## Recordatorios de proceso

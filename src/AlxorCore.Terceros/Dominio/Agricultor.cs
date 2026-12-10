@@ -93,6 +93,13 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>
     /// <summary>Fija el código de agricultor (dígitos, sin ceros a la izquierda; vacío = sin código).</summary>
     public void EstablecerCodigo(string? codigo) => Codigo = Cliente.NormalizarCodigo(codigo);
 
+    /// <summary>Fija el código ya formateado (autonumerado con relleno) sin volver a normalizarlo.</summary>
+    public void EstablecerCodigoExacto(string? codigo)
+    {
+        var limpio = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
+        Codigo = limpio is not null && limpio.Length > LongitudMaximaCodigo ? limpio[..LongitudMaximaCodigo] : limpio;
+    }
+
     /// <summary>Marca o desmarca la condición de socio y fija (o limpia) su número de socio.</summary>
     public void EstablecerSocio(bool esSocio, string? numeroSocio)
     {

@@ -138,6 +138,13 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     /// <summary>Fija el código de proveedor (dígitos, sin ceros a la izquierda; vacío = sin código).</summary>
     public void EstablecerCodigo(string? codigo) => Codigo = Cliente.NormalizarCodigo(codigo);
 
+    /// <summary>Fija el código ya formateado (autonumerado con relleno) sin volver a normalizarlo.</summary>
+    public void EstablecerCodigoExacto(string? codigo)
+    {
+        var limpio = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
+        Codigo = limpio is not null && limpio.Length > LongitudMaximaCodigo ? limpio[..LongitudMaximaCodigo] : limpio;
+    }
+
     /// <summary>Marca el proveedor como acreedor (cuenta 410) o como proveedor de la actividad (cuenta 400).</summary>
     public void EstablecerEsAcreedor(bool esAcreedor) => EsAcreedor = esAcreedor;
 

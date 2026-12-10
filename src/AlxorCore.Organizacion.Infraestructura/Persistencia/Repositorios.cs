@@ -266,3 +266,44 @@ internal sealed class RepositorioFormasPago : IRepositorioFormasPago, IConsultaF
             .Where(f => f.EmpresaId == empresaId && (incluirInactivas || f.Activo))
             .OrderBy(f => f.Nombre).Select(f => FormaPagoDto.Desde(f)).ToListAsync(ct).ConfigureAwait(false);
 }
+
+internal sealed class RepositorioParametrosCodificacion : IRepositorioParametrosCodificacion
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioParametrosCodificacion(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(ParametroCodificacion parametro) => _contexto.ParametrosCodificacion.Add(parametro);
+
+    public Task<ParametroCodificacion?> ObtenerAsync(Guid grupoId, string entidad, CancellationToken ct = default) =>
+        _contexto.ParametrosCodificacion.SingleOrDefaultAsync(p => p.Entidad == entidad, ct);
+
+    public async Task<IReadOnlyList<ParametroCodificacion>> ListarAsync(Guid grupoId, CancellationToken ct = default) =>
+        await _contexto.ParametrosCodificacion.AsNoTracking().OrderBy(p => p.Entidad).ToListAsync(ct).ConfigureAwait(false);
+}
+
+/// <summary>
+/// Adaptador del puerto <see cref="AlxorCore.Nucleo.Aplicacion.IFormatoCodigos"/>: aplica la longitud fija
+/// configurada para la entidad en el grupo. Sin parámetro, devuelve el número sin relleno.
+/// </summary>
+internal sealed class AdaptadorFormatoCodigos : AlxorCore.Nucleo.Aplicacion.IFormatoCodigos
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public AdaptadorFormatoCodigos(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public async Task<string> FormatearAsync(Guid grupoId, string entidad, long numero, CancellationToken ct = default)
+    {
+        var clave = ParametroCodificacion.Normalizar(entidad);
+        var longitud = 0;
+        if (clave is not null)
+        {
+            longitud = await _contexto.ParametrosCodificacion.AsNoTracking()
+                .Where(p => p.Entidad == clave)
+                .Select(p => (int?)p.Longitud)
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? 0;
+        }
+
+        return ParametroCodificacion.Formatear(numero, longitud);
+    }
+}

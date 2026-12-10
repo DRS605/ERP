@@ -149,6 +149,23 @@ internal sealed class ConfiguracionActividadNegocio : IEntityTypeConfiguration<A
     }
 }
 
+internal sealed class ConfiguracionParametroCodificacion : IEntityTypeConfiguration<ParametroCodificacion>
+{
+    public void Configure(EntityTypeBuilder<ParametroCodificacion> builder)
+    {
+        builder.ToTable("parametro_codificacion");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasColumnName("id");
+        builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(p => p.Entidad).HasColumnName("entidad").HasMaxLength(40).IsRequired();
+        builder.Property(p => p.Longitud).HasColumnName("longitud").IsRequired();
+        builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(p => new { p.GrupoId, p.Entidad }).IsUnique().HasDatabaseName("ux_parametro_codificacion_grupo_entidad");
+        builder.Ignore(p => p.EventosDominio);
+    }
+}
+
 internal sealed class ConfiguracionVisibilidadActividad : IEntityTypeConfiguration<VisibilidadActividad>
 {
     public void Configure(EntityTypeBuilder<VisibilidadActividad> builder)
