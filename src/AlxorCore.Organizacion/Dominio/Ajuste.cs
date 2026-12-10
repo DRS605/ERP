@@ -34,6 +34,9 @@ public static class CatalogoAjustes
     public const string DivisaFuncional = "divisa.funcional";
     public const string VentasPreciosIvaIncluido = "ventas.precios_iva_incluido";
     public const string UnidadMedidaGeneral = "general.unidad_medida";
+    public const string CorreoRemitenteNombre = "correo.remitente_nombre";
+    public const string CorreoResponderA = "correo.responder_a";
+    public const string CorreoFirma = "correo.firma";
 
     /// <summary>Definiciones reconocidas, en orden de presentación.</summary>
     public static readonly IReadOnlyList<DefinicionAjuste> Definiciones = new[]
@@ -43,6 +46,9 @@ public static class CatalogoAjustes
         new DefinicionAjuste(DivisaFuncional, "General", TipoAjuste.Texto, "EUR", "Divisa funcional por defecto (código ISO)."),
         new DefinicionAjuste(UnidadMedidaGeneral, "General", TipoAjuste.Texto, "UD", "Unidad de medida general por defecto."),
         new DefinicionAjuste(VentasPreciosIvaIncluido, "Ventas", TipoAjuste.Booleano, "false", "Los precios de las líneas de venta se tratan con IVA incluido."),
+        new DefinicionAjuste(CorreoRemitenteNombre, "Correo", TipoAjuste.Texto, "", "Nombre mostrado como remitente en los correos (si se deja vacío, el del servidor)."),
+        new DefinicionAjuste(CorreoResponderA, "Correo", TipoAjuste.Texto, "", "Dirección de «responder a» en los correos enviados."),
+        new DefinicionAjuste(CorreoFirma, "Correo", TipoAjuste.Texto, "", "Firma que se añade al pie del cuerpo de los correos."),
     };
 
     private static readonly Dictionary<string, DefinicionAjuste> PorClave =

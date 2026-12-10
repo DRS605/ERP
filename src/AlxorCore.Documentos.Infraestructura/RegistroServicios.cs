@@ -31,6 +31,7 @@ public static class RegistroServicios
                 : new ServicioCorreoStub(sp.GetRequiredService<ILogger<ServicioCorreoStub>>());
         });
 
+        servicios.AddScoped<CompositorCorreo>();
         servicios.AddScoped<GenerarPdfCartaPorte>();
         servicios.AddScoped<GenerarPdfFactura>();
         servicios.AddScoped<EnviarFacturaPorEmail>();

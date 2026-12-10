@@ -62,8 +62,19 @@ sobreescribirlo, sin duplicar configuración.
 | `divisa.funcional` | Texto | EUR | General |
 | `general.unidad_medida` | Texto | UD | General |
 | `ventas.precios_iva_incluido` | Booleano | false | Ventas |
+| `correo.remitente_nombre` | Texto | — | Correo |
+| `correo.responder_a` | Texto | — | Correo |
+| `correo.firma` | Texto | — | Correo |
 
 Ampliar el catálogo es añadir una `DefinicionAjuste` (una línea), sin tocar esquema ni migración.
+
+### Consumidores del registro
+
+- **Correo por empresa** (`correo.*`): al enviar por email una factura, presupuesto, pedido o albarán, un
+  `CompositorCorreo` (en `AlxorCore.Documentos`) resuelve estos ajustes y aplica el **nombre de remitente**,
+  el **responder-a** y la **firma al pie** del cuerpo. El transporte SMTP (host/credenciales) sigue en la
+  configuración del servidor (`appsettings`): los `correo.*` solo personalizan la identidad y la firma por
+  empresa, sin secretos en la base de datos. La composición de la firma es un helper puro (`ComposicionCorreo`).
 
 ### Diseño
 

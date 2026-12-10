@@ -33,7 +33,8 @@ internal sealed class ServicioCorreoSmtp : IServicioCorreo
         var host = seccion["Host"]!;
         var puerto = int.TryParse(seccion["Puerto"], out var p) ? p : 587;
         var desde = seccion["Desde"] ?? seccion["Usuario"] ?? "no-reply@localhost";
-        var nombre = seccion["Nombre"] ?? desde;
+        // Nombre mostrado: el override por empresa (ajuste) tiene prioridad sobre el del servidor.
+        var nombre = string.IsNullOrWhiteSpace(mensaje.NombreRemitente) ? (seccion["Nombre"] ?? desde) : mensaje.NombreRemitente!;
         var seguridad = (seccion["Seguridad"] ?? "starttls").ToLowerInvariant();
 
         using var correo = new MailMessage
@@ -43,6 +44,10 @@ internal sealed class ServicioCorreoSmtp : IServicioCorreo
             Body = mensaje.Cuerpo,
         };
         correo.To.Add(mensaje.Para);
+        if (!string.IsNullOrWhiteSpace(mensaje.ResponderA))
+        {
+            correo.ReplyToList.Add(new MailAddress(mensaje.ResponderA!));
+        }
         correo.Attachments.Add(new Attachment(new MemoryStream(mensaje.Adjunto), mensaje.NombreAdjunto, "application/pdf"));
 
         using var cliente = new SmtpClient(host, puerto)

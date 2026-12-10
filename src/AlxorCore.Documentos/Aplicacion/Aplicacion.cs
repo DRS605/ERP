@@ -2,6 +2,7 @@ using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Documentos.Aplicacion;
 
@@ -26,13 +27,65 @@ public interface IGeneradorPdfCartaPorte
     byte[] Generar(CartaPorteDto cartaPorte, EmpresaDto emisor);
 }
 
-/// <summary>Mensaje de correo con un adjunto.</summary>
-public sealed record MensajeCorreo(string Para, string Asunto, string Cuerpo, byte[] Adjunto, string NombreAdjunto);
+/// <summary>
+/// Mensaje de correo con un adjunto. <see cref="NombreRemitente"/> y <see cref="ResponderA"/> son overrides
+/// opcionales por empresa; si son nulos, el transporte usa su configuración (appsettings).
+/// </summary>
+public sealed record MensajeCorreo(string Para, string Asunto, string Cuerpo, byte[] Adjunto, string NombreAdjunto,
+    string? NombreRemitente = null, string? ResponderA = null);
 
 /// <summary>Puerto de envío de correo. En el MVP la implementación es un stub.</summary>
 public interface IServicioCorreo
 {
     Task EnviarAsync(MensajeCorreo mensaje, CancellationToken ct = default);
+}
+
+/// <summary>Composición pura del cuerpo de un correo (añadir firma al pie). Sin dependencias, testeable.</summary>
+public static class ComposicionCorreo
+{
+    /// <summary>Añade la firma al pie del cuerpo (separada por una línea en blanco). Firma vacía = sin cambios.</summary>
+    public static string AplicarFirma(string cuerpoBase, string? firma) =>
+        string.IsNullOrWhiteSpace(firma) ? cuerpoBase : cuerpoBase.TrimEnd() + "\n\n" + firma.Trim();
+
+    /// <summary>Devuelve el texto o <c>null</c> si está vacío (para overrides opcionales).</summary>
+    public static string? OpcionalONulo(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+}
+
+/// <summary>
+/// Compone y envía un correo aplicando la <b>identidad y firma por empresa</b> (ajustes
+/// <c>correo.remitente_nombre</c>, <c>correo.responder_a</c>, <c>correo.firma</c>, resueltos en cascada
+/// empresa → grupo → defecto). El transporte (host/credenciales) sigue en la configuración del servidor.
+/// </summary>
+public sealed class CompositorCorreo
+{
+    private readonly IServicioCorreo _correo;
+    private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
+    private readonly IConsultaEmpresas _empresas;
+
+    public CompositorCorreo(IServicioCorreo correo, AlxorCore.Nucleo.Aplicacion.IAjustes ajustes, IConsultaEmpresas empresas)
+    {
+        _correo = correo;
+        _ajustes = ajustes;
+        _empresas = empresas;
+    }
+
+    public async Task EnviarAsync(Guid empresaId, string para, string asunto, string cuerpoBase, byte[] adjunto, string nombreAdjunto, CancellationToken ct = default)
+    {
+        var cuerpo = cuerpoBase;
+        string? nombreRemitente = null;
+        string? responderA = null;
+
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is { GrupoId: var grupoId } && grupoId != Guid.Empty)
+        {
+            var firma = await _ajustes.ObtenerTextoAsync(grupoId, empresaId, CatalogoAjustes.CorreoFirma, ct).ConfigureAwait(false);
+            cuerpo = ComposicionCorreo.AplicarFirma(cuerpoBase, firma);
+            nombreRemitente = ComposicionCorreo.OpcionalONulo(await _ajustes.ObtenerTextoAsync(grupoId, empresaId, CatalogoAjustes.CorreoRemitenteNombre, ct).ConfigureAwait(false));
+            responderA = ComposicionCorreo.OpcionalONulo(await _ajustes.ObtenerTextoAsync(grupoId, empresaId, CatalogoAjustes.CorreoResponderA, ct).ConfigureAwait(false));
+        }
+
+        await _correo.EnviarAsync(new MensajeCorreo(para, asunto, cuerpo, adjunto, nombreAdjunto, nombreRemitente, responderA), ct).ConfigureAwait(false);
+    }
 }
 
 /// <summary>Caso de uso: generar el PDF de una factura.</summary>
@@ -111,12 +164,12 @@ public sealed record EnviarPresupuestoComando(Guid PresupuestoId, string Email);
 public sealed class EnviarPresupuestoPorEmail
 {
     private readonly GenerarPdfPresupuesto _generarPdf;
-    private readonly IServicioCorreo _correo;
+    private readonly CompositorCorreo _compositor;
 
-    public EnviarPresupuestoPorEmail(GenerarPdfPresupuesto generarPdf, IServicioCorreo correo)
+    public EnviarPresupuestoPorEmail(GenerarPdfPresupuesto generarPdf, CompositorCorreo compositor)
     {
         _generarPdf = generarPdf;
-        _correo = correo;
+        _compositor = compositor;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarPresupuestoComando comando, CancellationToken ct = default)
@@ -134,14 +187,10 @@ public sealed class EnviarPresupuestoPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        var mensaje = new MensajeCorreo(
-            comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
             $"Presupuesto {pdf.Valor.NombreArchivo}",
             "Adjuntamos nuestro presupuesto. Quedamos a su disposición para cualquier duda.",
-            pdf.Valor.Contenido,
-            pdf.Valor.NombreArchivo);
-
-        await _correo.EnviarAsync(mensaje, ct).ConfigureAwait(false);
+            pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
 }
@@ -153,12 +202,12 @@ public sealed record EnviarFacturaComando(Guid FacturaId, string Email);
 public sealed class EnviarFacturaPorEmail
 {
     private readonly GenerarPdfFactura _generarPdf;
-    private readonly IServicioCorreo _correo;
+    private readonly CompositorCorreo _compositor;
 
-    public EnviarFacturaPorEmail(GenerarPdfFactura generarPdf, IServicioCorreo correo)
+    public EnviarFacturaPorEmail(GenerarPdfFactura generarPdf, CompositorCorreo compositor)
     {
         _generarPdf = generarPdf;
-        _correo = correo;
+        _compositor = compositor;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarFacturaComando comando, CancellationToken ct = default)
@@ -176,14 +225,10 @@ public sealed class EnviarFacturaPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        var mensaje = new MensajeCorreo(
-            comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
             $"Factura {pdf.Valor.NombreArchivo}",
             "Adjuntamos su factura. Gracias por su confianza.",
-            pdf.Valor.Contenido,
-            pdf.Valor.NombreArchivo);
-
-        await _correo.EnviarAsync(mensaje, ct).ConfigureAwait(false);
+            pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
 }

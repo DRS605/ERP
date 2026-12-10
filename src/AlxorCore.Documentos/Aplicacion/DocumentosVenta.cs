@@ -96,12 +96,12 @@ public sealed record EnviarPedidoVentaComando(Guid PedidoVentaId, string Email);
 public sealed class EnviarPedidoVentaPorEmail
 {
     private readonly GenerarPdfPedidoVenta _generarPdf;
-    private readonly IServicioCorreo _correo;
+    private readonly CompositorCorreo _compositor;
 
-    public EnviarPedidoVentaPorEmail(GenerarPdfPedidoVenta generarPdf, IServicioCorreo correo)
+    public EnviarPedidoVentaPorEmail(GenerarPdfPedidoVenta generarPdf, CompositorCorreo compositor)
     {
         _generarPdf = generarPdf;
-        _correo = correo;
+        _compositor = compositor;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarPedidoVentaComando comando, CancellationToken ct = default)
@@ -118,14 +118,10 @@ public sealed class EnviarPedidoVentaPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        var mensaje = new MensajeCorreo(
-            comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
             $"Confirmación de pedido {pdf.Valor.NombreArchivo}",
             "Adjuntamos la confirmación de su pedido. Quedamos a su disposición.",
-            pdf.Valor.Contenido,
-            pdf.Valor.NombreArchivo);
-
-        await _correo.EnviarAsync(mensaje, ct).ConfigureAwait(false);
+            pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
 }
@@ -137,12 +133,12 @@ public sealed record EnviarAlbaranVentaComando(Guid AlbaranId, string Email);
 public sealed class EnviarAlbaranVentaPorEmail
 {
     private readonly GenerarPdfAlbaranVenta _generarPdf;
-    private readonly IServicioCorreo _correo;
+    private readonly CompositorCorreo _compositor;
 
-    public EnviarAlbaranVentaPorEmail(GenerarPdfAlbaranVenta generarPdf, IServicioCorreo correo)
+    public EnviarAlbaranVentaPorEmail(GenerarPdfAlbaranVenta generarPdf, CompositorCorreo compositor)
     {
         _generarPdf = generarPdf;
-        _correo = correo;
+        _compositor = compositor;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarAlbaranVentaComando comando, CancellationToken ct = default)
@@ -159,14 +155,10 @@ public sealed class EnviarAlbaranVentaPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        var mensaje = new MensajeCorreo(
-            comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
             $"Albarán de entrega {pdf.Valor.NombreArchivo}",
             "Adjuntamos el albarán de entrega de su pedido.",
-            pdf.Valor.Contenido,
-            pdf.Valor.NombreArchivo);
-
-        await _correo.EnviarAsync(mensaje, ct).ConfigureAwait(false);
+            pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
 }
