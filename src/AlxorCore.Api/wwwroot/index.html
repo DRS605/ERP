@@ -82,6 +82,13 @@
     select:hover, select:focus { border-color: var(--accent);
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23047857' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
       background-repeat: no-repeat; background-position: right 13px center; }
+    /* Tooltip de ayuda al pasar el ratón (icono «i» junto a la etiqueta) */
+    .tip { position: relative; display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; margin-left:6px; border-radius:50%; border:1px solid var(--line); background:var(--field); color:var(--muted); font-size:9.5px; font-weight:700; font-style:normal; cursor:help; vertical-align:middle; transition:color .15s, border-color .15s; }
+    .tip:hover { color:var(--accent); border-color:var(--accent); }
+    .tip::after { content:attr(data-tip); position:absolute; left:50%; bottom:calc(100% + 9px); transform:translateX(-50%) translateY(4px); background:var(--ink); color:var(--surface); padding:8px 11px; border-radius:9px; font-size:12px; font-weight:500; line-height:1.4; width:max-content; max-width:230px; white-space:normal; text-align:left; letter-spacing:0; text-transform:none; opacity:0; pointer-events:none; transition:opacity .15s, transform .15s; box-shadow:0 8px 24px rgba(15,23,42,.22); z-index:60; }
+    .tip::before { content:""; position:absolute; left:50%; bottom:calc(100% + 3px); transform:translateX(-50%); border:6px solid transparent; border-top-color:var(--ink); opacity:0; transition:opacity .15s; }
+    .tip:hover::after { opacity:1; transform:translateX(-50%) translateY(0); }
+    .tip:hover::before { opacity:1; }
     .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; background: var(--grad); color:var(--on-accent); border:none; border-radius:11px; padding: 12px 16px; font-weight:650; font-size:14px; width:100%; margin-top: 22px; box-shadow: 0 6px 16px rgba(16,185,129,.28); white-space:nowrap; }
     .btn:hover { filter: brightness(1.03); }
     .btn.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); box-shadow:none; width:auto; margin:0; padding:10px 15px; }
@@ -3997,14 +4004,12 @@
     function modalFormaPago(f){
       abrir(f?"Editar forma de pago":"Nueva forma de pago",`
         <label>Nombre</label><input id="fp_nombre" placeholder="Ej. Contado (pagado), Transferencia 30 días"/>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_venc" type="checkbox" style="width:auto" onchange="document.getElementById('fp_dias_box').style.display=this.checked?'block':'none'"/> Genera vencimiento (documento aplazado)</label>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_venc" type="checkbox" style="width:auto" onchange="document.getElementById('fp_dias_box').style.display=this.checked?'block':'none'"/> Genera vencimiento (documento aplazado)<span class="tip" data-tip="Si no genera vencimiento, el documento se considera al contado (sin saldo pendiente).">i</span></label>
         <div id="fp_dias_box" style="display:none;margin-top:8px">
-          <div class="grid2"><div><label>Días hasta el 1er vencimiento</label><input id="fp_dias" type="number" value="30"/></div><div><label>Nº de plazos</label><input id="fp_plazos" type="number" min="1" max="36" value="1" oninput="document.getElementById('fp_entre_box').style.display=Number(this.value)>1?'block':'none'"/></div></div>
-          <div class="grid2"><div id="fp_entre_box" style="display:none"><label>Días entre plazos</label><input id="fp_entre" type="number" value="30"/></div><div><label>Día de pago fijo</label><input id="fp_diafijo" type="number" min="1" max="31" placeholder="—"/></div></div>
-          <p class="muted" style="font-size:12px;margin:8px 0 0">Ej. 30/60/90 días: 30 al 1er vencimiento, 3 plazos, 30 días entre plazos. El día de pago fijo mueve cada vencimiento a ese día del mes.</p>
+          <div class="grid2"><div><label>Días hasta el 1er vencimiento<span class="tip" data-tip="Días desde la fecha del documento hasta el primer vencimiento.">i</span></label><input id="fp_dias" type="number" value="30"/></div><div><label>Nº de plazos<span class="tip" data-tip="En cuántos vencimientos se reparte el importe. 1 = pago único; 3 con 30 días entre plazos = 30/60/90.">i</span></label><input id="fp_plazos" type="number" min="1" max="36" value="1" oninput="document.getElementById('fp_entre_box').style.display=Number(this.value)>1?'block':'none'"/></div></div>
+          <div class="grid2"><div id="fp_entre_box" style="display:none"><label>Días entre plazos<span class="tip" data-tip="Separación entre vencimientos consecutivos (p. ej. 30 para 30/60/90).">i</span></label><input id="fp_entre" type="number" value="30"/></div><div><label>Día de pago fijo<span class="tip" data-tip="Mueve cada vencimiento a ese día del mes (1–31). Vacío = sin ajuste.">i</span></label><input id="fp_diafijo" type="number" min="1" max="31" placeholder="—"/></div></div>
         </div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_pago" type="checkbox" style="width:auto"/> Registrar el pago automáticamente (documento ya pagado)</label>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">Si el pago lo registras a mano, deja esta casilla desmarcada para no duplicarlo.</p>`,
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_pago" type="checkbox" style="width:auto"/> Registrar el pago automáticamente (documento ya pagado)<span class="tip" data-tip="Al emitir, se registra el cobro/pago por el total y queda saldado. Si lo registras a mano, déjalo desmarcado para no duplicarlo.">i</span></label>`,
         async()=>{
           const genera=document.getElementById("fp_venc").checked;
           const plazos=genera?Math.max(1,Number(val("fp_plazos")||1)):1;
