@@ -333,6 +333,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(30)")
                         .HasColumnName("numero_completo");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
                     b.Property<string>("Pais")
                         .IsRequired()
                         .HasMaxLength(2)
@@ -360,6 +365,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("RectificaFacturaId")
                         .HasColumnType("uuid")
                         .HasColumnName("rectifica_factura_id");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("referencia");
 
                     b.Property<decimal>("RetencionIrpf")
                         .HasColumnType("numeric(14,2)")

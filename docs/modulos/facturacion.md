@@ -169,6 +169,21 @@ El **PDF** del presupuesto (módulo Documentos, QuestPDF) deja claro que **no es
 numeración fiscal ni VeriFactu, muestra la **fecha de validez** de la oferta. El envío por email
 reutiliza el mismo puerto de correo que las facturas.
 
+## Referencia externa y observaciones
+
+La cabecera de factura admite dos textos libres, pensados para el día a día de la emisión:
+
+- **Referencia** (`referencia`, máx. 60): número de pedido del cliente, nº de contrato u otra
+  referencia externa con la que el cliente identifica el documento. Se imprime como línea *Ref.:*
+  en la cabecera del PDF, junto al vencimiento.
+- **Observaciones** (`observaciones`, máx. 1000): nota al pie del documento (condiciones,
+  aclaraciones). Se imprime en un bloque propio antes de la mención fiscal.
+
+Ambos se fijan con `Factura.EstablecerReferenciaObservaciones`, que recorta y normaliza (trim,
+`null` si quedan vacíos). Viajan en `EmitirFacturaComando` (opcionales, compatibles hacia atrás),
+se exponen en `FacturaDto` y se rellenan en el modal de factura con ayuda por tooltip; al **copiar**
+una factura se arrastran como punto de partida.
+
 ## Persistencia
 
 - Esquema **`facturacion`**: `factura` y `linea_factura`; `factura_recurrente` y `linea_recurrente`

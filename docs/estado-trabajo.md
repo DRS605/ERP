@@ -56,26 +56,36 @@ Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 - `173ed97` — UI: estilo limpio también en facturas, sujetos, artículos y gastos.
 - `34930d1` — UI: columnas elegibles y multifiltro en los listados paginados.
 
-## En curso
+### Parte general (completar ERP con lo que funciona de Hispatec, sin agro)
 
-**Estudio de Hispatec como mapa funcional** (NO copia literal — referencia de dominio
-para construir implementación original, en español, Clean Architecture).
+- `b3ae752` — Terceros: maestro de **agricultores/socios** (base de la cadena agro).
+- `9387b40` — Catalogo: **tarifas / listas de precios** con descuento y resolución
+  de precio en cascada (tarifa cliente → tarifa base → precio artículo).
+- `c88d64f` — Terceros: **zonas / rutas de reparto** y asignación a cliente.
+- `dc71ef7` — Terceros: **transportistas** y transportista habitual del cliente.
+- `ab350a6` — Organización: **plazos de pago múltiples** en formas de pago
+  (nº plazos, días entre plazos, día fijo + `CalcularVencimientos`).
+- `2649bfc` — Facturación/Informes: **cartera de cobro multiplazo** (vencimientos por
+  factura, aging, reparto FIFO del pendiente por vencimiento).
+- `1b8ed66` — UI: quitar «(opcional)» y modernizar los desplegables.
+- `2250f5b` — UI: tooltips al pasar el ratón en vez de párrafos de ayuda.
+- `d4420fe` — Informes: **liquidación de comisiones de comerciales** (% sobre base).
+- `fe3f6c8` — Facturación: aplicar la **tarifa del cliente en las líneas de venta**
+  (puerto `IResolverPrecioTarifa` en Núcleo + adaptador en Catálogo).
+- **Factura: referencia externa + observaciones** (respuesta a «la pantalla de factura
+  muy floja»): `Factura.Referencia` (60) y `Factura.Observaciones` (1000), cableado en
+  `EmitirFacturaComando`, columnas EF + migración `FacturaReferenciaObservaciones`,
+  `FacturaDto`, PDF (líneas *Ref.* / *Vencimiento* en cabecera + bloque de observaciones),
+  UI del modal de factura (campo referencia + textarea observaciones con tooltips,
+  prefijado al copiar), 2 tests de integración. **Pendiente de commit.**
 
-- Extractor de catálogo listo: `scratchpad/hispatec-esquema.sql` (8 consultas sobre
-  catálogos de SQL Server → exportar cada rejilla a CSV).
-- Pendiente del usuario: ejecutar en SSMS y traer los CSV a la carpeta scratchpad
-  (`2_resumen_por_esquema.csv` + `1_tablas.csv` primero, para triaje rápido).
-- Reglas: el esquema de Hispatec **no se commitea** (queda en scratchpad), **solo
-  catálogo** (nada de datos de negocio / INSERTs), y se usa para reimplementar, no copiar.
+## Backlog de enriquecimiento de la factura (elegir siguiente)
 
-## Backlog ficha clientes/proveedores (puede reordenarse tras el estudio Hispatec)
-
-1. ~~Agente/comercial~~ ✅ hecho (`d9317f2`)
-2. Riesgo vivo (crédito consumido / pendiente de cobro + aviso al facturar) —
-   existe `RiesgoEndpointsTests.cs`, **auditar antes de construir**.
-3. Zona / ruta de reparto.
-4. Observaciones + datos de envío.
-5. Tarifas / listas de precios + descuento comercial.
+- Vendedor/comercial en la factura (hoy solo en cliente).
+- Almacén de salida + dirección de envío (multi-dirección del sujeto).
+- Condición de entrega / Incoterms, portes.
+- Descuento de pronto pago.
+- Tarifa también en pedido/albarán.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

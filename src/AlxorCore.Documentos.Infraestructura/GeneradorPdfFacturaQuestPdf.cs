@@ -57,6 +57,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         col.Item().Text("FACTURA").Bold().FontSize(16).FontColor(color);
                         col.Item().Text(factura.NumeroCompleto);
                         col.Item().Text($"Fecha: {factura.FechaEmision:dd/MM/yyyy}");
+                        col.Item().Text($"Vencimiento: {factura.FechaVencimiento:dd/MM/yyyy}");
+                        if (!string.IsNullOrWhiteSpace(factura.Referencia))
+                        {
+                            col.Item().Text($"Ref.: {factura.Referencia}");
+                        }
                     });
                 });
 
@@ -119,6 +124,16 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                         totales.Item().Text($"TOTAL: {Redondeo.Formatear(factura.Total)} €").Bold().FontSize(13).FontColor(color);
                     });
+
+                    // Observaciones de la factura (notas visibles para el cliente).
+                    if (!string.IsNullOrWhiteSpace(factura.Observaciones))
+                    {
+                        col.Item().PaddingTop(12).Column(obs =>
+                        {
+                            obs.Item().Text("Observaciones").Bold().FontSize(9);
+                            obs.Item().Text(factura.Observaciones).FontSize(9).FontColor(Colors.Grey.Darken2);
+                        });
+                    }
 
                     // Mención fiscal obligatoria (exención, inversión del sujeto pasivo, no sujeto,
                     // operación intracomunitaria, etc.) cuando alguna línea la requiere.

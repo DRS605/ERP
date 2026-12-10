@@ -4965,14 +4965,17 @@
         <label style="margin-top:16px;display:flex;justify-content:space-between;align-items:center">Cargos y descuentos <button class="btn small ghost" onclick="facAnadirCargo()">+ Añadir cargo</button></label>
         <div id="f_cargos">${facCargosHtml()}</div>
         <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>
+        <div class="grid2" style="margin-top:12px"><div><label>Referencia <span class="tip" data-tip="Referencia del cliente para esta factura: su nº de pedido, contrato o albarán. Sale en el PDF.">i</span></label><input id="f_ref" maxlength="60" placeholder="Nº de pedido del cliente…"/></div><div></div></div>
+        <label>Observaciones <span class="tip" data-tip="Notas de la factura. Se imprimen en el documento que ve el cliente.">i</span></label><textarea id="f_obs" rows="2" maxlength="1000" style="width:100%" placeholder="Notas que saldrán en la factura"></textarea>
         <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label>${centroCosteSel("f_centro")}<div id="f_cp"></div>`,
         async()=>{ const serie=document.getElementById("f_serie")?document.getElementById("f_serie").value:null;
           const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>{ const b={descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
             if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; });
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
-          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); });
+          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs")||null,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); });
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
+      if(src){ if(src.referencia) document.getElementById("f_ref").value=src.referencia; if(src.observaciones) document.getElementById("f_obs").value=src.observaciones; }
       ajustarRecargoCliente(); facTotal(); facSugCliente(); cpCargar("factura", null, "f_cp", "cpf"); }
     let _facLineas=[];
     let _facProdMap={},_facProdOpts="";

@@ -37,7 +37,9 @@ public sealed record EmitirFacturaComando(
     Guid? FormaPagoId = null,
     Guid? ActividadNegocioId = null,
     Guid? CentroCosteId = null,
-    IReadOnlyList<CargoComando>? Cargos = null);
+    IReadOnlyList<CargoComando>? Cargos = null,
+    string? Referencia = null,
+    string? Observaciones = null);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -277,6 +279,7 @@ public sealed class EmitirFactura
 
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
         factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones);
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);

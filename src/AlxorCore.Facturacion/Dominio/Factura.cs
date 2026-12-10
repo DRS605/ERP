@@ -103,6 +103,33 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public void EstablecerCentroCoste(Guid? centroCosteId) =>
         CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
 
+    public const int LongitudMaximaReferencia = 60;
+    public const int LongitudMaximaObservaciones = 1000;
+
+    /// <summary>Referencia del cliente para esta factura (p. ej. su nº de pedido o contrato). Opcional.</summary>
+    public string? Referencia { get; private set; }
+
+    /// <summary>Observaciones o notas de la factura, que se imprimen en el documento. Opcional.</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Fija la referencia y las observaciones de la factura (se recortan a su longitud máxima).</summary>
+    public void EstablecerReferenciaObservaciones(string? referencia, string? observaciones)
+    {
+        Referencia = Recortar(referencia, LongitudMaximaReferencia);
+        Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+    }
+
+    private static string? Recortar(string? valor, int max)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return null;
+        }
+
+        var limpio = valor.Trim();
+        return limpio.Length > max ? limpio[..max] : limpio;
+    }
+
     /// <summary>
     /// Mención(es) legal(es) que deben figurar en la factura por la naturaleza del IVA de sus líneas
     /// (exención, no sujeción, inversión del sujeto pasivo, operación intracomunitaria…). Null = ninguna.
