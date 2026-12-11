@@ -12,12 +12,13 @@ public sealed record LineaFacturaDto(
     string? UnidadPrecio = null, decimal? PrecioEnUnidadPrecio = null, decimal FactorPrecio = 1m);
 
 /// <summary>
-/// Datos de una línea de venta para el cálculo de márgenes (ingreso y coste), con el cliente de su
-/// factura para poder agregar el margen tanto por artículo como por cliente.
+/// Datos de una línea de venta para el cálculo de márgenes (ingreso y coste), con el cliente y el
+/// comercial de su factura para poder agregar el margen por artículo, por cliente o por comercial.
 /// </summary>
 public sealed record LineaMargenDto(
     Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Ingreso, decimal Coste,
-    Guid? ClienteId = null, string ClienteNombre = "");
+    Guid? ClienteId = null, string ClienteNombre = "",
+    Guid? ComercialId = null, string ComercialNombre = "");
 
 /// <summary>Vista de una factura.</summary>
 public sealed record FacturaDto(

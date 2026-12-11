@@ -99,6 +99,10 @@ gestión*) que agrega los datos que ya exponen los demás módulos, sin persiste
   **margen** (importe y % sobre ingresos) agregados por cliente, **ordenado por margen**. Complementa al
   ranking por facturación mostrando *quién deja más beneficio*, no solo quién factura más. El margen sale
   del coste guardado en cada línea de factura (snapshot), igual que el informe de beneficio.
+- **Rentabilidad por comercial** (`GET /informes/margen-comercial?desde=&hasta=`): el mismo margen
+  agregado por el **comercial/agente** congelado en cada factura (las ventas sin comercial van a su
+  propio grupo). Complementa al informe de comisiones (que mide base facturada) mostrando qué comercial
+  aporta más margen, no solo más volumen.
 - **Compras por proveedor** (`GET /informes/compras-proveedor?desde=&hasta=`): gasto agregado por
   proveedor del periodo (resuelve el nombre por el maestro de proveedores o el texto libre del gasto).
 - **Comparativa mensual** (`GET /informes/comparativa-mensual?anio=`): ventas, gastos y resultado mes a
@@ -170,6 +174,7 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/ventas-cliente` | permiso `informe.leer` | Ventas por cliente del periodo. |
 | `GET` | `/informes/ventas-articulo` | permiso `informe.leer` | Ventas por artículo (con margen). |
 | `GET` | `/informes/margen-cliente` | permiso `informe.leer` | Rentabilidad por cliente (ingresos, coste, margen y %). |
+| `GET` | `/informes/margen-comercial` | permiso `informe.leer` | Rentabilidad por comercial (ingresos, coste, margen y %). |
 | `GET` | `/informes/cuadro-mando-comercial` | permiso `informe.leer` | KPIs, embudo comercial y rankings. |
 | `GET` | `/informes/compras-proveedor` | permiso `informe.leer` | Compras/gastos por proveedor. |
 | `GET` | `/informes/comparativa-mensual` | permiso `informe.leer` | Ventas/gastos/resultado mes a mes. |

@@ -99,6 +99,31 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
         r.MargenPorcentaje.Should().Be(40m);
     }
 
+    private sealed record MargenCom(Guid? ComercialId, string Comercial, decimal Ingresos, decimal Coste, decimal Margen, decimal? MargenPorcentaje);
+    private sealed record MargenComerciales(decimal Ingresos, decimal Coste, decimal Margen, decimal? MargenPorcentaje, List<MargenCom> Comerciales);
+
+    [Fact]
+    public async Task Margen_por_comercial_agrega_el_margen_de_sus_ventas()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var prod = (await (await cli.PostAsJsonAsync("/productos", new { Nombre = "Widget", PrecioUnitario = 50m, PrecioCompra = 30m, CodigoIva = "IVA21", ControlarStock = true, StockInicial = 100m })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var comercialId = (await (await cli.PostAsJsonAsync("/comerciales", new { Nombre = "Ana Soler", ComisionPorcentaje = 5m })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var conAgente = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente con agente", NifFiscal = "B12345674", ComercialId = comercialId })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var sinAgente = await ClienteAsync(cli, "Cliente directo");
+
+        await FacturaAsync(cli, conAgente, "2026-03-01", 50m, prod, "Widget"); // ingresos 100, coste 60, margen 40
+        await FacturaAsync(cli, sinAgente, "2026-03-02", 50m, prod, "Widget"); // sin comercial
+
+        var r = await cli.GetFromJsonAsync<MargenComerciales>("/informes/margen-comercial?desde=2026-01-01&hasta=2026-12-31");
+
+        var ana = r!.Comerciales.Single(c => c.ComercialId == comercialId);
+        ana.Comercial.Should().Be("Ana Soler");
+        ana.Margen.Should().Be(40m);
+        ana.MargenPorcentaje.Should().Be(40m);
+        r.Comerciales.Should().Contain(c => c.ComercialId == null && c.Comercial == "(sin comercial)" && c.Margen == 40m);
+        r.Margen.Should().Be(80m);
+    }
+
     [Fact]
     public async Task Compras_por_proveedor_agrega_por_proveedor()
     {

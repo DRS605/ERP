@@ -3514,13 +3514,14 @@
       ]);
       const ci=await api(`/informes/comparativa-interanual?anio=${a}`).catch(()=>null);
       const mc=await api(`/informes/margen-cliente?desde=${d}&hasta=${h}`).catch(()=>null);
+      const mco=await api(`/informes/margen-comercial?desde=${d}&hasta=${h}`).catch(()=>null);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       // Secciones en pestañas para no apilar todos los paneles en un scroll interminable. El tercer
       // elemento es una función que construye el HTML de la sección bajo demanda (así los paneles con
       // carga diferida —objetivos, ABC— solo se montan cuando su pestaña está visible en el DOM).
       const secciones=[
         ["resumen","Resumen",()=>(cm?panelCuadroMando(cm):"")+panelObjetivosShell()+(comp?panelComparativa(comp):"")+(ci?panelInteranual(ci):"")],
-        ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")],
+        ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+(mco&&mco.comerciales&&mco.comerciales.length?panelMargenComercial(mco):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")],
         ["ventas","Ventas y compras",()=>(vc?panelVentasCliente(vc):"")+(va?panelVentasArticulo(va):"")+(cp?panelComprasProveedor(cp):"")+(rot?panelRotacion(rot):"")],
         ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+(com?panelComisiones(com):"")+panelExtractoHtml()],
       ];
@@ -3698,6 +3699,12 @@
       const filas=m.clientes.slice(0,20).map(c=>{const neg=c.margen<0?' style="color:var(--neg)"':'';return `<tr><td><strong>${c.cliente}</strong></td><td class="num">${eur(c.ingresos)}</td><td class="num muted">${eur(c.coste)}</td><td class="num"${neg}><strong>${eur(c.margen)}</strong></td><td class="num muted">${c.margenPorcentaje!=null?numCant(c.margenPorcentaje)+"%":"—"}</td></tr>`;}).join("");
       const pctTot=m.margenPorcentaje!=null?numCant(m.margenPorcentaje)+"%":"—";
       return panel("Rentabilidad por cliente",`<table><thead><tr><th>Cliente</th><th class="num">Ingresos</th><th class="num">Coste</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(m.ingresos)}</strong></td><td class="num"><strong>${eur(m.coste)}</strong></td><td class="num"><strong>${eur(m.margen)}</strong></td><td class="num"><strong>${pctTot}</strong></td></tr></tbody></table>`);
+    }
+    function panelMargenComercial(m){
+      if(!m.comerciales.length) return panel("Rentabilidad por comercial",'<p class="muted">Sin ventas con comercial en el periodo.</p>');
+      const filas=m.comerciales.slice(0,20).map(c=>{const neg=c.margen<0?' style="color:var(--neg)"':'';return `<tr><td><strong>${cpEscapar(c.comercial)}</strong></td><td class="num">${eur(c.ingresos)}</td><td class="num muted">${eur(c.coste)}</td><td class="num"${neg}><strong>${eur(c.margen)}</strong></td><td class="num muted">${c.margenPorcentaje!=null?numCant(c.margenPorcentaje)+"%":"—"}</td></tr>`;}).join("");
+      const pctTot=m.margenPorcentaje!=null?numCant(m.margenPorcentaje)+"%":"—";
+      return panel("Rentabilidad por comercial",`<table><thead><tr><th>Comercial</th><th class="num">Ingresos</th><th class="num">Coste</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(m.ingresos)}</strong></td><td class="num"><strong>${eur(m.coste)}</strong></td><td class="num"><strong>${eur(m.margen)}</strong></td><td class="num"><strong>${pctTot}</strong></td></tr></tbody></table>`);
     }
     function panelVentasArticulo(v){
       if(!v.articulos.length) return panel("Ventas por artículo",'<p class="muted">Sin ventas en el periodo.</p>');

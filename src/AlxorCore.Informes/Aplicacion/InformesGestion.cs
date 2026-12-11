@@ -134,6 +134,54 @@ public sealed class GenerarMargenPorCliente
         ingresos != 0m ? Redondeo.Dos(margen / ingresos * 100m) : null;
 }
 
+/// <summary>Rentabilidad de un comercial en el periodo: ingresos, coste y margen (importe y %).</summary>
+public sealed record MargenComercialDto(Guid? ComercialId, string Comercial, decimal Ingresos, decimal Coste, decimal Margen, decimal? MargenPorcentaje);
+
+/// <summary>Ranking de rentabilidad por comercial del periodo, ordenado por margen (descendente).</summary>
+public sealed record MargenPorComercialDto(
+    DateOnly Desde, DateOnly Hasta, decimal Ingresos, decimal Coste, decimal Margen, decimal? MargenPorcentaje, IReadOnlyList<MargenComercialDto> Comerciales);
+
+/// <summary>
+/// Caso de uso: rentabilidad (margen = ingresos − coste) agregada por <b>comercial/agente</b> en un
+/// periodo, a partir del comercial congelado en cada factura. Complementa al informe de comisiones
+/// (que mide base facturada) mostrando qué comercial aporta más margen, no solo más volumen.
+/// </summary>
+public sealed class GenerarMargenPorComercial
+{
+    private readonly IConsultaFacturas _facturas;
+
+    public GenerarMargenPorComercial(IConsultaFacturas facturas) => _facturas = facturas;
+
+    public async Task<MargenPorComercialDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        var lineas = await _facturas.ListarLineasMargenAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+
+        var comerciales = lineas
+            .GroupBy(l => l.ComercialId is { } id ? "c:" + id : "sin")
+            .Select(g =>
+            {
+                var ingresos = Redondeo.Dos(g.Sum(l => l.Ingreso));
+                var coste = Redondeo.Dos(g.Sum(l => l.Coste));
+                var margen = Redondeo.Dos(ingresos - coste);
+                var primera = g.First();
+                return new MargenComercialDto(
+                    primera.ComercialId,
+                    string.IsNullOrWhiteSpace(primera.ComercialNombre) ? "(sin comercial)" : primera.ComercialNombre,
+                    ingresos, coste, margen, PorcentajeMargen(margen, ingresos));
+            })
+            .OrderByDescending(c => c.Margen)
+            .ToList();
+
+        var totalIngresos = Redondeo.Dos(comerciales.Sum(c => c.Ingresos));
+        var totalCoste = Redondeo.Dos(comerciales.Sum(c => c.Coste));
+        var totalMargen = Redondeo.Dos(totalIngresos - totalCoste);
+        return new MargenPorComercialDto(desde, hasta, totalIngresos, totalCoste, totalMargen, PorcentajeMargen(totalMargen, totalIngresos), comerciales);
+    }
+
+    private static decimal? PorcentajeMargen(decimal margen, decimal ingresos) =>
+        ingresos != 0m ? Redondeo.Dos(margen / ingresos * 100m) : null;
+}
+
 /// <summary>Compras a un proveedor en el periodo.</summary>
 public sealed record CompraProveedorDto(Guid? ProveedorId, string Proveedor, int NumGastos, decimal Base, decimal Total);
 

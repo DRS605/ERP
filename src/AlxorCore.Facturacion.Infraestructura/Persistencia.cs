@@ -396,7 +396,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .ToListAsync(ct).ConfigureAwait(false);
 
         return facturas
-            .SelectMany(f => f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, l.Cantidad, l.Base, l.CosteTotal, f.ClienteId, f.ClienteNombre)))
+            .SelectMany(f => f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, l.Cantidad, l.Base, l.CosteTotal, f.ClienteId, f.ClienteNombre, f.ComercialId, f.ComercialNombre ?? "")))
             .ToList();
     }
 
