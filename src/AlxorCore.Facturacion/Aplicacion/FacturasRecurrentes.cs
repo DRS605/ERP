@@ -1,5 +1,6 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -104,7 +105,8 @@ public interface IConsultaFacturasRecurrentes
 internal static class ResolucionLineasRecurrentes
 {
     public static async Task<Resultado<List<LineaPlantilla>>> ResolverAsync(
-        IReadOnlyList<LineaRecurrenteComando> lineas, IConsultaProductos productos, CancellationToken ct)
+        IReadOnlyList<LineaRecurrenteComando> lineas, IConsultaProductos productos, Guid empresaId,
+        IResolverIvaBasico? resolverIva, CancellationToken ct)
     {
         var resueltas = new List<LineaPlantilla>(lineas.Count);
         foreach (var linea in lineas)
@@ -136,7 +138,7 @@ internal static class ResolucionLineasRecurrentes
                 return Resultado.Fallo<List<LineaPlantilla>>(Error.Validacion("recurrente.linea_sin_precio", "Cada línea necesita un precio."));
             }
 
-            var impuesto = Impuesto.PorCodigoImpuesto(codigoIva ?? Impuesto.IvaGeneral.Codigo);
+            var impuesto = await ResolucionIva.ResolverAsync(resolverIva, empresaId, codigoIva, ct: ct).ConfigureAwait(false);
             if (impuesto.EsFallo)
             {
                 return Resultado.Fallo<List<LineaPlantilla>>(impuesto.Error);
@@ -157,16 +159,18 @@ public sealed class CrearFacturaRecurrente
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioFacturasRecurrentes _repositorio;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly IResolverIvaBasico? _resolverIva;
     private readonly IReloj _reloj;
 
     public CrearFacturaRecurrente(
         IConsultaClientes clientes, IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio,
-        IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
+        IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj, IResolverIvaBasico? resolverIva = null)
     {
         _clientes = clientes;
         _productos = productos;
         _repositorio = repositorio;
         _unidadDeTrabajo = unidadDeTrabajo;
+        _resolverIva = resolverIva;
         _reloj = reloj;
     }
 
@@ -185,7 +189,7 @@ public sealed class CrearFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
-        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas, _productos, ct).ConfigureAwait(false);
+        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas, _productos, empresaId, _resolverIva, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Resultado.Fallo<FacturaRecurrenteDto>(lineas.Error);
@@ -211,13 +215,15 @@ public sealed class ActualizarFacturaRecurrente
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioFacturasRecurrentes _repositorio;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly IResolverIvaBasico? _resolverIva;
 
     public ActualizarFacturaRecurrente(
-        IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio, IUnidadDeTrabajoFacturacion unidadDeTrabajo)
+        IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IResolverIvaBasico? resolverIva = null)
     {
         _productos = productos;
         _repositorio = repositorio;
         _unidadDeTrabajo = unidadDeTrabajo;
+        _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<FacturaRecurrenteDto>> EjecutarAsync(Guid id, DatosFacturaRecurrente datos, CancellationToken ct = default)
@@ -230,7 +236,7 @@ public sealed class ActualizarFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(Error.NoEncontrado("recurrente.no_encontrada", "La factura recurrente no existe."));
         }
 
-        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas ?? [], _productos, ct).ConfigureAwait(false);
+        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas ?? [], _productos, recurrente.EmpresaId, _resolverIva, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Resultado.Fallo<FacturaRecurrenteDto>(lineas.Error);

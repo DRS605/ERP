@@ -88,6 +88,7 @@ public sealed class RegistrarGasto
     private readonly IPagosAutomaticos _pagos;
     private readonly IConsultaRiesgo _riesgo;
     private readonly IConsultaEmpresas _empresas;
+    private readonly IResolverIvaBasico? _resolverIva;
     private readonly IReloj _reloj;
 
     public RegistrarGasto(
@@ -100,7 +101,8 @@ public sealed class RegistrarGasto
         IPagosAutomaticos pagos,
         IConsultaRiesgo riesgo,
         IConsultaEmpresas empresas,
-        IReloj reloj)
+        IReloj reloj,
+        IResolverIvaBasico? resolverIva = null)
     {
         _gastos = gastos;
         _proveedores = proveedores;
@@ -112,6 +114,7 @@ public sealed class RegistrarGasto
         _riesgo = riesgo;
         _empresas = empresas;
         _reloj = reloj;
+        _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, RegistrarGastoComando comando, CancellationToken ct = default)
@@ -146,7 +149,15 @@ public sealed class RegistrarGasto
             : null;
 
         var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-        var gasto = Gasto.Registrar(empresaId, comando.ProveedorId, proveedorTexto, comando.Concepto, fecha, comando.BaseImponible, comando.CodigoIva, comando.PorcentajeIrpf, _reloj);
+
+        // El IVA sale del catálogo editable de la empresa (con respaldo estatal), igual que al facturar.
+        var iva = await ResolucionIva.ResolverAsync(_resolverIva, empresaId, comando.CodigoIva, ct: ct).ConfigureAwait(false);
+        if (iva.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(iva.Error);
+        }
+
+        var gasto = Gasto.RegistrarConTipo(empresaId, comando.ProveedorId, proveedorTexto, comando.Concepto, fecha, comando.BaseImponible, iva.Valor.Codigo, iva.Valor.Porcentaje, comando.PorcentajeIrpf, _reloj);
         if (gasto.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(gasto.Error);

@@ -657,14 +657,16 @@ public sealed class GenerarAsientoCompra
     private readonly IRepositorioConfigContabilidad _config;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
     private readonly IReloj _reloj;
+    private readonly IResolverIvaBasico? _resolverIva;
 
-    public GenerarAsientoCompra(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
+    public GenerarAsientoCompra(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj, IResolverIvaBasico? resolverIva = null)
     {
         _asientos = asientos;
         _cuentas = cuentas;
         _config = config;
         _unidad = unidad;
         _reloj = reloj;
+        _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<AsientoDto>> EjecutarAsync(Guid empresaId, string concepto, DateOnly fecha,
@@ -676,7 +678,8 @@ public sealed class GenerarAsientoCompra
             return Resultado.Fallo<AsientoDto>(periodo.Error);
         }
 
-        var impuesto = Impuesto.PorCodigoImpuesto(codigoIva);
+        // El porcentaje sale del catálogo de IVA de la empresa (con respaldo estatal), igual que al facturar.
+        var impuesto = await ResolucionIva.ResolverAsync(_resolverIva, empresaId, codigoIva, ct: ct).ConfigureAwait(false);
         if (impuesto.EsFallo)
         {
             return Resultado.Fallo<AsientoDto>(impuesto.Error);

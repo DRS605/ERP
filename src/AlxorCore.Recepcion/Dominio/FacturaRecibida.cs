@@ -140,6 +140,23 @@ public sealed class FacturaRecibida : RaizAgregadoEmpresa<Guid>
     public Resultado Validar(Guid? proveedorId, string? proveedorTexto, string? numeroFactura,
         DateOnly? fechaFactura, decimal baseImponible, string? codigoIva, decimal porcentajeIrpf)
     {
+        var impuesto = Impuesto.PorCodigoImpuesto(string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva);
+        if (impuesto.EsFallo)
+        {
+            return Resultado.Fallo(impuesto.Error);
+        }
+
+        return ValidarConTipo(proveedorId, proveedorTexto, numeroFactura, fechaFactura, baseImponible, impuesto.Valor.Codigo, porcentajeIrpf);
+    }
+
+    /// <summary>
+    /// Igual que <see cref="Validar"/> pero con el código de IVA <b>ya resuelto</b> (normalizado). Lo usa la
+    /// capa de aplicación para aceptar los códigos del catálogo editable de la empresa; <see cref="Validar"/>
+    /// lo reutiliza resolviendo contra el catálogo estatal fijo.
+    /// </summary>
+    public Resultado ValidarConTipo(Guid? proveedorId, string? proveedorTexto, string? numeroFactura,
+        DateOnly? fechaFactura, decimal baseImponible, string codigoIva, decimal porcentajeIrpf)
+    {
         if (Estado is EstadoRecepcion.Contabilizada)
         {
             return Resultado.Fallo(Error.Conflicto("recepcion.ya_contabilizada", "La factura ya está contabilizada."));
@@ -170,18 +187,12 @@ public sealed class FacturaRecibida : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(Error.Validacion("recepcion.irpf_invalido", "La retención de IRPF debe estar entre 0 % y 60 %."));
         }
 
-        var impuesto = Impuesto.PorCodigoImpuesto(string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva);
-        if (impuesto.EsFallo)
-        {
-            return Resultado.Fallo(impuesto.Error);
-        }
-
         ProveedorId = proveedorId;
         ProveedorTexto = string.IsNullOrWhiteSpace(proveedorTexto) ? ProveedorTexto : proveedorTexto.Trim();
         NumeroFactura = string.IsNullOrWhiteSpace(numeroFactura) ? null : numeroFactura.Trim();
         FechaFactura = fechaFactura;
         BaseImponible = Redondeo.Dos(baseImponible);
-        CodigoIva = impuesto.Valor.Codigo;
+        CodigoIva = codigoIva;
         PorcentajeIrpf = Redondeo.Dos(porcentajeIrpf);
         Estado = EstadoRecepcion.Validada;
         return Resultado.Ok();

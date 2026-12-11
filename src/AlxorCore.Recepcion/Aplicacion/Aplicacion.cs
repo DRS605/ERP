@@ -159,12 +159,14 @@ public sealed class ValidarFactura
     private readonly IRepositorioFacturasRecibidas _facturas;
     private readonly IConsultaProveedores _proveedores;
     private readonly IUnidadDeTrabajoRecepcion _unidad;
+    private readonly IResolverIvaBasico? _resolverIva;
 
-    public ValidarFactura(IRepositorioFacturasRecibidas facturas, IConsultaProveedores proveedores, IUnidadDeTrabajoRecepcion unidad)
+    public ValidarFactura(IRepositorioFacturasRecibidas facturas, IConsultaProveedores proveedores, IUnidadDeTrabajoRecepcion unidad, IResolverIvaBasico? resolverIva = null)
     {
         _facturas = facturas;
         _proveedores = proveedores;
         _unidad = unidad;
+        _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<FacturaRecibidaDto>> EjecutarAsync(Guid empresaId, Guid id, ValidarFacturaComando comando, CancellationToken ct = default)
@@ -188,8 +190,15 @@ public sealed class ValidarFactura
             proveedorTexto = proveedor.Nombre;
         }
 
-        var validado = factura.Validar(comando.ProveedorId, proveedorTexto, comando.NumeroFactura,
-            comando.FechaFactura, comando.BaseImponible, comando.CodigoIva, comando.PorcentajeIrpf);
+        // El código de IVA se resuelve contra el catálogo editable de la empresa (con respaldo estatal).
+        var iva = await ResolucionIva.ResolverAsync(_resolverIva, empresaId, comando.CodigoIva, ct: ct).ConfigureAwait(false);
+        if (iva.EsFallo)
+        {
+            return Resultado.Fallo<FacturaRecibidaDto>(iva.Error);
+        }
+
+        var validado = factura.ValidarConTipo(comando.ProveedorId, proveedorTexto, comando.NumeroFactura,
+            comando.FechaFactura, comando.BaseImponible, iva.Valor.Codigo, comando.PorcentajeIrpf);
         if (validado.EsFallo)
         {
             return Resultado.Fallo<FacturaRecibidaDto>(validado.Error);

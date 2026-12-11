@@ -102,7 +102,18 @@ línea:
    (**0** en las clases sin repercusión → **cuota 0**, base íntegra) y, si procede, su recargo
    de equivalencia.
 2. Si no está configurado, se recurre al **catálogo estatal** estático (compatibilidad hacia
-   atrás: gastos, recepción, contabilidad e informes siguen funcionando sin cambios).
+   atrás: una empresa sin catálogo propio sigue facturando con los tipos fijos).
+
+## Efecto en el resto de módulos (gastos, recepción, recurrentes, contabilización)
+
+Los módulos distintos de la factura de venta aplican **el mismo criterio** a través del puerto
+básico `IResolverIvaBasico` (Núcleo) y del ayudante `ResolucionIva`: resuelven el código de IVA
+contra el **catálogo editable de la empresa** y, si no existe, contra el **catálogo estatal**.
+Así, si una empresa edita el porcentaje de un tipo (p. ej. IVA21 → 20 %), el **gasto**, la
+**factura recibida**, la **factura recurrente** y el **asiento de compra** usan exactamente el
+mismo porcentaje que la factura de venta, sin divergencias entre módulos. Este puerto expone solo
+el número (código + porcentaje + recargo), no las casuísticas de repercusión/mención propias de
+la emisión.
 
 Además, las **menciones legales** de los tipos usados (exención, ISP, no sujeto,
 intracomunitario…) se reúnen y se **estampan en la factura** (`MencionFiscal`), se muestran en

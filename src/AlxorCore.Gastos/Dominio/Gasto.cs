@@ -92,6 +92,25 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public static Resultado<Gasto> Registrar(
         Guid empresaId, Guid? proveedorId, string? proveedorTexto, string? concepto, DateOnly fecha, decimal baseImponible, string? codigoIva, decimal porcentajeIrpf, IReloj reloj)
     {
+        var impuesto = Impuesto.PorCodigoImpuesto(string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva);
+        if (impuesto.EsFallo)
+        {
+            return Resultado.Fallo<Gasto>(impuesto.Error);
+        }
+
+        return RegistrarConTipo(
+            empresaId, proveedorId, proveedorTexto, concepto, fecha, baseImponible,
+            impuesto.Valor.Codigo, impuesto.Valor.Porcentaje, porcentajeIrpf, reloj);
+    }
+
+    /// <summary>
+    /// Registra un gasto con el tipo de IVA <b>ya resuelto</b> (código normalizado + porcentaje). Lo usa la
+    /// capa de aplicación para aplicar el catálogo de IVA editable de la empresa; <see cref="Registrar"/> lo
+    /// reutiliza resolviendo contra el catálogo estatal fijo.
+    /// </summary>
+    public static Resultado<Gasto> RegistrarConTipo(
+        Guid empresaId, Guid? proveedorId, string? proveedorTexto, string? concepto, DateOnly fecha, decimal baseImponible, string codigoIva, decimal porcentajeIva, decimal porcentajeIrpf, IReloj reloj)
+    {
         ArgumentNullException.ThrowIfNull(reloj);
 
         if (string.IsNullOrWhiteSpace(concepto))
@@ -114,15 +133,9 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<Gasto>(Error.Validacion("gasto.irpf_invalido", "El porcentaje de IRPF no es válido."));
         }
 
-        var impuesto = Impuesto.PorCodigoImpuesto(string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva);
-        if (impuesto.EsFallo)
-        {
-            return Resultado.Fallo<Gasto>(impuesto.Error);
-        }
-
         var gasto = new Gasto(
             Guid.NewGuid(), empresaId, proveedorId, Normalizar(proveedorTexto), concepto.Trim(), fecha, Redondeo.Dos(baseImponible),
-            impuesto.Valor.Codigo, impuesto.Valor.Porcentaje, porcentajeIrpf, reloj.AhoraUtc);
+            codigoIva, porcentajeIva, porcentajeIrpf, reloj.AhoraUtc);
         gasto.RegistrarEvento(new GastoRegistrado(gasto.Id, empresaId, gasto.Total, reloj.AhoraUtc));
         return Resultado.Ok(gasto);
     }
