@@ -41,10 +41,16 @@ emitidas pendientes de cobro (por su vencimiento), gastos pendientes de pago, ca
 cuotas de préstamos y leasing, y las previsiones manuales. Agrupa por semana (más un tramo «Vencido»
 para lo atrasado), parte de un **saldo de partida** (el indicado, o por defecto el neto cobrado −
 pagado) y acumula el **saldo proyectado**, devolviendo además el **saldo mínimo** y la fecha en que se
-alcanza (detección de **descubierto**). `semanas` admite de 1 a 26 (12 por defecto). El cálculo usa una
-única consulta por lote del liquidado por documento, en lugar de N consultas. En la interfaz es el panel
-«Flujo de caja proyectado» (saldo de partida editable; tramos en rojo cuando el saldo previsto es
-negativo).
+alcanza (detección de **descubierto**). El cálculo usa una única consulta por lote del liquidado por
+documento, en lugar de N consultas. En la interfaz es el panel «Flujo de caja proyectado» (saldo de
+partida editable; tramos en rojo cuando el saldo previsto es negativo).
+
+**Horizonte y granularidad**: el parámetro `granularidad` elige el tipo de tramo — `Semanal` (por
+defecto) o `Mensual` — y `periodos` (alias de `semanas`, que se mantiene por compatibilidad) indica
+cuántos tramos: de 1 a **26 semanas** o de 1 a **18 meses** (12 por defecto en ambos). La vista semanal
+sirve para el corto plazo operativo; la **mensual** agrupa por mes natural (el mes en curso arranca en
+la fecha de hoy) y permite planificar el **año**. La interfaz ofrece un selector «12 semanas / 12 meses»
+que conmuta entre ambas sin perder el saldo de partida ni el escenario elegido.
 
 **Escenarios**: los parámetros `retrasoCobros` (días, 0–120) y `tasaImpago` (%, 0–100) permiten simular
 escenarios aplicando sobre los **cobros** (no los pagos) un retraso y un recorte por impago. La interfaz

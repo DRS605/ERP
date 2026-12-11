@@ -6,25 +6,42 @@ using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
 
-/// <summary>Un tramo (semana o «vencido») de la proyección de tesorería.</summary>
+/// <summary>Granularidad de los tramos de la proyección de tesorería.</summary>
+public enum GranularidadTesoreria
+{
+    /// <summary>Tramos semanales (horizonte operativo, hasta 26 semanas).</summary>
+    Semanal = 0,
+
+    /// <summary>Tramos por mes natural (horizonte de planificación, hasta 18 meses).</summary>
+    Mensual = 1,
+}
+
+/// <summary>Un tramo (semana, mes o «vencido») de la proyección de tesorería.</summary>
 public sealed record TramoTesoreriaDto(
     string Etiqueta, DateOnly? Desde, DateOnly? Hasta, bool Vencido,
     decimal Entradas, decimal Salidas, decimal Neto, decimal SaldoProyectado);
 
 /// <summary>
-/// Flujo de caja proyectado: saldo de partida y evolución semanal del saldo previsto a partir de los
-/// cobros y pagos esperados (facturas y cartera por cobrar, gastos y cartera por pagar, cuotas de
-/// financiación y previsiones manuales).
+/// Flujo de caja proyectado: saldo de partida y evolución del saldo previsto —semana a semana o mes a
+/// mes— a partir de los cobros y pagos esperados (facturas y cartera por cobrar, gastos y cartera por
+/// pagar, cuotas de financiación y previsiones manuales).
 /// </summary>
 public sealed record ProyeccionTesoreriaDto(
     DateOnly Hoy, decimal SaldoInicial, int Semanas,
     IReadOnlyList<TramoTesoreriaDto> Tramos, decimal SaldoFinal, decimal SaldoMinimo, DateOnly? FechaSaldoMinimo,
-    int RetrasoCobrosDias, decimal TasaImpagoPct);
+    int RetrasoCobrosDias, decimal TasaImpagoPct, GranularidadTesoreria Granularidad = GranularidadTesoreria.Semanal);
 
 /// <summary>Proyecta el saldo de tesorería semana a semana combinando todos los vencimientos previstos.</summary>
 public sealed class ProyectarTesoreria
 {
     public const int MaximoSemanas = 26;
+    public const int MaximoMeses = 18;
+
+    private static readonly string[] NombresMes =
+    {
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+    };
 
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
@@ -51,14 +68,21 @@ public sealed class ProyectarTesoreria
     }
 
     public async Task<ProyeccionTesoreriaDto> EjecutarAsync(
-        Guid empresaId, decimal? saldoInicial, int semanas,
-        int retrasoCobrosDias = 0, decimal tasaImpagoPct = 0m, CancellationToken ct = default)
+        Guid empresaId, decimal? saldoInicial, int periodos,
+        int retrasoCobrosDias = 0, decimal tasaImpagoPct = 0m,
+        GranularidadTesoreria granularidad = GranularidadTesoreria.Semanal, CancellationToken ct = default)
     {
-        var n = Math.Clamp(semanas, 1, MaximoSemanas);
+        var mensual = granularidad == GranularidadTesoreria.Mensual;
+        var n = Math.Clamp(periodos, 1, mensual ? MaximoMeses : MaximoSemanas);
         var retraso = Math.Clamp(retrasoCobrosDias, 0, 120);
         var impago = Math.Clamp(tasaImpagoPct, 0m, 100m);
         var factorCobro = (100m - impago) / 100m;
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+
+        // Índice del tramo en el que cae una fecha futura: semanas o meses naturales desde hoy.
+        int IndiceTramo(DateOnly fecha) => mensual
+            ? ((fecha.Year - hoy.Year) * 12) + (fecha.Month - hoy.Month)
+            : (fecha.DayNumber - hoy.DayNumber) / 7;
 
         var entradas = new decimal[n];
         var salidas = new decimal[n];
@@ -92,13 +116,13 @@ public sealed class ProyectarTesoreria
                 return;
             }
 
-            var semana = (fecha.DayNumber - hoy.DayNumber) / 7;
-            if (semana >= n)
+            var tramo = IndiceTramo(fecha);
+            if (tramo >= n)
             {
                 return; // fuera del horizonte
             }
 
-            if (esEntrada) { entradas[semana] += importe; } else { salidas[semana] += importe; }
+            if (esEntrada) { entradas[tramo] += importe; } else { salidas[tramo] += importe; }
         }
 
         // 1) Facturas emitidas pendientes de cobro (por su vencimiento).
@@ -183,16 +207,31 @@ public sealed class ProyectarTesoreria
             if (saldo < saldoMinimo) { saldoMinimo = saldo; fechaMinimo = hoy; }
         }
 
+        var primerDiaMes = new DateOnly(hoy.Year, hoy.Month, 1);
         for (var k = 0; k < n; k++)
         {
-            var desde = hoy.AddDays(7 * k);
-            var hasta = desde.AddDays(6);
+            DateOnly desde, hasta;
+            string etiqueta;
+            if (mensual)
+            {
+                var inicioMes = primerDiaMes.AddMonths(k);
+                desde = k == 0 ? hoy : inicioMes;              // el mes en curso arranca en hoy
+                hasta = inicioMes.AddMonths(1).AddDays(-1);     // último día del mes
+                etiqueta = $"{NombresMes[inicioMes.Month - 1]} {inicioMes.Year}";
+            }
+            else
+            {
+                desde = hoy.AddDays(7 * k);
+                hasta = desde.AddDays(6);
+                etiqueta = $"Semana del {desde:dd/MM}";
+            }
+
             var neto = Redondeo.Dos(entradas[k] - salidas[k]);
             saldo = Redondeo.Dos(saldo + neto);
-            tramos.Add(new TramoTesoreriaDto($"Semana del {desde:dd/MM}", desde, hasta, false, Redondeo.Dos(entradas[k]), Redondeo.Dos(salidas[k]), neto, saldo));
+            tramos.Add(new TramoTesoreriaDto(etiqueta, desde, hasta, false, Redondeo.Dos(entradas[k]), Redondeo.Dos(salidas[k]), neto, saldo));
             if (saldo < saldoMinimo) { saldoMinimo = saldo; fechaMinimo = desde; }
         }
 
-        return new ProyeccionTesoreriaDto(hoy, saldo0, n, tramos, saldo, saldoMinimo, fechaMinimo, retraso, impago);
+        return new ProyeccionTesoreriaDto(hoy, saldo0, n, tramos, saldo, saldoMinimo, fechaMinimo, retraso, impago, granularidad);
     }
 }

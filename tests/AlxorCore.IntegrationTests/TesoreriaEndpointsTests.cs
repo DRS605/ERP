@@ -226,4 +226,22 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
         proy.SaldoFinal.Should().Be(350m);                        // 100 − 200 + 450
         proy.SaldoMinimo.Should().Be(-100m);                      // el cobro llega más tarde
     }
+
+    [Fact]
+    public async Task La_proyeccion_mensual_agrupa_por_mes_natural()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var hoy = DateTime.UtcNow.Date;
+        // Un cobro este mes y otro dentro de ~2 meses.
+        await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro mes 0", Importe = 300m, Fecha = hoy.ToString("yyyy-MM-dd") });
+        await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro mes 2", Importe = 500m, Fecha = hoy.AddMonths(2).ToString("yyyy-MM-dd") });
+
+        var proy = await cliente.GetFromJsonAsync<ProyResp>("/tesoreria/proyeccion?saldoInicial=0&granularidad=Mensual&periodos=12");
+
+        proy!.Tramos.Should().HaveCount(12);                 // horizonte de 12 meses
+        proy.Tramos[0].Entradas.Should().Be(300m);           // mes en curso
+        proy.Tramos[2].Entradas.Should().Be(500m);           // dos meses después
+        proy.SaldoFinal.Should().Be(800m);                   // 0 + 300 + 500
+    }
 }
