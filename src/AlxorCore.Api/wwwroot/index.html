@@ -3577,7 +3577,7 @@
         if(!r||!r.items||!r.items.length){ box.innerHTML=vacio("informes","Sin datos","No hay ventas en el ejercicio."); return; }
         const badge=c=>`<span class="pill ${c==='A'?'ok':c==='B'?'part':'wait'}">${c}</span>`;
         const res=(r.resumen||[]).map(s=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:10px 12px">
-          <div style="font-weight:700">${badge(s.clase)} ${s.numItems} ${r.dimension.toLowerCase()}</div>
+          <div style="font-weight:700">${badge(s.clase)} ${s.numItems} ${s.numItems===1?r.dimension.toLowerCase().replace(/s$/,''):r.dimension.toLowerCase()}</div>
           <div class="muted" style="font-size:12px">${eur(s.importe)} · ${numCant(s.porcentaje)}%</div></div>`).join("");
         const filas=r.items.map(i=>`<tr><td>${badge(i.clase)}</td><td>${cpEscapar(i.nombre)}</td><td class="num">${eur(i.importe)}</td><td class="num">${numCant(i.porcentajeIndividual)}%</td><td class="num muted">${numCant(i.porcentajeAcumulado)}%</td></tr>`).join("");
         box.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${res}</div>
