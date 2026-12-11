@@ -3483,6 +3483,15 @@
 
     const MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
     let _gestAnio=new Date().getFullYear();
+    let _gestTab=null;
+    function gestTab(k){
+      const s=window._gestSecciones; if(!s){ _gestTab=k; return vGestion(); }
+      const a=s.find(x=>x[0]===k); if(!a) return;
+      _gestTab=k;
+      const cont=document.getElementById("gest_cont"); if(cont) cont.innerHTML=a[2]();
+      document.querySelectorAll("[data-gtab]").forEach(b=>{ b.style.cssText=(b.getAttribute("data-gtab")===k)?"background:var(--accent);color:#fff;border-color:var(--accent)":""; });
+      if(k==="cobros") cargarTercerosExtracto();
+    }
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
@@ -3503,25 +3512,22 @@
       const ci=await api(`/informes/comparativa-interanual?anio=${a}`).catch(()=>null);
       const mc=await api(`/informes/margen-cliente?desde=${d}&hasta=${h}`).catch(()=>null);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
+      // Secciones en pestañas para no apilar todos los paneles en un scroll interminable. El tercer
+      // elemento es una función que construye el HTML de la sección bajo demanda (así los paneles con
+      // carga diferida —objetivos, ABC— solo se montan cuando su pestaña está visible en el DOM).
+      const secciones=[
+        ["resumen","Resumen",()=>(cm?panelCuadroMando(cm):"")+panelObjetivosShell()+(comp?panelComparativa(comp):"")+(ci?panelInteranual(ci):"")],
+        ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")],
+        ["ventas","Ventas y compras",()=>(vc?panelVentasCliente(vc):"")+(va?panelVentasArticulo(va):"")+(cp?panelComprasProveedor(cp):"")+(rot?panelRotacion(rot):"")],
+        ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+(com?panelComisiones(com):"")+panelExtractoHtml()],
+      ];
+      if(!_gestTab||!secciones.some(s=>s[0]===_gestTab)) _gestTab=secciones[0][0];
+      window._gestSecciones=secciones;
+      const tabbar=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px">`+secciones.map(s=>`<button class="btn small ghost" data-gtab="${s[0]}"${s[0]===_gestTab?' style="background:var(--accent);color:#fff;border-color:var(--accent)"':''} onclick="gestTab('${s[0]}')">${s[1]}</button>`).join("")+`</div>`;
+      const activa=secciones.find(s=>s[0]===_gestTab);
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
-        +(cm?panelCuadroMando(cm):"")
-        +panelObjetivosShell()
-        +(pm?panelPeriodoMedio(pm):"")
-        +panelAbcShell()
-        +(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")
-        +(comp?panelComparativa(comp):"")
-        +(ci?panelInteranual(ci):"")
-        +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
-        +(aging?panelAging(aging):"")
-        +(cvs?panelCarteraVencimientos(cvs):"")
-        +(com?panelComisiones(com):"")
-        +panelExtractoHtml()
-        +(vc?panelVentasCliente(vc):"")
-        +(mc?panelMargenCliente(mc):"")
-        +(va?panelVentasArticulo(va):"")
-        +(cp?panelComprasProveedor(cp):"")
-        +(rot?panelRotacion(rot):""));
-      cargarTercerosExtracto();
+        +tabbar+`<div id="gest_cont">${activa[2]()}</div>`);
+      if(_gestTab==="cobros") cargarTercerosExtracto();
     }
     function panelCuadroMando(cm){
       const tile=(l,v,sub)=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div>${sub?`<div class="muted" style="font-size:11px">${sub}</div>`:''}</div>`;
