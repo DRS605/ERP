@@ -39,12 +39,14 @@ public sealed record DatosCliente(
 public sealed class CrearCliente
 {
     private readonly IRepositorioClientes _clientes;
+    private readonly IRepositorioCategoriasTercero _categorias;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearCliente(IRepositorioClientes clientes, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _clientes = clientes;
+        _categorias = categorias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -52,6 +54,12 @@ public sealed class CrearCliente
     public async Task<Resultado<ClienteDto>> EjecutarAsync(Guid grupoId, DatosCliente datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
+
+        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, grupoId, datos.Tipo, AmbitoCategoria.Cliente, ct).ConfigureAwait(false);
+        if (tipoValido.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(tipoValido.Error);
+        }
 
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
         var cliente = Cliente.Crear(grupoId, datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.RecargoEquivalencia, datos.Iban, datos.MandatoReferencia, datos.MandatoFecha, datos.NifIva);
@@ -87,12 +95,14 @@ public sealed class CrearCliente
 public sealed class ActualizarCliente
 {
     private readonly IRepositorioClientes _clientes;
+    private readonly IRepositorioCategoriasTercero _categorias;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarCliente(IRepositorioClientes clientes, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _clientes = clientes;
+        _categorias = categorias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -105,6 +115,12 @@ public sealed class ActualizarCliente
         if (cliente is null)
         {
             return Resultado.Fallo<ClienteDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
+        }
+
+        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, cliente.GrupoId, datos.Tipo, AmbitoCategoria.Cliente, ct).ConfigureAwait(false);
+        if (tipoValido.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(tipoValido.Error);
         }
 
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);

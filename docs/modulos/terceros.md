@@ -176,8 +176,13 @@ de contabilización para elegir la cuenta.
   activo. El nombre es único por grupo (sin distinguir mayúsculas).
 - **No rompe la contabilización**: la ficha sigue guardando el *nombre* del tipo en el tercero, que es
   con lo que casan las reglas de contabilización; el maestro solo aporta un vocabulario controlado.
+- **Validación al guardar**: al crear o editar un cliente/proveedor, si se indica un tipo, el servidor
+  comprueba que existe en el maestro y está **activo** para ese ámbito (los de `Ambos` valen para los
+  dos); si no, responde **400** (`cliente.tipo_desconocido` / `proveedor.tipo_desconocido`). Un tipo
+  vacío es válido (tercero sin clasificar).
 - **Ficha**: el campo «Tipo» pasa a ser un desplegable alimentado por el maestro (filtrado por ámbito);
-  si un tercero tenía un valor que ya no está en el maestro, se conserva marcado «(en desuso)».
+  si un tercero tenía un valor que ya no está en el maestro, se conserva marcado «(en desuso)» (al
+  reeditar hay que elegir un tipo válido o dejarlo vacío para poder guardar).
 - **Pantalla**: *Datos maestros → Tipos de cliente/proveedor* (crear, editar, activar/desactivar, borrar).
 
 ### API

@@ -96,8 +96,12 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
         resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
-    private static async Task<Guid> ClienteTipoAsync(HttpClient cli, string nif, string tipo) =>
-        (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente " + tipo, NifFiscal = nif, Tipo = tipo })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+    private static async Task<Guid> ClienteTipoAsync(HttpClient cli, string nif, string tipo)
+    {
+        // El tipo debe existir en el maestro de tipos de tercero antes de asignarlo al cliente.
+        await cli.PostAsJsonAsync("/tipos-tercero", new { Nombre = tipo, Ambito = "Cliente" });
+        return (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente " + tipo, NifFiscal = nif, Tipo = tipo })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+    }
 
     [Fact]
     public async Task Un_cargo_por_tipo_de_cliente_solo_alcanza_a_ese_tipo()

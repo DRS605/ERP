@@ -22,9 +22,43 @@ public interface IRepositorioCategoriasTercero
 
     Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default);
 
+    /// <summary>
+    /// ¿Existe una categoría <b>activa</b> con ese nombre que aplique al lado indicado (<paramref name="lado"/>
+    /// = Cliente o Proveedor; las de ámbito <see cref="AmbitoCategoria.Ambos"/> cuentan para los dos)?
+    /// </summary>
+    Task<bool> ExisteCategoriaActivaAsync(Guid grupoId, string nombre, AmbitoCategoria lado, CancellationToken ct = default);
+
     void Agregar(CategoriaTercero tipo);
 
     void Eliminar(CategoriaTercero tipo);
+}
+
+/// <summary>
+/// Comprueba que el tipo (categoría) asignado a un cliente o proveedor existe en el maestro
+/// <see cref="CategoriaTercero"/> y está activo para ese lado. Un tipo vacío es válido (sin clasificar).
+/// Centraliza la validación que comparten los casos de uso de alta y edición de clientes y proveedores.
+/// </summary>
+internal static class ValidacionTipoTercero
+{
+    public static async Task<Resultado> ComprobarAsync(
+        IRepositorioCategoriasTercero categorias, Guid grupoId, string? tipo, AmbitoCategoria lado, CancellationToken ct)
+    {
+        var limpio = tipo?.Trim();
+        if (string.IsNullOrWhiteSpace(limpio))
+        {
+            return Resultado.Ok();
+        }
+
+        if (await categorias.ExisteCategoriaActivaAsync(grupoId, limpio, lado, ct).ConfigureAwait(false))
+        {
+            return Resultado.Ok();
+        }
+
+        var cual = lado == AmbitoCategoria.Cliente ? "cliente" : "proveedor";
+        return Resultado.Fallo(Error.Validacion(
+            $"{cual}.tipo_desconocido",
+            $"El tipo «{limpio}» no existe en el maestro de tipos de {cual} o está inactivo. Créalo primero o deja el tipo vacío."));
+    }
 }
 
 /// <summary>Caso de uso: listar los tipos de tercero (opcionalmente de un ámbito y solo activos).</summary>

@@ -678,6 +678,11 @@ internal sealed class RepositorioCategoriasTercero : IRepositorioCategoriasTerce
     public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
         _contexto.TiposTercero.AnyAsync(t => EF.Functions.ILike(t.Nombre, nombre) && (exceptoId == null || t.Id != exceptoId), ct);
 
+    public Task<bool> ExisteCategoriaActivaAsync(Guid grupoId, string nombre, AmbitoCategoria lado, CancellationToken ct = default) =>
+        _contexto.TiposTercero.AnyAsync(
+            t => t.Activo && EF.Functions.ILike(t.Nombre, nombre) &&
+                 (t.Ambito == lado || t.Ambito == AmbitoCategoria.Ambos), ct);
+
     public void Agregar(CategoriaTercero tipo) => _contexto.TiposTercero.Add(tipo);
 
     public void Eliminar(CategoriaTercero tipo) => _contexto.TiposTercero.Remove(tipo);

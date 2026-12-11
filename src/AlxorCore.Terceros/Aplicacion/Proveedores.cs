@@ -68,12 +68,14 @@ public sealed record DatosProveedor(
 public sealed class CrearProveedor
 {
     private readonly IRepositorioProveedores _proveedores;
+    private readonly IRepositorioCategoriasTercero _categorias;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearProveedor(IRepositorioProveedores proveedores, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
+        _categorias = categorias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -81,6 +83,12 @@ public sealed class CrearProveedor
     public async Task<Resultado<ProveedorDto>> EjecutarAsync(Guid grupoId, DatosProveedor datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
+
+        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, grupoId, datos.Tipo, AmbitoCategoria.Proveedor, ct).ConfigureAwait(false);
+        if (tipoValido.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(tipoValido.Error);
+        }
 
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
         var proveedor = Proveedor.Crear(grupoId, datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, datos.FormaPago, _reloj, datos.NifIva);
@@ -113,12 +121,14 @@ public sealed class CrearProveedor
 public sealed class ActualizarProveedor
 {
     private readonly IRepositorioProveedores _proveedores;
+    private readonly IRepositorioCategoriasTercero _categorias;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarProveedor(IRepositorioProveedores proveedores, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
+        _categorias = categorias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -131,6 +141,12 @@ public sealed class ActualizarProveedor
         if (proveedor is null)
         {
             return Resultado.Fallo<ProveedorDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+        }
+
+        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, proveedor.GrupoId, datos.Tipo, AmbitoCategoria.Proveedor, ct).ConfigureAwait(false);
+        if (tipoValido.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(tipoValido.Error);
         }
 
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
