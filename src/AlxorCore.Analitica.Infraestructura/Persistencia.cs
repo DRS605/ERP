@@ -22,6 +22,8 @@ public sealed class AnaliticaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoA
 
     public DbSet<CentroCoste> CentrosCoste => Set<CentroCoste>();
 
+    public DbSet<ObjetivoVenta> ObjetivosVenta => Set<ObjetivoVenta>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -46,6 +48,51 @@ internal sealed class ConfiguracionCentroCoste : IEntityTypeConfiguration<Centro
         b.HasIndex(c => new { c.EmpresaId, c.Codigo }).IsUnique().HasDatabaseName("ux_centro_coste_empresa_codigo");
         b.Ignore(c => c.EventosDominio);
     }
+}
+
+internal sealed class ConfiguracionObjetivoVenta : IEntityTypeConfiguration<ObjetivoVenta>
+{
+    public void Configure(EntityTypeBuilder<ObjetivoVenta> b)
+    {
+        b.ToTable("objetivo_venta");
+        b.HasKey(o => o.Id);
+        b.Property(o => o.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(o => o.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(o => o.Ejercicio).HasColumnName("ejercicio").IsRequired();
+        b.Property(o => o.Mes).HasColumnName("mes").IsRequired();
+        b.Property(o => o.ComercialId).HasColumnName("comercial_id");
+        b.Property(o => o.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+
+        // Un objetivo por (empresa, ejercicio, mes, comercial). Como PostgreSQL trata los NULL como
+        // distintos, se usan dos índices únicos FILTRADOS: uno para el objetivo global (comercial nulo)
+        // y otro para los objetivos por comercial.
+        b.HasIndex(o => new { o.EmpresaId, o.Ejercicio, o.Mes })
+            .IsUnique().HasFilter("comercial_id IS NULL").HasDatabaseName("ux_objetivo_venta_global");
+        b.HasIndex(o => new { o.EmpresaId, o.Ejercicio, o.Mes, o.ComercialId })
+            .IsUnique().HasFilter("comercial_id IS NOT NULL").HasDatabaseName("ux_objetivo_venta_comercial");
+        b.Ignore(o => o.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioObjetivosVenta : IRepositorioObjetivosVenta
+{
+    private readonly AnaliticaDbContext _ctx;
+
+    public RepositorioObjetivosVenta(AnaliticaDbContext ctx) => _ctx = ctx;
+
+    public async Task<IReadOnlyList<ObjetivoVenta>> ListarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) =>
+        await _ctx.ObjetivosVenta.Where(o => o.EmpresaId == empresaId && o.Ejercicio == ejercicio).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<ObjetivoVenta?> ObtenerAsync(Guid empresaId, int ejercicio, int mes, Guid? comercialId, CancellationToken ct = default) =>
+        _ctx.ObjetivosVenta.SingleOrDefaultAsync(
+            o => o.EmpresaId == empresaId && o.Ejercicio == ejercicio && o.Mes == mes && o.ComercialId == comercialId, ct);
+
+    public Task<ObjetivoVenta?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.ObjetivosVenta.SingleOrDefaultAsync(o => o.EmpresaId == empresaId && o.Id == id, ct);
+
+    public void Agregar(ObjetivoVenta objetivo) => _ctx.ObjetivosVenta.Add(objetivo);
+
+    public void Eliminar(ObjetivoVenta objetivo) => _ctx.ObjetivosVenta.Remove(objetivo);
 }
 
 internal sealed class RepositorioCentrosCoste : IRepositorioCentrosCoste

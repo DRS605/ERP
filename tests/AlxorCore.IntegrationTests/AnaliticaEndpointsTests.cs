@@ -91,4 +91,47 @@ public sealed class AnaliticaEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         centrosB.Should().NotContain(c => c.Codigo == "SECRETO");
     }
+
+    private sealed record ObjetivoResp(Guid Id, int Ejercicio, int Mes, Guid? ComercialId, decimal Importe);
+    private sealed record FilaCumpl(int Mes, decimal Objetivo, decimal Real, decimal Desviacion, decimal? Cumplimiento);
+    private sealed record CumplResp(int Ejercicio, decimal TotalObjetivo, decimal TotalReal, decimal Desviacion, decimal? Cumplimiento, List<FilaCumpl> Meses);
+
+    [Fact]
+    public async Task Objetivo_vs_real_calcula_el_cumplimiento()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        // Objetivo global de 1000 € en marzo de 2026.
+        var obj = await (await cli.PutAsJsonAsync("/analitica/objetivos", new { Ejercicio = 2026, Mes = 3, ComercialId = (Guid?)null, Importe = 1000m }))
+            .Content.ReadFromJsonAsync<ObjetivoResp>();
+        obj!.Importe.Should().Be(1000m);
+
+        // Venta real de 800 € (base) en marzo.
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        await cli.PostAsJsonAsync("/facturas", new
+        {
+            ClienteId = clienteId,
+            FechaEmision = "2026-03-10",
+            Lineas = new[] { new { Cantidad = 1m, Descripcion = "Servicio", PrecioUnitario = 800m, CodigoIva = "IVA21" } },
+        });
+
+        var c = await cli.GetFromJsonAsync<CumplResp>("/analitica/cumplimiento-ventas?ejercicio=2026");
+        var marzo = c!.Meses.Single(m => m.Mes == 3);
+        marzo.Objetivo.Should().Be(1000m);
+        marzo.Real.Should().Be(800m);
+        marzo.Desviacion.Should().Be(-200m);
+        marzo.Cumplimiento.Should().Be(80m); // 800/1000
+        c.TotalObjetivo.Should().Be(1000m);
+        c.TotalReal.Should().Be(800m);
+    }
+
+    [Fact]
+    public async Task Importe_cero_elimina_el_objetivo()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await cli.PutAsJsonAsync("/analitica/objetivos", new { Ejercicio = 2026, Mes = 5, ComercialId = (Guid?)null, Importe = 500m });
+        (await cli.GetFromJsonAsync<List<ObjetivoResp>>("/analitica/objetivos?ejercicio=2026"))!.Should().ContainSingle();
+
+        await cli.PutAsJsonAsync("/analitica/objetivos", new { Ejercicio = 2026, Mes = 5, ComercialId = (Guid?)null, Importe = 0m });
+        (await cli.GetFromJsonAsync<List<ObjetivoResp>>("/analitica/objetivos?ejercicio=2026"))!.Should().BeEmpty();
+    }
 }

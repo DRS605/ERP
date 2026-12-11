@@ -3454,6 +3454,7 @@
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(cm?panelCuadroMando(cm):"")
+        +panelObjetivosShell()
         +(pm?panelPeriodoMedio(pm):"")
         +panelAbcShell()
         +(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")
@@ -3522,6 +3523,44 @@
         :'<p class="muted">Sin ventas en ninguno de los dos ejercicios.</p>';
       return panel("Comparativa interanual de ventas",
         `<p class="muted" style="font-size:12px;margin:0 0 10px">Ventas (base imponible) de <strong>${ci.ejercicio}</strong> frente a <strong>${ci.ejercicioAnterior}</strong>, mes a mes, con el crecimiento año contra año. El % queda en blanco cuando el mes anterior no tuvo ventas.</p>${tabla}`);
+    }
+    let _objComerciales=null;
+    function panelObjetivosShell(){
+      setTimeout(()=>cargarObjetivos(''),0);
+      return panel("Objetivos de venta y cumplimiento",
+        `<p class="muted" style="font-size:12px;margin:0 0 10px">Fija el objetivo de venta (base imponible) de cada mes y compáralo con la venta real. Un objetivo a 0 lo elimina. Elige el ámbito: toda la empresa o un comercial.</p>
+         <label>Ámbito</label><select id="obj_com" onchange="cargarObjetivos(this.value)" style="width:auto;min-width:200px"><option value="">Empresa (global)</option></select>
+         <div id="obj_box" style="margin-top:12px"><div class="muted">Cargando…</div></div>`);
+    }
+    async function cargarObjetivos(comercialId){
+      const a=_gestAnio, box=document.getElementById('obj_box'); if(!box) return;
+      box.innerHTML='<div class="muted">Cargando…</div>';
+      try{
+        if(_objComerciales==null){ _objComerciales=await api('/comerciales?soloActivos=true').catch(()=>[]);
+          const sel=document.getElementById('obj_com');
+          if(sel) sel.innerHTML='<option value="">Empresa (global)</option>'+(_objComerciales||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join(""); }
+        const q=comercialId?`&comercialId=${comercialId}`:'';
+        const c=await api(`/analitica/cumplimiento-ventas?ejercicio=${a}${q}`);
+        const MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+        const barra=p=>{ if(p==null) return '<span class="muted">—</span>'; const col=p>=100?'var(--pos,#0a7a4a)':p>=80?'#c99700':'var(--neg,#d9534f)'; const w=Math.max(2,Math.min(100,p));
+          return `<div style="background:var(--line);border-radius:4px;height:12px;min-width:80px"><div style="width:${w}%;height:12px;background:${col};border-radius:4px"></div></div>`; };
+        const filas=c.meses.map(m=>`<tr>
+          <td>${MESES[m.mes-1]}</td>
+          <td class="num"><input type="number" min="0" step="any" value="${m.objetivo||''}" placeholder="0" onchange="guardarObjetivo(${m.mes},this.value,'${comercialId}')" style="width:110px;padding:5px 8px;font-size:13px;text-align:right"/></td>
+          <td class="num">${eur(m.real)}</td>
+          <td class="num">${m.cumplimiento==null?'<span class="muted">—</span>':numCant(m.cumplimiento)+'%'}</td>
+          <td style="width:120px">${barra(m.cumplimiento)}</td></tr>`).join("");
+        box.innerHTML=`<table><thead><tr><th>Mes</th><th class="num">Objetivo</th><th class="num">Real</th><th class="num">Cumpl.</th><th></th></tr></thead>
+          <tbody>${filas}</tbody>
+          <tfoot><tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${eur(c.totalObjetivo)}</strong></td><td class="num"><strong>${eur(c.totalReal)}</strong></td>
+            <td class="num"><strong>${c.cumplimiento==null?'—':numCant(c.cumplimiento)+'%'}</strong></td><td>${barra(c.cumplimiento)}</td></tr></tfoot></table>`;
+      }catch(e){ box.innerHTML='<p class="muted">No se pudo cargar.</p>'; }
+    }
+    async function guardarObjetivo(mes,importe,comercialId){
+      try{
+        await api("/analitica/objetivos",{method:"PUT",body:JSON.stringify({ejercicio:_gestAnio,mes,comercialId:comercialId||null,importe:Number(importe)||0})});
+        toast("Objetivo guardado.","ok"); cargarObjetivos(comercialId);
+      }catch(e){ toast(e.message,"err"); cargarObjetivos(comercialId); }
     }
     function panelAbcShell(){
       setTimeout(()=>cargarAbc('clientes'),0);

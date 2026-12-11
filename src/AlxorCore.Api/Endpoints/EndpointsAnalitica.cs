@@ -3,6 +3,7 @@ using AlxorCore.Api.Comun;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 
@@ -67,7 +68,89 @@ public static class EndpointsAnalitica
             .WithSummary("Resultado (ingresos − gastos, base imponible) por centro de coste en un periodo.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        var objetivos = rutas.MapGroup("/analitica/objetivos").WithTags("Analítica");
+
+        objetivos.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, ListarObjetivosVenta caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null) { return SinEmpresa(); }
+                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, ejercicio ?? DateTime.UtcNow.Year, ct).ConfigureAwait(false));
+            })
+            .WithSummary("Lista los objetivos de venta de un ejercicio.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        objetivos.MapPut("", async (PeticionObjetivo p, IContextoEmpresa ctx, GuardarObjetivoVenta caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null) { return SinEmpresa(); }
+                var r = await caso.EjecutarAsync(ctx.EmpresaId.Value, new DatosObjetivoVenta(p.Ejercicio, p.Mes, p.ComercialId, p.Importe), ct).ConfigureAwait(false);
+                return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Fija (o borra, con importe 0) el objetivo de venta de un mes/comercial.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        objetivos.MapDelete("/{id:guid}", async (Guid id, IContextoEmpresa ctx, EliminarObjetivoVenta caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null) { return SinEmpresa(); }
+                var r = await caso.EjecutarAsync(ctx.EmpresaId.Value, id, ct).ConfigureAwait(false);
+                return r.ASinContenido();
+            })
+            .WithSummary("Elimina un objetivo de venta.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapGet("/analitica/cumplimiento-ventas", CumplimientoVentasAsync)
+            .WithTags("Analítica")
+            .WithSummary("Cumplimiento de ventas: objetivo frente a venta real por mes del ejercicio.")
+            .RequierePermiso(Permisos.InformeLeer);
+
         return rutas;
+    }
+
+    /// <summary>Cuerpo para fijar un objetivo de venta (importe 0 lo elimina).</summary>
+    public sealed record PeticionObjetivo(int Ejercicio, int Mes, Guid? ComercialId, decimal Importe);
+
+    /// <summary>Cumplimiento de un mes: objetivo, venta real, desviación y % de cumplimiento.</summary>
+    public sealed record FilaCumplimientoDto(int Mes, decimal Objetivo, decimal Real, decimal Desviacion, decimal? Cumplimiento);
+
+    /// <summary>Informe de cumplimiento de ventas de un ejercicio (opcionalmente de un comercial).</summary>
+    public sealed record CumplimientoVentasDto(
+        int Ejercicio, Guid? ComercialId, decimal TotalObjetivo, decimal TotalReal,
+        decimal Desviacion, decimal? Cumplimiento, IReadOnlyList<FilaCumplimientoDto> Meses);
+
+    private static async Task<IResult> CumplimientoVentasAsync(
+        int? ejercicio, Guid? comercialId, IContextoEmpresa ctx,
+        ListarObjetivosVenta listarObjetivos, IConsultaFacturas consultaFacturas, CancellationToken ct)
+    {
+        if (ctx.EmpresaId is null) { return SinEmpresa(); }
+        var empresaId = ctx.EmpresaId.Value;
+        var anio = ejercicio ?? DateTime.UtcNow.Year;
+
+        var objetivos = (await listarObjetivos.EjecutarAsync(empresaId, anio, ct).ConfigureAwait(false))
+            .Where(o => o.ComercialId == comercialId)
+            .ToDictionary(o => o.Mes, o => o.Importe);
+
+        var facturas = (await consultaFacturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision.Year == anio && Cuenta(f.Estado) && (comercialId is null || f.ComercialId == comercialId))
+            .ToList();
+
+        var meses = new List<FilaCumplimientoDto>(12);
+        for (var mes = 1; mes <= 12; mes++)
+        {
+            var objetivo = objetivos.GetValueOrDefault(mes);
+            var real = Redondeo.Dos(facturas.Where(f => f.FechaEmision.Month == mes).Sum(f => f.BaseImponible));
+            meses.Add(new FilaCumplimientoDto(mes, objetivo, real, Redondeo.Dos(real - objetivo), Cumplimiento(real, objetivo)));
+        }
+
+        var totalObjetivo = Redondeo.Dos(meses.Sum(m => m.Objetivo));
+        var totalReal = Redondeo.Dos(meses.Sum(m => m.Real));
+        return Results.Ok(new CumplimientoVentasDto(
+            anio, comercialId, totalObjetivo, totalReal,
+            Redondeo.Dos(totalReal - totalObjetivo), Cumplimiento(totalReal, totalObjetivo), meses));
+
+        static bool Cuenta(string estado) =>
+            !string.Equals(estado, "Anulada", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(estado, "Rectificada", StringComparison.OrdinalIgnoreCase);
+
+        static decimal? Cumplimiento(decimal real, decimal objetivo) =>
+            objetivo > 0m ? Redondeo.Dos(real / objetivo * 100m) : null;
     }
 
     /// <summary>Fila del informe de resultado por centro de coste.</summary>

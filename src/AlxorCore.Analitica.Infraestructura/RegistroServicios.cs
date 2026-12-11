@@ -27,10 +27,14 @@ public static class RegistroServicios
 
         servicios.AddScoped<IUnidadDeTrabajoAnalitica>(sp => sp.GetRequiredService<AnaliticaDbContext>());
         servicios.AddScoped<IRepositorioCentrosCoste, RepositorioCentrosCoste>();
+        servicios.AddScoped<IRepositorioObjetivosVenta, RepositorioObjetivosVenta>();
 
         servicios.AddScoped<ListarCentrosCoste>();
         servicios.AddScoped<CrearCentroCoste>();
         servicios.AddScoped<ActualizarCentroCoste>();
+        servicios.AddScoped<ListarObjetivosVenta>();
+        servicios.AddScoped<GuardarObjetivoVenta>();
+        servicios.AddScoped<EliminarObjetivoVenta>();
 
         return servicios;
     }

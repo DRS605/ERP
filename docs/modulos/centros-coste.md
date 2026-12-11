@@ -50,3 +50,31 @@ La imputación viaja en el alta del documento: `centroCosteId` en el cuerpo de `
 - `analitica.centro_coste` — único por `(empresa_id, codigo)` (migración `MigracionInicialAnalitica`).
 - Columna `centro_coste_id` en `gastos.gasto` (`CentroCosteEnGasto`) y en `facturacion.factura`
   (`CentroCosteEnFactura`).
+
+## Objetivos de venta y cumplimiento
+
+El módulo de analítica incluye también la **planificación comercial**: objetivos de venta (base
+imponible) por mes de un ejercicio, opcionalmente por comercial, y el **cumplimiento** frente a la venta
+real.
+
+- Maestro `ObjetivoVenta` (empresa · ejercicio · mes · comercial opcional · importe). Un `comercial_id`
+  nulo es el **objetivo global** de la empresa. Hay como mucho un objetivo por
+  `(empresa, ejercicio, mes, comercial)`, garantizado por dos índices únicos **filtrados** (uno para
+  `comercial_id IS NULL`, otro para `IS NOT NULL`), porque PostgreSQL trata los NULL como distintos.
+- El informe de **cumplimiento** cruza (en el endpoint) los objetivos del ejercicio con las ventas
+  reales de Facturación (base imponible de facturas que cuentan, filtradas por comercial si se indica),
+  mes a mes, y calcula la desviación y el **% de cumplimiento** (real ÷ objetivo), `null` cuando no hay
+  objetivo para ese mes.
+
+| Método | Ruta | Permiso | Descripción |
+|---|---|---|---|
+| `GET` | `/analitica/objetivos?ejercicio=` | `informe.leer` | Objetivos de venta del ejercicio. |
+| `PUT` | `/analitica/objetivos` | `empresa.ajustes` | Fija un objetivo `{ejercicio, mes, comercialId?, importe}`; importe 0 lo elimina. |
+| `DELETE` | `/analitica/objetivos/{id}` | `empresa.ajustes` | Elimina un objetivo. **204** |
+| `GET` | `/analitica/cumplimiento-ventas?ejercicio=&comercialId=` | `informe.leer` | Objetivo vs venta real por mes. |
+
+En la **interfaz**, el panel *Análisis de gestión → «Objetivos de venta y cumplimiento»* permite fijar
+los objetivos de cada mes en línea (con selector de ámbito empresa/comercial) y muestra la venta real,
+el % de cumplimiento y una barra de progreso por mes y en el total.
+
+Persistencia: `analitica.objetivo_venta` con RLS multiempresa (migración `ObjetivosVenta`).

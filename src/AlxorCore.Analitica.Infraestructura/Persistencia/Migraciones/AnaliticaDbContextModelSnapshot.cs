@@ -65,6 +65,47 @@ namespace AlxorCore.Analitica.Infraestructura.Persistencia.Migraciones
 
                     b.ToTable("centro_coste", "analitica");
                 });
+
+            modelBuilder.Entity("AlxorCore.Analitica.Dominio.ObjetivoVenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ComercialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comercial_id");
+
+                    b.Property<int>("Ejercicio")
+                        .HasColumnType("integer")
+                        .HasColumnName("ejercicio");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<decimal>("Importe")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe");
+
+                    b.Property<int>("Mes")
+                        .HasColumnType("integer")
+                        .HasColumnName("mes");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Ejercicio", "Mes")
+                        .IsUnique()
+                        .HasDatabaseName("ux_objetivo_venta_global")
+                        .HasFilter("comercial_id IS NULL");
+
+                    b.HasIndex("EmpresaId", "Ejercicio", "Mes", "ComercialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_objetivo_venta_comercial")
+                        .HasFilter("comercial_id IS NOT NULL");
+
+                    b.ToTable("objetivo_venta", "analitica");
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -118,3 +118,130 @@ public sealed class ActualizarCentroCoste
         return Resultado.Ok(CentroCosteDto.Desde(centro));
     }
 }
+
+// ---------------------------------------------------------------------------
+//  Objetivos de venta (planificación comercial): cifra a batir por mes y, si
+//  se quiere, por comercial. El cumplimiento (objetivo vs real) se compone en
+//  el endpoint cruzando estos objetivos con las ventas de Facturación.
+// ---------------------------------------------------------------------------
+
+/// <summary>Vista de un objetivo de venta.</summary>
+public sealed record ObjetivoVentaDto(Guid Id, int Ejercicio, int Mes, Guid? ComercialId, decimal Importe)
+{
+    public static ObjetivoVentaDto Desde(ObjetivoVenta o) => new(o.Id, o.Ejercicio, o.Mes, o.ComercialId, o.Importe);
+}
+
+/// <summary>Repositorio de objetivos de venta.</summary>
+public interface IRepositorioObjetivosVenta
+{
+    Task<IReadOnlyList<ObjetivoVenta>> ListarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+
+    Task<ObjetivoVenta?> ObtenerAsync(Guid empresaId, int ejercicio, int mes, Guid? comercialId, CancellationToken ct = default);
+
+    Task<ObjetivoVenta?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+
+    void Agregar(ObjetivoVenta objetivo);
+
+    void Eliminar(ObjetivoVenta objetivo);
+}
+
+/// <summary>Caso de uso: listar los objetivos de venta de un ejercicio.</summary>
+public sealed class ListarObjetivosVenta
+{
+    private readonly IRepositorioObjetivosVenta _repositorio;
+
+    public ListarObjetivosVenta(IRepositorioObjetivosVenta repositorio) => _repositorio = repositorio;
+
+    public async Task<IReadOnlyList<ObjetivoVentaDto>> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    {
+        var objetivos = await _repositorio.ListarAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
+        return objetivos.OrderBy(o => o.Mes).Select(ObjetivoVentaDto.Desde).ToList();
+    }
+}
+
+/// <summary>Datos para fijar un objetivo de venta (upsert por ejercicio/mes/comercial).</summary>
+public sealed record DatosObjetivoVenta(int Ejercicio, int Mes, Guid? ComercialId, decimal Importe);
+
+/// <summary>
+/// Caso de uso: fija el objetivo de venta de un (ejercicio, mes, comercial). Si ya existe lo actualiza;
+/// si el importe es 0 y existía, lo elimina (equivale a «sin objetivo»). Un comercial nulo es el
+/// objetivo global de la empresa.
+/// </summary>
+public sealed class GuardarObjetivoVenta
+{
+    private readonly IRepositorioObjetivosVenta _repositorio;
+    private readonly IUnidadDeTrabajoAnalitica _unidad;
+
+    public GuardarObjetivoVenta(IRepositorioObjetivosVenta repositorio, IUnidadDeTrabajoAnalitica unidad)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+    }
+
+    public async Task<Resultado<ObjetivoVentaDto?>> EjecutarAsync(Guid empresaId, DatosObjetivoVenta datos, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+
+        var existente = await _repositorio.ObtenerAsync(empresaId, datos.Ejercicio, datos.Mes, datos.ComercialId, ct).ConfigureAwait(false);
+
+        // Importe 0 = sin objetivo: elimina el existente (o no hace nada si no había).
+        if (datos.Importe <= 0m)
+        {
+            if (existente is not null)
+            {
+                _repositorio.Eliminar(existente);
+                await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            }
+
+            return Resultado.Ok<ObjetivoVentaDto?>(null);
+        }
+
+        if (existente is not null)
+        {
+            var r = existente.EstablecerImporte(datos.Importe);
+            if (r.EsFallo)
+            {
+                return Resultado.Fallo<ObjetivoVentaDto?>(r.Error);
+            }
+
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            return Resultado.Ok<ObjetivoVentaDto?>(ObjetivoVentaDto.Desde(existente));
+        }
+
+        var creado = ObjetivoVenta.Crear(empresaId, datos.Ejercicio, datos.Mes, datos.ComercialId, datos.Importe);
+        if (creado.EsFallo)
+        {
+            return Resultado.Fallo<ObjetivoVentaDto?>(creado.Error);
+        }
+
+        _repositorio.Agregar(creado.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok<ObjetivoVentaDto?>(ObjetivoVentaDto.Desde(creado.Valor));
+    }
+}
+
+/// <summary>Caso de uso: eliminar un objetivo de venta por su id.</summary>
+public sealed class EliminarObjetivoVenta
+{
+    private readonly IRepositorioObjetivosVenta _repositorio;
+    private readonly IUnidadDeTrabajoAnalitica _unidad;
+
+    public EliminarObjetivoVenta(IRepositorioObjetivosVenta repositorio, IUnidadDeTrabajoAnalitica unidad)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var objetivo = await _repositorio.ObtenerPorIdAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (objetivo is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("objetivo.no_encontrado", "No existe ese objetivo de venta."));
+        }
+
+        _repositorio.Eliminar(objetivo);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}
