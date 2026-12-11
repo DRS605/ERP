@@ -78,6 +78,19 @@ public sealed record FacturaDto(
         DescuentoProntoPago: f.DescuentoProntoPago);
 }
 
+/// <summary>
+/// Criterio único de qué estado de factura cuenta como venta efectiva. Una factura
+/// anulada o sustituida por una rectificativa no computa en informes ni objetivos.
+/// Centralizado aquí para que todos los consumidores (informes, analítica, portal)
+/// apliquen exactamente el mismo filtro.
+/// </summary>
+public static class EstadosVentaFactura
+{
+    public static bool Cuenta(string estado) =>
+        !string.Equals(estado, "Anulada", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(estado, "Rectificada", StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>Resumen de factura para listados y libros de IVA.</summary>
 public sealed record FacturaResumen(
     Guid Id, string NumeroCompleto, DateOnly FechaEmision, DateOnly FechaVencimiento, string ClienteNombre,

@@ -13,12 +13,13 @@ namespace AlxorCore.Informes.Aplicacion;
 // los demás módulos; no añaden persistencia.
 // ---------------------------------------------------------------------------
 
-/// <summary>Estados de factura que NO cuentan como venta (anuladas o sustituidas por rectificativa).</summary>
+/// <summary>
+/// Alias interno del criterio canónico <see cref="EstadosVentaFactura"/> (Facturación),
+/// conservado para no tocar los numerosos usos existentes en este módulo.
+/// </summary>
 internal static class EstadosVenta
 {
-    public static bool Cuenta(string estado) =>
-        !string.Equals(estado, "Anulada", StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(estado, "Rectificada", StringComparison.OrdinalIgnoreCase);
+    public static bool Cuenta(string estado) => EstadosVentaFactura.Cuenta(estado);
 }
 
 /// <summary>Ventas de un cliente en el periodo.</summary>

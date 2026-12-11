@@ -1,7 +1,6 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
-using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Tiempo;
@@ -641,7 +640,7 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
             .OrderBy(f => f.Nombre, StringComparer.OrdinalIgnoreCase)
             .Select(f => new PrecioTarifaDto(
                 f.Id, f.ProductoId, f.Nombre ?? "(producto eliminado)", f.Referencia, f.Precio, f.DescuentoPorcentaje,
-                Redondeo.Dos(f.Precio * (1m - (f.DescuentoPorcentaje / 100m)))))
+                PrecioTarifa.CalcularNeto(f.Precio, f.DescuentoPorcentaje)))
             .ToList();
     }
 
@@ -665,33 +664,11 @@ internal sealed class AdaptadorPrecioTarifa : AlxorCore.Nucleo.Aplicacion.IResol
 
     public async Task<decimal?> PrecioAsync(Guid? tarifaId, Guid productoId, DateOnly fecha, CancellationToken ct = default)
     {
-        // 1) La tarifa del cliente, si la tiene y está vigente y contiene el producto.
-        if (tarifaId is { } tid)
-        {
-            var tarifa = await _tarifas.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
-            if (tarifa is not null && tarifa.EstaVigente(fecha))
-            {
-                var linea = await _tarifas.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
-                if (linea is not null)
-                {
-                    return linea.PrecioNeto;
-                }
-            }
-        }
-
-        // 2) Si no, la tarifa por defecto del grupo (la que se aplica a quien no tiene otra), si está
-        //    vigente y contiene el producto. Así el precio de catálogo solo se usa como último recurso.
-        var defecto = await _tarifas.ObtenerDefectoAsync(Guid.Empty, ct).ConfigureAwait(false);
-        if (defecto is not null && defecto.Id != tarifaId && defecto.EstaVigente(fecha))
-        {
-            var lineaDefecto = await _tarifas.ObtenerPrecioAsync(defecto.Id, productoId, ct).ConfigureAwait(false);
-            if (lineaDefecto is not null)
-            {
-                return lineaDefecto.PrecioNeto;
-            }
-        }
-
-        return null;
+        // Misma prelación que ResolverPrecioVenta (tarifa indicada → tarifa por defecto del grupo); el
+        // precio de catálogo lo aplica el llamante cuando esto devuelve null. El grupo se filtra a nivel
+        // global en el repositorio, por lo que basta con Guid.Empty.
+        var aplicable = await SelectorTarifa.ResolverAsync(_tarifas, Guid.Empty, productoId, tarifaId, fecha, ct).ConfigureAwait(false);
+        return aplicable?.Linea.PrecioNeto;
     }
 }
 

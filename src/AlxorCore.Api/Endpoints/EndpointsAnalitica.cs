@@ -128,7 +128,7 @@ public static class EndpointsAnalitica
             .ToDictionary(o => o.Mes, o => o.Importe);
 
         var facturas = (await consultaFacturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => f.FechaEmision.Year == anio && Cuenta(f.Estado) && (comercialId is null || f.ComercialId == comercialId))
+            .Where(f => f.FechaEmision.Year == anio && EstadosVentaFactura.Cuenta(f.Estado) && (comercialId is null || f.ComercialId == comercialId))
             .ToList();
 
         var meses = new List<FilaCumplimientoDto>(12);
@@ -144,10 +144,6 @@ public static class EndpointsAnalitica
         return Results.Ok(new CumplimientoVentasDto(
             anio, comercialId, totalObjetivo, totalReal,
             Redondeo.Dos(totalReal - totalObjetivo), Cumplimiento(totalReal, totalObjetivo), meses));
-
-        static bool Cuenta(string estado) =>
-            !string.Equals(estado, "Anulada", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(estado, "Rectificada", StringComparison.OrdinalIgnoreCase);
 
         static decimal? Cumplimiento(decimal real, decimal objetivo) =>
             objetivo > 0m ? Redondeo.Dos(real / objetivo * 100m) : null;

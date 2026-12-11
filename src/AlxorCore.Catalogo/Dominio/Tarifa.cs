@@ -173,7 +173,14 @@ public sealed class PrecioTarifa : RaizAgregadoGrupo<Guid>
     public DateTimeOffset ActualizadoEn { get; private set; }
 
     /// <summary>Precio efectivo tras aplicar el descuento de la línea, redondeado a dos decimales.</summary>
-    public decimal PrecioNeto => Redondeo.Dos(Precio * (1m - (DescuentoPorcentaje / 100m)));
+    public decimal PrecioNeto => CalcularNeto(Precio, DescuentoPorcentaje);
+
+    /// <summary>
+    /// Fórmula única del precio neto de una línea de tarifa (precio menos descuento, a dos decimales).
+    /// Expuesta para que las proyecciones de lectura la reutilicen sin duplicar el cálculo.
+    /// </summary>
+    public static decimal CalcularNeto(decimal precio, decimal descuentoPorcentaje) =>
+        Redondeo.Dos(precio * (1m - (descuentoPorcentaje / 100m)));
 
     public static Resultado<PrecioTarifa> Crear(Guid grupoId, Guid tarifaId, Guid productoId, decimal precio, decimal descuentoPorcentaje, IReloj reloj)
     {

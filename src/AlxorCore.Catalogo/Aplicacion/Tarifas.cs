@@ -327,27 +327,44 @@ public sealed class ResolverPrecioVenta
 
     private async Task<PrecioResuelto?> ResolverConTarifaAsync(Guid grupoId, Guid productoId, Guid? tarifaId, DateOnly dia, CancellationToken ct)
     {
+        var aplicable = await SelectorTarifa.ResolverAsync(_repo, grupoId, productoId, tarifaId, dia, ct).ConfigureAwait(false);
+        if (aplicable is not { } a) { return null; }
+        return new PrecioResuelto(
+            productoId, a.Linea.PrecioNeto, a.EsDefecto ? "TarifaDefecto" : "Tarifa", a.Tarifa.Id, a.Tarifa.Nombre);
+    }
+}
+
+/// <summary>
+/// Selección canónica de la línea de tarifa aplicable a un producto en una fecha: primero la tarifa
+/// indicada (si está vigente y tiene línea para el producto) y, en su defecto, la tarifa por defecto
+/// del grupo. Compartida por el caso de uso <see cref="ResolverPrecioVenta"/> y por el adaptador del
+/// puerto de Núcleo, para que ambos apliquen exactamente el mismo algoritmo de prelación.
+/// </summary>
+public static class SelectorTarifa
+{
+    /// <summary>Línea de tarifa resuelta y la tarifa de la que procede (y si es la tarifa por defecto).</summary>
+    public readonly record struct LineaAplicable(PrecioTarifa Linea, Tarifa Tarifa, bool EsDefecto);
+
+    public static async Task<LineaAplicable?> ResolverAsync(
+        IRepositorioTarifas repo, Guid grupoId, Guid productoId, Guid? tarifaId, DateOnly dia, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+
         if (tarifaId is { } tid)
         {
-            var tarifa = await _repo.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
+            var tarifa = await repo.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
             if (tarifa is not null && tarifa.EstaVigente(dia))
             {
-                var linea = await _repo.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
-                if (linea is not null)
-                {
-                    return new PrecioResuelto(productoId, linea.PrecioNeto, "Tarifa", tarifa.Id, tarifa.Nombre);
-                }
+                var linea = await repo.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
+                if (linea is not null) { return new LineaAplicable(linea, tarifa, false); }
             }
         }
 
-        var defecto = await _repo.ObtenerDefectoAsync(grupoId, ct).ConfigureAwait(false);
+        var defecto = await repo.ObtenerDefectoAsync(grupoId, ct).ConfigureAwait(false);
         if (defecto is not null && defecto.Id != tarifaId && defecto.EstaVigente(dia))
         {
-            var linea = await _repo.ObtenerPrecioAsync(defecto.Id, productoId, ct).ConfigureAwait(false);
-            if (linea is not null)
-            {
-                return new PrecioResuelto(productoId, linea.PrecioNeto, "TarifaDefecto", defecto.Id, defecto.Nombre);
-            }
+            var linea = await repo.ObtenerPrecioAsync(defecto.Id, productoId, ct).ConfigureAwait(false);
+            if (linea is not null) { return new LineaAplicable(linea, defecto, true); }
         }
 
         return null;
