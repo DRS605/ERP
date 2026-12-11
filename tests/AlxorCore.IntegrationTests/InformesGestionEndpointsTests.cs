@@ -129,6 +129,27 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
         aging2!.TotalPendiente.Should().Be(1000m);
     }
 
+    private sealed record PeriodoMedio(int DiasPeriodo, decimal Ventas, decimal PendienteCobro, decimal DiasCobro, decimal Compras, decimal PendientePago, decimal DiasPago, decimal CicloCaja);
+
+    [Fact]
+    public async Task Periodo_medio_calcula_DSO_sobre_lo_pendiente_de_cobro()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var c = await ClienteAsync(cli, "Cliente SL");
+        // Una factura sin cobrar en un periodo de 365 días → DSO = pendiente/ventas × 365 = 365.
+        await FacturaAsync(cli, c, "2026-02-01", 100m); // base 200, total 242, sin cobro
+
+        var pm = await cli.GetFromJsonAsync<PeriodoMedio>("/informes/periodo-medio?desde=2026-01-01&hasta=2026-12-31");
+
+        pm!.DiasPeriodo.Should().Be(365);
+        pm.Ventas.Should().Be(242m);
+        pm.PendienteCobro.Should().Be(242m);
+        pm.DiasCobro.Should().Be(365m);
+        pm.Compras.Should().Be(0m);
+        pm.DiasPago.Should().Be(0m);
+        pm.CicloCaja.Should().Be(365m);
+    }
+
     [Fact]
     public async Task Rotacion_cruza_ventas_con_stock()
     {

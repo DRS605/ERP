@@ -78,6 +78,70 @@ public sealed class GenerarExtractoTercero
     }
 }
 
+/// <summary>
+/// Periodo medio de cobro (DSO) y de pago (DPO) de un periodo, con sus componentes, y el ciclo de caja
+/// (DSO − DPO) en días. DSO = pendiente de cobro de las ventas del periodo ÷ ventas × días del periodo;
+/// DPO, análogo con compras/pagos. Un ciclo de caja positivo indica que se financia a los clientes más
+/// de lo que financian los proveedores.
+/// </summary>
+public sealed record PeriodoMedioDto(
+    DateOnly Desde, DateOnly Hasta, int DiasPeriodo,
+    decimal Ventas, decimal PendienteCobro, decimal DiasCobro,
+    decimal Compras, decimal PendientePago, decimal DiasPago,
+    decimal CicloCaja);
+
+/// <summary>
+/// Caso de uso: periodo medio de cobro y de pago de un periodo. Cruza las facturas de venta (que cuentan)
+/// y los gastos del periodo con lo liquidado en Tesorería para obtener el pendiente, y lo expresa en días
+/// con la fórmula clásica (saldo ÷ flujo × días). El ciclo de caja es la diferencia DSO − DPO.
+/// </summary>
+public sealed class GenerarPeriodoMedio
+{
+    private readonly IConsultaFacturas _facturas;
+    private readonly IConsultaGastos _gastos;
+    private readonly IConsultaTesoreria _tesoreria;
+
+    public GenerarPeriodoMedio(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaTesoreria tesoreria)
+    {
+        _facturas = facturas;
+        _gastos = gastos;
+        _tesoreria = tesoreria;
+    }
+
+    public async Task<PeriodoMedioDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        var dias = Math.Max(1, hasta.DayNumber - desde.DayNumber + 1);
+
+        // Cobro: facturas que cuentan emitidas en el periodo, con lo cobrado en Tesorería.
+        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => EstadosVenta.Cuenta(f.Estado) && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+            .ToList();
+        var cobradoPorId = await _tesoreria.LiquidadoPorDocumentosAsync(
+            TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
+        var ventas = Redondeo.Dos(facturas.Sum(f => f.Total));
+        var pendienteCobro = Redondeo.Dos(facturas.Sum(f =>
+            Math.Max(0m, f.Total - (cobradoPorId.TryGetValue(f.Id, out var c) ? c : 0m))));
+        var diasCobro = ventas > 0m ? Redondeo.Dos(pendienteCobro / ventas * dias) : 0m;
+
+        // Pago: gastos del periodo (no anulados), con lo pagado en Tesorería.
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(g => !string.Equals(g.Estado, "Anulado", StringComparison.OrdinalIgnoreCase) && g.Fecha >= desde && g.Fecha <= hasta)
+            .ToList();
+        var pagadoPorId = await _tesoreria.LiquidadoPorDocumentosAsync(
+            TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
+        var compras = Redondeo.Dos(gastos.Sum(g => g.Total));
+        var pendientePago = Redondeo.Dos(gastos.Sum(g =>
+            Math.Max(0m, g.Total - (pagadoPorId.TryGetValue(g.Id, out var p) ? p : 0m))));
+        var diasPago = compras > 0m ? Redondeo.Dos(pendientePago / compras * dias) : 0m;
+
+        return new PeriodoMedioDto(
+            desde, hasta, dias,
+            ventas, pendienteCobro, diasCobro,
+            compras, pendientePago, diasPago,
+            Redondeo.Dos(diasCobro - diasPago));
+    }
+}
+
 /// <summary>Tramo de antigüedad del saldo pendiente de cobro.</summary>
 public sealed record TramoAgingDto(string Tramo, int NumDocumentos, decimal Importe);
 

@@ -107,8 +107,15 @@ gestión*) que agrega los datos que ya exponen los demás módulos, sin persiste
   pendiente.
 - **Aging de cartera** (`GET /informes/aging-cartera`): antigüedad del saldo **pendiente de cobro** a
   día de hoy, clasificado por tramos de vencimiento (por vencer, 1-30, 31-60, 61-90, más de 90 días).
+- **Periodo medio de cobro y pago** (`GET /informes/periodo-medio?desde=&hasta=`): el **DSO** (periodo
+  medio de cobro) y el **DPO** (periodo medio de pago) del periodo, en días, con la fórmula clásica
+  `saldo pendiente ÷ flujo × días del periodo` (DSO sobre ventas/cobros, DPO sobre compras/pagos), y el
+  **ciclo de caja** = DSO − DPO. Un ciclo positivo indica que la empresa financia a sus clientes más
+  días de los que le financian sus proveedores (más necesidad de circulante). Devuelve también los
+  componentes (ventas, pendiente de cobro, compras, pendiente de pago). Excluye facturas anuladas o
+  rectificadas y gastos anulados.
 
-Los dos últimos cruzan los documentos con lo liquidado en Tesorería mediante una consulta agregada
+Los tres últimos cruzan los documentos con lo liquidado en Tesorería mediante una consulta agregada
 (`IConsultaTesoreria.LiquidadoPorDocumentosAsync`, un solo `GROUP BY`) para calcular el pendiente sin
 una consulta por documento. Todos requieren el permiso `informe.leer`.
 
@@ -153,6 +160,7 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/rotacion-stock` | permiso `informe.leer` | Rotación y cobertura de existencias. |
 | `GET` | `/informes/extracto-tercero` | permiso `informe.leer` | Extracto de cliente o proveedor. |
 | `GET` | `/informes/aging-cartera` | permiso `informe.leer` | Antigüedad de la cartera de cobro. |
+| `GET` | `/informes/periodo-medio` | permiso `informe.leer` | Periodo medio de cobro (DSO), de pago (DPO) y ciclo de caja. |
 | `GET` | `/informes/beneficio` | permiso `informe.leer` | Beneficio del periodo (margen bruto y neto). |
 | `GET` | `/informes/cierre-caja?dia=` | permiso `informe.leer` | Cierre de caja de un día (cobrado por método, pagado, neto). |
 

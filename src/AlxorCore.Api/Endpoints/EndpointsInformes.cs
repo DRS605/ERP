@@ -112,6 +112,10 @@ public static class EndpointsInformes
             .WithSummary("Extracto de cuenta de un cliente (facturas/cobros) o proveedor (gastos/pagos).")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/periodo-medio", PeriodoMedioAsync)
+            .WithSummary("Periodo medio de cobro (DSO) y de pago (DPO) y ciclo de caja del periodo.")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/aging-cartera", AgingCarteraAsync)
             .WithSummary("Antigüedad de la cartera de cobro pendiente, por tramos de vencimiento.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -456,6 +460,19 @@ public static class EndpointsInformes
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var (d, h) = RangoPorDefecto(desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, terceroId, d, h, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> PeriodoMedioAsync(
+        IContextoEmpresa contexto, GenerarPeriodoMedio caso, CancellationToken ct,
+        DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> AgingCarteraAsync(IContextoEmpresa contexto, GenerarAgingCartera caso, CancellationToken ct)

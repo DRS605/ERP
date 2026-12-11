@@ -3436,7 +3436,7 @@
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
       const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
-      const [comp,vc,va,cp,rot,aging,rc,cm,rp,cvs,com]=await Promise.all([
+      const [comp,vc,va,cp,rot,aging,rc,cm,rp,cvs,com,pm]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/ventas-articulo?desde=${d}&hasta=${h}`).catch(()=>null),
@@ -3448,10 +3448,12 @@
         api(`/proyectos/rentabilidad`).catch(()=>null),
         api(`/informes/cartera-vencimientos`).catch(()=>null),
         api(`/informes/comisiones?desde=${d}&hasta=${h}`).catch(()=>null),
+        api(`/informes/periodo-medio?desde=${d}&hasta=${h}`).catch(()=>null),
       ]);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(cm?panelCuadroMando(cm):"")
+        +(pm?panelPeriodoMedio(pm):"")
         +(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")
         +(comp?panelComparativa(comp):"")
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
@@ -3488,6 +3490,21 @@
       return panel("Cuadro de mando comercial",
         `<p class="muted" style="font-size:12px;margin:0 0 12px">Embudo presupuesto → pedido → albarán → factura y KPIs comerciales del ejercicio.</p>
          ${kpis}<label>Embudo comercial</label><div style="margin-top:6px">${emb}</div>${tablas}`);
+    }
+    function panelPeriodoMedio(pm){
+      const dias=v=>`${numCant(v)} <span class="muted" style="font-size:12px">días</span>`;
+      const ciclo=pm.cicloCaja;
+      const cicloColor=ciclo>0?'var(--neg,#d9534f)':'var(--pos,#0a7a4a)';
+      const tile=(l,v,sub,color)=>`<div style="flex:1;min-width:150px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px">
+        <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div>
+        <div style="font-size:21px;font-weight:700;margin-top:2px${color?`;color:${color}`:''}">${v}</div>${sub?`<div class="muted" style="font-size:11px">${sub}</div>`:''}</div>`;
+      const kpis=`<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        ${tile("Periodo medio de cobro (DSO)",dias(pm.diasCobro),`${eur(pm.pendienteCobro)} pdte. · ${eur(pm.ventas)} ventas`)}
+        ${tile("Periodo medio de pago (DPO)",dias(pm.diasPago),`${eur(pm.pendientePago)} pdte. · ${eur(pm.compras)} compras`)}
+        ${tile("Ciclo de caja",dias(ciclo),ciclo>0?"financias tú al cliente":"te financia el proveedor",cicloColor)}</div>`;
+      return panel("Periodo medio de cobro y pago",
+        `<p class="muted" style="font-size:12px;margin:0 0 12px">Días medios en los que cobras (DSO) y pagas (DPO) sobre el periodo de ${pm.diasPeriodo} días, y el <strong>ciclo de caja</strong> (DSO − DPO): cuanto más alto, más capital circulante necesitas. Fórmula clásica: saldo pendiente ÷ flujo × días.</p>
+         ${kpis}`);
     }
     function panelRentabilidadProyectos(rp){
       const neg='var(--neg,#d9534f)', pos='var(--pos,#0a7a4a)';
