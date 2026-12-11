@@ -216,6 +216,11 @@
     .panel + .panel { margin-top: 18px; }
     .panel-head { display:flex; align-items:center; justify-content:space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
     .panel-head h2 { font-size: 15px; margin:0; letter-spacing:-.01em; }
+    /* El cuerpo del panel respeta el mismo gutter (20px) que la cabecera y las celdas de tabla.
+       Las tablas (y los contenedores con tabla) quedan a sangre completa: sus celdas ya llevan 20px. */
+    .panel > :not(.panel-head):not(table):not(:has(table)) { padding-left: 20px; padding-right: 20px; }
+    .panel > :not(.panel-head):first-child { padding-top: 14px; }
+    .panel > :not(.panel-head):last-child { padding-bottom: 16px; }
     table { width:100%; border-collapse: collapse; }
     th, td { text-align:left; padding: 13px 20px; font-size: 13.5px; }
     th { color: var(--muted); font-weight:600; font-size: 11.5px; text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); }
@@ -3204,8 +3209,7 @@
         <div class="kpi"><div class="lbl">Entradas previstas</div><div class="val" style="color:var(--pos)">${eur(totIn)}</div></div>
         <div class="kpi"><div class="lbl">Salidas previstas</div><div class="val" style="color:var(--neg)">${eur(totOut)}</div></div>
         <div class="kpi ${neto30<0?'warn':''}"><div class="lbl">Neto a 30 días</div><div class="val ${neto30<0?'neg':''}">${eur(neto30)}</div></div></div>`;
-      const cuerpo=filas.length?`<table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="num">Entrada</th><th class="num">Salida</th><th class="num">Saldo proyectado</th><th>Origen</th><th></th></tr></thead><tbody>${trs}</tbody></table>
-        <p class="muted" style="font-size:12px;margin:12px 0 0">El saldo se acumula por fecha. Las filas <span style="background:repeating-linear-gradient(135deg,var(--accent-soft),var(--accent-soft) 6px,transparent 6px,transparent 12px);padding:1px 8px;border-left:3px solid var(--accent)">rayadas</span> son previsiones (ingresos/gastos aún no documentados); el resto son vencimientos reales. Usa <strong>Columnas</strong> para elegir qué ver.</p>`
+      const cuerpo=filas.length?`<table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="num">Entrada</th><th class="num">Salida</th><th class="num">Saldo proyectado</th><th>Origen</th><th></th></tr></thead><tbody>${trs}</tbody></table>`
         :vacio("cobros","Sin vencimientos ni previsiones","Aquí verás tus cobros y pagos pendientes. También puedes añadir ingresos o gastos previstos para completar la previsión.",`<button class="btn small" onclick="modalPrevision()">+ Añadir previsión</button>`);
       // Flujo de caja proyectado (semana a semana, con saldo de partida y detección de descubierto).
       let panelProyeccion="";
@@ -3232,8 +3236,7 @@
           <button class="btn small ghost"${granAct('Semanal')} onclick="setGranProy('Semanal')">12 semanas</button>
           <button class="btn small ghost"${granAct('Mensual')} onclick="setGranProy('Mensual')">12 meses</button></div>`;
         panelProyeccion=panel("Flujo de caja proyectado · 12 "+unidad,
-          `<p class="muted" style="margin:0 0 10px">Evolución del saldo previsto combinando cobros y pagos pendientes, cuotas de financiación y previsiones. Elige el <strong>horizonte</strong> (semanal para el corto plazo, mensual para planificar el año), ajusta el <strong>saldo de partida</strong> con tu posición bancaria real y compara <strong>escenarios</strong> (los cobros se retrasan y sufren impago).</p>
-           ${granSel}
+          `${granSel}
            ${escenarioSel}
            <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
              <div><label style="font-weight:650">Saldo de partida (€)</label><input type="number" step="0.01" id="proy_saldo" value="${proy.saldoInicial}" onchange="window._proySaldo=(this.value===''?null:(parseFloat(this.value)||0));vPrevision()" style="width:160px"/></div>
@@ -3525,7 +3528,7 @@
       window._gestSecciones=secciones;
       const tabbar=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px">`+secciones.map(s=>`<button class="btn small ghost" data-gtab="${s[0]}"${s[0]===_gestTab?' style="background:var(--accent);color:#fff;border-color:var(--accent)"':''} onclick="gestTab('${s[0]}')">${s[1]}</button>`).join("")+`</div>`;
       const activa=secciones.find(s=>s[0]===_gestTab);
-      view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
+      view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Año: ${selAnio}</p>`)
         +tabbar+`<div id="gest_cont">${activa[2]()}</div>`);
       if(_gestTab==="cobros") cargarTercerosExtracto();
     }
@@ -3550,8 +3553,7 @@
         <div><label>Top clientes</label>${tc?`<table><thead><tr><th>Cliente</th><th class="num">Fras.</th><th class="num">Base</th></tr></thead><tbody>${tc}</tbody></table>`:'<p class="muted">Sin ventas.</p>'}</div>
         <div><label>Top artículos (margen)</label>${ta?`<table><thead><tr><th>Artículo</th><th class="num">Uds.</th><th class="num">Ingresos</th><th class="num">Margen</th></tr></thead><tbody>${ta}</tbody></table>`:'<p class="muted">Sin ventas.</p>'}</div></div>`;
       return panel("Cuadro de mando comercial",
-        `<p class="muted" style="font-size:12px;margin:0 0 12px">Embudo presupuesto → pedido → albarán → factura y KPIs comerciales del ejercicio.</p>
-         ${kpis}<label>Embudo comercial</label><div style="margin-top:6px">${emb}</div>${tablas}`);
+        `${kpis}<label>Embudo comercial</label><div style="margin-top:6px">${emb}</div>${tablas}`);
     }
     function panelPeriodoMedio(pm){
       const dias=v=>`${numCant(v)} <span class="muted" style="font-size:12px">días</span>`;
@@ -3564,9 +3566,7 @@
         ${tile("Periodo medio de cobro (DSO)",dias(pm.diasCobro),`${eur(pm.pendienteCobro)} pdte. · ${eur(pm.ventas)} ventas`)}
         ${tile("Periodo medio de pago (DPO)",dias(pm.diasPago),`${eur(pm.pendientePago)} pdte. · ${eur(pm.compras)} compras`)}
         ${tile("Ciclo de caja",dias(ciclo),ciclo>0?"financias tú al cliente":"te financia el proveedor",cicloColor)}</div>`;
-      return panel("Periodo medio de cobro y pago",
-        `<p class="muted" style="font-size:12px;margin:0 0 12px">Días medios en los que cobras (DSO) y pagas (DPO) sobre el periodo de ${pm.diasPeriodo} días, y el <strong>ciclo de caja</strong> (DSO − DPO): cuanto más alto, más capital circulante necesitas. Fórmula clásica: saldo pendiente ÷ flujo × días.</p>
-         ${kpis}`);
+      return panel("Periodo medio de cobro y pago",`${kpis}`);
     }
     function panelInteranual(ci){
       const MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
@@ -3579,15 +3579,13 @@
         <tbody>${filas}</tbody>
         <tfoot><tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${eur(ci.totalActual)}</strong></td><td class="num muted">${eur(ci.totalAnterior)}</td><td class="num"><strong>${eur(ci.variacion)}</strong></td><td class="num"><strong>${pct(ci.variacionPorcentaje)}</strong></td></tr></tfoot></table>`
         :'<p class="muted">Sin ventas en ninguno de los dos ejercicios.</p>';
-      return panel("Comparativa interanual de ventas",
-        `<p class="muted" style="font-size:12px;margin:0 0 10px">Ventas (base imponible) de <strong>${ci.ejercicio}</strong> frente a <strong>${ci.ejercicioAnterior}</strong>, mes a mes, con el crecimiento año contra año. El % queda en blanco cuando el mes anterior no tuvo ventas.</p>${tabla}`);
+      return panel("Comparativa interanual de ventas",tabla);
     }
     let _objComerciales=null;
     function panelObjetivosShell(){
       setTimeout(()=>cargarObjetivos(''),0);
       return panel("Objetivos de venta y cumplimiento",
-        `<p class="muted" style="font-size:12px;margin:0 0 10px">Fija el objetivo de venta (base imponible) de cada mes y compáralo con la venta real. Un objetivo a 0 lo elimina. Elige el ámbito: toda la empresa o un comercial.</p>
-         <label>Ámbito</label><select id="obj_com" onchange="cargarObjetivos(this.value)" style="width:auto;min-width:200px"><option value="">Empresa (global)</option></select>
+        `<label>Ámbito</label><select id="obj_com" onchange="cargarObjetivos(this.value)" style="width:auto;min-width:200px"><option value="">Empresa (global)</option></select>
          <div id="obj_box" style="margin-top:12px"><div class="muted">Cargando…</div></div>`);
     }
     async function cargarObjetivos(comercialId){
@@ -3623,8 +3621,7 @@
     function panelAbcShell(){
       setTimeout(()=>cargarAbc('clientes'),0);
       return panel("Análisis ABC (Pareto)",
-        `<p class="muted" style="font-size:12px;margin:0 0 10px">Clasifica por contribución acumulada: <strong>A</strong> hasta el 80 %, <strong>B</strong> hasta el 95 %, <strong>C</strong> el resto. Concentra la gestión en los pocos que más pesan.</p>
-         <label>Dimensión</label><select onchange="cargarAbc(this.value)" style="width:auto;min-width:160px"><option value="clientes">Clientes</option><option value="articulos">Artículos</option></select>
+        `<label>Dimensión</label><select onchange="cargarAbc(this.value)" style="width:auto;min-width:160px"><option value="clientes">Clientes</option><option value="articulos">Artículos</option></select>
          <div id="abc_box" style="margin-top:12px"><div class="muted">Cargando…</div></div>`);
     }
     async function cargarAbc(dim){
@@ -3638,7 +3635,7 @@
           <div style="font-weight:700">${badge(s.clase)} ${s.numItems} ${s.numItems===1?r.dimension.toLowerCase().replace(/s$/,''):r.dimension.toLowerCase()}</div>
           <div class="muted" style="font-size:12px">${eur(s.importe)} · ${numCant(s.porcentaje)}%</div></div>`).join("");
         const filas=r.items.map(i=>`<tr><td>${badge(i.clase)}</td><td>${cpEscapar(i.nombre)}</td><td class="num">${eur(i.importe)}</td><td class="num">${numCant(i.porcentajeIndividual)}%</td><td class="num muted">${numCant(i.porcentajeAcumulado)}%</td></tr>`).join("");
-        box.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${res}</div>
+        box.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:0 20px">${res}</div>
           <table><thead><tr><th>Clase</th><th>${r.dimension==='Artículos'?'Artículo':'Cliente'}</th><th class="num">Importe</th><th class="num">%</th><th class="num">% acum.</th></tr></thead><tbody>${filas}</tbody></table>`;
       }catch(e){ box.innerHTML='<p class="muted">No se pudo cargar.</p>'; }
     }
@@ -3653,14 +3650,12 @@
         const m=p.facturado?`<strong style="color:${(p.margen||0)<0?neg:pos}">${((p.margen||0)>0?'+':'')+eur(p.margen)}</strong>`:'<span class="muted">sin facturar</span>';
         return `<tr><td><strong>PRY ${p.numero}/${p.ejercicio}</strong> ${cpEscapar(p.nombre)}${p.clienteNombre?`<div class="muted" style="font-size:11px">${cpEscapar(p.clienteNombre)}</div>`:''}</td><td class="right">${estadoPillPry(p.estado)}</td><td class="num">${eur(p.costeReal)}</td><td class="num">${p.facturado?eur(p.importeFacturado):'—'}</td><td class="num">${m}</td></tr>`;}).join("");
       return panel("Rentabilidad de proyectos",
-        `<p class="muted" style="font-size:12px;margin:0 0 12px">Coste imputado frente a lo facturado al cliente. El margen aparece cuando el proyecto está facturado.</p>
-         ${kpis}<table><thead><tr><th>Proyecto</th><th class="right">Estado</th><th class="num">Coste</th><th class="num">Facturado</th><th class="num">Margen</th></tr></thead><tbody>${filas}</tbody></table>`);
+        `${kpis}<table><thead><tr><th>Proyecto</th><th class="right">Estado</th><th class="num">Coste</th><th class="num">Facturado</th><th class="num">Margen</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function panelResultadoCentro(rc){
       const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td><td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");
       const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(rc.totalIngresos)}</strong></td><td class="num"><strong>${eur(rc.totalGastos)}</strong></td><td class="num"><strong style="${rc.totalResultado<0?'color:var(--neg)':''}">${eur(rc.totalResultado)}</strong></td></tr>`;
-      const intro='<p class="muted" style="font-size:12px;margin:0 0 10px">Ingresos y gastos (base imponible) imputados a cada centro de coste. Define los centros en Ajustes y asígnalos al crear facturas y gastos.</p>';
-      return panel("Resultado por centro de coste",intro+`<table><thead><tr><th>Centro</th><th class="num">Ingresos</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead><tbody>${filas}${tot}</tbody></table>`);
+      return panel("Resultado por centro de coste",`<table><thead><tr><th>Centro</th><th class="num">Ingresos</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead><tbody>${filas}${tot}</tbody></table>`);
     }
     function panelComparativa(c){
       const max=Math.max(1,...c.meses.map(m=>Math.max(m.ventas,m.gastos)));
@@ -3684,46 +3679,43 @@
     function panelCarteraVencimientos(c){
       if(!c.vencimientos||!c.vencimientos.length) return "";
       const filas=c.vencimientos.map(v=>`<tr><td><strong>${cpEscapar(v.numeroCompleto)}</strong>${v.totalPlazos>1?` <span class="muted">(${v.numero}/${v.totalPlazos})</span>`:''}</td><td>${cpEscapar(v.clienteNombre)}</td><td class="muted">${fdate(v.fecha)}</td><td class="num">${eur(v.importe)}</td><td class="num"><strong>${eur(v.pendiente)}</strong></td><td>${v.diasVencido>0?`<span class="pill wait">${v.diasVencido} d · ${v.tramo}</span>`:'<span class="pill ok">Por vencer</span>'}</td></tr>`).join("");
-      const cuerpo=`<p class="muted" style="font-size:12px;margin:0 0 10px">Cada plazo de cobro pendiente (las facturas a plazos —30/60/90— aparecen como varias líneas que se saldan por orden). El cobro imputa primero los vencimientos más antiguos.</p>
-        <table><thead><tr><th>Factura</th><th>Cliente</th><th>Vencimiento</th><th class="num">Importe</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}<tr><td colspan="4"></td><td class="num"><strong>${eur(c.totalPendiente)}</strong></td><td></td></tr></tbody></table>`;
+      const cuerpo=`<table><thead><tr><th>Factura</th><th>Cliente</th><th>Vencimiento</th><th class="num">Importe</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}<tr><td colspan="4"></td><td class="num"><strong>${eur(c.totalPendiente)}</strong></td><td></td></tr></tbody></table>`;
       return panel("Cartera de cobro · vencimientos (multiplazo)",cuerpo);
     }
     function panelComisiones(c){
       if(!c.comerciales||!c.comerciales.length) return "";
       const filas=c.comerciales.map(x=>`<tr><td><strong>${cpEscapar(x.comercial)}</strong></td><td class="num">${x.comisionPorcentaje>0?x.comisionPorcentaje+"%":"—"}</td><td class="num">${x.numFacturas}</td><td class="num">${eur(x.baseFacturada)}</td><td class="num"><strong>${x.comision>0?eur(x.comision):"—"}</strong></td></tr>`).join("");
-      const cuerpo=`<p class="muted" style="font-size:12px;margin:0 0 10px">Comisión a liquidar a cada comercial: su % sobre la base facturada a sus clientes en el periodo. Las ventas de clientes sin comercial se listan aparte.</p>
-        <table><thead><tr><th>Comercial</th><th class="num">%</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">Comisión</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td></tr></tbody></table>`;
+      const cuerpo=`<table><thead><tr><th>Comercial</th><th class="num">%</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">Comisión</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td></tr></tbody></table>`;
       return panel("Comisiones de comerciales",cuerpo);
     }
     function panelVentasCliente(v){
       if(!v.clientes.length) return panel("Ventas por cliente",'<p class="muted">Sin ventas en el periodo.</p>');
       const filas=v.clientes.slice(0,20).map(c=>`<tr><td><strong>${c.cliente}</strong></td><td class="num">${c.numFacturas}</td><td class="num">${eur(c.base)}</td><td class="num"><strong>${eur(c.total)}</strong></td></tr>`).join("");
-      return panel("Ventas por cliente",`<table><thead><tr><th>Cliente</th><th class="num">Facturas</th><th class="num">Base</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Total facturado: <strong>${eur(v.total)}</strong> (top 20 clientes).</p>`);
+      return panel("Ventas por cliente",`<table><thead><tr><th>Cliente</th><th class="num">Facturas</th><th class="num">Base</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function panelMargenCliente(m){
       if(!m.clientes.length) return panel("Rentabilidad por cliente",'<p class="muted">Sin ventas con coste en el periodo.</p>');
       const filas=m.clientes.slice(0,20).map(c=>{const neg=c.margen<0?' style="color:var(--neg)"':'';return `<tr><td><strong>${c.cliente}</strong></td><td class="num">${eur(c.ingresos)}</td><td class="num muted">${eur(c.coste)}</td><td class="num"${neg}><strong>${eur(c.margen)}</strong></td><td class="num muted">${c.margenPorcentaje!=null?numCant(c.margenPorcentaje)+"%":"—"}</td></tr>`;}).join("");
       const pctTot=m.margenPorcentaje!=null?numCant(m.margenPorcentaje)+"%":"—";
-      return panel("Rentabilidad por cliente",`<p class="muted" style="font-size:12px;margin:0 0 10px">Margen = ingresos − coste de las líneas facturadas. Ordenado por margen (quién deja más beneficio, no solo quién factura más).</p><table><thead><tr><th>Cliente</th><th class="num">Ingresos</th><th class="num">Coste</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Margen total: <strong>${eur(m.margen)}</strong> sobre ${eur(m.ingresos)} de ingresos (<strong>${pctTot}</strong>) · top 20 clientes.</p>`);
+      return panel("Rentabilidad por cliente",`<table><thead><tr><th>Cliente</th><th class="num">Ingresos</th><th class="num">Coste</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(m.ingresos)}</strong></td><td class="num"><strong>${eur(m.coste)}</strong></td><td class="num"><strong>${eur(m.margen)}</strong></td><td class="num"><strong>${pctTot}</strong></td></tr></tbody></table>`);
     }
     function panelVentasArticulo(v){
       if(!v.articulos.length) return panel("Ventas por artículo",'<p class="muted">Sin ventas en el periodo.</p>');
       const filas=v.articulos.slice(0,20).map(x=>{const pct=x.ingresos>0?Math.round(100*x.margen/x.ingresos):0;return `<tr><td><strong>${x.descripcion}</strong></td><td class="num">${numCant(x.unidades)}</td><td class="num">${eur(x.ingresos)}</td><td class="num">${eur(x.margen)}</td><td class="num muted">${pct}%</td></tr>`;}).join("");
-      return panel("Ventas por artículo",`<table><thead><tr><th>Artículo</th><th class="num">Unidades</th><th class="num">Ingresos</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Ingresos: <strong>${eur(v.ingresos)}</strong> · margen: <strong>${eur(v.margen)}</strong> (top 20).</p>`);
+      return panel("Ventas por artículo",`<table><thead><tr><th>Artículo</th><th class="num">Unidades</th><th class="num">Ingresos</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function panelComprasProveedor(c){
       if(!c.proveedores.length) return panel("Compras por proveedor",'<p class="muted">Sin gastos en el periodo.</p>');
       const filas=c.proveedores.slice(0,20).map(p=>`<tr><td><strong>${p.proveedor}</strong></td><td class="num">${p.numGastos}</td><td class="num">${eur(p.base)}</td><td class="num"><strong>${eur(p.total)}</strong></td></tr>`).join("");
-      return panel("Compras por proveedor",`<table><thead><tr><th>Proveedor</th><th class="num">Gastos</th><th class="num">Base</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Total comprado: <strong>${eur(c.total)}</strong> (top 20).</p>`);
+      return panel("Compras por proveedor",`<table><thead><tr><th>Proveedor</th><th class="num">Gastos</th><th class="num">Base</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function panelRotacion(r){
       if(!r.articulos.length) return panel("Rotación de existencias",'<p class="muted">No hay artículos con control de stock.</p>');
       const filas=r.articulos.slice(0,30).map(x=>`<tr><td><strong>${x.nombre}</strong></td><td class="num">${numCant(x.unidadesVendidas)}</td><td class="num">${numCant(x.stockActual)}</td><td class="num">${numCant(x.rotacion)}</td><td class="num muted">${x.diasCobertura!=null?Math.round(x.diasCobertura)+" d":"—"}</td></tr>`).join("");
-      return panel("Rotación de existencias",`<p class="muted" style="font-size:12px;margin:0 0 10px">Rotación = unidades vendidas ÷ stock actual. Días de cobertura = cuánto durará el stock al ritmo de venta del periodo.</p><table><thead><tr><th>Artículo</th><th class="num">Vendidas</th><th class="num">Stock</th><th class="num">Rotación</th><th class="num">Cobertura</th></tr></thead><tbody>${filas}</tbody></table>`);
+      return panel("Rotación de existencias",`<table><thead><tr><th>Artículo</th><th class="num">Vendidas</th><th class="num">Stock</th><th class="num">Rotación</th><th class="num">Cobertura</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function panelExtractoHtml(){
-      return panel("Extracto de tercero",`<p class="muted" style="margin:0 0 10px">Consulta los documentos y el pendiente de un cliente o proveedor del año ${_gestAnio}.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      return panel("Extracto de tercero",`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
           <div><label style="font-size:11px;color:var(--muted);display:block">Tipo</label><select id="ex_tipo" onchange="cargarTercerosExtracto()"><option value="Cliente">Cliente</option><option value="Proveedor">Proveedor</option></select></div>
           <div><label style="font-size:11px;color:var(--muted);display:block">Tercero</label><select id="ex_tercero" style="min-width:220px"></select></div>
           <button class="btn small" onclick="verExtracto()">Ver extracto</button>
