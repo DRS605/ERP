@@ -211,7 +211,7 @@ internal sealed class ConfiguracionTipoIva : IEntityTypeConfiguration<TipoIva>
     }
 }
 
-internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEmpresa
+internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEmpresa, AlxorCore.Nucleo.Aplicacion.IResolverIvaBasico
 {
     private readonly CatalogoDbContext _contexto;
 
@@ -243,6 +243,15 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
         return t is null
             ? null
             : new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura);
+    }
+
+    // Puerto básico de Núcleo (solo el número): misma búsqueda en el catálogo de la empresa. Implementación
+    // explícita para no chocar con ResolverAsync(IvaResuelto?) de la variante rica.
+    async Task<AlxorCore.Nucleo.Aplicacion.IvaBasico?> AlxorCore.Nucleo.Aplicacion.IResolverIvaBasico.ResolverAsync(
+        Guid empresaId, string codigo, CancellationToken ct)
+    {
+        var t = await ObtenerPorCodigoAsync(empresaId, codigo, ct).ConfigureAwait(false);
+        return t is null ? null : new AlxorCore.Nucleo.Aplicacion.IvaBasico(t.Codigo, t.Porcentaje, t.RecargoEquivalencia);
     }
 }
 
