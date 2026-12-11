@@ -144,13 +144,24 @@ financiero, gastos de gestión, ecotasa, descuento comercial… Cada uno tiene u
 - Un **porcentaje** se calcula sobre el neto de las líneas de producto; un **abono** resta.
 - Son **por empresa**. El comando de emisión acepta `OmitirCargosDefecto` para no aplicarlos en una
   factura concreta.
+- **Ámbito de aplicación (cascada)**: cada cargo/abono tiene un ámbito que decide a qué facturas alcanza:
+  **Global** (todas), **TipoCliente** (solo las de clientes de un tipo, p. ej. «Minorista») o **Cliente**
+  (solo las de un cliente concreto). Al facturar se aplican **en cascada** todos los que correspondan al
+  cliente de la factura: los globales + los de su tipo + los suyos propios. Es el modelo de cargos/abonos
+  por defecto «en cascada» de los ERP maduros (p. ej. Hispatec), con el alcance por cliente/tipo-cliente.
 
 ### Diseño
 
 - Agregado **`CargoAbonoDefecto`** (`AlxorCore.Facturacion`), por empresa. Validación: concepto y código
-  de IVA obligatorios, valor ≥ 0 (el signo lo da *abono*), porcentaje ≤ 100.
-- `EmitirFactura` añade los **activos** (orden ascendente) a la lista de cargos del documento antes de
-  expandirlos a líneas, salvo que el comando indique `OmitirCargosDefecto`.
+  de IVA obligatorios, valor ≥ 0 (el signo lo da *abono*), porcentaje ≤ 100. El **ámbito** valida su
+  destino: `TipoCliente` exige el tipo (texto, casa con `Cliente.Tipo` sin distinguir mayúsculas),
+  `Cliente` exige el id del cliente; `Global` no lleva destino. `AplicaA(clienteId, tipoCliente)` resuelve
+  la pertenencia.
+- `EmitirFactura` toma los **activos** y, con `CargosAbonosAplicables.Resolver`, se queda con los que
+  aplican al cliente de la factura (orden ascendente) antes de expandirlos a líneas, salvo
+  `OmitirCargosDefecto`.
+- Persistencia: columnas `ambito`, `tipo_cliente_destino`, `cliente_destino_id` (migración
+  `CargoAbonoAmbito`; las filas existentes quedan como `Global`).
 - API: `GET/POST /parametros/cargos-defecto`, `PUT /parametros/cargos-defecto/{id}`,
   `PUT /parametros/cargos-defecto/{id}/activo` y `DELETE /parametros/cargos-defecto/{id}`. Permiso:
   *ajustes de empresa*.
@@ -161,6 +172,8 @@ financiero, gastos de gestión, ecotasa, descuento comercial… Cada uno tiene u
 - Un cargo fijo de 10 sobre una base de 100 → base 110, total 133,10.
 - Un abono del 10% → base 90, total 108,90.
 - `OmitirCargosDefecto` y un cargo desactivado no se aplican.
+- Ámbito: dominio (validación de destino por ámbito, cascada `AplicaA`) e integración (un cargo por
+  tipo de cliente solo alcanza a ese tipo; uno por cliente, solo a ese cliente).
 
 ## Referencia: los parámetros de Hispatec
 

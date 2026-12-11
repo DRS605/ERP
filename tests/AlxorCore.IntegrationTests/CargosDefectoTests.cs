@@ -95,4 +95,38 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
         var resp = await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 0 });
         resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
+
+    private static async Task<Guid> ClienteTipoAsync(HttpClient cli, string nif, string tipo) =>
+        (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente " + tipo, NifFiscal = nif, Tipo = tipo })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+    [Fact]
+    public async Task Un_cargo_por_tipo_de_cliente_solo_alcanza_a_ese_tipo()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Recargo minorista", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "TipoCliente", TipoClienteDestino = "Minorista" });
+
+        var minorista = await ClienteTipoAsync(cli, "B12345674", "Minorista");
+        var mayorista = await ClienteTipoAsync(cli, "B12345675", "Mayorista");
+
+        var fMin = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = minorista, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
+        var fMay = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = mayorista, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
+
+        fMin.BaseImponible.Should().Be(110m); // minorista: + recargo
+        fMay.BaseImponible.Should().Be(100m); // mayorista: sin recargo
+    }
+
+    [Fact]
+    public async Task Un_cargo_por_cliente_solo_alcanza_a_ese_cliente()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var clienteA = await ClienteAsync(cli, "B12345674");
+        var clienteB = await ClienteAsync(cli, "B12345675");
+        await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Cargo pactado", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "Cliente", ClienteDestinoId = clienteA });
+
+        var fA = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteA, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
+        var fB = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteB, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
+
+        fA.BaseImponible.Should().Be(110m); // cliente A: + cargo
+        fB.BaseImponible.Should().Be(100m); // cliente B: sin cargo
+    }
 }

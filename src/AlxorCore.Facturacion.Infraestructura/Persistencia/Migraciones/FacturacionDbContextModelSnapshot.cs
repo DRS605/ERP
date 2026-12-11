@@ -92,6 +92,16 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Ambito")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ambito");
+
+                    b.Property<Guid?>("ClienteDestinoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_destino_id");
+
                     b.Property<string>("CodigoIva")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -123,6 +133,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<bool>("Porcentaje")
                         .HasColumnType("boolean")
                         .HasColumnName("porcentaje");
+
+                    b.Property<string>("TipoClienteDestino")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tipo_cliente_destino");
 
                     b.Property<decimal>("Valor")
                         .HasColumnType("numeric(14,4)")

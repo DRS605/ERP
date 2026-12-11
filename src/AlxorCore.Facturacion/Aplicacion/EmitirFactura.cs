@@ -209,7 +209,9 @@ public sealed class EmitirFactura
         // que el resto de cargos de documento.
         if (!comando.OmitirCargosDefecto)
         {
-            foreach (var d in await _cargosDefecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false))
+            // Cascada por ámbito: globales + los del tipo de cliente + los del cliente concreto.
+            var activos = await _cargosDefecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false);
+            foreach (var d in CargosAbonosAplicables.Resolver(activos, cliente.Id, cliente.Tipo))
             {
                 cargos.Add(new CargoComando(d.Concepto, d.Valor, d.CodigoIva, d.Porcentaje, d.EsAbono));
             }

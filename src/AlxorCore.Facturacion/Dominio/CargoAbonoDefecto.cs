@@ -4,15 +4,30 @@ using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Facturacion.Dominio;
 
+/// <summary>Ámbito de aplicación de un cargo/abono por defecto (cascada hacia el cliente de la factura).</summary>
+public enum AmbitoCargoAbono
+{
+    /// <summary>Se aplica a todas las facturas de la empresa.</summary>
+    Global = 0,
+
+    /// <summary>Solo a las facturas de clientes de un <b>tipo</b> concreto (p. ej. «Minorista»).</summary>
+    TipoCliente = 1,
+
+    /// <summary>Solo a las facturas de un <b>cliente</b> concreto.</summary>
+    Cliente = 2,
+}
+
 /// <summary>
 /// <b>Cargo o abono por defecto</b> de la empresa: un recargo o descuento de documento (p. ej. recargo
 /// financiero, gastos de gestión, ecotasa, descuento comercial) que se <b>aplica automáticamente</b> a las
 /// facturas de venta, salvo que se omita expresamente. Un porcentaje se calcula sobre el neto de las líneas;
-/// un abono resta. Pertenece a la empresa.
+/// un abono resta. Su <see cref="Ambito"/> decide a qué facturas alcanza: a todas (global), a las de un
+/// tipo de cliente o a las de un cliente concreto. Pertenece a la empresa.
 /// </summary>
 public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudConcepto = 100;
+    public const int LongitudTipoCliente = 80;
 
     private CargoAbonoDefecto(Guid id)
         : base(id, Guid.Empty)
@@ -21,7 +36,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
         CodigoIva = null!;
     }
 
-    private CargoAbonoDefecto(Guid id, Guid empresaId, string concepto, decimal valor, string codigoIva, bool porcentaje, bool esAbono, int orden, DateTimeOffset ahora)
+    private CargoAbonoDefecto(Guid id, Guid empresaId, string concepto, decimal valor, string codigoIva, bool porcentaje, bool esAbono, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         Concepto = concepto;
@@ -30,6 +45,9 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
         Porcentaje = porcentaje;
         EsAbono = esAbono;
         Orden = orden;
+        Ambito = ambito;
+        TipoClienteDestino = tipoClienteDestino;
+        ClienteDestinoId = clienteDestinoId;
         Activo = true;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
@@ -56,11 +74,30 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
     /// <summary>Orden de aplicación (menor primero).</summary>
     public int Orden { get; private set; }
 
+    /// <summary>Ámbito de aplicación: a toda la empresa, a un tipo de cliente o a un cliente concreto.</summary>
+    public AmbitoCargoAbono Ambito { get; private set; }
+
+    /// <summary>Tipo de cliente destino (solo si <see cref="Ambito"/> es <see cref="AmbitoCargoAbono.TipoCliente"/>).</summary>
+    public string? TipoClienteDestino { get; private set; }
+
+    /// <summary>Cliente destino (solo si <see cref="Ambito"/> es <see cref="AmbitoCargoAbono.Cliente"/>).</summary>
+    public Guid? ClienteDestinoId { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
-    public static Resultado<CargoAbonoDefecto> Crear(Guid empresaId, string? concepto, decimal valor, string? codigoIva, bool porcentaje, bool esAbono, int orden, IReloj reloj)
+    /// <summary>¿Se aplica este cargo/abono a una factura de este cliente (de este tipo)?</summary>
+    public bool AplicaA(Guid clienteId, string? tipoCliente) => Ambito switch
+    {
+        AmbitoCargoAbono.Global => true,
+        AmbitoCargoAbono.Cliente => ClienteDestinoId == clienteId,
+        AmbitoCargoAbono.TipoCliente => !string.IsNullOrWhiteSpace(tipoCliente)
+            && string.Equals(tipoCliente.Trim(), TipoClienteDestino, StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
+
+    public static Resultado<CargoAbonoDefecto> Crear(Guid empresaId, string? concepto, decimal valor, string? codigoIva, bool porcentaje, bool esAbono, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         var validado = Validar(concepto, valor, codigoIva, porcentaje);
@@ -69,11 +106,19 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<CargoAbonoDefecto>(validado.Error);
         }
 
-        return Resultado.Ok(new CargoAbonoDefecto(Guid.NewGuid(), empresaId, validado.Valor.Concepto, valor, validado.Valor.CodigoIva, porcentaje, esAbono, orden, reloj.AhoraUtc));
+        var ambitoVal = ValidarAmbito(ambito, tipoClienteDestino, clienteDestinoId);
+        if (ambitoVal.EsFallo)
+        {
+            return Resultado.Fallo<CargoAbonoDefecto>(ambitoVal.Error);
+        }
+
+        return Resultado.Ok(new CargoAbonoDefecto(
+            Guid.NewGuid(), empresaId, validado.Valor.Concepto, valor, validado.Valor.CodigoIva, porcentaje, esAbono, orden,
+            ambito, ambitoVal.Valor.TipoCliente, ambitoVal.Valor.ClienteId, reloj.AhoraUtc));
     }
 
     /// <summary>Actualiza los datos del cargo/abono.</summary>
-    public Resultado Actualizar(string? concepto, decimal valor, string? codigoIva, bool porcentaje, bool esAbono, int orden, IReloj reloj)
+    public Resultado Actualizar(string? concepto, decimal valor, string? codigoIva, bool porcentaje, bool esAbono, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         var validado = Validar(concepto, valor, codigoIva, porcentaje);
@@ -82,14 +127,55 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(validado.Error);
         }
 
+        var ambitoVal = ValidarAmbito(ambito, tipoClienteDestino, clienteDestinoId);
+        if (ambitoVal.EsFallo)
+        {
+            return Resultado.Fallo(ambitoVal.Error);
+        }
+
         Concepto = validado.Valor.Concepto;
         Valor = valor;
         CodigoIva = validado.Valor.CodigoIva;
         Porcentaje = porcentaje;
         EsAbono = esAbono;
         Orden = orden;
+        Ambito = ambito;
+        TipoClienteDestino = ambitoVal.Valor.TipoCliente;
+        ClienteDestinoId = ambitoVal.Valor.ClienteId;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
+    }
+
+    /// <summary>Normaliza y valida el ámbito: el destino debe estar presente y coherente con el ámbito.</summary>
+    private static Resultado<(string? TipoCliente, Guid? ClienteId)> ValidarAmbito(AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId)
+    {
+        switch (ambito)
+        {
+            case AmbitoCargoAbono.Global:
+                return Resultado.Ok<(string?, Guid?)>((null, null));
+            case AmbitoCargoAbono.TipoCliente:
+                var t = (tipoClienteDestino ?? string.Empty).Trim();
+                if (t.Length == 0)
+                {
+                    return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.tipo_cliente_obligatorio", "Indica el tipo de cliente al que se aplica."));
+                }
+
+                if (t.Length > LongitudTipoCliente)
+                {
+                    t = t[..LongitudTipoCliente];
+                }
+
+                return Resultado.Ok<(string?, Guid?)>((t, null));
+            case AmbitoCargoAbono.Cliente:
+                if (clienteDestinoId is not { } cid || cid == Guid.Empty)
+                {
+                    return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.cliente_obligatorio", "Indica el cliente al que se aplica."));
+                }
+
+                return Resultado.Ok<(string?, Guid?)>((null, cid));
+            default:
+                return Resultado.Fallo<(string?, Guid?)>(Error.Validacion("cargo.ambito_invalido", "Ámbito de aplicación no válido."));
+        }
     }
 
     /// <summary>Activa o desactiva el cargo/abono (sin borrarlo).</summary>
