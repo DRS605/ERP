@@ -88,6 +88,10 @@ public static class EndpointsInformes
             .WithSummary("Ventas por artículo del periodo (unidades, ingresos y margen).")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/margen-cliente", MargenClienteAsync)
+            .WithSummary("Rentabilidad por cliente del periodo (ingresos, coste y margen en importe y %).")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/cuadro-mando-comercial", CuadroMandoComercialAsync)
             .WithSummary("Cuadro de mando comercial: KPIs, embudo presupuesto→pedido→albarán→factura y rankings.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -422,6 +426,13 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> VentasArticuloAsync(IContextoEmpresa contexto, GenerarVentasPorArticulo caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> MargenClienteAsync(IContextoEmpresa contexto, GenerarMargenPorCliente caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var (d, h) = RangoPorDefecto(desde, hasta);

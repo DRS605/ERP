@@ -3491,6 +3491,7 @@
         api(`/informes/periodo-medio?desde=${d}&hasta=${h}`).catch(()=>null),
       ]);
       const ci=await api(`/informes/comparativa-interanual?anio=${a}`).catch(()=>null);
+      const mc=await api(`/informes/margen-cliente?desde=${d}&hasta=${h}`).catch(()=>null);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(cm?panelCuadroMando(cm):"")
@@ -3506,6 +3507,7 @@
         +(com?panelComisiones(com):"")
         +panelExtractoHtml()
         +(vc?panelVentasCliente(vc):"")
+        +(mc?panelMargenCliente(mc):"")
         +(va?panelVentasArticulo(va):"")
         +(cp?panelComprasProveedor(cp):"")
         +(rot?panelRotacion(rot):""));
@@ -3681,6 +3683,12 @@
       if(!v.clientes.length) return panel("Ventas por cliente",'<p class="muted">Sin ventas en el periodo.</p>');
       const filas=v.clientes.slice(0,20).map(c=>`<tr><td><strong>${c.cliente}</strong></td><td class="num">${c.numFacturas}</td><td class="num">${eur(c.base)}</td><td class="num"><strong>${eur(c.total)}</strong></td></tr>`).join("");
       return panel("Ventas por cliente",`<table><thead><tr><th>Cliente</th><th class="num">Facturas</th><th class="num">Base</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Total facturado: <strong>${eur(v.total)}</strong> (top 20 clientes).</p>`);
+    }
+    function panelMargenCliente(m){
+      if(!m.clientes.length) return panel("Rentabilidad por cliente",'<p class="muted">Sin ventas con coste en el periodo.</p>');
+      const filas=m.clientes.slice(0,20).map(c=>{const neg=c.margen<0?' style="color:var(--neg)"':'';return `<tr><td><strong>${c.cliente}</strong></td><td class="num">${eur(c.ingresos)}</td><td class="num muted">${eur(c.coste)}</td><td class="num"${neg}><strong>${eur(c.margen)}</strong></td><td class="num muted">${c.margenPorcentaje!=null?numCant(c.margenPorcentaje)+"%":"—"}</td></tr>`;}).join("");
+      const pctTot=m.margenPorcentaje!=null?numCant(m.margenPorcentaje)+"%":"—";
+      return panel("Rentabilidad por cliente",`<p class="muted" style="font-size:12px;margin:0 0 10px">Margen = ingresos − coste de las líneas facturadas. Ordenado por margen (quién deja más beneficio, no solo quién factura más).</p><table><thead><tr><th>Cliente</th><th class="num">Ingresos</th><th class="num">Coste</th><th class="num">Margen</th><th class="num">%</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Margen total: <strong>${eur(m.margen)}</strong> sobre ${eur(m.ingresos)} de ingresos (<strong>${pctTot}</strong>) · top 20 clientes.</p>`);
     }
     function panelVentasArticulo(v){
       if(!v.articulos.length) return panel("Ventas por artículo",'<p class="muted">Sin ventas en el periodo.</p>');

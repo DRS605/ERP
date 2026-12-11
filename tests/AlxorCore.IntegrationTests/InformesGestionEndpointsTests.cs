@@ -71,6 +71,34 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
         w.Margen.Should().Be(80m);        // 200 − 4×30
     }
 
+    private sealed record MargenCli(Guid? ClienteId, string Cliente, decimal Ingresos, decimal Coste, decimal Margen, decimal? MargenPorcentaje);
+    private sealed record MargenClientes(decimal Ingresos, decimal Coste, decimal Margen, decimal? MargenPorcentaje, List<MargenCli> Clientes);
+
+    [Fact]
+    public async Task Margen_por_cliente_ordena_por_margen_y_calcula_porcentaje()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var prod = (await (await cli.PostAsJsonAsync("/productos", new { Nombre = "Widget", PrecioUnitario = 50m, PrecioCompra = 30m, CodigoIva = "IVA21", ControlarStock = true, StockInicial = 100m })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var a = await ClienteAsync(cli, "Cliente A SL");
+        var b = await ClienteAsync(cli, "Cliente B SL");
+        await FacturaAsync(cli, a, "2026-03-01", 50m, prod, "Widget"); // ingresos 100, coste 60, margen 40
+        await FacturaAsync(cli, b, "2026-03-02", 50m, prod, "Widget");
+        await FacturaAsync(cli, b, "2026-03-05", 50m, prod, "Widget"); // B: ingresos 200, coste 120, margen 80
+
+        var r = await cli.GetFromJsonAsync<MargenClientes>("/informes/margen-cliente?desde=2026-01-01&hasta=2026-12-31");
+
+        r!.Clientes.Should().HaveCount(2);
+        r.Clientes[0].Cliente.Should().Be("Cliente B SL"); // más margen primero
+        r.Clientes[0].Margen.Should().Be(80m);
+        r.Clientes[0].MargenPorcentaje.Should().Be(40m); // 80/200
+        r.Clientes[1].Cliente.Should().Be("Cliente A SL");
+        r.Clientes[1].Margen.Should().Be(40m);
+        r.Ingresos.Should().Be(300m);
+        r.Coste.Should().Be(180m);
+        r.Margen.Should().Be(120m);
+        r.MargenPorcentaje.Should().Be(40m);
+    }
+
     [Fact]
     public async Task Compras_por_proveedor_agrega_por_proveedor()
     {
