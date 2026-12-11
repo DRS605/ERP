@@ -1179,7 +1179,7 @@
         <div id="f_lineas">${facLineasHtml()}</div>
         <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>
         <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">Un presupuesto no es un documento fiscal: es editable y no lleva numeración legal. Al aceptarlo se emite una factura real.</p>`,
+        `,
         async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0}));
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const b=JSON.stringify({clienteId:val("f_cli"),diasValidez:Number(val("f_validez")),lineas});
@@ -1221,12 +1221,12 @@
       const cartFilas=cartCobros.map(p=>`<tr><td><input type="checkbox" class="rem_cart_chk" value="${p.id}" style="width:auto"/></td><td><strong>${p.referencia?cpEscapar(p.referencia):'Cartera inicial'}</strong></td><td>${cpEscapar(p.terceroNombre)}</td><td class="muted">${fdate(p.vencimiento)}</td><td class="num"><strong>${eur(p.pendiente)}</strong></td></tr>`).join("");
       const bloqueCartera=cartCobros.length?`<p class="muted" style="font-size:12px;margin:16px 0 6px"><strong>Cartera inicial</strong> (cobros de apertura domiciliables):</p><table><thead><tr><th></th><th>Referencia</th><th>Cliente</th><th>Vencimiento</th><th class="num">Pendiente</th></tr></thead><tbody>${cartFilas}</tbody></table>`:"";
       const cuerpoCobro=(fs.length||cartCobros.length)?`${aviso}${opciones}${fs.length?`<table><thead><tr><th></th><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`:''}${bloqueCartera}
-        <p class="muted" style="font-size:12px;margin:12px 0 0">Marca las facturas o partidas de cartera a domiciliar y genera el fichero SEPA (pain.008 / Norma 19.14). Solo se incluirán las de clientes con IBAN y mandato; el resto se listan como omitidas.</p>`
+        `
         :vacio("facturas","No hay facturas emitidas","Emite facturas para poder domiciliarlas.");
       // Pagos a proveedores (transferencias SEPA / Cuaderno 34).
       const gfilas=(gastos||[]).map(g=>`<tr><td><input type="checkbox" class="pag_chk" value="${g.id}" style="width:auto"/></td><td><strong>${g.concepto}</strong></td><td>${g.proveedorTexto||'—'}</td><td class="muted">${fdate(g.fecha)}</td><td class="num"><strong>${eur(g.total)}</strong></td></tr>`).join("");
       const cuerpoPago=(gastos&&gastos.length)?`<table><thead><tr><th></th><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th class="num">Total</th></tr></thead><tbody>${gfilas}</tbody></table>
-        <p class="muted" style="font-size:12px;margin:12px 0 0">Marca los gastos a pagar y genera el fichero de transferencias SEPA (pain.001 / Cuaderno 34) para tu banco. Solo se incluyen proveedores con IBAN y gastos pendientes.</p>`
+        `
         :vacio("pagos","Sin gastos","Registra gastos de proveedores para poder pagarlos por transferencia.");
       const accCobro=(fs.length||cartCobros.length)?`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="generarCuaderno19()" title="Formato clásico CSB, a validar con el banco">Cuaderno 19 clásico</button><button class="btn small" onclick="generarRemesa()">Generar remesa SEPA</button></div>`:"";
       const accPago=(gastos&&gastos.length)?`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="generarConfirming()" title="Confirming Cuaderno 68, a validar con el banco">Confirming (C68)</button><button class="btn small" onclick="generarTransferencias()">Generar transferencias SEPA</button></div>`:"";
@@ -1280,7 +1280,7 @@
     /* ---------- Conciliación bancaria (Norma 43) ---------- */
     let _concApuntes=null;
     function vConciliacion(){
-      const intro=`<p class="muted" style="margin:0 0 14px">Sube el extracto de tu banco en formato <strong>Norma 43</strong> (Cuaderno 43 / AEB43; casi todos los bancos lo exportan). Casaremos automáticamente cada apunte con la factura o el gasto pendiente que coincida en importe, y podrás registrar el cobro o el pago con un clic.</p>
+      const intro=`
         <label class="btn small" style="cursor:pointer;width:auto;margin:0">Elegir fichero…<input type="file" id="conc_file" accept=".n43,.q43,.txt,text/plain" onchange="concLeer()" style="display:none"/></label> <span id="conc_fname" class="muted" style="font-size:12.5px;margin-left:8px"></span>
         <div id="conc_res" style="margin-top:16px"></div>`;
       view(panel("",intro));
@@ -1303,7 +1303,7 @@
         return `<tr><td class="muted">${fdate(a.fecha)}</td><td>${a.concepto}</td><td class="num"><strong>${imp}</strong></td><td class="right">${acc}</td></tr>`;
       }).join("");
       document.getElementById("conc_res").innerHTML=cab+`<table><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Importe</th><th class="right">Casación</th></tr></thead><tbody>${filas}</tbody></table>
-        <p class="muted" style="font-size:12px;margin:12px 0 0">Solo se sugiere casar apuntes cuyo importe coincide exactamente con el pendiente de una factura (abonos) o un gasto (cargos).</p>`;
+        `;
     }
     async function concRegistrar(i){ const a=_concApuntes.apuntes[i]; if(!a||!a.sugerencia)return;
       try{
@@ -1385,7 +1385,7 @@
         <div class="cart-tot big" style="margin-top:8px"><span>Cobrado</span><span style="color:var(--pos)">${eur(c.totalCobrado)}</span></div>
         <div class="cart-tot"><span>Pagado (salidas)</span><span style="color:var(--neg)">${eur(c.totalPagado)}</span></div>
         <div class="cart-tot big"><span>Neto en caja</span><span>${eur(c.neto)}</span></div>
-        <p class="muted" style="font-size:12px;margin-top:12px">Cobros del día por método de pago. Úsalo para cuadrar la caja al cerrar.</p>`,()=>{}); }
+        `,()=>{}); }
     async function tpvCobrar(){ if(!tpvCart.length){ toast("Añade artículos al ticket.","err"); return; }
       const lineas=tpvCart.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precioUnitario,codigoIva:l.codigoIva}));
       try{ const t=await api("/tickets",{method:"POST",body:JSON.stringify({lineas})});
@@ -1577,7 +1577,7 @@
         <div class="grid2"><div><label>Identificador fiscal</label><input id="su_ident" class="mono" placeholder="Ej. B12345674"/></div><div><label>País emisor</label><input id="su_pais" maxlength="2" placeholder="ES" style="text-transform:uppercase"/></div></div>
         <label>Nombre / razón social</label><input id="su_nombre" placeholder="Ej. Bodega del Sol SL"/>
         <div id="su_apellidos" class="grid2" style="display:${esFisica?'grid':'none'}"><div><label>Primer apellido</label><input id="su_ap1"/></div><div><label>Segundo apellido</label><input id="su_ap2"/></div></div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">El identificador se normaliza (solo letras y números) y es único por grupo: evita dar de alta dos veces el mismo NIF.</p><div id="su_cp"></div>`,
+        <div id="su_cp"></div>`,
         async()=>{
           const body=JSON.stringify({tipo:val("su_tipo"),tipoIdentificador:val("su_tipoid"),identificador:val("su_ident")||null,nombre:val("su_nombre")||null,primerApellido:val("su_ap1")||null,segundoApellido:val("su_ap2")||null,paisEmisor:val("su_pais")||"ES"});
           try{ const g=await api("/sujetos"+(id?"/"+id:""),{method:id?"PUT":"POST",body}); await cpGuardar("sujeto", id?id:(g&&g.id), "cpsuj"); toast("Sujeto guardado.","ok"); ir("sujetos"); }catch(e){ toast(e.message,"err"); }
@@ -1696,7 +1696,7 @@
       }).join("");
       const acciones=`<div style="display:flex;gap:10px;align-items:center"><input id="famBuscar" placeholder="Buscar familia…" style="max-width:220px;padding:8px 12px" oninput="filtrarFamilias()"/><button class="btn small" onclick="modalFamilia()">+ Nueva familia</button></div>`;
       const cuerpo=fams.length
-        ? `<table><thead><tr><th>Familia</th><th>Código</th><th>Ruta completa</th><th></th></tr></thead><tbody id="famBody">${filas}</tbody></table><p class="muted" style="font-size:12px;margin:12px 0 0">Organiza los artículos en familias y subfamilias (árbol). Las familias sirven además para elegir la cuenta contable con las reglas de contabilización.</p>`
+        ? `<table><thead><tr><th>Familia</th><th>Código</th><th>Ruta completa</th><th></th></tr></thead><tbody id="famBody">${filas}</tbody></table>`
         : vacio("productos","Sin familias todavía","Crea familias y subfamilias para clasificar tus artículos (p. ej. Alimentación → Bebidas → Refrescos).",`<button class="btn small" onclick="modalFamilia()">+ Nueva familia</button>`);
       view(panel("",cuerpo,acciones));
     }
@@ -1715,7 +1715,7 @@
            <div style="margin-top:10px">
              <div class="grid2"><div><label>Cuenta de ventas (700…)</label><input id="fa_cv" class="mono" placeholder="Ej. 70000001"/></div><div><label>Cuenta de compras (600…)</label><input id="fa_cc" class="mono" placeholder="Ej. 60000001"/></div></div>
              <div class="grid2"><div><label>IVA por defecto</label><input id="fa_iva" class="mono" placeholder="Ej. IVA21"/></div><div><label>Margen objetivo (%)</label><input id="fa_margen" type="number" step="0.01"/></div></div>
-             <p class="muted" style="font-size:11px;margin:6px 0 0">Los artículos de la familia heredan estos valores por defecto; las cuentas se usan al contabilizar cuando el artículo no tiene una propia.</p>
+             
            </div>
          </details>
          <p class="muted" style="font-size:12px;margin:10px 0 0">Elige una familia padre para crear una <strong>subfamilia</strong>. Una familia no puede colgar de una de sus propias subfamilias.</p><div id="fa_cp"></div>`,
@@ -1767,7 +1767,7 @@
       const estado=d.completa?'<span class="pill ok">Hay stock de todos los componentes</span>':'<span class="pill wait">Faltan componentes (cómpralos o fabrícalos)</span>';
       abrir("Disponibilidad de componentes",`<p style="margin:0 0 10px">${estado}</p>
         <table><thead><tr><th>Componente</th><th class="num">Necesario</th><th class="num">Físico</th><th class="num">Falta</th></tr></thead><tbody>${filas}</tbody></table>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">Lo que falte alimenta automáticamente las <strong>necesidades de compra</strong> (Pedidos de compra).</p>`, null);
+        `, null);
       document.getElementById("modalOk").style.display="none";
     }
     async function modalOrden(){
@@ -1785,7 +1785,7 @@
     }
     async function ofEscandallo(){ const cont=document.getElementById("of_esc"); if(!cont)return; const id=val("of_prod"), cant=Number(val("of_cant")||0);
       try{ const c=await api(`/productos/${id}/composicion`); const filas=c.componentes.map(x=>`<tr><td>${x.nombre}</td><td class="num">${numCant(x.cantidad*cant)} ${x.unidad}</td></tr>`).join("");
-        cont.innerHTML=`<label>Materiales necesarios</label><table><thead><tr><th>Componente</th><th class="num">Cantidad</th></tr></thead><tbody>${filas}</tbody></table><p class="muted" style="font-size:12px;margin:8px 0 0">Al terminar la orden se consumen del almacén y se da entrada del artículo fabricado.</p>`;
+        cont.innerHTML=`<label>Materiales necesarios</label><table><thead><tr><th>Componente</th><th class="num">Cantidad</th></tr></thead><tbody>${filas}</tbody></table>`;
       }catch(e){ cont.innerHTML=''; } }
 
     // ---- Personal: personas con tarifa/hora (para imputar mano de obra a proyectos y producción) ----
@@ -1858,7 +1858,7 @@
       view(panel("",cab+resumen+botones+'<div style="height:12px"></div>'+tabla));
     }
     async function modalFacturarProyecto(id){
-      abrir("Facturar proyecto",`<p class="muted" style="margin:0 0 10px">Se generará una <strong>factura real</strong> al cliente a partir del coste imputado (mano de obra, materiales y gastos), aplicando el margen indicado. El margen del proyecto será el ingreso menos el coste.</p>
+      abrir("Facturar proyecto",`
         <label>Margen sobre coste (%)</label><input id="fp_margen" type="number" step="0.01" value="20"/>`,
         async()=>{ const f=await api("/proyectos/"+id+"/facturar",{method:"POST",body:JSON.stringify({porcentajeMargen:Number(val("fp_margen")||0)})});
           toast("Factura "+f.numeroCompleto+" emitida.","ok"); verProyecto(id); });
@@ -1878,7 +1878,7 @@
       const prods=await api("/productos").catch(()=>[]);
       if(!prods.length){ toast("Crea un artículo primero.","err"); return; }
       const opts=prods.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
-      abrir("Imputar material",`<label>Artículo</label><select id="im_prod">${opts}</select><div class="grid2"><div><label>Cantidad</label><input id="im_cant" type="number" step="0.001" value="1"/></div><div><label>Fecha</label><input id="im_fechaM" type="date"/></div></div><p class="muted" style="font-size:12px;margin:8px 0 0">El coste unitario se calcula según el método de valoración de la empresa (Ajustes).</p>`,
+      abrir("Imputar material",`<label>Artículo</label><select id="im_prod">${opts}</select><div class="grid2"><div><label>Cantidad</label><input id="im_cant" type="number" step="0.001" value="1"/></div><div><label>Fecha</label><input id="im_fechaM" type="date"/></div></div>`,
         async()=>{ await api(`/proyectos/${id}/material`,{method:"POST",body:JSON.stringify({productoId:val("im_prod"),cantidad:Number(val("im_cant")||0),fecha:val("im_fechaM")||null})}); toast("Material imputado.","ok"); verProyecto(id); });
     }
     function modalImputarGasto(id){
@@ -1900,13 +1900,13 @@
       const pName=id=>{ const p=prod.find(x=>x.id===id); return p?p.nombre:(id||"").slice(0,8); };
       const cadRows=(cad||[]).map(c=>{ const est=c.caducado?'<span class="pill neg">Caducado</span>':(c.diasParaCaducar!=null&&c.diasParaCaducar<=7?'<span class="pill" style="background:#fde68a;color:#92400e">Urge</span>':'<span class="pill ok">OK</span>');
         return `<tr><td>${pName(c.productoId)}</td><td class="mono">${c.lote}</td><td>${c.caducidad?fdate(c.caducidad):'—'}</td><td class="num">${c.diasParaCaducar==null?'—':c.diasParaCaducar+' d'}</td><td class="num">${numCant(c.stock)}</td><td>${est}</td></tr>`; }).join("");
-      const panelCad=panel("Caducidades próximas (30 días)",(cad&&cad.length)?`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th class="num">Faltan</th><th class="num">Stock</th><th>Estado</th></tr></thead><tbody>${cadRows}</tbody></table><p class="muted" style="font-size:12px;margin:10px 0 0">Antes sale lo que antes caduca (FEFO). Revisa lo marcado como <strong>Urge</strong> o <strong>Caducado</strong>.</p>`:'<p class="muted">Nada caduca en los próximos 30 días.</p>');
+      const panelCad=panel("Caducidades próximas (30 días)",(cad&&cad.length)?`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th class="num">Faltan</th><th class="num">Stock</th><th>Estado</th></tr></thead><tbody>${cadRows}</tbody></table>`:'<p class="muted">Nada caduca en los próximos 30 días.</p>');
       const fRows=fincas.map(f=>`<tr><td><strong>${f.nombre}</strong></td><td class="mono">${f.codigo}</td><td class="muted">${f.provincia||'—'}</td><td class="num">${f.superficieHa?numCant(f.superficieHa)+' ha':'—'}</td></tr>`).join("");
       const panelFincas=panel("Fincas",fincas.length?`<table><thead><tr><th>Finca</th><th>Código</th><th>Provincia</th><th class="num">Superficie</th></tr></thead><tbody>${fRows}</tbody></table>`:'<p class="muted">Aún no hay fincas. Da de alta tus parcelas de cultivo.</p>',`<button class="btn small" onclick="modalFinca()">+ Nueva finca</button>`);
       const pRows=partidas.map(p=>`<tr><td class="mono">${p.codigo}</td><td>${p.cultivo||'—'}</td><td>${p.fincaNombre||'—'}</td><td class="muted">${p.campania||'—'}</td><td class="right"><button class="btn small secondary" onclick="modalClasificar('${p.id}')">Clasificar</button></td></tr>`).join("");
       const panelPart=panel("Partidas de campo",partidas.length?`<table><thead><tr><th>Partida</th><th>Cultivo</th><th>Finca</th><th>Campaña</th><th></th></tr></thead><tbody>${pRows}</tbody></table>`:'<p class="muted">Aún no hay partidas. Registra cada recolección de campo.</p>',`<button class="btn small" onclick="modalPartida()">+ Nueva partida</button>`);
       const prodOpts=prod.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
-      const panelTraz=panel("Trazabilidad de lote",`<div class="row" style="align-items:end"><div style="flex:2"><label>Artículo</label><select id="tz_prod">${prodOpts}</select></div><div style="flex:1.4"><label>Lote</label><input id="tz_lote" placeholder="Código de lote"/></div><div><button class="btn small" onclick="agroTraza()">Rastrear</button></div></div><div id="tz_res" style="margin-top:12px"><p class="muted" style="font-size:12px">Rastrea un lote: de dónde viene (finca/partida), su caducidad y a dónde ha ido.</p></div>`);
+      const panelTraz=panel("Trazabilidad de lote",`<div class="row" style="align-items:end"><div style="flex:2"><label>Artículo</label><select id="tz_prod">${prodOpts}</select></div><div style="flex:1.4"><label>Lote</label><input id="tz_lote" placeholder="Código de lote"/></div><div><button class="btn small" onclick="agroTraza()">Rastrear</button></div></div><div id="tz_res" style="margin-top:12px"></div>`);
       view(panelCad+panelFincas+panelPart+panelTraz);
     }
     function modalFinca(){ abrir("Nueva finca",
@@ -1923,7 +1923,7 @@
     function modalClasificar(partidaId){ const p=_agroPartidas.find(x=>x.id===partidaId); _clasSalidas=[{prod:"",cat:"",cant:0}];
       const po=_agroProd.map(x=>`<option value="${x.id}">${x.nombre}</option>`).join(""); const ao=_agroAlm.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
       abrir("Clasificar partida "+(p?p.codigo:''),
-       `<p class="muted" style="font-size:12px;margin:0 0 10px">Consume la materia bruta y da de alta las categorías comerciales. Lo que no sale a ninguna categoría es la merma.</p>
+       `
         <div class="grid2"><div><label>Artículo de campo (origen)</label><select id="cl_prod"><option value="">—</option>${po}</select></div><div><label>Almacén</label><select id="cl_alm">${ao}</select></div></div>
         <div class="grid2"><div><label>Cantidad de origen</label><input id="cl_cant" type="number" step="0.001"/></div><div><label>Lote origen</label><input id="cl_lote"/></div></div>
         <label style="margin-top:12px">Categorías de salida</label><div id="cl_sal"></div>
@@ -2002,7 +2002,7 @@
       if(!rep.length){ cont.innerHTML=""; return; }
       window._repos=rep;
       const filas=rep.map((r,i)=>`<tr><td><strong>${cpEscapar(r.nombre)}</strong>${r.referencia?` <span class="muted" style="font-size:12px">${cpEscapar(r.referencia)}</span>`:''}</td><td class="num"><span class="pill ${r.stockActual<=0?'neg':'wait'}">${numCant(r.stockActual)}</span></td><td class="num muted">${numCant(r.stockMinimo)}</td><td class="num"><strong>${numCant(r.cantidadSugerida)}</strong></td><td class="muted">${r.proveedorHabitual?cpEscapar(r.proveedorHabitual):'—'}</td><td class="right"><button class="btn small secondary" onclick="reposPedir(${i})">Pedir</button></td></tr>`).join("");
-      cont.innerHTML=panel("Reposición necesaria",`<p class="muted" style="font-size:12.5px;margin:0 0 10px">Artículos por debajo de su stock mínimo. La cantidad sugerida repone hasta el máximo (o el mínimo si no hay máximo).</p><table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Sugerido</th><th>Proveedor habitual</th><th></th></tr></thead><tbody>${filas}</tbody></table>`);
+      cont.innerHTML=panel("Reposición necesaria",`<table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Sugerido</th><th>Proveedor habitual</th><th></th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorHabitual||null,[{d:r.nombre,c:r.cantidadSugerida,p:r.precioCompra,prodId:r.productoId}]); }
     async function verValoracion(){
@@ -2020,7 +2020,7 @@
       if(!compuestos.length){ toast("No hay artículos compuestos.","err"); return; }
       const prodOpts=compuestos.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const almOpts=_cacheAlm.map(a=>`<option value="${a.id}">${a.codigo} · ${a.nombre}</option>`).join("");
-      abrir("Montar artículo compuesto",`<p class="muted" style="margin:0 0 12px">Se consumen del almacén los componentes de la lista de materiales y se da entrada del artículo montado.</p>
+      abrir("Montar artículo compuesto",`
         <label>Artículo compuesto</label><select id="mo_prod" onchange="montajeEscandallo()">${prodOpts}</select>
         <div class="grid2"><div><label>Cantidad a montar</label><input id="mo_cant" type="number" step="0.001" value="1" oninput="montajeEscandallo()"/></div><div><label>Almacén</label><select id="mo_alm">${almOpts}</select></div></div>
         <div id="mo_esc" style="margin-top:12px"></div>`,
@@ -2142,7 +2142,7 @@
       const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor habitual</span>'}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num"><strong>${numCant(n.aComprar)}</strong></td><td class="num">${eur(n.precioCompra)}</td></tr>`).join("");
       const accion=conProv.length?`<button class="btn small" onclick="generarEncargos()">Generar ${conProv.length} encargo(s)</button>`:"";
       return panel("Necesidades de compra (por ventas)",
-        `<p class="muted" style="margin:0 0 10px">Demanda pendiente (pedidos de venta + componentes de órdenes de fabricación abiertas) menos el stock físico y lo ya pedido a proveedor. Lo que falta es lo que hay que comprar.</p>
+        `
          <table><thead><tr><th>Artículo</th><th>Proveedor habitual</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">A comprar</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
         accion);
     }
@@ -2201,7 +2201,7 @@
     }
     function modalFacturarPedido(id){
       const iva=["IVA21","IVA10","IVA4","IVA0"].map(c=>`<option value="${c}"${c==="IVA21"?" selected":""}>${c.replace("IVA","")+" %"}</option>`).join("");
-      abrir("Facturar pedido",`<p class="muted" style="margin:0 0 12px">Se generará el gasto con IVA soportado (y el asiento si la contabilidad está en modo Completo).</p>
+      abrir("Facturar pedido",`
         <div class="grid2"><div><label>IVA</label><select id="fac_iva">${iva}</select></div><div><label>Retención IRPF (%)</label><input id="fac_irpf" type="number" step="0.01" value="0"/></div></div>`,
         async()=>{ await api(`/compras/pedidos/${id}/facturar`,{method:"POST",body:JSON.stringify({codigoIva:val("fac_iva"),porcentajeIrpf:Number(val("fac_irpf")||0)})});
           toast("Pedido facturado y contabilizado.","ok"); vPedidos(); });
@@ -2259,7 +2259,7 @@
             <td><input type="date" value="${p.fechaRegistro}" onchange="cambiarFechaRegPend('${p.id}',this.value)" style="width:auto;padding:6px 8px;font-size:13px"/></td>
             <td class="num"><strong>${eur(p.total)}</strong></td></tr>`).join("");
           panelPend=panel("Pendientes de contabilizar ("+_cachePendientes.length+")",
-            `<p class="muted" style="margin:0 0 10px">Revisa la <strong>fecha de registro</strong> (editable, útil para facturas recibidas fuera de plazo) y contabiliza. Cada documento generará su asiento con esa fecha.</p>
+            `
              <table><thead><tr><th style="width:34px"></th><th>Documento</th><th>Fecha doc.</th><th>Fecha registro</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`,
             `<button class="btn small" onclick="contabilizarPendientes()">Contabilizar seleccionados</button>`);
         } else {
@@ -2281,7 +2281,7 @@
           ? `<table><thead><tr><th>Operación</th><th>Cuando aplica</th><th>Cuenta</th><th></th></tr></thead><tbody>${filasR}</tbody></table>`
           : vacio("informes","Sin reglas","Sin reglas, las ventas usan la 705 y las compras la 629. Añade reglas para afinar la cuenta por familia o tipo de tercero.");
         panelReglas=panel("Reglas de contabilización",
-          `<p class="muted" style="margin:0 0 10px">Elige la cuenta de ingreso/gasto según la <strong>familia del artículo</strong> y/o el <strong>tipo de cliente/proveedor</strong>. Gana la regla más específica (familia + tipo &gt; familia &gt; tipo &gt; genérica).</p>`+tablaR,
+          ``+tablaR,
           `<button class="btn small" onclick="modalRegla()">+ Nueva regla</button>`);
       }
       // Raíces contables de tercero (solo modo Completo): personalizar 430/400/410/465 por empresa.
@@ -2357,7 +2357,7 @@
           ? `<span class="pill ok">Cerrado hasta el ${fdate(tope)}</span> <span class="muted" style="font-size:12.5px">No se admiten asientos con fecha igual o anterior.</span>`
           : `<span class="pill wait">Sin cierre</span> <span class="muted" style="font-size:12.5px">Cualquier fecha abierta admite asientos.</span>`;
         panelBloqueo=panel("Cierre de periodos",
-          `<p class="muted" style="margin:0 0 12px">Bloquea la contabilidad <strong>hasta una fecha</strong>: una vez declarado un mes o trimestre, nadie podrá añadir, contabilizar ni modificar asientos con esa fecha o anteriores. Es la garantía de integridad frente a una auditoría. Reabrir un periodo es una acción de administrador y queda en el registro de auditoría.</p>
+          `
            <div style="margin-bottom:12px">${estado}</div>
            <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap">
              <div><label style="font-weight:650">Cerrar hasta (inclusive)</label>
@@ -2379,7 +2379,7 @@
           ? `<span class="pill wait">${huecos.length?huecos.length+' hueco(s)':''}${huecos.length&&dups.length?' · ':''}${dups.length?dups.length+' duplicado(s)':''}</span>`
           : '<span class="pill ok">Numeración correlativa sin huecos</span>';
         panelVerif=panel("Verificación de integridad · "+anio,
-          `<p class="muted" style="margin:0 0 12px">Comprobaciones que mira una auditoría: que la contabilidad <strong>cuadra globalmente</strong> y que la numeración de asientos es <strong>correlativa y sin huecos</strong>.</p>
+          `
            <table><tbody>
              <tr><td>Cuadre global (Σ debe = Σ haber)</td><td class="num">${eur(verif.totalDebe)} / ${eur(verif.totalHaber)}</td><td class="right">${estadoCuadre}</td></tr>
              <tr><td>Asientos registrados</td><td class="num">${verif.numeroAsientos}${verif.primerNumero?` (#${verif.primerNumero}–#${verif.ultimoNumero})`:''}</td><td class="right">${estadoNum}</td></tr>
@@ -2419,7 +2419,7 @@
              </div>`
           : vacio("informes","Sin presupuesto ni movimientos","Define el presupuesto anual por cuenta para comparar lo previsto con lo real.");
         panelPresupuesto=panel("Presupuesto vs real · "+anio,
-          `<p class="muted" style="margin:0 0 4px">Compara el importe previsto de cada cuenta de gastos e ingresos con lo contabilizado y muestra la <strong>desviación</strong> (verde = favorable, rojo = desfavorable).</p>`+cuerpo,
+          ``+cuerpo,
           `<button class="btn small" onclick="modalPresupuesto(${anio})">Editar presupuesto</button>`);
       }
       // Ratios financieros: liquidez, solvencia, endeudamiento y rentabilidad (referencias orientativas).
@@ -2449,7 +2449,7 @@
           ${row("Rotación de activo",nf(r.rotacionActivo,"x"),'',"Ingresos / Activo")}
         </tbody></table>`;
         panelRatios=panel("Ratios financieros · "+anio,
-          `<p class="muted" style="margin:0 0 10px">Indicadores de liquidez, solvencia y rentabilidad calculados desde las Cuentas Anuales. Verde = holgado, ámbar = ajustado, rojo = tensión (referencias orientativas).</p>`+tabla);
+          ``+tabla);
       }
       // Comparativa multi-ejercicio: evolución de las cifras clave con variación año a año.
       let panelComparativa="";
@@ -2477,7 +2477,7 @@
           ${fila("Patrimonio neto",e=>e.patrimonioNeto,false)}
         </tbody></table>`;
         panelComparativa=panel("Comparativa de ejercicios",
-          `<p class="muted" style="margin:0 0 10px">Evolución de las cifras clave en los últimos ejercicios, con la variación del último frente al anterior (verde = mejora, rojo = empeora).</p>`+tabla);
+          ``+tabla);
       }
       // Libro mayor / extracto de cuenta + punteo: elegir cuenta y rango de fechas, y conciliar.
       let panelMayor="";
@@ -2627,7 +2627,7 @@
       const filas=gestion.map(c=>`<tr><td><strong>${c.codigo}</strong></td><td class="muted">${cpEscapar(c.nombre)}</td>
         <td style="width:150px"><input type="number" step="0.01" min="0" class="pres-inp" data-cta="${c.codigo}" value="${mapa[c.codigo]!=null?mapa[c.codigo]:''}" placeholder="0,00" style="width:130px;padding:6px 8px;font-size:13px;text-align:right"/></td></tr>`).join("");
       abrir("Presupuesto "+anio,
-        `<p class="muted" style="margin:0 0 10px">Importe anual previsto por cuenta de gestión. Déjalo vacío o en 0 para no presupuestar esa cuenta.</p>
+        `
          <table><thead><tr><th>Cuenta</th><th>Nombre</th><th class="num">Presupuesto anual</th></tr></thead><tbody>${filas}</tbody></table>`,
         async()=>{
           const lineas=[...document.querySelectorAll(".pres-inp")].map(i=>({cuentaCodigo:i.getAttribute("data-cta"),importe:parseFloat(i.value||"0")||0}));
@@ -2667,7 +2667,7 @@
         </div>
         <label style="margin-top:14px">Cuenta contable</label>
         <select id="rg_cuenta">${ctaOpts}</select>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">Indica al menos familia o tipo. La regla más específica gana cuando varias encajan.</p>`,
+        `,
         async()=>{
           const b=JSON.stringify({sentido:val("rg_sentido"),familia:val("rg_familia")||null,tipoTercero:val("rg_tipo")||null,cuentaCodigo:val("rg_cuenta")});
           await api("/contabilidad/reglas"+(r?"/"+r.id:""),{method:r?"PUT":"POST",body:b});
@@ -2756,7 +2756,7 @@
         return b.join(" ");
       };
       const filas=ps.map(p=>`<tr><td><strong>${p.numeroCompleto}</strong></td><td>${p.clienteNombre}</td><td class="muted">${fdate(p.fecha)}</td><td class="num"><strong>${eur(p.total)}</strong></td><td class="right">${estadoPillPV(p.estado)}</td><td class="right" style="white-space:nowrap">${acc(p)}</td></tr>`).join("");
-      const nota=ps.length?`<p class="muted" style="margin:0 0 10px">Al <strong>confirmar</strong> se <strong>reserva</strong> el stock de los artículos; al <strong>entregar</strong> (albarán) se da la <strong>salida real</strong> y se consume la reserva; al <strong>cancelar</strong> se libera. Todo visible en Inventario › Disponibilidad y reservas.</p>`:"";
+      const nota=ps.length?``:"";
       const cuerpo=ps.length?nota+`<table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("facturas","Sin pedidos de venta","Crea un pedido de venta, entrégalo con albaranes y factúralo cuando quieras (genera una factura real).",`<button class="btn small" onclick="modalPedidoVenta()">+ Nuevo pedido</button>`);
       view(panel("Pedidos de venta",cuerpo,`<button class="btn small" onclick="modalPedidoVenta()">+ Nuevo pedido</button>`));
@@ -2784,7 +2784,7 @@
       const p=await api("/pedidos-venta/"+id);
       const filas=p.lineas.filter(l=>l.pendienteServir>0).map(l=>`<tr><td>${l.descripcion}</td><td class="num muted">${l.pendienteServir}</td><td><input type="number" step="0.001" min="0" max="${l.pendienteServir}" value="${l.pendienteServir}" class="ent-cant" data-id="${l.id}" style="width:100px;padding:6px 8px"/></td></tr>`).join("");
       if(!filas){ toast("No queda nada pendiente de entregar.","err"); return; }
-      abrir("Albarán de entrega · pedido "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">Indica las cantidades entregadas. El albarán da la <strong>salida real</strong> de stock y consume la reserva de los artículos.</p>
+      abrir("Albarán de entrega · pedido "+p.numeroCompleto,`
         <table><thead><tr><th>Línea</th><th class="num">Pendiente</th><th>Entregar</th></tr></thead><tbody>${filas}</tbody></table>
         <label style="margin-top:12px">Referencia</label><input id="ent_ref" placeholder="Ej. Entrega parcial"/>`,
         async()=>{ const lineas=[...document.querySelectorAll('.ent-cant')].map(i=>({lineaPedidoId:i.dataset.id,cantidad:Number(i.value||0)})).filter(l=>l.cantidad>0);
@@ -2829,7 +2829,7 @@
         ? `<table><thead><tr><th>Inmovilizado</th><th>Amortización</th><th class="num">Adquisición</th><th class="num">Amort. acum.</th><th class="num">Valor neto</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table>`
         : vacio("inmovilizado","Sin inmovilizados","Da de alta tus activos (maquinaria, mobiliario, vehículos…) con su amortización contable y fiscal.",`<button class="btn small" onclick="modalInmovilizado()">+ Nuevo inmovilizado</button>`);
       const panelAmortizar=panel("Amortización del ejercicio",
-        `<p class="muted" style="margin:0 0 10px">Genera la dotación contable (68x → 28x) de todos los activos y, por la diferencia con la amortización fiscal, el asiento de <strong>impuesto diferido</strong> (4740/479 contra 6301). Es idempotente: no repite periodos ya contabilizados.</p>
+        `
          <div class="grid2" style="align-items:end">
            <div><label>Ejercicio</label><input id="am_anio" type="number" value="${anio}"/></div>
            <div><label>Tipo Impuesto de Sociedades (%)</label><input id="am_tipo" type="number" step="0.01" value="25"/></div>
@@ -2877,7 +2877,7 @@
             <div><label>% degresivo</label><input id="in_pf" type="number" step="0.01" value="0"/></div></div>
           </div>
         </div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">La amortización fiscal suele ser más acelerada; la diferencia genera el impuesto diferido. El % degresivo solo se usa con el método degresivo.</p>`,
+        `,
         async()=>{
           const cuerpo={
             codigo:val("in_cod"), descripcion:val("in_desc"),
@@ -2904,7 +2904,7 @@
     function modalBaja(id,codigo){
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Dar de baja · "+codigo,
-        `<p class="muted">Baja sin contraprestación: el valor neto contable pendiente se lleva a pérdidas (671) y se cancela la amortización acumulada.</p>
+        `
          <label>Fecha de baja</label><input id="ba_fecha" type="date" value="${hoy}"/>`,
         async()=>{
           await api("/contabilidad/inmovilizado/"+id+"/baja",{method:"POST",body:JSON.stringify({fecha:val("ba_fecha")})});
@@ -2914,7 +2914,7 @@
     function modalEnajenar(id,codigo){
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Vender (enajenar) · "+codigo,
-        `<p class="muted">El resultado (precio − valor neto) se registra como beneficio (771) o pérdida (671).</p>
+        `
          <div class="grid2">
            <div><label>Fecha</label><input id="en_fecha" type="date" value="${hoy}"/></div>
            <div><label>Precio de venta (€)</label><input id="en_precio" type="number" step="0.01" placeholder="10000"/></div>
@@ -2969,7 +2969,7 @@
         <td class="right" style="white-space:nowrap">${acciones(f)}</td></tr>`).join("");
       const tabla=rs.length?`<table><thead><tr><th>Documento</th><th>Proveedor</th><th>Nº</th><th>Fecha</th><th class="num">Base</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("gastos","La bandeja está vacía","Las facturas que lleguen por correo o subas a mano aparecerán aquí para revisarlas y contabilizarlas.",`<button class="btn small" onclick="subirFacturaRecibida()">+ Subir factura</button>`);
-      const intro=`<p class="muted" style="margin:0 0 16px">Revisa cada factura, confirma sus datos y contabilízala en un clic (genera el gasto con IVA soportado). <strong>Nunca se contabiliza nada sin validar antes.</strong></p>`;
+      const intro=``;
       view(panel("Buzón de facturas de proveedor",intro+tabla,`<button class="btn small" onclick="subirFacturaRecibida()">+ Subir factura</button>`));
     }
     let _cacheProvRec=[];
@@ -2994,7 +2994,7 @@
       const opts=_cacheProvRec.map(p=>`<option value="${p.id}"${p.id===f.proveedorId?" selected":""}>${p.nombre}</option>`).join("");
       const iva=["IVA21","IVA10","IVA4","IVA0"].map(c=>`<option value="${c}"${(f.codigoIva||"IVA21")===c?" selected":""}>${c.replace("IVA","")+" %"}</option>`).join("");
       abrir("Revisar factura recibida",`
-        <p class="muted" style="margin:0 0 12px">Confirma o corrige los datos antes de contabilizar.</p>
+        
         <label>Proveedor</label>
         <select id="vr_prov"><option value="">— Escribir a mano —</option>${opts}</select>
         <label>o nombre del proveedor (si no está en la lista)</label>
@@ -3078,7 +3078,7 @@
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(2,1fr);max-width:560px">
         <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val" style="color:var(--pos)">${eur(pendCobro)}</div></div>
         <div class="kpi"><div class="lbl">Pendiente de pago</div><div class="val" style="color:var(--neg)">${eur(pendPago)}</div></div></div>`;
-      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Cobros y pagos que ya estaban pendientes al implantar la empresa. Son partidas de apertura (no facturas): no tocan VeriFactu ni contabilidad —su contrapartida está en los saldos iniciales— pero suman al riesgo del tercero, y aquí registras sus cobros y pagos.</p>`;
+      const intro=``;
       const cuerpo=lista.length?intro+`<table><thead><tr><th>Tipo</th><th>Tercero</th><th>Referencia</th><th>Vencimiento</th><th class="num">Importe</th><th class="num">Pendiente</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("cobros","Sin cartera inicial","Carga aquí los cobros y pagos que quedaron pendientes en el sistema anterior al implantar la empresa.",`<button class="btn small" onclick="modalPartidaCartera()">+ Nueva partida</button>`);
       view(kpis+panel("Cartera inicial",cuerpo,`<button class="btn small" onclick="modalPartidaCartera()">+ Nueva partida</button>`));
@@ -3106,7 +3106,7 @@
       const [lista,pos]=await Promise.all([api("/tesoreria/cuentas-bancarias").catch(()=>[]),api("/tesoreria/posicion").catch(()=>null)]);
       window._cbList=lista;
       const filas=lista.map((c,i)=>`<tr><td><strong>${cpEscapar(c.alias)}</strong>${c.predeterminada?' <span class="pill ok" style="font-size:10px">Predeterminada</span>':''}</td><td class="mono">${cpEscapar(c.iban)}</td><td class="muted">${c.banco?cpEscapar(c.banco):'—'}</td><td class="num"><strong>${eur(c.saldoActual)}</strong>${c.saldoActualizadoEn?`<div class="muted" style="font-size:11px">${fdate(c.saldoActualizadoEn)}</div>`:''}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="cbSaldo('${c.id}',${c.saldoActual})">Fijar saldo</button> ${c.predeterminada?'':`<button class="btn small ghost" onclick="cbPredet('${c.id}')">Predet.</button> `}<button class="btn small ghost" onclick="modalCuentaBanco(${i})">Editar</button> <button class="btn small ghost" onclick="cbBorrar('${c.id}')" title="Eliminar">✕</button></td></tr>`).join("");
-      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Las cuentas bancarias de la empresa. La predeterminada se usa para cobros y pagos; podrás referenciarlas desde remesas, préstamos y conciliación. El <strong>saldo</strong> alimenta la posición consolidada y el saldo de partida de la proyección.</p>`;
+      const intro=``;
       let posHtml="";
       if(pos && pos.cuentas && pos.cuentas.length){
         const porBanco=(pos.porBanco||[]).map(b=>`<div><span class="muted" style="font-size:12px">${cpEscapar(b.banco)} (${b.cuentas})</span><br><strong>${eur(b.saldo)}</strong></div>`).join("");
@@ -3121,7 +3121,7 @@
     function cbSaldo(id,actual){
       abrir("Fijar saldo de la cuenta",
         `<label>Saldo actual (€)</label><input id="cb_saldo" type="number" step="0.01" value="${actual}"/>
-         <p class="muted" style="font-size:12px;margin-top:8px">Introduce el saldo real de la cuenta. Se reflejará en la posición consolidada y como saldo de partida de la proyección de tesorería.</p>`,
+         `,
         async()=>{ await api("/tesoreria/cuentas-bancarias/"+id+"/saldo",{method:"PUT",body:JSON.stringify({saldo:parseFloat(val("cb_saldo")||"0")||0})}); toast("Saldo actualizado.","ok"); vCuentasBanco(); });
     }
     function modalCuentaBanco(i){
@@ -3153,7 +3153,7 @@
         return `<tr><td>${tipoPill}</td><td><strong>${cpEscapar(f.descripcion)}</strong>${f.entidad?`<div class="muted" style="font-size:12px">${cpEscapar(f.entidad)}</div>`:''}</td><td class="num">${eur(f.capital)}</td><td class="muted">${f.tipoInteresAnual}%</td><td class="num">${eur(f.cuotaPeriodica)}</td><td class="num"><strong>${eur(f.pendienteActual)}</strong></td><td class="muted">${f.cuotasPagadas}/${f.numeroCuotas}</td><td class="muted">${f.proximaCuota?fdate(f.proximaCuota):'—'}</td><td class="right">${estPill}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="verCuadro('${f.id}','${cpEscapar(f.descripcion).replace(/'/g,'')}')">Cuadro</button> ${acc} ${desh} <button class="btn small ghost" onclick="finCancelar('${f.id}')" title="Cancelar">✕</button></td></tr>`;
       }).join("");
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:320px"><div class="kpi"><div class="lbl">Capital pendiente total</div><div class="val">${eur(totalPend)}</div></div></div>`;
-      const intro=`<p class="muted" style="margin:0 0 12px;font-size:12.5px">Préstamos y leasing con su cuadro de amortización (método francés). Marca las cuotas según las pagas; las cuotas futuras alimentan la previsión de tesorería. En el leasing, el <strong>valor residual</strong> queda como opción de compra al final.</p>`;
+      const intro=``;
       const cuerpo=lista.length?intro+`<table><thead><tr><th>Tipo</th><th>Descripción</th><th class="num">Capital</th><th>Interés</th><th class="num">Cuota</th><th class="num">Pendiente</th><th>Cuotas</th><th>Próxima</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("prevision","Sin préstamos ni leasing","Da de alta tus préstamos y contratos de leasing para llevar su cuadro de amortización y verlos en la previsión de tesorería.",`<button class="btn small" onclick="modalFinanciacion()">+ Nueva financiación</button>`);
       view(kpis+panel("Préstamos y leasing",cuerpo,`<button class="btn small" onclick="modalFinanciacion()">+ Nueva financiación</button>`));
@@ -3317,7 +3317,7 @@
         :`<tr><td colspan="3" class="muted">Aún no hay tipos de cambio. Añade uno para poder facturar o valorar en divisa.</td></tr>`;
       const opcNoEur=cat.filter(d=>d.codigo!=="EUR").map(d=>`<option value="${d.codigo}">${d.codigo} · ${d.nombre}</option>`).join("");
       const panelTc=panel("Tipos de cambio",
-        `<p class="muted" style="margin:0 0 12px">La moneda funcional es el <strong>euro</strong>. La tasa es cuántos euros vale <strong>una unidad</strong> de la divisa (p. ej. USD 0,92 ⇒ 1 USD = 0,92 €). Al convertir a una fecha se usa la tasa más reciente anterior o igual.</p>
+        `
          <table><thead><tr><th>Divisa</th><th>Fecha</th><th class="num">Tasa (€/ud)</th></tr></thead><tbody>${filasTc}</tbody></table>`,
         `<button class="btn small" onclick="modalTipoCambio()">+ Tipo de cambio</button>`);
       const panelConv=panel("Conversor",
@@ -3328,7 +3328,7 @@
            <button class="btn small" onclick="convertirDivisa()">Convertir a €</button>
          </div><div id="cv_res" style="margin-top:10px" class="muted"></div>`);
       const panelDif=panel("Diferencias de cambio (valoración)",
-        `<p class="muted" style="margin:0 0 10px">Calcula las diferencias de cambio de posiciones abiertas en divisa a una fecha (p. ej. el cierre). Positivas → cuenta 768; negativas → 668.</p>
+        `
          <div style="display:flex;gap:10px;align-items:end;margin-bottom:10px"><div><label style="font-size:11px;color:var(--muted);display:block">Fecha de valoración</label><input id="df_fecha" type="date" value="${hoy}"/></div>
          <button class="btn small secondary" onclick="difAnadir()">+ Posición</button><button class="btn small" onclick="calcularDiferencias()">Calcular</button></div>
          <div id="df_lineas"></div><div id="df_res" style="margin-top:12px"></div>`,``);
@@ -3381,7 +3381,7 @@
       const filasR=reglas.length?reglas.map(r=>`<tr><td><strong>${r.tipoDocumento}</strong></td><td class="num">${eur(r.umbralImporte)}</td><td>${r.activa?'<span class="pill ok">Activa</span>':'<span class="pill">Inactiva</span>'}</td><td class="num"><button class="btn small ghost" onclick="modalRegla(${JSON.stringify(r).replace(/"/g,'&quot;')})">Editar</button></td></tr>`).join("")
         :`<tr><td colspan="4" class="muted">Sin reglas. Define un umbral por tipo de documento para exigir una segunda firma a partir de cierto importe.</td></tr>`;
       const panelR=panel("Reglas por umbral",
-        `<p class="muted" style="margin:0 0 12px">A partir del umbral, la operación de ese tipo requiere aprobación de <strong>otra</strong> persona (segregación de funciones: quien solicita no puede aprobar).</p>
+        `
          <table><thead><tr><th>Tipo de documento</th><th class="num">Umbral</th><th>Estado</th><th></th></tr></thead><tbody>${filasR}</tbody></table>`,
         `<button class="btn small" onclick="modalRegla()">+ Regla</button>`);
 
@@ -3439,14 +3439,14 @@
       const filasC=claves.length?claves.map(c=>`<tr><td><strong>${c.nombre}</strong></td><td class="mono muted">${c.prefijo}…</td><td>${c.activa?'<span class="pill ok">Activa</span>':'<span class="pill">Revocada</span>'}</td><td class="muted">${c.ultimoUsoEn?fdate(c.ultimoUsoEn):'—'}</td><td class="num">${c.activa?`<button class="btn small ghost" onclick="revocarClave('${c.id}')">Revocar</button>`:''}</td></tr>`).join("")
         :`<tr><td colspan="5" class="muted">Sin claves. Crea una para que otra aplicación consulte tus datos por la API pública.</td></tr>`;
       const panelC=panel("Claves de API",
-        `<p class="muted" style="margin:0 0 12px">Autentican la <strong>API pública</strong> (<span class="mono">/api/v1</span>) con la cabecera <span class="mono">X-Api-Key</span>. El secreto se muestra <strong>una sola vez</strong> al crearla.</p>
+        `
          <table><thead><tr><th>Nombre</th><th>Prefijo</th><th>Estado</th><th>Último uso</th><th></th></tr></thead><tbody>${filasC}</tbody></table>`,
         `<button class="btn small" onclick="modalClaveApi()">+ Clave de API</button>`);
 
       const filasW=webhooks.length?webhooks.map(w=>`<tr><td class="mono">${w.url}</td><td>${(w.eventos||[]).map(e=>`<span class="pill" style="font-size:11px">${e}</span>`).join(" ")}</td><td>${w.activa?'<span class="pill ok">Activo</span>':'<span class="pill">Inactivo</span>'}</td><td class="num">${w.activa?`<button class="btn small ghost" onclick="eliminarWebhook('${w.id}')">Eliminar</button>`:''}</td></tr>`).join("")
         :`<tr><td colspan="4" class="muted">Sin webhooks. Suscribe una URL para recibir avisos (POST firmado) cuando ocurran eventos.</td></tr>`;
       const panelW=panel("Webhooks",
-        `<p class="muted" style="margin:0 0 12px">Enviamos un <span class="mono">POST</span> JSON firmado (HMAC-SHA256 en la cabecera <span class="mono">X-Alxor-Firma</span>) a tu URL cuando ocurre un evento suscrito. Con reintentos automáticos.</p>
+        `
          <table><thead><tr><th>URL</th><th>Eventos</th><th>Estado</th><th></th></tr></thead><tbody>${filasW}</tbody></table>`,
         `<button class="btn small" onclick="modalWebhook()">+ Webhook</button>`);
 
@@ -3873,7 +3873,7 @@
       </div>`;
       const filas=b.porProducto.map(p=>`<tr><td><strong>${p.descripcion}</strong></td><td class="num muted">${p.cantidad}</td><td class="num">${eur(p.ingresos)}</td><td class="num">${eur(p.coste)}</td><td class="num"><strong>${eur(p.margen)}</strong></td></tr>`).join("");
       const tabla=b.porProducto.length?`<table><thead><tr><th>Artículo / concepto</th><th class="num">Uds.</th><th class="num">Ingresos</th><th class="num">Coste</th><th class="num">Margen</th></tr></thead><tbody>${filas}</tbody></table>`:'<p class="muted">Sin ventas en el periodo.</p>';
-      const nota=`<p class="muted" style="font-size:12px;margin:14px 0 0"><strong>Margen bruto</strong> = ventas − coste (precio de compra congelado al facturar). <strong>Beneficio neto</strong> = margen bruto − gastos genéricos del periodo.</p>`;
+      const nota=``;
       return panel(`Beneficio · ${anio}`,cabecera+tabla+nota);
     }
     function selTrim(anio){
@@ -3954,7 +3954,7 @@
         return `<tr><td><strong class="mono">${s.prefijo}</strong>${def}</td><td class="muted">${s.tipoDocumento}</td><td class="muted">${s.ejercicio}</td><td class="num mono">${prox}</td></tr>`;}).join("");
       const cuerpo=series.length?`<table><thead><tr><th>Serie</th><th>Documento</th><th>Ejercicio</th><th class="num">Próximo número</th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("ajustes","Aún no hay series propias","La serie <b>FA</b> se crea sola al emitir tu primera factura. Crea más series (p. ej. <b>R</b> para rectificativas o <b>T</b> para tickets) cuando las necesites.",`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
-      const intro=`<p class="muted" style="margin:0 0 16px">Cada serie numera sus facturas de forma <strong>correlativa y sin huecos</strong>, y reinicia el contador cada ejercicio. Al emitir una factura podrás elegir en qué serie va.</p>`;
+      const intro=``;
       return panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
     }
     const CLASES_IVA=[["Ordinario","Ordinario (repercute IVA)"],["Exento","Exento (art. 20 LIVA)"],["NoSujeto","No sujeto (art. 7 LIVA)"],["InversionSujetoPasivo","Inversión del sujeto pasivo"],["Importacion","Importación"],["Intracomunitario","Intracomunitario (exento)"],["Viajeros","Régimen de viajeros (DIVA)"],["BienesUsados","Bienes usados · REBU"],["AgenciasViajes","Agencias de viajes"],["OroInversion","Oro de inversión"],["CriterioCaja","Criterio de caja"],["AgriculturaCompensacion","Agricultura · REAGP"],["Exportacion","Exportación (exenta)"],["VentanillaUnicaOSS","Ventanilla única · OSS"]];
@@ -4039,7 +4039,7 @@
         return `<tr><td><strong>${a.nombre}</strong></td><td>${estado}</td></tr>`;}).join("");
       const cuerpo=lista.length?`<table><thead><tr><th>Actividad de negocio</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("ajustes","Sin actividades de negocio","Define las actividades (líneas o divisiones de negocio) para segmentar la operativa y la visibilidad por usuario.");
-      const intro=`<p class="muted" style="margin:0 0 16px">Las actividades de negocio (líneas o divisiones) permiten segmentar la operativa y controlar qué áreas y artículos ve cada usuario.</p>`;
+      const intro=``;
       return panel("Actividades de negocio",intro+cuerpo);
     }
     async function panelCaracteristicasHtml(){
@@ -4123,7 +4123,7 @@
         return `<tr><td><strong class="mono">${s.prefijo}</strong>${def}</td><td class="muted">${s.tipoDocumento}</td><td class="muted">${s.ejercicio}</td><td class="num mono">${prox}</td></tr>`;}).join("");
       const cuerpo=series.length?`<table><thead><tr><th>Serie</th><th>Documento</th><th>Ejercicio</th><th class="num">Próximo número</th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("ajustes","Aún no hay series propias","La serie <b>FA</b> se crea sola al emitir tu primera factura. Crea más series (p. ej. <b>R</b> para rectificativas o <b>T</b> para tickets) cuando las necesites.",`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
-      const intro=`<p class="muted" style="margin:0 0 16px">Cada serie numera sus facturas de forma <strong>correlativa y sin huecos</strong>, y reinicia el contador cada ejercicio. Al emitir una factura podrás elegir en qué serie va.</p>`;
+      const intro=``;
       const panelSeries=panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
       let panelAsig="";
       try{ panelAsig=await panelAsignacionesHtml(); }catch(e){ panelAsig=""; }
@@ -4166,7 +4166,7 @@
         <span style="width:22px;height:22px;border-radius:7px;flex:none;background:linear-gradient(135deg,${p.brand1},${p.brand2})"></span>
         <span style="text-align:left"><strong style="font-size:13px">${p.nombre}</strong></span></button>`).join("");
       const sel=`<select id="selPaleta" onchange="aplicarPaleta(this.value)" style="max-width:260px">${Object.entries(PALETAS).map(([id,p])=>`<option value="${id}"${id===act?' selected':''}>${p.nombre}</option>`).join("")}</select>`;
-      const cuerpo=`<p class="muted" style="margin:0 0 12px">Elige el color principal del programa. Se aplica al instante y se recuerda en este equipo. El tema claro/oscuro se cambia con el botón ☀/🌙 de arriba.</p>
+      const cuerpo=`
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">${muestras}</div>
         <label>Paleta</label>${sel}`;
       return panel("Apariencia",cuerpo);
@@ -4181,7 +4181,7 @@
       const tarjetas=planes.map(([k,n,precio,d])=>`<label style="display:block;border:1.5px solid ${k===actual?'var(--brand1)':'var(--line)'};border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer">
         <div style="display:flex;align-items:center;gap:10px"><input type="radio" name="plan_sel" value="${k}" ${k===actual?'checked':''} style="width:auto" onchange="guardarPlan('${k}')"><strong>${n}</strong> <span class="muted" style="font-size:12.5px">· ${precio}</span>${k===actual?'<span class="pill ok" style="margin-left:auto">Actual</span>':''}</div>
         <div class="muted" style="font-size:12.5px;margin:4px 0 0 26px">${d}</div></label>`).join("");
-      return panel("Plan de suscripción",`<p class="muted" style="margin:0 0 12px">El plan determina qué secciones aparecen en el menú. Puedes cambiarlo cuando quieras.</p>${tarjetas}`);
+      return panel("Plan de suscripción",`${tarjetas}`);
     }
     async function guardarPlan(plan){
       try{ await api("/empresas/actual/plan",{method:"PUT",body:JSON.stringify({plan})});
@@ -4194,12 +4194,12 @@
       const cuerpo=e.activo
         ? `<p class="muted" style="margin:0 0 12px">La verificación en dos pasos está <strong style="color:var(--pos)">activa</strong>. Te quedan <strong>${e.codigosRecuperacionPendientes}</strong> códigos de recuperación.</p>
            <button class="btn small ghost" onclick="desactivar2fa()">Desactivar 2FA</button>`
-        : `<p class="muted" style="margin:0 0 12px">Añade una segunda capa de seguridad: al entrar pedirá un código de tu app de autenticación (Google Authenticator, Authy, 1Password…).</p>
+        : `
            <button class="btn small" onclick="preparar2fa()">Activar verificación en dos pasos</button>`;
       const exige=emp&&emp.exigirDobleFactor;
       const politica=`<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"/>
         <p style="margin:0 0 6px"><strong>Política de la empresa</strong></p>
-        <p class="muted" style="margin:0 0 10px;font-size:12.5px">Si la activas, <strong>todos los usuarios</strong> deberán tener la verificación en dos pasos para entrar en esta empresa. Quien no la tenga, no podrá acceder hasta activarla.</p>
+        
         <label class="sw"><input type="checkbox" id="exige2fa" ${exige?"checked":""} onchange="toggleExigir2fa(this.checked)"/> Exigir 2FA a todos los usuarios de la empresa</label>`;
       return panel("Seguridad · verificación en dos pasos (2FA)",cuerpo+politica);
     }
@@ -4236,7 +4236,7 @@
       const color=e.colorPrincipal||"#0EA5B7";
       const logoImg=e.logoPng?`<img id="pl_logo_prev" src="data:image/png;base64,${e.logoPng}" alt="logo" style="max-height:60px;max-width:200px;border:1px solid var(--line);border-radius:8px;padding:6px;background:#fff"/>`
         :`<img id="pl_logo_prev" alt="" style="display:none;max-height:60px;max-width:200px;border:1px solid var(--line);border-radius:8px;padding:6px;background:#fff"/>`;
-      const cuerpo=`<p class="muted" style="margin:0 0 14px">Personaliza cómo se ven tus <strong>facturas, tickets y presupuestos</strong>: logotipo, color, datos de contacto y texto de pie. Los cambios se aplican al generar el próximo PDF.</p>
+      const cuerpo=`
         <label>Razón social (encabeza el documento)</label><input id="pl_razon" value="${(e.razonSocial||'').replace(/"/g,'&quot;')}"/>
         <div class="grid2" style="margin-top:10px"><div><label>Dirección</label><input id="pl_calle" value="${(e.calle||'').replace(/"/g,'&quot;')}" placeholder="Calle y número"/></div><div><label>Código postal</label><input id="pl_cp" value="${e.codigoPostal||''}"/></div></div>
         <div class="grid2" style="margin-top:10px"><div><label>Población</label><input id="pl_pob" value="${(e.poblacion||'').replace(/"/g,'&quot;')}"/></div><div><label>Provincia</label><input id="pl_prov" value="${(e.provincia||'').replace(/"/g,'&quot;')}"/></div></div>
@@ -4269,7 +4269,7 @@
       const fila=(tipo,titulo,cols)=>`<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)">
         <div style="flex:1"><strong>${titulo}</strong><div class="muted" style="font-size:12px">Columnas: ${cols}</div></div>
         <label class="btn small ghost" style="cursor:pointer;width:auto;margin:0">Elegir Excel…<input type="file" accept=".xlsx" style="display:none" onchange="importarExcel('${tipo}',this)"/></label></div>`;
-      const cuerpo=`<p class="muted" style="margin:0 0 10px">Sube un <strong>.xlsx</strong> para cargar los datos de arranque. Primero se previsualiza (sin aplicar) y confirmas antes de guardar.</p>
+      const cuerpo=`
         ${fila('saldos','Saldos contables (asiento de apertura)','cuenta, debe, haber')}
         ${fila('cartera','Cartera inicial (cobros/pagos pendientes)','sentido (cobro/pago), tercero, referencia, importe, vencimiento')}
         ${fila('stock','Existencias iniciales','referencia, cantidad')}`;
@@ -4291,7 +4291,7 @@
     async function panelRiesgoHtml(){
       const emp=await api("/empresas/actual");
       const modo=emp.controlRiesgo||"Aviso";
-      const cuerpo=`<p class="muted" style="margin:0 0 12px">Cuando un cliente o proveedor supera su <strong>límite de riesgo</strong> (editable en su ficha) al emitir un documento, el programa puede <strong>avisar</strong>, <strong>bloquear</strong> la operación o <strong>forzar el cobro al contado</strong> (solo en facturas de venta; en compras equivale a avisar).</p>
+      const cuerpo=`
         <label>Control de riesgo</label>
         <select style="max-width:300px" onchange="cambiarControlRiesgo(this.value)">
           <option value="Aviso"${modo==="Aviso"?" selected":""}>Avisar (no bloquea)</option>
@@ -4321,7 +4321,7 @@
       const cuerpo=formas.length
         ? `<table><thead><tr><th>Forma de pago</th><th>Comportamiento</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         : vacio("cobros","Sin formas de pago","Crea modalidades como «Contado (pagado)» o «Transferencia 30 días». Las que no generan vencimiento y registran el pago dejan el documento saldado al momento.");
-      const intro=`<p class="muted" style="margin:0 0 12px">Define cómo se cobra/paga cada documento: si <strong>genera vencimiento</strong> (y a cuántos días) y si <strong>registra el pago automáticamente</strong> (para facturas ya pagadas al contado). Puedes asignar una por defecto a cada cliente/proveedor y cambiarla al emitir.</p>`;
+      const intro=``;
       return panel("Formas de pago",intro+cuerpo,`<button class="btn small" onclick="modalFormaPago()">+ Nueva forma de pago</button>`);
     }
     function modalFormaPago(f){
@@ -4361,7 +4361,7 @@
     }
     /* ---------- Plantilla de implantación: exportar/importar configuración de una empresa ---------- */
     function panelImplantacionHtml(){
-      const intro=`<p class="muted" style="margin:0 0 14px">Exporta la configuración de esta empresa (<strong>módulos activos, roles a medida, campos personalizados y centros de coste</strong>) como una plantilla, y aplícala en otra empresa para implantar clientes nuevos en minutos. Solo mueve configuración, nunca tus datos de negocio. Al importar, <strong>no se duplica</strong> lo que ya exista.</p>
+      const intro=`
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="btn small" onclick="implantacionExportar()">Exportar configuración</button>
         <label class="btn small ghost" style="cursor:pointer;margin:0">Importar plantilla…<input type="file" accept=".json,application/json" onchange="implantacionImportar(this)" style="display:none"/></label>
@@ -4391,7 +4391,7 @@
     /* ---------- Saldos iniciales (balance de apertura al implantar) ---------- */
     function panelSaldosInicialesHtml(){
       return panel("Saldos iniciales (apertura)",
-       `<p class="muted" style="margin:0 0 14px">Al implantar una empresa a mitad de ejercicio, carga el <strong>balance de apertura</strong> del sistema anterior: se registra como un asiento de saldos iniciales (uno por ejercicio) y deja la contabilidad arrancada desde el primer día.</p>
+       `
         <button class="btn small" onclick="modalSaldosIniciales()">Cargar saldos iniciales</button>`);
     }
     function siNum(s){ if(s==null) return 0; s=(""+s).trim(); if(!s) return 0;
@@ -4442,7 +4442,7 @@
       const cuerpo=asig.length
         ? `<table><thead><tr><th>Serie</th><th>Documento</th><th>Ámbito</th><th>Tercero</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         : vacio("ajustes","Sin series asignadas","Asigna una serie por defecto a la empresa o una serie específica a un cliente o proveedor: al emitir el documento se usará automáticamente.",`<button class="btn small" onclick="modalAsignacion()">+ Asignar serie</button>`);
-      const intro=`<p class="muted" style="margin:0 0 16px">Elige qué serie usa cada tipo de documento. Puedes fijar una serie <strong>por defecto de la empresa</strong> y, además, series específicas para un <strong>cliente</strong> o <strong>proveedor</strong>: la del tercero tiene prioridad.</p>`;
+      const intro=``;
       return panel("Asignación de series",intro+cuerpo,`<button class="btn small" onclick="modalAsignacion()">+ Asignar serie</button>`);
     }
     let _cacheAsigTerceros={clientes:[],proveedores:[]};
@@ -4463,7 +4463,7 @@
       const emp=await api("/empresas/actual").catch(()=>null); const actual=emp?.metodoValoracion||"Estandar";
       const opts=[["Estandar","Precio estándar (ficha del artículo)"],["UltimaCompra","Precio de última compra"],["Pmp","Precio medio ponderado (PMP)"],["Fifo","FIFO (primeras entradas, primeras salidas)"]]
         .map(o=>`<option value="${o[0]}"${o[0]===actual?" selected":""}>${o[1]}</option>`).join("");
-      const cuerpo=`<p class="muted" style="margin:0 0 12px">Método con el que se valoran las <strong>existencias</strong>, los <strong>consumos de proyectos</strong> y los <strong>partes de producción</strong>. Se fija en la implantación y afecta a todo el ERP.</p>
+      const cuerpo=`
         <label>Método de valoración</label><select id="val_metodo" style="max-width:420px" onchange="guardarMetodoValoracion(this.value)">${opts}</select>`;
       return panel("Método de valoración",cuerpo);
     }
@@ -4477,7 +4477,7 @@
         <div><label>Prefijo <span class="tip" data-tip="Texto fijo que antecede al número (p. ej. CLI). Prefijo + longitud no pueden superar 12 caracteres.">i</span></label><input type="text" maxlength="6" id="pcx_${p.entidad}" value="${p.prefijo||''}" oninput="pcPreview('${p.entidad}')"/></div>
         <div><label>&nbsp;</label><div class="muted mono" id="pcp_${p.entidad}" style="padding:10px 0"></div></div>
       </div>`;
-      const cuerpo=`<p class="muted" style="margin:0 0 16px">Fija el <strong>prefijo</strong> y la <strong>longitud fija</strong> del código autonumerado de cada maestro. El siguiente código es el prefijo seguido del número rellenado con ceros a la izquierda hasta esa longitud (<strong>0 = sin relleno</strong>). No cambia los códigos ya existentes; se aplica a los <strong>nuevos</strong>.</p>
+      const cuerpo=`
         ${(ps||[]).map(fila).join("")}
         <button class="btn small" style="margin-top:4px" onclick="guardarParametrosCodificacion()">Guardar parámetros</button>`;
       setTimeout(()=>{ (ps||[]).forEach(p=>pcPreview(p.entidad)); },0);
@@ -4508,7 +4508,7 @@
           <div><label style="margin:0">${cpEscapar(a.clave)}</label>${nota}</div><div>${input}</div></div>`;
       };
       const bloques=secciones.map(s=>`<h4 style="margin:18px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px">${cpEscapar(s)}</h4>`+ajs.filter(a=>a.seccion===s).map(campo).join("")).join("");
-      const cuerpo=`<p class="muted" style="margin:0 0 10px">Parámetros simples de la instalación, con valor <strong>por empresa</strong> (si lo dejas vacío, hereda del grupo o del valor por defecto, que se muestra como pista). Las casillas fijan siempre un valor para la empresa.</p>
+      const cuerpo=`
         ${bloques}
         <button class="btn small" style="margin-top:14px" onclick="guardarAjustesSistema()">Guardar ajustes</button>`;
       return panel("Ajustes del sistema",cuerpo);
@@ -4549,7 +4549,7 @@
       const tabla=(cs&&cs.length)?`<table class="tabla" style="margin-bottom:16px"><thead><tr><th>Concepto</th><th>Valor</th><th>Tipo</th><th>IVA</th><th>Ámbito</th><th></th></tr></thead><tbody>${cs.map(fila).join("")}</tbody></table>`:vacio("Sin cargos/abonos por defecto. Añade el primero abajo.");
       const optTipos=(tipos||[]).map(t=>`<option value="${cpEscapar(t.nombre)}">${cpEscapar(t.nombre)}</option>`).join("");
       const optClientes=(clientes||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join("");
-      const cuerpo=`<p class="muted" style="margin:0 0 14px">Recargos o descuentos que se añaden <strong>automáticamente</strong> al facturar (recargo financiero, gastos de gestión, ecotasa, descuento comercial…). Un <strong>porcentaje</strong> se calcula sobre el neto; un <strong>abono</strong> resta. El <strong>ámbito</strong> decide a qué facturas alcanza: a todas, a las de un tipo de cliente o a las de un cliente concreto (se aplican en cascada).</p>
+      const cuerpo=`
         ${tabla}
         <div style="border-top:1px solid var(--linea);padding-top:14px">
           <div style="display:grid;grid-template-columns:1fr 110px 110px 150px;gap:10px;align-items:end">
@@ -4584,7 +4584,7 @@
     async function toggleCargoDefecto(id,activo){ try{ await api("/parametros/cargos-defecto/"+id+"/activo",{method:"PUT",body:JSON.stringify({activo})}); vCfg('cfg_cargos_defecto'); }catch(e){ toast(e.message,"err"); } }
     async function borrarCargoDefecto(id){ if(!confirm('¿Eliminar este cargo/abono por defecto?')) return; try{ await api("/parametros/cargos-defecto/"+id,{method:"DELETE"}); toast("Eliminado.","ok"); vCfg('cfg_cargos_defecto'); }catch(e){ toast(e.message,"err"); } }
     function panelCobroHtml(){
-      const cuerpo=`<p class="muted" style="margin:0 0 14px">Para cobrar por <strong>domiciliación bancaria</strong> (remesas SEPA) necesitas el IBAN donde ingresar los recibos y tu <strong>identificador de acreedor</strong> (te lo da tu banco).</p>
+      const cuerpo=`
         <div class="grid2"><div><label>IBAN de la empresa</label><input id="cb_iban" value="${empresa.iban||""}" placeholder="ES.."/></div><div><label>Identificador de acreedor SEPA</label><input id="cb_id" value="${empresa.identificadorAcreedor||""}" placeholder="ES..M.."/></div></div>
         <button class="btn small" style="margin-top:12px" onclick="guardarCobro()">Guardar datos de cobro</button>`;
       return panel("Datos de cobro (domiciliaciones)",cuerpo);
@@ -4594,7 +4594,7 @@
         empresa.iban=e.iban; empresa.identificadorAcreedor=e.identificadorAcreedor; toast("Datos de cobro guardados","ok");
       }catch(err){ toast(err.message,"err"); } }
     function panelDatosHtml(){
-      const cuerpo=`<p class="muted" style="margin:0 0 14px">Puedes descargar una copia completa de la empresa (clientes, artículos, facturas, gastos…) en cualquier momento (RGPD: derecho de acceso y portabilidad).</p>
+      const cuerpo=`
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn small" onclick="exportarDatos()">↓ Exportar mis datos (JSON)</button>
           <a class="btn small ghost" href="/privacidad.html" target="_blank">Política de privacidad</a>
@@ -4660,7 +4660,7 @@
       const ms=await api("/modulos").catch(()=>[]);
       if(!ms.length) return "";
       const grupos={}; ms.forEach(m=>{ (grupos[m.grupo]=grupos[m.grupo]||[]).push(m); });
-      const intro=`<p class="muted" style="margin:0 0 14px">El plan marca qué módulos entran de serie; aquí los ajustas para esta empresa (ocultar lo que no usa, o habilitar alguno concreto como Agro). El menú se actualiza al instante.</p>`;
+      const intro=``;
       const secciones=Object.keys(grupos).map(g=>{
         const filas=grupos[g].map(m=>{
           const check=`<input type="checkbox" ${m.activo?'checked':''} ${m.nucleo?'disabled':''} onchange="modSet('${m.clave}',this.checked)" style="width:auto"/>`;
@@ -4684,7 +4684,7 @@
     }
     async function panelCentrosCosteHtml(){
       const centros=await api("/centros-coste").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 14px">Define centros de coste (departamentos, obras, delegaciones…) para imputar gastos y facturas y ver el resultado por centro en Análisis de gestión.</p>`;
+      const intro=``;
       let cuerpo;
       if(!centros.length){
         cuerpo=vacio("ajustes","Aún no hay centros de coste","Crea el primero: por ejemplo «ADM · Administración» u «OBRA-12 · Obra 12».",`<button class="btn small" onclick="modalCentroCoste()">+ Nuevo centro</button>`);
@@ -4707,7 +4707,7 @@
     }
     async function panelComercialesHtml(){
       const cs=await api("/comerciales").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 12px">Da de alta a tus comerciales/agentes y asígnalos a los clientes desde su ficha. La comisión por defecto servirá de base para liquidar comisiones de venta.</p>`;
+      const intro=``;
       let cuerpo;
       if(!cs.length){
         cuerpo=vacio("clientes","Aún no hay comerciales","Crea el primero y asígnalo a tus clientes.",`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
@@ -4733,7 +4733,7 @@
     async function borrarComercial(id,nombre){ if(!confirm(`¿Borrar el comercial «${nombre}»?`))return; try{ await api("/comerciales/"+id,{method:"DELETE"}); toast("Comercial borrado.","ok"); vCfg("cfg_comerciales"); }catch(e){ toast(e.message,"err"); } }
     async function panelAgricultoresHtml(){
       const as=await api("/agricultores").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 12px">Da de alta a los agricultores y socios que entregan mercancía. Son el origen de la cadena agro: recepción → anticipos → liquidación. El IBAN y el IRPF agrario se usan para abonarles.</p>`;
+      const intro=``;
       let cuerpo;
       if(!as.length){
         cuerpo=vacio("proveedores","Aún no hay agricultores","Crea el primero para poder recepcionarle género y liquidarle.",`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
@@ -4763,7 +4763,7 @@
     async function borrarAgricultor(id,nombre){ if(!confirm(`¿Borrar el agricultor «${nombre}»?`))return; try{ await api("/agricultores/"+id,{method:"DELETE"}); toast("Agricultor borrado.","ok"); vCfg("cfg_agricultores"); }catch(e){ toast(e.message,"err"); } }
     async function panelTarifasHtml(){
       const ts=await api("/tarifas").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 12px">Crea listas de precios y asígnalas a los clientes desde su ficha. Al vender, el precio se resuelve en cascada: tarifa del cliente → tarifa por defecto → precio de catálogo.</p>`;
+      const intro=``;
       let cuerpo;
       if(!ts.length){
         cuerpo=vacio("productos","Aún no hay tarifas","Crea tu primera lista de precios.",`<button class="btn small" onclick="modalTarifa()">+ Nueva tarifa</button>`);
@@ -4812,7 +4812,7 @@
     const DIAS_REP=["","Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
     async function panelZonasRepartoHtml(){
       const zs=await api("/zonas-reparto").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 12px">Agrupa a los clientes por zona geográfica o ruta de reparto y asígnalas desde su ficha. El orden secuencia las paradas de la ruta.</p>`;
+      const intro=``;
       let cuerpo;
       if(!zs.length){
         cuerpo=vacio("clientes","Aún no hay zonas/rutas","Crea la primera para organizar el reparto.",`<button class="btn small" onclick="modalZonaReparto()">+ Nueva zona/ruta</button>`);
@@ -4839,7 +4839,7 @@
     async function borrarZonaReparto(id,nombre){ if(!confirm(`¿Borrar la zona/ruta «${nombre}»?`))return; try{ await api("/zonas-reparto/"+id,{method:"DELETE"}); toast("Zona/ruta borrada.","ok"); vCfg("cfg_zonas_reparto"); }catch(e){ toast(e.message,"err"); } }
     async function panelTransportistasHtml(){
       const ts=await api("/transportistas").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 12px">Da de alta las agencias de transporte y asigna un transportista habitual a cada cliente desde su ficha. Se usan en albaranes, envíos y cartas de porte.</p>`;
+      const intro=``;
       let cuerpo;
       if(!ts.length){
         cuerpo=vacio("proveedores","Aún no hay transportistas","Crea el primero (p. ej. SEUR, MRW).",`<button class="btn small" onclick="modalTransportista()">+ Nuevo transportista</button>`);
@@ -4867,7 +4867,7 @@
     const TT_AMBITO={Cliente:"Solo clientes",Proveedor:"Solo proveedores",Ambos:"Clientes y proveedores"};
     async function panelTiposTerceroHtml(){
       const tipos=await api("/tipos-tercero").catch(()=>[]);
-      const intro=`<p class="muted" style="margin:0 0 12px">Clasifica clientes y proveedores por tipo (p. ej. «Mayorista», «Intracomunitario»). El tipo aparece en la ficha del tercero y permite elegir su cuenta contable mediante reglas de contabilización.</p>`;
+      const intro=``;
       let cuerpo;
       if(!tipos.length){
         cuerpo=vacio("clientes","Aún no hay tipos","Crea el primero: «Mayorista», «Minorista», «Intracomunitario»…",`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
@@ -4896,7 +4896,7 @@
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);
       const nombreEnt=c=>{ const e=_cpEntidades.find(x=>x.clave===c); return e?e.nombre:c; };
-      const intro=`<p class="muted" style="margin:0 0 14px">Añade tus propios campos a clientes, artículos, proveedores… <strong>sin programar nada</strong>. Aparecen en la ficha correspondiente para rellenarlos. Resuelve la mayoría de «desarrollos a medida» con una simple configuración.</p>`;
+      const intro=``;
       let cuerpo;
       if(!campos.length){
         cuerpo=vacio("ajustes","Aún no hay campos personalizados","Crea el primero: por ejemplo «Nº de socio» en los clientes o «Variedad» en los artículos.",`<button class="btn small" onclick="modalCampoPersonalizado()">+ Nuevo campo</button>`);
@@ -4923,7 +4923,7 @@
         const filas=campos.map(c=>`<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-weight:500"><input type="checkbox" style="width:auto" ${c.obligatorio?'checked':''} onchange="cpEstandarToggle('${e[0]}','${c.clave}',this.checked)"/> ${cpEscapar(c.etiqueta)}</label>`).join("");
         return `<details style="margin-top:10px;border:1px solid var(--line);border-radius:11px;padding:10px 14px"><summary style="cursor:pointer;font-weight:600;font-size:13px">${e[1]}</summary><div style="margin-top:8px">${filas}</div></details>`;
       }).join("");
-      const introEst=`<p class="muted" style="margin:0 0 6px">Marca qué campos de los que ya trae la ficha quieres exigir en tu empresa (el NIF del cliente, la cuenta de la familia…). Se validan al guardar.</p>`;
+      const introEst=``;
       return panel("Campos personalizados",intro+cuerpo,`<button class="btn small" onclick="modalCampoPersonalizado()">+ Nuevo campo</button>`)
         +'<div style="height:16px"></div>'+panel("Campos de serie obligatorios",introEst+estBloques);
     }
@@ -5038,7 +5038,7 @@
     async function modalInvitar(){
       await cargarRoles();
       const roles=rolesOpciones("usuario");
-      abrir("Invitar usuario",`<p class="muted" style="margin:0 0 12px">Le enviaremos un enlace para que fije su contraseña y entre en tu empresa.</p>
+      abrir("Invitar usuario",`
         <div class="grid2"><div><label>Correo electrónico</label><input id="inv_email" type="email" placeholder="persona@correo.com"/></div><div><label>Nombre</label><input id="inv_nombre"/></div></div>
         <label>Rol</label><select id="inv_rol">${roles}</select>
         <div id="inv_res" style="margin-top:12px"></div>`,
@@ -5051,7 +5051,7 @@
     function modalSerie(){ const anio=new Date().getFullYear();
       abrir("Nueva serie de facturación",`<label>Prefijo de la serie</label><input id="s_pref" maxlength="10" placeholder="Ej. R, T, EXP…" style="text-transform:uppercase"/>
         <div class="grid2"><div><label>Ejercicio</label><input id="s_anio" type="number" value="${anio}"/></div><div><label>Documento</label><select id="s_tipo"><option value="Factura">Factura</option></select></div></div>
-        <p class="muted" style="font-size:12.5px;margin-top:12px">La numeración empezará en 1 y no tiene huecos. Podrás usar esta serie al emitir una factura.</p>`,
+        `,
         async()=>{ await api("/series",{method:"POST",body:JSON.stringify({tipoDocumento:val("s_tipo"),ejercicio:Number(val("s_anio")),prefijo:val("s_pref")})}); vAjustes(); }); }
 
     async function descargarCsv(){ const anio=new Date().getFullYear();
@@ -5253,13 +5253,13 @@
             </div>
           </fieldset>
         </div>
-        <p class="muted" style="font-size:12px;margin:8px 0 0">Introduce el precio con o sin IVA; la otra casilla se calcula según el IVA del artículo.</p>
+        
         <label>Proveedor habitual</label><select id="p_prov">${provOpts}</select>
         <label style="margin-top:14px">Familia (para reglas de contabilización)</label>
         <select id="p_familiaId">${famOpts}</select>
-        <p class="muted" style="font-size:12px;margin:6px 0 0">Organiza los artículos por familia y subfamilia. Gestiona el árbol en <a onclick="ir('familias')" style="cursor:pointer;text-decoration:underline">Artículos → Familias</a>.</p><div id="p_cp"></div>`},
+        <div id="p_cp"></div>`},
       {id:"art_stock",label:"Unidades y stock",html:`<div class="grid2"><div><label>Unidad base (stock)</label><input id="p_unidad" placeholder="ud" value="ud"/></div><div></div></div>
-        <p class="muted" style="font-size:12px;margin:8px 0">Las existencias y los precios se llevan en la <strong>unidad base</strong>. Puedes comprar y vender en otra unidad indicando cuántas unidades base contiene.</p>
+        
         <div class="grid2"><div><label>Se compra en</label><input id="p_ucompra" placeholder="p. ej. caja"/></div><div><label>= unidades base por envase</label><input id="p_fcompra" type="number" step="0.0001" value="1" oninput="prevEnvase()"/></div></div>
         <div class="grid2"><div><label>Se vende en</label><input id="p_uventa" placeholder="p. ej. unidad"/></div><div><label>= unidades base por envase</label><input id="p_fventa" type="number" step="0.0001" value="1" oninput="prevEnvase()"/></div></div>
         <div id="p_env_prev" class="muted" style="font-size:12px;margin-top:8px"></div>
@@ -5274,7 +5274,7 @@
         <label>Dimensiones (cm) — alto · ancho · fondo</label>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><input id="p_alto" type="number" step="0.01" placeholder="Alto"/><input id="p_ancho" type="number" step="0.01" placeholder="Ancho"/><input id="p_fondo" type="number" step="0.01" placeholder="Fondo"/></div>
         <label>Código Intrastat / TARIC</label><input id="p_intra" class="mono" placeholder="Ej. 07020000"/>`},
-      ...(window._compProdOpts?[{id:"art_comp",label:"Composición",html:`<p class="muted" style="font-size:12px;margin:0 0 8px">Añade los artículos que lo componen y su cantidad. Podrás montarlo en Inventario (consume componentes y produce el compuesto).</p>
+      ...(window._compProdOpts?[{id:"art_comp",label:"Composición",html:`
         <div id="p_comp_lineas">${(compIni.length?compIni:[]).map(l=>compLineaHtml(l.id,l.cant)).join("")}</div>
         <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('p_comp_lineas').insertAdjacentHTML('beforeend',compLineaHtml());prevCompCoste()">+ Añadir componente</button>
         <div id="p_comp_coste" class="muted" style="font-size:12px;margin-top:8px"></div>`}]:[])
@@ -5308,7 +5308,7 @@
       abrir(`Stock · ${p?p.nombre:''}`,`<div style="margin-bottom:6px">Existencias actuales: <strong>${p?numCant(p.stock||0):'—'}</strong></div>
         <div class="grid2"><div><label>Tipo de movimiento</label><select id="st_tipo"><option value="Entrada">Entrada (compra)</option><option value="Salida">Salida (merma/rotura)</option><option value="Ajuste">Ajuste (recuento)</option></select></div><div><label>Cantidad</label><input id="st_cant" type="number" step="0.001" value="0"/></div></div>
         <label>Motivo</label><input id="st_motivo" placeholder="Ej. Compra a proveedor, recuento de inventario…"/>
-        <p class="muted" style="font-size:12px;margin:8px 0 14px">En <strong>Ajuste</strong> la cantidad es el stock real contado; en Entrada/Salida es lo que sumas o restas.</p>
+        
         <h4 style="margin:6px 0 8px">Movimientos</h4>${hist}`,
         async()=>{ await api(`/productos/${id}/stock`,{method:"POST",body:JSON.stringify({tipo:val("st_tipo"),cantidad:Number(val("st_cant")),motivo:val("st_motivo")||null})}); vProductos(); }); }
     async function duplicarProducto(id){ const p=await api(`/productos/${id}`).catch(()=>null); if(!p)return;
@@ -5393,7 +5393,7 @@
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div class="grid2"><div><label>Cliente</label><select id="f_cli" onchange="ajustarRecargoCliente();facSugCliente()">${opts}</select></div><div><label>Vencimiento</label>${vencSel}</div></div>
         <div id="f_sug" style="margin-top:8px"></div>
         <div class="grid2">${serieBox}<div><label>Forma de pago</label>${formaPagoSel("f_forma")}</div></div>
-        <p class="muted" style="font-size:12px;margin:2px 0 0">Si eliges una forma de pago, manda sobre el vencimiento de arriba (y puede marcar la factura como pagada).</p>
+        
         <label style="margin-top:16px">Líneas</label>
         <div id="f_lineas">${facLineasHtml()}</div>
         <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>
