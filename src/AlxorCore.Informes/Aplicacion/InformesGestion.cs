@@ -281,3 +281,87 @@ public sealed class GenerarInformePorActividad
         return new InformePorActividadDto(desde, hasta, totalVentas, totalCompras, Redondeo.Dos(totalVentas - totalCompras), filas);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Análisis ABC (Pareto): clasifica clientes o artículos en A/B/C según su
+// contribución acumulada al total, para concentrar la gestión en lo que más
+// pesa (la "ley de Pareto": pocos clientes/artículos explican la mayor parte).
+// ---------------------------------------------------------------------------
+
+/// <summary>Un elemento del análisis ABC: su importe, peso individual y acumulado, y la clase (A/B/C).</summary>
+public sealed record ItemAbcDto(string Nombre, decimal Importe, decimal PorcentajeIndividual, decimal PorcentajeAcumulado, string Clase);
+
+/// <summary>Resumen de una clase ABC: nº de elementos, importe y % del total que representa.</summary>
+public sealed record ResumenClaseAbcDto(string Clase, int NumItems, decimal Importe, decimal Porcentaje);
+
+/// <summary>Análisis ABC de una dimensión (clientes o artículos) en un periodo.</summary>
+public sealed record AnalisisAbcDto(
+    string Dimension, DateOnly Desde, DateOnly Hasta, decimal Total,
+    IReadOnlyList<ResumenClaseAbcDto> Resumen, IReadOnlyList<ItemAbcDto> Items);
+
+/// <summary>
+/// Caso de uso: análisis ABC (Pareto) de <b>clientes</b> (por total facturado) o <b>artículos</b> (por
+/// ingresos) de un periodo. Ordena de mayor a menor, acumula el porcentaje y clasifica: <b>A</b> hasta el
+/// 80 % acumulado, <b>B</b> hasta el 95 % y <b>C</b> el resto (umbrales clásicos). Se compone sobre los
+/// informes de ventas por cliente/artículo existentes.
+/// </summary>
+public sealed class GenerarAnalisisAbc
+{
+    private const decimal UmbralA = 80m;
+    private const decimal UmbralB = 95m;
+
+    private readonly GenerarVentasPorCliente _clientes;
+    private readonly GenerarVentasPorArticulo _articulos;
+
+    public GenerarAnalisisAbc(GenerarVentasPorCliente clientes, GenerarVentasPorArticulo articulos)
+    {
+        _clientes = clientes;
+        _articulos = articulos;
+    }
+
+    public async Task<AnalisisAbcDto> EjecutarAsync(Guid empresaId, string dimension, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        var esArticulos = string.Equals(dimension, "articulos", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(dimension, "artículos", StringComparison.OrdinalIgnoreCase);
+
+        List<(string Nombre, decimal Importe)> datos;
+        if (esArticulos)
+        {
+            var va = await _articulos.EjecutarAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+            datos = va.Articulos.Where(a => a.Ingresos > 0m).Select(a => (a.Descripcion, a.Ingresos)).ToList();
+        }
+        else
+        {
+            var vc = await _clientes.EjecutarAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+            datos = vc.Clientes.Where(c => c.Total > 0m).Select(c => (c.Cliente, c.Total)).ToList();
+        }
+
+        datos = datos.OrderByDescending(d => d.Importe).ToList();
+        var total = Redondeo.Dos(datos.Sum(d => d.Importe));
+
+        var items = new List<ItemAbcDto>(datos.Count);
+        decimal acumulado = 0m;
+        foreach (var (nombre, importe) in datos)
+        {
+            // La clase se decide por el acumulado ANTES de sumar este elemento: el que cruza el 80 %
+            // sigue siendo A (forma parte de alcanzar ese umbral).
+            var pctPrevio = total > 0m ? acumulado / total * 100m : 0m;
+            var clase = pctPrevio < UmbralA ? "A" : pctPrevio < UmbralB ? "B" : "C";
+            acumulado += importe;
+            var pctIndividual = total > 0m ? Redondeo.Dos(importe / total * 100m) : 0m;
+            var pctAcumulado = total > 0m ? Redondeo.Dos(acumulado / total * 100m) : 0m;
+            items.Add(new ItemAbcDto(nombre, importe, pctIndividual, pctAcumulado, clase));
+        }
+
+        var resumen = new[] { "A", "B", "C" }
+            .Select(clase =>
+            {
+                var delClase = items.Where(i => i.Clase == clase).ToList();
+                var importe = Redondeo.Dos(delClase.Sum(i => i.Importe));
+                return new ResumenClaseAbcDto(clase, delClase.Count, importe, total > 0m ? Redondeo.Dos(importe / total * 100m) : 0m);
+            })
+            .ToList();
+
+        return new AnalisisAbcDto(esArticulos ? "Artículos" : "Clientes", desde, hasta, total, resumen, items);
+    }
+}

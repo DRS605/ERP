@@ -3454,6 +3454,7 @@
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(cm?panelCuadroMando(cm):"")
         +(pm?panelPeriodoMedio(pm):"")
+        +panelAbcShell()
         +(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")
         +(comp?panelComparativa(comp):"")
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
@@ -3505,6 +3506,28 @@
       return panel("Periodo medio de cobro y pago",
         `<p class="muted" style="font-size:12px;margin:0 0 12px">Días medios en los que cobras (DSO) y pagas (DPO) sobre el periodo de ${pm.diasPeriodo} días, y el <strong>ciclo de caja</strong> (DSO − DPO): cuanto más alto, más capital circulante necesitas. Fórmula clásica: saldo pendiente ÷ flujo × días.</p>
          ${kpis}`);
+    }
+    function panelAbcShell(){
+      setTimeout(()=>cargarAbc('clientes'),0);
+      return panel("Análisis ABC (Pareto)",
+        `<p class="muted" style="font-size:12px;margin:0 0 10px">Clasifica por contribución acumulada: <strong>A</strong> hasta el 80 %, <strong>B</strong> hasta el 95 %, <strong>C</strong> el resto. Concentra la gestión en los pocos que más pesan.</p>
+         <label>Dimensión</label><select onchange="cargarAbc(this.value)" style="width:auto;min-width:160px"><option value="clientes">Clientes</option><option value="articulos">Artículos</option></select>
+         <div id="abc_box" style="margin-top:12px"><div class="muted">Cargando…</div></div>`);
+    }
+    async function cargarAbc(dim){
+      const a=_gestAnio, box=document.getElementById('abc_box'); if(!box) return;
+      box.innerHTML='<div class="muted">Cargando…</div>';
+      try{
+        const r=await api(`/informes/abc?dimension=${dim}&desde=${a}-01-01&hasta=${a}-12-31`);
+        if(!r||!r.items||!r.items.length){ box.innerHTML=vacio("informes","Sin datos","No hay ventas en el ejercicio."); return; }
+        const badge=c=>`<span class="pill ${c==='A'?'ok':c==='B'?'part':'wait'}">${c}</span>`;
+        const res=(r.resumen||[]).map(s=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+          <div style="font-weight:700">${badge(s.clase)} ${s.numItems} ${r.dimension.toLowerCase()}</div>
+          <div class="muted" style="font-size:12px">${eur(s.importe)} · ${numCant(s.porcentaje)}%</div></div>`).join("");
+        const filas=r.items.map(i=>`<tr><td>${badge(i.clase)}</td><td>${cpEscapar(i.nombre)}</td><td class="num">${eur(i.importe)}</td><td class="num">${numCant(i.porcentajeIndividual)}%</td><td class="num muted">${numCant(i.porcentajeAcumulado)}%</td></tr>`).join("");
+        box.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${res}</div>
+          <table><thead><tr><th>Clase</th><th>${r.dimension==='Artículos'?'Artículo':'Cliente'}</th><th class="num">Importe</th><th class="num">%</th><th class="num">% acum.</th></tr></thead><tbody>${filas}</tbody></table>`;
+      }catch(e){ box.innerHTML='<p class="muted">No se pudo cargar.</p>'; }
     }
     function panelRentabilidadProyectos(rp){
       const neg='var(--neg,#d9534f)', pos='var(--pos,#0a7a4a)';

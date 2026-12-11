@@ -115,7 +115,14 @@ gestión*) que agrega los datos que ya exponen los demás módulos, sin persiste
   componentes (ventas, pendiente de cobro, compras, pendiente de pago). Excluye facturas anuladas o
   rectificadas y gastos anulados.
 
-Los tres últimos cruzan los documentos con lo liquidado en Tesorería mediante una consulta agregada
+- **Análisis ABC (Pareto)** (`GET /informes/abc?dimension=clientes|articulos&desde=&hasta=`): clasifica
+  los **clientes** (por total facturado) o los **artículos** (por ingresos) del periodo según su
+  contribución **acumulada**: clase **A** hasta el 80 %, **B** hasta el 95 % y **C** el resto (el
+  elemento que cruza un umbral se queda en la clase inferior, de modo que el que alcanza el 80 % sigue
+  siendo A). Devuelve, por elemento, su importe, peso individual y acumulado y su clase, y un resumen por
+  clase (nº, importe y %). Se compone sobre los informes de ventas por cliente/artículo.
+
+Los informes de cartera (extracto, aging y periodo medio) cruzan los documentos con lo liquidado en Tesorería mediante una consulta agregada
 (`IConsultaTesoreria.LiquidadoPorDocumentosAsync`, un solo `GROUP BY`) para calcular el pendiente sin
 una consulta por documento. Todos requieren el permiso `informe.leer`.
 
@@ -161,6 +168,7 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/extracto-tercero` | permiso `informe.leer` | Extracto de cliente o proveedor. |
 | `GET` | `/informes/aging-cartera` | permiso `informe.leer` | Antigüedad de la cartera de cobro. |
 | `GET` | `/informes/periodo-medio` | permiso `informe.leer` | Periodo medio de cobro (DSO), de pago (DPO) y ciclo de caja. |
+| `GET` | `/informes/abc` | permiso `informe.leer` | Análisis ABC (Pareto) de clientes o artículos. |
 | `GET` | `/informes/beneficio` | permiso `informe.leer` | Beneficio del periodo (margen bruto y neto). |
 | `GET` | `/informes/cierre-caja?dia=` | permiso `informe.leer` | Cierre de caja de un día (cobrado por método, pagado, neto). |
 

@@ -150,6 +150,28 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
         pm.CicloCaja.Should().Be(365m);
     }
 
+    private sealed record ItemAbc(string Nombre, decimal Importe, decimal PorcentajeAcumulado, string Clase);
+    private sealed record ResumenAbc(string Clase, int NumItems, decimal Importe, decimal Porcentaje);
+    private sealed record Abc(string Dimension, decimal Total, List<ResumenAbc> Resumen, List<ItemAbc> Items);
+
+    [Fact]
+    public async Task Abc_clientes_clasifica_por_contribucion()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var grande = await ClienteAsync(cli, "Grande SL");
+        var peque = await ClienteAsync(cli, "Pequeño SL");
+        await FacturaAsync(cli, grande, "2026-05-01", 400m); // base 800
+        await FacturaAsync(cli, peque, "2026-05-02", 25m);   // base 50
+
+        var abc = await cli.GetFromJsonAsync<Abc>("/informes/abc?dimension=clientes&desde=2026-01-01&hasta=2026-12-31");
+
+        abc!.Dimension.Should().Be("Clientes");
+        abc.Items.Should().HaveCount(2);
+        abc.Items[0].Nombre.Should().Be("Grande SL");
+        abc.Items[0].Clase.Should().Be("A");
+        abc.Resumen.Single(r => r.Clase == "A").NumItems.Should().Be(1);
+    }
+
     [Fact]
     public async Task Rotacion_cruza_ventas_con_stock()
     {

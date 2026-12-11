@@ -116,6 +116,10 @@ public static class EndpointsInformes
             .WithSummary("Periodo medio de cobro (DSO) y de pago (DPO) y ciclo de caja del periodo.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/abc", AnalisisAbcAsync)
+            .WithSummary("Análisis ABC (Pareto) de clientes o artículos por contribución acumulada.")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/aging-cartera", AgingCarteraAsync)
             .WithSummary("Antigüedad de la cartera de cobro pendiente, por tramos de vencimiento.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -473,6 +477,19 @@ public static class EndpointsInformes
 
         var (d, h) = RangoPorDefecto(desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> AnalisisAbcAsync(
+        IContextoEmpresa contexto, GenerarAnalisisAbc caso, CancellationToken ct,
+        string? dimension = null, DateOnly? desde = null, DateOnly? hasta = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var (d, h) = RangoPorDefecto(desde, hasta);
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, dimension ?? "clientes", d, h, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> AgingCarteraAsync(IContextoEmpresa contexto, GenerarAgingCartera caso, CancellationToken ct)
