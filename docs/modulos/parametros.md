@@ -62,6 +62,7 @@ sobreescribirlo, sin duplicar configuración.
 | `divisa.funcional` | Texto | EUR | General |
 | `general.unidad_medida` | Texto | UD | General |
 | `ventas.precios_iva_incluido` | Booleano | false | Ventas |
+| `ventas.iva_defecto` | Texto | IVA21 | Ventas |
 | `correo.remitente_nombre` | Texto | — | Correo |
 | `correo.responder_a` | Texto | — | Correo |
 | `correo.firma` | Texto | — | Correo |
@@ -70,6 +71,10 @@ Ampliar el catálogo es añadir una `DefinicionAjuste` (una línea), sin tocar e
 
 ### Consumidores del registro
 
+- **IVA por defecto en ventas** (`ventas.iva_defecto`): al emitir una factura, una línea **sin código de
+  IVA y sin artículo** (un concepto suelto tecleado a mano) toma este código como IVA. `EmitirFactura`
+  lo resuelve vía `IAjustes` (cascada empresa → grupo → `IVA21`) y lo pasa al resolutor de líneas. Las
+  líneas con artículo siguen tomando el IVA del artículo, y un código explícito en la línea siempre manda.
 - **Correo por empresa** (`correo.*`): al enviar por email una factura, presupuesto, pedido o albarán, un
   `CompositorCorreo` (en `AlxorCore.Documentos`) resuelve estos ajustes y aplica el **nombre de remitente**,
   el **responder-a** y la **firma al pie** del cuerpo. El transporte SMTP (host/credenciales) sigue en la
@@ -88,6 +93,10 @@ Ampliar el catálogo es añadir una `DefinicionAjuste` (una línea), sin tocar e
 - API: `GET /parametros/ajustes` (catálogo con valor de grupo, de empresa y efectivo),
   `PUT /parametros/ajustes` (lista `{clave, ambito, valor}`, ámbito `grupo`|`empresa`) y
   `DELETE /parametros/ajustes/{ambito}/{clave}` (revierte al nivel superior). Permiso: *ajustes de empresa*.
+- UI: panel **Ajustes → Ajustes del sistema** (`cfg_ajustes_sistema`): lista el catálogo agrupado por
+  sección con un control por tipo (casilla para booleanos, número o texto). El valor se fija **por empresa**;
+  si se deja vacío hereda del grupo o del defecto (mostrado como pista). Guardar hace `PUT`/`DELETE` según
+  corresponda.
 
 ### Tests
 

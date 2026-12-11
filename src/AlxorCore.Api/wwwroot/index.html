@@ -554,7 +554,7 @@
       ] },
       { t:"grupo", k:"admin", l:"Administración", cerrado:true, items:[
         { s:"Seguridad y usuarios", items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["aprobaciones","Aprobaciones",3]] },
-        { s:"Plataforma", items:[["cfg_modulos","Módulos",1],["cfg_plan","Plan y suscripción",1],["integraciones","API y webhooks",3],["cfg_apariencia","Apariencia",1],["cfg_personalizacion","Personalización",1],["cfg_parametros","Parámetros",1],["cfg_sistema","Sistema y backups",1]] },
+        { s:"Plataforma", items:[["cfg_modulos","Módulos",1],["cfg_plan","Plan y suscripción",1],["integraciones","API y webhooks",3],["cfg_apariencia","Apariencia",1],["cfg_personalizacion","Personalización",1],["cfg_parametros","Parámetros",1],["cfg_ajustes_sistema","Ajustes del sistema",1],["cfg_sistema","Sistema y backups",1]] },
         { s:"Puesta en marcha", items:[["cfg_implantacion","Asistente de implantación",1],["cfg_importacion","Importar datos",1],["ajustes","Ver todo en una página",1]] },
       ] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
@@ -3947,6 +3947,7 @@
       cfg_apariencia:{t:"Apariencia",f:()=>panelAparienciaHtml()},
       cfg_personalizacion:{t:"Personalización",f:panelPersonalizacionHtml},
       cfg_parametros:{t:"Parámetros · codificación",f:panelParametrosHtml},
+      cfg_ajustes_sistema:{t:"Ajustes del sistema",f:panelAjustesSistemaHtml},
       cfg_cargos_defecto:{t:"Cargos/abonos por defecto",f:panelCargosDefectoHtml},
       cfg_tipos_tercero:{t:"Tipos de cliente/proveedor",f:panelTiposTerceroHtml},
       cfg_comerciales:{t:"Comerciales / Agentes",f:panelComercialesHtml},
@@ -4337,6 +4338,43 @@
       const body=ents.filter(e=>document.getElementById('pc_'+e)).map(e=>({entidad:e,longitud:Number(val('pc_'+e))||0,prefijo:(document.getElementById('pcx_'+e)?.value||'').trim()}));
       await api("/parametros/codificacion",{method:"PUT",body:JSON.stringify(body)}); toast("Parámetros guardados. Se aplican a los próximos códigos.","ok");
     }catch(e){ toast(e.message,"err"); } }
+    async function panelAjustesSistemaHtml(){
+      const ajs=await api("/parametros/ajustes").catch(()=>[]);
+      if(!ajs||!ajs.length){ return panel("Ajustes del sistema",'<p class="muted">No tienes permiso para esta sección.</p>'); }
+      const secciones=[...new Set(ajs.map(a=>a.seccion))];
+      const campo=a=>{
+        const heredado=(a.valorEmpresa==null||a.valorEmpresa==='');
+        const nota=`<div class="muted" style="font-size:11.5px">${cpEscapar(a.descripcion)}${heredado?` · heredado: <strong>${cpEscapar(a.valorEfectivo||a.valorPorDefecto)}</strong>`:''}</div>`;
+        let input;
+        if(a.tipo==='Booleano'){
+          input=`<label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:600;font-size:13px"><input type="checkbox" class="aj-input" data-clave="${a.clave}" data-tipo="Booleano" style="width:auto;margin:0" ${String(a.valorEfectivo).toLowerCase()==='true'?'checked':''}/> Activado</label>`;
+        } else {
+          const t=(a.tipo==='Entero'||a.tipo==='Numero')?'number':'text';
+          const step=a.tipo==='Numero'?' step="any"':'';
+          input=`<input type="${t}"${step} class="aj-input" data-clave="${a.clave}" data-tipo="${a.tipo}" value="${a.valorEmpresa!=null?String(a.valorEmpresa).replace(/"/g,'&quot;'):''}" placeholder="${cpEscapar(a.valorEfectivo||a.valorPorDefecto)}"/>`;
+        }
+        return `<div style="display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:center;margin-bottom:12px">
+          <div><label style="margin:0">${cpEscapar(a.clave)}</label>${nota}</div><div>${input}</div></div>`;
+      };
+      const bloques=secciones.map(s=>`<h4 style="margin:18px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px">${cpEscapar(s)}</h4>`+ajs.filter(a=>a.seccion===s).map(campo).join("")).join("");
+      const cuerpo=`<p class="muted" style="margin:0 0 10px">Parámetros simples de la instalación, con valor <strong>por empresa</strong> (si lo dejas vacío, hereda del grupo o del valor por defecto, que se muestra como pista). Las casillas fijan siempre un valor para la empresa.</p>
+        ${bloques}
+        <button class="btn small" style="margin-top:14px" onclick="guardarAjustesSistema()">Guardar ajustes</button>`;
+      return panel("Ajustes del sistema",cuerpo);
+    }
+    async function guardarAjustesSistema(){
+      const sets=[], dels=[];
+      document.querySelectorAll('.aj-input').forEach(el=>{
+        const clave=el.dataset.clave;
+        if(el.dataset.tipo==='Booleano'){ sets.push({clave,ambito:'Empresa',valor:el.checked?'true':'false'}); }
+        else { const v=(el.value||'').trim(); if(v==='') dels.push(clave); else sets.push({clave,ambito:'Empresa',valor:v}); }
+      });
+      try{
+        if(sets.length) await api("/parametros/ajustes",{method:"PUT",body:JSON.stringify(sets)});
+        for(const c of dels){ await api("/parametros/ajustes/Empresa/"+encodeURIComponent(c),{method:"DELETE"}).catch(()=>{}); }
+        toast("Ajustes guardados.","ok"); vCfg('cfg_ajustes_sistema');
+      }catch(e){ toast(e.message,"err"); }
+    }
     async function panelCargosDefectoHtml(){
       const cs=await api("/parametros/cargos-defecto").catch(()=>[]);
       const fila=c=>`<tr style="${c.activo?'':'opacity:.5'}">

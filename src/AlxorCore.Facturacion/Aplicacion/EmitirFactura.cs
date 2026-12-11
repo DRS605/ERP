@@ -84,6 +84,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IControlBloqueoDocumentos _control;
     private readonly IRepositorioCargosDefecto _cargosDefecto;
+    private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
     private readonly IReloj _reloj;
 
     public EmitirFactura(
@@ -108,10 +109,12 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IControlBloqueoDocumentos control,
         IRepositorioCargosDefecto cargosDefecto,
+        AlxorCore.Nucleo.Aplicacion.IAjustes ajustes,
         IReloj reloj)
     {
         _control = control;
         _cargosDefecto = cargosDefecto;
+        _ajustes = ajustes;
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
         _precios = precios;
@@ -184,7 +187,12 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.periodo_bloqueado", "El periodo de facturación está cerrado para esa fecha."));
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision).ConfigureAwait(false);
+        // Código de IVA por defecto de la empresa (ajuste ventas.iva_defecto): se aplica a las líneas sin
+        // IVA ni artículo. Cae a IVA21 si no está configurado.
+        var empresaIva = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        var ivaDefecto = await _ajustes.ObtenerTextoAsync(empresaIva?.GrupoId ?? Guid.Empty, empresaId, AlxorCore.Organizacion.Dominio.CatalogoAjustes.VentasIvaDefecto, ct).ConfigureAwait(false);
+
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
@@ -461,7 +469,8 @@ internal static class ResolucionLineasFactura
     public static async Task<Resultado<List<NuevaLinea>>> ResolverAsync(
         IReadOnlyList<LineaComando> lineas, IConsultaProductos productos, CancellationToken ct, bool recargoEquivalencia = false,
         Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
-        AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null)
+        AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null,
+        string? ivaDefecto = null)
     {
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
@@ -509,7 +518,7 @@ internal static class ResolucionLineasFactura
 
             // Preferimos el catálogo de IVA de la empresa (con todas las casuísticas: exención, ISP, no
             // sujeto, importación, intracomunitario). Si no está configurado, se usa el catálogo estatal.
-            var codigo = codigoIva ?? Impuesto.IvaGeneral.Codigo;
+            var codigo = codigoIva ?? (string.IsNullOrWhiteSpace(ivaDefecto) ? Impuesto.IvaGeneral.Codigo : ivaDefecto!);
             string codigoResuelto;
             decimal porcentaje;
             decimal porcentajeRecargo;
