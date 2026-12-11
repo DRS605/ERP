@@ -221,6 +221,58 @@ public sealed class GenerarComparativaMensual
     }
 }
 
+/// <summary>Ventas de un mes comparando el ejercicio con el anterior (año contra año).</summary>
+public sealed record MesInteranualDto(int Mes, decimal VentasActual, decimal VentasAnterior, decimal Variacion, decimal? VariacionPorcentaje);
+
+/// <summary>
+/// Comparativa interanual (year-over-year) de ventas: cada mes del ejercicio frente al mismo mes del
+/// ejercicio anterior, con la variación absoluta y el porcentaje de crecimiento. El porcentaje es
+/// <c>null</c> cuando el mes anterior no tuvo ventas (no hay base para el crecimiento).
+/// </summary>
+public sealed record ComparativaInteranualDto(
+    int Ejercicio, int EjercicioAnterior, decimal TotalActual, decimal TotalAnterior,
+    decimal Variacion, decimal? VariacionPorcentaje, IReadOnlyList<MesInteranualDto> Meses);
+
+/// <summary>
+/// Caso de uso: comparativa interanual de ventas (base imponible de facturas que cuentan). Cruza el
+/// ejercicio pedido con el anterior, mes a mes, para medir el crecimiento del negocio.
+/// </summary>
+public sealed class GenerarComparativaInteranual
+{
+    private readonly IConsultaFacturas _facturas;
+
+    public GenerarComparativaInteranual(IConsultaFacturas facturas) => _facturas = facturas;
+
+    public async Task<ComparativaInteranualDto> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    {
+        var anterior = ejercicio - 1;
+        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => EstadosVenta.Cuenta(f.Estado) && (f.FechaEmision.Year == ejercicio || f.FechaEmision.Year == anterior))
+            .ToList();
+
+        decimal VentasMes(int anio, int mes) =>
+            Redondeo.Dos(facturas.Where(f => f.FechaEmision.Year == anio && f.FechaEmision.Month == mes).Sum(f => f.BaseImponible));
+
+        var meses = new List<MesInteranualDto>(12);
+        for (var mes = 1; mes <= 12; mes++)
+        {
+            var act = VentasMes(ejercicio, mes);
+            var ant = VentasMes(anterior, mes);
+            meses.Add(new MesInteranualDto(mes, act, ant, Redondeo.Dos(act - ant), Variacion(act, ant)));
+        }
+
+        var totalActual = Redondeo.Dos(meses.Sum(m => m.VentasActual));
+        var totalAnterior = Redondeo.Dos(meses.Sum(m => m.VentasAnterior));
+        return new ComparativaInteranualDto(
+            ejercicio, anterior, totalActual, totalAnterior,
+            Redondeo.Dos(totalActual - totalAnterior), Variacion(totalActual, totalAnterior), meses);
+    }
+
+    /// <summary>% de variación, o <c>null</c> si no hay base (el periodo anterior no tuvo ventas).</summary>
+    private static decimal? Variacion(decimal actual, decimal anterior) =>
+        anterior > 0m ? Redondeo.Dos((actual - anterior) / anterior * 100m) : null;
+}
+
 /// <summary>Resultado de una actividad de negocio en el periodo (ventas y compras en base imponible).</summary>
 public sealed record ActividadResultadoDto(Guid? ActividadNegocioId, string Actividad, decimal Ventas, decimal Compras, decimal Resultado);
 

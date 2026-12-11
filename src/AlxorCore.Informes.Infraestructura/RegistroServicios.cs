@@ -31,6 +31,7 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarAgingCartera>();
         servicios.AddScoped<GenerarPeriodoMedio>();
         servicios.AddScoped<GenerarAnalisisAbc>();
+        servicios.AddScoped<GenerarComparativaInteranual>();
         servicios.AddScoped<GenerarCarteraVencimientos>();
         servicios.AddScoped<GenerarComisionesComerciales>();
 

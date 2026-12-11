@@ -3450,6 +3450,7 @@
         api(`/informes/comisiones?desde=${d}&hasta=${h}`).catch(()=>null),
         api(`/informes/periodo-medio?desde=${d}&hasta=${h}`).catch(()=>null),
       ]);
+      const ci=await api(`/informes/comparativa-interanual?anio=${a}`).catch(()=>null);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Visión de negocio del ejercicio. Cambia el año: ${selAnio}</p>`)
         +(cm?panelCuadroMando(cm):"")
@@ -3457,6 +3458,7 @@
         +panelAbcShell()
         +(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")
         +(comp?panelComparativa(comp):"")
+        +(ci?panelInteranual(ci):"")
         +(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")
         +(aging?panelAging(aging):"")
         +(cvs?panelCarteraVencimientos(cvs):"")
@@ -3506,6 +3508,20 @@
       return panel("Periodo medio de cobro y pago",
         `<p class="muted" style="font-size:12px;margin:0 0 12px">Días medios en los que cobras (DSO) y pagas (DPO) sobre el periodo de ${pm.diasPeriodo} días, y el <strong>ciclo de caja</strong> (DSO − DPO): cuanto más alto, más capital circulante necesitas. Fórmula clásica: saldo pendiente ÷ flujo × días.</p>
          ${kpis}`);
+    }
+    function panelInteranual(ci){
+      const MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+      const pos='var(--pos,#0a7a4a)', neg='var(--neg,#d9534f)';
+      const pct=v=>v==null?'<span class="muted">—</span>':`<span style="color:${v>=0?pos:neg}">${v>=0?'▲':'▼'} ${numCant(Math.abs(v))}%</span>`;
+      const filas=ci.meses.filter(m=>m.ventasActual!==0||m.ventasAnterior!==0).map(m=>`<tr>
+        <td>${MESES[m.mes-1]}</td><td class="num">${eur(m.ventasActual)}</td><td class="num muted">${eur(m.ventasAnterior)}</td>
+        <td class="num">${eur(m.variacion)}</td><td class="num">${pct(m.variacionPorcentaje)}</td></tr>`).join("");
+      const tabla=filas?`<table><thead><tr><th>Mes</th><th class="num">${ci.ejercicio}</th><th class="num">${ci.ejercicioAnterior}</th><th class="num">Δ</th><th class="num">Δ %</th></tr></thead>
+        <tbody>${filas}</tbody>
+        <tfoot><tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${eur(ci.totalActual)}</strong></td><td class="num muted">${eur(ci.totalAnterior)}</td><td class="num"><strong>${eur(ci.variacion)}</strong></td><td class="num"><strong>${pct(ci.variacionPorcentaje)}</strong></td></tr></tfoot></table>`
+        :'<p class="muted">Sin ventas en ninguno de los dos ejercicios.</p>';
+      return panel("Comparativa interanual de ventas",
+        `<p class="muted" style="font-size:12px;margin:0 0 10px">Ventas (base imponible) de <strong>${ci.ejercicio}</strong> frente a <strong>${ci.ejercicioAnterior}</strong>, mes a mes, con el crecimiento año contra año. El % queda en blanco cuando el mes anterior no tuvo ventas.</p>${tabla}`);
     }
     function panelAbcShell(){
       setTimeout(()=>cargarAbc('clientes'),0);

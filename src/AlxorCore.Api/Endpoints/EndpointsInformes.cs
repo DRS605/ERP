@@ -120,6 +120,10 @@ public static class EndpointsInformes
             .WithSummary("Análisis ABC (Pareto) de clientes o artículos por contribución acumulada.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/comparativa-interanual", ComparativaInteranualAsync)
+            .WithSummary("Comparativa interanual (YoY) de ventas: ejercicio frente al anterior, mes a mes.")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/aging-cartera", AgingCarteraAsync)
             .WithSummary("Antigüedad de la cartera de cobro pendiente, por tramos de vencimiento.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -443,6 +447,13 @@ public static class EndpointsInformes
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var (d, h) = RangoPorDefecto(desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ComparativaInteranualAsync(IContextoEmpresa contexto, GenerarComparativaInteranual caso, CancellationToken ct, int? anio = null)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ComparativaMensualAsync(IContextoEmpresa contexto, GenerarComparativaMensual caso, CancellationToken ct, int? anio = null)

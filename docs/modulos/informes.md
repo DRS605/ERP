@@ -115,6 +115,10 @@ gestión*) que agrega los datos que ya exponen los demás módulos, sin persiste
   componentes (ventas, pendiente de cobro, compras, pendiente de pago). Excluye facturas anuladas o
   rectificadas y gastos anulados.
 
+- **Comparativa interanual (YoY)** (`GET /informes/comparativa-interanual?anio=`): ventas (base
+  imponible de facturas que cuentan) de cada mes del ejercicio frente al **mismo mes del ejercicio
+  anterior**, con la variación absoluta y el **porcentaje de crecimiento** (año contra año), más los
+  totales. El porcentaje es `null` cuando el mes anterior no tuvo ventas (no hay base).
 - **Análisis ABC (Pareto)** (`GET /informes/abc?dimension=clientes|articulos&desde=&hasta=`): clasifica
   los **clientes** (por total facturado) o los **artículos** (por ingresos) del periodo según su
   contribución **acumulada**: clase **A** hasta el 80 %, **B** hasta el 95 % y **C** el resto (el
@@ -169,6 +173,7 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/aging-cartera` | permiso `informe.leer` | Antigüedad de la cartera de cobro. |
 | `GET` | `/informes/periodo-medio` | permiso `informe.leer` | Periodo medio de cobro (DSO), de pago (DPO) y ciclo de caja. |
 | `GET` | `/informes/abc` | permiso `informe.leer` | Análisis ABC (Pareto) de clientes o artículos. |
+| `GET` | `/informes/comparativa-interanual` | permiso `informe.leer` | Comparativa interanual (YoY) de ventas. |
 | `GET` | `/informes/beneficio` | permiso `informe.leer` | Beneficio del periodo (margen bruto y neto). |
 | `GET` | `/informes/cierre-caja?dia=` | permiso `informe.leer` | Cierre de caja de un día (cobrado por método, pagado, neto). |
 

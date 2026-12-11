@@ -150,6 +150,26 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
         pm.CicloCaja.Should().Be(365m);
     }
 
+    private sealed record MesInter(int Mes, decimal VentasActual, decimal VentasAnterior, decimal Variacion, decimal? VariacionPorcentaje);
+    private sealed record Interanual(int Ejercicio, int EjercicioAnterior, decimal TotalActual, decimal TotalAnterior, decimal? VariacionPorcentaje, List<MesInter> Meses);
+
+    [Fact]
+    public async Task Comparativa_interanual_mide_crecimiento_YoY()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var c = await ClienteAsync(cli, "Cliente SL");
+        await FacturaAsync(cli, c, "2025-01-10", 100m); // base 200 en ene 2025
+        await FacturaAsync(cli, c, "2026-01-10", 150m); // base 300 en ene 2026
+
+        var ci = await cli.GetFromJsonAsync<Interanual>("/informes/comparativa-interanual?anio=2026");
+
+        ci!.EjercicioAnterior.Should().Be(2025);
+        ci.TotalActual.Should().Be(300m);
+        ci.TotalAnterior.Should().Be(200m);
+        ci.VariacionPorcentaje.Should().Be(50m); // (300-200)/200
+        ci.Meses.Single(m => m.Mes == 1).VariacionPorcentaje.Should().Be(50m);
+    }
+
     private sealed record ItemAbc(string Nombre, decimal Importe, decimal PorcentajeAcumulado, string Clase);
     private sealed record ResumenAbc(string Clase, int NumItems, decimal Importe, decimal Porcentaje);
     private sealed record Abc(string Dimension, decimal Total, List<ResumenAbc> Resumen, List<ItemAbc> Items);
