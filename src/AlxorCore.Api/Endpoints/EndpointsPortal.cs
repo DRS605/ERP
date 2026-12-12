@@ -20,8 +20,9 @@ public sealed record CrearAccesoPortalPeticion(int? DiasValidez = null);
 /// <summary>Acceso al portal emitido: token, caducidad y enlace para el cliente.</summary>
 public sealed record AccesoPortalDto(string Token, DateTimeOffset ExpiraEn, string Enlace);
 
-/// <summary>Un artículo del catálogo del portal, con el precio de la tarifa del cliente.</summary>
-public sealed record ArticuloPortalDto(Guid Id, string? Referencia, string Nombre, string Unidad, decimal Precio, decimal PorcentajeIva, string? Familia);
+/// <summary>Un artículo del catálogo del portal, con el precio de la tarifa del cliente y su disponibilidad.</summary>
+public sealed record ArticuloPortalDto(Guid Id, string? Referencia, string Nombre, string Unidad, decimal Precio, decimal PorcentajeIva,
+    string? Familia, bool ControlarStock, decimal Stock);
 
 /// <summary>Línea de un pedido hecho desde el portal (el precio lo pone el servidor, no el cliente).</summary>
 public sealed record LineaPedidoPortalPeticion(Guid ProductoId, decimal Cantidad);
@@ -209,7 +210,8 @@ public static class EndpointsPortal
         }
 
         var items = prods
-            .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, precios.GetValueOrDefault(p.Id, p.PrecioUnitario), p.PorcentajeIva, p.Familia))
+            .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, precios.GetValueOrDefault(p.Id, p.PrecioUnitario),
+                p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock))
             .OrderBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase)
             .ToList();
 

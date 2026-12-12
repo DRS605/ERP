@@ -49,6 +49,8 @@ El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service 
 
 - **Catálogo con su precio**: `/portal/catalogo` lista los artículos activos con el precio de la
   **tarifa asignada al cliente** (`Cliente.TarifaId`); si no tiene tarifa, el precio base del catálogo.
+  Cada artículo con control de stock trae su **disponibilidad** (existencias del catálogo), que el
+  portal muestra como «En stock» / «Sin stock»; los servicios no llevan indicador.
 - **Pedido**: `/portal/pedidos` crea un **Pedido de venta en borrador** a nombre del cliente del token.
   El **precio lo fija el servidor** desde la tarifa del cliente —nunca se confía el precio que mande el
   navegador—, y el pedido entra en el circuito normal de ventas del ERP para que la empresa lo **revise
@@ -83,7 +85,8 @@ El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service 
 
 - **Integración (consulta)**: el cliente ve solo sus facturas y su estado de cuenta; descarga el PDF de
   su factura; no puede ver la de otro cliente (404) ni operar el ERP (403); sin token no se entra (401).
-- **Integración (self-service)**: el cliente ve el catálogo con su precio; un pedido del portal entra
+- **Integración (self-service)**: el catálogo muestra la **disponibilidad** (stock) de cada artículo;
+  el cliente ve el catálogo con su precio; un pedido del portal entra
   como **Pedido de venta en borrador** en el ERP; el pedido vacío se rechaza; el token de portal no
   sirve para operar el ERP (403); el **precio lo pone el servidor**, ignorando el que mande el cliente;
   el detalle de un pedido devuelve sus líneas para **repetirlo** y no deja ver el de otro cliente (404).

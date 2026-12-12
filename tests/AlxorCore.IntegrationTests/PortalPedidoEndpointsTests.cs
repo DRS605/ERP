@@ -19,7 +19,7 @@ public sealed class PortalPedidoEndpointsTests : IClassFixture<FabricaApiPruebas
 
     private sealed record IdResp(Guid Id);
     private sealed record AccesoResp(string Token, string Enlace);
-    private sealed record ArticuloResp(Guid Id, string Nombre, decimal Precio, decimal PorcentajeIva);
+    private sealed record ArticuloResp(Guid Id, string Nombre, decimal Precio, decimal PorcentajeIva, bool ControlarStock, decimal Stock);
     private sealed record PedidoCreadoResp(Guid Id, string Numero, decimal Total, string Estado);
     private sealed record PedidoVentaResp(Guid Id, string Estado, decimal Total);
 
@@ -48,6 +48,22 @@ public sealed class PortalPedidoEndpointsTests : IClassFixture<FabricaApiPruebas
         art.Nombre.Should().Be("Tornillo M8");
         art.Precio.Should().Be(10m);
         art.PorcentajeIva.Should().Be(21m);
+    }
+
+    [Fact]
+    public async Task El_catalogo_muestra_la_disponibilidad_de_stock()
+    {
+        var (erp, portal, _, _) = await PrepararAsync();
+        var conStock = (await (await erp.PostAsJsonAsync("/productos", new
+        {
+            Nombre = "Brida inox", Referencia = "BR-1", PrecioUnitario = 3m, PrecioCompra = 1m, CodigoIva = "IVA21", Tipo = "Bien",
+            ControlarStock = true, StockInicial = 50m,
+        })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+        var catalogo = await portal.GetFromJsonAsync<List<ArticuloResp>>("/portal/catalogo");
+        var art = catalogo!.Single(a => a.Id == conStock);
+        art.ControlarStock.Should().BeTrue();
+        art.Stock.Should().Be(50m);
     }
 
     [Fact]
