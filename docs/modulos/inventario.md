@@ -129,6 +129,18 @@ sin caducidad al final) y luego por **ubicación**, y marca la **falta** si no h
 
 Así el operario no busca a mano y no se queda mercancía vieja caducando mientras sale la nueva.
 
+## Kardex (cardex) y caducidades
+
+El **kardex** (`/inventario/kardex/{productoId}`) es el extracto de movimientos de un artículo en orden
+cronológico con el **saldo acumulado** que deja cada uno. Se puede acotar por **almacén**, **lote** y
+rango de fechas; al filtrar por fecha, lo anterior al `desde` se resume en el **saldo inicial** para que
+el periodo mostrado cuadre con el stock real. Es el informe de referencia para auditar cómo ha llegado un
+artículo a su stock actual.
+
+Las **caducidades** (`/inventario/caducidades?dias=`) listan los lotes con stock que caducan en los
+próximos N días (incluidos los ya caducados), con los días que faltan y el stock afectado. La UI del
+Inventario muestra un panel de aviso con los más urgentes en rojo.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -154,6 +166,8 @@ Así el operario no busca a mano y no se queda mercancía vieja caducando mientr
 | `POST` | `/inventario/recuentos/{id}/anular` | `inventario.gestionar` | Anula un recuento abierto. |
 | `GET` | `/inventario/picking/plan?productoId=&almacenId=&cantidad=` | `inventario.leer` | Plan de picking FEFO (sin tocar el stock). |
 | `POST` | `/inventario/picking` | `inventario.gestionar` | Ejecuta el picking FEFO: genera las salidas del plan. |
+| `GET` | `/inventario/kardex/{productoId}?almacenId=&lote=&desde=&hasta=` | `inventario.leer` | Kardex (cardex): movimientos con saldo acumulado. |
+| `GET` | `/inventario/caducidades?dias=` | `inventario.leer` | Lotes con stock que caducan en los próximos N días (incluye caducados). |
 | `GET` | `/inventario/ubicacion-defecto/producto/{id}` | `inventario.leer` | Reglas de ubicación por defecto. |
 | `POST` | `/inventario/ubicacion-defecto` | `inventario.gestionar` | Fija la regla (por almacén o proveedor+almacén). |
 
@@ -172,8 +186,9 @@ Así el operario no busca a mano y no se queda mercancía vieja caducando mientr
   almacén/ubicación; **ciclo del recuento** (abrir, contar, diferencia, aplicar solo lo contado, anular).
 - **Integración**: entradas/salidas/ajuste y **traspaso entre almacenes** (los saldos cuadran), las
   **reglas de ubicación por defecto** (general por almacén y específica por proveedor), el **recuento
-  de inventario** (abrir → contar → aplicar deja el stock cuadrado; anular no lo toca) y el **picking
-  FEFO** (el plan empieza por el lote que antes caduca; ejecutar descuenta ese lote primero).
+  de inventario** (abrir → contar → aplicar deja el stock cuadrado; anular no lo toca), el **picking
+  FEFO** (el plan empieza por el lote que antes caduca; ejecutar descuenta ese lote primero) y el
+  **kardex** (saldo acumulado por movimiento; saldo inicial correcto al acotar por fecha).
 
 ## Relación con Compras (futuro)
 

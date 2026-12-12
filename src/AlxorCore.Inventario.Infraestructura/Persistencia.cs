@@ -442,6 +442,23 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
         return lista.Select(Proyectar).ToList();
     }
 
+    public async Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default)
+    {
+        var q = _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId);
+        if (almacenId is { } aid)
+        {
+            q = q.Where(m => m.AlmacenId == aid);
+        }
+
+        if (!string.IsNullOrWhiteSpace(lote))
+        {
+            q = q.Where(m => m.Lote == lote);
+        }
+
+        var lista = await q.OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        return lista.Select(Proyectar).ToList();
+    }
+
     private static MovimientoDto Proyectar(MovimientoInventario m) =>
         new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote);
 }

@@ -46,6 +46,9 @@ public interface IRepositorioMovimientos
     void Agregar(MovimientoInventario movimiento);
     Task<IReadOnlyList<MovimientoDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
     Task<IReadOnlyList<MovimientoDto>> ListarPorLoteAsync(Guid empresaId, Guid productoId, string lote, CancellationToken ct = default);
+
+    /// <summary>Movimientos de un artículo (opcional por almacén/lote) en orden cronológico ASC, para el kardex.</summary>
+    Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default);
 }
 
 public interface IRepositorioUbicacionesDefecto
@@ -271,6 +274,13 @@ public sealed class MovimientosInventario
     private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 }
 
+/// <summary>Una fila del kardex (cardex): un movimiento con el saldo acumulado tras aplicarlo.</summary>
+public sealed record KardexLineaDto(DateOnly Fecha, string Tipo, decimal Cantidad, decimal Saldo, Guid AlmacenId, string? Lote, string? Motivo, string? Referencia);
+
+/// <summary>Kardex de un artículo: saldo inicial, movimientos con saldo acumulado y saldo final.</summary>
+public sealed record KardexDto(Guid ProductoId, Guid? AlmacenId, string? Lote, DateOnly? Desde, DateOnly? Hasta,
+    decimal SaldoInicial, decimal SaldoFinal, IReadOnlyList<KardexLineaDto> Lineas);
+
 public sealed class ConsultasInventario
 {
     private readonly IRepositorioExistencias _existencias;
@@ -284,6 +294,38 @@ public sealed class ConsultasInventario
     public Task<IReadOnlyList<ExistenciaDto>> StockDeProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) => _existencias.ListarPorProductoAsync(empresaId, productoId, ct);
     public Task<IReadOnlyList<ExistenciaDto>> StockDeAlmacenAsync(Guid empresaId, Guid almacenId, CancellationToken ct = default) => _existencias.ListarPorAlmacenAsync(empresaId, almacenId, ct);
     public Task<IReadOnlyList<MovimientoDto>> MovimientosDeProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) => _movimientos.ListarPorProductoAsync(empresaId, productoId, ct);
+
+    /// <summary>
+    /// Kardex (cardex) de un artículo: los movimientos en orden cronológico con el saldo que va dejando
+    /// cada uno. El saldo inicial es el acumulado de todo lo anterior a <paramref name="desde"/> (para
+    /// que el periodo mostrado cuadre con el stock real), y se puede acotar por almacén y lote.
+    /// </summary>
+    public async Task<KardexDto> KardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        var movs = await _movimientos.ListarParaKardexAsync(empresaId, productoId, almacenId, string.IsNullOrWhiteSpace(lote) ? null : lote, ct).ConfigureAwait(false);
+        decimal saldo = 0m, inicial = 0m;
+        var lineas = new List<KardexLineaDto>();
+        foreach (var m in movs)
+        {
+            if (desde is { } d && m.Fecha < d)
+            {
+                saldo = Math.Round(saldo + m.Cantidad, 3, MidpointRounding.AwayFromZero);
+                inicial = saldo;
+                continue;
+            }
+
+            if (hasta is { } h && m.Fecha > h)
+            {
+                continue;
+            }
+
+            saldo = Math.Round(saldo + m.Cantidad, 3, MidpointRounding.AwayFromZero);
+            lineas.Add(new KardexLineaDto(m.Fecha, m.Tipo, m.Cantidad, saldo, m.AlmacenId, m.Lote, m.Motivo, m.Referencia));
+        }
+
+        var final = lineas.Count > 0 ? lineas[^1].Saldo : inicial;
+        return new KardexDto(productoId, almacenId, lote, desde, hasta, inicial, final, lineas);
+    }
 }
 
 /// <summary>Trazabilidad por lote o número de serie: dónde está y su historial de movimientos.</summary>

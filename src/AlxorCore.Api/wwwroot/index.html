@@ -1966,10 +1966,45 @@
          <div style="min-width:260px;max-width:520px;margin-bottom:12px"><label style="font-weight:650">Artículo</label>
            <select id="resv_prod" onchange="invDisponibilidad(this.value)"><option value="">— Selecciona un artículo —</option>${prodOpts}</select></div>
          <div id="resv_box"><p class="muted">Selecciona un artículo.</p></div>`);
-      view(`<div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalPicking()">Preparar picking</button> <button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
+      view(`<div id="inv_caducidades"></div><div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalKardex()">Kardex</button> <button class="btn small ghost" onclick="modalPicking()">Preparar picking</button> <button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
         +`<div id="inv_stock"></div><div id="inv_recuentos"></div>`+panelResv);
       invReposicion();
       invRecuentos();
+      invCaducidades();
+    }
+    async function invCaducidades(){
+      const cont=document.getElementById("inv_caducidades"); if(!cont) return;
+      let cad=[]; try{ cad=await api("/inventario/caducidades?dias=30"); }catch(e){ return; }
+      if(!cad.length){ cont.innerHTML=""; return; }
+      const nombre=p=>{ const x=(_cacheProdInv||[]).find(y=>y.id===p); return x?((x.codigo?x.codigo+' · ':'')+x.nombre):'—'; };
+      cad.sort((a,b)=>(a.diasParaCaducar??1e9)-(b.diasParaCaducar??1e9));
+      const filas=cad.map(c=>{
+        const d=c.diasParaCaducar;
+        const estado=c.caducado?`<span class="pill neg">Caducado</span>`:(d!=null&&d<=7?`<span class="pill neg">${d} d</span>`:`<span class="pill wait">${d} d</span>`);
+        return `<tr><td><strong>${cpEscapar(nombre(c.productoId))}</strong></td><td class="muted">${cpEscapar(c.lote)}</td><td class="muted">${c.caducidad?fdate(c.caducidad):'—'}</td><td>${estado}</td><td class="num">${numCant(c.stock)}</td></tr>`;}).join("");
+      cont.innerHTML=panel("Caducidades próximas",`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th>Aviso</th><th class="num">Stock</th></tr></thead><tbody>${filas}</tbody></table>`);
+    }
+    function modalKardex(){
+      const prodOpts=(_cacheProdInv||[]).filter(p=>p.controlarStock).map(p=>`<option value="${p.id}">${cpEscapar(p.codigo?(p.codigo+' · '):'')}${cpEscapar(p.nombre)}</option>`).join("");
+      const almOpts=`<option value="">— Todos los almacenes —</option>`+(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
+      if(!prodOpts){ toast("No hay artículos con control de stock.","neg"); return; }
+      const body=`<div class="grid2"><div><label>Artículo</label><select id="kx_prod">${prodOpts}</select></div><div><label>Almacén</label><select id="kx_alm">${almOpts}</select></div></div>
+        <div class="grid2" style="margin-top:10px"><div><label>Lote (opcional)</label><input id="kx_lote" placeholder="Todos"/></div><div></div></div>
+        <div class="grid2" style="margin-top:10px"><div><label>Desde (opcional)</label><input id="kx_desde" type="date"/></div><div><label>Hasta (opcional)</label><input id="kx_hasta" type="date"/></div></div>
+        <div id="kx_result" style="margin-top:14px"></div>`;
+      abrirHtml("Kardex (cardex)",body,`<button class="btn secondary" onclick="kardexCargar()">Ver movimientos</button>`);
+    }
+    async function kardexCargar(){
+      const prod=val("kx_prod"); const box=document.getElementById("kx_result"); if(!box||!prod)return;
+      const qs=new URLSearchParams(); if(val("kx_alm"))qs.set("almacenId",val("kx_alm")); if(val("kx_lote"))qs.set("lote",val("kx_lote")); if(val("kx_desde"))qs.set("desde",val("kx_desde")); if(val("kx_hasta"))qs.set("hasta",val("kx_hasta"));
+      box.innerHTML='<p class="muted">Cargando…</p>';
+      try{
+        const k=await api(`/inventario/kardex/${prod}?${qs.toString()}`);
+        const filas=k.lineas.map(l=>`<tr><td>${fdate(l.fecha)}</td><td>${l.tipo}</td><td class="num" style="color:var(--pos)">${l.cantidad>0?numCant(l.cantidad):''}</td><td class="num" style="color:var(--neg)">${l.cantidad<0?numCant(-l.cantidad):''}</td><td class="num"><strong>${numCant(l.saldo)}</strong></td><td class="muted">${cpEscapar(l.motivo||l.referencia||'')}${l.lote?` · lote ${cpEscapar(l.lote)}`:''}</td></tr>`).join("");
+        const cab=`<tr style="background:var(--bg-soft,transparent)"><td colspan="4" class="muted">Saldo inicial</td><td class="num"><strong>${numCant(k.saldoInicial)}</strong></td><td></td></tr>`;
+        const pie=`<tr style="border-top:2px solid var(--line)"><td colspan="4"><strong>Saldo final</strong></td><td class="num"><strong>${numCant(k.saldoFinal)}</strong></td><td></td></tr>`;
+        box.innerHTML=k.lineas.length?`<table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo</th><th>Detalle</th></tr></thead><tbody>${cab}${filas}${pie}</tbody></table>`:vacio("productos","Sin movimientos","No hay movimientos para ese filtro.");
+      }catch(e){ box.innerHTML='<div style="color:var(--neg)">'+cpEscapar(e.message)+'</div>'; }
     }
     function recuentoEstadoPill(e){ const m={Abierto:'wait',Aplicado:'ok',Anulado:'neg'}; return `<span class="pill ${m[e]||''}">${e}</span>`; }
     async function invRecuentos(){
