@@ -5432,6 +5432,7 @@
       <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${escTk(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input type="number" step="0.01" value="${l.pep?(Math.round(l.pep*(l.fp||1)*10000)/10000):l.precio}" ${l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="_facLineas[${i}].precio=Number(this.value);facTotal()"/></div>
       <div><label>Dto %</label><input type="number" step="0.01" value="${l.dto||0}" oninput="_facLineas[${i}].dto=Number(this.value);facTotal()"/></div>
       <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':IVAPCT[c]+'%'}</option>`).join("")}</select></div>
+      <div style="min-width:58px"><label>Margen</label><div class="num" id="fac_m_${i}" style="font-size:12px">—</div></div>
       <div><button class="btn small ghost" title="Precio por unidad pactada (kg/caja/palé)" onclick="facPrecioUnidad(${i})">⚖</button></div>
       <div><button class="btn small secondary" onclick="facQuitarLinea(${i})" ${_facLineas.length<=1?'disabled':''}>✕</button></div>
     </div>`).join(""); }
@@ -5481,10 +5482,19 @@
     function facAddSug(i){ const s=(window._facSug||[])[i]; if(!s) return; _facLineas.push({descripcion:s.descripcion,cantidad:1,precio:s.ultimoPrecio,iva:"IVA21",dto:0}); facRefrescar(); toast("Línea añadida.","ok"); }
     function facAnadirLinea(){ _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}); facRefrescar(); }
     function facQuitarLinea(i){ if(_facLineas.length<=1)return; _facLineas.splice(i,1); facRefrescar(); }
+    const MARGEN_MIN_PCT=15; // umbral de aviso: por debajo, el margen se pinta en ámbar; en pérdida, en rojo.
+    function facColorMargen(margen,pct){ return margen<0?'var(--neg)':(pct!=null&&pct<MARGEN_MIN_PCT?'#c99700':'var(--pos)'); }
     function facTotal(){ const el=document.getElementById("f_total"); if(!el)return;
-      let base=0,iva=0,neto=0; _facLineas.forEach(l=>{ const b=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=b; base+=b; iva+=b*(IVAPCT[l.iva]||0)/100; });
+      let base=0,iva=0,neto=0,coste=0;
+      _facLineas.forEach((l,i)=>{ const ing=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=ing; base+=ing; iva+=ing*(IVAPCT[l.iva]||0)/100;
+        const pc=(l.productoId&&_facProdMap[l.productoId])?(_facProdMap[l.productoId].precioCompra||0):0;
+        coste+=pc*(l.cantidad||0);
+        const sp=document.getElementById("fac_m_"+i);
+        if(sp){ if(l.productoId&&pc>0){ const m=ing-pc*(l.cantidad||0); const pct=ing>0?Math.round(m/ing*1000)/10:null; sp.innerHTML=`<span style="color:${facColorMargen(m,pct)}">${eur(m)}${pct!=null?` · ${numCant(pct)}%`:''}</span>`; } else sp.innerHTML='<span class="muted">—</span>'; } });
       if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; iva+=imp*(IVAPCT[c.iva]||0)/100; });
-      el.textContent=`Base ${eur(base)} · IVA ${eur(iva)} · Total ${eur(base+iva)}`; }
+      const margen=neto-coste, mpct=neto>0?Math.round(margen/neto*1000)/10:null;
+      const mTxt=coste>0?` · <span style="color:${facColorMargen(margen,mpct)}">Margen ${eur(margen)}${mpct!=null?` (${numCant(mpct)}%)`:''}</span>`:'';
+      el.innerHTML=`Base ${eur(base)} · IVA ${eur(iva)} · Total ${eur(base+iva)}${mTxt}`; }
     async function duplicarFactura(id){ try{ const f=await api("/facturas/"+id); modalFactura(f); }catch(e){ toast(e.message,"err"); } }
     function ajustarRecargoCliente(){ const sel=document.getElementById("f_cli"), chk=document.getElementById("f_recargo"); if(!sel||!chk)return;
       const c=_cacheCli.find(x=>x.id===sel.value); chk.checked=!!(c&&c.recargoEquivalencia); }
