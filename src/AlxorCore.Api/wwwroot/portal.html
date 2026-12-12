@@ -42,7 +42,30 @@ const fdate=s=>s?new Date(s+"T00:00:00").toLocaleDateString("es-ES"):"";
 function claim(name){ try{ const b=atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")); const json=decodeURIComponent(b.split("").map(c=>"%"+("00"+c.charCodeAt(0).toString(16)).slice(-2)).join("")); return JSON.parse(json)[name]; }catch{ return null; } }
 async function api(ruta){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}}); if(!r.ok) throw new Error("No disponible"); return r.json(); }
 async function pdf(ruta){ try{ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}}); if(!r.ok) throw new Error(); const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank"); setTimeout(()=>URL.revokeObjectURL(u),60000);}catch{ alert("No se pudo abrir el PDF."); } }
+async function post(ruta,body){ const r=await fetch(ruta,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body)}); if(!r.ok){ let m="No se pudo completar la operación."; try{ const e=await r.json(); m=e.detail||e.title||m; }catch{} throw new Error(m); } return r.json(); }
 window.pdf=pdf;
+
+// --- Catálogo y carrito (hacer un pedido) ---
+let CATALOGO=[]; const carrito={};
+const carritoTotal=()=>CATALOGO.reduce((t,a)=>t+(carrito[a.id]||0)*a.precio,0);
+const carritoLineas=()=>Object.values(carrito).filter(c=>c>0).length;
+function pintarCatalogo(filtro){
+  const q=(filtro||"").toLowerCase();
+  const arts=CATALOGO.filter(a=>!q||a.nombre.toLowerCase().includes(q)||(a.referencia||"").toLowerCase().includes(q));
+  const tb=document.getElementById("cat_filas"); if(!tb) return;
+  tb.innerHTML=arts.length?arts.map(a=>`<tr><td><strong>${esc(a.nombre)}</strong>${a.referencia?` <span class="muted">· ${esc(a.referencia)}</span>`:''}</td><td class="num muted">${eur(a.precio)}<span style="font-size:11px">/${esc(a.unidad)}</span></td><td class="num"><input type="number" min="0" step="0.001" value="${carrito[a.id]||''}" data-id="${a.id}" oninput="setCant(this)" style="width:84px;text-align:right;padding:5px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text)"/></td></tr>`).join(""):`<tr><td colspan="3" class="muted">Sin artículos.</td></tr>`;
+  actualizarCarrito();
+}
+function setCant(inp){ const id=inp.getAttribute("data-id"); const v=parseFloat(inp.value)||0; if(v>0) carrito[id]=v; else delete carrito[id]; actualizarCarrito(); }
+function actualizarCarrito(){ const el=document.getElementById("cart_resumen"),btn=document.getElementById("btn_pedir"); if(!el||!btn) return; const n=carritoLineas(); el.innerHTML=n?`${n} artículo${n===1?'':'s'} · <strong>${eur(carritoTotal())}</strong> <span class="muted">(base, sin IVA)</span>`:'Añade cantidades para hacer un pedido.'; btn.disabled=n===0; }
+async function enviarPedido(){
+  const lineas=Object.entries(carrito).filter(([,c])=>c>0).map(([productoId,cantidad])=>({productoId,cantidad:Number(cantidad)}));
+  if(!lineas.length) return;
+  const btn=document.getElementById("btn_pedir"); btn.disabled=true; btn.textContent="Enviando…";
+  try{ const p=await post("/portal/pedidos",{lineas}); alert("Pedido "+p.numero+" enviado. Tu proveedor lo revisará y confirmará."); location.reload(); }
+  catch(e){ alert(e.message); btn.disabled=false; btn.textContent="Enviar pedido"; }
+}
+window.setCant=setCant; window.enviarPedido=enviarPedido; window.filtrarCatalogo=f=>pintarCatalogo(f);
 
 function filasDoc(lista,tipo,ruta){
   if(!lista||!lista.length) return `<p class="muted">Sin ${tipo}.</p>`;
@@ -63,7 +86,18 @@ function filasDoc(lista,tipo,ruta){
   const facturas=(r.facturas&&r.facturas.length)
     ? `<table><thead><tr><th>Número</th><th>Fecha</th><th>Vencimiento</th><th class="num">Total</th><th class="num">Pendiente</th><th></th></tr></thead><tbody>${fil}</tbody></table>`
     : '<p class="muted">Sin facturas.</p>';
+  try{ CATALOGO=await api("/portal/catalogo"); }catch{ CATALOGO=[]; }
+  const panelPedido=CATALOGO.length?`
+    <div class="panel"><h2>Hacer un pedido</h2>
+      <input id="cat_buscar" placeholder="Buscar artículo…" oninput="filtrarCatalogo(this.value)" style="width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;margin-bottom:10px;background:transparent;color:var(--text)"/>
+      <table><thead><tr><th>Artículo</th><th class="num">Precio</th><th class="num">Cantidad</th></tr></thead><tbody id="cat_filas"></tbody></table>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;flex-wrap:wrap">
+        <div class="muted" id="cart_resumen">Añade cantidades para hacer un pedido.</div>
+        <button class="btn" id="btn_pedir" onclick="enviarPedido()" style="background:var(--accent);color:#fff;border-color:var(--accent);padding:9px 18px;font-size:13px;font-weight:600" disabled>Enviar pedido</button>
+      </div>
+    </div>`:'';
   app.innerHTML=`
+    ${panelPedido}
     <div class="panel"><h2>Estado de cuenta</h2>
       <div class="kpis">
         <div class="tile"><div class="l">Total facturado</div><div class="v">${eur(r.totalFacturado)}</div></div>
@@ -73,6 +107,7 @@ function filasDoc(lista,tipo,ruta){
     <div class="panel"><h2>Pedidos</h2>${filasDoc(r.pedidos,"pedidos","pedidos")}</div>
     <div class="panel"><h2>Albaranes de entrega</h2>${filasDoc(r.albaranes,"albaranes","albaranes")}</div>
     <div class="panel"><h2>Presupuestos</h2>${filasDoc(r.presupuestos,"presupuestos","presupuestos")}</div>`;
+  if(CATALOGO.length) pintarCatalogo("");
 })();
 </script>
 </body>

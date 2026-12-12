@@ -1,9 +1,10 @@
 # Portal de cliente (self-service)
 
-Permite que cada cliente consulte y descargue **sus propios documentos** (facturas, pedidos, albaranes
-y presupuestos) y vea su **estado de cuenta** (lo facturado y lo pendiente de pago), sin necesidad de
-usuario del ERP. No tiene persistencia propia: reutiliza los documentos de Facturación, los PDF de
-Documentos y la cartera de Tesorería.
+Permite que cada cliente, sin usuario del ERP, consulte y descargue **sus propios documentos** (facturas,
+pedidos, albaranes y presupuestos), vea su **estado de cuenta** (lo facturado y lo pendiente de pago) y
+**haga pedidos** sobre su catálogo con sus precios (self-service B2B). No tiene persistencia propia:
+reutiliza el catálogo y las tarifas de Catálogo, los pedidos de Facturación, los PDF de Documentos y la
+cartera de Tesorería.
 
 ## Acceso acotado por cliente (seguridad)
 
@@ -34,16 +35,31 @@ Devuelve `{ token, expiraEn, enlace }`. El enlace (`/portal.html#token=…`) se 
 | Método | Ruta | Descripción |
 |---|---|---|
 | `GET` | `/portal/resumen` | Estado de cuenta (facturas con pendiente, totales) + pedidos, presupuestos y albaranes. |
+| `GET` | `/portal/catalogo` | Catálogo de artículos con el precio de la tarifa del cliente. |
+| `POST` | `/portal/pedidos` | Crea un pedido (borrador) con los artículos elegidos (`{ Lineas:[{ ProductoId, Cantidad }] }`). |
 | `GET` | `/portal/facturas/{id}/pdf` | PDF de una factura del cliente. |
 | `GET` | `/portal/pedidos/{id}/pdf` | PDF de un pedido del cliente. |
 | `GET` | `/portal/albaranes/{id}/pdf` | PDF de un albarán del cliente. |
 | `GET` | `/portal/presupuestos/{id}/pdf` | PDF de un presupuesto del cliente. |
 
+## Self-service: catálogo y pedidos
+
+El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service B2B).
+
+- **Catálogo con su precio**: `/portal/catalogo` lista los artículos activos con el precio de la
+  **tarifa asignada al cliente** (`Cliente.TarifaId`); si no tiene tarifa, el precio base del catálogo.
+- **Pedido**: `/portal/pedidos` crea un **Pedido de venta en borrador** a nombre del cliente del token.
+  El **precio lo fija el servidor** desde la tarifa del cliente —nunca se confía el precio que mande el
+  navegador—, y el pedido entra en el circuito normal de ventas del ERP para que la empresa lo **revise
+  y confirme** (confirmar reserva stock; de ahí a albarán y factura). El cliente no factura ni fija
+  precios: solo pide.
+
 ## Interfaz
 
 - **ERP**: en *Clientes*, el botón **Portal** emite el acceso y muestra el enlace para copiar y enviar.
-- **Cliente**: `portal.html` es una página independiente que, con el token del enlace, muestra el
-  estado de cuenta, las facturas (con lo pendiente y vencimientos), y los pedidos/albaranes/presupuestos,
+- **Cliente**: `portal.html` es una página independiente que, con el token del enlace, muestra un panel
+  **Hacer un pedido** (buscador, catálogo con precios, cantidades y carrito con total) y, debajo, el
+  estado de cuenta, las facturas (con lo pendiente y vencimientos) y los pedidos/albaranes/presupuestos,
   todos con descarga de PDF.
 
 ## Composición
@@ -57,5 +73,8 @@ Devuelve `{ token, expiraEn, enlace }`. El enlace (`/portal.html#token=…`) se 
 
 ## Tests
 
-- **Integración**: el cliente ve solo sus facturas y su estado de cuenta; descarga el PDF de su factura;
-  no puede ver la de otro cliente (404) ni operar el ERP (403); sin token no se entra (401).
+- **Integración (consulta)**: el cliente ve solo sus facturas y su estado de cuenta; descarga el PDF de
+  su factura; no puede ver la de otro cliente (404) ni operar el ERP (403); sin token no se entra (401).
+- **Integración (self-service)**: el cliente ve el catálogo con su precio; un pedido del portal entra
+  como **Pedido de venta en borrador** en el ERP; el pedido vacío se rechaza; el token de portal no
+  sirve para operar el ERP (403); y el **precio lo pone el servidor**, ignorando el que mande el cliente.
