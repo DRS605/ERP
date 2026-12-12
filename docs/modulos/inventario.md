@@ -116,6 +116,19 @@ sobre un almacén con su ciclo de vida.
 Estados: `Abierto` → `Aplicado` o `Anulado`. Solo un recuento abierto admite conteos, aplicación o
 anulación.
 
+## Picking por ubicación (FEFO)
+
+El **picking** dice de qué ubicación y lote coger cada unidad para servir una cantidad de un artículo en
+un almacén, siguiendo **FEFO** (*First Expired, First Out*): sale antes lo que antes caduca. El plan
+reparte la cantidad pedida entre las existencias con stock, ordenadas por **caducidad ascendente** (las
+sin caducidad al final) y luego por **ubicación**, y marca la **falta** si no hay bastante.
+
+- `GET /inventario/picking/plan` calcula el plan sin tocar el stock (para imprimir la hoja de preparación).
+- `POST /inventario/picking` lo ejecuta: genera una **salida** por cada ubicación/lote del plan
+  (referencia opcional, p. ej. el pedido). Si el stock no llega, no hace nada y devuelve error.
+
+Así el operario no busca a mano y no se queda mercancía vieja caducando mientras sale la nueva.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -139,6 +152,8 @@ anulación.
 | `PUT` | `/inventario/recuentos/{id}/conteo` | `inventario.gestionar` | Registra cantidades contadas. |
 | `POST` | `/inventario/recuentos/{id}/aplicar` | `inventario.gestionar` | Aplica las diferencias al stock. |
 | `POST` | `/inventario/recuentos/{id}/anular` | `inventario.gestionar` | Anula un recuento abierto. |
+| `GET` | `/inventario/picking/plan?productoId=&almacenId=&cantidad=` | `inventario.leer` | Plan de picking FEFO (sin tocar el stock). |
+| `POST` | `/inventario/picking` | `inventario.gestionar` | Ejecuta el picking FEFO: genera las salidas del plan. |
 | `GET` | `/inventario/ubicacion-defecto/producto/{id}` | `inventario.leer` | Reglas de ubicación por defecto. |
 | `POST` | `/inventario/ubicacion-defecto` | `inventario.gestionar` | Fija la regla (por almacén o proveedor+almacén). |
 
@@ -156,8 +171,9 @@ anulación.
 - **Unitarios**: aumentar/disminuir existencia (sin negativo), ajuste por recuento y validación de
   almacén/ubicación; **ciclo del recuento** (abrir, contar, diferencia, aplicar solo lo contado, anular).
 - **Integración**: entradas/salidas/ajuste y **traspaso entre almacenes** (los saldos cuadran), las
-  **reglas de ubicación por defecto** (general por almacén y específica por proveedor), y el **recuento
-  de inventario** (abrir → contar → aplicar deja el stock cuadrado; anular no lo toca).
+  **reglas de ubicación por defecto** (general por almacén y específica por proveedor), el **recuento
+  de inventario** (abrir → contar → aplicar deja el stock cuadrado; anular no lo toca) y el **picking
+  FEFO** (el plan empieza por el lote que antes caduca; ejecutar descuenta ese lote primero).
 
 ## Relación con Compras (futuro)
 

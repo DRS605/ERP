@@ -1966,7 +1966,7 @@
          <div style="min-width:260px;max-width:520px;margin-bottom:12px"><label style="font-weight:650">Artículo</label>
            <select id="resv_prod" onchange="invDisponibilidad(this.value)"><option value="">— Selecciona un artículo —</option>${prodOpts}</select></div>
          <div id="resv_box"><p class="muted">Selecciona un artículo.</p></div>`);
-      view(`<div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
+      view(`<div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalPicking()">Preparar picking</button> <button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
         +`<div id="inv_stock"></div><div id="inv_recuentos"></div>`+panelResv);
       invReposicion();
       invRecuentos();
@@ -2010,6 +2010,34 @@
       }catch(e){ toast(e.message,"neg"); }
     }
     async function recuentoAnular(id){ if(!confirm("¿Anular este recuento? No se ajustará nada."))return; try{ await api(`/inventario/recuentos/${id}/anular`,{method:"POST"}); toast("Recuento anulado.","ok"); cerrarModal(); invRecuentos(); }catch(e){ toast(e.message,"neg"); } }
+    function modalPicking(){
+      const prodOpts=(_cacheProdInv||[]).filter(p=>p.controlarStock).map(p=>`<option value="${p.id}">${cpEscapar(p.codigo?(p.codigo+' · '):'')}${cpEscapar(p.nombre)}</option>`).join("");
+      const almOpts=(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
+      if(!almOpts||!prodOpts){ toast("Necesitas almacenes y artículos con control de stock.","neg"); return; }
+      const body=`<div class="grid2"><div><label>Artículo</label><select id="pk_prod">${prodOpts}</select></div><div><label>Almacén</label><select id="pk_alm">${almOpts}</select></div></div>
+        <div style="max-width:220px;margin-top:10px"><label>Cantidad a preparar</label><input id="pk_cant" type="number" step="0.001" min="0" value="1"/></div>
+        <div id="pk_result" style="margin-top:14px"></div>`;
+      abrirHtml("Preparar picking (FEFO)",body,`<button class="btn secondary" onclick="pickingPlan()">Calcular plan</button> <button class="btn" id="pk_exec" style="display:none" onclick="pickingEjecutar()">Ejecutar (generar salidas)</button>`);
+    }
+    async function pickingPlan(){
+      const prod=val("pk_prod"),alm=val("pk_alm"),cant=parseFloat(val("pk_cant")||"0")||0;
+      const box=document.getElementById("pk_result"); if(!box)return;
+      if(!prod||!alm||cant<=0){ box.innerHTML='<p class="muted">Indica artículo, almacén y cantidad.</p>'; return; }
+      window._pkReq={productoId:prod,almacenId:alm,cantidad:cant};
+      box.innerHTML='<p class="muted">Calculando…</p>';
+      try{
+        const plan=await api(`/inventario/picking/plan?productoId=${prod}&almacenId=${alm}&cantidad=${cant}`);
+        const filas=plan.lineas.map(l=>`<tr><td>${l.ubicacionCodigo?cpEscapar(l.ubicacionCodigo):'<span class="muted">(sin ubicación)</span>'}</td><td>${l.lote?cpEscapar(l.lote):'<span class="muted">—</span>'}</td><td class="muted">${l.caducidad?fdate(l.caducidad):'—'}</td><td class="num"><strong>${numCant(l.cantidad)}</strong></td></tr>`).join("");
+        const aviso=plan.falta>0?`<div style="color:var(--neg);margin-top:8px;font-weight:500">Faltan ${numCant(plan.falta)} unidades: no hay stock suficiente en el almacén.</div>`:'';
+        box.innerHTML=(plan.lineas.length?`<table><thead><tr><th>Ubicación</th><th>Lote</th><th>Caduca</th><th class="num">Coger</th></tr></thead><tbody>${filas}</tbody></table>`:vacio("productos","Sin stock","No hay existencias de ese artículo en el almacén."))+aviso;
+        const ex=document.getElementById("pk_exec"); if(ex) ex.style.display=(plan.falta<=0&&plan.lineas.length)?"":"none";
+      }catch(e){ box.innerHTML='<div style="color:var(--neg)">'+cpEscapar(e.message)+'</div>'; }
+    }
+    async function pickingEjecutar(){
+      const req=window._pkReq; if(!req)return;
+      try{ await api("/inventario/picking",{method:"POST",body:JSON.stringify(req)}); toast("Picking ejecutado: salidas generadas.","ok"); cerrarModal(); vInventario(); }
+      catch(e){ toast(e.message,"neg"); }
+    }
     async function invDisponibilidad(productoId){
       const box=document.getElementById("resv_box"); if(!box) return;
       if(!productoId){ box.innerHTML='<p class="muted">Selecciona un artículo.</p>'; return; }

@@ -895,3 +895,119 @@ public sealed class GestionRecuentos
         new(r.Id, r.AlmacenId, almacenNombre, r.Descripcion, r.Fecha, r.Estado.ToString(), r.CreadoEn, r.AplicadoEn,
             r.Lineas.Count, r.Lineas.Count(l => l.Contada), Math.Round(r.Lineas.Sum(l => l.Diferencia), 3, MidpointRounding.AwayFromZero), detalle);
 }
+
+// ============================================================================ Picking por ubicación (FEFO)
+public sealed record LineaPickingDto(Guid? UbicacionId, string? UbicacionCodigo, string? Lote, DateOnly? Caducidad, decimal Cantidad);
+
+public sealed record PickingPlanDto(Guid ProductoId, Guid AlmacenId, decimal Solicitado, decimal Asignado, decimal Falta,
+    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas);
+
+public sealed record PickingComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, string? Referencia = null);
+
+/// <summary>
+/// Planifica y ejecuta el picking de un artículo en un almacén siguiendo FEFO (sale antes lo que antes
+/// caduca). Dice de qué ubicación y lote coger cada unidad, repartiendo la cantidad pedida entre las
+/// existencias disponibles por orden de caducidad (y luego de ubicación). Evita que el operario busque
+/// a mano y que salga mercancía nueva dejando caducar la vieja.
+/// </summary>
+public sealed class PlanificacionPicking
+{
+    private readonly IRepositorioExistencias _existencias;
+    private readonly IRepositorioLotes _lotes;
+    private readonly IRepositorioMovimientos _movimientos;
+    private readonly IUnidadDeTrabajoInventario _unidad;
+    private readonly IReloj _reloj;
+
+    public PlanificacionPicking(IRepositorioExistencias existencias, IRepositorioLotes lotes, IRepositorioMovimientos movimientos,
+        IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    {
+        _existencias = existencias; _lotes = lotes; _movimientos = movimientos; _unidad = unidad; _reloj = reloj;
+    }
+
+    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+
+    /// <summary>Calcula el plan de picking (sin tocar el stock).</summary>
+    public async Task<Resultado<PickingPlanDto>> PlanificarAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct = default)
+    {
+        if (cantidad <= 0m)
+        {
+            return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.cantidad_invalida", "La cantidad a preparar debe ser mayor que cero."));
+        }
+
+        var lineas = await ConstruirAsync(empresaId, productoId, almacenId, cantidad, ct).ConfigureAwait(false);
+        var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
+        var falta = Math.Round(Math.Max(0m, cantidad - asignado), 3, MidpointRounding.AwayFromZero);
+        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas));
+    }
+
+    /// <summary>Ejecuta el picking: genera la salida de stock de cada ubicación/lote del plan.</summary>
+    public async Task<Resultado<PickingPlanDto>> EjecutarAsync(Guid empresaId, PickingComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        if (c.Cantidad <= 0m)
+        {
+            return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.cantidad_invalida", "La cantidad a preparar debe ser mayor que cero."));
+        }
+
+        var lineas = await ConstruirAsync(empresaId, c.ProductoId, c.AlmacenId, c.Cantidad, ct).ConfigureAwait(false);
+        var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
+        if (asignado < c.Cantidad)
+        {
+            return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.stock_insuficiente",
+                $"No hay stock suficiente: se piden {c.Cantidad} y solo hay {asignado} disponibles en el almacén."));
+        }
+
+        foreach (var l in lineas)
+        {
+            var e = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, l.UbicacionId, l.Lote, ct).ConfigureAwait(false);
+            if (e is null || e.Disminuir(l.Cantidad).EsFallo)
+            {
+                return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.stock_insuficiente", "El stock ha cambiado; vuelve a planificar el picking."));
+            }
+
+            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, l.UbicacionId,
+                TipoMovimientoInventario.Salida, -l.Cantidad, Hoy(), "Picking", c.Referencia, _reloj, l.Lote));
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas));
+    }
+
+    private async Task<IReadOnlyList<LineaPickingDto>> ConstruirAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct)
+    {
+        var existencias = (await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false))
+            .Where(e => e.AlmacenId == almacenId && e.Cantidad > 0m)
+            .ToList();
+
+        // Caducidad por lote (para ordenar FEFO). Los lotes con stock traen su fecha de caducidad.
+        var caducidades = (await _lotes.ListarConStockAsync(empresaId, productoId, almacenId, null, ct).ConfigureAwait(false))
+            .Where(l => l.Caducidad is not null)
+            .GroupBy(l => l.Lote)
+            .ToDictionary(g => g.Key, g => g.First().Caducidad);
+
+        DateOnly? CaducidadDe(string? lote) => lote is not null && caducidades.TryGetValue(lote, out var cad) ? cad : null;
+
+        // FEFO: antes lo que antes caduca; los sin caducidad al final; a igualdad, por ubicación.
+        var ordenadas = existencias
+            .Select(e => (e, cad: CaducidadDe(e.Lote)))
+            .OrderBy(x => x.cad ?? DateOnly.MaxValue)
+            .ThenBy(x => x.e.UbicacionCodigo ?? "￿")
+            .ToList();
+
+        var lineas = new List<LineaPickingDto>();
+        var restante = cantidad;
+        foreach (var (e, cad) in ordenadas)
+        {
+            if (restante <= 0m)
+            {
+                break;
+            }
+
+            var coger = Math.Min(restante, e.Cantidad);
+            lineas.Add(new LineaPickingDto(e.UbicacionId, e.UbicacionCodigo, e.Lote, cad, Math.Round(coger, 3, MidpointRounding.AwayFromZero)));
+            restante = Math.Round(restante - coger, 3, MidpointRounding.AwayFromZero);
+        }
+
+        return lineas;
+    }
+}

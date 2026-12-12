@@ -39,6 +39,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<GestionAlmacenes>();
         servicios.AddScoped<GestionRecuentos>();
+        servicios.AddScoped<PlanificacionPicking>();
         servicios.AddScoped<MovimientosInventario>();
         servicios.AddScoped<ConsultasInventario>();
         servicios.AddScoped<GestionReservas>();

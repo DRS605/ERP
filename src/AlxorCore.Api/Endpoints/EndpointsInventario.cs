@@ -55,6 +55,9 @@ public static class EndpointsInventario
         g.MapPost("/recuentos/{id:guid}/aplicar", AplicarRecuentoAsync).WithSummary("Aplica las diferencias contadas al stock (ajustes).").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/recuentos/{id:guid}/anular", AnularRecuentoAsync).WithSummary("Anula un recuento abierto sin ajustar nada.").RequierePermiso(Permisos.InventarioGestionar);
 
+        g.MapGet("/picking/plan", PlanPickingAsync).WithSummary("Plan de picking FEFO: de qué ubicación/lote coger (sin tocar el stock).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/picking", EjecutarPickingAsync).WithSummary("Ejecuta el picking FEFO: genera las salidas de stock del plan.").RequierePermiso(Permisos.InventarioGestionar);
+
         g.MapGet("/ubicacion-defecto/producto/{productoId:guid}", ListarUbiDefAsync).WithSummary("Ubicaciones por defecto de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/ubicacion-defecto", FijarUbiDefAsync).WithSummary("Fija la ubicación por defecto (por almacén o por proveedor+almacén).").RequierePermiso(Permisos.InventarioGestionar);
 
@@ -168,6 +171,12 @@ public static class EndpointsInventario
 
     private static async Task<IResult> AnularRecuentoAsync(Guid id, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.AnularAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> PlanPickingAsync(Guid productoId, Guid almacenId, decimal cantidad, IContextoEmpresa c, PlanificacionPicking caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.PlanificarAsync(c.EmpresaId.Value, productoId, almacenId, cantidad, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> EjecutarPickingAsync(PickingComando cmd, IContextoEmpresa c, PlanificacionPicking caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.EjecutarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> TraspasoAsync(TraspasoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
     {
