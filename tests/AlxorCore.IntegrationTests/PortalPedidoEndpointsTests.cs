@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using AlxorCore.Api.Endpoints;
 using FluentAssertions;
 using Xunit;
 
@@ -72,11 +73,48 @@ public sealed class PortalPedidoEndpointsTests : IClassFixture<FabricaApiPruebas
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    private sealed record LineaDetalleResp(Guid? ProductoId, string Descripcion, decimal Cantidad);
+    private sealed record PedidoDetalleResp(Guid Id, string Numero, List<LineaDetalleResp> Lineas);
+
+    [Fact]
+    public async Task El_detalle_de_un_pedido_devuelve_sus_lineas_para_repetirlo()
+    {
+        var (_, portal, _, prod) = await PrepararAsync(10m);
+        var creado = (await (await portal.PostAsJsonAsync("/portal/pedidos", new { Lineas = new[] { new { ProductoId = prod, Cantidad = 4m } } }))
+            .Content.ReadFromJsonAsync<PedidoCreadoResp>())!;
+
+        var detalle = await portal.GetFromJsonAsync<PedidoDetalleResp>($"/portal/pedidos/{creado.Id}");
+        detalle!.Lineas.Should().ContainSingle(l => l.ProductoId == prod && l.Cantidad == 4m);
+    }
+
+    [Fact]
+    public async Task No_se_ve_el_detalle_del_pedido_de_otro_cliente()
+    {
+        var (erp, portal, _, prod) = await PrepararAsync(10m);
+        // Otro cliente con su propio pedido (creado en el ERP).
+        var otro = (await (await erp.PostAsJsonAsync("/clientes", new { Nombre = "Otro SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var pedidoOtro = (await (await erp.PostAsJsonAsync("/pedidos-venta", new { ClienteId = otro, Lineas = new[] { new { Descripcion = "X", Cantidad = 1m, PrecioUnitario = 5m, ProductoId = prod } } }))
+            .Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+        (await portal.GetAsync($"/portal/pedidos/{pedidoOtro}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     [Fact]
     public async Task El_token_de_portal_no_sirve_para_operar_el_ERP()
     {
         var (_, portal, _, _) = await PrepararAsync();
         (await portal.GetAsync("/productos")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public void El_aviso_de_pedido_compone_asunto_y_cuerpo()
+    {
+        var (asunto, cuerpo) = AvisoPedidoPortal.Componer("Distribuciones García SL", "PV/2026/0007", 1234.5m);
+        asunto.Should().Be("Nuevo pedido del portal: PV/2026/0007");
+        cuerpo.Should().Contain("Distribuciones García SL");
+        cuerpo.Should().Contain("PV/2026/0007");
+        cuerpo.Should().Contain("1.234,50");   // importe en formato es-ES
+        cuerpo.Should().Contain("borrador");
     }
 
     [Fact]

@@ -8,7 +8,9 @@ using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Seguridad;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
+using Microsoft.Extensions.Logging;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -29,6 +31,27 @@ public sealed record PedidoPortalPeticion(IReadOnlyList<LineaPedidoPortalPeticio
 
 /// <summary>Resultado de crear un pedido desde el portal.</summary>
 public sealed record PedidoPortalCreadoDto(Guid Id, string Numero, decimal Total, string Estado);
+
+/// <summary>Línea de un pedido del cliente, para repetir el pedido desde el portal.</summary>
+public sealed record LineaPedidoDetallePortalDto(Guid? ProductoId, string Descripcion, decimal Cantidad);
+
+/// <summary>Detalle de un pedido del cliente (para repetirlo).</summary>
+public sealed record PedidoDetallePortalDto(Guid Id, string Numero, IReadOnlyList<LineaPedidoDetallePortalDto> Lineas);
+
+/// <summary>Composición del aviso de correo de un pedido hecho desde el portal (puro, testeable).</summary>
+public static class AvisoPedidoPortal
+{
+    // Formato es-ES (miles «.» y decimal «,») construido a mano: el contenedor corre en modo
+    // globalization-invariant y no admite culturas con nombre.
+    private static readonly System.Globalization.NumberFormatInfo FormatoEs =
+        new() { NumberGroupSeparator = ".", NumberDecimalSeparator = ",", NumberDecimalDigits = 2 };
+
+    public static (string Asunto, string Cuerpo) Componer(string clienteNombre, string numero, decimal totalBase) => (
+        $"Nuevo pedido del portal: {numero}",
+        $"{clienteNombre} ha realizado un pedido desde el portal del cliente.\n\n" +
+        $"Pedido: {numero}\nImporte (base imponible): {totalBase.ToString("N2", FormatoEs)} €\n\n" +
+        "El pedido ha entrado como borrador en Pedidos de venta. Revísalo y confírmalo para reservar stock.");
+}
 
 /// <summary>
 /// Endpoints del portal de cliente (self-service). La empresa emite un token acotado a un cliente; con él,
@@ -54,6 +77,8 @@ public static class EndpointsPortal
             .WithSummary("Catálogo de artículos con el precio de la tarifa del cliente.").RequierePermiso(Permisos.PortalAcceso);
         portal.MapPost("/pedidos", CrearPedidoAsync)
             .WithSummary("Crea un pedido (borrador) con los artículos elegidos por el cliente.").RequierePermiso(Permisos.PortalAcceso);
+        portal.MapGet("/pedidos/{id:guid}", PedidoDetalleAsync)
+            .WithSummary("Líneas de un pedido del cliente, para repetirlo.").RequierePermiso(Permisos.PortalAcceso);
         portal.MapGet("/facturas/{id:guid}/pdf", FacturaPdfAsync)
             .WithSummary("PDF de una factura del cliente.").RequierePermiso(Permisos.PortalAcceso);
         portal.MapGet("/pedidos/{id:guid}/pdf", PedidoPdfAsync)
@@ -96,7 +121,8 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CrearPedidoAsync(PedidoPortalPeticion? peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        IConsultaClientes clientes, ListarProductos productos, ListarPreciosTarifa preciosTarifa, CrearPedidoVenta caso, CancellationToken ct)
+        IConsultaClientes clientes, ListarProductos productos, ListarPreciosTarifa preciosTarifa, CrearPedidoVenta caso,
+        IConsultaEmpresas empresas, CompositorCorreo correo, ILoggerFactory logs, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
 
@@ -122,9 +148,46 @@ public static class EndpointsPortal
         }
 
         var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas), ct).ConfigureAwait(false);
-        return r.EsCorrecto
-            ? Results.Ok(new PedidoPortalCreadoDto(r.Valor.Id, r.Valor.NumeroCompleto, r.Valor.Total, r.Valor.Estado))
-            : ResultadosHttp.AProblema(r.Error);
+        if (r.EsFallo)
+        {
+            return ResultadosHttp.AProblema(r.Error);
+        }
+
+        // Aviso por correo a la empresa (mejor esfuerzo: el pedido ya está creado, un fallo de correo no lo deshace).
+        await AvisarEmpresaAsync(empresaId, r.Valor, empresas, correo, logs, ct).ConfigureAwait(false);
+        return Results.Ok(new PedidoPortalCreadoDto(r.Valor.Id, r.Valor.NumeroCompleto, r.Valor.Total, r.Valor.Estado));
+    }
+
+    private static async Task AvisarEmpresaAsync(Guid empresaId, PedidoVentaDto pedido, IConsultaEmpresas empresas, CompositorCorreo correo, ILoggerFactory logs, CancellationToken ct)
+    {
+        try
+        {
+            var empresa = await empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(empresa?.EmailContacto))
+            {
+                return; // sin dirección de aviso configurada
+            }
+
+            var (asunto, cuerpo) = AvisoPedidoPortal.Componer(pedido.ClienteNombre, pedido.NumeroCompleto, pedido.Total);
+            await correo.EnviarAsync(empresaId, empresa.EmailContacto!, asunto, cuerpo, Array.Empty<byte>(), string.Empty, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logs.CreateLogger("Portal").LogWarning(ex, "No se pudo enviar el aviso de pedido del portal (empresa {EmpresaId}).", empresaId);
+        }
+    }
+
+    private static async Task<IResult> PedidoDetalleAsync(Guid id, ClaimsPrincipal usuario, IContextoEmpresa contexto,
+        IConsultaDocumentosCliente docs, ObtenerPedidoVenta caso, CancellationToken ct)
+    {
+        if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId)) return NoAutorizado();
+        if (!await docs.PedidoEsDelClienteAsync(empresaId, id, clienteId, ct).ConfigureAwait(false)) return NoEncontrado();
+
+        var pedido = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
+        if (pedido is null) return NoEncontrado();
+
+        var lineas = pedido.Lineas.Select(l => new LineaPedidoDetallePortalDto(l.ProductoId, l.Descripcion, l.Cantidad)).ToList();
+        return Results.Ok(new PedidoDetallePortalDto(pedido.Id, pedido.NumeroCompleto, lineas));
     }
 
     /// <summary>Construye el catálogo del cliente con el precio de su tarifa y devuelve además los mapas para pedir.</summary>

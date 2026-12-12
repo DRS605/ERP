@@ -37,6 +37,7 @@ Devuelve `{ token, expiraEn, enlace }`. El enlace (`/portal.html#token=…`) se 
 | `GET` | `/portal/resumen` | Estado de cuenta (facturas con pendiente, totales) + pedidos, presupuestos y albaranes. |
 | `GET` | `/portal/catalogo` | Catálogo de artículos con el precio de la tarifa del cliente. |
 | `POST` | `/portal/pedidos` | Crea un pedido (borrador) con los artículos elegidos (`{ Lineas:[{ ProductoId, Cantidad }] }`). |
+| `GET` | `/portal/pedidos/{id}` | Líneas de un pedido del cliente, para **repetirlo**. |
 | `GET` | `/portal/facturas/{id}/pdf` | PDF de una factura del cliente. |
 | `GET` | `/portal/pedidos/{id}/pdf` | PDF de un pedido del cliente. |
 | `GET` | `/portal/albaranes/{id}/pdf` | PDF de un albarán del cliente. |
@@ -53,6 +54,13 @@ El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service 
   navegador—, y el pedido entra en el circuito normal de ventas del ERP para que la empresa lo **revise
   y confirme** (confirmar reserva stock; de ahí a albarán y factura). El cliente no factura ni fija
   precios: solo pide.
+- **Repetir un pedido**: `/portal/pedidos/{id}` devuelve las líneas de un pedido anterior del cliente;
+  el portal las carga en el carrito (saltando lo que ya no esté en el catálogo) para pedir de nuevo con
+  un clic, reaplicando el precio actual de la tarifa.
+- **Aviso por correo**: al recibir un pedido, el portal avisa por correo a la empresa (al
+  `EmailContacto` de la ficha de empresa), con la identidad y firma por empresa del compositor de correo.
+  Es **mejor esfuerzo**: el pedido ya está creado y un fallo de correo no lo deshace; sin dirección de
+  contacto, no se envía.
 
 ## Interfaz
 
@@ -77,4 +85,6 @@ El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service 
   su factura; no puede ver la de otro cliente (404) ni operar el ERP (403); sin token no se entra (401).
 - **Integración (self-service)**: el cliente ve el catálogo con su precio; un pedido del portal entra
   como **Pedido de venta en borrador** en el ERP; el pedido vacío se rechaza; el token de portal no
-  sirve para operar el ERP (403); y el **precio lo pone el servidor**, ignorando el que mande el cliente.
+  sirve para operar el ERP (403); el **precio lo pone el servidor**, ignorando el que mande el cliente;
+  el detalle de un pedido devuelve sus líneas para **repetirlo** y no deja ver el de otro cliente (404).
+- **Unitarios**: composición del **aviso de correo** del pedido (asunto y cuerpo con importe en es-ES).

@@ -48,7 +48,11 @@ internal sealed class ServicioCorreoSmtp : IServicioCorreo
         {
             correo.ReplyToList.Add(new MailAddress(mensaje.ResponderA!));
         }
-        correo.Attachments.Add(new Attachment(new MemoryStream(mensaje.Adjunto), mensaje.NombreAdjunto, "application/pdf"));
+        // Sin adjunto (p. ej. un aviso) no se añade attachment: un fichero vacío confundiría al destinatario.
+        if (mensaje.Adjunto is { Length: > 0 } && !string.IsNullOrWhiteSpace(mensaje.NombreAdjunto))
+        {
+            correo.Attachments.Add(new Attachment(new MemoryStream(mensaje.Adjunto), mensaje.NombreAdjunto, "application/pdf"));
+        }
 
         using var cliente = new SmtpClient(host, puerto)
         {

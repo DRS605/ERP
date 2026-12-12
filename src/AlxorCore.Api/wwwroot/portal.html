@@ -67,12 +67,23 @@ async function enviarPedido(){
 }
 window.setCant=setCant; window.enviarPedido=enviarPedido; window.filtrarCatalogo=f=>pintarCatalogo(f);
 
-function filasDoc(lista,tipo,ruta){
+function filasDoc(lista,tipo,ruta,repetible){
   if(!lista||!lista.length) return `<p class="muted">Sin ${tipo}.</p>`;
   return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>`+
-    lista.map(d=>`<tr><td><strong>${esc(d.numeroCompleto)}</strong></td><td class="muted">${fdate(d.fecha)}</td><td class="num">${d.total>0?eur(d.total):"—"}</td><td class="muted">${esc(d.estado)}</td><td class="num"><button class="btn" onclick="pdf('/portal/${ruta}/${d.id}/pdf')">PDF</button></td></tr>`).join("")+
+    lista.map(d=>`<tr><td><strong>${esc(d.numeroCompleto)}</strong></td><td class="muted">${fdate(d.fecha)}</td><td class="num">${d.total>0?eur(d.total):"—"}</td><td class="muted">${esc(d.estado)}</td><td class="num" style="white-space:nowrap">${repetible?`<button class="btn" onclick="repetirPedido('${d.id}')">Repetir</button> `:''}<button class="btn" onclick="pdf('/portal/${ruta}/${d.id}/pdf')">PDF</button></td></tr>`).join("")+
     `</tbody></table>`;
 }
+async function repetirPedido(id){
+  try{
+    const p=await api("/portal/pedidos/"+id);
+    let añadidos=0,omitidos=0;
+    (p.lineas||[]).forEach(l=>{ if(l.productoId&&CATALOGO.some(a=>a.id===l.productoId)){ carrito[l.productoId]=(carrito[l.productoId]||0)+l.cantidad; añadidos++; } else if(l.productoId){ omitidos++; } });
+    pintarCatalogo(document.getElementById("cat_buscar")?document.getElementById("cat_buscar").value:"");
+    const panel=document.querySelector(".panel"); if(panel) panel.scrollIntoView({behavior:"smooth",block:"start"});
+    alert(añadidos?`Pedido cargado (${añadidos} artículo${añadidos===1?'':'s'})${omitidos?`; ${omitidos} ya no está${omitidos===1?'':'n'} en tu catálogo`:''}. Revísalo y pulsa «Enviar pedido».`:"Ese pedido no tiene artículos que sigan en tu catálogo.");
+  }catch(e){ alert(e.message); }
+}
+window.repetirPedido=repetirPedido;
 
 (async()=>{
   if(!token){ app.innerHTML='<div class="aviso">Falta el enlace de acceso. Pide a tu proveedor un enlace al portal.</div>'; return; }
@@ -104,7 +115,7 @@ function filasDoc(lista,tipo,ruta){
         <div class="tile"><div class="l">Pendiente de pago</div><div class="v" style="color:${r.totalPendiente>0?'#b7791f':'inherit'}">${eur(r.totalPendiente)}</div></div>
       </div></div>
     <div class="panel"><h2>Facturas</h2>${facturas}</div>
-    <div class="panel"><h2>Pedidos</h2>${filasDoc(r.pedidos,"pedidos","pedidos")}</div>
+    <div class="panel"><h2>Pedidos</h2>${filasDoc(r.pedidos,"pedidos","pedidos",CATALOGO.length>0)}</div>
     <div class="panel"><h2>Albaranes de entrega</h2>${filasDoc(r.albaranes,"albaranes","albaranes")}</div>
     <div class="panel"><h2>Presupuestos</h2>${filasDoc(r.presupuestos,"presupuestos","presupuestos")}</div>`;
   if(CATALOGO.length) pintarCatalogo("");
