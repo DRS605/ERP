@@ -123,6 +123,20 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             a.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(60).IsRequired();
             a.Property(x => x.Valor).HasColumnName("valor").HasMaxLength(80).IsRequired();
         });
+        builder.OwnsMany(p => p.Proveedores, pr =>
+        {
+            pr.ToTable("proveedor_articulo");
+            pr.WithOwner().HasForeignKey("producto_id");
+            pr.HasKey(x => x.Id);
+            pr.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            pr.Property(x => x.ProveedorId).HasColumnName("proveedor_id").IsRequired();
+            pr.Property(x => x.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(14,4)").IsRequired();
+            pr.Property(x => x.PlazoEntregaDias).HasColumnName("plazo_entrega_dias").IsRequired();
+            pr.Property(x => x.ReferenciaProveedor).HasColumnName("referencia_proveedor").HasMaxLength(60);
+            pr.Property(x => x.Preferente).HasColumnName("preferente").IsRequired();
+            pr.Property(x => x.CantidadMinima).HasColumnName("cantidad_minima").HasColumnType("numeric(14,3)").IsRequired();
+            pr.HasIndex("producto_id", nameof(Dominio.ProveedorArticulo.ProveedorId)).IsUnique().HasDatabaseName("ix_proveedor_articulo_unico");
+        });
     }
 }
 

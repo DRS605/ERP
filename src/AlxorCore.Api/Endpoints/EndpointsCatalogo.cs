@@ -61,6 +61,10 @@ public static class EndpointsCatalogo
             .WithSummary("Fija el stock mínimo y máximo (reposición) de un artículo.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
+        productos.MapPut("/{id:guid}/proveedores", ProveedoresAsync)
+            .WithSummary("Fija los proveedores de un artículo con sus condiciones de compra (multiproveedor).")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
         productos.MapPost("/{id:guid}/stock", RegistrarStockAsync)
             .WithSummary("Registra un movimiento de stock (entrada, salida o ajuste).")
             .RequierePermiso(Permisos.ProductoGestionar);
@@ -277,7 +281,11 @@ public static class EndpointsCatalogo
 
     public sealed record ReposicionDto(Guid ProductoId, string? Referencia, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo,
         decimal CantidadSugerida, Guid? ProveedorHabitualId, string? ProveedorHabitual, decimal PrecioCompra,
-        decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias);
+        decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias,
+        Guid? ProveedorRecomendadoId, string? ProveedorRecomendado, decimal PrecioRecomendado, int PlazoRecomendado, string Criterio);
+
+    public sealed record PeticionProveedores(IReadOnlyList<LineaProveedorPeticion> Proveedores);
+    public sealed record LineaProveedorPeticion(Guid ProveedorId, decimal PrecioCompra, int PlazoEntregaDias = 0, string? ReferenciaProveedor = null, bool Preferente = false, decimal CantidadMinima = 0m);
 
     private static async Task<IResult> NivelesStockAsync(Guid id, PeticionNiveles p, IContextoEmpresa contexto, EstablecerNivelesStock caso, CancellationToken ct)
     {
@@ -285,14 +293,43 @@ public static class EndpointsCatalogo
         return (await caso.EjecutarAsync(id, p.Minimo, p.Maximo, p.PlazoEntregaDias, p.StockSeguridad, ct).ConfigureAwait(false)).ASinContenido();
     }
 
+    private static async Task<IResult> ProveedoresAsync(Guid id, PeticionProveedores p, IContextoEmpresa contexto,
+        AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta, EstablecerProveedoresArticulo caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var lineas = p.Proveedores ?? Array.Empty<LineaProveedorPeticion>();
+
+        // Los proveedores deben existir en el maestro de terceros del grupo.
+        var existentes = (await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false)).Select(x => x.Id).ToHashSet();
+        if (lineas.Any(l => !existentes.Contains(l.ProveedorId)))
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_desconocido", "Algún proveedor no existe en el maestro."));
+        }
+
+        var comando = lineas.Select(l => new ProveedorArticuloComando(l.ProveedorId, l.PrecioCompra, l.PlazoEntregaDias, l.ReferenciaProveedor, l.Preferente, l.CantidadMinima)).ToList();
+        return (await caso.EjecutarAsync(id, comando, ct).ConfigureAwait(false)).ASinContenido();
+    }
+
+    /// <summary>Elige el mejor proveedor de una lista por precio o plazo (preferente desempata).</summary>
+    private static ProveedorArticuloDto? MejorProveedor(IReadOnlyList<ProveedorArticuloDto>? lista, bool porPlazo)
+    {
+        if (lista is null || lista.Count == 0) return null;
+        var ordenados = porPlazo
+            ? lista.OrderBy(x => x.PlazoEntregaDias).ThenBy(x => x.PrecioCompra)
+            : lista.OrderBy(x => x.PrecioCompra).ThenBy(x => x.PlazoEntregaDias);
+        return ordenados.ThenByDescending(x => x.Preferente).First();
+    }
+
     /// <summary>Ventana (días) sobre la que se mide el consumo medio para la reposición inteligente.</summary>
     private const int VentanaConsumoDias = 90;
 
     private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
         ListarProductos productosCaso, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
-        AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Nucleo.Tiempo.IReloj reloj, CancellationToken ct)
+        AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
     {
         if (contexto.GrupoId is null || contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        var porPlazo = string.Equals(criterio, "plazo", StringComparison.OrdinalIgnoreCase);
+        var etiquetaCriterio = porPlazo ? "plazo" : "precio";
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         var productos = await productosCaso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
@@ -326,8 +363,18 @@ public static class EndpointsCatalogo
                 var objetivo = Math.Max(p.StockMaximo > p.StockMinimo ? p.StockMaximo : p.StockMinimo, puntoPedido);
                 var sugerida = Math.Max(0m, Math.Round(objetivo - p.Stock, 3, MidpointRounding.AwayFromZero));
                 var provNombre = p.ProveedorHabitualId is { } pid && nombreProveedor.TryGetValue(pid, out var n) ? n : null;
+
+                // Proveedor recomendado: el mejor del multiproveedor por el criterio pedido; si el artículo
+                // no tiene proveedores alternativos, se cae al proveedor habitual de la ficha.
+                var mejor = MejorProveedor(p.Proveedores, porPlazo);
+                var recId = mejor?.ProveedorId ?? p.ProveedorHabitualId;
+                var recPrecio = mejor?.PrecioCompra ?? p.PrecioCompra;
+                var recPlazo = mejor?.PlazoEntregaDias ?? p.PlazoEntregaDias;
+                var recNombre = recId is { } rid && nombreProveedor.TryGetValue(rid, out var rn) ? rn : null;
+
                 return new ReposicionDto(p.Id, p.Referencia, p.Nombre, p.Stock, p.StockMinimo, p.StockMaximo, sugerida,
-                    p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, puntoPedido, p.PlazoEntregaDias, coberturaDias);
+                    p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, puntoPedido, p.PlazoEntregaDias, coberturaDias,
+                    recId, recNombre, recPrecio, recPlazo, etiquetaCriterio);
             })
             .OrderBy(r => r.CoberturaDias ?? decimal.MaxValue)
             .ThenByDescending(r => r.PuntoPedido - r.StockActual)

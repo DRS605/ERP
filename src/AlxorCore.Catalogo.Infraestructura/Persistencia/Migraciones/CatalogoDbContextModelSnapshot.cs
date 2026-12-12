@@ -757,9 +757,57 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                                 .HasForeignKey("producto_id");
                         });
 
+                    b.OwnsMany("AlxorCore.Catalogo.Dominio.ProveedorArticulo", "Proveedores", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("CantidadMinima")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad_minima");
+
+                            b1.Property<int>("PlazoEntregaDias")
+                                .HasColumnType("integer")
+                                .HasColumnName("plazo_entrega_dias");
+
+                            b1.Property<decimal>("PrecioCompra")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("precio_compra");
+
+                            b1.Property<bool>("Preferente")
+                                .HasColumnType("boolean")
+                                .HasColumnName("preferente");
+
+                            b1.Property<Guid>("ProveedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("proveedor_id");
+
+                            b1.Property<string>("ReferenciaProveedor")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia_proveedor");
+
+                            b1.Property<Guid>("producto_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("producto_id", "ProveedorId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_proveedor_articulo_unico");
+
+                            b1.ToTable("proveedor_articulo", "catalogo");
+
+                            b1.WithOwner()
+                                .HasForeignKey("producto_id");
+                        });
+
                     b.Navigation("Atributos");
 
                     b.Navigation("Componentes");
+
+                    b.Navigation("Proveedores");
                 });
 #pragma warning restore 612, 618
         }

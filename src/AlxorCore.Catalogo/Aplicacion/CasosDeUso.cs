@@ -553,3 +553,42 @@ public sealed class EstablecerNivelesStock
         return Resultado.Ok();
     }
 }
+
+/// <summary>Línea de proveedor de un artículo (multiproveedor) en un comando de aplicación.</summary>
+public sealed record ProveedorArticuloComando(Guid ProveedorId, decimal PrecioCompra, int PlazoEntregaDias, string? ReferenciaProveedor, bool Preferente, decimal CantidadMinima);
+
+/// <summary>Caso de uso: fija los proveedores de un artículo y sus condiciones de compra (multiproveedor).</summary>
+public sealed class EstablecerProveedoresArticulo
+{
+    private readonly IRepositorioProductos _productos;
+    private readonly IUnidadDeTrabajoCatalogo _unidad;
+    private readonly IReloj _reloj;
+
+    public EstablecerProveedoresArticulo(IRepositorioProductos productos, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
+    {
+        _productos = productos;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid productoId, IReadOnlyList<ProveedorArticuloComando> proveedores, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(proveedores);
+        var producto = await _productos.ObtenerPorIdAsync(productoId, ct).ConfigureAwait(false);
+        if (producto is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
+        }
+
+        var r = producto.EstablecerProveedores(
+            proveedores.Select(p => (p.ProveedorId, p.PrecioCompra, p.PlazoEntregaDias, p.ReferenciaProveedor, p.Preferente, p.CantidadMinima)).ToList(),
+            _reloj);
+        if (r.EsFallo)
+        {
+            return r;
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}

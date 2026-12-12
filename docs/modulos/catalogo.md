@@ -137,6 +137,18 @@ Cada artículo con control de stock guarda cuatro niveles de reposición (`PUT /
 
 Así se pide **cuándo** y **cuánto** según la demanda, no por un mínimo fijo que se queda corto o sobra.
 
+### Multiproveedor
+
+Un artículo puede comprarse a **varios proveedores**, cada uno con su propio precio, plazo de entrega,
+referencia en su catálogo y un indicador de **preferente** (`PUT /productos/{id}/proveedores`). Es una
+colección hija del artículo (`proveedor_articulo`, único por artículo+proveedor); el `ProveedorHabitualId`
+de la ficha se mantiene como respaldo.
+
+La reposición añade un **proveedor recomendado** por fila: el mejor del multiproveedor según `criterio`
+(`precio` = el más barato, por defecto; `plazo` = el más rápido). A igualdad, gana el preferente. Si el
+artículo no tiene proveedores alternativos, se recomienda el proveedor habitual de la ficha. El botón de
+pedido usa ese proveedor y su precio, de modo que se encarga a quien más conviene sin mirarlo a mano.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -151,7 +163,8 @@ Así se pide **cuándo** y **cuánto** según la demanda, no por un mínimo fijo
 | `GET` | `/productos/{id}/stock` | JWT + empresa | Histórico de movimientos de stock. |
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |
 | `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
-| `GET` | `/productos/reposicion` | JWT + empresa | Artículos a reponer con punto de pedido, consumo medio y cobertura. |
+| `PUT` | `/productos/{id}/proveedores` | permiso `producto.gestionar` | Fija los proveedores del artículo (multiproveedor). **204** |
+| `GET` | `/productos/reposicion` | JWT + empresa | Artículos a reponer con punto de pedido, consumo medio, cobertura y proveedor recomendado (`criterio=precio\|plazo`). |
 | `GET` | `/familias` | JWT + empresa | Familias en plano (con ruta completa y nivel). |
 | `GET` | `/familias/arbol` | JWT + empresa | Árbol de familias (subfamilias anidadas). |
 | `POST` | `/familias` | permiso `producto.gestionar` | Crea una familia o subfamilia. **201** |

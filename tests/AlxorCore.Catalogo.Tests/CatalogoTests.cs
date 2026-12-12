@@ -273,3 +273,83 @@ public class NivelesReposicionTests
         r.Error.Codigo.Should().Be("producto.niveles_negativos");
     }
 }
+
+public class MultiproveedorTests
+{
+    private static readonly Guid Empresa = Guid.NewGuid();
+    private static readonly IReloj Reloj = new RelojFijo();
+
+    private static Producto Articulo() =>
+        Producto.Crear(Empresa, "ART", "Artículo", TipoProducto.Bien, 10m, 6m, null, "ud", Reloj, controlarStock: true).Valor;
+
+    private static (Guid, decimal, int, string?, bool, decimal) Linea(Guid id, decimal precio, int plazo, bool pref = false) =>
+        (id, precio, plazo, null, pref, 0m);
+
+    [Fact]
+    public void Establece_varios_proveedores()
+    {
+        var a = Articulo();
+        var p1 = Guid.NewGuid(); var p2 = Guid.NewGuid();
+        a.EstablecerProveedores(new[] { Linea(p1, 5m, 7), Linea(p2, 4m, 10) }, Reloj).EsCorrecto.Should().BeTrue();
+        a.Proveedores.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Rechaza_proveedor_duplicado()
+    {
+        var a = Articulo(); var p1 = Guid.NewGuid();
+        var r = a.EstablecerProveedores(new[] { Linea(p1, 5m, 7), Linea(p1, 4m, 3) }, Reloj);
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be("proveedores.duplicado");
+    }
+
+    [Fact]
+    public void Rechaza_dos_preferentes()
+    {
+        var a = Articulo();
+        var r = a.EstablecerProveedores(new[] { Linea(Guid.NewGuid(), 5m, 7, true), Linea(Guid.NewGuid(), 4m, 3, true) }, Reloj);
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be("proveedores.varios_preferentes");
+    }
+
+    [Fact]
+    public void Rechaza_valores_negativos()
+    {
+        var a = Articulo();
+        a.EstablecerProveedores(new[] { Linea(Guid.NewGuid(), -1m, 7) }, Reloj).Error.Codigo.Should().Be("proveedores.valores_negativos");
+        a.EstablecerProveedores(new[] { Linea(Guid.NewGuid(), 5m, -2) }, Reloj).Error.Codigo.Should().Be("proveedores.valores_negativos");
+    }
+
+    [Fact]
+    public void Mejor_proveedor_por_precio_elige_el_mas_barato()
+    {
+        var a = Articulo();
+        var barato = Guid.NewGuid();
+        a.EstablecerProveedores(new[] { Linea(Guid.NewGuid(), 5m, 2), Linea(barato, 4m, 10) }, Reloj);
+        a.MejorProveedor(CriterioProveedor.Precio)!.ProveedorId.Should().Be(barato);
+    }
+
+    [Fact]
+    public void Mejor_proveedor_por_plazo_elige_el_mas_rapido()
+    {
+        var a = Articulo();
+        var rapido = Guid.NewGuid();
+        a.EstablecerProveedores(new[] { Linea(Guid.NewGuid(), 4m, 10), Linea(rapido, 5m, 2) }, Reloj);
+        a.MejorProveedor(CriterioProveedor.Plazo)!.ProveedorId.Should().Be(rapido);
+    }
+
+    [Fact]
+    public void A_igualdad_de_precio_gana_el_preferente()
+    {
+        var a = Articulo();
+        var pref = Guid.NewGuid();
+        a.EstablecerProveedores(new[] { Linea(Guid.NewGuid(), 5m, 7), Linea(pref, 5m, 7, true) }, Reloj);
+        a.MejorProveedor(CriterioProveedor.Precio)!.ProveedorId.Should().Be(pref);
+    }
+
+    [Fact]
+    public void Sin_proveedores_devuelve_null()
+    {
+        Articulo().MejorProveedor(CriterioProveedor.Precio).Should().BeNull();
+    }
+}

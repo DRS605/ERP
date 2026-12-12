@@ -47,7 +47,8 @@ public sealed record ProductoDto(
     string? Marca = null,
     string? Fabricante = null,
     int PlazoEntregaDias = 0,
-    decimal StockSeguridad = 0m)
+    decimal StockSeguridad = 0m,
+    IReadOnlyList<ProveedorArticuloDto>? Proveedores = null)
 {
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
@@ -61,9 +62,19 @@ public sealed record ProductoDto(
             p.UnidadCompra, p.FactorCompra, p.UnidadVenta, p.FactorVenta, p.PrecioCompraPorUnidadCompra, p.PrecioVentaPorUnidadVenta, p.Seguimiento, p.EsCompuesto,
             p.ProductoPadreId, p.EsPlantilla, p.ResumenVariante, p.Familia, p.FamiliaId, p.ActividadNegocioId, p.StockMinimo, p.StockMaximo,
             p.PesoNeto, p.PesoBruto, p.Alto, p.Ancho, p.Fondo, p.PaisOrigen, p.CodigoIntrastat, p.CodigoBarras, p.Marca, p.Fabricante,
-            p.PlazoEntregaDias, p.StockSeguridad);
+            p.PlazoEntregaDias, p.StockSeguridad,
+            p.Proveedores.Select(pr => new ProveedorArticuloDto(pr.ProveedorId, pr.PrecioCompra, pr.PlazoEntregaDias, pr.ReferenciaProveedor, pr.Preferente, pr.CantidadMinima)).ToList());
     }
 }
+
+/// <summary>Condiciones de compra de un artículo a un proveedor concreto (multiproveedor).</summary>
+public sealed record ProveedorArticuloDto(
+    Guid ProveedorId,
+    decimal PrecioCompra,
+    int PlazoEntregaDias,
+    string? ReferenciaProveedor,
+    bool Preferente,
+    decimal CantidadMinima);
 
 /// <summary>Componente de la lista de materiales, enriquecido con nombre y coste.</summary>
 public sealed record ComponenteDto(Guid ComponenteId, string Nombre, decimal Cantidad, string Unidad, decimal CosteUnitario, decimal CosteLinea);

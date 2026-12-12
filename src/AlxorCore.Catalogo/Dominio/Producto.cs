@@ -55,6 +55,58 @@ public sealed class ComponenteArticulo
     public decimal Cantidad { get; private set; }
 }
 
+/// <summary>Criterio para elegir el mejor proveedor de un artículo en la reposición.</summary>
+public enum CriterioProveedor
+{
+    /// <summary>El más barato (menor precio de compra).</summary>
+    Precio = 0,
+
+    /// <summary>El más rápido (menor plazo de entrega).</summary>
+    Plazo = 1,
+}
+
+/// <summary>
+/// Condiciones de compra de un artículo a un proveedor concreto: su precio, plazo de entrega, la
+/// referencia con la que ese proveedor lo cataloga y si es el proveedor preferente. Permite comprar
+/// el mismo artículo a varios proveedores y elegir el mejor por precio o por plazo.
+/// </summary>
+public sealed class ProveedorArticulo
+{
+    private ProveedorArticulo() { }
+
+    internal ProveedorArticulo(Guid id, Guid proveedorId, decimal precioCompra, int plazoEntregaDias,
+        string? referenciaProveedor, bool preferente, decimal cantidadMinima)
+    {
+        Id = id;
+        ProveedorId = proveedorId;
+        PrecioCompra = precioCompra;
+        PlazoEntregaDias = plazoEntregaDias;
+        ReferenciaProveedor = referenciaProveedor;
+        Preferente = preferente;
+        CantidadMinima = cantidadMinima;
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Proveedor (tercero) al que se compra el artículo.</summary>
+    public Guid ProveedorId { get; private set; }
+
+    /// <summary>Precio de compra pactado con este proveedor (en la unidad base).</summary>
+    public decimal PrecioCompra { get; private set; }
+
+    /// <summary>Plazo de entrega de este proveedor en días. 0 = sin dato.</summary>
+    public int PlazoEntregaDias { get; private set; }
+
+    /// <summary>Referencia del artículo en el catálogo del proveedor (para el pedido). Null = sin referencia.</summary>
+    public string? ReferenciaProveedor { get; private set; }
+
+    /// <summary>Marca el proveedor preferente (desempata a igualdad de precio o plazo).</summary>
+    public bool Preferente { get; private set; }
+
+    /// <summary>Cantidad mínima de pedido de este proveedor. 0 = sin mínimo.</summary>
+    public decimal CantidadMinima { get; private set; }
+}
+
 /// <summary>Valor de un eje de variante (p. ej. Talla=M, Color=Rojo) de un artículo.</summary>
 public sealed class AtributoVariante
 {
@@ -89,6 +141,7 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
 
     private readonly List<ComponenteArticulo> _componentes = new();
     private readonly List<AtributoVariante> _atributos = new();
+    private readonly List<ProveedorArticulo> _proveedores = new();
 
     private Producto(Guid id)
         : base(id, Guid.Empty)
@@ -254,6 +307,76 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Explosiona la lista de materiales: componentes y cantidades necesarias para fabricar <paramref name="cantidad"/> unidades.</summary>
     public IReadOnlyList<(Guid ComponenteId, decimal Cantidad)> Explosionar(decimal cantidad) =>
         _componentes.Select(c => (c.ComponenteId, Math.Round(c.Cantidad * cantidad, 3, MidpointRounding.AwayFromZero))).ToList();
+
+    /// <summary>Proveedores del artículo con sus condiciones de compra (multiproveedor).</summary>
+    public IReadOnlyList<ProveedorArticulo> Proveedores => _proveedores;
+
+    /// <summary>
+    /// Define los proveedores del artículo y sus condiciones (precio, plazo, referencia, preferente,
+    /// mínimo de pedido). No admite proveedores repetidos ni más de un preferente; precios, plazos y
+    /// mínimos no pueden ser negativos.
+    /// </summary>
+    public Resultado EstablecerProveedores(
+        IReadOnlyList<(Guid ProveedorId, decimal PrecioCompra, int PlazoEntregaDias, string? ReferenciaProveedor, bool Preferente, decimal CantidadMinima)> proveedores,
+        IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(proveedores);
+
+        foreach (var p in proveedores)
+        {
+            if (p.ProveedorId == Guid.Empty)
+            {
+                return Resultado.Fallo(Error.Validacion("proveedores.proveedor_vacio", "Falta el proveedor en una de las líneas."));
+            }
+
+            if (p.PrecioCompra < 0m || p.PlazoEntregaDias < 0 || p.CantidadMinima < 0m)
+            {
+                return Resultado.Fallo(Error.Validacion("proveedores.valores_negativos", "El precio, el plazo y el mínimo de pedido no pueden ser negativos."));
+            }
+        }
+
+        if (proveedores.Select(p => p.ProveedorId).Distinct().Count() != proveedores.Count)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedores.duplicado", "Un proveedor no puede repetirse en el artículo."));
+        }
+
+        if (proveedores.Count(p => p.Preferente) > 1)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedores.varios_preferentes", "Solo puede haber un proveedor preferente."));
+        }
+
+        _proveedores.Clear();
+        foreach (var p in proveedores)
+        {
+            _proveedores.Add(new ProveedorArticulo(Guid.NewGuid(), p.ProveedorId,
+                Redondeo.Dos(p.PrecioCompra), p.PlazoEntregaDias,
+                string.IsNullOrWhiteSpace(p.ReferenciaProveedor) ? null : p.ReferenciaProveedor.Trim(),
+                p.Preferente, Math.Round(p.CantidadMinima, 3, MidpointRounding.AwayFromZero)));
+        }
+
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Elige el mejor proveedor del artículo según el criterio (precio o plazo). A igualdad, gana el
+    /// preferente; si sigue el empate, el primero. Devuelve null si el artículo no tiene proveedores.
+    /// </summary>
+    public ProveedorArticulo? MejorProveedor(CriterioProveedor criterio)
+    {
+        if (_proveedores.Count == 0)
+        {
+            return null;
+        }
+
+        IOrderedEnumerable<ProveedorArticulo> ordenados = criterio == CriterioProveedor.Plazo
+            ? _proveedores.OrderBy(p => p.PlazoEntregaDias).ThenBy(p => p.PrecioCompra)
+            : _proveedores.OrderBy(p => p.PrecioCompra).ThenBy(p => p.PlazoEntregaDias);
+
+        // El preferente desempata a igualdad de precio/plazo.
+        return ordenados.ThenByDescending(p => p.Preferente).First();
+    }
 
     /// <summary>Artículo «plantilla» del que este es variante (null si no lo es).</summary>
     public Guid? ProductoPadreId { get; private set; }
