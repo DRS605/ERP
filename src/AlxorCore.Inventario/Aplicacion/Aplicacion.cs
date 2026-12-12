@@ -710,3 +710,188 @@ public sealed class ClasificarPartida
     public Task<IReadOnlyList<ClasificacionDto>> ListarPorPartidaAsync(Guid empresaId, Guid partidaId, CancellationToken ct = default) =>
         _clasificaciones.ListarPorPartidaAsync(empresaId, partidaId, ct);
 }
+
+// ============================================================================ Recuento de inventario
+public sealed record LineaRecuentoDto(Guid Id, Guid ProductoId, Guid? UbicacionId, string? UbicacionCodigo, string? Lote,
+    decimal StockTeorico, decimal? CantidadContada, bool Contada, decimal Diferencia)
+{
+    public static LineaRecuentoDto Desde(LineaRecuento l, string? ubicacionCodigo) =>
+        new(l.Id, l.ProductoId, l.UbicacionId, ubicacionCodigo, l.Lote, l.StockTeorico, l.CantidadContada, l.Contada, l.Diferencia);
+}
+
+public sealed record RecuentoDto(Guid Id, Guid AlmacenId, string AlmacenNombre, string? Descripcion, DateOnly Fecha,
+    string Estado, DateTimeOffset CreadoEn, DateTimeOffset? AplicadoEn, int Lineas, int Contadas, decimal DiferenciaNeta,
+    IReadOnlyList<LineaRecuentoDto>? Detalle = null);
+
+public sealed record AbrirRecuentoComando(Guid AlmacenId, string? Descripcion = null, bool IncluirSinStock = false);
+public sealed record ConteoLineaComando(Guid LineaId, decimal Cantidad);
+public sealed record RegistrarConteoComando(IReadOnlyList<ConteoLineaComando> Lineas);
+
+public interface IRepositorioRecuentos
+{
+    void Agregar(Recuento recuento);
+    Task<Recuento?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<Recuento>> ListarAsync(Guid empresaId, Guid? almacenId, CancellationToken ct = default);
+}
+
+/// <summary>Casos de uso del recuento de inventario (inventario físico / recuento cíclico).</summary>
+public sealed class GestionRecuentos
+{
+    private readonly IRepositorioRecuentos _recuentos;
+    private readonly IRepositorioAlmacenes _almacenes;
+    private readonly IRepositorioExistencias _existencias;
+    private readonly IRepositorioMovimientos _movimientos;
+    private readonly IUnidadDeTrabajoInventario _unidad;
+    private readonly IReloj _reloj;
+
+    public GestionRecuentos(IRepositorioRecuentos recuentos, IRepositorioAlmacenes almacenes, IRepositorioExistencias existencias,
+        IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    {
+        _recuentos = recuentos; _almacenes = almacenes; _existencias = existencias; _movimientos = movimientos; _unidad = unidad; _reloj = reloj;
+    }
+
+    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+
+    public async Task<Resultado<RecuentoDto>> AbrirAsync(Guid empresaId, AbrirRecuentoComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var almacen = await _almacenes.ObtenerAsync(c.AlmacenId, ct).ConfigureAwait(false);
+        if (almacen is null || almacen.EmpresaId != empresaId)
+        {
+            return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("almacen.no_encontrado", "El almacén no existe."));
+        }
+
+        var existencias = await _existencias.ListarPorAlmacenAsync(empresaId, c.AlmacenId, ct).ConfigureAwait(false);
+        var fotos = existencias
+            .Where(e => c.IncluirSinStock || e.Cantidad != 0m)
+            .Select(e => new Recuento.ExistenciaTeorica(e.ProductoId, e.UbicacionId, e.Lote, e.Cantidad))
+            .ToList();
+
+        var recuento = Recuento.Abrir(empresaId, c.AlmacenId, c.Descripcion, Hoy(), fotos, _reloj);
+        if (recuento.EsFallo)
+        {
+            return Resultado.Fallo<RecuentoDto>(recuento.Error);
+        }
+
+        _recuentos.Agregar(recuento.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(await ComponerAsync(empresaId, recuento.Valor, almacen.Nombre, detalle: true, ct).ConfigureAwait(false));
+    }
+
+    public async Task<Resultado<RecuentoDto>> RegistrarConteoAsync(Guid empresaId, Guid id, RegistrarConteoComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var recuento = await _recuentos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (recuento is null)
+        {
+            return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("recuento.no_encontrado", "El recuento no existe."));
+        }
+
+        foreach (var l in c.Lineas ?? [])
+        {
+            var r = recuento.Contar(l.LineaId, l.Cantidad);
+            if (r.EsFallo)
+            {
+                return Resultado.Fallo<RecuentoDto>(r.Error);
+            }
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(await ComponerAsync(empresaId, recuento, null, detalle: true, ct).ConfigureAwait(false));
+    }
+
+    public async Task<Resultado<RecuentoDto>> AplicarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var recuento = await _recuentos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (recuento is null)
+        {
+            return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("recuento.no_encontrado", "El recuento no existe."));
+        }
+
+        var ajustes = recuento.Aplicar(_reloj);
+        if (ajustes.EsFallo)
+        {
+            return Resultado.Fallo<RecuentoDto>(ajustes.Error);
+        }
+
+        var referencia = $"Recuento {recuento.Fecha:yyyy-MM-dd}";
+        foreach (var linea in ajustes.Valor)
+        {
+            var e = await _existencias.ObtenerAsync(empresaId, linea.ProductoId, recuento.AlmacenId, linea.UbicacionId, linea.Lote, ct).ConfigureAwait(false);
+            if (e is null)
+            {
+                e = Existencia.Nueva(empresaId, linea.ProductoId, recuento.AlmacenId, linea.UbicacionId, linea.Lote);
+                _existencias.Agregar(e);
+            }
+
+            var diferencia = Math.Round(linea.CantidadContada!.Value - e.Cantidad, 3, MidpointRounding.AwayFromZero);
+            e.Fijar(linea.CantidadContada!.Value);
+            if (diferencia != 0m)
+            {
+                _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, linea.ProductoId, recuento.AlmacenId, linea.UbicacionId,
+                    TipoMovimientoInventario.Ajuste, diferencia, Hoy(), "Recuento", referencia, _reloj, linea.Lote));
+            }
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(await ComponerAsync(empresaId, recuento, null, detalle: true, ct).ConfigureAwait(false));
+    }
+
+    public async Task<Resultado<RecuentoDto>> AnularAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var recuento = await _recuentos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (recuento is null)
+        {
+            return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("recuento.no_encontrado", "El recuento no existe."));
+        }
+
+        var r = recuento.Anular();
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<RecuentoDto>(r.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(await ComponerAsync(empresaId, recuento, null, detalle: false, ct).ConfigureAwait(false));
+    }
+
+    public async Task<Resultado<RecuentoDto>> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var recuento = await _recuentos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (recuento is null)
+        {
+            return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("recuento.no_encontrado", "El recuento no existe."));
+        }
+
+        return Resultado.Ok(await ComponerAsync(empresaId, recuento, null, detalle: true, ct).ConfigureAwait(false));
+    }
+
+    public async Task<IReadOnlyList<RecuentoDto>> ListarAsync(Guid empresaId, Guid? almacenId, CancellationToken ct = default)
+    {
+        var recuentos = await _recuentos.ListarAsync(empresaId, almacenId, ct).ConfigureAwait(false);
+        var nombres = (await _almacenes.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.Nombre);
+        return recuentos.Select(r => Componer(r, nombres.GetValueOrDefault(r.AlmacenId, ""), null)).ToList();
+    }
+
+    private async Task<RecuentoDto> ComponerAsync(Guid empresaId, Recuento r, string? almacenNombre, bool detalle, CancellationToken ct)
+    {
+        if (almacenNombre is null)
+        {
+            var almacen = await _almacenes.ObtenerAsync(r.AlmacenId, ct).ConfigureAwait(false);
+            almacenNombre = almacen?.Nombre ?? "";
+        }
+
+        IReadOnlyList<LineaRecuentoDto>? lineas = null;
+        if (detalle)
+        {
+            var ubicaciones = (await _almacenes.ListarUbicacionesAsync(empresaId, r.AlmacenId, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => u.Codigo);
+            lineas = r.Lineas.Select(l => LineaRecuentoDto.Desde(l, l.UbicacionId is { } uid ? ubicaciones.GetValueOrDefault(uid) : null)).ToList();
+        }
+
+        return Componer(r, almacenNombre, lineas);
+    }
+
+    private static RecuentoDto Componer(Recuento r, string almacenNombre, IReadOnlyList<LineaRecuentoDto>? detalle) =>
+        new(r.Id, r.AlmacenId, almacenNombre, r.Descripcion, r.Fecha, r.Estado.ToString(), r.CreadoEn, r.AplicadoEn,
+            r.Lineas.Count, r.Lineas.Count(l => l.Contada), Math.Round(r.Lineas.Sum(l => l.Diferencia), 3, MidpointRounding.AwayFromZero), detalle);
+}

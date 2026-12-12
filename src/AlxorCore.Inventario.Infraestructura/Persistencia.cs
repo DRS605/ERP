@@ -31,6 +31,7 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<Clasificacion> Clasificaciones => Set<Clasificacion>();
 
     public DbSet<ReservaStock> Reservas => Set<ReservaStock>();
+    public DbSet<Recuento> Recuentos => Set<Recuento>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -233,6 +234,41 @@ internal sealed class ConfiguracionClasificacion : IEntityTypeConfiguration<Clas
     }
 }
 
+internal sealed class ConfiguracionRecuento : IEntityTypeConfiguration<Recuento>
+{
+    public void Configure(EntityTypeBuilder<Recuento> b)
+    {
+        b.ToTable("recuento");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.AlmacenId).HasColumnName("almacen_id").IsRequired();
+        b.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(200);
+        b.Property(x => x.Fecha).HasColumnName("fecha").IsRequired();
+        b.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(12).HasConversion<string>().IsRequired();
+        b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.Property(x => x.AplicadoEn).HasColumnName("aplicado_en");
+        b.HasIndex(x => new { x.EmpresaId, x.AlmacenId }).HasDatabaseName("ix_recuento_almacen");
+        b.Ignore(x => x.EventosDominio);
+
+        b.OwnsMany(x => x.Lineas, l =>
+        {
+            l.ToTable("linea_recuento");
+            l.WithOwner().HasForeignKey(x => x.RecuentoId);
+            l.HasKey(x => x.Id);
+            l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.RecuentoId).HasColumnName("recuento_id").IsRequired();
+            l.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
+            l.Property(x => x.UbicacionId).HasColumnName("ubicacion_id");
+            l.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);
+            l.Property(x => x.StockTeorico).HasColumnName("stock_teorico").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.CantidadContada).HasColumnName("cantidad_contada").HasColumnType("numeric(14,3)");
+            l.Ignore(x => x.Contada);
+            l.Ignore(x => x.Diferencia);
+        });
+    }
+}
+
 internal sealed class ConfiguracionUbicacionDefecto : IEntityTypeConfiguration<UbicacionDefecto>
 {
     public void Configure(EntityTypeBuilder<UbicacionDefecto> b)
@@ -306,6 +342,28 @@ internal sealed class RepositorioExistencias : IRepositorioExistencias
             from u in uj.DefaultIfEmpty()
             select new ExistenciaDto(e.ProductoId, e.AlmacenId, a.Nombre, e.UbicacionId, u != null ? u.Codigo : null, e.Cantidad, e.Lote);
         return await consulta.ToListAsync(ct).ConfigureAwait(false);
+    }
+}
+
+internal sealed class RepositorioRecuentos : IRepositorioRecuentos
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioRecuentos(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(Recuento recuento) => _ctx.Recuentos.Add(recuento);
+
+    public Task<Recuento?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Recuentos.FirstOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
+
+    public async Task<IReadOnlyList<Recuento>> ListarAsync(Guid empresaId, Guid? almacenId, CancellationToken ct = default)
+    {
+        var q = _ctx.Recuentos.AsNoTracking().Where(r => r.EmpresaId == empresaId);
+        if (almacenId is { } aid)
+        {
+            q = q.Where(r => r.AlmacenId == aid);
+        }
+
+        return await q.OrderByDescending(r => r.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
     }
 }
 

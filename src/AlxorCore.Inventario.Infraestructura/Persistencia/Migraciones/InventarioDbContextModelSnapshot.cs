@@ -370,6 +370,51 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("partida", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Recuento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<DateTimeOffset?>("AplicadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("aplicado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "AlmacenId")
+                        .HasDatabaseName("ix_recuento_almacen");
+
+                    b.ToTable("recuento", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.ReservaStock", b =>
                 {
                     b.Property<Guid>("Id")
@@ -545,6 +590,52 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
 
                             b1.WithOwner()
                                 .HasForeignKey("ClasificacionId");
+                        });
+
+                    b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Recuento", b =>
+                {
+                    b.OwnsMany("AlxorCore.Inventario.Dominio.LineaRecuento", "Lineas", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("CantidadContada")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad_contada");
+
+                            b1.Property<string>("Lote")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("lote");
+
+                            b1.Property<Guid>("ProductoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("producto_id");
+
+                            b1.Property<Guid>("RecuentoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("recuento_id");
+
+                            b1.Property<decimal>("StockTeorico")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("stock_teorico");
+
+                            b1.Property<Guid?>("UbicacionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("ubicacion_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("RecuentoId");
+
+                            b1.ToTable("linea_recuento", "inventario");
+
+                            b1.WithOwner()
+                                .HasForeignKey("RecuentoId");
                         });
 
                     b.Navigation("Lineas");

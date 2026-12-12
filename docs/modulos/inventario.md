@@ -99,6 +99,23 @@ por documento) frente a su pendiente de servir.
 > stock **simple** del Catálogo (`ExistenciaSimple`, solo artículos con control de stock), que es
 > independiente del stock **multi-almacén** del Inventario donde viven reservas y albaranes.
 
+## Recuento de inventario (inventario físico / cíclico)
+
+Además del ajuste suelto (`/inventario/ajuste`, una línea), existe el **recuento**: una hoja de conteo
+sobre un almacén con su ciclo de vida.
+
+1. **Abrir** toma una **foto** del stock teórico de cada existencia del almacén (artículo · ubicación ·
+   lote). Mientras el recuento está abierto **no bloquea la operativa**: el stock sigue moviéndose y la
+   diferencia se mide siempre contra esa foto.
+2. **Contar** anota la cantidad física de cada línea; la diferencia (contada − teórico) se calcula sola.
+3. **Aplicar** fija cada existencia contada a lo contado y registra un movimiento de **Ajuste** por la
+   diferencia (referencia `Recuento <fecha>`). Las líneas sin contar se dan por buenas. El recuento
+   queda **Aplicado** (inmutable).
+4. **Anular** descarta un recuento abierto sin tocar el stock.
+
+Estados: `Abierto` → `Aplicado` o `Anulado`. Solo un recuento abierto admite conteos, aplicación o
+anulación.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -116,13 +133,19 @@ por documento) frente a su pendiente de servir.
 | `POST` | `/inventario/ajuste` | `inventario.gestionar` | Ajuste por recuento. |
 | `POST` | `/inventario/traspaso` | `inventario.gestionar` | Traspaso entre almacenes/ubicaciones. |
 | `POST` | `/inventario/montaje` | `inventario.gestionar` | Monta un artículo compuesto (consume componentes, produce el compuesto). |
+| `GET` | `/inventario/recuentos?almacenId=` | `inventario.leer` | Lista recuentos de inventario. |
+| `GET` | `/inventario/recuentos/{id}` | `inventario.leer` | Detalle de un recuento con líneas. |
+| `POST` | `/inventario/recuentos` | `inventario.gestionar` | Abre un recuento (foto del stock de un almacén). |
+| `PUT` | `/inventario/recuentos/{id}/conteo` | `inventario.gestionar` | Registra cantidades contadas. |
+| `POST` | `/inventario/recuentos/{id}/aplicar` | `inventario.gestionar` | Aplica las diferencias al stock. |
+| `POST` | `/inventario/recuentos/{id}/anular` | `inventario.gestionar` | Anula un recuento abierto. |
 | `GET` | `/inventario/ubicacion-defecto/producto/{id}` | `inventario.leer` | Reglas de ubicación por defecto. |
 | `POST` | `/inventario/ubicacion-defecto` | `inventario.gestionar` | Fija la regla (por almacén o proveedor+almacén). |
 
 ## Persistencia
 
 - Esquema **`inventario`**: `almacen`, `ubicacion`, `existencia`, `movimiento_inventario`,
-  `ubicacion_defecto`. RLS por empresa en las cinco tablas.
+  `ubicacion_defecto`, `recuento` + `linea_recuento` (migración `RecuentoInventario`). RLS por empresa.
 - Índices únicos: `(empresa, código)` de almacén, `(empresa, almacén, código)` de ubicación.
 - `existencia` y `movimiento_inventario` llevan `lote` (texto, opcional); la existencia se indexa por
   `(empresa, producto, almacén, ubicación, lote)`. Migración `LoteEnExistenciaYMovimiento`.
@@ -131,9 +154,10 @@ por documento) frente a su pendiente de servir.
 ## Tests
 
 - **Unitarios**: aumentar/disminuir existencia (sin negativo), ajuste por recuento y validación de
-  almacén/ubicación.
-- **Integración**: entradas/salidas/ajuste y **traspaso entre almacenes** (los saldos cuadran), y
-  las **reglas de ubicación por defecto** (general por almacén y específica por proveedor).
+  almacén/ubicación; **ciclo del recuento** (abrir, contar, diferencia, aplicar solo lo contado, anular).
+- **Integración**: entradas/salidas/ajuste y **traspaso entre almacenes** (los saldos cuadran), las
+  **reglas de ubicación por defecto** (general por almacén y específica por proveedor), y el **recuento
+  de inventario** (abrir → contar → aplicar deja el stock cuadrado; anular no lo toca).
 
 ## Relación con Compras (futuro)
 

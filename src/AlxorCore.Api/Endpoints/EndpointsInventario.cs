@@ -48,6 +48,13 @@ public static class EndpointsInventario
         g.MapPost("/traspaso", TraspasoAsync).WithSummary("Traspasa stock entre almacenes/ubicaciones.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/montaje", MontajeAsync).WithSummary("Monta un artículo compuesto: consume componentes y produce el compuesto.").RequierePermiso(Permisos.InventarioGestionar);
 
+        g.MapGet("/recuentos", ListarRecuentosAsync).WithSummary("Lista los recuentos de inventario (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/recuentos/{id:guid}", ObtenerRecuentoAsync).WithSummary("Detalle de un recuento con sus líneas.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/recuentos", AbrirRecuentoAsync).WithSummary("Abre un recuento: foto del stock teórico de un almacén para contar.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPut("/recuentos/{id:guid}/conteo", ConteoRecuentoAsync).WithSummary("Registra las cantidades contadas de las líneas.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/recuentos/{id:guid}/aplicar", AplicarRecuentoAsync).WithSummary("Aplica las diferencias contadas al stock (ajustes).").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/recuentos/{id:guid}/anular", AnularRecuentoAsync).WithSummary("Anula un recuento abierto sin ajustar nada.").RequierePermiso(Permisos.InventarioGestionar);
+
         g.MapGet("/ubicacion-defecto/producto/{productoId:guid}", ListarUbiDefAsync).WithSummary("Ubicaciones por defecto de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/ubicacion-defecto", FijarUbiDefAsync).WithSummary("Fija la ubicación por defecto (por almacén o por proveedor+almacén).").RequierePermiso(Permisos.InventarioGestionar);
 
@@ -143,6 +150,24 @@ public static class EndpointsInventario
 
     private static async Task<IResult> AjusteAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.AjustarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> ListarRecuentosAsync(Guid? almacenId, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAsync(c.EmpresaId.Value, almacenId, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> ObtenerRecuentoAsync(Guid id, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.ObtenerAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> AbrirRecuentoAsync(AbrirRecuentoComando cmd, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.AbrirAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> ConteoRecuentoAsync(Guid id, RegistrarConteoComando cmd, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.RegistrarConteoAsync(c.EmpresaId.Value, id, cmd, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> AplicarRecuentoAsync(Guid id, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.AplicarAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> AnularRecuentoAsync(Guid id, IContextoEmpresa c, GestionRecuentos caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.AnularAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> TraspasoAsync(TraspasoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
     {
