@@ -404,6 +404,12 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(12,3)")
                         .HasColumnName("peso_neto");
 
+                    b.Property<int>("PlazoEntregaDias")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("plazo_entrega_dias");
+
                     b.Property<decimal>("PrecioCompra")
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("precio_compra");
@@ -438,6 +444,12 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("StockMinimo")
                         .HasColumnType("numeric(14,3)")
                         .HasColumnName("stock_minimo");
+
+                    b.Property<decimal>("StockSeguridad")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,3)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("stock_seguridad");
 
                     b.Property<string>("Tipo")
                         .IsRequired()

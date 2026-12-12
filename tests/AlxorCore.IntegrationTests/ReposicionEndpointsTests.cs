@@ -16,7 +16,8 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
     public ReposicionEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record ProductoResp(Guid Id, string Nombre, decimal StockMinimo, decimal StockMaximo);
-    private sealed record ReposResp(Guid ProductoId, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo, decimal CantidadSugerida, string? ProveedorHabitual);
+    private sealed record ReposResp(Guid ProductoId, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo, decimal CantidadSugerida,
+        string? ProveedorHabitual, decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias);
 
     [Fact]
     public async Task Un_articulo_bajo_minimo_aparece_en_reposicion_con_cantidad_sugerida()
@@ -62,5 +63,39 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion");
         rep!.Should().NotContain(r => r.ProductoId == prod.Id);
+    }
+
+    private sealed record ClienteResp(Guid Id);
+
+    [Fact]
+    public async Task Punto_de_pedido_se_calcula_por_consumo_y_plazo_de_entrega()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var prod = (await (await cliente.PostAsJsonAsync("/productos", new
+        {
+            Nombre = "Bobina cable", Referencia = "CAB-1", PrecioUnitario = 5m, PrecioCompra = 3m, CodigoIva = "IVA21", Tipo = "Bien", ControlarStock = true,
+        })).Content.ReadFromJsonAsync<ProductoResp>())!;
+
+        // Sin stock mínimo/máximo; el punto de pedido nace del consumo × plazo.
+        (await cliente.PutAsJsonAsync($"/productos/{prod.Id}/niveles-stock", new { Minimo = 0m, Maximo = 0m, PlazoEntregaDias = 7, StockSeguridad = 0m }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var cli = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Consumo SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<ClienteResp>())!;
+
+        // 180 unidades vendidas dentro de la ventana de 90 días ⇒ consumo medio 2/día.
+        var hoy = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        (await cliente.PostAsJsonAsync("/facturas", new
+        {
+            ClienteId = cli.Id, FechaEmision = hoy,
+            Lineas = new[] { new { ProductoId = prod.Id, Cantidad = 180m, Descripcion = "Cable", PrecioUnitario = 5m, CodigoIva = "IVA21" } },
+        })).EnsureSuccessStatusCode();
+
+        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion");
+        var fila = rep!.Single(r => r.ProductoId == prod.Id);
+        fila.ConsumoMedioDiario.Should().Be(2m);   // 180 / 90
+        fila.PlazoEntregaDias.Should().Be(7);
+        fila.PuntoPedido.Should().Be(14m);          // 2 × 7 + 0
+        fila.CantidadSugerida.Should().Be(14m - fila.StockActual); // repone hasta el punto de pedido
     }
 }

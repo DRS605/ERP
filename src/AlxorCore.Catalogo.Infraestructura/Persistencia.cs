@@ -77,6 +77,8 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.ControlarStock).HasColumnName("controlar_stock").IsRequired();
         builder.Property(p => p.StockMinimo).HasColumnName("stock_minimo").HasColumnType("numeric(14,3)").IsRequired();
         builder.Property(p => p.StockMaximo).HasColumnName("stock_maximo").HasColumnType("numeric(14,3)").IsRequired();
+        builder.Property(p => p.PlazoEntregaDias).HasColumnName("plazo_entrega_dias").IsRequired().HasDefaultValue(0);
+        builder.Property(p => p.StockSeguridad).HasColumnName("stock_seguridad").HasColumnType("numeric(14,3)").IsRequired().HasDefaultValue(0m);
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(p => p.PesoNeto).HasColumnName("peso_neto").HasColumnType("numeric(12,3)");
         builder.Property(p => p.PesoBruto).HasColumnName("peso_bruto").HasColumnType("numeric(12,3)");

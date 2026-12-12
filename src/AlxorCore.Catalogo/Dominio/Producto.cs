@@ -301,13 +301,24 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Stock máximo deseado (objetivo al reponer). 0 = reponer solo hasta el mínimo.</summary>
     public decimal StockMaximo { get; private set; }
 
-    /// <summary>Fija los niveles de reposición (mínimo y máximo).</summary>
-    public Resultado EstablecerNiveles(decimal minimo, decimal maximo, IReloj reloj)
+    /// <summary>Plazo de entrega del proveedor en días (lead time). 0 = sin dato.</summary>
+    public int PlazoEntregaDias { get; private set; }
+
+    /// <summary>Stock de seguridad (colchón) para la reposición inteligente. 0 = sin colchón.</summary>
+    public decimal StockSeguridad { get; private set; }
+
+    /// <summary>Fija los niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad.</summary>
+    public Resultado EstablecerNiveles(decimal minimo, decimal maximo, int plazoEntregaDias, decimal stockSeguridad, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
-        if (minimo < 0m || maximo < 0m)
+        if (minimo < 0m || maximo < 0m || stockSeguridad < 0m)
         {
             return Resultado.Fallo(Error.Validacion("producto.niveles_negativos", "Los niveles de stock no pueden ser negativos."));
+        }
+
+        if (plazoEntregaDias < 0)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.plazo_negativo", "El plazo de entrega no puede ser negativo."));
         }
 
         if (maximo > 0m && maximo < minimo)
@@ -317,6 +328,8 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
 
         StockMinimo = Math.Round(minimo, 3, MidpointRounding.AwayFromZero);
         StockMaximo = Math.Round(maximo, 3, MidpointRounding.AwayFromZero);
+        PlazoEntregaDias = plazoEntregaDias;
+        StockSeguridad = Math.Round(stockSeguridad, 3, MidpointRounding.AwayFromZero);
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

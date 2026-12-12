@@ -119,6 +119,24 @@ CreadoEn } (RLS por empresa, histórico inmutable).
   cada línea con producto que lleve control de stock. Es **mejor esfuerzo**: los servicios y los
   artículos sin control se ignoran, y la factura —verdad fiscal— ya está emitida.
 
+## Reposición inteligente (punto de pedido)
+
+Cada artículo con control de stock guarda cuatro niveles de reposición (`PUT /productos/{id}/niveles-stock`):
+`StockMinimo`, `StockMaximo`, `PlazoEntregaDias` (lead time del proveedor) y `StockSeguridad` (colchón).
+
+`GET /productos/reposicion` no se queda en el mínimo clásico: calcula un **punto de pedido** por consumo real.
+
+- **Consumo medio diario**: suma las unidades vendidas del artículo en los últimos 90 días (líneas de
+  factura emitida, puerto `IConsultaFacturas` de Facturación) y las divide entre 90.
+- **Punto de pedido** = `consumo_medio × PlazoEntregaDias + StockSeguridad`. Si el artículo no tiene esos
+  datos (ambos a 0), se cae al `StockMinimo` clásico — **compatibilidad hacia atrás**.
+- Un artículo entra en la lista cuando su umbral es > 0 y `Stock ≤ umbral`.
+- **Cantidad sugerida** = `max(StockMaximo, StockMinimo, punto_de_pedido) − Stock` (nunca negativa).
+- **Cobertura** (días) = `Stock / consumo_medio`: cuántos días aguanta el stock al ritmo de venta actual.
+  La lista se ordena por cobertura ascendente (lo más urgente primero).
+
+Así se pide **cuándo** y **cuánto** según la demanda, no por un mínimo fijo que se queda corto o sobra.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -132,6 +150,8 @@ CreadoEn } (RLS por empresa, histórico inmutable).
 | `PUT` | `/productos/{id}` | permiso `producto.gestionar` | Actualiza un producto. |
 | `GET` | `/productos/{id}/stock` | JWT + empresa | Histórico de movimientos de stock. |
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |
+| `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
+| `GET` | `/productos/reposicion` | JWT + empresa | Artículos a reponer con punto de pedido, consumo medio y cobertura. |
 | `GET` | `/familias` | JWT + empresa | Familias en plano (con ruta completa y nivel). |
 | `GET` | `/familias/arbol` | JWT + empresa | Árbol de familias (subfamilias anidadas). |
 | `POST` | `/familias` | permiso `producto.gestionar` | Crea una familia o subfamilia. **201** |

@@ -535,7 +535,7 @@ public sealed class EstablecerNivelesStock
         _reloj = reloj;
     }
 
-    public async Task<Resultado> EjecutarAsync(Guid productoId, decimal minimo, decimal maximo, CancellationToken ct = default)
+    public async Task<Resultado> EjecutarAsync(Guid productoId, decimal minimo, decimal maximo, int plazoEntregaDias = 0, decimal stockSeguridad = 0m, CancellationToken ct = default)
     {
         var producto = await _productos.ObtenerPorIdAsync(productoId, ct).ConfigureAwait(false);
         if (producto is null)
@@ -543,7 +543,7 @@ public sealed class EstablecerNivelesStock
             return Resultado.Fallo(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
         }
 
-        var r = producto.EstablecerNiveles(minimo, maximo, _reloj);
+        var r = producto.EstablecerNiveles(minimo, maximo, plazoEntregaDias, stockSeguridad, _reloj);
         if (r.EsFallo)
         {
             return r;

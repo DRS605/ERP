@@ -237,3 +237,39 @@ public class ProductoTests
         existencia.Cantidad.Should().Be(90m);
     }
 }
+
+public class NivelesReposicionTests
+{
+    private static readonly Guid Empresa = Guid.NewGuid();
+    private static readonly IReloj Reloj = new RelojFijo();
+
+    private static Producto Articulo() =>
+        Producto.Crear(Empresa, "ART", "Artículo", TipoProducto.Bien, 10m, 6m, null, "ud", Reloj, controlarStock: true).Valor;
+
+    [Fact]
+    public void Establece_minimo_maximo_plazo_y_stock_de_seguridad()
+    {
+        var p = Articulo();
+        p.EstablecerNiveles(5m, 20m, 7, 3m, Reloj).EsCorrecto.Should().BeTrue();
+        p.StockMinimo.Should().Be(5m);
+        p.StockMaximo.Should().Be(20m);
+        p.PlazoEntregaDias.Should().Be(7);
+        p.StockSeguridad.Should().Be(3m);
+    }
+
+    [Fact]
+    public void Rechaza_plazo_de_entrega_negativo()
+    {
+        var r = Articulo().EstablecerNiveles(5m, 20m, -1, 0m, Reloj);
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be("producto.plazo_negativo");
+    }
+
+    [Fact]
+    public void Rechaza_stock_de_seguridad_negativo()
+    {
+        var r = Articulo().EstablecerNiveles(5m, 20m, 7, -2m, Reloj);
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be("producto.niveles_negativos");
+    }
+}
