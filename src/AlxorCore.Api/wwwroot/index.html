@@ -579,20 +579,20 @@
     const moduloActivo = (k, min) => (typeof k === "string" && (k.startsWith("cfg_") || NUCLEO_SIEMPRE.includes(k))) ? true : (MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN));
     const NAV = [
       { t:"item", k:"inicio", l:"Inicio", min:1 },
-      { t:"grupo", k:"ventas", l:"Ventas", cerrado:true, items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1]] },
-      { t:"grupo", k:"compras", l:"Compras y gastos", cerrado:true, items:[["proveedores","Proveedores",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2],["recepcion","Buzón de facturas",1],["gastos","Gastos",1]] },
-      { t:"grupo", k:"articulos", l:"Artículos y almacén", cerrado:true, items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["produccion","Producción",3],["agro","Agro · Trazabilidad",2]] },
-      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:true, items:[["bancos","Cuentas bancarias",1],["cobros","Cobros",1],["pagos","Pagos",1],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2],["cartera","Cartera inicial",2],["financiacion","Préstamos y leasing",2],["prevision","Previsión de tesorería",1]] },
-      { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:true, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
-      { t:"grupo", k:"informespanel", l:"Informes", cerrado:true, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
-      { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:true, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
-      { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:true, items:[
+      { t:"grupo", k:"ventas", l:"Ventas", cerrado:false, items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1]] },
+      { t:"grupo", k:"compras", l:"Compras y gastos", cerrado:false, items:[["proveedores","Proveedores",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2],["recepcion","Buzón de facturas",1],["gastos","Gastos",1]] },
+      { t:"grupo", k:"articulos", l:"Artículos y almacén", cerrado:false, items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["produccion","Producción",3],["agro","Agro · Trazabilidad",2]] },
+      { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:false, items:[["bancos","Cuentas bancarias",1],["cobros","Cobros",1],["pagos","Pagos",1],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2],["cartera","Cartera inicial",2],["financiacion","Préstamos y leasing",2],["prevision","Previsión de tesorería",1]] },
+      { t:"grupo", k:"finanzas", l:"Contabilidad", cerrado:false, items:[["contabilidad","Contabilidad",2],["inmovilizado","Inmovilizado",2],["divisas","Divisas",2]] },
+      { t:"grupo", k:"informespanel", l:"Informes", cerrado:false, items:[["informes","Informes",1],["gestion","Análisis de gestión",2]] },
+      { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:false, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
+      { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:false, items:[
         { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
-      { t:"grupo", k:"admin", l:"Administración", cerrado:true, items:[
+      { t:"grupo", k:"admin", l:"Administración", cerrado:false, items:[
         { s:"Seguridad y usuarios", items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["aprobaciones","Aprobaciones",3]] },
         { s:"Plataforma", items:[["cfg_modulos","Módulos",1],["cfg_plan","Plan y suscripción",1],["integraciones","API y webhooks",3],["cfg_apariencia","Apariencia",1],["cfg_personalizacion","Personalización",1],["cfg_parametros","Parámetros",1],["cfg_ajustes_sistema","Ajustes del sistema",1],["cfg_sistema","Sistema y backups",1]] },
         { s:"Puesta en marcha", items:[["cfg_implantacion","Asistente de implantación",1],["cfg_importacion","Importar datos",1],["ajustes","Ver todo en una página",1]] },
@@ -613,7 +613,7 @@
         return `<div class="navgroup${cerrado?' closed':''}" data-g="${n.k}"><div class="navhead" onclick="toggleGrupo('${n.k}')">${ICON[n.k]}<span>${n.l}</span><svg class="chev" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6"/></svg></div><div class="subnav">${inner}</div></div>`;
       }).join("");
     }
-    // Estado plegado de cada grupo: por defecto plegado; recuerda lo que el usuario abra/cierre.
+    // Estado plegado de cada grupo: por defecto abierto; recuerda lo que el usuario abra/cierre.
     function grupoEstadoCerrado(k, defCerrado){ try{ const v=localStorage.getItem("nav_grp_"+k); if(v!=null) return v==="1"; }catch(e){} return !!defCerrado; }
     const navLeaf = ([k,l]) => `<a class="navsub" data-k="${k}" onclick="ir('${k}')"><span>${l}</span></a>`;
     function renderNavItems(items){
