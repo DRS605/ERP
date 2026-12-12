@@ -86,6 +86,14 @@ def main():
         paso(f"creada «{emp['razonSocial']}»")
     _token = llamar("POST", f"/empresas/{emp['id']}/seleccionar")["token"]
 
+    # Plan «Empresa»: habilita todas las pantallas (personal, proyectos, producción, API…)
+    # para que la demo se pueda probar completa, no solo el núcleo de la Pyme.
+    try:
+        llamar("PUT", "/empresas/actual/plan", {"plan": "Empresa"})
+        paso("plan «Empresa» activado (todas las pantallas visibles)")
+    except RuntimeError:
+        paso("no se pudo ajustar el plan (se continúa con el actual)")
+
     # Si ya hay facturas, no volvemos a sembrar (evita duplicados al reejecutar).
     if llamar("GET", "/facturas"):
         print("\nLa empresa ya tiene facturas: no se vuelve a sembrar para no duplicar.")
