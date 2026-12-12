@@ -134,4 +134,48 @@ public sealed class AnaliticaEndpointsTests : IClassFixture<FabricaApiPruebas>
         await cli.PutAsJsonAsync("/analitica/objetivos", new { Ejercicio = 2026, Mes = 5, ComercialId = (Guid?)null, Importe = 0m });
         (await cli.GetFromJsonAsync<List<ObjetivoResp>>("/analitica/objetivos?ejercicio=2026"))!.Should().BeEmpty();
     }
+
+    private sealed record PresupuestoResp(Guid Id, Guid CentroCosteId, int Ejercicio, int Mes, decimal Importe);
+    private sealed record FilaPresupResp(Guid? CentroCosteId, string Codigo, decimal Presupuesto, decimal Real, decimal Desviacion, decimal? DesviacionPct);
+    private sealed record PresupVsRealResp(int Ejercicio, decimal TotalPresupuesto, decimal TotalReal, decimal TotalDesviacion, List<FilaPresupResp> Filas);
+
+    [Fact]
+    public async Task Presupuesto_vs_real_calcula_la_desviacion_por_centro()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var anio = DateTime.UtcNow.Year;
+        var centro = await CrearCentroAsync(cli, "MKT", "Marketing");
+
+        // Presupuesto anual 300 (ene 100 + feb 200).
+        (await cli.PutAsJsonAsync("/analitica/presupuestos-centro", new { CentroCosteId = centro, Ejercicio = anio, Mes = 1, Importe = 100m }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cli.PutAsJsonAsync("/analitica/presupuestos-centro", new { CentroCosteId = centro, Ejercicio = anio, Mes = 2, Importe = 200m }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Gasto real 500 imputado al centro (año en curso).
+        (await cli.PostAsJsonAsync("/gastos", new { Concepto = "Campaña", BaseImponible = 500m, CodigoIva = "IVA21", CentroCosteId = centro }))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var r = await cli.GetFromJsonAsync<PresupVsRealResp>($"/analitica/presupuesto-vs-real?ejercicio={anio}");
+        var fila = r!.Filas.Single(f => f.CentroCosteId == centro);
+        fila.Presupuesto.Should().Be(300m);
+        fila.Real.Should().Be(500m);
+        fila.Desviacion.Should().Be(200m);          // 500 − 300 (por encima del presupuesto)
+        fila.DesviacionPct.Should().Be(66.7m);      // 200 / 300
+        r.TotalDesviacion.Should().Be(200m);
+    }
+
+    [Fact]
+    public async Task Fijar_un_presupuesto_a_cero_lo_borra()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var anio = DateTime.UtcNow.Year;
+        var centro = await CrearCentroAsync(cli, "OBR", "Obras");
+
+        await cli.PutAsJsonAsync("/analitica/presupuestos-centro", new { CentroCosteId = centro, Ejercicio = anio, Mes = 3, Importe = 150m });
+        (await cli.GetFromJsonAsync<List<PresupuestoResp>>($"/analitica/presupuestos-centro?ejercicio={anio}"))!.Should().ContainSingle();
+
+        await cli.PutAsJsonAsync("/analitica/presupuestos-centro", new { CentroCosteId = centro, Ejercicio = anio, Mes = 3, Importe = 0m });
+        (await cli.GetFromJsonAsync<List<PresupuestoResp>>($"/analitica/presupuestos-centro?ejercicio={anio}"))!.Should().BeEmpty();
+    }
 }

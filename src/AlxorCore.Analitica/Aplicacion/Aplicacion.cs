@@ -245,3 +245,119 @@ public sealed class EliminarObjetivoVenta
         return Resultado.Ok();
     }
 }
+
+// ============================================================================ Presupuesto por centro de coste
+/// <summary>Vista de un presupuesto de centro de coste.</summary>
+public sealed record PresupuestoCentroDto(Guid Id, Guid CentroCosteId, int Ejercicio, int Mes, decimal Importe)
+{
+    public static PresupuestoCentroDto Desde(PresupuestoCentro p) => new(p.Id, p.CentroCosteId, p.Ejercicio, p.Mes, p.Importe);
+}
+
+/// <summary>Repositorio de presupuestos por centro de coste.</summary>
+public interface IRepositorioPresupuestosCentro
+{
+    Task<IReadOnlyList<PresupuestoCentro>> ListarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+    Task<PresupuestoCentro?> ObtenerAsync(Guid empresaId, Guid centroCosteId, int ejercicio, int mes, CancellationToken ct = default);
+    Task<PresupuestoCentro?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default);
+    void Agregar(PresupuestoCentro presupuesto);
+    void Eliminar(PresupuestoCentro presupuesto);
+}
+
+/// <summary>Caso de uso: listar los presupuestos por centro de un ejercicio.</summary>
+public sealed class ListarPresupuestosCentro
+{
+    private readonly IRepositorioPresupuestosCentro _repositorio;
+
+    public ListarPresupuestosCentro(IRepositorioPresupuestosCentro repositorio) => _repositorio = repositorio;
+
+    public async Task<IReadOnlyList<PresupuestoCentroDto>> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    {
+        var presupuestos = await _repositorio.ListarAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
+        return presupuestos.OrderBy(p => p.Mes).Select(PresupuestoCentroDto.Desde).ToList();
+    }
+}
+
+/// <summary>Datos para fijar un presupuesto de centro (upsert por centro/ejercicio/mes).</summary>
+public sealed record DatosPresupuestoCentro(Guid CentroCosteId, int Ejercicio, int Mes, decimal Importe);
+
+/// <summary>
+/// Caso de uso: fija el presupuesto de un (centro, ejercicio, mes). Si ya existe lo actualiza; si el
+/// importe es 0 y existía, lo elimina (equivale a «sin presupuesto»).
+/// </summary>
+public sealed class GuardarPresupuestoCentro
+{
+    private readonly IRepositorioPresupuestosCentro _repositorio;
+    private readonly IUnidadDeTrabajoAnalitica _unidad;
+
+    public GuardarPresupuestoCentro(IRepositorioPresupuestosCentro repositorio, IUnidadDeTrabajoAnalitica unidad)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+    }
+
+    public async Task<Resultado<PresupuestoCentroDto?>> EjecutarAsync(Guid empresaId, DatosPresupuestoCentro datos, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+
+        var existente = await _repositorio.ObtenerAsync(empresaId, datos.CentroCosteId, datos.Ejercicio, datos.Mes, ct).ConfigureAwait(false);
+
+        if (datos.Importe <= 0m)
+        {
+            if (existente is not null)
+            {
+                _repositorio.Eliminar(existente);
+                await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            }
+
+            return Resultado.Ok<PresupuestoCentroDto?>(null);
+        }
+
+        if (existente is not null)
+        {
+            var r = existente.EstablecerImporte(datos.Importe);
+            if (r.EsFallo)
+            {
+                return Resultado.Fallo<PresupuestoCentroDto?>(r.Error);
+            }
+
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            return Resultado.Ok<PresupuestoCentroDto?>(PresupuestoCentroDto.Desde(existente));
+        }
+
+        var creado = PresupuestoCentro.Crear(empresaId, datos.CentroCosteId, datos.Ejercicio, datos.Mes, datos.Importe);
+        if (creado.EsFallo)
+        {
+            return Resultado.Fallo<PresupuestoCentroDto?>(creado.Error);
+        }
+
+        _repositorio.Agregar(creado.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok<PresupuestoCentroDto?>(PresupuestoCentroDto.Desde(creado.Valor));
+    }
+}
+
+/// <summary>Caso de uso: eliminar un presupuesto de centro por id.</summary>
+public sealed class EliminarPresupuestoCentro
+{
+    private readonly IRepositorioPresupuestosCentro _repositorio;
+    private readonly IUnidadDeTrabajoAnalitica _unidad;
+
+    public EliminarPresupuestoCentro(IRepositorioPresupuestosCentro repositorio, IUnidadDeTrabajoAnalitica unidad)
+    {
+        _repositorio = repositorio;
+        _unidad = unidad;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        var presupuesto = await _repositorio.ObtenerPorIdAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (presupuesto is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("presupuesto.no_encontrado", "No existe ese presupuesto."));
+        }
+
+        _repositorio.Eliminar(presupuesto);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}

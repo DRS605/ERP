@@ -68,6 +68,39 @@ public static class EndpointsAnalitica
             .WithSummary("Resultado (ingresos − gastos, base imponible) por centro de coste en un periodo.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        var presup = rutas.MapGroup("/analitica/presupuestos-centro").WithTags("Analítica");
+
+        presup.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, ListarPresupuestosCentro caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null) { return SinEmpresa(); }
+                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, ejercicio ?? DateTime.UtcNow.Year, ct).ConfigureAwait(false));
+            })
+            .WithSummary("Lista los presupuestos por centro de coste de un ejercicio.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        presup.MapPut("", async (PeticionPresupuesto p, IContextoEmpresa ctx, GuardarPresupuestoCentro caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null) { return SinEmpresa(); }
+                var r = await caso.EjecutarAsync(ctx.EmpresaId.Value, new DatosPresupuestoCentro(p.CentroCosteId, p.Ejercicio, p.Mes, p.Importe), ct).ConfigureAwait(false);
+                return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Fija (o borra, con importe 0) el presupuesto de un centro para un mes.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        presup.MapDelete("/{id:guid}", async (Guid id, IContextoEmpresa ctx, EliminarPresupuestoCentro caso, CancellationToken ct) =>
+            {
+                if (ctx.EmpresaId is null) { return SinEmpresa(); }
+                var r = await caso.EjecutarAsync(ctx.EmpresaId.Value, id, ct).ConfigureAwait(false);
+                return r.ASinContenido();
+            })
+            .WithSummary("Elimina un presupuesto de centro.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        rutas.MapGet("/analitica/presupuesto-vs-real", PresupuestoVsRealAsync)
+            .WithTags("Analítica")
+            .WithSummary("Presupuesto anual vs gasto real por centro de coste, con desviación (€ y %).")
+            .RequierePermiso(Permisos.InformeLeer);
+
         var objetivos = rutas.MapGroup("/analitica/objetivos").WithTags("Analítica");
 
         objetivos.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, ListarObjetivosVenta caso, CancellationToken ct) =>
@@ -147,6 +180,64 @@ public static class EndpointsAnalitica
 
         static decimal? Cumplimiento(decimal real, decimal objetivo) =>
             objetivo > 0m ? Redondeo.Dos(real / objetivo * 100m) : null;
+    }
+
+    /// <summary>Cuerpo para fijar un presupuesto de centro para un mes.</summary>
+    public sealed record PeticionPresupuesto(Guid CentroCosteId, int Ejercicio, int Mes, decimal Importe);
+
+    /// <summary>Fila del informe presupuesto vs real por centro de coste.</summary>
+    public sealed record FilaPresupuestoCentro(Guid? CentroCosteId, string Codigo, string Nombre, decimal Presupuesto, decimal Real, decimal Desviacion, decimal? DesviacionPct);
+
+    /// <summary>Informe presupuesto anual vs gasto real por centro de coste.</summary>
+    public sealed record PresupuestoVsRealDto(int Ejercicio, decimal TotalPresupuesto, decimal TotalReal, decimal TotalDesviacion, IReadOnlyList<FilaPresupuestoCentro> Filas);
+
+    private static async Task<IResult> PresupuestoVsRealAsync(
+        int? ejercicio, IContextoEmpresa ctx,
+        ListarCentrosCoste listarCentros, ListarPresupuestosCentro listarPresupuestos, IConsultaGastos consultaGastos, CancellationToken ct)
+    {
+        if (ctx.EmpresaId is null)
+        {
+            return SinEmpresa();
+        }
+
+        var empresaId = ctx.EmpresaId.Value;
+        var anio = ejercicio ?? DateTime.UtcNow.Year;
+        var desde = new DateOnly(anio, 1, 1);
+        var hasta = new DateOnly(anio, 12, 31);
+
+        var centros = await listarCentros.EjecutarAsync(empresaId, soloActivos: false, ct).ConfigureAwait(false);
+        var presupuestos = await listarPresupuestos.EjecutarAsync(empresaId, anio, ct).ConfigureAwait(false);
+        var gastos = await consultaGastos.TotalesPorCentroAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+
+        var presMap = presupuestos.GroupBy(p => p.CentroCosteId).ToDictionary(g => g.Key, g => g.Sum(p => p.Importe));
+        var realMap = gastos.GroupBy(x => x.CentroCosteId ?? Guid.Empty).ToDictionary(g => g.Key, g => g.Sum(x => x.Base));
+
+        var filas = new List<FilaPresupuestoCentro>();
+        foreach (var c in centros)
+        {
+            var pres = presMap.GetValueOrDefault(c.Id);
+            var real = realMap.GetValueOrDefault(c.Id);
+            if (pres == 0m && real == 0m)
+            {
+                continue;
+            }
+
+            var desv = Math.Round(real - pres, 2, MidpointRounding.AwayFromZero);
+            var pct = pres > 0m ? Math.Round(desv / pres * 100m, 1, MidpointRounding.AwayFromZero) : (decimal?)null;
+            filas.Add(new FilaPresupuestoCentro(c.Id, c.Codigo, c.Nombre, pres, real, desv, pct));
+        }
+
+        // Gasto real imputado a ningún centro (sin presupuesto posible).
+        var realSin = realMap.GetValueOrDefault(Guid.Empty);
+        if (realSin != 0m)
+        {
+            filas.Add(new FilaPresupuestoCentro(null, "—", "Sin centro de coste", 0m, realSin, Math.Round(realSin, 2, MidpointRounding.AwayFromZero), null));
+        }
+
+        var totalPres = filas.Sum(f => f.Presupuesto);
+        var totalReal = filas.Sum(f => f.Real);
+        return Results.Ok(new PresupuestoVsRealDto(anio, totalPres, totalReal, Math.Round(totalReal - totalPres, 2, MidpointRounding.AwayFromZero),
+            filas.OrderByDescending(f => f.Desviacion).ToList()));
     }
 
     /// <summary>Fila del informe de resultado por centro de coste.</summary>

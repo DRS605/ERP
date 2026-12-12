@@ -3624,13 +3624,14 @@
       const ci=await api(`/informes/comparativa-interanual?anio=${a}`).catch(()=>null);
       const mc=await api(`/informes/margen-cliente?desde=${d}&hasta=${h}`).catch(()=>null);
       const mco=await api(`/informes/margen-comercial?desde=${d}&hasta=${h}`).catch(()=>null);
+      const pvr=await api(`/analitica/presupuesto-vs-real?ejercicio=${a}`).catch(()=>null);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       // Secciones en pestañas para no apilar todos los paneles en un scroll interminable. El tercer
       // elemento es una función que construye el HTML de la sección bajo demanda (así los paneles con
       // carga diferida —objetivos, ABC— solo se montan cuando su pestaña está visible en el DOM).
       const secciones=[
         ["resumen","Resumen",()=>(cm?panelCuadroMando(cm):"")+panelObjetivosShell()+(comp?panelComparativa(comp):"")+(ci?panelInteranual(ci):"")],
-        ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+(mco&&mco.comerciales&&mco.comerciales.length?panelMargenComercial(mco):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")],
+        ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+(mco&&mco.comerciales&&mco.comerciales.length?panelMargenComercial(mco):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")+(pvr?panelPresupuestoCentro(pvr):"")],
         ["ventas","Ventas y compras",()=>(vc?panelVentasCliente(vc):"")+(va?panelVentasArticulo(va):"")+(cp?panelComprasProveedor(cp):"")+(rot?panelRotacion(rot):"")],
         ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+(com?panelComisiones(com):"")+panelExtractoHtml()],
       ];
@@ -3766,6 +3767,38 @@
       const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td><td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");
       const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(rc.totalIngresos)}</strong></td><td class="num"><strong>${eur(rc.totalGastos)}</strong></td><td class="num"><strong style="${rc.totalResultado<0?'color:var(--neg)':''}">${eur(rc.totalResultado)}</strong></td></tr>`;
       return panel("Resultado por centro de coste",`<table><thead><tr><th>Centro</th><th class="num">Ingresos</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead><tbody>${filas}${tot}</tbody></table>`);
+    }
+    function panelPresupuestoCentro(pvr){
+      const filas=pvr.filas.map(f=>{
+        const over=f.desviacion>0; // real > presupuesto = por encima (malo)
+        const pct=f.desviacionPct==null?'<span class="muted">—</span>':`<span class="pill ${over?'neg':'ok'}">${f.desviacionPct>0?'+':''}${numCant(f.desviacionPct)}%</span>`;
+        return `<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre||'')}</td><td class="num muted">${eur(f.presupuesto)}</td><td class="num">${eur(f.real)}</td><td class="num"><strong style="color:${over?'var(--neg)':'var(--pos)'}">${over?'+':''}${eur(f.desviacion)}</strong></td><td class="num">${pct}</td></tr>`;}).join("");
+      const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(pvr.totalPresupuesto)}</strong></td><td class="num"><strong>${eur(pvr.totalReal)}</strong></td><td class="num"><strong style="color:${pvr.totalDesviacion>0?'var(--neg)':'var(--pos)'}">${pvr.totalDesviacion>0?'+':''}${eur(pvr.totalDesviacion)}</strong></td><td></td></tr>`;
+      const cuerpo=pvr.filas.length?`<table><thead><tr><th>Centro</th><th class="num">Presupuesto</th><th class="num">Real</th><th class="num">Desviación</th><th class="num">%</th></tr></thead><tbody>${filas}${tot}</tbody></table>`:vacio("productos","Sin presupuestos","Define un presupuesto por centro para controlar la desviación del gasto.");
+      return panel(`Presupuesto vs real por centro · ${pvr.ejercicio}`,cuerpo,`<button class="btn small" onclick="modalPresupuestoCentro()">Editar presupuestos</button>`);
+    }
+    async function modalPresupuestoCentro(){
+      let centros=[]; try{ centros=await api("/centros-coste?soloActivos=true"); }catch(e){}
+      if(!centros.length){ toast("Crea un centro de coste primero (Administración · Centros de coste).","neg"); return; }
+      const centroOpts=centros.map(c=>`<option value="${c.id}">${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`).join("");
+      const body=`<div class="grid2"><div><label>Centro de coste</label><select id="pc_centro" onchange="pcCargar()">${centroOpts}</select></div><div><label>Ejercicio</label><input id="pc_anio" type="number" value="${_gestAnio}" onchange="pcCargar()"/></div></div>
+        <label style="margin-top:12px;display:block">Presupuesto mensual (deja en blanco o 0 para quitar)</label>
+        <div id="pc_meses" style="margin-top:6px"></div>`;
+      abrirHtml("Presupuesto por centro de coste",body,`<button class="btn" onclick="pcGuardar()">Guardar presupuesto</button>`);
+      pcCargar();
+    }
+    async function pcCargar(){
+      const centro=val("pc_centro"),anio=Number(val("pc_anio"))||_gestAnio; const box=document.getElementById("pc_meses"); if(!box) return;
+      let lista=[]; try{ lista=await api("/analitica/presupuestos-centro?ejercicio="+anio); }catch(e){}
+      const map={}; (lista||[]).filter(p=>p.centroCosteId===centro).forEach(p=>map[p.mes]=p.importe);
+      box.innerHTML=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">`+MESES.map((m,i)=>`<label style="font-size:12px">${m}<input class="pc-mes" data-mes="${i+1}" type="number" step="0.01" min="0" value="${map[i+1]!=null?map[i+1]:''}" style="width:100%"/></label>`).join("")+`</div>`;
+    }
+    async function pcGuardar(){
+      const centro=val("pc_centro"),anio=Number(val("pc_anio"))||_gestAnio;
+      const inputs=[...document.querySelectorAll('.pc-mes')];
+      try{ for(const i of inputs){ const mes=Number(i.getAttribute("data-mes")); const importe=Number(i.value)||0; await api("/analitica/presupuestos-centro",{method:"PUT",body:JSON.stringify({centroCosteId:centro,ejercicio:anio,mes,importe})}); }
+        toast("Presupuesto guardado.","ok"); cerrarModal(); vGestion(); }
+      catch(e){ toast(e.message,"neg"); }
     }
     function panelComparativa(c){
       const max=Math.max(1,...c.meses.map(m=>Math.max(m.ventas,m.gastos)));

@@ -33,9 +33,22 @@ movimiento en el periodo no se muestran.
 | `POST` | `/centros-coste` | `empresa.ajustes` | Crea un centro (código único). |
 | `PUT` | `/centros-coste/{id}` | `empresa.ajustes` | Edita código, nombre y estado. |
 | `GET` | `/analitica/resultado-por-centro` | `informe.leer` | Resultado por centro en un periodo. |
+| `GET` | `/analitica/presupuestos-centro?ejercicio=` | `informe.leer` | Lista los presupuestos por centro del ejercicio. |
+| `PUT` | `/analitica/presupuestos-centro` | `empresa.ajustes` | Fija (o borra, con importe 0) el presupuesto de un centro para un mes. |
+| `DELETE` | `/analitica/presupuestos-centro/{id}` | `empresa.ajustes` | Elimina un presupuesto. |
+| `GET` | `/analitica/presupuesto-vs-real?ejercicio=` | `informe.leer` | Presupuesto anual vs gasto real por centro, con desviación (€ y %). |
 
 La imputación viaja en el alta del documento: `centroCosteId` en el cuerpo de `POST /gastos` y
 `POST /facturas`.
+
+## Control presupuestario
+
+Cada centro de coste puede tener un **presupuesto de gasto mensual** por ejercicio (uno como mucho por
+`(empresa, centro, ejercicio, mes)`; importe 0 = sin presupuesto). El informe **presupuesto vs real**
+suma el presupuesto anual del centro y lo compara con el **gasto real** imputado (base imponible de los
+gastos del año): la **desviación** = real − presupuesto (positiva = por encima de lo presupuestado) en
+euros y en porcentaje. El gasto imputado a ningún centro se agrupa en «Sin centro de coste». Es la pieza
+de *gestión* del control de costes: no solo cuánto se ha gastado, sino **contra qué objetivo**.
 
 ## Interfaz
 
@@ -44,10 +57,14 @@ La imputación viaja en el alta del documento: `centroCosteId` en el cuerpo de `
   se muestra el centro imputado.
 - **Análisis de gestión → «Resultado por centro de coste»**: tabla de ingresos, gastos y resultado por
   centro del ejercicio seleccionado.
+- **Análisis de gestión → «Presupuesto vs real por centro»**: desviación del gasto frente al
+  presupuesto (rojo por encima, verde por debajo), con un editor de **presupuesto mensual** por centro.
 
 ## Persistencia
 
 - `analitica.centro_coste` — único por `(empresa_id, codigo)` (migración `MigracionInicialAnalitica`).
+- `analitica.presupuesto_centro` — único por `(empresa, centro, ejercicio, mes)` (migración
+  `PresupuestoCentro`).
 - Columna `centro_coste_id` en `gastos.gasto` (`CentroCosteEnGasto`) y en `facturacion.factura`
   (`CentroCosteEnFactura`).
 

@@ -23,6 +23,7 @@ public sealed class AnaliticaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoA
     public DbSet<CentroCoste> CentrosCoste => Set<CentroCoste>();
 
     public DbSet<ObjetivoVenta> ObjetivosVenta => Set<ObjetivoVenta>();
+    public DbSet<PresupuestoCentro> PresupuestosCentro => Set<PresupuestoCentro>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,6 +73,45 @@ internal sealed class ConfiguracionObjetivoVenta : IEntityTypeConfiguration<Obje
             .IsUnique().HasFilter("comercial_id IS NOT NULL").HasDatabaseName("ux_objetivo_venta_comercial");
         b.Ignore(o => o.EventosDominio);
     }
+}
+
+internal sealed class ConfiguracionPresupuestoCentro : IEntityTypeConfiguration<PresupuestoCentro>
+{
+    public void Configure(EntityTypeBuilder<PresupuestoCentro> b)
+    {
+        b.ToTable("presupuesto_centro");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(p => p.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(p => p.CentroCosteId).HasColumnName("centro_coste_id").IsRequired();
+        b.Property(p => p.Ejercicio).HasColumnName("ejercicio").IsRequired();
+        b.Property(p => p.Mes).HasColumnName("mes").IsRequired();
+        b.Property(p => p.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+        b.HasIndex(p => new { p.EmpresaId, p.CentroCosteId, p.Ejercicio, p.Mes })
+            .IsUnique().HasDatabaseName("ux_presupuesto_centro_clave");
+        b.Ignore(p => p.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioPresupuestosCentro : IRepositorioPresupuestosCentro
+{
+    private readonly AnaliticaDbContext _ctx;
+
+    public RepositorioPresupuestosCentro(AnaliticaDbContext ctx) => _ctx = ctx;
+
+    public async Task<IReadOnlyList<PresupuestoCentro>> ListarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) =>
+        await _ctx.PresupuestosCentro.Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<PresupuestoCentro?> ObtenerAsync(Guid empresaId, Guid centroCosteId, int ejercicio, int mes, CancellationToken ct = default) =>
+        _ctx.PresupuestosCentro.SingleOrDefaultAsync(
+            p => p.EmpresaId == empresaId && p.CentroCosteId == centroCosteId && p.Ejercicio == ejercicio && p.Mes == mes, ct);
+
+    public Task<PresupuestoCentro?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.PresupuestosCentro.SingleOrDefaultAsync(p => p.EmpresaId == empresaId && p.Id == id, ct);
+
+    public void Agregar(PresupuestoCentro presupuesto) => _ctx.PresupuestosCentro.Add(presupuesto);
+
+    public void Eliminar(PresupuestoCentro presupuesto) => _ctx.PresupuestosCentro.Remove(presupuesto);
 }
 
 internal sealed class RepositorioObjetivosVenta : IRepositorioObjetivosVenta
