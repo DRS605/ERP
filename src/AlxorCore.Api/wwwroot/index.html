@@ -1164,29 +1164,29 @@
         +`<td class="right">${badge(p.estado)}</td>`
         +`<td>${acts(p)}</td></tr>`).join("");
       const cuerpo=ps.length?`<div style="overflow-x:auto"><table class="lista-limpia"><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>`
-        :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura con un clic.",`<button class="btn small" onclick="modalPresupuesto()">+ Nuevo presupuesto</button>`);
-      view(kpis+panel("Presupuestos y ofertas",cuerpo,`<button class="btn small" onclick="modalPresupuesto()">+ Nuevo presupuesto</button>`));
+        :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura con un clic.",`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`);
+      view(kpis+panel("Presupuestos y ofertas",cuerpo,`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`));
     }
-    async function modalPresupuesto(src){ const cs=await api("/clientes"); _cacheCli=cs;
+    async function modalPresupuestoVenta(src){ const cs=await api("/clientes"); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       const editando=src&&src.id;
       _facLineas=(src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
-      abrir(editando?"Editar presupuesto":"Nuevo presupuesto",`<div class="grid2"><div><label>Cliente</label><select id="f_cli">${opts}</select></div><div><label>Validez</label><select id="f_validez"><option value="15">15 días</option><option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></div></div>
-        <label style="margin-top:16px">Líneas</label>
-        <div id="f_lineas">${facLineasHtml()}</div>
-        <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>
-        <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>
-        `,
+      abrir(editando?"Editar presupuesto":"Nuevo presupuesto",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label><select id="f_cli">${opts}</select></div><div><label>Validez</label><select id="f_validez"><option value="15">15 días</option><option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></div></div>`},
+        {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
+          <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>`},
+        {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
+      ]),
         async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0}));
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const b=JSON.stringify({clienteId:val("f_cli"),diasValidez:Number(val("f_validez")),lineas});
-          await api("/presupuestos"+(editando?"/"+src.id:""),{method:editando?"PUT":"POST",body:b}); vPresupuestos(); });
+          await api("/presupuestos"+(editando?"/"+src.id:""),{method:editando?"PUT":"POST",body:b}); vPresupuestos(); },true);
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
       facTotal(); }
-    async function editarPresupuesto(id){ try{ const p=await api("/presupuestos/"+id); modalPresupuesto(p); }catch(e){ toast(e.message,"err"); } }
+    async function editarPresupuesto(id){ try{ const p=await api("/presupuestos/"+id); modalPresupuestoVenta(p); }catch(e){ toast(e.message,"err"); } }
     async function aceptarPresupuesto(id){ if(!confirm("Se emitirá una factura real a partir de este presupuesto. ¿Continuar?"))return;
       try{ const f=await api("/presupuestos/"+id+"/aceptar",{method:"POST",body:JSON.stringify({})}); toast("Factura "+f.numeroCompleto+" emitida","ok"); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
     async function rechazarPresupuesto(id){ if(!confirm("¿Marcar este presupuesto como rechazado?"))return;
@@ -2267,14 +2267,15 @@
       window._prodOpts=prods.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       window._prodMap=Object.fromEntries(prods.map(p=>[p.id,p]));
       const filasIni=(lineas&&lineas.length?lineas:[{},{}]).map(l=>lineaPedHtml(l.d,l.c,l.p,l.prodId)).join("");
-      abrir("Nuevo pedido de compra",`<label>Proveedor (de la lista)</label><select id="ped_provid" onchange="pedSugProveedor()"><option value="">— Escribir a mano —</option>${opts}</select>
-        <label>o nombre del proveedor</label><input id="ped_provtxt" value="${prov||''}"/>
-        <div id="ped_sug" style="margin-top:10px"></div>
-        <label style="margin-top:12px">Líneas del pedido${window._prodOpts?' <span class="muted" style="font-weight:400;font-size:12px">— asigna un artículo para la entrada automática al recibir</span>':''}</label><div id="ped_lineas">${filasIni}</div>
-        <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('ped_lineas').insertAdjacentHTML('beforeend',lineaPedHtml())">+ Añadir línea</button>`,
+      abrir("Nuevo pedido de compra",``+tabs([
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Proveedor (de la lista)</label><select id="ped_provid" onchange="pedSugProveedor()"><option value="">— Escribir a mano —</option>${opts}</select></div><div><label>o nombre del proveedor</label><input id="ped_provtxt" value="${prov||''}"/></div></div>
+          <div id="ped_sug" style="margin-top:10px"></div>`},
+        {id:'lin',label:'Líneas',html:`<label style="margin-top:4px">Líneas del pedido${window._prodOpts?' <span class="muted" style="font-weight:400;font-size:12px">— asigna un artículo para la entrada automática al recibir</span>':''}</label><div id="ped_lineas">${filasIni}</div>
+          <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('ped_lineas').insertAdjacentHTML('beforeend',lineaPedHtml())">+ Añadir línea</button>`},
+      ]),
         async()=>{ const provId=val("ped_provid")||null; const lin=[...document.querySelectorAll('#ped_lineas .cmp-lped')].map(r=>({productoId:(r.querySelector('.lp-prod')?.value||null),descripcion:(r.querySelector('.lp-desc').value||'').trim(),cantidad:Number(r.querySelector('.lp-cant').value||0),precioUnitario:Number(r.querySelector('.lp-prec').value||0)})).filter(l=>l.descripcion&&l.cantidad>0);
           await api("/compras/pedidos",{method:"POST",body:JSON.stringify({proveedorId:provId,proveedorTexto:provId?null:(val("ped_provtxt")||null),solicitudOrigenId:solId||null,lineas:lin})});
-          toast("Pedido creado.","ok"); ir('pedidos'); });
+          toast("Pedido creado.","ok"); ir('pedidos'); },true);
     }
     async function pedSugProveedor(){
       const id=val("ped_provid"); const box=document.getElementById("ped_sug"); if(!box) return;
@@ -2875,14 +2876,16 @@
       if(!cs.length){ alert("Primero crea un cliente."); return; }
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
-      abrir("Nuevo pedido de venta",`<label>Cliente</label><select id="pv_cli">${opts}</select>
-        <label style="margin-top:16px">Líneas</label>
-        <div id="f_lineas">${facLineasHtml()}</div>
-        <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>
-        <div id="f_total" class="right" style="margin-top:10px;font-weight:650"></div>`,
+      const hoy=new Date().toISOString().slice(0,10);
+      abrir("Nuevo pedido de venta",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label><select id="pv_cli">${opts}</select></div><div><label>Fecha</label><input id="pv_fecha" type="date" value="${hoy}"/></div></div>`},
+        {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
+          <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>`},
+        {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
+      ]),
         async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0}));
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
-          await api("/pedidos-venta",{method:"POST",body:JSON.stringify({clienteId:val("pv_cli"),lineas})}); toast("Pedido de venta creado.","ok"); vPedidosVenta(); });
+          await api("/pedidos-venta",{method:"POST",body:JSON.stringify({clienteId:val("pv_cli"),fecha:val("pv_fecha")||null,lineas})}); toast("Pedido de venta creado.","ok"); vPedidosVenta(); },true);
       facTotal();
     }
     async function confirmarPedidoVenta(id){ try{ await api("/pedidos-venta/"+id+"/confirmar",{method:"POST"}); toast("Pedido confirmado y stock reservado.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
@@ -5529,12 +5532,16 @@
     async function impvConfirmar(){ if(!_impB64) throw new Error("Elige un archivo primero.");
       const r=await api("/importar/precios-venta",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:false,preciosConIva:document.getElementById("imp_coniva").checked})});
       toast((r.mensajes&&r.mensajes[0])||"Precios actualizados","ok"); vProductos(); }
-    async function modalGasto(){ const [provs,formas]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[]),cargarCentros()]); _cacheFormasPago=formas;
+    async function modalGasto(){ const [provs,formas,,acts]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[])]); _cacheFormasPago=formas;
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
+      const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
+      const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo gasto",`<label>Concepto</label><input id="g_conc" placeholder="Ej. Alquiler, suministros…"/>
-        <div class="grid2"><div><label>Proveedor</label><select id="g_prov">${opts}</select></div><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div></div>
-        <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
-        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
+        <div class="grid2"><div><label>Proveedor</label><select id="g_prov">${opts}</select></div><div><label>Fecha</label><input id="g_fecha" type="date" value="${hoy}"/></div></div>
+        <div class="grid2"><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div><div><label>IVA</label>${ivaSel("g_iva")}</div></div>
+        <div class="grid2"><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF del gasto (p. ej. alquileres 19%, servicios profesionales 15%). Se descuenta del pago al proveedor.">i</span></label><input id="g_irpf" type="number" min="0" max="100" step="0.01" value="0"/></div></div>
+        <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa el gasto (análisis por actividad y libros de IVA soportado por actividad).">i</span></label><select id="g_actividad">${actOpts}</select></div><div></div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
+        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),fecha:val("g_fecha")||null,porcentajeIrpf:Number(val("g_irpf"))||0,actividadNegocioId:val("g_actividad")||null,formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
       cpCargar("gasto", null, "g_cp", "cpg"); }
     async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
@@ -5672,7 +5679,7 @@
           <tr style="border-top:1px solid var(--line)"><td>Base imponible</td><td class="num"><strong>${eur(base)}</strong></td><td></td></tr>
           <tr><td>Total IVA</td><td class="num">${eur(iva)}</td><td></td></tr>
           ${ret>0?`<tr><td>Retención IRPF (${numCant(irpf)}%)</td><td class="num" style="color:var(--neg)">−${eur(ret)}</td><td></td></tr>`:''}
-          <tr style="border-top:2px solid var(--line)"><td><strong>Total factura</strong></td><td class="num"><strong>${eur(totalDoc)}</strong></td><td></td></tr>
+          <tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${eur(totalDoc)}</strong></td><td></td></tr>
           </tbody></table>${venc}`;
       } }
     async function duplicarFactura(id){ try{ const f=await api("/facturas/"+id); modalFactura(f); }catch(e){ toast(e.message,"err"); } }
