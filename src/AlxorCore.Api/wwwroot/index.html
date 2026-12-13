@@ -5595,7 +5595,8 @@
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
       if(src){ if(src.referencia) document.getElementById("f_ref").value=src.referencia; if(src.observaciones) document.getElementById("f_obs").value=src.observaciones; if(src.comercialId){ const sc=document.getElementById("f_comercial"); if([...sc.options].some(o=>o.value===src.comercialId)) sc.value=src.comercialId; } if(src.almacenId){ const sa=document.getElementById("f_almacen"); if([...sa.options].some(o=>o.value===src.almacenId)) sa.value=src.almacenId; } if(src.direccionEnvio) document.getElementById("f_envio").value=src.direccionEnvio; if(src.incoterm){ const si=document.getElementById("f_inco"); if([...si.options].some(o=>o.value===src.incoterm)) si.value=src.incoterm; } if(src.transportistaId){ const st=document.getElementById("f_transp"); if([...st.options].some(o=>o.value===src.transportistaId)) st.value=src.transportistaId; } if(src.portes){ document.getElementById("f_portes").value=src.portes; } if(src.descuentoProntoPago){ document.getElementById("f_pp").value=src.descuentoProntoPago; } }
       if(src&&src.porcentajeIrpf!=null){ const fi=document.getElementById("f_irpf"); if(fi) fi.value=src.porcentajeIrpf; }
-      ajustarRecargoCliente(); if(!src) facIrpfCliente(); facTotal(); facSugCliente(); facResumenCli(); cpCargar("factura", null, "f_cp", "cpf"); }
+      ajustarRecargoCliente(); if(!src) facIrpfCliente(); facTotal(); facSugCliente(); facResumenCli(); cpCargar("factura", null, "f_cp", "cpf");
+      { const fc0=document.getElementById("f_cli"); if(fc0) setTimeout(()=>{ try{ fc0.focus(); }catch(e){} },60); } }
     function facResumenCli(){ const sel=document.getElementById("f_cli"), box=document.getElementById("f_cli_resumen"); if(!sel||!box) return;
       const c=(_cacheCli||[]).find(x=>x.id===sel.value); box.textContent=c?("Cliente · "+c.nombre):"Rellena la cabecera para empezar."; }
     // Precarga la retención de IRPF por defecto del cliente; el usuario puede cambiarla o quitarla en esta factura.
@@ -5625,6 +5626,8 @@
       const tar=cli&&cli.tarifaId?("&tarifaId="+cli.tarifaId):"";
       try{ const r=await api(`/tarifas/resolver-precio?productoId=${pid}${tar}`); l.precio=(r&&typeof r.precio==="number")?r.precio:p.precioUnitario; if(r&&r.origen&&r.origen!=="Catalogo"&&r.tarifaNombre) toast("Precio de tarifa «"+r.tarifaNombre+"»","ok"); }
       catch(e){ l.precio=p.precioUnitario; }
+      // Entrada rápida: al asignar artículo a la última línea, se abre otra en blanco.
+      if(i===_facLineas.length-1) _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0});
       facRefrescar(); facTotal();
     }
     function facPrecioUnidad(i){ const l=_facLineas[i];
@@ -5720,6 +5723,12 @@
     document.addEventListener("keydown",e=>{
       const abierto=document.getElementById("cmdkBg").classList.contains("show");
       if((e.metaKey||e.ctrlKey)&&(e.key==="k"||e.key==="K")){ e.preventDefault(); if(token){ abierto?cmdkCerrar():cmdkAbrir(); } return; }
+      // Atajos dentro de un modal: Ctrl/Cmd+Enter guarda; Escape cierra.
+      const mbg=document.getElementById("modalBg");
+      if(mbg && mbg.style.display==="grid"){
+        if((e.metaKey||e.ctrlKey)&&e.key==="Enter"){ e.preventDefault(); if(modalSave) guardarModal(); return; }
+        if(e.key==="Escape"){ e.preventDefault(); cerrarModal(); return; }
+      }
       if(!abierto) return;
       if(e.key==="Escape") cmdkCerrar();
       else if(e.key==="ArrowDown"){ e.preventDefault(); _cmdkSel=Math.min(_cmdkSel+1,_cmdkItems.length-1); cmdkMarcar(); }
