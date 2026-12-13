@@ -309,6 +309,12 @@
     .mpane { display:none; animation:fadeTab .14s ease; }
     .mpane.active { display:block; }
     @keyframes fadeTab { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
+    /* Combo buscable: filtra por «contiene texto», sin desplegables largos. */
+    .combo { position:relative; }
+    .combo-list { position:absolute; z-index:60; left:0; right:0; top:calc(100% + 3px); background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow); padding:4px; display:none; }
+    .combo-opt { padding:7px 10px; border-radius:7px; cursor:pointer; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .combo-opt:hover, .combo-opt.sel { background:var(--accent-soft); }
+    .combo-empty, .combo-more { padding:7px 10px; font-size:12px; color:var(--muted); }
     .row { display:grid; grid-template-columns: 1fr 88px 108px 104px; gap: 10px; align-items:end; }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
     /* ---------- Responsive (móvil / tablet) ---------- */
@@ -1167,15 +1173,17 @@
         :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura con un clic.",`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`);
       view(kpis+panel("Presupuestos y ofertas",cuerpo,`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`));
     }
-    async function modalPresupuestoVenta(src){ const cs=await api("/clientes"); _cacheCli=cs;
+    async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
-      const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
+      _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
+      _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
+      _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       const editando=src&&src.id;
       _facLineas=(src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       abrir(editando?"Editar presupuesto":"Nuevo presupuesto",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
-        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label><select id="f_cli">${opts}</select></div><div><label>Validez</label><select id="f_validez"><option value="15">15 días</option><option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></div></div>`},
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('f_cli','cli','','Buscar cliente…')}</div><div><label>Validez</label><select id="f_validez"><option value="15">15 días</option><option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></div></div>`},
         {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
           <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>`},
         {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
@@ -1184,7 +1192,7 @@
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const b=JSON.stringify({clienteId:val("f_cli"),diasValidez:Number(val("f_validez")),lineas});
           await api("/presupuestos"+(editando?"/"+src.id:""),{method:editando?"PUT":"POST",body:b}); vPresupuestos(); },true);
-      if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
+      if(src&&src.clienteId){ comboSet("f_cli", src.clienteId); }
       facTotal(); }
     async function editarPresupuesto(id){ try{ const p=await api("/presupuestos/"+id); modalPresupuestoVenta(p); }catch(e){ toast(e.message,"err"); } }
     async function aceptarPresupuesto(id){ if(!confirm("Se emitirá una factura real a partir de este presupuesto. ¿Continuar?"))return;
@@ -2872,13 +2880,15 @@
       view(panel("Pedidos de venta",cuerpo,`<button class="btn small" onclick="modalPedidoVenta()">+ Nuevo pedido</button>`));
     }
     async function modalPedidoVenta(){
-      const cs=await api("/clientes"); _cacheCli=cs;
+      const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente."); return; }
-      const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
+      _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
+      _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
+      _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo pedido de venta",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
-        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label><select id="pv_cli">${opts}</select></div><div><label>Fecha</label><input id="pv_fecha" type="date" value="${hoy}"/></div></div>`},
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('pv_cli','cli','','Buscar cliente…')}</div><div><label>Fecha</label><input id="pv_fecha" type="date" value="${hoy}"/></div></div>`},
         {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
           <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>`},
         {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
@@ -5232,6 +5242,43 @@
     function abrirHtml(t,b,acciones){ _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=null; document.getElementById("modalOk").style.display="none"; document.getElementById("modalPanel").classList.remove("wide"); const foot=document.querySelector(".modal-foot"); let extra=document.getElementById("modalExtra"); if(extra) extra.remove(); if(acciones){ extra=document.createElement("span"); extra.id="modalExtra"; extra.style.cssText="display:flex;gap:8px"; extra.innerHTML=acciones; foot.appendChild(extra);} document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; }
     function cerrarModal(){ document.getElementById("modalBg").style.display="none"; modalSave=null; document.getElementById("modalOk").style.display=""; const extra=document.getElementById("modalExtra"); if(extra) extra.remove(); }
     async function guardarModal(){ if(modalSave){ try{ await modalSave(); cerrarModal(); }catch(e){ alert(e.message); } } }
+    /* ---------- Combo buscable (filtra por «contiene texto»; sin listas interminables) ----------
+       _comboData[clave] = [{v:valor, l:etiqueta}]. comboHtml pinta un input con su oculto;
+       al teclear se filtra por «contiene» (sin acentos) y se muestran pocos resultados. */
+    window._comboData = window._comboData || {};
+    function cmpNorm(s){ return (s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
+    function comboHtml(hid, dataKey, sel, ph, onpick, arg){
+      const list=_comboData[dataKey]||[]; const cur=list.find(x=>x.v===sel);
+      const op=onpick?` data-onpick="${onpick}"`:''; const a=(arg!==undefined&&arg!==null)?` data-arg="${arg}"`:'';
+      return `<div class="combo"><input class="combo-inp" type="text" autocomplete="off" placeholder="${ph||'Escribe para buscar…'}" value="${((cur&&cur.l)||'').replace(/"/g,'&quot;')}" data-key="${dataKey}" data-hid="${hid}"${op}${a} oninput="comboFiltrar(this)" onfocus="comboFiltrar(this)" onkeydown="comboTecla(event,this)" onblur="comboBlur(this)"/><input type="hidden" id="${hid}" value="${sel||''}"/><div class="combo-list"></div></div>`;
+    }
+    function comboFiltrar(inp){
+      const key=inp.dataset.key, q=cmpNorm(inp.value), list=_comboData[key]||[];
+      const box=inp.parentElement.querySelector('.combo-list'); if(!box) return;
+      const todos=q?list.filter(x=>cmpNorm(x.l).includes(q)):list; const items=todos.slice(0,8);
+      let h=items.map((x,i)=>`<div class="combo-opt${i===0?' sel':''}" data-v="${(''+x.v).replace(/"/g,'&quot;')}" onmousedown="comboElegir(event,this)">${cpEscapar(x.l)}</div>`).join("");
+      if(!items.length) h='<div class="combo-empty">Sin resultados</div>';
+      else if(todos.length>items.length) h+=`<div class="combo-more">+${todos.length-items.length} más — sigue escribiendo…</div>`;
+      box.innerHTML=h; box.style.display='block';
+    }
+    function comboElegir(e,opt){ if(e&&e.preventDefault) e.preventDefault();
+      const box=opt.parentElement, inp=box.parentElement.querySelector('.combo-inp'), hid=document.getElementById(inp.dataset.hid);
+      inp.value=opt.textContent; if(hid) hid.value=opt.dataset.v; box.style.display='none';
+      const fn=inp.dataset.onpick; let arg=inp.dataset.arg;
+      if(arg!==undefined && arg!=="" && !isNaN(arg)) arg=Number(arg);
+      if(fn&&window[fn]){ (arg!==undefined)? window[fn](arg, opt.dataset.v) : window[fn](opt.dataset.v); }
+    }
+    function comboTecla(e,inp){ const box=inp.parentElement.querySelector('.combo-list'); if(!box||box.style.display==='none'){ if(e.key==='ArrowDown') comboFiltrar(inp); return; }
+      const opts=[...box.querySelectorAll('.combo-opt')]; let i=opts.findIndex(o=>o.classList.contains('sel'));
+      if(e.key==='ArrowDown'){ e.preventDefault(); if(opts.length){ if(i>=0)opts[i].classList.remove('sel'); i=Math.min((i<0?-1:i)+1,opts.length-1); opts[i].classList.add('sel'); opts[i].scrollIntoView({block:'nearest'}); } }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); if(opts.length){ if(i>=0)opts[i].classList.remove('sel'); i=Math.max((i<0?0:i)-1,0); opts[i].classList.add('sel'); opts[i].scrollIntoView({block:'nearest'}); } }
+      else if(e.key==='Enter'){ const s=box.querySelector('.combo-opt.sel')||opts[0]; if(s){ e.preventDefault(); e.stopPropagation(); comboElegir(e,s); } }
+      else if(e.key==='Escape'){ box.style.display='none'; }
+    }
+    function comboBlur(inp){ setTimeout(()=>{ const box=inp.parentElement&&inp.parentElement.querySelector('.combo-list'); if(box)box.style.display='none';
+      const hid=document.getElementById(inp.dataset.hid), list=_comboData[inp.dataset.key]||[], cur=list.find(x=>x.v===(hid?hid.value:'')); inp.value=cur?cur.l:''; }, 150); }
+    // Fija el valor de un combo por su id oculto (para precargar al editar/copiar).
+    function comboSet(hid, value){ const h=document.getElementById(hid); if(!h) return; const inp=h.parentElement.querySelector('.combo-inp'); const key=inp?inp.dataset.key:null; const list=key?(_comboData[key]||[]):[]; const cur=list.find(x=>x.v===value); h.value=value||''; if(inp) inp.value=cur?cur.l:''; }
     const val=id=>document.getElementById(id).value;
     const ivaSel=id=>`<select id="${id}"><option value="IVA21">IVA 21%</option><option value="IVA10">IVA 10%</option><option value="IVA4">IVA 4%</option><option value="IVA0">Exento</option></select>`;
     // Porcentaje de IVA segun el codigo (para convertir base <-> precio final con IVA en la ficha).
@@ -5550,7 +5597,8 @@
     async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
-      const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
+      _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
+      _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       const comOpts=`<option value="">— Según el cliente —</option>`+(coms||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join("");
       const almOpts=`<option value="">— Sin almacén —</option>`+(alms||[]).filter(a=>a.activo!==false).map(a=>`<option value="${a.id}">${cpEscapar((a.codigo?a.codigo+" · ":"")+a.nombre)}</option>`).join("");
       const trOpts=`<option value="">— Según el cliente —</option>`+(trs||[]).map(t=>`<option value="${t.id}">${cpEscapar(t.nombre)}</option>`).join("");
@@ -5567,7 +5615,7 @@
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       _facCargos=[];
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_cli_resumen" class="muted" style="font-size:13px">Rellena la cabecera para empezar.</div><div id="f_total" style="font-weight:650;white-space:nowrap;text-align:right"></div></div>`+tabs([
-        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label><select id="f_cli" onchange="ajustarRecargoCliente();facSugCliente();facResumenCli();facIrpfCliente()">${opts}</select></div><div><label>Vencimiento</label>${vencSel}</div></div>
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('f_cli','cli','','Buscar cliente…','facClientePick')}</div><div><label>Vencimiento</label>${vencSel}</div></div>
           <div class="grid2"><div><label>Fecha de factura</label><input id="f_fecha" type="date" value="${hoy}" onchange="facTotal()"/></div><div><label>Fecha de operación <span class="tip" data-tip="Fecha en que se realizó la operación o entrega, si difiere de la de emisión. Sale en el PDF y en los libros de IVA.">i</span></label><input id="f_fecha_op" type="date" value="${hoy}"/></div></div>
           <div class="grid2">${serieBox}<div><label>Forma de pago</label>${formaPagoSel("f_forma")}</div></div>
           <div class="grid2"><div><label>Referencia <span class="tip" data-tip="Referencia del cliente para esta factura: su nº de pedido, contrato o albarán. Sale en el PDF.">i</span></label><input id="f_ref" maxlength="60" placeholder="Nº de pedido del cliente…"/></div><div><label>Comercial <span class="tip" data-tip="Agente al que se atribuye la venta para liquidar comisiones. Por defecto, el comercial del cliente; queda congelado en la factura.">i</span></label><select id="f_comercial">${comOpts}</select></div></div>
@@ -5592,7 +5640,7 @@
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
           const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,fechaEmision:val("f_fecha")||null,fechaOperacion:val("f_fecha_op")||null,porcentajeIrpf:Number(val("f_irpf"))||0,actividadNegocioId:val("f_actividad")||null,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs")||null,comercialId:val("f_comercial")||null,almacenId:val("f_almacen")||null,direccionEnvio:val("f_envio")||null,incoterm:val("f_inco")||null,transportistaId:val("f_transp")||null,portes:val("f_portes")||"NoAplica",descuentoProntoPago:Number(val("f_pp"))||0,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); },true);
-      if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
+      if(src&&src.clienteId){ comboSet("f_cli", src.clienteId); }
       if(src){ if(src.referencia) document.getElementById("f_ref").value=src.referencia; if(src.observaciones) document.getElementById("f_obs").value=src.observaciones; if(src.comercialId){ const sc=document.getElementById("f_comercial"); if([...sc.options].some(o=>o.value===src.comercialId)) sc.value=src.comercialId; } if(src.almacenId){ const sa=document.getElementById("f_almacen"); if([...sa.options].some(o=>o.value===src.almacenId)) sa.value=src.almacenId; } if(src.direccionEnvio) document.getElementById("f_envio").value=src.direccionEnvio; if(src.incoterm){ const si=document.getElementById("f_inco"); if([...si.options].some(o=>o.value===src.incoterm)) si.value=src.incoterm; } if(src.transportistaId){ const st=document.getElementById("f_transp"); if([...st.options].some(o=>o.value===src.transportistaId)) st.value=src.transportistaId; } if(src.portes){ document.getElementById("f_portes").value=src.portes; } if(src.descuentoProntoPago){ document.getElementById("f_pp").value=src.descuentoProntoPago; } }
       if(src&&src.porcentajeIrpf!=null){ const fi=document.getElementById("f_irpf"); if(fi) fi.value=src.porcentajeIrpf; }
       ajustarRecargoCliente(); if(!src) facIrpfCliente(); facTotal(); facSugCliente(); facResumenCli(); cpCargar("factura", null, "f_cp", "cpf");
@@ -5602,11 +5650,13 @@
     // Precarga la retención de IRPF por defecto del cliente; el usuario puede cambiarla o quitarla en esta factura.
     function facIrpfCliente(){ const sel=document.getElementById("f_cli"), inp=document.getElementById("f_irpf"); if(!sel||!inp) return;
       const c=(_cacheCli||[]).find(x=>x.id===sel.value); if(c){ inp.value=c.porcentajeIrpfDefecto||0; facTotal(); } }
+    // Al elegir cliente en el combo de la factura: recargo, sugerencias, resumen e IRPF por defecto.
+    function facClientePick(){ ajustarRecargoCliente(); facSugCliente(); facResumenCli(); facIrpfCliente(); }
     let _facLineas=[];
     let _facProdMap={},_facProdOpts="";
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">
-      <div style="flex:1.2"><label>Artículo</label><select title="Elige un artículo para traer su descripción y el precio de la tarifa del cliente" onchange="facLineaProd(${i},this.value)">${l.productoId?_facProdOpts.replace('value="'+l.productoId+'"','value="'+l.productoId+'" selected'):_facProdOpts}</select></div>
+      <div style="flex:1.2"><label>Artículo</label>${comboHtml('fprod_'+i,'prod',l.productoId||'','Buscar artículo…','facLineaProd',i)}</div>
       <div style="flex:2"><input placeholder="Descripción" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="_facLineas[${i}].descripcion=this.value"/></div>
       <div><label>Cant.</label><input type="number" step="0.001" value="${l.cantidad}" oninput="_facLineas[${i}].cantidad=Number(this.value);facTotal()"/></div>
       <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${escTk(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input type="number" step="0.01" value="${l.pep?(Math.round(l.pep*(l.fp||1)*10000)/10000):l.precio}" ${l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="_facLineas[${i}].precio=Number(this.value);facTotal()"/></div>
