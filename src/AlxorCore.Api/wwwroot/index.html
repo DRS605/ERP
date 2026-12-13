@@ -5536,7 +5536,7 @@
         <div class="grid2"><div><label>IVA</label>${ivaSel("g_iva")}</div><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
         async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
       cpCargar("gasto", null, "g_cp", "cpg"); }
-    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
+    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
@@ -5548,15 +5548,19 @@
       const portesOpts=`<option value="NoAplica">—</option><option value="Pagados">Pagados</option><option value="Debidos">Debidos</option>`;
       const prefijos=[...new Set(["FA",...series.map(s=>s.prefijo)])];
       const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
-      const vencSel=`<select id="f_venc"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>`;
+      const vencSel=`<select id="f_venc" onchange="facTotal()"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>`;
+      const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
+      const hoy=new Date().toISOString().slice(0,10);
       _facLineas = (src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       _facCargos=[];
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_cli_resumen" class="muted" style="font-size:13px">Rellena la cabecera para empezar.</div><div id="f_total" style="font-weight:650;white-space:nowrap;text-align:right"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label><select id="f_cli" onchange="ajustarRecargoCliente();facSugCliente();facResumenCli()">${opts}</select></div><div><label>Vencimiento</label>${vencSel}</div></div>
+          <div class="grid2"><div><label>Fecha de factura</label><input id="f_fecha" type="date" value="${hoy}" onchange="facTotal()"/></div><div><label>Fecha de operación <span class="tip" data-tip="Fecha en que se realizó la operación o entrega, si difiere de la de emisión. Sale en el PDF y en los libros de IVA.">i</span></label><input id="f_fecha_op" type="date" value="${hoy}"/></div></div>
           <div class="grid2">${serieBox}<div><label>Forma de pago</label>${formaPagoSel("f_forma")}</div></div>
           <div class="grid2"><div><label>Referencia <span class="tip" data-tip="Referencia del cliente para esta factura: su nº de pedido, contrato o albarán. Sale en el PDF.">i</span></label><input id="f_ref" maxlength="60" placeholder="Nº de pedido del cliente…"/></div><div><label>Comercial <span class="tip" data-tip="Agente al que se atribuye la venta para liquidar comisiones. Por defecto, el comercial del cliente; queda congelado en la factura.">i</span></label><select id="f_comercial">${comOpts}</select></div></div>
+          <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa la factura (análisis por actividad y libros de IVA por actividad).">i</span></label><select id="f_actividad">${actOpts}</select></div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF a practicar (p. ej. 15% en servicios profesionales). Se descuenta del total a cobrar.">i</span></label><input id="f_irpf" type="number" min="0" max="100" step="0.01" value="0" onchange="facTotal()"/></div></div>
           ${centroCosteSel("f_centro")}
           <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label>`},
         {id:'lin',label:'Líneas',html:`<div id="f_sug" style="margin-bottom:8px"></div>
@@ -5566,6 +5570,7 @@
           <div id="f_cargos">${facCargosHtml()}</div>`},
         {id:'env',label:'Envío',html:`<div class="grid2"><div><label>Almacén de salida <span class="tip" data-tip="Almacén desde el que se expide la mercancía. Dimensión logística; no cambia los importes.">i</span></label><select id="f_almacen">${almOpts}</select></div><div><label>Dirección de envío <span class="tip" data-tip="Lugar de entrega si difiere de la dirección fiscal del cliente. Si se deja vacío, se entrega en la dirección fiscal. Sale en el PDF.">i</span></label><textarea id="f_envio" rows="2" maxlength="300" style="width:100%" placeholder="Calle, nº, CP, población… (solo si difiere de la fiscal)"></textarea></div></div>
           <div style="margin-top:12px;display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px"><div><label>Entrega (Incoterm) <span class="tip" data-tip="Condición de entrega Incoterms 2020 (EXW, FOB, CIF…): reparto de costes y riesgo del transporte.">i</span></label><select id="f_inco">${incoOpts}</select></div><div><label>Transportista <span class="tip" data-tip="Transportista de esta expedición. Por defecto, el habitual del cliente.">i</span></label><select id="f_transp">${trOpts}</select></div><div><label>Portes <span class="tip" data-tip="Quién paga el transporte: pagados (lo paga el emisor) o debidos (lo paga el destinatario).">i</span></label><select id="f_portes">${portesOpts}</select></div></div>`},
+        {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
         {id:'cob',label:'Cobro y notas',html:`<div class="grid2"><div><label>Descuento por pronto pago (%) <span class="tip" data-tip="Descuento comercial por pronto pago. Se aplica en la emisión como abono: reduce base, IVA y total (y por tanto los vencimientos).">i</span></label><input id="f_pp" type="number" min="0" max="100" step="0.01" value="0"/></div><div></div></div>
           <label>Observaciones <span class="tip" data-tip="Notas de la factura. Se imprimen en el documento que ve el cliente.">i</span></label><textarea id="f_obs" rows="3" maxlength="1000" style="width:100%" placeholder="Notas que saldrán en la factura"></textarea>
           <div id="f_cp"></div>`},
@@ -5575,7 +5580,7 @@
             if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; });
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
-          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs")||null,comercialId:val("f_comercial")||null,almacenId:val("f_almacen")||null,direccionEnvio:val("f_envio")||null,incoterm:val("f_inco")||null,transportistaId:val("f_transp")||null,portes:val("f_portes")||"NoAplica",descuentoProntoPago:Number(val("f_pp"))||0,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); },true);
+          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,fechaEmision:val("f_fecha")||null,fechaOperacion:val("f_fecha_op")||null,porcentajeIrpf:Number(val("f_irpf"))||0,actividadNegocioId:val("f_actividad")||null,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs")||null,comercialId:val("f_comercial")||null,almacenId:val("f_almacen")||null,direccionEnvio:val("f_envio")||null,incoterm:val("f_inco")||null,transportistaId:val("f_transp")||null,portes:val("f_portes")||"NoAplica",descuentoProntoPago:Number(val("f_pp"))||0,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); },true);
       if(src&&src.clienteId){ const sel=document.getElementById("f_cli"); if([...sel.options].some(o=>o.value===src.clienteId)) sel.value=src.clienteId; }
       if(src){ if(src.referencia) document.getElementById("f_ref").value=src.referencia; if(src.observaciones) document.getElementById("f_obs").value=src.observaciones; if(src.comercialId){ const sc=document.getElementById("f_comercial"); if([...sc.options].some(o=>o.value===src.comercialId)) sc.value=src.comercialId; } if(src.almacenId){ const sa=document.getElementById("f_almacen"); if([...sa.options].some(o=>o.value===src.almacenId)) sa.value=src.almacenId; } if(src.direccionEnvio) document.getElementById("f_envio").value=src.direccionEnvio; if(src.incoterm){ const si=document.getElementById("f_inco"); if([...si.options].some(o=>o.value===src.incoterm)) si.value=src.incoterm; } if(src.transportistaId){ const st=document.getElementById("f_transp"); if([...st.options].some(o=>o.value===src.transportistaId)) st.value=src.transportistaId; } if(src.portes){ document.getElementById("f_portes").value=src.portes; } if(src.descuentoProntoPago){ document.getElementById("f_pp").value=src.descuentoProntoPago; } }
       ajustarRecargoCliente(); facTotal(); facSugCliente(); facResumenCli(); cpCargar("factura", null, "f_cp", "cpf"); }
@@ -5644,16 +5649,32 @@
     const MARGEN_MIN_PCT=15; // umbral de aviso: por debajo, el margen se pinta en ámbar; en pérdida, en rojo.
     function facColorMargen(margen,pct){ return margen<0?'var(--neg)':(pct!=null&&pct<MARGEN_MIN_PCT?'#c99700':'var(--pos)'); }
     function facTotal(){ const el=document.getElementById("f_total"); if(!el)return;
-      let base=0,iva=0,neto=0,coste=0;
-      _facLineas.forEach((l,i)=>{ const ing=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=ing; base+=ing; iva+=ing*(IVAPCT[l.iva]||0)/100;
+      let base=0,iva=0,neto=0,coste=0; const buckets={};
+      _facLineas.forEach((l,i)=>{ const ing=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=ing; base+=ing; const pIva=IVAPCT[l.iva]||0; const cuota=ing*pIva/100; iva+=cuota;
+        buckets[l.iva]=buckets[l.iva]||{base:0,cuota:0,pct:pIva}; buckets[l.iva].base+=ing; buckets[l.iva].cuota+=cuota;
         const pc=(l.productoId&&_facProdMap[l.productoId])?(_facProdMap[l.productoId].precioCompra||0):0;
         coste+=pc*(l.cantidad||0);
         const sp=document.getElementById("fac_m_"+i);
         if(sp){ if(l.productoId&&pc>0){ const m=ing-pc*(l.cantidad||0); const pct=ing>0?Math.round(m/ing*1000)/10:null; sp.innerHTML=`<span style="color:${facColorMargen(m,pct)}">${eur(m)}${pct!=null?` · ${numCant(pct)}%`:''}</span>`; } else sp.innerHTML='<span class="muted">—</span>'; } });
-      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; iva+=imp*(IVAPCT[c.iva]||0)/100; });
+      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; const pIva=IVAPCT[c.iva]||0; const cuota=imp*pIva/100; iva+=cuota; buckets[c.iva]=buckets[c.iva]||{base:0,cuota:0,pct:pIva}; buckets[c.iva].base+=imp; buckets[c.iva].cuota+=cuota; });
+      const irpf=Number((document.getElementById("f_irpf")||{}).value)||0;
+      const ret=Math.round(base*irpf)/100;
+      const totalDoc=base+iva-ret;
       const margen=neto-coste, mpct=neto>0?Math.round(margen/neto*1000)/10:null;
       const mTxt=coste>0?` · <span style="color:${facColorMargen(margen,mpct)}">Margen ${eur(margen)}${mpct!=null?` (${numCant(mpct)}%)`:''}</span>`:'';
-      el.innerHTML=`Base ${eur(base)} · IVA ${eur(iva)} · Total ${eur(base+iva)}${mTxt}`; }
+      el.innerHTML=`Base ${eur(base)} · IVA ${eur(iva)}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}`;
+      const tt=document.getElementById("f_totales");
+      if(tt){ const filas=Object.keys(buckets).filter(k=>Math.abs(buckets[k].base)>0.0001).map(k=>`<tr><td>Base ${buckets[k].pct?buckets[k].pct+'%':'exenta'}</td><td class="num">${eur(buckets[k].base)}</td><td class="num muted">IVA ${eur(buckets[k].cuota)}</td></tr>`).join("");
+        const fecha=(document.getElementById("f_fecha")||{}).value; const dias=Number((document.getElementById("f_venc")||{}).value)||0;
+        let venc="";
+        if(fecha){ const d=new Date(fecha+"T00:00:00"); d.setDate(d.getDate()+dias); venc=`<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span class="muted" style="font-size:12px">Vencimiento estimado</span><br><strong>${d.toLocaleDateString('es-ES')}</strong> · ${eur(totalDoc)} <span class="muted">(${dias===0?'al contado':dias+' días'})</span></div>`; }
+        tt.innerHTML=`<table style="width:100%"><tbody>${filas||'<tr><td class="muted">Añade líneas para ver el desglose.</td></tr>'}
+          <tr style="border-top:1px solid var(--line)"><td>Base imponible</td><td class="num"><strong>${eur(base)}</strong></td><td></td></tr>
+          <tr><td>Total IVA</td><td class="num">${eur(iva)}</td><td></td></tr>
+          ${ret>0?`<tr><td>Retención IRPF (${numCant(irpf)}%)</td><td class="num" style="color:var(--neg)">−${eur(ret)}</td><td></td></tr>`:''}
+          <tr style="border-top:2px solid var(--line)"><td><strong>Total factura</strong></td><td class="num"><strong>${eur(totalDoc)}</strong></td><td></td></tr>
+          </tbody></table>${venc}`;
+      } }
     async function duplicarFactura(id){ try{ const f=await api("/facturas/"+id); modalFactura(f); }catch(e){ toast(e.message,"err"); } }
     function ajustarRecargoCliente(){ const sel=document.getElementById("f_cli"), chk=document.getElementById("f_recargo"); if(!sel||!chk)return;
       const c=_cacheCli.find(x=>x.id===sel.value); chk.checked=!!(c&&c.recargoEquivalencia); }
