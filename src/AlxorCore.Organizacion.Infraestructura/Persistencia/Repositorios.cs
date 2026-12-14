@@ -237,6 +237,19 @@ internal sealed class ConsultasOrganizacion : IConsultasOrganizacion
             .Select(f => new EmpresaResumen(f.Id, f.Nif.Valor, f.RazonSocial, f.RolCodigo))
             .ToList();
     }
+
+    public async Task<IReadOnlyList<EmpresaResumen>> ListarEmpresasDeGrupoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        var filas = await _contexto.Empresas
+            .Where(e => e.GrupoId == grupoId)
+            .OrderBy(e => e.RazonSocial)
+            .Select(e => new { e.Id, e.Nif, e.RazonSocial })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return filas
+            .Select(f => new EmpresaResumen(f.Id, f.Nif.Valor, f.RazonSocial, string.Empty))
+            .ToList();
+    }
 }
 
 internal sealed class RepositorioFormasPago : IRepositorioFormasPago, IConsultaFormasPago

@@ -7,6 +7,12 @@ public interface IConsultasOrganizacion
 {
     /// <summary>Lista las empresas en las que el usuario tiene una membresía activa, con su rol.</summary>
     Task<IReadOnlyList<EmpresaResumen>> ListarEmpresasDeUsuarioAsync(Guid usuarioId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lista todas las sociedades de un grupo (holding), ordenadas por razón social. Se usa en la
+    /// consolidación de grupo; el llamante decide qué sociedades puede ver el usuario.
+    /// </summary>
+    Task<IReadOnlyList<EmpresaResumen>> ListarEmpresasDeGrupoAsync(Guid grupoId, CancellationToken ct = default);
 }
 
 /// <summary>Consulta de una empresa por id (la usan otros módulos, p. ej. Documentos para el PDF).</summary>

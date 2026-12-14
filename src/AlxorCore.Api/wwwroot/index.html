@@ -3646,6 +3646,7 @@
       const mc=await api(`/informes/margen-cliente?desde=${d}&hasta=${h}`).catch(()=>null);
       const mco=await api(`/informes/margen-comercial?desde=${d}&hasta=${h}`).catch(()=>null);
       const pvr=await api(`/analitica/presupuesto-vs-real?ejercicio=${a}`).catch(()=>null);
+      const gr=await api(`/grupo/consolidado?ejercicio=${a}`).catch(()=>null);
       const selAnio=`<select onchange="_gestAnio=Number(this.value);vGestion()" style="padding:6px 10px">${[a+1,a,a-1,a-2].map(y=>`<option value="${y}"${y===a?" selected":""}>${y}</option>`).join("")}</select>`;
       // Secciones en pestañas para no apilar todos los paneles en un scroll interminable. El tercer
       // elemento es una función que construye el HTML de la sección bajo demanda (así los paneles con
@@ -3656,6 +3657,7 @@
         ["ventas","Ventas y compras",()=>(vc?panelVentasCliente(vc):"")+(va?panelVentasArticulo(va):"")+(cp?panelComprasProveedor(cp):"")+(rot?panelRotacion(rot):"")],
         ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+(com?panelComisiones(com):"")+panelExtractoHtml()],
       ];
+      if(gr&&gr.sociedadesGrupo>1) secciones.push(["grupo","Grupo",()=>panelConsolidadoGrupo(gr)]);
       if(!_gestTab||!secciones.some(s=>s[0]===_gestTab)) _gestTab=secciones[0][0];
       window._gestSecciones=secciones;
       const tabbar=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px">`+secciones.map(s=>`<button class="btn small ghost" data-gtab="${s[0]}"${s[0]===_gestTab?' style="background:var(--accent);color:#fff;border-color:var(--accent)"':''} onclick="gestTab('${s[0]}')">${s[1]}</button>`).join("")+`</div>`;
@@ -3663,6 +3665,16 @@
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Año: ${selAnio}</p>`)
         +tabbar+`<div id="gest_cont">${activa[2]()}</div>`);
       if(_gestTab==="cobros") cargarTercerosExtracto();
+    }
+    function panelConsolidadoGrupo(gr){
+      const tile=(l,v,col)=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px${col?`;color:${col}`:''}">${v}</div></div>`;
+      const colG=gr.resultado<0?'var(--neg)':'var(--pos)';
+      const kpis=`<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px">${tile("Ventas grupo",eur(gr.ventas))}${tile("Gastos grupo",eur(gr.gastos))}${tile("Resultado",eur(gr.resultado),colG)}${tile("Tesorería",eur(gr.tesoreria))}</div>`;
+      const filas=(gr.sociedades||[]).map(s=>{ const pct=gr.ventas>0?Math.round(s.ventas/gr.ventas*1000)/10:0; const col=s.resultado<0?'var(--neg)':'var(--pos)';
+        return `<tr><td><strong>${cpEscapar(s.sociedad)}</strong></td><td class="num">${eur(s.ventas)}</td><td class="num">${eur(s.gastos)}</td><td class="num" style="color:${col}">${eur(s.resultado)}</td><td class="num">${eur(s.tesoreria)}</td><td class="num muted">${numCant(pct)}%</td></tr>`; }).join("");
+      const tot=`<tr style="border-top:2px solid var(--line);font-weight:650"><td>Total grupo</td><td class="num">${eur(gr.ventas)}</td><td class="num">${eur(gr.gastos)}</td><td class="num" style="color:${colG}">${eur(gr.resultado)}</td><td class="num">${eur(gr.tesoreria)}</td><td class="num muted">100%</td></tr>`;
+      const aviso=gr.sociedadesVisibles<gr.sociedadesGrupo?`<p class="muted" style="font-size:12px;margin:0 0 10px">Consolidando ${gr.sociedadesVisibles} de ${gr.sociedadesGrupo} sociedades (solo las que tienes acceso).</p>`:'';
+      return panel(`Consolidación de grupo · ${gr.ejercicio}`, kpis+aviso+`<div style="overflow-x:auto"><table class="lista-limpia"><thead><tr><th>Sociedad</th><th class="num">Ventas</th><th class="num">Gastos</th><th class="num">Resultado</th><th class="num">Tesorería</th><th class="num">% ventas</th></tr></thead><tbody>${filas}${tot}</tbody></table></div>`);
     }
     function panelCuadroMando(cm){
       const tile=(l,v,sub)=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div>${sub?`<div class="muted" style="font-size:11px">${sub}</div>`:''}</div>`;

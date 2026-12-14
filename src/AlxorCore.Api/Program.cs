@@ -284,6 +284,7 @@ app.MapearIntegraciones();
 app.MapearPersonalizacion();
 app.MapearModulos();
 app.MapearAnalitica();
+app.MapearConsolidacion();
 app.MapearImplantacion();
 app.MapearCuenta();
 app.MapearImportacion();
