@@ -256,6 +256,28 @@
     /* Importe destacado en la tabla */
     td .imp-total { font-weight:760; letter-spacing:-.01em; }
 
+    /* ---------- Grid de reporting (columnas móviles · orden · sumatorios · agrupar · CSV) ---------- */
+    .grid-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .grid-tools .grp { display:flex; align-items:center; gap:6px; }
+    .grid-tools .grp label { margin:0; font-size:12px; }
+    .grid-tools select.mini { width:auto; padding:7px 10px; font-size:12.5px; border-radius:9px; }
+    table.grid-rep thead th { position:relative; cursor:pointer; user-select:none; -webkit-user-select:none; white-space:nowrap; }
+    table.grid-rep thead th.drag-over { box-shadow: inset 2px 0 0 var(--accent); }
+    table.grid-rep thead th.dragging { opacity:.45; }
+    table.grid-rep thead th .sort-ind { margin-left:5px; font-size:10px; color:var(--accent); }
+    table.grid-rep thead th:hover { color:var(--accent); }
+    table.grid-rep tbody tr.grp-row td { background:var(--field); font-weight:650; color:var(--ink); border-top:1px solid var(--line); }
+    table.grid-rep tbody tr.grp-sub td { background:transparent; font-weight:650; color:var(--muted); border-top:1px dashed var(--line); }
+    table.grid-rep tfoot td { background:var(--bg); font-weight:750; border-top:2px solid var(--line); font-size:13.5px; }
+    .grid-colmenu { position:relative; }
+    .grid-colmenu-pop { position:absolute; right:0; top:calc(100% + 6px); background:var(--surface); border:1px solid var(--line); border-radius:11px; box-shadow:var(--shadow); padding:8px; z-index:70; width:210px; max-height:320px; overflow:auto; display:none; }
+    .grid-colmenu-pop.open { display:block; }
+    .grid-colmenu-pop .ci { display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:8px; cursor:pointer; font-size:13px; color:var(--ink); }
+    .grid-colmenu-pop .ci:hover { background:var(--accent-soft); }
+    .grid-colmenu-pop .ci input { width:auto; margin:0; }
+    .grid-colmenu-pop .ci .gr { margin-left:auto; color:var(--muted); font-size:10.5px; cursor:grab; }
+    .grid-empty-cell { padding:34px 20px; text-align:center; color:var(--muted); }
+
     /* ---------- TPV / Tickets ---------- */
     .tpv { display:grid; grid-template-columns: 1fr 380px; gap: 20px; align-items:start; }
     @media (max-width: 980px){ .tpv { grid-template-columns: 1fr; } }
@@ -957,6 +979,103 @@
       }catch(e){ toast(e.message,"err"); }
     }
     const panel = (t,c,a="") => `<div class="panel">${(t||a)?`<div class="panel-head">${t?`<h2>${t}</h2>`:'<span></span>'}${a}</div>`:''}${c}</div>`;
+
+    /* ================= Grid de reporting reutilizable =================
+       Uso: panel("Título", gridReporte(clave, columnas, filas, opciones))
+       columna: { k, label, tipo:'texto'|'num'|'eur'|'fecha', agg:'suma', ancho, grupo:true, valor:row=>v, render:row=>html, align:'num' }
+       Funciones: ordenar (clic en cabecera), reordenar (arrastrar cabecera), mostrar/ocultar
+       columnas, agrupar con subtotales, fila de totales y exportar CSV. El diseño (orden, columnas
+       ocultas, orden de columnas, agrupación) se recuerda por `clave` en el navegador. */
+    const _grids = {};
+    const _gridKey = c => "coreevo:grid:"+c;
+    function _gridLoad(c){ try{ return JSON.parse(localStorage.getItem(_gridKey(c))||"{}")||{}; }catch(e){ return {}; } }
+    function _gridSave(st){ try{ localStorage.setItem(_gridKey(st.clave), JSON.stringify({orden:st.orden,ocultas:[...st.ocultas],sortK:st.sortK,sortDir:st.sortDir,grupo:st.grupo})); }catch(e){} }
+    const _gridVal = (col,row) => col.valor?col.valor(row):row[col.k];
+    const _gridNum = col => (col.tipo==="eur"||col.tipo==="num"||col.align==="num");
+    function _gridCell(col,row){
+      if(col.render) return col.render(row);
+      const v=_gridVal(col,row);
+      if(v==null||v==="") return '<span class="muted">—</span>';
+      if(col.tipo==="eur") return eur(v);
+      if(col.tipo==="num") return numCant(v);
+      if(col.tipo==="fecha") return fdate(v);
+      return cpEscapar(String(v));
+    }
+    function gridReporte(clave, columnas, filas, opciones){
+      opciones=opciones||{};
+      const g=_gridLoad(clave), keys=columnas.map(c=>c.k);
+      let orden=(g.orden||opciones.orden||keys).filter(k=>keys.includes(k));
+      keys.forEach(k=>{ if(!orden.includes(k)) orden.push(k); });
+      const st={ clave, columnas, filas, opciones, orden,
+        ocultas:new Set((g.ocultas||opciones.ocultas||[]).filter(k=>keys.includes(k))),
+        sortK:(g.sortK!==undefined?g.sortK:opciones.sortK)||null,
+        sortDir:g.sortDir||opciones.sortDir||"asc",
+        grupo:(g.grupo!==undefined?g.grupo:opciones.grupo)||null,
+        _menu:false };
+      _grids[clave]=st;
+      return `<div class="grid-wrap" id="grid_${clave}">${_gridInner(st)}</div>`;
+    }
+    const _gridCol = (st,k) => st.columnas.find(c=>c.k===k);
+    const _gridColsVis = st => st.orden.map(k=>_gridCol(st,k)).filter(c=>c&&!st.ocultas.has(c.k));
+    function _gridFilas(st){
+      let rows=[...st.filas]; const sc=st.sortK?_gridCol(st,st.sortK):null;
+      if(sc){ const num=_gridNum(sc);
+        rows.sort((a,b)=>{ const va=_gridVal(sc,a), vb=_gridVal(sc,b); let r;
+          if(num) r=(Number(va)||0)-(Number(vb)||0);
+          else r=String(va==null?"":va).localeCompare(String(vb==null?"":vb),"es",{sensitivity:"base",numeric:true});
+          return st.sortDir==="asc"?r:-r; }); }
+      return rows;
+    }
+    function _gridAgrega(cols,rows){ const s={}; cols.forEach(c=>{ if(c.agg==="suma") s[c.k]=rows.reduce((a,r)=>a+(Number(_gridVal(c,r))||0),0); }); return s; }
+    const _gridImporte = (c,v) => c.tipo==="eur"?eur(v):numCant(v);
+    function _gridFilaAgr(st,cols,rows,etq,clase){
+      const s=_gridAgrega(cols,rows); if(!Object.keys(s).length) return "";
+      const tds=cols.map((c,i)=>{ const cls=_gridNum(c)?' class="num"':'';
+        if(i===0) return `<td>${cpEscapar(etq)}</td>`;
+        return `<td${cls}>${s[c.k]!==undefined?_gridImporte(c,s[c.k]):""}</td>`; }).join("");
+      return clase==="tfoot"?`<tfoot><tr>${tds}</tr></tfoot>`:`<tr class="${clase}">${tds}</tr>`;
+    }
+    function _gridInner(st){
+      const cols=_gridColsVis(st), rows=_gridFilas(st);
+      const grupables=st.columnas.filter(c=>c.grupo);
+      const grp=grupables.length?`<div class="grp"><label>Agrupar por</label><select class="mini" onchange="gridGroup('${st.clave}',this.value)"><option value="">(sin agrupar)</option>${grupables.map(c=>`<option value="${c.k}"${st.grupo===c.k?' selected':''}>${cpEscapar(c.label)}</option>`).join("")}</select></div>`:`<span class="muted" style="font-size:12.5px">${rows.length} registro${rows.length===1?'':'s'}</span>`;
+      const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${st.clave}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${st.clave}">${st.orden.map(k=>{const c=_gridCol(st,k);return `<label class="ci"><input type="checkbox" ${st.ocultas.has(k)?'':'checked'} onchange="gridToggleCol('${st.clave}','${k}')"/> ${cpEscapar(c.label)}</label>`;}).join("")}</div></div>`;
+      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${grp}</div><div class="grid-tools">${menu}<button class="btn small ghost" onclick="gridCsv('${st.clave}')">↓ CSV</button></div></div>`;
+      const ths=cols.map(c=>{ const ind=st.sortK===c.k?`<span class="sort-ind">${st.sortDir==="asc"?"▲":"▼"}</span>`:"";
+        return `<th class="${_gridNum(c)?'num':''}" draggable="true" ondragstart="gridDragStart(event,'${c.k}')" ondragover="gridDragOver(event,this)" ondragleave="this.classList.remove('drag-over')" ondrop="gridDrop(event,'${st.clave}','${c.k}',this)" ondragend="gridDragEnd('${st.clave}')" onclick="gridSort('${st.clave}','${c.k}')"${c.ancho?` style="width:${c.ancho}"`:''}>${cpEscapar(c.label)}${ind}</th>`; }).join("");
+      let body="";
+      if(!rows.length){ body=`<tr><td class="grid-empty-cell" colspan="${cols.length}">Sin registros.</td></tr>`; }
+      else if(st.grupo){ const gc=_gridCol(st,st.grupo), gs={};
+        rows.forEach(r=>{ const gv=_gridVal(gc,r); const key=(gv==null||gv==="")?"—":String(gv); (gs[key]=gs[key]||[]).push(r); });
+        Object.keys(gs).sort((a,b)=>a.localeCompare(b,"es",{sensitivity:"base"})).forEach(key=>{ const gr=gs[key];
+          body+=`<tr class="grp-row"><td colspan="${cols.length}">${cpEscapar(key)} · ${gr.length}</td></tr>`;
+          body+=gr.map(r=>`<tr>${cols.map(c=>`<td class="${_gridNum(c)?'num':''}">${_gridCell(c,r)}</td>`).join("")}</tr>`).join("");
+          body+=_gridFilaAgr(st,cols,gr,"Subtotal "+key,"grp-sub"); }); }
+      else { body=rows.map(r=>`<tr>${cols.map(c=>`<td class="${_gridNum(c)?'num':''}">${_gridCell(c,r)}</td>`).join("")}</tr>`).join(""); }
+      const foot=_gridFilaAgr(st,cols,rows,"Total · "+rows.length,"tfoot");
+      return toolbar+`<table class="lista-limpia grid-rep" data-pro="1"><thead><tr>${ths}</tr></thead><tbody>${body}</tbody>${foot}</table>`;
+    }
+    function _gridRefresh(clave){ const el=document.getElementById("grid_"+clave); if(el&&_grids[clave]) el.innerHTML=_gridInner(_grids[clave]); }
+    function gridSort(clave,k){ const st=_grids[clave]; if(!st) return; if(st.sortK===k) st.sortDir=st.sortDir==="asc"?"desc":"asc"; else { st.sortK=k; st.sortDir="asc"; } _gridSave(st); _gridRefresh(clave); }
+    function gridToggleCol(clave,k){ const st=_grids[clave]; if(!st) return; if(st.ocultas.has(k)) st.ocultas.delete(k); else st.ocultas.add(k); st._menu=true; _gridSave(st); _gridRefresh(clave); }
+    function gridGroup(clave,k){ const st=_grids[clave]; if(!st) return; st.grupo=k||null; _gridSave(st); _gridRefresh(clave); }
+    function gridMenu(clave,ev){ if(ev) ev.stopPropagation(); const st=_grids[clave]; if(!st) return; st._menu=!st._menu; _gridRefresh(clave); }
+    let _gridDragK=null;
+    function gridDragStart(ev,k){ _gridDragK=k; try{ev.dataTransfer.effectAllowed="move"; ev.dataTransfer.setData("text/plain",k);}catch(e){} }
+    function gridDragOver(ev,th){ ev.preventDefault(); if(th) th.classList.add("drag-over"); try{ev.dataTransfer.dropEffect="move";}catch(e){} }
+    function gridDrop(ev,clave,destK,th){ ev.preventDefault(); if(th) th.classList.remove("drag-over"); const st=_grids[clave]; const src=_gridDragK; _gridDragK=null; if(!st||!src||src===destK) return; const o=st.orden, from=o.indexOf(src); if(from<0) return; o.splice(from,1); const to=o.indexOf(destK); if(to<0) o.push(src); else o.splice(to,0,src); _gridSave(st); _gridRefresh(clave); }
+    function gridDragEnd(clave){ _gridDragK=null; const el=document.getElementById("grid_"+clave); if(el) el.querySelectorAll(".drag-over").forEach(x=>x.classList.remove("drag-over")); }
+    function gridCsv(clave){ const st=_grids[clave]; if(!st) return; const cols=_gridColsVis(st), rows=_gridFilas(st);
+      const esc=v=>{ v=v==null?"":String(v); return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+      const num=v=>(Number(v)||0).toString().replace(".",",");
+      const cab=cols.map(c=>esc(c.label)).join(";");
+      const lin=rows.map(r=>cols.map(c=>{ let v=_gridVal(c,r); if(_gridNum(c)) return num(v); if(c.tipo==="fecha") return esc(fdate(v)); return esc(v); }).join(";"));
+      const s=_gridAgrega(cols,rows); const tot=Object.keys(s).length?cols.map((c,i)=>i===0?"Total":(s[c.k]!==undefined?num(s[c.k]):"")).join(";"):null;
+      const todo=[cab,...lin]; if(tot) todo.push(tot);
+      const blob=new Blob(["﻿"+todo.join("\r\n")],{type:"text/csv;charset=utf-8"}); const u=URL.createObjectURL(blob);
+      const a=document.createElement("a"); a.href=u; a.download=(st.opciones.csvNombre||clave)+".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1500);
+      try{ toast("CSV exportado.","ok"); }catch(e){} }
+    document.addEventListener("click",e=>{ if(!e.target.closest(".grid-colmenu")){ Object.values(_grids).forEach(st=>{ if(st._menu){ st._menu=false; _gridRefresh(st.clave); } }); } });
     const vacio = (ico,titulo,texto,accion="") => `<div class="empty"><div class="big">${ICON[ico]}</div><h3>${titulo}</h3><p>${texto}</p><div style="margin-top:16px">${accion}</div></div>`;
 
     /* ---------- Listados con filtros y paginación en servidor ----------
@@ -1752,14 +1871,36 @@
       catch(e){ toast(e.message||"No se pudo eliminar.","err"); }
     }
 
+    const _pillPago = e => ({Pagado:"ok",Parcial:"part",Pendiente:"wait",Anulado:"neg","Pendiente aprob.":"wait"}[e]||"");
     async function vPagos() {
       view('<div class="muted">Cargando…</div>');
       const gs=await api("/gastos");
-      const saldos=await Promise.all(gs.map(g=>api("/gastos/"+g.id+"/saldo").catch(()=>null)));
-      const filas=gs.map((g,i)=>{const s=saldos[i]||{}; const est=s.estado||"Pendiente"; const p=est==="Liquidado"?"ok":(est==="Parcial"?"part":"wait");
-        return `<tr><td><strong>${g.concepto}</strong></td><td>${g.proveedorTexto||"—"}</td><td class="num">${eur(g.total)}</td><td class="num">${eur(s.liquidado||0)}</td><td class="num">${eur(s.pendiente??g.total)}</td><td class="right"><span class="pill ${p}">${est}</span></td></tr>`;}).join("");
-      const cuerpo=gs.length?`<table><thead><tr><th>Concepto</th><th>Proveedor</th><th class="num">Total</th><th class="num">Pagado</th><th class="num">Pendiente</th><th class="right">Estado</th></tr></thead><tbody>${filas}</tbody></table>`:vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
-      view(panel("Pagos a proveedores",cuerpo));
+      const vivos=gs.filter(g=>g.estado!=="Anulado"&&g.estado!=="PendienteAprobacion");
+      const saldos=await Promise.all(vivos.map(g=>api("/gastos/"+g.id+"/saldo").catch(()=>null)));
+      const saldoDe={}; vivos.forEach((g,i)=>saldoDe[g.id]=saldos[i]||{});
+      let totalPend=0;
+      const filas=gs.map(g=>{
+        const bloqueado=g.estado==="Anulado"||g.estado==="PendienteAprobacion";
+        const s=bloqueado?{}:(saldoDe[g.id]||{});
+        const pend=bloqueado?0:(s.pendiente??g.total), liq=bloqueado?0:(s.liquidado||0);
+        const pagado=!bloqueado&&s.estado==="Liquidado";
+        const estado=g.estado==="Anulado"?"Anulado":(g.estado==="PendienteAprobacion"?"Pendiente aprob.":(pagado?"Pagado":(s.estado==="Parcial"?"Parcial":"Pendiente")));
+        if(!bloqueado&&!pagado) totalPend+=pend;
+        return { id:g.id, concepto:g.concepto, proveedor:g.proveedorTexto||"—", fecha:g.fecha, total:g.total, pagado:liq, pendiente:pend, estado, bloqueado, liquidado:pagado };
+      });
+      const cols=[
+        {k:"concepto",label:"Concepto",tipo:"texto",render:r=>`<strong>${cpEscapar(r.concepto)}</strong>`},
+        {k:"proveedor",label:"Proveedor",tipo:"texto",grupo:true,render:r=>cpEscapar(r.proveedor)},
+        {k:"fecha",label:"Fecha",tipo:"fecha"},
+        {k:"total",label:"Total",tipo:"eur",agg:"suma"},
+        {k:"pagado",label:"Pagado",tipo:"eur",agg:"suma"},
+        {k:"pendiente",label:"Pendiente",tipo:"eur",agg:"suma",render:r=>`<strong>${eur(r.pendiente)}</strong>`},
+        {k:"estado",label:"Estado",tipo:"texto",grupo:true,render:r=>`<span class="pill ${_pillPago(r.estado)}">${r.estado}</span>`},
+        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>(!r.bloqueado&&!r.liquidado)?`<button class="btn small secondary" onclick="modalPagoGasto('${r.id}','${cpEscapar(r.concepto).replace(/'/g,"")}',${r.pendiente})">Pagar</button>`:''},
+      ];
+      const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:300px"><div class="kpi"><div class="lbl">Pendiente de pago</div><div class="val">${eur(totalPend)}</div></div></div>`;
+      const cuerpo=gs.length?gridReporte("pagos",cols,filas,{sortK:"fecha",sortDir:"desc",csvNombre:"pagos-proveedores"}):vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
+      view(kpis+panel("Pagos a proveedores",cuerpo));
     }
     // ---- Producción: órdenes de fabricación sobre la lista de materiales ----
     function estadoPillProd(e){ const m={Planificada:"wait",EnCurso:"part",Terminada:"ok",Cancelada:"neg"}; return `<span class="pill ${m[e]||''}">${e}</span>`; }
@@ -3391,23 +3532,40 @@
       abrir("Registrar pago · "+concepto,`<div class="grid2"><div><label>Importe (€)</label><input id="pg_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="pg_fecha" type="date" value="${hoy}"/></div></div><label>Método</label><input id="pg_metodo" placeholder="Transferencia, efectivo…"/>`,
         async()=>{ await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:id,importe:Number(val("pg_imp")||0),fecha:val("pg_fecha"),metodo:val("pg_metodo")||null})}); toast("Pago registrado.","ok"); vPrevision(); }); }
 
+    const _pillCobro = e => ({Cobrada:"ok",Parcial:"part",Pendiente:"wait",Anulada:"neg",Rectificada:"wait"}[e]||"");
     async function vCobros() {
       view('<div class="muted">Cargando…</div>');
-      const fs=(await api("/facturas")).filter(f=>f.estado!=="Rectificada"&&f.estado!=="Anulada");
-      const saldos=await Promise.all(fs.map(f=>api("/facturas/"+f.id+"/saldo").catch(()=>null)));
+      const fs=await api("/facturas");
+      const vivas=fs.filter(f=>f.estado!=="Rectificada"&&f.estado!=="Anulada");
+      const saldos=await Promise.all(vivas.map(f=>api("/facturas/"+f.id+"/saldo").catch(()=>null)));
+      const saldoDe={}; vivas.forEach((f,i)=>saldoDe[f.id]=saldos[i]||{});
       const hoy=new Date().toISOString().slice(0,10);
       let totalPend=0,totalVenc=0,nVenc=0;
-      const filas=fs.map((f,i)=>{const s=saldos[i]||{}; const pend=s.pendiente??f.total; const liq=s.liquidado||0; const est=s.estado||"Pendiente";
-        const cobrada=est==="Liquidado"; const vencida=!cobrada&&pend>0&&f.fechaVencimiento<hoy;
-        if(!cobrada){ totalPend+=pend; if(vencida){ totalVenc+=pend; nVenc++; } }
-        const pill=cobrada?'<span class="pill ok">Cobrada</span>':(est==="Parcial"?'<span class="pill part">Parcial</span>':'<span class="pill wait">Pendiente</span>');
-        const venc=vencida?` <span class="pill" style="background:#fdecea;color:var(--neg)">Vencida</span>`:"";
-        const cobrar=!cobrada?`<button class="btn small secondary" onclick="modalCobro('${f.id}','${f.numeroCompleto}',${pend})">Cobrar</button>`:"";
-        return `<tr><td><strong>${f.numeroCompleto}</strong></td><td>${f.clienteNombre}</td><td class="muted">${fdate(f.fechaVencimiento)}${venc}</td><td class="num">${eur(f.total)}</td><td class="num">${eur(liq)}</td><td class="num"><strong>${eur(pend)}</strong></td><td class="right">${pill}</td><td class="right">${cobrar}</td></tr>`;}).join("");
+      const filas=fs.map(f=>{
+        const anulada=f.estado==="Anulada"||f.estado==="Rectificada";
+        const s=anulada?{}:(saldoDe[f.id]||{});
+        const pend=anulada?0:(s.pendiente??f.total), liq=anulada?0:(s.liquidado||0);
+        const cobrada=!anulada&&s.estado==="Liquidado";
+        const vencida=!anulada&&!cobrada&&pend>0&&f.fechaVencimiento<hoy;
+        const estado=anulada?f.estado:(cobrada?"Cobrada":(s.estado==="Parcial"?"Parcial":"Pendiente"));
+        if(!anulada&&!cobrada){ totalPend+=pend; if(vencida){ totalVenc+=pend; nVenc++; } }
+        return { id:f.id, numero:f.numeroCompleto, cliente:f.clienteNombre, vencimiento:f.fechaVencimiento,
+          total:f.total, cobrado:liq, pendiente:pend, estado, vencida, cobrada };
+      });
+      const cols=[
+        {k:"numero",label:"Factura",tipo:"texto",ancho:"130px",render:r=>`<strong>${cpEscapar(r.numero)}</strong>`},
+        {k:"cliente",label:"Cliente",tipo:"texto",grupo:true,render:r=>cpEscapar(r.cliente||"—")},
+        {k:"vencimiento",label:"Vencimiento",tipo:"fecha",render:r=>`${fdate(r.vencimiento)}${r.vencida?' <span class="pill neg" style="padding:1px 7px">Vencida</span>':''}`},
+        {k:"total",label:"Total",tipo:"eur",agg:"suma"},
+        {k:"cobrado",label:"Cobrado",tipo:"eur",agg:"suma"},
+        {k:"pendiente",label:"Pendiente",tipo:"eur",agg:"suma",render:r=>`<strong>${eur(r.pendiente)}</strong>`},
+        {k:"estado",label:"Estado",tipo:"texto",grupo:true,render:r=>`<span class="pill ${_pillCobro(r.estado)}">${r.estado}</span>`},
+        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>(!r.cobrada&&r.estado!=="Anulada"&&r.estado!=="Rectificada")?`<button class="btn small secondary" onclick="modalCobro('${r.id}','${cpEscapar(r.numero)}',${r.pendiente})">Cobrar</button>`:''},
+      ];
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(2,1fr);max-width:560px">
         <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val">${eur(totalPend)}</div></div>
         <div class="kpi ${totalVenc>0?'warn':''}"><div class="lbl">Vencido${nVenc?` · ${nVenc} factura${nVenc>1?'s':''}`:''}</div><div class="val ${totalVenc>0?'neg':''}">${eur(totalVenc)}</div></div></div>`;
-      const cuerpo=fs.length?`<table><thead><tr><th>Factura</th><th>Cliente</th><th>Vencimiento</th><th class="num">Total</th><th class="num">Cobrado</th><th class="num">Pendiente</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
+      const cuerpo=fs.length?gridReporte("cobros",cols,filas,{sortK:"vencimiento",csvNombre:"cartera-cobro"}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
       view(kpis+panel("Cartera de cobro",cuerpo));
     }
     function modalCobro(id,numero,pendiente){
