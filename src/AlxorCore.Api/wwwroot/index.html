@@ -5223,7 +5223,13 @@
     /* modales */
     let modalSave=null;
     let _modalAncho=false;
-    function abrir(t,b,f,ancho){ const w = ancho!==undefined?ancho:_modalAncho; _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=f; document.getElementById("modalOk").style.display=""; document.getElementById("modalPanel").classList.toggle("wide",!!w); document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; }
+    function abrir(t,b,f,ancho){ const w = ancho!==undefined?ancho:_modalAncho; _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=f; document.getElementById("modalOk").style.display=""; document.getElementById("modalPanel").classList.toggle("wide",!!w); document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; activarBuscadoresModal(); }
+    // Convierte los <select> largos del modal en buscadores (tras la precarga síncrona) y vigila los añadidos después.
+    let _comboObs=null;
+    function activarBuscadoresModal(){ const mb=document.getElementById("modalBody"); if(!mb) return;
+      setTimeout(()=>{ mejorarSelects(mb); sincronizarSelects(mb); },0);
+      setTimeout(()=>{ mejorarSelects(mb); sincronizarSelects(mb); },300);
+      if(!_comboObs){ _comboObs=new MutationObserver(()=>{ clearTimeout(_comboObs._t); _comboObs._t=setTimeout(()=>mejorarSelects(mb),50); }); _comboObs.observe(mb,{childList:true,subtree:true}); } }
     // Pestañas de modal: recibe [{id,label,html}] y devuelve la barra + los paneles (el primero activo).
     function tabs(arr){
       const bar=arr.map((t,i)=>`<button type="button" class="mtab${i===0?' active':''}" onclick="modalTab(this,'${t.id}')">${t.label}</button>`).join("");
@@ -5239,7 +5245,7 @@
       root.scrollTop=0;
     }
     // Modal de solo lectura con acciones propias en el pie (sin el botón Guardar estándar).
-    function abrirHtml(t,b,acciones){ _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=null; document.getElementById("modalOk").style.display="none"; document.getElementById("modalPanel").classList.remove("wide"); const foot=document.querySelector(".modal-foot"); let extra=document.getElementById("modalExtra"); if(extra) extra.remove(); if(acciones){ extra=document.createElement("span"); extra.id="modalExtra"; extra.style.cssText="display:flex;gap:8px"; extra.innerHTML=acciones; foot.appendChild(extra);} document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; }
+    function abrirHtml(t,b,acciones){ _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=null; document.getElementById("modalOk").style.display="none"; document.getElementById("modalPanel").classList.remove("wide"); const foot=document.querySelector(".modal-foot"); let extra=document.getElementById("modalExtra"); if(extra) extra.remove(); if(acciones){ extra=document.createElement("span"); extra.id="modalExtra"; extra.style.cssText="display:flex;gap:8px"; extra.innerHTML=acciones; foot.appendChild(extra);} document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; activarBuscadoresModal(); }
     function cerrarModal(){ document.getElementById("modalBg").style.display="none"; modalSave=null; document.getElementById("modalOk").style.display=""; const extra=document.getElementById("modalExtra"); if(extra) extra.remove(); }
     async function guardarModal(){ if(modalSave){ try{ await modalSave(); cerrarModal(); }catch(e){ alert(e.message); } } }
     /* ---------- Combo buscable (filtra por «contiene texto»; sin listas interminables) ----------
@@ -5279,6 +5285,45 @@
       const hid=document.getElementById(inp.dataset.hid), list=_comboData[inp.dataset.key]||[], cur=list.find(x=>x.v===(hid?hid.value:'')); inp.value=cur?cur.l:''; }, 150); }
     // Fija el valor de un combo por su id oculto (para precargar al editar/copiar).
     function comboSet(hid, value){ const h=document.getElementById(hid); if(!h) return; const inp=h.parentElement.querySelector('.combo-inp'); const key=inp?inp.dataset.key:null; const list=key?(_comboData[key]||[]):[]; const cur=list.find(x=>x.v===value); h.value=value||''; if(inp) inp.value=cur?cur.l:''; }
+    /* ---------- Mejora genérica: convierte en buscable cualquier <select> largo ----------
+       El <select> real se conserva oculto (sigue respondiendo a .value, .options y onchange),
+       y por encima se pone un buscador que filtra por «contiene texto». Listas cortas
+       (IVA, estados, vencimiento…) se quedan nativas. Marca data-nocombo para excluir uno. */
+    const COMBO_MIN = 8;
+    function mejorarSelects(root){ if(!root) return;
+      root.querySelectorAll('select').forEach(sel=>{
+        if(sel.dataset.enh || sel.multiple || sel.classList.contains('nocombo') || sel.dataset.nocombo!=null) return;
+        if(sel.querySelector('optgroup')) return;
+        if(sel.options.length < COMBO_MIN) return;
+        sel.dataset.enh='1';
+        const wrap=document.createElement('div'); wrap.className='combo';
+        const inp=document.createElement('input'); inp.type='text'; inp.className='combo-inp'; inp.autocomplete='off'; inp.spellcheck=false;
+        inp.placeholder=sel.dataset.ph||'Escribe para buscar…';
+        const list=document.createElement('div'); list.className='combo-list';
+        sel.parentNode.insertBefore(wrap, sel); wrap.appendChild(inp); wrap.appendChild(sel); wrap.appendChild(list);
+        sel.style.display='none';
+        const etiqueta=()=>{ const o=sel.options[sel.selectedIndex]; return o?o.textContent:''; };
+        inp.value=etiqueta();
+        const pintar=()=>{ const q=cmpNorm(inp.value); const all=[...sel.options].filter(o=>!o.disabled).map(o=>({v:o.value,l:o.textContent}));
+          const todos=q?all.filter(o=>cmpNorm(o.l).includes(q)):all; const items=todos.slice(0,8);
+          let h=items.map((o,i)=>`<div class="combo-opt${i===0?' sel':''}" data-v="${(''+o.v).replace(/"/g,'&quot;')}">${cpEscapar(o.l)}</div>`).join("");
+          if(!items.length) h='<div class="combo-empty">Sin resultados</div>';
+          else if(todos.length>items.length) h+=`<div class="combo-more">+${todos.length-items.length} más — sigue escribiendo…</div>`;
+          list.innerHTML=h; list.style.display='block'; };
+        const elegir=(v,l)=>{ sel.value=v; inp.value=l; list.style.display='none'; sel.dispatchEvent(new Event('change',{bubbles:true})); };
+        inp.addEventListener('focus',pintar); inp.addEventListener('input',pintar);
+        list.addEventListener('mousedown',ev=>{ const o=ev.target.closest('.combo-opt'); if(!o)return; ev.preventDefault(); elegir(o.dataset.v,o.textContent); });
+        inp.addEventListener('keydown',ev=>{ if(list.style.display==='none'){ if(ev.key==='ArrowDown') pintar(); return; }
+          const os=[...list.querySelectorAll('.combo-opt')]; let i=os.findIndex(o=>o.classList.contains('sel'));
+          if(ev.key==='ArrowDown'){ ev.preventDefault(); if(os.length){ if(i>=0)os[i].classList.remove('sel'); i=Math.min((i<0?-1:i)+1,os.length-1); os[i].classList.add('sel'); os[i].scrollIntoView({block:'nearest'}); } }
+          else if(ev.key==='ArrowUp'){ ev.preventDefault(); if(os.length){ if(i>=0)os[i].classList.remove('sel'); i=Math.max((i<0?0:i)-1,0); os[i].classList.add('sel'); os[i].scrollIntoView({block:'nearest'}); } }
+          else if(ev.key==='Enter'){ const s=list.querySelector('.combo-opt.sel')||os[0]; if(s){ ev.preventDefault(); ev.stopPropagation(); elegir(s.dataset.v,s.textContent); } }
+          else if(ev.key==='Escape'){ list.style.display='none'; } });
+        inp.addEventListener('blur',()=>setTimeout(()=>{ list.style.display='none'; inp.value=etiqueta(); },150));
+      });
+    }
+    // Resincroniza el texto de los buscadores con el valor actual de su <select> (tras precargas).
+    function sincronizarSelects(root){ if(!root) return; root.querySelectorAll('select[data-enh="1"]').forEach(sel=>{ const inp=sel.parentElement&&sel.parentElement.querySelector('.combo-inp'); if(inp){ const o=sel.options[sel.selectedIndex]; inp.value=o?o.textContent:''; } }); }
     const val=id=>document.getElementById(id).value;
     const ivaSel=id=>`<select id="${id}"><option value="IVA21">IVA 21%</option><option value="IVA10">IVA 10%</option><option value="IVA4">IVA 4%</option><option value="IVA0">Exento</option></select>`;
     // Porcentaje de IVA segun el codigo (para convertir base <-> precio final con IVA en la ficha).
