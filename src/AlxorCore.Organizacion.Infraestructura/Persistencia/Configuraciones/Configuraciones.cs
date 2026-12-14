@@ -283,3 +283,26 @@ internal sealed class ConfiguracionBloqueoDocumento : IEntityTypeConfiguration<B
         builder.Ignore(b => b.EventosDominio);
     }
 }
+
+internal sealed class ConfiguracionVistaInforme : IEntityTypeConfiguration<VistaInforme>
+{
+    public void Configure(EntityTypeBuilder<VistaInforme> builder)
+    {
+        builder.ToTable("vista_informe");
+        builder.HasKey(v => v.Id);
+        builder.Property(v => v.Id).HasColumnName("id");
+        builder.Property(v => v.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(v => v.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(v => v.UsuarioId).HasColumnName("usuario_id");
+        builder.Property(v => v.CreadorUsuarioId).HasColumnName("creador_usuario_id").IsRequired();
+        builder.Property(v => v.Pantalla).HasColumnName("pantalla").HasMaxLength(VistaInforme.LongitudMaximaPantalla).IsRequired();
+        builder.Property(v => v.Nombre).HasColumnName("nombre").HasMaxLength(VistaInforme.LongitudMaximaNombre).IsRequired();
+        builder.Property(v => v.ConfiguracionJson).HasColumnName("configuracion").IsRequired();
+        builder.Property(v => v.EsPredeterminada).HasColumnName("es_predeterminada").IsRequired();
+        builder.Property(v => v.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(v => v.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(v => new { v.EmpresaId, v.Pantalla }).HasDatabaseName("ix_vista_informe_empresa_pantalla");
+        builder.HasIndex(v => new { v.EmpresaId, v.UsuarioId, v.Pantalla }).HasDatabaseName("ix_vista_informe_empresa_usuario_pantalla");
+        builder.Ignore(v => v.EventosDominio);
+    }
+}

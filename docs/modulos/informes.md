@@ -24,8 +24,28 @@ listado se puede analizar sin salir de la pantalla:
 
 En los listados que no usan el grid directamente, el botón **«Analizar»** de la barra de la tabla la
 abre en este grid conservando el HTML original de cada celda (etiquetas de estado, enlaces y
-**botones de acción** de la fila), de modo que el análisis no rompe la operativa. Es una función de
-interfaz: no añade endpoints ni persistencia de servidor.
+**botones de acción** de la fila), de modo que el análisis no rompe la operativa.
+
+### Vistas de informe guardadas (por usuario y plantillas de empresa)
+
+Cualquier disposición del grid se puede **guardar como vista** con nombre desde el botón
+**«Vistas»**. Una vista guarda la configuración completa (columnas visibles y su orden, agrupación,
+agregados por columna, columnas calculadas, ordenación y filtros) y se recuerda en **servidor**, de
+modo que acompaña al usuario entre equipos y navegadores.
+
+- **Privada**: solo la ve quien la crea. Puede marcarse una como **predeterminada** de esa pantalla.
+- **Plantilla de empresa**: al **compartir** una vista, pasa a ser visible para todos los usuarios de
+  la empresa. Publicar, editar o borrar plantillas de empresa requiere el permiso `empresa.ajustes`;
+  las vistas privadas las gestiona su propietario.
+
+Las vistas pertenecen al grupo (holding) y se acotan a la empresa activa (aislamiento multiempresa).
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `GET` | `/informes/vistas?pantalla=` | permiso `informe.leer` | Vistas visibles para el usuario (propias + plantillas de empresa). |
+| `POST` | `/informes/vistas` | permiso `informe.leer` | Guarda una vista (privada; `compartir` requiere `empresa.ajustes`). |
+| `PUT` | `/informes/vistas/{id}` | permiso `informe.leer` | Actualiza nombre, disposición o marca de predeterminada. |
+| `DELETE` | `/informes/vistas/{id}` | permiso `informe.leer` | Elimina una vista (propia, o plantilla con `empresa.ajustes`). |
 
 ## Dashboard
 

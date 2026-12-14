@@ -276,6 +276,7 @@ app.MapearProyectos();
 app.MapearTesoreria();
 app.MapearDocumentos();
 app.MapearInformes();
+app.MapearVistasInforme();
 app.MapearPortal();
 app.MapearAuditoria();
 app.MapearDivisas();

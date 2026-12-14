@@ -731,6 +731,69 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("visibilidad_actividad", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.VistaInforme", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("ConfiguracionJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("configuracion");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("CreadorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creador_usuario_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<bool>("EsPredeterminada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_predeterminada");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Pantalla")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("pantalla");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Pantalla")
+                        .HasDatabaseName("ix_vista_informe_empresa_pantalla");
+
+                    b.HasIndex("EmpresaId", "UsuarioId", "Pantalla")
+                        .HasDatabaseName("ix_vista_informe_empresa_usuario_pantalla");
+
+                    b.ToTable("vista_informe", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Empresa", b =>
                 {
                     b.OwnsOne("AlxorCore.Nucleo.Comun.Direccion", "Direccion", b1 =>

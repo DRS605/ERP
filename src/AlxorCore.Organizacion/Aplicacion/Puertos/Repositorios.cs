@@ -103,3 +103,22 @@ public interface IResolverSerie
 {
     Task<string?> ResolverPrefijoAsync(Guid empresaId, TipoDocumento tipoDocumento, Guid? terceroId, CancellationToken ct = default);
 }
+
+/// <summary>Repositorio de vistas de informe guardadas (privadas por usuario y plantillas de empresa).</summary>
+public interface IRepositorioVistasInforme
+{
+    void Agregar(VistaInforme vista);
+
+    void Eliminar(VistaInforme vista);
+
+    Task<VistaInforme?> ObtenerAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Vistas visibles para un usuario en una pantalla de una empresa: las suyas privadas más las
+    /// plantillas de empresa compartidas.
+    /// </summary>
+    Task<IReadOnlyList<VistaInforme>> ListarVisiblesAsync(Guid empresaId, Guid usuarioId, string pantalla, CancellationToken ct = default);
+
+    /// <summary>Vistas privadas del usuario en una pantalla (para gestionar la predeterminada).</summary>
+    Task<IReadOnlyList<VistaInforme>> ListarPrivadasAsync(Guid empresaId, Guid usuarioId, string pantalla, CancellationToken ct = default);
+}

@@ -344,6 +344,30 @@ internal sealed class RepositorioAjustes : IRepositorioAjustes
         await _contexto.Ajustes.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
 }
 
+internal sealed class RepositorioVistasInforme : IRepositorioVistasInforme
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioVistasInforme(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(VistaInforme vista) => _contexto.VistasInforme.Add(vista);
+
+    public void Eliminar(VistaInforme vista) => _contexto.VistasInforme.Remove(vista);
+
+    public Task<VistaInforme?> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.VistasInforme.SingleOrDefaultAsync(v => v.Id == id, ct);
+
+    public async Task<IReadOnlyList<VistaInforme>> ListarVisiblesAsync(Guid empresaId, Guid usuarioId, string pantalla, CancellationToken ct = default) =>
+        await _contexto.VistasInforme.AsNoTracking()
+            .Where(v => v.EmpresaId == empresaId && v.Pantalla == pantalla && (v.UsuarioId == usuarioId || v.UsuarioId == null))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<VistaInforme>> ListarPrivadasAsync(Guid empresaId, Guid usuarioId, string pantalla, CancellationToken ct = default) =>
+        await _contexto.VistasInforme
+            .Where(v => v.EmpresaId == empresaId && v.Pantalla == pantalla && v.UsuarioId == usuarioId)
+            .ToListAsync(ct).ConfigureAwait(false);
+}
+
 /// <summary>
 /// Adaptador del puerto <see cref="AlxorCore.Nucleo.Aplicacion.IAjustes"/>: resuelve el valor efectivo de un
 /// ajuste aplicando la cascada empresa → grupo → valor por defecto del catálogo, y lo convierte al tipo

@@ -60,6 +60,8 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioBloqueosDocumento, RepositorioBloqueosDocumento>();
         servicios.AddScoped<IControlBloqueoDocumentos, AdaptadorControlBloqueoDocumentos>();
         servicios.AddScoped<GestionBloqueosDocumento>();
+        servicios.AddScoped<IRepositorioVistasInforme, RepositorioVistasInforme>();
+        servicios.AddScoped<GestionVistasInforme>();
 
         servicios.AddScoped<CrearActividad>();
         servicios.AddScoped<ListarActividades>();

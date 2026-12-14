@@ -291,6 +291,21 @@
     .grid-colmenu-pop .gfx-fmt { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer; }
     .grid-colmenu-pop .gfx-fmt input { width:auto; margin:0; }
     table.grid-rep tfoot .agg-v, table.grid-rep .grp-sub .agg-v { font-variant-numeric:tabular-nums; }
+    .grid-vistas { position:relative; }
+    .grid-colmenu-pop.gv-pop { width:288px; }
+    .grid-colmenu-pop .gv-item { display:flex; align-items:center; gap:4px; border-radius:8px; }
+    .grid-colmenu-pop .gv-item:hover { background:var(--accent-soft); }
+    .grid-colmenu-pop .gv-apply { flex:1 1 auto; display:flex; align-items:center; gap:7px; border:none; background:none; color:var(--ink); font-size:13px; text-align:left; padding:6px 8px; cursor:pointer; overflow:hidden; }
+    .grid-colmenu-pop .gv-apply .gv-nom { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .grid-colmenu-pop .gv-star { color:#e0a500; flex:none; }
+    .grid-colmenu-pop .gv-tag { flex:none; font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:1px 7px; }
+    .grid-colmenu-pop .gv-acts { display:flex; gap:2px; flex:none; padding-right:4px; }
+    .grid-colmenu-pop .gv-acts button { border:none; background:none; color:var(--muted); cursor:pointer; font-size:12.5px; line-height:1; padding:3px 4px; border-radius:6px; }
+    .grid-colmenu-pop .gv-acts button:hover { background:var(--surface); color:var(--ink); }
+    .grid-colmenu-pop .gv-info { padding:6px 8px 10px; font-size:12.5px; color:var(--muted); }
+    .grid-colmenu-pop .gv-opts { display:flex; flex-direction:column; gap:4px; }
+    .grid-colmenu-pop .gv-opts label { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); cursor:pointer; }
+    .grid-colmenu-pop .gv-opts input { width:auto; margin:0; }
     .grid-empty-cell { padding:34px 20px; text-align:center; color:var(--muted); }
     table.grid-rep th.grid-selcol, table.grid-rep td.grid-selcol { width:38px; text-align:center; padding-left:14px; padding-right:6px; cursor:default; }
     table.grid-rep th.grid-selcol input, table.grid-rep td.grid-selcol input { width:auto; margin:0; cursor:pointer; }
@@ -580,6 +595,8 @@
     const API = "";
     const APP_BUILD="2026.1";   // versión visible (marcador interno: meta coreevo-build)
     let token=null, empresa=null, usuario=null, vista="inicio";
+    let permisosSesion=[];
+    const puedePermiso = p => permisosSesion.includes(p);
     const eur = n => (Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
     const ent = n => (Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:0});   // entero con separador de miles
     const fdate = s => { if(!s) return ""; const p=String(s).slice(0,10).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(s); };
@@ -729,7 +746,7 @@
     async function activarEmpresa(emp){
       try{
         const sel=await api("/empresas/"+emp.id+"/seleccionar",{method:"POST"});
-        token=sel.token; empresa=emp; arrancar();
+        token=sel.token; empresa=emp; permisosSesion=sel.permisos||[]; arrancar();
       }catch(e){
         if(/dos pasos/i.test(e.message||"")){
           window._emp2faPendiente=emp;
@@ -1252,7 +1269,8 @@
         ${numBase.length?`<div class="gfx-chips">${numBase.map(x=>`<button type="button" onclick="event.stopPropagation();gridFxIns('${c}',${JSON.stringify(x.label).replace(/"/g,'&quot;')})">${cpEscapar(x.label)}</button>`).join("")}</div>`:''}
         <div class="gfx-foot"><label class="gfx-fmt"><input type="checkbox" id="gfxm_${c}"/> €</label><button class="btn small secondary" onclick="event.stopPropagation();gridAddFormula('${c}')">Añadir</button></div></div>`;
       const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${c}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${c}"><div class="gcm-h">Columnas y resumen</div>${filasCol}${fxForm}</div></div>`;
-      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${st.opciones.toolbar||''}${grp}</div><div class="grid-tools">${menu}<button class="btn small ghost" onclick="gridCsv('${c}')">↓ CSV</button></div></div>`;
+      const vistasCtl=st.opciones.vistas!==false?_gridVistasHtml(st):'';
+      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${st.opciones.toolbar||''}${grp}</div><div class="grid-tools">${vistasCtl}${menu}<button class="btn small ghost" onclick="gridCsv('${c}')">↓ CSV</button></div></div>`;
       const selTh=sel?`<th class="grid-selcol"><input type="checkbox" id="gmaster_${c}" onclick="gridSelAll('${c}',this)" title="Marcar/desmarcar visibles"/></th>`:'';
       const ths=cols.map(col=>{ const ind=st.sortK===col.k?`<span class="sort-ind">${st.sortDir==="asc"?"▲":"▼"}</span>`:"";
         return `<th class="${_gridNum(col)?'num':''}" draggable="true" ondragstart="gridDragStart(event,'${col.k}')" ondragover="gridDragOver(event,this)" ondragleave="this.classList.remove('drag-over')" ondrop="gridDrop(event,'${c}','${col.k}',this)" ondragend="gridDragEnd('${c}')" onclick="gridSort('${c}','${col.k}')"${col.ancho?` style="width:${col.ancho}"`:''}>${cpEscapar(col.label)}${ind}</th>`; }).join("");
@@ -1290,6 +1308,52 @@
       st.formulas=st.formulas.filter(f=>f.k!==k); st.orden=st.orden.filter(x=>x!==k); st.ocultas.delete(k); if(st.aggs) delete st.aggs[k];
       if(st.sortK===k) st.sortK=null; if(st.grupo===k) st.grupo=null;
       _gridRebuildCols(st); st._menu=true; _gridSave(st); _gridRefresh(clave); }
+    /* ----- Vistas de informe guardadas (servidor: privadas + plantillas de empresa) ----- */
+    // Serializa la disposición actual del grid (lo que se guarda como «vista»).
+    function _gridConfig(st){ return JSON.stringify({ orden:st.orden, ocultas:[...st.ocultas], sortK:st.sortK, sortDir:st.sortDir, grupo:st.grupo, aggs:st.aggs, formulas:st.formulas }); }
+    function _gridAplicarConfig(st,cfg){
+      try{ const c=typeof cfg==="string"?JSON.parse(cfg):cfg;
+        st.formulas=Array.isArray(c.formulas)?c.formulas:[];
+        _gridRebuildCols(st);
+        const keys=st.columnas.map(x=>x.k);
+        st.orden=(Array.isArray(c.orden)?c.orden:keys).filter(k=>keys.includes(k));
+        keys.forEach(k=>{ if(!st.orden.includes(k)) st.orden.push(k); });
+        st.ocultas=new Set((c.ocultas||[]).filter(k=>keys.includes(k)));
+        st.aggs=c.aggs||{}; st.sortK=c.sortK||null; st.sortDir=c.sortDir||"asc"; st.grupo=c.grupo||null;
+      }catch(e){}
+    }
+    function _gridVistasHtml(st){ const c=st.clave, vs=st.vistas;
+      const puedeComp=typeof puedePermiso==="function"&&puedePermiso("empresa.ajustes");
+      const lista = vs==null ? '<div class="gv-info">Cargando…</div>'
+        : (vs.length ? vs.map(v=>{
+            const marca = v.compartida?'<span class="gv-tag">empresa</span>':(v.predeterminada?'<span class="gv-star" title="Predeterminada">★</span>':'');
+            const acts = (v.mia||(v.compartida&&puedeComp))?`<span class="gv-acts"><button title="Sobrescribir con la vista actual" onclick="event.stopPropagation();gridActualizarVista('${c}','${v.id}')">⤓</button><button title="Eliminar" onclick="event.stopPropagation();gridBorrarVista('${c}','${v.id}')">✕</button></span>`:'';
+            return `<div class="gv-item"><button class="gv-apply" onclick="gridAplicarVista('${c}','${v.id}')">${marca}<span class="gv-nom">${cpEscapar(v.nombre)}</span></button>${acts}</div>`;
+          }).join("") : '<div class="gv-info">Aún no hay vistas guardadas.</div>');
+      const form=`<div class="gfx"><div class="gfx-h">Guardar vista actual</div>
+        <input class="gfx-i" id="gvn_${c}" maxlength="80" placeholder="Nombre (p. ej. Pendientes por proveedor)"/>
+        <div class="gv-opts"><label><input type="checkbox" id="gvp_${c}"/> Predeterminada</label>${puedeComp?`<label><input type="checkbox" id="gvs_${c}"/> Compartir con la empresa</label>`:''}</div>
+        <button class="btn small secondary" onclick="event.stopPropagation();gridGuardarVista('${c}')">Guardar</button></div>`;
+      return `<div class="grid-vistas"><button class="btn small secondary" onclick="gridVistasMenu('${c}',event)">★ Vistas ▾</button><div class="grid-colmenu-pop gv-pop${st._vmenu?' open':''}" id="gvm_${c}"><div class="gcm-h">Vistas guardadas</div>${lista}${form}</div></div>`;
+    }
+    async function gridVistasMenu(clave,ev){ if(ev) ev.stopPropagation(); const st=_grids[clave]; if(!st) return; st._vmenu=!st._vmenu; _gridRefresh(clave); if(st._vmenu && st.vistas==null) await gridCargarVistas(clave); }
+    async function gridCargarVistas(clave){ const st=_grids[clave]; if(!st) return; try{ st.vistas=await api("/informes/vistas?pantalla="+encodeURIComponent(st.clave)); }catch(e){ st.vistas=[]; } if(st._vmenu) _gridRefresh(clave); }
+    function gridAplicarVista(clave,id){ const st=_grids[clave]; if(!st) return; const v=(st.vistas||[]).find(x=>String(x.id)===String(id)); if(!v) return;
+      _gridAplicarConfig(st,v.configuracionJson); st._vmenu=false; _gridSave(st); _gridRefresh(clave); toast('Vista «'+v.nombre+'» aplicada.',"ok"); }
+    async function gridGuardarVista(clave){ const st=_grids[clave]; if(!st) return;
+      const nom=((document.getElementById("gvn_"+clave)||{}).value||"").trim(); if(!nom){ toast("Pon un nombre a la vista.","neg"); return; }
+      const compartir=!!(document.getElementById("gvs_"+clave)||{}).checked, predeterminada=!!(document.getElementById("gvp_"+clave)||{}).checked;
+      try{ await api("/informes/vistas",{method:"POST",body:JSON.stringify({pantalla:st.clave,nombre:nom,configuracion:_gridConfig(st),compartir,predeterminada})});
+        toast("Vista guardada.","ok"); await gridCargarVistas(clave);
+      }catch(e){ toast(e.message,"err"); } }
+    async function gridActualizarVista(clave,id){ const st=_grids[clave]; if(!st) return; const v=(st.vistas||[]).find(x=>String(x.id)===String(id)); if(!v) return;
+      try{ await api("/informes/vistas/"+id,{method:"PUT",body:JSON.stringify({nombre:v.nombre,configuracion:_gridConfig(st),predeterminada:!!v.predeterminada})});
+        toast('Vista «'+v.nombre+'» actualizada.',"ok"); await gridCargarVistas(clave);
+      }catch(e){ toast(e.message,"err"); } }
+    async function gridBorrarVista(clave,id){ const st=_grids[clave]; if(!st) return; const v=(st.vistas||[]).find(x=>String(x.id)===String(id));
+      if(!confirm('¿Eliminar la vista «'+(v?v.nombre:"")+'»?')) return;
+      try{ await api("/informes/vistas/"+id,{method:"DELETE"}); toast("Vista eliminada.","ok"); await gridCargarVistas(clave);
+      }catch(e){ toast(e.message,"err"); } }
     // Selección múltiple y filtros por columna
     function gridSelRow(clave,id,chk){ const st=_grids[clave]; if(!st) return; if(chk.checked) st.sel.add(id); else st.sel.delete(id); _gridRefreshBody(clave); }
     function gridSelAll(clave,chk){ const st=_grids[clave]; if(!st) return; const rows=_gridFilas(st); rows.forEach(r=>{ const id=String(st.selId(r)); if(chk.checked) st.sel.add(id); else st.sel.delete(id); }); _gridRefreshBody(clave); }
@@ -1316,6 +1380,7 @@
     function gridCsv(clave){ const st=_grids[clave]; if(st) _gridExport(st,_gridFilas(st),""); }
     function gridCsvSeleccion(clave){ const st=_grids[clave]; if(!st) return; const sel=gridSeleccion(clave); if(!sel.length){ toast("No hay filas seleccionadas.","neg"); return; } _gridExport(st,sel,"-seleccion"); }
     document.addEventListener("click",e=>{ if(!e.target.closest(".grid-colmenu")){ Object.values(_grids).forEach(st=>{ if(st._menu){ st._menu=false; _gridRefresh(st.clave); } }); } });
+    document.addEventListener("click",e=>{ if(!e.target.closest(".grid-vistas")){ Object.values(_grids).forEach(st=>{ if(st._vmenu){ st._vmenu=false; _gridRefresh(st.clave); } }); } });
     const vacio = (ico,titulo,texto,accion="") => `<div class="empty"><div class="big">${ICON[ico]}</div><h3>${titulo}</h3><p>${texto}</p><div style="margin-top:16px">${accion}</div></div>`;
 
     /* ---------- Listados con filtros y paginación en servidor ----------
