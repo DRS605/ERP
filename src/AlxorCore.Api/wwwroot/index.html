@@ -277,6 +277,10 @@
     .grid-colmenu-pop .ci input { width:auto; margin:0; }
     .grid-colmenu-pop .ci .gr { margin-left:auto; color:var(--muted); font-size:10.5px; cursor:grab; }
     .grid-empty-cell { padding:34px 20px; text-align:center; color:var(--muted); }
+    table.grid-rep th.grid-selcol, table.grid-rep td.grid-selcol { width:38px; text-align:center; padding-left:14px; padding-right:6px; cursor:default; }
+    table.grid-rep th.grid-selcol input, table.grid-rep td.grid-selcol input { width:auto; margin:0; cursor:pointer; }
+    table.grid-rep tr.grid-filtro th { padding:6px 10px; background:var(--surface); border-bottom:1px solid var(--line); cursor:default; text-transform:none; }
+    table.grid-rep tr.grid-filtro input.gf { width:100%; padding:6px 9px; font-size:12px; border-radius:7px; font-weight:400; }
 
     /* ---------- TPV / Tickets ---------- */
     .tpv { display:grid; grid-template-columns: 1fr 380px; gap: 20px; align-items:start; }
@@ -1006,19 +1010,30 @@
       const g=_gridLoad(clave), keys=columnas.map(c=>c.k);
       let orden=(g.orden||opciones.orden||keys).filter(k=>keys.includes(k));
       keys.forEach(k=>{ if(!orden.includes(k)) orden.push(k); });
+      const prev=_grids[clave];
       const st={ clave, columnas, filas, opciones, orden,
         ocultas:new Set((g.ocultas||opciones.ocultas||[]).filter(k=>keys.includes(k))),
         sortK:(g.sortK!==undefined?g.sortK:opciones.sortK)||null,
         sortDir:g.sortDir||opciones.sortDir||"asc",
         grupo:(g.grupo!==undefined?g.grupo:opciones.grupo)||null,
-        _menu:false };
+        _menu:false,
+        sel:new Set(), filtros:{},
+        selId: opciones.selId || (r=>r.id),
+        selImporte: opciones.selImporte || null };
+      // Conserva la selección y los filtros al recargar los mismos datos (p. ej. tras una acción).
+      if(prev && opciones.conservar!==false){ st.sel=prev.sel||st.sel; st.filtros=prev.filtros||st.filtros; }
       _grids[clave]=st;
       return `<div class="grid-wrap" id="grid_${clave}">${_gridInner(st)}</div>`;
     }
     const _gridCol = (st,k) => st.columnas.find(c=>c.k===k);
     const _gridColsVis = st => st.orden.map(k=>_gridCol(st,k)).filter(c=>c&&!st.ocultas.has(c.k));
+    function _gridTextoCelda(col,row){ const v=_gridVal(col,row); if(v==null) return ""; if(col.tipo==="eur") return eur(v); if(col.tipo==="fecha") return fdate(v); return String(v); }
     function _gridFilas(st){
-      let rows=[...st.filas]; const sc=st.sortK?_gridCol(st,st.sortK):null;
+      let rows=[...st.filas];
+      // Filtros por columna (fila de filtros tipo «contiene texto»), normalizados sin acentos.
+      const fks=Object.keys(st.filtros||{}).filter(k=>(st.filtros[k]||"").trim()!=="");
+      if(fks.length){ rows=rows.filter(r=>fks.every(k=>{ const c=_gridCol(st,k); if(!c) return true; return cmpNorm(_gridTextoCelda(c,r)).includes(cmpNorm(st.filtros[k])); })); }
+      const sc=st.sortK?_gridCol(st,st.sortK):null;
       if(sc){ const num=_gridNum(sc);
         rows.sort((a,b)=>{ const va=_gridVal(sc,a), vb=_gridVal(sc,b); let r;
           if(num) r=(Number(va)||0)-(Number(vb)||0);
@@ -1028,44 +1043,82 @@
     }
     function _gridAgrega(cols,rows){ const s={}; cols.forEach(c=>{ if(c.agg==="suma") s[c.k]=rows.reduce((a,r)=>a+(Number(_gridVal(c,r))||0),0); }); return s; }
     const _gridImporte = (c,v) => c.tipo==="eur"?eur(v):numCant(v);
-    function _gridFilaAgr(st,cols,rows,etq,clase){
+    function _gridFilaAgr(st,cols,rows,etq,sel){
       const s=_gridAgrega(cols,rows); if(!Object.keys(s).length) return "";
+      const lead=sel?'<td></td>':'';
       const tds=cols.map((c,i)=>{ const cls=_gridNum(c)?' class="num"':'';
         if(i===0) return `<td>${cpEscapar(etq)}</td>`;
         return `<td${cls}>${s[c.k]!==undefined?_gridImporte(c,s[c.k]):""}</td>`; }).join("");
-      return clase==="tfoot"?`<tfoot><tr>${tds}</tr></tfoot>`:`<tr class="${clase}">${tds}</tr>`;
+      return lead+tds;
     }
-    function _gridInner(st){
-      const cols=_gridColsVis(st), rows=_gridFilas(st);
-      const grupables=st.columnas.filter(c=>c.grupo);
-      const grp=grupables.length?`<div class="grp"><label>Agrupar por</label><select class="mini" onchange="gridGroup('${st.clave}',this.value)"><option value="">(sin agrupar)</option>${grupables.map(c=>`<option value="${c.k}"${st.grupo===c.k?' selected':''}>${cpEscapar(c.label)}</option>`).join("")}</select></div>`:`<span class="muted" style="font-size:12.5px">${rows.length} registro${rows.length===1?'':'s'}</span>`;
-      const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${st.clave}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${st.clave}">${st.orden.map(k=>{const c=_gridCol(st,k);return `<label class="ci"><input type="checkbox" ${st.ocultas.has(k)?'':'checked'} onchange="gridToggleCol('${st.clave}','${k}')"/> ${cpEscapar(c.label)}</label>`;}).join("")}</div></div>`;
-      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${grp}</div><div class="grid-tools">${menu}<button class="btn small ghost" onclick="gridCsv('${st.clave}')">↓ CSV</button></div></div>`;
-      const ths=cols.map(c=>{ const ind=st.sortK===c.k?`<span class="sort-ind">${st.sortDir==="asc"?"▲":"▼"}</span>`:"";
-        return `<th class="${_gridNum(c)?'num':''}" draggable="true" ondragstart="gridDragStart(event,'${c.k}')" ondragover="gridDragOver(event,this)" ondragleave="this.classList.remove('drag-over')" ondrop="gridDrop(event,'${st.clave}','${c.k}',this)" ondragend="gridDragEnd('${st.clave}')" onclick="gridSort('${st.clave}','${c.k}')"${c.ancho?` style="width:${c.ancho}"`:''}>${cpEscapar(c.label)}${ind}</th>`; }).join("");
-      let body="";
-      if(!rows.length){ body=`<tr><td class="grid-empty-cell" colspan="${cols.length}">Sin registros.</td></tr>`; }
-      else if(st.grupo){ const gc=_gridCol(st,st.grupo), gs={};
+    function _gridRowHtml(st,cols,r,sel){
+      const chk=sel?`<td class="grid-selcol"><input type="checkbox" ${st.sel.has(String(st.selId(r)))?'checked':''} onclick="gridSelRow('${st.clave}','${String(st.selId(r)).replace(/'/g,"")}',this)"/></td>`:'';
+      return `<tr>${chk}${cols.map(c=>`<td class="${_gridNum(c)?'num':''}">${_gridCell(c,r)}</td>`).join("")}</tr>`;
+    }
+    function _gridBodyHtml(st,cols,rows){
+      const sel=!!st.opciones.seleccion, ncol=cols.length+(sel?1:0);
+      if(!rows.length) return `<tr><td class="grid-empty-cell" colspan="${ncol}">Sin registros.</td></tr>`;
+      if(st.grupo){ const gc=_gridCol(st,st.grupo), gs={}; let out="";
         rows.forEach(r=>{ const gv=_gridVal(gc,r); const key=(gv==null||gv==="")?"—":String(gv); (gs[key]=gs[key]||[]).push(r); });
         Object.keys(gs).sort((a,b)=>a.localeCompare(b,"es",{sensitivity:"base"})).forEach(key=>{ const gr=gs[key];
-          body+=`<tr class="grp-row"><td colspan="${cols.length}">${cpEscapar(key)} · ${gr.length}</td></tr>`;
-          body+=gr.map(r=>`<tr>${cols.map(c=>`<td class="${_gridNum(c)?'num':''}">${_gridCell(c,r)}</td>`).join("")}</tr>`).join("");
-          body+=_gridFilaAgr(st,cols,gr,"Subtotal "+key,"grp-sub"); }); }
-      else { body=rows.map(r=>`<tr>${cols.map(c=>`<td class="${_gridNum(c)?'num':''}">${_gridCell(c,r)}</td>`).join("")}</tr>`).join(""); }
-      const foot=_gridFilaAgr(st,cols,rows,"Total · "+rows.length,"tfoot");
-      return toolbar+`<table class="lista-limpia grid-rep" data-pro="1"><thead><tr>${ths}</tr></thead><tbody>${body}</tbody>${foot}</table>`;
+          out+=`<tr class="grp-row"><td colspan="${ncol}">${cpEscapar(key)} · ${gr.length}</td></tr>`;
+          out+=gr.map(r=>_gridRowHtml(st,cols,r,sel)).join("");
+          const sub=_gridFilaAgr(st,cols,gr,"Subtotal "+key,sel); if(sub) out+=`<tr class="grp-sub">${sub}</tr>`; });
+        return out; }
+      return rows.map(r=>_gridRowHtml(st,cols,r,sel)).join("");
     }
+    function _gridFootHtml(st,cols,rows){ const sel=!!st.opciones.seleccion; const f=_gridFilaAgr(st,cols,rows,"Total · "+rows.length,sel); return f?`<tr>${f}</tr>`:''; }
+    function _gridSelBarHtml(st,rows){
+      if(!st.opciones.seleccion) return "";
+      const n=st.sel.size;
+      let imp="";
+      if(st.selImporte && n){ const suma=st.filas.filter(r=>st.sel.has(String(st.selId(r)))).reduce((a,r)=>a+(Number(st.selImporte(r))||0),0); imp=` · <strong>${eur(suma)}</strong>`; }
+      const accs=(st.opciones.accionesSel||[]).map(a=>`<button class="btn small ${a.clase||'secondary'}" ${n?'':'disabled'} onclick="${a.fn}('${st.clave}')">${a.label}</button>`).join(" ");
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 20px;border-top:1px solid var(--line);flex-wrap:wrap;background:var(--bg)">
+        <div style="font-size:13px"><strong>${n}</strong> seleccionado${n===1?'':'s'}${imp}
+          <button class="btn small ghost" style="margin-left:8px" onclick="gridSelVisibles('${st.clave}')">Marcar visibles</button>
+          <button class="btn small ghost" onclick="gridSelNone('${st.clave}')">Desmarcar</button>
+          <button class="btn small ghost" onclick="gridSelInvert('${st.clave}')">Invertir</button></div>
+        <div class="grid-tools">${accs}</div></div>`;
+    }
+    function _gridInner(st){
+      const cols=_gridColsVis(st), rows=_gridFilas(st), sel=!!st.opciones.seleccion, c=st.clave;
+      const grupables=st.columnas.filter(x=>x.grupo);
+      const cuenta=`<span class="muted" id="gcount_${c}" style="font-size:12.5px">${rows.length} registro${rows.length===1?'':'s'}</span>`;
+      const grp=grupables.length?`<div class="grp"><label>Agrupar por</label><select class="mini" onchange="gridGroup('${c}',this.value)"><option value="">(sin agrupar)</option>${grupables.map(x=>`<option value="${x.k}"${st.grupo===x.k?' selected':''}>${cpEscapar(x.label)}</option>`).join("")}</select></div>${cuenta}`:cuenta;
+      const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${c}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${c}">${st.orden.map(k=>{const col=_gridCol(st,k);return `<label class="ci"><input type="checkbox" ${st.ocultas.has(k)?'':'checked'} onchange="gridToggleCol('${c}','${k}')"/> ${cpEscapar(col.label)}</label>`;}).join("")}</div></div>`;
+      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${st.opciones.toolbar||''}${grp}</div><div class="grid-tools">${menu}<button class="btn small ghost" onclick="gridCsv('${c}')">↓ CSV</button></div></div>`;
+      const selTh=sel?`<th class="grid-selcol"><input type="checkbox" id="gmaster_${c}" onclick="gridSelAll('${c}',this)" title="Marcar/desmarcar visibles"/></th>`:'';
+      const ths=cols.map(col=>{ const ind=st.sortK===col.k?`<span class="sort-ind">${st.sortDir==="asc"?"▲":"▼"}</span>`:"";
+        return `<th class="${_gridNum(col)?'num':''}" draggable="true" ondragstart="gridDragStart(event,'${col.k}')" ondragover="gridDragOver(event,this)" ondragleave="this.classList.remove('drag-over')" ondrop="gridDrop(event,'${c}','${col.k}',this)" ondragend="gridDragEnd('${c}')" onclick="gridSort('${c}','${col.k}')"${col.ancho?` style="width:${col.ancho}"`:''}>${cpEscapar(col.label)}${ind}</th>`; }).join("");
+      const filtroRow=st.opciones.filtroFila?`<tr class="grid-filtro">${sel?'<th></th>':''}${cols.map(col=>`<th><input class="gf" value="${(st.filtros[col.k]||'').replace(/"/g,'&quot;')}" oninput="gridFiltro('${c}','${col.k}',this.value)" placeholder="filtrar…"/></th>`).join("")}</tr>`:'';
+      return toolbar+`<table class="lista-limpia grid-rep" data-pro="1"><thead><tr>${selTh}${ths}</tr>${filtroRow}</thead><tbody id="gbody_${c}">${_gridBodyHtml(st,cols,rows)}</tbody><tfoot id="gfoot_${c}">${_gridFootHtml(st,cols,rows)}</tfoot></table><div id="gsel_${c}">${_gridSelBarHtml(st,rows)}</div>`;
+    }
+    function _gridRefreshBody(clave){ const st=_grids[clave]; if(!st) return; const cols=_gridColsVis(st), rows=_gridFilas(st);
+      const b=document.getElementById("gbody_"+clave); if(b) b.innerHTML=_gridBodyHtml(st,cols,rows);
+      const f=document.getElementById("gfoot_"+clave); if(f) f.innerHTML=_gridFootHtml(st,cols,rows);
+      const s=document.getElementById("gsel_"+clave); if(s) s.innerHTML=_gridSelBarHtml(st,rows);
+      const cnt=document.getElementById("gcount_"+clave); if(cnt) cnt.textContent=rows.length+" registro"+(rows.length===1?'':'s');
+      const m=document.getElementById("gmaster_"+clave); if(m){ const ids=rows.map(r=>String(st.selId(r))); m.checked=ids.length>0&&ids.every(id=>st.sel.has(id)); m.indeterminate=!m.checked&&ids.some(id=>st.sel.has(id)); } }
     function _gridRefresh(clave){ const el=document.getElementById("grid_"+clave); if(el&&_grids[clave]) el.innerHTML=_gridInner(_grids[clave]); }
     function gridSort(clave,k){ const st=_grids[clave]; if(!st) return; if(st.sortK===k) st.sortDir=st.sortDir==="asc"?"desc":"asc"; else { st.sortK=k; st.sortDir="asc"; } _gridSave(st); _gridRefresh(clave); }
     function gridToggleCol(clave,k){ const st=_grids[clave]; if(!st) return; if(st.ocultas.has(k)) st.ocultas.delete(k); else st.ocultas.add(k); st._menu=true; _gridSave(st); _gridRefresh(clave); }
     function gridGroup(clave,k){ const st=_grids[clave]; if(!st) return; st.grupo=k||null; _gridSave(st); _gridRefresh(clave); }
     function gridMenu(clave,ev){ if(ev) ev.stopPropagation(); const st=_grids[clave]; if(!st) return; st._menu=!st._menu; _gridRefresh(clave); }
+    // Selección múltiple y filtros por columna
+    function gridSelRow(clave,id,chk){ const st=_grids[clave]; if(!st) return; if(chk.checked) st.sel.add(id); else st.sel.delete(id); _gridRefreshBody(clave); }
+    function gridSelAll(clave,chk){ const st=_grids[clave]; if(!st) return; const rows=_gridFilas(st); rows.forEach(r=>{ const id=String(st.selId(r)); if(chk.checked) st.sel.add(id); else st.sel.delete(id); }); _gridRefreshBody(clave); }
+    function gridSelVisibles(clave){ const st=_grids[clave]; if(!st) return; _gridFilas(st).forEach(r=>st.sel.add(String(st.selId(r)))); _gridRefreshBody(clave); }
+    function gridSelNone(clave){ const st=_grids[clave]; if(!st) return; st.sel.clear(); _gridRefreshBody(clave); }
+    function gridSelInvert(clave){ const st=_grids[clave]; if(!st) return; _gridFilas(st).forEach(r=>{ const id=String(st.selId(r)); if(st.sel.has(id)) st.sel.delete(id); else st.sel.add(id); }); _gridRefreshBody(clave); }
+    function gridFiltro(clave,k,v){ const st=_grids[clave]; if(!st) return; st.filtros[k]=v; _gridRefreshBody(clave); }
+    function gridSeleccion(clave){ const st=_grids[clave]; if(!st) return []; return st.filas.filter(r=>st.sel.has(String(st.selId(r)))); }
     let _gridDragK=null;
     function gridDragStart(ev,k){ _gridDragK=k; try{ev.dataTransfer.effectAllowed="move"; ev.dataTransfer.setData("text/plain",k);}catch(e){} }
     function gridDragOver(ev,th){ ev.preventDefault(); if(th) th.classList.add("drag-over"); try{ev.dataTransfer.dropEffect="move";}catch(e){} }
     function gridDrop(ev,clave,destK,th){ ev.preventDefault(); if(th) th.classList.remove("drag-over"); const st=_grids[clave]; const src=_gridDragK; _gridDragK=null; if(!st||!src||src===destK) return; const o=st.orden, from=o.indexOf(src); if(from<0) return; o.splice(from,1); const to=o.indexOf(destK); if(to<0) o.push(src); else o.splice(to,0,src); _gridSave(st); _gridRefresh(clave); }
     function gridDragEnd(clave){ _gridDragK=null; const el=document.getElementById("grid_"+clave); if(el) el.querySelectorAll(".drag-over").forEach(x=>x.classList.remove("drag-over")); }
-    function gridCsv(clave){ const st=_grids[clave]; if(!st) return; const cols=_gridColsVis(st), rows=_gridFilas(st);
+    function _gridExport(st,rows,sufijo){ const cols=_gridColsVis(st);
       const esc=v=>{ v=v==null?"":String(v); return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
       const num=v=>(Number(v)||0).toString().replace(".",",");
       const cab=cols.map(c=>esc(c.label)).join(";");
@@ -1073,8 +1126,10 @@
       const s=_gridAgrega(cols,rows); const tot=Object.keys(s).length?cols.map((c,i)=>i===0?"Total":(s[c.k]!==undefined?num(s[c.k]):"")).join(";"):null;
       const todo=[cab,...lin]; if(tot) todo.push(tot);
       const blob=new Blob(["﻿"+todo.join("\r\n")],{type:"text/csv;charset=utf-8"}); const u=URL.createObjectURL(blob);
-      const a=document.createElement("a"); a.href=u; a.download=(st.opciones.csvNombre||clave)+".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1500);
-      try{ toast("CSV exportado.","ok"); }catch(e){} }
+      const a=document.createElement("a"); a.href=u; a.download=(st.opciones.csvNombre||st.clave)+(sufijo||"")+".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1500);
+      try{ toast("CSV exportado ("+rows.length+" filas).","ok"); }catch(e){} }
+    function gridCsv(clave){ const st=_grids[clave]; if(st) _gridExport(st,_gridFilas(st),""); }
+    function gridCsvSeleccion(clave){ const st=_grids[clave]; if(!st) return; const sel=gridSeleccion(clave); if(!sel.length){ toast("No hay filas seleccionadas.","neg"); return; } _gridExport(st,sel,"-seleccion"); }
     document.addEventListener("click",e=>{ if(!e.target.closest(".grid-colmenu")){ Object.values(_grids).forEach(st=>{ if(st._menu){ st._menu=false; _gridRefresh(st.clave); } }); } });
     const vacio = (ico,titulo,texto,accion="") => `<div class="empty"><div class="big">${ICON[ico]}</div><h3>${titulo}</h3><p>${texto}</p><div style="margin-top:16px">${accion}</div></div>`;
 
@@ -1899,8 +1954,22 @@
         {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>(!r.bloqueado&&!r.liquidado)?`<button class="btn small secondary" onclick="modalPagoGasto('${r.id}','${cpEscapar(r.concepto).replace(/'/g,"")}',${r.pendiente})">Pagar</button>`:''},
       ];
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:300px"><div class="kpi"><div class="lbl">Pendiente de pago</div><div class="val">${eur(totalPend)}</div></div></div>`;
-      const cuerpo=gs.length?gridReporte("pagos",cols,filas,{sortK:"fecha",sortDir:"desc",csvNombre:"pagos-proveedores"}):vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
-      view(kpis+panel("Pagos a proveedores",cuerpo));
+      const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pagos-proveedores",
+        seleccion:true, filtroFila:true, selImporte:r=>(r.bloqueado||r.liquidado)?0:r.pendiente,
+        toolbar:`<button class="btn small" onclick="modalGasto()">+ Nuevo</button>`,
+        accionesSel:[{label:"Pagar seleccionados", fn:"pagosPagarSel", clase:"ghost"}] };
+      const cuerpo=gs.length?gridReporte("pagos",cols,filas,opc):vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
+      view(kpis+panel("Documentos de pago",cuerpo));
+    }
+    async function pagosPagarSel(clave){
+      const sel=gridSeleccion(clave).filter(r=>!r.bloqueado&&!r.liquidado&&r.pendiente>0);
+      if(!sel.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
+      const suma=sel.reduce((a,r)=>a+r.pendiente,0);
+      if(!confirm(`Registrar el pago total de ${sel.length} documento(s) por ${eur(suma)} con fecha de hoy?`)) return;
+      const hoy=new Date().toISOString().slice(0,10); let ok=0,err=0;
+      for(const r of sel){ try{ await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:r.id,importe:r.pendiente,fecha:hoy,metodo:null})}); ok++; }catch(e){ err++; } }
+      toast(`${ok} pago(s) registrado(s)`+(err?`, ${err} con error`:"")+".",err?"neg":"ok");
+      vPagos();
     }
     // ---- Producción: órdenes de fabricación sobre la lista de materiales ----
     function estadoPillProd(e){ const m={Planificada:"wait",EnCurso:"part",Terminada:"ok",Cancelada:"neg"}; return `<span class="pill ${m[e]||''}">${e}</span>`; }
@@ -3565,7 +3634,8 @@
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(2,1fr);max-width:560px">
         <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val">${eur(totalPend)}</div></div>
         <div class="kpi ${totalVenc>0?'warn':''}"><div class="lbl">Vencido${nVenc?` · ${nVenc} factura${nVenc>1?'s':''}`:''}</div><div class="val ${totalVenc>0?'neg':''}">${eur(totalVenc)}</div></div></div>`;
-      const cuerpo=fs.length?gridReporte("cobros",cols,filas,{sortK:"vencimiento",csvNombre:"cartera-cobro"}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
+      const cuerpo=fs.length?gridReporte("cobros",cols,filas,{sortK:"vencimiento",csvNombre:"cartera-cobro",filtroFila:true,seleccion:true,selImporte:r=>r.cobrada?0:r.pendiente,
+        accionesSel:[{label:"Exportar selección", fn:"gridCsvSeleccion", clase:"ghost"}]}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
       view(kpis+panel("Cartera de cobro",cuerpo));
     }
     function modalCobro(id,numero,pendiente){
