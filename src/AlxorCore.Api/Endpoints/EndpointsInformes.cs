@@ -148,7 +148,46 @@ public static class EndpointsInformes
             .WithSummary("Genera el XML del SII (libro de facturas emitidas o recibidas) de un mes.")
             .RequierePermiso(Permisos.DatosExportar);
 
+        informes.MapPost("/pdf", PdfAsync)
+            .WithSummary("Genera un PDF A4 del informe tabular recibido, con la cabecera y el pie de la empresa.")
+            .RequierePermiso(Permisos.DatosExportar);
+
         return rutas;
+    }
+
+    /// <summary>Columna de un informe para imprimir: título y si es numérica.</summary>
+    public sealed record ColumnaInformePeticion(string Titulo, bool Numerica = false);
+
+    /// <summary>Petición para generar el PDF de un informe tabular (celdas ya formateadas).</summary>
+    public sealed record InformePdfPeticion(
+        string Titulo,
+        string? Subtitulo,
+        IReadOnlyList<ColumnaInformePeticion> Columnas,
+        IReadOnlyList<IReadOnlyList<string>> Filas,
+        IReadOnlyList<string>? Totales,
+        IReadOnlyList<string>? Estilos = null);
+
+    private static async Task<IResult> PdfAsync(InformePdfPeticion peticion, IContextoEmpresa contexto, AlxorCore.Documentos.Aplicacion.GenerarPdfInforme caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var datos = new AlxorCore.Documentos.Aplicacion.InformePdf(
+            peticion.Titulo,
+            peticion.Subtitulo,
+            (peticion.Columnas ?? Array.Empty<ColumnaInformePeticion>())
+                .Select(c => new AlxorCore.Documentos.Aplicacion.InformePdfColumna(c.Titulo, c.Numerica)).ToList(),
+            peticion.Filas ?? Array.Empty<IReadOnlyList<string>>(),
+            peticion.Totales,
+            peticion.Estilos);
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
+        return resultado.EsCorrecto
+            ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
+            : ResultadosHttp.AProblema(resultado.Error);
     }
 
     private static async Task<IResult> SiiAsync(

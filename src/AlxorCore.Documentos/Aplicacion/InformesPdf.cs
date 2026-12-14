@@ -1,0 +1,88 @@
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+
+namespace AlxorCore.Documentos.Aplicacion;
+
+/// <summary>Columna de un informe imprimible: su título y si es numérica (alineación a la derecha).</summary>
+public sealed record InformePdfColumna(string Titulo, bool Numerica);
+
+/// <summary>
+/// Datos de un <b>informe tabular imprimible</b>, independientes del origen: título, subtítulo, columnas,
+/// filas (celdas ya formateadas como texto) y una fila opcional de totales. La interfaz lo compone a partir
+/// de la tabla que el usuario está viendo (columnas visibles, filas filtradas y agregados).
+/// </summary>
+public sealed record InformePdf(
+    string Titulo,
+    string? Subtitulo,
+    IReadOnlyList<InformePdfColumna> Columnas,
+    IReadOnlyList<IReadOnlyList<string>> Filas,
+    IReadOnlyList<string>? Totales,
+    IReadOnlyList<string>? Estilos = null);
+
+/// <summary>Estilo de una fila del informe: cabecera de grupo, subtotal o fila normal.</summary>
+public static class EstiloFilaInforme
+{
+    public const string Grupo = "grupo";
+    public const string Subtotal = "subtotal";
+}
+
+/// <summary>Puerto de generación del PDF de un informe genérico con la plantilla de la empresa.</summary>
+public interface IGeneradorPdfInforme
+{
+    byte[] Generar(InformePdf datos, EmpresaDto emisor);
+}
+
+/// <summary>
+/// Caso de uso: generar el PDF de un informe tabular con la cabecera y el pie de la empresa activa
+/// (logotipo, color, dirección y pie). Valida la entrada y resuelve el emisor.
+/// </summary>
+public sealed class GenerarPdfInforme
+{
+    /// <summary>Tope de filas por informe (red de seguridad frente a peticiones enormes).</summary>
+    public const int MaximoFilas = 10_000;
+
+    private readonly IConsultaEmpresas _empresas;
+    private readonly IGeneradorPdfInforme _generador;
+
+    public GenerarPdfInforme(IConsultaEmpresas empresas, IGeneradorPdfInforme generador)
+    {
+        _empresas = empresas;
+        _generador = generador;
+    }
+
+    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, InformePdf datos, CancellationToken ct = default)
+    {
+        if (datos is null || string.IsNullOrWhiteSpace(datos.Titulo))
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("informe.titulo_requerido", "El informe necesita un título."));
+        }
+
+        if (datos.Columnas is null || datos.Columnas.Count == 0)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("informe.sin_columnas", "El informe no tiene columnas."));
+        }
+
+        if (datos.Filas is not null && datos.Filas.Count > MaximoFilas)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("informe.demasiadas_filas", $"El informe supera el máximo de {MaximoFilas} filas; acota el filtro."));
+        }
+
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is null)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
+        }
+
+        var bytes = _generador.Generar(datos, empresa);
+        return Resultado.Ok(new DocumentoPdf($"informe-{Slug(datos.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf", bytes));
+    }
+
+    private static string Slug(string texto)
+    {
+        var limpio = new string(texto.Trim().ToLowerInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
+        limpio = string.Join("-", limpio.Split('-', StringSplitOptions.RemoveEmptyEntries));
+        return limpio.Length == 0 ? "informe" : limpio;
+    }
+}

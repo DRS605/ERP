@@ -47,6 +47,19 @@ Las vistas pertenecen al grupo (holding) y se acotan a la empresa activa (aislam
 | `PUT` | `/informes/vistas/{id}` | permiso `informe.leer` | Actualiza nombre, disposición o marca de predeterminada. |
 | `DELETE` | `/informes/vistas/{id}` | permiso `informe.leer` | Elimina una vista (propia, o plantilla con `empresa.ajustes`). |
 
+### Impresión en PDF
+
+El botón **«PDF»** del grid genera un **informe A4 apaisado** con la **plantilla de la empresa**
+(logotipo, color corporativo, dirección y pie), reutilizando el mismo sistema que los documentos de
+venta (QuestPDF). El PDF refleja lo que se está viendo: columnas visibles y su orden, alineación de
+las numéricas, **agrupación con cabeceras y subtotales por grupo**, y la fila de **total** con el
+agregado elegido por columna. Las páginas van numeradas. La impresión es una función del módulo
+Documentos: la interfaz envía las celdas ya formateadas y el servidor sólo maqueta.
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/informes/pdf` | permiso `datos.exportar` | Genera el PDF A4 del informe tabular recibido (título, columnas, filas, estilos de agrupación y totales). |
+
 ## Dashboard
 
 `GET /informes/dashboard` devuelve: facturado y gastado del **mes en curso**, número de facturas del
