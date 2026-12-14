@@ -518,6 +518,7 @@
     const APP_BUILD="2026.1";   // versión visible (marcador interno: meta coreevo-build)
     let token=null, empresa=null, usuario=null, vista="inicio";
     const eur = n => (Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+    const ent = n => (Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:0});   // entero con separador de miles
     const fdate = s => { if(!s) return ""; const p=String(s).slice(0,10).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(s); };
 
     // --- Panel de inicio configurable por usuario (defaults según su rol) ---
@@ -1111,7 +1112,7 @@
           const pend=Number(d.pendienteCobro)||0;
           return `<div class="kpis">
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Facturado ${anio}</div><div class="val">${eur(fact)}</div></div>
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">media ${eur(medio)}</span></div><div class="lbl">Facturas emitidas ${anio}</div><div class="val">${num}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">media ${eur(medio)}</span></div><div class="lbl">Facturas emitidas ${anio}</div><div class="val">${ent(num)}</div></div>
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">IVA repercutido ${anio}</div><div class="val">${eur(iva)}</div></div>
             <div class="kpi warn"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Pendiente de cobro</div><div class="val ${pend>0?'neg':''}">${eur(pend)}</div></div>
           </div>`;
@@ -1165,9 +1166,9 @@
       const borr=ps.filter(p=>p.estado==="Borrador"), acep=ps.filter(p=>p.estado==="Aceptado");
       const importeBorr=borr.reduce((a,p)=>a+(Number(p.total)||0),0);
       const kpis=ps.length?`<div class="kpis">
-        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Presupuestos</div><div class="val">${ps.length}</div></div>
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Presupuestos</div><div class="val">${ent(ps.length)}</div></div>
         <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">${borr.length}</span></div><div class="lbl">En oferta (borrador)</div><div class="val">${eur(importeBorr)}</div></div>
-        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Convertidos en factura</div><div class="val">${acep.length}</div></div>
+        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Convertidos en factura</div><div class="val">${ent(acep.length)}</div></div>
         <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Tasa de conversión</div><div class="val">${ps.length?Math.round(acep.length/ps.length*100):0}%</div></div>
       </div>`:"";
       const filas=ps.map(p=>`<tr>`
@@ -1366,7 +1367,7 @@
     function tpvPaso(i,d){ tpvCart[i].cantidad=Math.round((tpvCart[i].cantidad+d)*1000)/1000; if(tpvCart[i].cantidad<=0) tpvCart.splice(i,1); tpvPintarCarrito(); }
     function tpvSetCant(i,v){ const n=Number(String(v).replace(",",".")); tpvCart[i].cantidad=isNaN(n)||n<0?0:n; if(tpvCart[i].cantidad===0) tpvCart.splice(i,1); tpvPintarCarrito(); }
     function tpvCantidad(i){ const l=tpvCart[i]; if(!l)return; const v=prompt("Cantidad de "+l.descripcion+":",numCant(l.cantidad)); if(v===null)return; tpvSetCant(i,String(v)); }
-    const numCant=n=>Number.isInteger(n)?n:n.toLocaleString("es-ES",{maximumFractionDigits:3});
+    const numCant=n=>(Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:3});   // cantidad: siempre con separador de miles
     function tpvPintarCarrito(){ const el=document.getElementById("tpvCart"); if(!el)return;
       if(!tpvCart.length){ el.innerHTML=`<div class="empty" style="padding:28px 6px"><div class="big">${ICON.tpv}</div><h3>Ticket vacío</h3><p>Escanea o toca un artículo para añadirlo.</p></div>`; return; }
       // Precios de venta CON IVA incluido: el total es la suma de los precios de estantería (lo que paga
@@ -1519,10 +1520,10 @@
           const cs=await api("/clientes").catch(()=>[]);
           const tot=cs.length, act=cs.filter(c=>c.activo!==false).length, conCom=cs.filter(c=>c.comercialId).length, conTar=cs.filter(c=>c.tarifaId).length;
           return `<div class="kpis">
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Clientes dados de alta</div><div class="val">${tot}</div></div>
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div><span class="pill ok">${tot?Math.round(act/tot*100):0}%</span></div><div class="lbl">Activos</div><div class="val">${act}</div></div>
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Con comercial asignado</div><div class="val">${conCom}</div></div>
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Con tarifa propia</div><div class="val">${conTar}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Clientes dados de alta</div><div class="val">${ent(tot)}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div><span class="pill ok">${tot?Math.round(act/tot*100):0}%</span></div><div class="lbl">Activos</div><div class="val">${ent(act)}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Con comercial asignado</div><div class="val">${ent(conCom)}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Con tarifa propia</div><div class="val">${ent(conTar)}</div></div>
           </div>`;
         },
         filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
@@ -3167,7 +3168,7 @@
           const mesG=anioG.filter(g=>Number((g.fecha||"").slice(5,7))-1===mes).reduce((a,g)=>a+(Number(g.total)||0),0);
           return `<div class="kpis">
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastado ${anio}</div><div class="val">${eur(total)}</div></div>
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastos registrados ${anio}</div><div class="val">${anioG.length}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastos registrados ${anio}</div><div class="val">${ent(anioG.length)}</div></div>
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">IVA soportado ${anio}</div><div class="val">${eur(iva)}</div></div>
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.pago}</div></div><div class="lbl">Gastado este mes</div><div class="val">${eur(mesG)}</div></div>
           </div>`;
