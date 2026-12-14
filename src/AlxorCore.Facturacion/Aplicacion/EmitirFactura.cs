@@ -85,7 +85,12 @@ public sealed class EmitirFactura
     private readonly IControlBloqueoDocumentos _control;
     private readonly IRepositorioCargosDefecto _cargosDefecto;
     private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
+    private readonly AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones _aprobaciones;
+    private readonly IRepositorioSolicitudFactura _solicitudesFactura;
     private readonly IReloj _reloj;
+
+    /// <summary>Código de tipo de documento usado en las reglas de aprobación de facturas de venta.</summary>
+    public const string TipoDocumentoAprobacion = "Factura";
 
     public EmitirFactura(
         IConsultaClientes clientes,
@@ -110,11 +115,15 @@ public sealed class EmitirFactura
         IControlBloqueoDocumentos control,
         IRepositorioCargosDefecto cargosDefecto,
         AlxorCore.Nucleo.Aplicacion.IAjustes ajustes,
+        AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones aprobaciones,
+        IRepositorioSolicitudFactura solicitudesFactura,
         IReloj reloj)
     {
         _control = control;
         _cargosDefecto = cargosDefecto;
         _ajustes = ajustes;
+        _aprobaciones = aprobaciones;
+        _solicitudesFactura = solicitudesFactura;
         _resolverIva = resolverIva;
         _condicionesCobro = condicionesCobro;
         _precios = precios;
@@ -162,7 +171,17 @@ public sealed class EmitirFactura
         return candidato;
     }
 
-    public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, CancellationToken ct = default)
+    public Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, CancellationToken ct = default)
+        => EjecutarAsync(empresaId, comando, Guid.Empty, ct);
+
+    /// <summary>
+    /// Emite una factura. Si la emisión la inicia un usuario (<paramref name="solicitanteUsuarioId"/> no
+    /// vacío) y el total supera el umbral de aprobación configurado, la factura <b>no se emite</b>: una
+    /// factura es inmutable al sellarse con VeriFactu, así que se guarda la petición y se abre una
+    /// solicitud; al aprobarla se emite de verdad. Los flujos internos (ciclo de venta, recurrentes,
+    /// facturar proyecto) pasan <c>Guid.Empty</c> y no pasan por el control.
+    /// </summary>
+    public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
 
@@ -294,6 +313,30 @@ public sealed class EmitirFactura
         if (string.IsNullOrWhiteSpace(serie))
         {
             serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Factura, cliente.Id, ct).ConfigureAwait(false);
+        }
+
+        // Control de aprobación por umbral (solo en emisiones iniciadas por un usuario). El total se
+        // proyecta con una factura provisional (número 0) que se descarta. Si supera el umbral, NO se
+        // emite: se guarda el comando y se abre una solicitud; al aprobarla se emitirá de verdad.
+        if (solicitanteUsuarioId != Guid.Empty)
+        {
+            var prefijoProv = string.IsNullOrWhiteSpace(serie) ? "FA" : serie!;
+            var provAprob = Factura.Emitir(empresaId, new NumeroFactura(prefijoProv, fechaEmision.Year, 0), fechaEmision, fechaOperacion, clienteFacturado, lineas, porcentajeIrpf, _reloj, fechaVencimiento);
+            if (provAprob.EsFallo)
+            {
+                return Resultado.Fallo<FacturaDto>(provAprob.Error);
+            }
+
+            var totalProyectado = provAprob.Valor.Total;
+            if (await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, totalProyectado, ct).ConfigureAwait(false))
+            {
+                var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando);
+                var solicitud = Dominio.SolicitudFacturaPendiente.Crear(empresaId, comandoJson, cliente.Nombre, totalProyectado, solicitanteUsuarioId, _reloj.AhoraUtc);
+                _solicitudesFactura.Agregar(solicitud);
+                await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+                await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, solicitud.Id, $"Factura a {cliente.Nombre}", totalProyectado, solicitanteUsuarioId, ct).ConfigureAwait(false);
+                return Resultado.Ok(FacturaDto.Pendiente(solicitud.Id, cliente.Nombre, totalProyectado, fechaEmision));
+            }
         }
 
         // Control de riesgo del cliente: se comprueba ANTES de numerar (para no consumir número si se
@@ -608,5 +651,62 @@ public sealed class ObtenerFactura
         return factura is null
             ? Resultado.Fallo<FacturaDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."))
             : Resultado.Ok(factura);
+    }
+}
+
+/// <summary>
+/// Aplica la resolución de una solicitud de aprobación de factura: al aprobar, emite la factura de
+/// verdad (deserializando el comando guardado) y marca la solicitud como emitida; al rechazar, la
+/// descarta sin emitir nada. Es idempotente. Lo invoca el módulo Aprobaciones a través del puerto
+/// <see cref="AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion"/>.
+/// </summary>
+public sealed class AplicadorResolucionFacturas : AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion
+{
+    private readonly IRepositorioSolicitudFactura _solicitudes;
+    private readonly EmitirFactura _emitir;
+    private readonly IUnidadDeTrabajoFacturacion _unidad;
+
+    public AplicadorResolucionFacturas(IRepositorioSolicitudFactura solicitudes, EmitirFactura emitir, IUnidadDeTrabajoFacturacion unidad)
+    {
+        _solicitudes = solicitudes;
+        _emitir = emitir;
+        _unidad = unidad;
+    }
+
+    public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
+    {
+        if (!string.Equals(tipoDocumento, EmitirFactura.TipoDocumentoAprobacion, StringComparison.OrdinalIgnoreCase) || documentoId == Guid.Empty)
+        {
+            return;
+        }
+
+        var solicitud = await _solicitudes.ObtenerAsync(documentoId, ct).ConfigureAwait(false);
+        if (solicitud is null || solicitud.Estado != Dominio.EstadoSolicitudFactura.Pendiente)
+        {
+            return;
+        }
+
+        if (!aprobada)
+        {
+            solicitud.Descartar();
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
+        var comando = System.Text.Json.JsonSerializer.Deserialize<EmitirFacturaComando>(solicitud.ComandoJson);
+        if (comando is null)
+        {
+            return;
+        }
+
+        // Emisión real (sin control de aprobación: solicitante vacío).
+        var resultado = await _emitir.EjecutarAsync(empresaId, comando, Guid.Empty, ct).ConfigureAwait(false);
+        if (resultado.EsFallo)
+        {
+            return; // Se deja pendiente para reintentar/diagnosticar; no se pierde la petición.
+        }
+
+        solicitud.MarcarEmitida(resultado.Valor.Id);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 }

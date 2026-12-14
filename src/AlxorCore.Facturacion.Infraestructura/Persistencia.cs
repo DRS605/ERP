@@ -38,6 +38,8 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<CargoAbonoDefecto> CargosAbonoDefecto => Set<CargoAbonoDefecto>();
 
+    public DbSet<SolicitudFacturaPendiente> SolicitudesFactura => Set<SolicitudFacturaPendiente>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -584,6 +586,43 @@ internal sealed class RepositorioCargosDefecto : IRepositorioCargosDefecto
 
     public async Task<IReadOnlyList<CargoAbonoDefecto>> ListarActivosAsync(Guid empresaId, CancellationToken ct = default) =>
         await _contexto.CargosAbonoDefecto.AsNoTracking().Where(c => c.Activo).OrderBy(c => c.Orden).ToListAsync(ct).ConfigureAwait(false);
+}
+
+internal sealed class ConfiguracionSolicitudFactura : IEntityTypeConfiguration<SolicitudFacturaPendiente>
+{
+    public void Configure(EntityTypeBuilder<SolicitudFacturaPendiente> builder)
+    {
+        builder.ToTable("solicitud_factura_pendiente");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(s => s.ComandoJson).HasColumnName("comando_json").HasColumnType("text").IsRequired();
+        builder.Property(s => s.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(SolicitudFacturaPendiente.LongitudMaximaCliente).IsRequired();
+        builder.Property(s => s.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(s => s.SolicitanteUsuarioId).HasColumnName("solicitante_usuario_id").IsRequired();
+        builder.Property(s => s.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(s => s.FacturaId).HasColumnName("factura_id");
+        builder.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.HasIndex(s => new { s.EmpresaId, s.Estado }).HasDatabaseName("ix_solicitud_factura_empresa_estado");
+        builder.Ignore(s => s.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioSolicitudFactura : IRepositorioSolicitudFactura
+{
+    private readonly FacturacionDbContext _contexto;
+
+    public RepositorioSolicitudFactura(FacturacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(SolicitudFacturaPendiente solicitud) => _contexto.SolicitudesFactura.Add(solicitud);
+
+    public Task<SolicitudFacturaPendiente?> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.SolicitudesFactura.SingleOrDefaultAsync(s => s.Id == id, ct);
+
+    public async Task<IReadOnlyList<SolicitudFacturaPendiente>> ListarPendientesAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.SolicitudesFactura.AsNoTracking()
+            .Where(s => s.Estado == Dominio.EstadoSolicitudFactura.Pendiente)
+            .OrderByDescending(s => s.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

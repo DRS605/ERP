@@ -82,6 +82,17 @@ public sealed record FacturaDto(
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,
         Incoterm: f.Incoterm, TransportistaId: f.TransportistaId, TransportistaNombre: f.TransportistaNombre, Portes: f.Portes,
         DescuentoProntoPago: f.DescuentoProntoPago);
+
+    /// <summary>
+    /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número
+    /// ni sello), solo la solicitud. <paramref name="solicitudId"/> es el id de la solicitud pendiente.
+    /// </summary>
+    public static FacturaDto Pendiente(Guid solicitudId, string clienteNombre, decimal total, DateOnly fecha) => new(
+        solicitudId, "(pendiente de aprobación)", fecha, fecha, fecha, null, clienteNombre, null,
+        string.Empty, string.Empty, string.Empty, string.Empty, "ES",
+        0m, 0m, 0m, 0m, false, 0m, total, "PendienteAprobacion", "Ordinaria", null, null, null, null, null, null,
+        Array.Empty<LineaFacturaDto>(),
+        AvisoRiesgo: "Factura pendiente de aprobación: supera el umbral configurado. Se emitirá cuando se apruebe.");
 }
 
 /// <summary>
@@ -165,3 +176,14 @@ public interface IConsultaSugerenciasVenta
 
 /// <summary>Unidad de trabajo del módulo Facturación.</summary>
 public interface IUnidadDeTrabajoFacturacion : IUnidadDeTrabajo;
+
+/// <summary>Repositorio de solicitudes de factura pendientes de aprobación.</summary>
+public interface IRepositorioSolicitudFactura
+{
+    void Agregar(AlxorCore.Facturacion.Dominio.SolicitudFacturaPendiente solicitud);
+
+    Task<AlxorCore.Facturacion.Dominio.SolicitudFacturaPendiente?> ObtenerAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Solicitudes pendientes de la empresa (para el panel de facturas pendientes de aprobar).</summary>
+    Task<IReadOnlyList<AlxorCore.Facturacion.Dominio.SolicitudFacturaPendiente>> ListarPendientesAsync(Guid empresaId, CancellationToken ct = default);
+}

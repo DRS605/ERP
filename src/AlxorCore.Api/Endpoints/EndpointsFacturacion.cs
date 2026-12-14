@@ -251,7 +251,10 @@ public static class EndpointsFacturacion
             return ResultadosHttp.AProblema(acceso);
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
+        // El usuario que emite es el solicitante: si la factura supera el umbral, quedará pendiente de
+        // aprobación (no se emite) y no podrá aprobársela él mismo (segregación de funciones).
+        var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, solicitante, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/facturas/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 

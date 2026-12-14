@@ -769,6 +769,57 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("presupuesto", "facturacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.SolicitudFacturaPendiente", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClienteNombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("cliente_nombre");
+
+                    b.Property<string>("ComandoJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("comando_json");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid?>("FacturaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("factura_id");
+
+                    b.Property<decimal>("Importe")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe");
+
+                    b.Property<Guid>("SolicitanteUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("solicitante_usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Estado")
+                        .HasDatabaseName("ix_solicitud_factura_empresa_estado");
+
+                    b.ToTable("solicitud_factura_pendiente", "facturacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.AlbaranVenta", b =>
                 {
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaAlbaranVenta", "Lineas", b1 =>

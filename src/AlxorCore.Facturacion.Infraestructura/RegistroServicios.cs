@@ -45,7 +45,9 @@ public static class RegistroServicios
 
         servicios.AddScoped<IRepositorioCargosDefecto, RepositorioCargosDefecto>();
         servicios.AddScoped<GestionCargosDefecto>();
+        servicios.AddScoped<IRepositorioSolicitudFactura, RepositorioSolicitudFactura>();
         servicios.AddScoped<EmitirFactura>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionFacturas>();
         servicios.AddScoped<EmitirTicket>();
         servicios.AddScoped<EmitirRectificativa>();
         servicios.AddScoped<AnularFactura>();

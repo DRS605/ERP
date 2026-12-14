@@ -110,10 +110,29 @@ efecto).
 
 El aplicador es `AplicadorResolucionPedidos` (Compras); el estado es columna de texto (sin migración).
 
+## Enforcement en el origen: facturas de venta por umbral
+
+Tercer consumidor: **Facturación** (tipo de documento **«Factura»**). Una factura es **inmutable** al
+emitirse (lleva número correlativo y sello VeriFactu), así que no se puede crear en borrador y numerar
+después: el control gatea **antes** de emitir.
+
+- Al **emitir** una factura iniciada por un usuario, `EmitirFactura` proyecta el total con una factura
+  provisional (número 0) y consulta `IFlujoAprobaciones.RequiereAprobacionAsync(empresa, "Factura",
+  total)`. Si supera el umbral, **no se emite**: se guarda el comando de emisión completo en una
+  `SolicitudFacturaPendiente` (tabla nueva) y se abre la solicitud. El solicitante no puede aprobarla
+  (SoD).
+- Al **aprobar**, el aplicador `AplicadorResolucionFacturas` deserializa el comando y **emite la
+  factura de verdad** (número + huella VeriFactu + contabilización + cartera + stock), marcando la
+  solicitud como emitida. Al **rechazar**, la solicitud se descarta y no se emite nada.
+- Los flujos internos (ciclo de venta, facturación recurrente, facturar proyecto) pasan `Guid.Empty` y
+  no pasan por el control.
+
+Requiere **migración** (tabla `solicitud_factura_pendiente`), a diferencia de gastos y pedidos.
+
 ## Siguiente paso
 
-Replicar el enforcement en **facturas** (gatear la **emisión** antes de numerar y sellar VeriFactu,
-ya que la factura es inmutable una vez emitida), y cubrir los gastos que entran por **recepción**.
+Cubrir los gastos que entran por **recepción** de facturas de proveedor (hoy no pasan por el control
+porque no tienen un usuario solicitante).
 
 ## Tests
 
@@ -131,3 +150,7 @@ ya que la factura es inmutable una vez emitida), y cubrir los gastos que entran 
   - *Pedidos de compra*: confirmar bajo umbral → confirmado; confirmar sobre umbral →
     `PendienteAprobacion` + solicitud; autoaprobar **409** (SoD); otro usuario aprueba → confirmado;
     rechazar → cancelado. Más unitarios de dominio de las transiciones del pedido.
+  - *Facturas de venta*: emitir bajo umbral → emitida con número; emitir sobre umbral → **no se emite**,
+    queda `PendienteAprobacion` + solicitud (sin número); autoaprobar **409** (SoD); otro usuario
+    aprueba → la factura se emite de verdad y aparece con número; rechazar → no se emite nada. Más
+    unitarios de dominio de la `SolicitudFacturaPendiente`.
