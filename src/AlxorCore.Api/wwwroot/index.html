@@ -1169,9 +1169,68 @@
       res.innerHTML = '<div class="muted">Cargando…</div>';
       let pg; try { pg = await api(`${cfg.endpoint}?${qs.toString()}`); } catch(e){ res.innerHTML = `<p class="muted">Error: ${e.message}</p>`; return; }
       if (!pg.total){ res.innerHTML = activos ? '<div class="empty"><h3>Sin resultados</h3><p class="muted">No hay registros con esos filtros. Prueba a ampliar la búsqueda o pulsa Limpiar.</p></div>' : vacio(...cfg.vacio); return; }
-      res.innerHTML = `<table class="${cfg.claseTabla||''}"><thead>${cfg.cabecera}</thead><tbody>${pg.elementos.map(cfg.fila).join('')}</tbody></table>${lsPaginador(clave, pg)}`;
-      try{ mejorarTablas(); }catch(e){}
+      const sel=cfg.seleccion;
+      let cab=cfg.cabecera, cuerpo;
+      if(sel){
+        _lsSel[clave]=_lsSel[clave]||new Set(); _lsElems[clave]=_lsElems[clave]||{};
+        cab=cfg.cabecera.replace(/^(\s*<tr[^>]*>)/, `$1<th class="grid-selcol"><input type="checkbox" onclick="lsSelAllPage('${clave}',this)"/></th>`);
+        cuerpo=pg.elementos.map(e=>{ const id=String(cfg.selId?cfg.selId(e):e.id); _lsElems[clave][id]=e;
+          const chk=`<td class="grid-selcol"><input type="checkbox" ${_lsSel[clave].has(id)?'checked':''} onclick="lsSelRow('${clave}','${id}',this)"/></td>`;
+          return cfg.fila(e).replace(/^(\s*<tr[^>]*>)/, `$1${chk}`); }).join('');
+      } else cuerpo=pg.elementos.map(cfg.fila).join('');
+      res.innerHTML = `<table class="${cfg.claseTabla||''}"${sel?' data-pro="1"':''}><thead>${cab}</thead><tbody>${cuerpo}</tbody></table>${lsPaginador(clave, pg)}${sel?`<div id="lsSelBar_${clave}">${lsSelBar(clave)}</div>`:''}`;
+      if(!sel){ try{ mejorarTablas(); }catch(e){} }
     }
+    const _lsSel={}, _lsElems={};
+    function lsSelBar(clave){ const cfg=_lsCfg[clave]; const n=(_lsSel[clave]||new Set()).size;
+      const accs=(cfg.accionesSel||[]).map(a=>`<button class="btn small ghost" ${n?'':'disabled'} onclick="${a.fn}('${clave}')">${a.label}</button>`).join(" ");
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0 0;border-top:1px solid var(--line);margin-top:12px;flex-wrap:wrap">
+        <div style="font-size:13px"><strong>${n}</strong> seleccionado${n===1?'':'s'} <button class="btn small ghost" ${n?'':'disabled'} onclick="lsSelClear('${clave}')">Desmarcar todo</button></div>
+        <div class="grid-tools">${accs}</div></div>`; }
+    function _lsSelRefresh(clave){ const el=document.getElementById("lsSelBar_"+clave); if(el) el.innerHTML=lsSelBar(clave); }
+    function lsSelRow(clave,id,chk){ _lsSel[clave]=_lsSel[clave]||new Set(); if(chk.checked) _lsSel[clave].add(id); else _lsSel[clave].delete(id); _lsSelRefresh(clave); }
+    function lsSelAllPage(clave,chk){ _lsSel[clave]=_lsSel[clave]||new Set();
+      // Marca/desmarca las filas visibles (la selección persiste al cambiar de página).
+      document.querySelectorAll('#lsRes tbody input[type=checkbox]').forEach(cb=>{ cb.checked=chk.checked; const m=/lsSelRow\('[^']+','([^']+)'/.exec(cb.getAttribute('onclick')||''); if(m){ if(chk.checked) _lsSel[clave].add(m[1]); else _lsSel[clave].delete(m[1]); } });
+      _lsSelRefresh(clave); }
+    function lsSelClear(clave){ _lsSel[clave]=new Set(); document.querySelectorAll('#lsRes tbody input[type=checkbox]').forEach(cb=>cb.checked=false); const m=document.querySelector('#lsRes thead input[type=checkbox]'); if(m) m.checked=false; _lsSelRefresh(clave); }
+    function lsSeleccion(clave){ return [...(_lsSel[clave]||new Set())]; }
+    function lsSeleccionElems(clave){ const d=_lsElems[clave]||{}; return [...(_lsSel[clave]||new Set())].map(id=>d[id]).filter(Boolean); }
+    // Acciones en masa de Facturas (sobre la selección de la lista servidor)
+    async function facturasAnularSel(){
+      const elems=lsSeleccionElems("facturas").filter(f=>f.estado==="Emitida"&&f.tipo==="Ordinaria");
+      if(!elems.length){ toast("Selecciona facturas emitidas ordinarias para anular.","neg"); return; }
+      const motivo=prompt(`Motivo de la anulación de ${elems.length} factura(s) (antifraude: no se borran):`,"Error en la emisión"); if(motivo===null) return;
+      if(!motivo.trim()){ toast("El motivo es obligatorio.","neg"); return; }
+      let ok=0,err=0; for(const f of elems){ try{ await api(`/facturas/${f.id}/anular`,{method:"POST",body:JSON.stringify({motivo})}); ok++; }catch(e){ err++; } }
+      toast(`${ok} factura(s) anulada(s)`+(err?`, ${err} con error`:"")+".",err?"neg":"ok"); _lsSel.facturas=new Set(); lsCargar("facturas",1);
+    }
+    async function facturasRemesaSel(){
+      const ids=lsSeleccion("facturas"); if(!ids.length){ toast("Selecciona facturas.","neg"); return; }
+      try{ const r=await api("/tesoreria/remesa",{method:"POST",body:JSON.stringify({facturaIds:ids,esquema:"CORE",secuencia:"RCUR"})});
+        descargarTexto(r.ficheroXml,r.nombreArchivo,"application/xml");
+        toast(`Remesa SEPA: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}`+(r.omitidas?.length?`; ${r.omitidas.length} omitida(s)`:"")+".","ok");
+      }catch(e){ toast(e.message,"err"); } }
+    async function facturasCuaderno19Sel(){
+      const ids=lsSeleccion("facturas"); if(!ids.length){ toast("Selecciona facturas.","neg"); return; }
+      try{ const r=await api("/tesoreria/cuaderno19",{method:"POST",body:JSON.stringify({facturaIds:ids})});
+        descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
+        toast(`Cuaderno 19: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}.`,"ok");
+      }catch(e){ toast(e.message,"err"); } }
+    // Acciones en masa de Gastos (sobre la selección de la lista servidor)
+    function _gastosIdsPagables(){ return lsSeleccionElems("gastos").filter(g=>g.estado==="Registrado").map(g=>g.id); }
+    async function gastosTransferenciaSel(){
+      const ids=_gastosIdsPagables(); if(!ids.length){ toast("Selecciona gastos registrados.","neg"); return; }
+      try{ const r=await api("/tesoreria/transferencias",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+        descargarTexto(r.fichero,r.nombreArchivo,"application/xml");
+        toast(`Transferencias SEPA: ${r.numeroPagos} pago(s), ${eur(r.total)}`+(r.omitidos?.length?`; ${r.omitidos.length} sin IBAN`:"")+".","ok");
+      }catch(e){ toast(e.message,"err"); } }
+    async function gastosConfirmingSel(){
+      const ids=_gastosIdsPagables(); if(!ids.length){ toast("Selecciona gastos registrados.","neg"); return; }
+      try{ const r=await api("/tesoreria/confirming",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+        descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
+        toast(`Confirming (C68): ${r.numeroRegistros} pago(s), ${eur(r.total)}.`,"ok");
+      }catch(e){ toast(e.message,"err"); } }
     function lsPaginador(clave, pg){
       if (pg.totalPaginas <= 1) return `<p class="muted" style="font-size:12px;margin:12px 0 0">${pg.total} resultado${pg.total===1?'':'s'}.</p>`;
       const prev = pg.pagina > 1 ? `<button class="btn small secondary" onclick="lsCargar('${clave}',${pg.pagina-1})">← Anterior</button>` : '';
@@ -1274,6 +1333,8 @@
         +`</div>`;
       listaServidor({
         clave:"facturas", endpoint:"/facturas/buscar", titulo:"Facturas emitidas", claseTabla:"lista-limpia",
+        seleccion:true, selId:f=>f.id,
+        accionesSel:[{label:"Anular seleccionadas", fn:"facturasAnularSel"},{label:"Remesa SEPA", fn:"facturasRemesaSel"},{label:"Cuaderno 19", fn:"facturasCuaderno19Sel"}],
         acciones:`<button class="btn small" onclick="modalFactura()">+ Nueva factura</button>`,
         resumen: async ()=>{
           const [fs,d]=await Promise.all([api("/facturas").catch(()=>[]),api("/informes/dashboard").catch(()=>({}))]);
@@ -2473,21 +2534,44 @@
       modalPedido(s.proveedorSugerido, s.lineas.map(l=>({d:l.descripcion,c:l.cantidad,p:''})), solId);
     }
 
+    function _accPedido(p){
+      const b=[];
+      if(p.estado==="Borrador") b.push(`<button class="btn small secondary" onclick="accionPedido('${p.id}','confirmar')">Confirmar</button>`);
+      if(p.estado==="Confirmado"||p.estado==="Recibido"){ b.push(`<button class="btn small secondary" onclick="modalRecibir('${p.id}')">Recibir</button>`); b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="modalFacturarPedido('${p.id}')">Facturar</button>`); }
+      if(p.estado!=="Facturado"&&p.estado!=="Cancelado"&&p.estado!=="PendienteAprobacion") b.push(`<button class="btn small ghost" onclick="accionPedido('${p.id}','cancelar')" title="Cancelar">✕</button>`);
+      return b.join(" ");
+    }
     async function vPedidos(){
       view('<div class="muted">Cargando…</div>');
       const [ps,nec]=await Promise.all([api("/compras/pedidos"),api("/compras/necesidades-venta").catch(()=>[])]);
-      const acc=p=>{
-        const b=[];
-        if(p.estado==="Borrador") b.push(`<button class="btn small secondary" onclick="accionPedido('${p.id}','confirmar')">Confirmar</button>`);
-        if(p.estado==="Confirmado"||p.estado==="Recibido"){ b.push(`<button class="btn small secondary" onclick="modalRecibir('${p.id}')">Recibir</button>`); b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="modalFacturarPedido('${p.id}')">Facturar</button>`); }
-        if(p.estado!=="Facturado"&&p.estado!=="Cancelado") b.push(`<button class="btn small ghost" onclick="accionPedido('${p.id}','cancelar')" title="Cancelar">✕</button>`);
-        return b.join(" ");
-      };
-      const filas=ps.map(p=>`<tr><td><strong>${p.proveedorTexto}</strong><div class="muted" style="font-size:12px">Pedido nº ${p.numeroCompleto} · ${fdate(p.fecha)} · ${p.lineas.length} línea(s)${p.recibidoCompleto?' · recibido':''}</div></td><td class="num">${eur(p.total)}</td><td class="right">${estadoPillCompra(p.estado)}</td><td class="right" style="white-space:nowrap">${acc(p)}</td></tr>`).join("");
-      const tabla=ps.length?`<table><thead><tr><th>Proveedor</th><th class="num">Total</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table>`
+      const filas=ps.map(p=>({ id:p.id, numero:p.numeroCompleto, proveedor:p.proveedorTexto, fecha:p.fecha, lineas:p.lineas.length, total:p.total, estado:p.estado }));
+      const cols=[
+        {k:"numero",label:"Nº",tipo:"texto",ancho:"110px",render:r=>`<strong>${cpEscapar(r.numero)}</strong>`},
+        {k:"proveedor",label:"Proveedor",tipo:"texto",grupo:true,render:r=>cpEscapar(r.proveedor)},
+        {k:"fecha",label:"Fecha",tipo:"fecha"},
+        {k:"lineas",label:"Líneas",tipo:"num"},
+        {k:"total",label:"Total",tipo:"eur",agg:"suma"},
+        {k:"estado",label:"Estado",tipo:"texto",grupo:true,valor:r=>r.estado,render:r=>estadoPillCompra(r.estado)},
+        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>_accPedido(r)},
+      ];
+      const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pedidos-compra", seleccion:true, filtroFila:true, selImporte:r=>r.total,
+        toolbar:`<button class="btn small" onclick="modalPedido()">+ Nuevo</button>`,
+        accionesSel:[{label:"Confirmar seleccionados", fn:"pedidosConfirmarSel", clase:"ghost"},{label:"Cancelar seleccionados", fn:"pedidosCancelarSel", clase:"ghost"}] };
+      const cuerpo=ps.length?gridReporte("pedidos",cols,filas,opc)
         :vacio("compras","Sin pedidos de compra","Crea un pedido a proveedor (o conviértelo desde una solicitud aprobada).",`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`);
-      view(panelNecesidades(nec)+panel("Pedidos de compra",tabla,`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`));
+      view(panelNecesidades(nec)+panel("Pedidos de compra",cuerpo));
     }
+    async function _pedidosAccionMasa(clave,estados,accion,verbo){
+      const sel=gridSeleccion(clave).filter(r=>estados.includes(r.estado));
+      if(!sel.length){ toast(`No hay pedidos que ${verbo} en la selección.`,"neg"); return; }
+      if(!confirm(`${verbo[0].toUpperCase()+verbo.slice(1)} ${sel.length} pedido(s)?`)) return;
+      let ok=0,err=0;
+      for(const r of sel){ try{ await api(`/compras/pedidos/${r.id}/${accion}`,{method:"POST"}); ok++; }catch(e){ err++; } }
+      toast(`${ok} pedido(s) ${verbo==='confirmar'?'confirmado(s)':'cancelado(s)'}`+(err?`, ${err} con error`:"")+".",err?"neg":"ok");
+      vPedidos();
+    }
+    const pedidosConfirmarSel = clave => _pedidosAccionMasa(clave,["Borrador"],"confirmar","confirmar");
+    const pedidosCancelarSel = clave => _pedidosAccionMasa(clave,["Borrador","Confirmado","Recibido","PendienteAprobacion"],"cancelar","cancelar");
     function panelNecesidades(nec){
       if(!nec||!nec.length) return "";
       const conProv=nec.filter(n=>n.proveedorHabitualId);
@@ -3383,6 +3467,8 @@
       const estadoPill=g=>g.estado==="Anulado"?'<span class="pill neg">Anulado</span>':g.estado==="PendienteAprobacion"?'<span class="pill wait">Pendiente de aprobación</span>':'<span class="pill ok">Registrado</span>';
       listaServidor({
         clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos", claseTabla:"lista-limpia",
+        seleccion:true, selId:g=>g.id,
+        accionesSel:[{label:"Transferencia SEPA", fn:"gastosTransferenciaSel"},{label:"Confirming", fn:"gastosConfirmingSel"}],
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,
         resumen: async ()=>{
           const gs=await api("/gastos").catch(()=>[]);
