@@ -1957,10 +1957,13 @@
       const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pagos-proveedores",
         seleccion:true, filtroFila:true, selImporte:r=>(r.bloqueado||r.liquidado)?0:r.pendiente,
         toolbar:`<button class="btn small" onclick="modalGasto()">+ Nuevo</button>`,
-        accionesSel:[{label:"Pagar seleccionados", fn:"pagosPagarSel", clase:"ghost"}] };
+        accionesSel:[{label:"Pagar seleccionados", fn:"pagosPagarSel", clase:"ghost"},
+          {label:"Transferencia SEPA", fn:"pagosTransferenciaSel", clase:"ghost"},
+          {label:"Confirming", fn:"pagosConfirmingSel", clase:"ghost"}] };
       const cuerpo=gs.length?gridReporte("pagos",cols,filas,opc):vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
       view(kpis+panel("Documentos de pago",cuerpo));
     }
+    function _pagosGastoIdsSel(clave){ return gridSeleccion(clave).filter(r=>!r.bloqueado&&!r.liquidado&&r.pendiente>0).map(r=>r.id); }
     async function pagosPagarSel(clave){
       const sel=gridSeleccion(clave).filter(r=>!r.bloqueado&&!r.liquidado&&r.pendiente>0);
       if(!sel.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
@@ -1971,6 +1974,18 @@
       toast(`${ok} pago(s) registrado(s)`+(err?`, ${err} con error`:"")+".",err?"neg":"ok");
       vPagos();
     }
+    async function pagosTransferenciaSel(clave){
+      const ids=_pagosGastoIdsSel(clave); if(!ids.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
+      try{ const r=await api("/tesoreria/transferencias",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+        descargarTexto(r.fichero,r.nombreArchivo,"application/xml");
+        toast(`Transferencias SEPA: ${r.numeroPagos} pago(s), ${eur(r.total)}`+(r.omitidos?.length?`; ${r.omitidos.length} omitido(s) sin IBAN`:"")+". Valídalo con tu banco.","ok");
+      }catch(e){ toast(e.message,"err"); } }
+    async function pagosConfirmingSel(clave){
+      const ids=_pagosGastoIdsSel(clave); if(!ids.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
+      try{ const r=await api("/tesoreria/confirming",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+        descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
+        toast(`Confirming (C68): ${r.numeroRegistros} pago(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
+      }catch(e){ toast(e.message,"err"); } }
     // ---- Producción: órdenes de fabricación sobre la lista de materiales ----
     function estadoPillProd(e){ const m={Planificada:"wait",EnCurso:"part",Terminada:"ok",Cancelada:"neg"}; return `<span class="pill ${m[e]||''}">${e}</span>`; }
     async function vProduccion(){
@@ -3635,9 +3650,24 @@
         <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val">${eur(totalPend)}</div></div>
         <div class="kpi ${totalVenc>0?'warn':''}"><div class="lbl">Vencido${nVenc?` · ${nVenc} factura${nVenc>1?'s':''}`:''}</div><div class="val ${totalVenc>0?'neg':''}">${eur(totalVenc)}</div></div></div>`;
       const cuerpo=fs.length?gridReporte("cobros",cols,filas,{sortK:"vencimiento",csvNombre:"cartera-cobro",filtroFila:true,seleccion:true,selImporte:r=>r.cobrada?0:r.pendiente,
-        accionesSel:[{label:"Exportar selección", fn:"gridCsvSeleccion", clase:"ghost"}]}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
+        accionesSel:[{label:"Remesa SEPA", fn:"cobrosRemesaSel", clase:"ghost"},
+          {label:"Cuaderno 19", fn:"cobrosCuaderno19Sel", clase:"ghost"},
+          {label:"Exportar selección", fn:"gridCsvSeleccion", clase:"ghost"}]}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
       view(kpis+panel("Cartera de cobro",cuerpo));
     }
+    function _cobrosFacturaIdsSel(clave){ return gridSeleccion(clave).filter(r=>!r.cobrada&&r.estado!=="Anulada"&&r.estado!=="Rectificada"&&r.pendiente>0).map(r=>r.id); }
+    async function cobrosRemesaSel(clave){
+      const ids=_cobrosFacturaIdsSel(clave); if(!ids.length){ toast("Selecciona facturas pendientes de cobro.","neg"); return; }
+      try{ const r=await api("/tesoreria/remesa",{method:"POST",body:JSON.stringify({facturaIds:ids,esquema:"CORE",secuencia:"RCUR"})});
+        descargarTexto(r.ficheroXml,r.nombreArchivo,"application/xml");
+        toast(`Remesa SEPA: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}`+(r.omitidas?.length?`; ${r.omitidas.length} omitida(s)`:"")+". Valídalo con tu banco.","ok");
+      }catch(e){ toast(e.message,"err"); } }
+    async function cobrosCuaderno19Sel(clave){
+      const ids=_cobrosFacturaIdsSel(clave); if(!ids.length){ toast("Selecciona facturas pendientes de cobro.","neg"); return; }
+      try{ const r=await api("/tesoreria/cuaderno19",{method:"POST",body:JSON.stringify({facturaIds:ids})});
+        descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
+        toast(`Cuaderno 19: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
+      }catch(e){ toast(e.message,"err"); } }
     function modalCobro(id,numero,pendiente){
       const hoy=new Date().toISOString().slice(0,10);
       const metodos=["Efectivo","Transferencia","Tarjeta","Bizum","Domiciliación"].map(m=>`<option>${m}</option>`).join("");
