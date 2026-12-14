@@ -86,3 +86,48 @@ public sealed class GenerarPdfInforme
         return limpio.Length == 0 ? "informe" : limpio;
     }
 }
+
+/// <summary>Orden de envío de un informe por correo: destinatario, datos del informe y asunto/cuerpo opcionales.</summary>
+public sealed record EnviarInformeComando(string Email, InformePdf Datos, string? Asunto = null, string? Cuerpo = null);
+
+/// <summary>
+/// Caso de uso: generar el PDF de un informe y <b>enviarlo por correo</b> como adjunto, aplicando la
+/// identidad y la firma de la empresa (remitente, responder-a y firma por empresa vía <see cref="CompositorCorreo"/>).
+/// </summary>
+public sealed class EnviarInformePorEmail
+{
+    private readonly GenerarPdfInforme _generarPdf;
+    private readonly CompositorCorreo _compositor;
+
+    public EnviarInformePorEmail(GenerarPdfInforme generarPdf, CompositorCorreo compositor)
+    {
+        _generarPdf = generarPdf;
+        _compositor = compositor;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarInformeComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+
+        if (string.IsNullOrWhiteSpace(comando.Email))
+        {
+            return Resultado.Fallo(Error.Validacion("correo.destinatario", "El correo del destinatario es obligatorio."));
+        }
+
+        var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.Datos, ct).ConfigureAwait(false);
+        if (pdf.EsFallo)
+        {
+            return Resultado.Fallo(pdf.Error);
+        }
+
+        var titulo = comando.Datos.Titulo.Trim();
+        var asunto = string.IsNullOrWhiteSpace(comando.Asunto) ? $"Informe: {titulo}" : comando.Asunto.Trim();
+        var cuerpo = string.IsNullOrWhiteSpace(comando.Cuerpo)
+            ? $"Adjuntamos el informe «{titulo}»."
+            : comando.Cuerpo.Trim();
+
+        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(), asunto, cuerpo,
+            pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}

@@ -56,9 +56,15 @@ las numéricas, **agrupación con cabeceras y subtotales por grupo**, y la fila 
 agregado elegido por columna. Las páginas van numeradas. La impresión es una función del módulo
 Documentos: la interfaz envía las celdas ya formateadas y el servidor sólo maqueta.
 
+Con el botón **«✉»** el informe se **envía por correo** como PDF adjunto al destinatario que se
+indique, aplicando la **identidad y la firma de la empresa** (remitente, responder-a y firma, vía
+`CompositorCorreo`), igual que el envío de facturas y presupuestos. El transporte (SMTP) es el
+configurado en el servidor; si no hay ninguno, el envío se registra en el log (stub de desarrollo).
+
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `POST` | `/informes/pdf` | permiso `datos.exportar` | Genera el PDF A4 del informe tabular recibido (título, columnas, filas, estilos de agrupación y totales). |
+| `POST` | `/informes/pdf/email` | permiso `datos.exportar` | Genera el PDF del informe y lo envía por correo como adjunto (identidad y firma de la empresa). |
 
 ## Dashboard
 

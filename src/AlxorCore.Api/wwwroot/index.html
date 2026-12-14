@@ -1270,7 +1270,7 @@
         <div class="gfx-foot"><label class="gfx-fmt"><input type="checkbox" id="gfxm_${c}"/> €</label><button class="btn small secondary" onclick="event.stopPropagation();gridAddFormula('${c}')">Añadir</button></div></div>`;
       const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${c}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${c}"><div class="gcm-h">Columnas y resumen</div>${filasCol}${fxForm}</div></div>`;
       const vistasCtl=st.opciones.vistas!==false?_gridVistasHtml(st):'';
-      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${st.opciones.toolbar||''}${grp}</div><div class="grid-tools">${vistasCtl}${menu}<button class="btn small ghost" onclick="gridCsv('${c}')">↓ CSV</button><button class="btn small ghost" onclick="gridPdf('${c}')">↓ PDF</button></div></div>`;
+      const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${st.opciones.toolbar||''}${grp}</div><div class="grid-tools">${vistasCtl}${menu}<button class="btn small ghost" onclick="gridCsv('${c}')">↓ CSV</button><button class="btn small ghost" onclick="gridPdf('${c}')">↓ PDF</button><button class="btn small ghost" onclick="gridEnviarModal('${c}')" title="Enviar el informe por correo">✉</button></div></div>`;
       const selTh=sel?`<th class="grid-selcol"><input type="checkbox" id="gmaster_${c}" onclick="gridSelAll('${c}',this)" title="Marcar/desmarcar visibles"/></th>`:'';
       const ths=cols.map(col=>{ const ind=st.sortK===col.k?`<span class="sort-ind">${st.sortDir==="asc"?"▲":"▼"}</span>`:"";
         return `<th class="${_gridNum(col)?'num':''}" draggable="true" ondragstart="gridDragStart(event,'${col.k}')" ondragover="gridDragOver(event,this)" ondragleave="this.classList.remove('drag-over')" ondrop="gridDrop(event,'${c}','${col.k}',this)" ondragend="gridDragEnd('${c}')" onclick="gridSort('${c}','${col.k}')"${col.ancho?` style="width:${col.ancho}"`:''}>${cpEscapar(col.label)}${ind}</th>`; }).join("");
@@ -1401,20 +1401,43 @@
       if(totRow){ filas.push(totRow); estilos.push("subtotal"); }
       return { filas, estilos, totales:null };
     }
-    async function gridPdf(clave){ const st=_grids[clave]; if(!st) return;
+    // Compone el payload del informe (título, subtítulo, columnas, filas, estilos y totales) para PDF/correo.
+    function _gridInformePayload(st){
       const cols=_gridColsVis(st), rows=_gridFilas(st);
       const columnas=cols.map(c=>({titulo:c.label,numerica:_gridNum(c)}));
       const { filas, estilos, totales }=_gridDatosPdf(st,cols,rows);
       const titulo=((document.getElementById("viewTitle")||{}).textContent||st.opciones.csvNombre||st.clave||"Informe").trim();
       const subtitulo=rows.length+" registro"+(rows.length===1?"":"s")+(st.grupo?(" · agrupado por "+((_gridCol(st,st.grupo)||{}).label||"")):"");
+      return { titulo, subtitulo, columnas, filas, totales, estilos };
+    }
+    async function gridPdf(clave){ const st=_grids[clave]; if(!st) return;
+      const p=_gridInformePayload(st);
       try{
         toast("Generando PDF…","ok");
-        const r=await fetch("/informes/pdf",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({titulo,subtitulo,columnas,filas,totales,estilos})});
+        const r=await fetch("/informes/pdf",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(p)});
         if(!r.ok){ let m="No se pudo generar el PDF."; try{ const e=await r.json(); m=e.detail||e.title||m; }catch(_){ } throw new Error(m); }
         const blob=await r.blob(); const u=URL.createObjectURL(blob);
-        const a=document.createElement("a"); a.href=u; a.download=(titulo||"informe").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+".pdf"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000);
-        toast("PDF generado ("+rows.length+" filas).","ok");
+        const a=document.createElement("a"); a.href=u; a.download=(p.titulo||"informe").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+".pdf"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000);
+        toast("PDF generado.","ok");
       }catch(e){ toast(e.message,"err"); } }
+    function gridEnviarModal(clave){ const st=_grids[clave]; if(!st) return;
+      const titulo=((document.getElementById("viewTitle")||{}).textContent||st.clave||"Informe").trim();
+      const body=`<div style="display:flex;flex-direction:column;gap:14px">
+        <label style="display:block">Destinatario<input id="inf_email" type="email" placeholder="correo@empresa.com" style="width:100%;margin-top:4px"/></label>
+        <label style="display:block">Asunto<input id="inf_asunto" value="Informe: ${cpEscapar(titulo).replace(/"/g,'&quot;')}" style="width:100%;margin-top:4px"/></label>
+      </div>`;
+      abrir("Enviar informe por correo", body, ()=>gridEnviar(clave));
+      const ok=document.getElementById("modalOk"); if(ok) ok.textContent="Enviar";
+      setTimeout(()=>{ const e=document.getElementById("inf_email"); if(e) e.focus(); },50);
+    }
+    async function gridEnviar(clave){ const st=_grids[clave]; if(!st) return;
+      const email=(val("inf_email")||"").trim(); if(!email){ toast("Indica el correo del destinatario.","neg"); throw new Error("Falta el destinatario."); }
+      const asunto=(val("inf_asunto")||"").trim();
+      const p=_gridInformePayload(st);
+      const r=await fetch("/informes/pdf/email",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({email,asunto,informe:p})});
+      if(!r.ok){ let m="No se pudo enviar el informe."; try{ const e=await r.json(); m=e.detail||e.title||m; }catch(_){ } throw new Error(m); }
+      toast("Informe enviado a "+email+".","ok");
+    }
     document.addEventListener("click",e=>{ if(!e.target.closest(".grid-colmenu")){ Object.values(_grids).forEach(st=>{ if(st._menu){ st._menu=false; _gridRefresh(st.clave); } }); } });
     document.addEventListener("click",e=>{ if(!e.target.closest(".grid-vistas")){ Object.values(_grids).forEach(st=>{ if(st._vmenu){ st._vmenu=false; _gridRefresh(st.clave); } }); } });
     const vacio = (ico,titulo,texto,accion="") => `<div class="empty"><div class="big">${ICON[ico]}</div><h3>${titulo}</h3><p>${texto}</p><div style="margin-top:16px">${accion}</div></div>`;

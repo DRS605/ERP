@@ -152,6 +152,10 @@ public static class EndpointsInformes
             .WithSummary("Genera un PDF A4 del informe tabular recibido, con la cabecera y el pie de la empresa.")
             .RequierePermiso(Permisos.DatosExportar);
 
+        informes.MapPost("/pdf/email", EnviarPdfAsync)
+            .WithSummary("Genera el PDF del informe y lo envía por correo como adjunto (identidad y firma de la empresa).")
+            .RequierePermiso(Permisos.DatosExportar);
+
         return rutas;
     }
 
@@ -167,15 +171,11 @@ public static class EndpointsInformes
         IReadOnlyList<string>? Totales,
         IReadOnlyList<string>? Estilos = null);
 
-    private static async Task<IResult> PdfAsync(InformePdfPeticion peticion, IContextoEmpresa contexto, AlxorCore.Documentos.Aplicacion.GenerarPdfInforme caso, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(peticion);
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
+    /// <summary>Petición para enviar un informe por correo: destinatario, asunto/cuerpo opcionales y el informe.</summary>
+    public sealed record EnviarInformePeticion(string Email, string? Asunto, string? Cuerpo, InformePdfPeticion Informe);
 
-        var datos = new AlxorCore.Documentos.Aplicacion.InformePdf(
+    private static AlxorCore.Documentos.Aplicacion.InformePdf AInformePdf(InformePdfPeticion peticion) =>
+        new(
             peticion.Titulo,
             peticion.Subtitulo,
             (peticion.Columnas ?? Array.Empty<ColumnaInformePeticion>())
@@ -184,10 +184,37 @@ public static class EndpointsInformes
             peticion.Totales,
             peticion.Estilos);
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
+    private static async Task<IResult> PdfAsync(InformePdfPeticion peticion, IContextoEmpresa contexto, AlxorCore.Documentos.Aplicacion.GenerarPdfInforme caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, AInformePdf(peticion), ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> EnviarPdfAsync(EnviarInformePeticion peticion, IContextoEmpresa contexto, AlxorCore.Documentos.Aplicacion.EnviarInformePorEmail caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (peticion.Informe is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("informe.requerido", "Falta el informe a enviar."));
+        }
+
+        var comando = new AlxorCore.Documentos.Aplicacion.EnviarInformeComando(
+            peticion.Email ?? string.Empty, AInformePdf(peticion.Informe), peticion.Asunto, peticion.Cuerpo);
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
+        return resultado.ASinContenido();
     }
 
     private static async Task<IResult> SiiAsync(

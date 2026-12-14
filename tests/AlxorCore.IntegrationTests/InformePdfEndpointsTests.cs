@@ -29,6 +29,8 @@ public sealed class InformePdfEndpointsTests : IClassFixture<FabricaApiPruebas>
 
     private sealed record InformePdfPeticion(string Titulo, string? Subtitulo, object[] Columnas, string[][] Filas, string[]? Totales);
 
+    private sealed record EnviarInformePeticion(string Email, string? Asunto, string? Cuerpo, InformePdfPeticion Informe);
+
     private static int _contadorNif = 70_000_000;
 
     private static string EmailUnico() => $"u{Guid.NewGuid():N}@ejemplo.com";
@@ -90,6 +92,42 @@ public sealed class InformePdfEndpointsTests : IClassFixture<FabricaApiPruebas>
         var peticion = new InformePdfPeticion("Vacío", null, Array.Empty<object>(), Array.Empty<string[]>(), null);
 
         var respuesta = await cliente.PostAsJsonAsync("/informes/pdf", peticion);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Enviar_informe_por_correo_responde_204()
+    {
+        var cliente = await ClienteConEmpresaAsync();
+
+        var informe = new InformePdfPeticion(
+            "Pagos pendientes",
+            "1 registro",
+            new object[] { new ColumnaPeticion("Concepto", false), new ColumnaPeticion("Importe", true) },
+            new[] { new[] { "Asesoría fiscal", "318,00 €" } },
+            new[] { "Total · 1", "318,00 €" });
+        var peticion = new EnviarInformePeticion("destino@ejemplo.com", "Informe de pagos", null, informe);
+
+        var respuesta = await cliente.PostAsJsonAsync("/informes/pdf/email", peticion);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Enviar_informe_sin_destinatario_devuelve_400()
+    {
+        var cliente = await ClienteConEmpresaAsync();
+
+        var informe = new InformePdfPeticion(
+            "Pagos",
+            null,
+            new object[] { new ColumnaPeticion("Concepto", false) },
+            new[] { new[] { "Asesoría fiscal" } },
+            null);
+        var peticion = new EnviarInformePeticion("", null, null, informe);
+
+        var respuesta = await cliente.PostAsJsonAsync("/informes/pdf/email", peticion);
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }

@@ -43,6 +43,7 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarPdfAlbaranVenta>();
         servicios.AddScoped<EnviarAlbaranVentaPorEmail>();
         servicios.AddScoped<GenerarPdfInforme>();
+        servicios.AddScoped<EnviarInformePorEmail>();
 
         return servicios;
     }
