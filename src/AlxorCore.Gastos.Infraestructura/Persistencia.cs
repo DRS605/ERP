@@ -74,6 +74,8 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
 
     public void Agregar(Gasto gasto) => _contexto.Gastos.Add(gasto);
 
+    public void Eliminar(Gasto gasto) => _contexto.Gastos.Remove(gasto);
+
     public async Task<GastoDto?> ObtenerAsync(Guid gastoId, CancellationToken ct = default)
     {
         var gasto = await _contexto.Gastos.SingleOrDefaultAsync(g => g.Id == gastoId, ct).ConfigureAwait(false);

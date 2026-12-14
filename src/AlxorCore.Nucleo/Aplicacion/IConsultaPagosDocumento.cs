@@ -1,0 +1,13 @@
+namespace AlxorCore.Nucleo.Aplicacion;
+
+/// <summary>
+/// Puerto transversal de solo lectura para saber cuánto se ha <b>pagado/cobrado</b> de un documento
+/// (gasto o factura) en Tesorería, sin que los módulos de Gastos/Facturación dependan de Tesorería. Lo
+/// implementa el módulo Tesorería sobre sus movimientos. Se usa, por ejemplo, para impedir anular o
+/// eliminar un gasto que ya tiene pagos registrados.
+/// </summary>
+public interface IConsultaPagosDocumento
+{
+    /// <summary>Importe total pagado de un gasto (0 si no tiene pagos).</summary>
+    Task<decimal> TotalPagadoGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default);
+}

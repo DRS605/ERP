@@ -1231,6 +1231,13 @@
         descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
         toast(`Confirming (C68): ${r.numeroRegistros} pago(s), ${eur(r.total)}.`,"ok");
       }catch(e){ toast(e.message,"err"); } }
+    async function gastosAnularSel(){
+      const elems=lsSeleccionElems("gastos").filter(g=>g.estado==="Registrado");
+      if(!elems.length){ toast("Selecciona gastos registrados para anular.","neg"); return; }
+      if(!confirm(`Anular ${elems.length} gasto(s)? Se revertirá su contabilización. Los que tengan pagos no se anularán.`)) return;
+      let ok=0,err=0; for(const g of elems){ try{ await api(`/gastos/${g.id}/anular`,{method:"POST"}); ok++; }catch(e){ err++; } }
+      toast(`${ok} anulado(s)`+(err?`, ${err} no (p. ej. con pagos)`:"")+".",err?"neg":"ok"); _lsSel.gastos=new Set(); lsCargar("gastos",1);
+    }
     function lsPaginador(clave, pg){
       if (pg.totalPaginas <= 1) return `<p class="muted" style="font-size:12px;margin:12px 0 0">${pg.total} resultado${pg.total===1?'':'s'}.</p>`;
       const prev = pg.pagina > 1 ? `<button class="btn small secondary" onclick="lsCargar('${clave}',${pg.pagina-1})">← Anterior</button>` : '';
@@ -2002,7 +2009,7 @@
         const pagado=!bloqueado&&s.estado==="Liquidado";
         const estado=g.estado==="Anulado"?"Anulado":(g.estado==="PendienteAprobacion"?"Pendiente aprob.":(pagado?"Pagado":(s.estado==="Parcial"?"Parcial":"Pendiente")));
         if(!bloqueado&&!pagado) totalPend+=pend;
-        return { id:g.id, concepto:g.concepto, proveedor:g.proveedorTexto||"—", fecha:g.fecha, total:g.total, pagado:liq, pendiente:pend, estado, bloqueado, liquidado:pagado };
+        return { id:g.id, concepto:g.concepto, proveedor:g.proveedorTexto||"—", fecha:g.fecha, total:g.total, pagado:liq, pendiente:pend, estado, gestado:g.estado, bloqueado, liquidado:pagado };
       });
       const cols=[
         {k:"concepto",label:"Concepto",tipo:"texto",render:r=>`<strong>${cpEscapar(r.concepto)}</strong>`},
@@ -2012,7 +2019,10 @@
         {k:"pagado",label:"Pagado",tipo:"eur",agg:"suma"},
         {k:"pendiente",label:"Pendiente",tipo:"eur",agg:"suma",render:r=>`<strong>${eur(r.pendiente)}</strong>`},
         {k:"estado",label:"Estado",tipo:"texto",grupo:true,render:r=>`<span class="pill ${_pillPago(r.estado)}">${r.estado}</span>`},
-        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>(!r.bloqueado&&!r.liquidado)?`<button class="btn small secondary" onclick="modalPagoGasto('${r.id}','${cpEscapar(r.concepto).replace(/'/g,"")}',${r.pendiente})">Pagar</button>`:''},
+        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>{ const b=[];
+          if(!r.bloqueado&&!r.liquidado) b.push(`<button class="btn small secondary" onclick="modalPagoGasto('${r.id}','${cpEscapar(r.concepto).replace(/'/g,"")}',${r.pendiente})">Pagar</button>`);
+          if(r.gestado==="Registrado") b.push(`<button class="actbtn" title="Editar" onclick="modalEditarGasto('${r.id}')">${_actIcon.edit}</button>`);
+          return b.join(" "); }},
       ];
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:300px"><div class="kpi"><div class="lbl">Pendiente de pago</div><div class="val">${eur(totalPend)}</div></div></div>`;
       const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pagos-proveedores",
@@ -2020,7 +2030,9 @@
         toolbar:`<button class="btn small" onclick="modalGasto()">+ Nuevo</button>`,
         accionesSel:[{label:"Pagar seleccionados", fn:"pagosPagarSel", clase:"ghost"},
           {label:"Transferencia SEPA", fn:"pagosTransferenciaSel", clase:"ghost"},
-          {label:"Confirming", fn:"pagosConfirmingSel", clase:"ghost"}] };
+          {label:"Confirming", fn:"pagosConfirmingSel", clase:"ghost"},
+          {label:"Anular", fn:"pagosAnularSel", clase:"ghost"},
+          {label:"Eliminar", fn:"pagosEliminarSel", clase:"ghost"}] };
       const cuerpo=gs.length?gridReporte("pagos",cols,filas,opc):vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
       view(kpis+panel("Documentos de pago",cuerpo));
     }
@@ -2047,6 +2059,34 @@
         descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
         toast(`Confirming (C68): ${r.numeroRegistros} pago(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
       }catch(e){ toast(e.message,"err"); } }
+    async function pagosAnularSel(clave){
+      const sel=gridSeleccion(clave).filter(r=>r.gestado==="Registrado");
+      if(!sel.length){ toast("Selecciona gastos registrados para anular.","neg"); return; }
+      if(!confirm(`Anular ${sel.length} documento(s)? Se revertirá su contabilización. Los que tengan pagos no se anularán.`)) return;
+      let ok=0,err=0; for(const r of sel){ try{ await api(`/gastos/${r.id}/anular`,{method:"POST"}); ok++; }catch(e){ err++; } }
+      toast(`${ok} anulado(s)`+(err?`, ${err} no (p. ej. con pagos)`:"")+".",err?"neg":"ok"); vPagos();
+    }
+    async function pagosEliminarSel(clave){
+      const sel=gridSeleccion(clave).filter(r=>r.gestado==="Anulado"||r.gestado==="PendienteAprobacion");
+      if(!sel.length){ toast("Solo se eliminan documentos anulados o pendientes de aprobación.","neg"); return; }
+      if(!confirm(`Eliminar definitivamente ${sel.length} documento(s)?`)) return;
+      let ok=0,err=0; for(const r of sel){ try{ await api(`/gastos/${r.id}`,{method:"DELETE"}); ok++; }catch(e){ err++; } }
+      toast(`${ok} eliminado(s)`+(err?`, ${err} con error`:"")+".",err?"neg":"ok"); vPagos();
+    }
+    async function modalEditarGasto(id){
+      const g=await api("/gastos/"+id).catch(()=>null); if(!g){ toast("No se pudo cargar el gasto.","err"); return; }
+      const provs=await api("/proveedores").catch(()=>[]);
+      const opts=`<option value="">— Texto libre —</option>`+provs.map(p=>`<option value="${p.id}"${p.id===g.proveedorId?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
+      abrir("Editar gasto · "+cpEscapar(g.concepto),
+        `<label>Concepto</label><input id="eg_concepto" value="${(g.concepto||'').replace(/"/g,'&quot;')}"/>
+         <div class="grid2"><div><label>Fecha</label><input id="eg_fecha" type="date" value="${(g.fecha||'').slice(0,10)}"/></div>
+           <div><label>Proveedor (lista)</label><select id="eg_provid">${opts}</select></div></div>
+         <label>o nombre del proveedor</label><input id="eg_provtxt" value="${(g.proveedorTexto||'').replace(/"/g,'&quot;')}"/>
+         <p class="muted" style="font-size:12px;margin-top:10px">Los importes (base, IVA, IRPF) no se editan aquí: para cambiarlos, anula el gasto y vuelve a registrarlo.</p>`,
+        async()=>{ const provId=val("eg_provid")||null;
+          await api("/gastos/"+id,{method:"PUT",body:JSON.stringify({concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null)})});
+          toast("Gasto actualizado.","ok"); if(vista==="pagos") vPagos(); else if(vista==="gastos") vGastos(); });
+    }
     // ---- Producción: órdenes de fabricación sobre la lista de materiales ----
     function estadoPillProd(e){ const m={Planificada:"wait",EnCurso:"part",Terminada:"ok",Cancelada:"neg"}; return `<span class="pill ${m[e]||''}">${e}</span>`; }
     async function vProduccion(){
@@ -3468,7 +3508,7 @@
       listaServidor({
         clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos", claseTabla:"lista-limpia",
         seleccion:true, selId:g=>g.id,
-        accionesSel:[{label:"Transferencia SEPA", fn:"gastosTransferenciaSel"},{label:"Confirming", fn:"gastosConfirmingSel"}],
+        accionesSel:[{label:"Anular seleccionados", fn:"gastosAnularSel"},{label:"Transferencia SEPA", fn:"gastosTransferenciaSel"},{label:"Confirming", fn:"gastosConfirmingSel"}],
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,
         resumen: async ()=>{
           const gs=await api("/gastos").catch(()=>[]);

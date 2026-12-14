@@ -61,6 +61,9 @@ public interface IRepositorioAsientos
 {
     void Agregar(Asiento asiento);
 
+    /// <summary>El asiento con sus apuntes (para construir su contrasiento al anular el documento de origen).</summary>
+    Task<Asiento?> ObtenerAsync(Guid id, CancellationToken ct = default);
+
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 
     Task<IReadOnlyList<AsientoDto>> DiarioAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);

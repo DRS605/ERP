@@ -165,6 +165,9 @@ internal sealed class RepositorioDocumentosPendientes : IRepositorioDocumentosPe
     public Task<bool> ExistePorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) =>
         _contexto.DocumentosPendientes.AnyAsync(d => d.EmpresaId == empresaId && d.OrigenTipo == origenTipo && d.OrigenId == origenId, ct);
 
+    public Task<DocumentoPendiente?> ObtenerPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) =>
+        _contexto.DocumentosPendientes.SingleOrDefaultAsync(d => d.EmpresaId == empresaId && d.OrigenTipo == origenTipo && d.OrigenId == origenId, ct);
+
     public async Task<IReadOnlyList<DocumentoPendiente>> ListarPendientesAsync(Guid empresaId, CancellationToken ct = default) =>
         await _contexto.DocumentosPendientes.AsNoTracking()
             .Where(d => d.EmpresaId == empresaId && d.Estado == Dominio.EstadoContabilizacion.Pendiente)
@@ -280,6 +283,10 @@ internal sealed class RepositorioAsientos : IRepositorioAsientos
     public RepositorioAsientos(ContabilidadDbContext contexto) => _contexto = contexto;
 
     public void Agregar(Asiento asiento) => _contexto.Asientos.Add(asiento);
+
+    // Los apuntes son una colección «owned» del asiento: EF los incluye automáticamente con el agregado.
+    public Task<Asiento?> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Asientos.SingleOrDefaultAsync(a => a.Id == id, ct);
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {

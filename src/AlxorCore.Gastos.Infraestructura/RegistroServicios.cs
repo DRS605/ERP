@@ -42,6 +42,9 @@ public static class RegistroServicios
         servicios.AddScoped<ListarGastos>();
         servicios.AddScoped<BuscarGastos>();
         servicios.AddScoped<ObtenerGasto>();
+        servicios.AddScoped<AnularGasto>();
+        servicios.AddScoped<EliminarGasto>();
+        servicios.AddScoped<ModificarGasto>();
 
         return servicios;
     }

@@ -12,6 +12,9 @@ public enum EstadoContabilizacion
 
     /// <summary>Ya contabilizado (tiene su asiento/gasto).</summary>
     Contabilizado = 2,
+
+    /// <summary>Anulado: su documento de origen se anuló. Si estaba contabilizado, se le hizo contrasiento.</summary>
+    Anulado = 3,
 }
 
 /// <summary>
@@ -124,5 +127,19 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         Estado = EstadoContabilizacion.Contabilizado;
         AsientoId = asientoId;
         return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Anula el documento pendiente (su origen se anuló). Si estaba contabilizado, el llamador habrá
+    /// creado el contrasiento que lo revierte. Idempotente: si ya está anulado, no hace nada.
+    /// </summary>
+    public void Anular()
+    {
+        if (Estado == EstadoContabilizacion.Anulado)
+        {
+            return;
+        }
+
+        Estado = EstadoContabilizacion.Anulado;
     }
 }

@@ -28,6 +28,9 @@ public interface IRepositorioGastos
     Task<Gasto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Gasto gasto);
+
+    /// <summary>Borra el gasto (solo permitido por el caso de uso cuando no tiene efectos vivos).</summary>
+    void Eliminar(Gasto gasto);
 }
 
 /// <summary>
@@ -347,5 +350,155 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Datos para modificar un gasto (solo campos no contables).</summary>
+public sealed record ModificarGastoComando(string Concepto, DateOnly Fecha, Guid? ProveedorId = null, string? ProveedorTexto = null);
+
+/// <summary>
+/// Caso de uso: <b>anular</b> un gasto. Bloquea si el gasto ya tiene pagos registrados (hay que
+/// reversarlos antes). Marca el gasto como anulado y revierte su contabilización (contrasiento si ya
+/// estaba contabilizado) a través del puerto <see cref="IReversionContable"/>. Idempotente.
+/// </summary>
+public sealed class AnularGasto
+{
+    private readonly IRepositorioGastos _gastos;
+    private readonly IUnidadDeTrabajoGastos _unidad;
+    private readonly IReversionContable _reversion;
+    private readonly IConsultaPagosDocumento _pagos;
+    private readonly IReloj _reloj;
+
+    /// <summary>Tipo de documento de origen usado al contabilizar un gasto (para revertirlo).</summary>
+    public const string TipoDocumentoContable = "Gasto";
+
+    public AnularGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IReversionContable reversion, IConsultaPagosDocumento pagos, IReloj reloj)
+    {
+        _gastos = gastos;
+        _unidad = unidad;
+        _reversion = reversion;
+        _pagos = pagos;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default)
+    {
+        var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
+        if (gasto is null)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        if (gasto.Estado == EstadoGasto.Anulado)
+        {
+            return Resultado.Ok(GastoDto.Desde(gasto)); // idempotente
+        }
+
+        var pagado = await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
+        if (pagado > 0m)
+        {
+            return Resultado.Fallo<GastoDto>(Error.Conflicto("gasto.con_pagos",
+                "El gasto tiene pagos registrados. Revierte los pagos antes de anularlo."));
+        }
+
+        gasto.Anular(_reloj);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+
+        // Revierte la contabilización (si la hubo): contrasiento o cancelación del pendiente.
+        await _reversion.RevertirAsync(empresaId, TipoDocumentoContable, gastoId, ct).ConfigureAwait(false);
+
+        return Resultado.Ok(GastoDto.Desde(gasto));
+    }
+}
+
+/// <summary>
+/// Caso de uso: <b>eliminar</b> un gasto. Solo se borra un gasto ya anulado o pendiente de aprobación
+/// (nunca uno registrado: anúlalo antes para dejar la contabilidad cuadrada) y sin pagos.
+/// </summary>
+public sealed class EliminarGasto
+{
+    private readonly IRepositorioGastos _gastos;
+    private readonly IUnidadDeTrabajoGastos _unidad;
+    private readonly IConsultaPagosDocumento _pagos;
+
+    public EliminarGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IConsultaPagosDocumento pagos)
+    {
+        _gastos = gastos;
+        _unidad = unidad;
+        _pagos = pagos;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default)
+    {
+        var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
+        if (gasto is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        if (gasto.Estado == EstadoGasto.Registrado)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.eliminar_registrado",
+                "No se elimina un gasto registrado: anúlalo primero (así se revierte su contabilización)."));
+        }
+
+        var pagado = await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
+        if (pagado > 0m)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.con_pagos", "El gasto tiene pagos registrados."));
+        }
+
+        _gastos.Eliminar(gasto);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}
+
+/// <summary>Caso de uso: modificar los datos no contables de un gasto (concepto, fecha, proveedor).</summary>
+public sealed class ModificarGasto
+{
+    private readonly IRepositorioGastos _gastos;
+    private readonly IConsultaProveedores _proveedores;
+    private readonly IUnidadDeTrabajoGastos _unidad;
+    private readonly IReloj _reloj;
+
+    public ModificarGasto(IRepositorioGastos gastos, IConsultaProveedores proveedores, IUnidadDeTrabajoGastos unidad, IReloj reloj)
+    {
+        _gastos = gastos;
+        _proveedores = proveedores;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, Guid gastoId, ModificarGastoComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+
+        var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
+        if (gasto is null)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        var proveedorTexto = comando.ProveedorTexto;
+        if (comando.ProveedorId is { } provId)
+        {
+            var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
+            if (proveedor is null)
+            {
+                return Resultado.Fallo<GastoDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+            }
+
+            proveedorTexto = proveedor.Nombre;
+        }
+
+        var r = gasto.Modificar(comando.Concepto, comando.Fecha, comando.ProveedorId, proveedorTexto, _reloj);
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(r.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(GastoDto.Desde(gasto));
     }
 }

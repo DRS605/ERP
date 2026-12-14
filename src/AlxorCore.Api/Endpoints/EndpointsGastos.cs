@@ -32,7 +32,50 @@ public static class EndpointsGastos
             .WithSummary("Registra un gasto.")
             .RequierePermiso(Permisos.GastoGestionar);
 
+        gastos.MapPut("/{id:guid}", ModificarAsync)
+            .WithSummary("Modifica los datos no contables de un gasto (concepto, fecha, proveedor).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        gastos.MapPost("/{id:guid}/anular", AnularAsync)
+            .WithSummary("Anula un gasto (revierte su contabilización; no si tiene pagos).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        gastos.MapDelete("/{id:guid}", EliminarAsync)
+            .WithSummary("Elimina un gasto anulado o pendiente de aprobación (sin pagos).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
         return rutas;
+    }
+
+    private static async Task<IResult> ModificarAsync(Guid id, ModificarGastoComando comando, IContextoEmpresa contexto, ModificarGasto caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> AnularAsync(Guid id, IContextoEmpresa contexto, AnularGasto caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> EliminarAsync(Guid id, IContextoEmpresa contexto, EliminarGasto caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.NoContent() : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ListarGastos caso, CancellationToken ct)

@@ -1,0 +1,12 @@
+namespace AlxorCore.Nucleo.Aplicacion;
+
+/// <summary>
+/// Puerto transversal para <b>revertir la contabilización</b> de un documento de origen (gasto,
+/// factura…) cuando se anula. Lo implementa el módulo Contabilidad. Si el documento aún no se ha
+/// contabilizado (modo Simple, o pendiente en la bandeja del contable) se cancela su pendiente; si ya
+/// tiene asiento, se genera un <b>contrasiento</b> (apuntes con debe/haber invertidos). Es idempotente.
+/// </summary>
+public interface IReversionContable
+{
+    Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
+}

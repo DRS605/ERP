@@ -151,6 +151,37 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public void EstablecerCentroCoste(Guid? centroCosteId) =>
         CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
 
+    /// <summary>
+    /// Modifica los datos <b>no contables</b> del gasto (concepto, fecha, proveedor). Los importes
+    /// (base, IVA, IRPF) no se tocan: cambiarlos equivale a anular y volver a registrar, para no
+    /// desencajar la contabilización. Solo sobre un gasto registrado.
+    /// </summary>
+    public Resultado Modificar(string? concepto, DateOnly fecha, Guid? proveedorId, string? proveedorTexto, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado != EstadoGasto.Registrado)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.no_modificable", "Solo se modifica un gasto registrado. Para cambiar importes, anúlalo y vuelve a registrarlo."));
+        }
+
+        if (string.IsNullOrWhiteSpace(concepto))
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.concepto_vacio", "El concepto es obligatorio."));
+        }
+
+        if (concepto.Trim().Length > LongitudMaximaConcepto)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.concepto_largo", "El concepto es demasiado largo."));
+        }
+
+        Concepto = concepto.Trim();
+        Fecha = fecha;
+        ProveedorId = proveedorId;
+        ProveedorTexto = Normalizar(proveedorTexto);
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
     public void Anular(IReloj reloj)
     {
         Estado = EstadoGasto.Anulado;
