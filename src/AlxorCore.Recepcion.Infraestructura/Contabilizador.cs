@@ -17,7 +17,7 @@ internal sealed class ContabilizadorGastos : IContabilizador
 
     public ContabilizadorGastos(RegistrarGasto registrarGasto) => _registrarGasto = registrarGasto;
 
-    public async Task<Resultado<ResultadoContabilizacion>> ContabilizarAsync(Guid empresaId, DatosContabilizacion datos, CancellationToken ct = default)
+    public async Task<Resultado<ResultadoContabilizacion>> ContabilizarAsync(Guid empresaId, DatosContabilizacion datos, Guid solicitanteUsuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
         var comando = new RegistrarGastoComando(
@@ -29,7 +29,7 @@ internal sealed class ContabilizadorGastos : IContabilizador
             PorcentajeIrpf: datos.PorcentajeIrpf,
             Fecha: datos.Fecha);
 
-        var resultado = await _registrarGasto.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
+        var resultado = await _registrarGasto.EjecutarAsync(empresaId, comando, solicitanteUsuarioId, ct).ConfigureAwait(false);
         return resultado.EsFallo
             ? Resultado.Fallo<ResultadoContabilizacion>(resultado.Error)
             : Resultado.Ok(new ResultadoContabilizacion(resultado.Valor.Id));

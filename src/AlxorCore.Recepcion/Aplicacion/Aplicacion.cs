@@ -63,7 +63,13 @@ public sealed record ResultadoContabilizacion(Guid GastoId, Guid? AsientoId = nu
 /// </summary>
 public interface IContabilizador
 {
-    Task<Resultado<ResultadoContabilizacion>> ContabilizarAsync(Guid empresaId, DatosContabilizacion datos, CancellationToken ct = default);
+    /// <summary>
+    /// Contabiliza la factura creando un gasto. <paramref name="solicitanteUsuarioId"/> es el usuario
+    /// que la contabiliza: si no es vacío y el gasto supera el umbral de aprobación, el gasto quedará
+    /// pendiente de aprobación (no se contabiliza hasta validarlo). Los flujos sin usuario pasan
+    /// <c>Guid.Empty</c> y no pasan por el control.
+    /// </summary>
+    Task<Resultado<ResultadoContabilizacion>> ContabilizarAsync(Guid empresaId, DatosContabilizacion datos, Guid solicitanteUsuarioId, CancellationToken ct = default);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -225,7 +231,15 @@ public sealed class ContabilizarFactura
         _reloj = reloj;
     }
 
-    public async Task<Resultado<FacturaRecibidaDto>> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    public Task<Resultado<FacturaRecibidaDto>> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+        => EjecutarAsync(empresaId, id, Guid.Empty, ct);
+
+    /// <summary>
+    /// Contabiliza la factura recibida generando su gasto. <paramref name="solicitanteUsuarioId"/> es el
+    /// usuario que la contabiliza: si el gasto supera el umbral de aprobación, quedará pendiente (no se
+    /// contabiliza hasta que se apruebe) y no podrá aprobárselo él mismo (segregación de funciones).
+    /// </summary>
+    public async Task<Resultado<FacturaRecibidaDto>> EjecutarAsync(Guid empresaId, Guid id, Guid solicitanteUsuarioId, CancellationToken ct = default)
     {
         var factura = await _facturas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
         if (factura is null)
@@ -242,7 +256,7 @@ public sealed class ContabilizarFactura
         var datos = new DatosContabilizacion(factura.ProveedorId, factura.ProveedorTexto, concepto,
             factura.FechaFactura!.Value, factura.BaseImponible!.Value, factura.CodigoIva!, factura.PorcentajeIrpf ?? 0m);
 
-        var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, ct).ConfigureAwait(false);
+        var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, solicitanteUsuarioId, ct).ConfigureAwait(false);
         if (contabilizado.EsFallo)
         {
             return Resultado.Fallo<FacturaRecibidaDto>(contabilizado.Error);

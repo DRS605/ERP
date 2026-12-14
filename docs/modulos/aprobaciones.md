@@ -129,10 +129,18 @@ después: el control gatea **antes** de emitir.
 
 Requiere **migración** (tabla `solicitud_factura_pendiente`), a diferencia de gastos y pedidos.
 
+## Enforcement en el origen: recepción de facturas de proveedor
+
+Los gastos que entran por **recepción** (buzón de facturas de proveedor) también pasan por el control:
+al **contabilizar** una factura recibida, el usuario que la contabiliza es el solicitante, así que si
+el gasto supera el umbral (tipo «Gasto») queda **`PendienteAprobacion`** igual que un gasto manual. El
+puerto `IContabilizador` lleva ahora el `solicitanteUsuarioId`; los flujos sin usuario (facturar un
+pedido de compra) pasan `Guid.Empty` y no se gatean.
+
 ## Siguiente paso
 
-Cubrir los gastos que entran por **recepción** de facturas de proveedor (hoy no pasan por el control
-porque no tienen un usuario solicitante).
+El motor por umbral cubre ya **gastos** (manuales y por recepción), **pedidos de compra** y **facturas
+de venta**. Extensiones futuras: reglas por tipo de tercero o centro, varios niveles de firma.
 
 ## Tests
 
@@ -154,3 +162,5 @@ porque no tienen un usuario solicitante).
     queda `PendienteAprobacion` + solicitud (sin número); autoaprobar **409** (SoD); otro usuario
     aprueba → la factura se emite de verdad y aparece con número; rechazar → no se emite nada. Más
     unitarios de dominio de la `SolicitudFacturaPendiente`.
+  - *Recepción*: contabilizar una factura recibida bajo umbral → gasto registrado; sobre umbral → el
+    gasto generado queda `PendienteAprobacion` + solicitud.

@@ -505,7 +505,7 @@ public sealed class FacturarPedido
             DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), facturado.Valor,
             string.IsNullOrWhiteSpace(comando.CodigoIva) ? "IVA21" : comando.CodigoIva!, comando.PorcentajeIrpf);
 
-        var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, ct).ConfigureAwait(false);
+        var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
         if (contabilizado.EsFallo)
         {
             return Resultado.Fallo<PedidoDto>(contabilizado.Error);

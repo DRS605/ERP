@@ -96,14 +96,17 @@ public static class EndpointsRecepcion
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> ContabilizarAsync(Guid id, IContextoEmpresa contexto, ContabilizarFactura caso, CancellationToken ct)
+    private static async Task<IResult> ContabilizarAsync(Guid id, System.Security.Claims.ClaimsPrincipal usuario, IContextoEmpresa contexto, ContabilizarFactura caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+        // El usuario que contabiliza es el solicitante: si el gasto supera el umbral, quedará pendiente
+        // de aprobación y no podrá aprobárselo él mismo (segregación de funciones).
+        var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, solicitante, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> RechazarAsync(Guid id, RechazarFacturaComando comando, IContextoEmpresa contexto, RechazarFactura caso, CancellationToken ct)
