@@ -3,6 +3,30 @@
 Lecturas agregadas para el **panel principal**, los **libros de IVA** y la **exportación para la
 gestoría**. No tiene persistencia: compone las consultas de Facturación, Gastos y Tesorería.
 
+## Analizador universal de tablas (interfaz)
+
+Toda la aplicación comparte un **grid de reporting** cliente (`gridReporte`) con el que cualquier
+listado se puede analizar sin salir de la pantalla:
+
+- **Columnas móviles y ocultables**: arrastra las cabeceras para reordenarlas y usa el menú
+  **«Columnas»** para mostrar/ocultar cada una.
+- **Agrupar + subtotales**: *Agrupar por* una columna de texto pinta un bloque por grupo con su
+  **recuento** y su **subtotal**, más una fila de **total** al pie.
+- **Agregado por columna**: en el menú de columnas, cada columna numérica elige su resumen —
+  **Σ Suma, x̄ Media, № Contar, Mín o Máx** — que se aplica a subtotales y total.
+- **Columnas calculadas (fórmulas)**: crea columnas nuevas con una expresión sobre las demás, p. ej.
+  `[Base] * 0,21` o `[Total] − [Pagado]`. Admite `+ − * / ( )` y referencias `[Columna]` (por su
+  título). Se evalúa con un intérprete propio **sin `eval`**; las referencias inexistentes o la
+  sintaxis inválida se rechazan al crearla.
+- **Filtro por columna** y **exportación CSV** (formato español, separador `;`).
+- **Memoria por pantalla**: el orden, las columnas ocultas, la agrupación, los agregados y las
+  fórmulas se recuerdan en el navegador (`localStorage`) para cada tabla.
+
+En los listados que no usan el grid directamente, el botón **«Analizar»** de la barra de la tabla la
+abre en este grid conservando el HTML original de cada celda (etiquetas de estado, enlaces y
+**botones de acción** de la fila), de modo que el análisis no rompe la operativa. Es una función de
+interfaz: no añade endpoints ni persistencia de servidor.
+
 ## Dashboard
 
 `GET /informes/dashboard` devuelve: facturado y gastado del **mes en curso**, número de facturas del

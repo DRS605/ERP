@@ -270,12 +270,27 @@
     table.grid-rep tbody tr.grp-sub td { background:transparent; font-weight:650; color:var(--muted); border-top:1px dashed var(--line); }
     table.grid-rep tfoot td { background:var(--bg); font-weight:750; border-top:2px solid var(--line); font-size:13.5px; }
     .grid-colmenu { position:relative; }
-    .grid-colmenu-pop { position:absolute; right:0; top:calc(100% + 6px); background:var(--surface); border:1px solid var(--line); border-radius:11px; box-shadow:var(--shadow); padding:8px; z-index:70; width:210px; max-height:320px; overflow:auto; display:none; }
+    .grid-colmenu-pop { position:absolute; right:0; top:calc(100% + 6px); background:var(--surface); border:1px solid var(--line); border-radius:11px; box-shadow:var(--shadow); padding:8px; z-index:70; width:268px; max-height:380px; overflow:auto; display:none; }
     .grid-colmenu-pop.open { display:block; }
-    .grid-colmenu-pop .ci { display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:8px; cursor:pointer; font-size:13px; color:var(--ink); }
+    .grid-colmenu-pop .gcm-h { font-size:11px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); padding:4px 8px 7px; }
+    .grid-colmenu-pop .ci { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:8px; cursor:pointer; font-size:13px; color:var(--ink); }
     .grid-colmenu-pop .ci:hover { background:var(--accent-soft); }
-    .grid-colmenu-pop .ci input { width:auto; margin:0; }
-    .grid-colmenu-pop .ci .gr { margin-left:auto; color:var(--muted); font-size:10.5px; cursor:grab; }
+    .grid-colmenu-pop .ci input[type=checkbox] { width:auto; margin:0; flex:none; }
+    .grid-colmenu-pop .ci .ci-lbl { flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .grid-colmenu-pop .ci.calc .ci-lbl { color:var(--accent); font-weight:600; }
+    .grid-colmenu-pop .ci .gagg { flex:none; width:92px; margin:0; padding:3px 6px; font-size:11.5px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); }
+    .grid-colmenu-pop .ci .gdelcol { flex:none; border:none; background:none; color:var(--muted); cursor:pointer; font-size:13px; line-height:1; padding:2px 3px; border-radius:6px; }
+    .grid-colmenu-pop .ci .gdelcol:hover { background:var(--neg-soft,#fdecec); color:var(--neg,#c0392b); }
+    .grid-colmenu-pop .gfx { margin-top:8px; padding:10px 8px 4px; border-top:1px dashed var(--line); display:flex; flex-direction:column; gap:7px; }
+    .grid-colmenu-pop .gfx-h { font-size:11px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); }
+    .grid-colmenu-pop .gfx-i { width:100%; margin:0; padding:7px 9px; font-size:12.5px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
+    .grid-colmenu-pop .gfx-chips { display:flex; flex-wrap:wrap; gap:5px; }
+    .grid-colmenu-pop .gfx-chips button { border:1px solid var(--line); background:var(--accent-soft); color:var(--accent); border-radius:999px; font-size:11px; padding:2px 9px; cursor:pointer; }
+    .grid-colmenu-pop .gfx-chips button:hover { background:var(--accent); color:#fff; }
+    .grid-colmenu-pop .gfx-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .grid-colmenu-pop .gfx-fmt { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer; }
+    .grid-colmenu-pop .gfx-fmt input { width:auto; margin:0; }
+    table.grid-rep tfoot .agg-v, table.grid-rep .grp-sub .agg-v { font-variant-numeric:tabular-nums; }
     .grid-empty-cell { padding:34px 20px; text-align:center; color:var(--muted); }
     table.grid-rep th.grid-selcol, table.grid-rep td.grid-selcol { width:38px; text-align:center; padding-left:14px; padding-right:6px; cursor:default; }
     table.grid-rep th.grid-selcol input, table.grid-rep td.grid-selcol input { width:auto; margin:0; cursor:pointer; }
@@ -399,6 +414,9 @@
     .tabla-tools .spacer { flex:1; }
     .cols-btn { display:inline-flex; align-items:center; gap:6px; background:var(--bg); border:1px solid var(--line); color:var(--muted); border-radius:10px; padding:7px 11px; font-size:12.5px; font-weight:600; white-space:nowrap; }
     .cols-btn:hover { border-color:var(--accent); color:var(--accent); }
+    .cols-btn.ana-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .tabla-analisis { margin-top:6px; }
+    .tabla-analisis .grid-wrap { border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:var(--surface); }
     .cols-wrap { position:relative; }
     .cols-menu { display:none; position:absolute; right:0; top:calc(100% + 6px); z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 16px 40px rgba(11,37,64,.22); padding:8px; min-width:200px; max-height:60vh; overflow:auto; }
     .cols-menu.show { display:block; }
@@ -863,6 +881,26 @@
         exp.addEventListener("click",()=>exportarTablaCsv(tabla));
         tools.appendChild(exp);
 
+        // «Analizar»: abre la tabla en el grid de reporting (agrupar, subtotales/recuentos,
+        // agregados por columna y columnas calculadas) sin perder las acciones de cada fila.
+        const datos=_extraeTabla(tabla,ths,nombradas);
+        if(datos.numericos>0){
+          let anaHost=null;
+          const ana=document.createElement("button"); ana.type="button"; ana.className="cols-btn ana-btn"; ana.title="Analizar: agrupar, totales, columnas calculadas";
+          ana.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="7"/><rect x="12" y="7" width="3" height="11"/><rect x="17" y="13" width="3" height="5"/></svg><span class="ana-lbl">Analizar</span>';
+          const clave="an:"+(typeof vista!=="undefined"?vista:"")+":"+_colsKey(ths);
+          ana.addEventListener("click",()=>{
+            const on=ana.classList.toggle("on"); ana.querySelector(".ana-lbl").textContent=on?"Ver tabla":"Analizar";
+            if(on){
+              if(!anaHost){ anaHost=document.createElement("div"); anaHost.className="tabla-analisis"; tabla.parentNode.insertBefore(anaHost,tabla.nextSibling); }
+              const d=_extraeTabla(tabla,ths,nombradas);
+              anaHost.innerHTML=gridReporte(clave,d.cols,d.filas,{filtroFila:true,csvNombre:(typeof vista!=="undefined"?vista:"tabla")});
+              anaHost.style.display=""; tabla.style.display="none";
+            } else { if(anaHost) anaHost.style.display="none"; tabla.style.display=""; }
+          });
+          tools.appendChild(ana);
+        }
+
         // Selector de columnas «de quita y pon» (recuerda la elección por tabla).
         if(nombradas.length>=3){
           const key=_colsKey(ths); const ocultas=_colsGet(key);
@@ -894,6 +932,28 @@
       const blob=new Blob(["﻿"+lineas.join("\r\n")],{type:"text/csv;charset=utf-8"});
       const u=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=u; a.download=`${titulo}-${fecha}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000);
       toast(`Exportadas ${lineas.length-1} fila(s) · ${cols.length} columna(s).`,"ok");
+    }
+
+    /* Extrae columnas + filas de una tabla del DOM para abrirla en el grid de reporting.
+       Deduce el tipo (número/euros/texto), conserva el HTML original de cada celda (pills,
+       botones, enlaces) para no perder las acciones, y expone el valor numérico para
+       ordenar, agrupar, sumar y crear columnas calculadas. */
+    function _extraeTabla(tabla,ths,nombradas){
+      const body=tabla.tBodies[0]; if(!body) return {cols:[],filas:[],numericos:0};
+      const bodyRows=[...body.rows].filter(r=>r.cells.length>=ths.length && ![...r.cells].some(td=>td.hasAttribute("colspan")));
+      const defs=nombradas.map(({t:th,i})=>{
+        let tot=0,nu=0,fe=0,money=false;
+        bodyRows.forEach(r=>{ const cell=r.cells[i]; const txt=_txtCelda(cell); if(!txt) return; tot++;
+          if(!isNaN(_celdaNum(txt))) nu++; if(_celdaFecha(txt)) fe++; if(cell&&/€/.test(cell.textContent)) money=true; });
+        const num=tot>0&&nu/tot>=0.6, fecha=!num&&tot>0&&fe/tot>=0.6;
+        return { k:"c"+i, idx:i, label:th.textContent.replace(/\s+/g," ").trim(),
+          tipo:num?(money?"eur":"num"):"texto", grupo:!num&&!fecha, agg:num?"suma":"", _num:num };
+      });
+      const filas=bodyRows.map(r=>{ const o={}; defs.forEach(d=>{ const cell=r.cells[d.idx]; const txt=_txtCelda(cell);
+        o["_h"+d.k]=cell?cell.innerHTML:cpEscapar(txt); o[d.k]= d._num?(isNaN(_celdaNum(txt))?null:_celdaNum(txt)):txt; }); return o; });
+      const cols=defs.map(d=>({ k:d.k, label:d.label, tipo:d.tipo, grupo:d.grupo, agg:d.agg,
+        render:(row=>row["_h"+d.k]), valor:(row=>row[d.k]) }));
+      return { cols, filas, numericos:defs.filter(d=>d._num).length };
     }
 
     /* ---------- Búsqueda global (⌘K) ---------- */
@@ -1012,7 +1072,7 @@
     const _grids = {};
     const _gridKey = c => "coreevo:grid:"+c;
     function _gridLoad(c){ try{ return JSON.parse(localStorage.getItem(_gridKey(c))||"{}")||{}; }catch(e){ return {}; } }
-    function _gridSave(st){ try{ localStorage.setItem(_gridKey(st.clave), JSON.stringify({orden:st.orden,ocultas:[...st.ocultas],sortK:st.sortK,sortDir:st.sortDir,grupo:st.grupo})); }catch(e){} }
+    function _gridSave(st){ try{ localStorage.setItem(_gridKey(st.clave), JSON.stringify({orden:st.orden,ocultas:[...st.ocultas],sortK:st.sortK,sortDir:st.sortDir,grupo:st.grupo,formulas:st.formulas,aggs:st.aggs})); }catch(e){} }
     const _gridVal = (col,row) => col.valor?col.valor(row):row[col.k];
     const _gridNum = col => (col.tipo==="eur"||col.tipo==="num"||col.align==="num");
     function _gridCell(col,row){
@@ -1026,23 +1086,37 @@
     }
     function gridReporte(clave, columnas, filas, opciones){
       opciones=opciones||{};
-      const g=_gridLoad(clave), keys=columnas.map(c=>c.k);
-      let orden=(g.orden||opciones.orden||keys).filter(k=>keys.includes(k));
-      keys.forEach(k=>{ if(!orden.includes(k)) orden.push(k); });
+      const g=_gridLoad(clave);
       const prev=_grids[clave];
-      const st={ clave, columnas, filas, opciones, orden,
-        ocultas:new Set((g.ocultas||opciones.ocultas||[]).filter(k=>keys.includes(k))),
+      const st={ clave, baseColumnas:columnas, columnas, filas, opciones,
+        orden:[], ocultas:new Set(),
         sortK:(g.sortK!==undefined?g.sortK:opciones.sortK)||null,
         sortDir:g.sortDir||opciones.sortDir||"asc",
         grupo:(g.grupo!==undefined?g.grupo:opciones.grupo)||null,
         _menu:false,
         sel:new Set(), filtros:{},
+        // Columnas calculadas (fórmulas del usuario) y agregado elegido por columna.
+        formulas:(g.formulas||opciones.formulas||[]).slice(),
+        aggs:Object.assign({}, opciones.aggs||{}, g.aggs||{}),
         selId: opciones.selId || (r=>r.id),
         selImporte: opciones.selImporte || null };
+      _gridRebuildCols(st);
+      const keys=st.columnas.map(c=>c.k);
+      let orden=(g.orden||opciones.orden||keys).filter(k=>keys.includes(k));
+      keys.forEach(k=>{ if(!orden.includes(k)) orden.push(k); });
+      st.orden=orden;
+      st.ocultas=new Set((g.ocultas||opciones.ocultas||[]).filter(k=>keys.includes(k)));
       // Conserva la selección y los filtros al recargar los mismos datos (p. ej. tras una acción).
       if(prev && opciones.conservar!==false){ st.sel=prev.sel||st.sel; st.filtros=prev.filtros||st.filtros; }
       _grids[clave]=st;
       return `<div class="grid-wrap" id="grid_${clave}">${_gridInner(st)}</div>`;
+    }
+    // Reconstruye st.columnas = columnas base + columnas calculadas (una por fórmula).
+    function _gridRebuildCols(st){
+      const fcols=(st.formulas||[]).map(f=>({ k:f.k, label:f.label, tipo:f.tipo||"num", align:"num", _calc:true, expr:f.expr,
+        valor: row=>_gridEvalFormula(st,f,row) }));
+      st.formulaCols=fcols;
+      st.columnas=st.baseColumnas.concat(fcols);
     }
     const _gridCol = (st,k) => st.columnas.find(c=>c.k===k);
     const _gridColsVis = st => st.orden.map(k=>_gridCol(st,k)).filter(c=>c&&!st.ocultas.has(c.k));
@@ -1060,14 +1134,72 @@
           return st.sortDir==="asc"?r:-r; }); }
       return rows;
     }
-    function _gridAgrega(cols,rows){ const s={}; cols.forEach(c=>{ if(c.agg==="suma") s[c.k]=rows.reduce((a,r)=>a+(Number(_gridVal(c,r))||0),0); }); return s; }
+    /* ----- Columnas calculadas: evaluador seguro (sin eval) ----- */
+    const _gridFx={};
+    // Compila una expresión (+ - * / ( ) · [columna] · números) a una función (resolver)->número.
+    function _gridCompile(expr){
+      if(_gridFx[expr]!==undefined) return _gridFx[expr];
+      let fn; try{ fn=_gridParse(expr); }catch(e){ fn=function(){return 0;}; fn.error=e.message||"Fórmula no válida"; }
+      _gridFx[expr]=fn; return fn;
+    }
+    function _gridParse(expr){
+      const s=String(expr||""), T=[]; let i=0;
+      while(i<s.length){ const ch=s[i];
+        if(ch===" "||ch==="\t"){ i++; continue; }
+        if(ch==="["){ const j=s.indexOf("]",i); if(j<0) throw new Error("Falta ]"); T.push({t:"ref",v:s.slice(i+1,j).trim()}); i=j+1; continue; }
+        if("+-*/()".indexOf(ch)>=0){ T.push({t:"op",v:ch}); i++; continue; }
+        const mm=/^[0-9]+(?:[.,][0-9]+)?/.exec(s.slice(i)); if(mm){ T.push({t:"num",v:parseFloat(mm[0].replace(",","."))}); i+=mm[0].length; continue; }
+        throw new Error("Carácter no válido: "+ch);
+      }
+      if(!T.length) throw new Error("Fórmula vacía");
+      const out=[], ops=[], prec={"+":1,"-":1,"*":2,"/":2,"u":3}; let prev=null;
+      for(const tk of T){
+        if(tk.t==="num"||tk.t==="ref"){ out.push(tk); prev=tk; continue; }
+        const o=tk.v;
+        if(o==="("){ ops.push(o); prev={t:"op",v:"("}; continue; }
+        if(o===")"){ while(ops.length&&ops[ops.length-1]!=="(") out.push({t:"op",v:ops.pop()}); if(!ops.length) throw new Error("Paréntesis sin abrir"); ops.pop(); prev={t:"op",v:")"}; continue; }
+        let op=o; if(o==="-"&&(prev===null||(prev.t==="op"&&prev.v!==")"))) op="u";
+        const p=prec[op];
+        while(ops.length){ const top=ops[ops.length-1]; if(top==="(") break; const tp=prec[top]; if(tp>p||(tp===p&&op!=="u")) out.push({t:"op",v:ops.pop()}); else break; }
+        ops.push(op); prev={t:"op",v:o};
+      }
+      while(ops.length){ const top=ops.pop(); if(top==="(") throw new Error("Paréntesis sin cerrar"); out.push({t:"op",v:top}); }
+      return function(resolve){ const stk=[];
+        for(const tk of out){
+          if(tk.t==="num"){ stk.push(tk.v); continue; }
+          if(tk.t==="ref"){ const v=Number(resolve(tk.v)); stk.push(isFinite(v)?v:0); continue; }
+          if(tk.v==="u"){ stk.push(-(stk.pop()||0)); continue; }
+          const b=stk.pop(), a=stk.pop();
+          stk.push(tk.v==="+"?a+b:tk.v==="-"?a-b:tk.v==="*"?a*b:(b===0?0:a/b));
+        }
+        return stk.length?stk[0]:0; };
+    }
+    // Resuelve una referencia [texto] a una columna base por etiqueta o clave (sin acentos).
+    function _gridRefCol(st,ref){ const n=cmpNorm(ref); return st.baseColumnas.find(c=>cmpNorm(c.label)===n||cmpNorm(c.k)===n); }
+    function _gridEvalFormula(st,f,row){ const fn=_gridCompile(f.expr); if(fn.error) return null;
+      try{ return fn(ref=>{ const c=_gridRefCol(st,ref); if(!c) return 0; const v=Number(_gridVal(c,row)); return isFinite(v)?v:0; }); }catch(e){ return null; } }
+    /* ----- Agregados por columna (suma / media / contar / mín / máx) ----- */
+    // Operación efectiva de una columna: la elegida por el usuario o la del propio esquema.
+    const _gridAggOf = (st,c) => (st.aggs&&st.aggs[c.k]!==undefined)?st.aggs[c.k]:(c.agg||"");
+    const _aggOpts=[["","—"],["suma","Σ Suma"],["media","x̄ Media"],["contar","№ Contar"],["min","Mín"],["max","Máx"]];
+    function _gridAgrega(st,cols,rows){ const s={};
+      cols.forEach(c=>{ const op=_gridAggOf(st,c); if(!op) return;
+        if(op==="contar"){ s[c.k]={op,v:rows.filter(r=>{ const v=_gridVal(c,r); return v!=null&&v!==""; }).length}; return; }
+        const nums=rows.map(r=>Number(_gridVal(c,r))).filter(v=>isFinite(v)); if(!nums.length){ s[c.k]={op,v:0}; return; }
+        let v=0; if(op==="suma") v=nums.reduce((a,b)=>a+b,0);
+        else if(op==="media") v=nums.reduce((a,b)=>a+b,0)/nums.length;
+        else if(op==="min") v=Math.min(...nums); else if(op==="max") v=Math.max(...nums); else return;
+        s[c.k]={op,v}; });
+      return s;
+    }
     const _gridImporte = (c,v) => c.tipo==="eur"?eur(v):numCant(v);
+    function _gridAggFmt(c,cell){ if(!cell) return ""; if(cell.op==="contar") return ent(cell.v); return _gridImporte(c,cell.v); }
     function _gridFilaAgr(st,cols,rows,etq,sel){
-      const s=_gridAgrega(cols,rows); if(!Object.keys(s).length) return "";
+      const s=_gridAgrega(st,cols,rows); if(!Object.keys(s).length) return "";
       const lead=sel?'<td></td>':'';
-      const tds=cols.map((c,i)=>{ const cls=_gridNum(c)?' class="num"':'';
-        if(i===0) return `<td>${cpEscapar(etq)}</td>`;
-        return `<td${cls}>${s[c.k]!==undefined?_gridImporte(c,s[c.k]):""}</td>`; }).join("");
+      const tds=cols.map((c,i)=>{ const cls=_gridNum(c)?' class="num"':''; const cell=s[c.k];
+        if(i===0) return `<td>${cpEscapar(etq)}${cell!==undefined?` · <span class="agg-v">${_gridAggFmt(c,cell)}</span>`:''}</td>`;
+        return `<td${cls}>${cell!==undefined?`<span class="agg-v" title="${{suma:'Suma',media:'Media',contar:'Recuento',min:'Mínimo',max:'Máximo'}[cell.op]||''}">${_gridAggFmt(c,cell)}</span>`:""}</td>`; }).join("");
       return lead+tds;
     }
     function _gridRowHtml(st,cols,r,sel){
@@ -1109,7 +1241,17 @@
       const grupables=st.columnas.filter(x=>x.grupo);
       const cuenta=`<span class="muted" id="gcount_${c}" style="font-size:12.5px">${rows.length} registro${rows.length===1?'':'s'}</span>`;
       const grp=grupables.length?`<div class="grp"><label>Agrupar por</label><select class="mini" onchange="gridGroup('${c}',this.value)"><option value="">(sin agrupar)</option>${grupables.map(x=>`<option value="${x.k}"${st.grupo===x.k?' selected':''}>${cpEscapar(x.label)}</option>`).join("")}</select></div>${cuenta}`:cuenta;
-      const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${c}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${c}">${st.orden.map(k=>{const col=_gridCol(st,k);return `<label class="ci"><input type="checkbox" ${st.ocultas.has(k)?'':'checked'} onchange="gridToggleCol('${c}','${k}')"/> ${cpEscapar(col.label)}</label>`;}).join("")}</div></div>`;
+      const filasCol=st.orden.map(k=>{ const col=_gridCol(st,k); if(!col) return "";
+        const aggSel=_gridNum(col)?`<select class="gagg" title="Resumen al pie / por grupo" onchange="gridSetAgg('${c}','${k}',this.value)" onclick="event.stopPropagation()">${_aggOpts.map(o=>`<option value="${o[0]}"${_gridAggOf(st,col)===o[0]?' selected':''}>${o[1]}</option>`).join("")}</select>`:'';
+        const del=col._calc?`<button class="gdelcol" title="Eliminar columna calculada" onclick="event.stopPropagation();gridDelFormula('${c}','${k}')">✕</button>`:'';
+        return `<label class="ci${col._calc?' calc':''}"><input type="checkbox" ${st.ocultas.has(k)?'':'checked'} onchange="gridToggleCol('${c}','${k}')"/><span class="ci-lbl">${cpEscapar(col.label)}</span>${aggSel}${del}</label>`; }).join("");
+      const numBase=st.baseColumnas.filter(x=>_gridNum(x));
+      const fxForm=`<div class="gfx"><div class="gfx-h">Columna calculada</div>
+        <input class="gfx-i" id="gfxn_${c}" maxlength="24" placeholder="Nombre (p. ej. Margen)"/>
+        <input class="gfx-i" id="gfxe_${c}" placeholder="Fórmula, p. ej. [Base] * 0,21"/>
+        ${numBase.length?`<div class="gfx-chips">${numBase.map(x=>`<button type="button" onclick="event.stopPropagation();gridFxIns('${c}',${JSON.stringify(x.label).replace(/"/g,'&quot;')})">${cpEscapar(x.label)}</button>`).join("")}</div>`:''}
+        <div class="gfx-foot"><label class="gfx-fmt"><input type="checkbox" id="gfxm_${c}"/> €</label><button class="btn small secondary" onclick="event.stopPropagation();gridAddFormula('${c}')">Añadir</button></div></div>`;
+      const menu=`<div class="grid-colmenu"><button class="btn small secondary" onclick="gridMenu('${c}',event)">Columnas ▾</button><div class="grid-colmenu-pop${st._menu?' open':''}" id="gcm_${c}"><div class="gcm-h">Columnas y resumen</div>${filasCol}${fxForm}</div></div>`;
       const toolbar=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grid-tools">${st.opciones.toolbar||''}${grp}</div><div class="grid-tools">${menu}<button class="btn small ghost" onclick="gridCsv('${c}')">↓ CSV</button></div></div>`;
       const selTh=sel?`<th class="grid-selcol"><input type="checkbox" id="gmaster_${c}" onclick="gridSelAll('${c}',this)" title="Marcar/desmarcar visibles"/></th>`:'';
       const ths=cols.map(col=>{ const ind=st.sortK===col.k?`<span class="sort-ind">${st.sortDir==="asc"?"▲":"▼"}</span>`:"";
@@ -1128,6 +1270,26 @@
     function gridToggleCol(clave,k){ const st=_grids[clave]; if(!st) return; if(st.ocultas.has(k)) st.ocultas.delete(k); else st.ocultas.add(k); st._menu=true; _gridSave(st); _gridRefresh(clave); }
     function gridGroup(clave,k){ const st=_grids[clave]; if(!st) return; st.grupo=k||null; _gridSave(st); _gridRefresh(clave); }
     function gridMenu(clave,ev){ if(ev) ev.stopPropagation(); const st=_grids[clave]; if(!st) return; st._menu=!st._menu; _gridRefresh(clave); }
+    function gridSetAgg(clave,k,op){ const st=_grids[clave]; if(!st) return; st.aggs=st.aggs||{}; if(op) st.aggs[k]=op; else delete st.aggs[k]; st._menu=true; _gridSave(st); _gridRefresh(clave); }
+    function gridFxIns(clave,label){ const el=document.getElementById("gfxe_"+clave); if(!el) return; const t="["+label+"]"; const p=el.selectionStart; if(p!=null){ el.value=el.value.slice(0,p)+t+el.value.slice(el.selectionEnd); el.selectionStart=el.selectionEnd=p+t.length; } else el.value+=t; el.focus(); }
+    function gridAddFormula(clave){ const st=_grids[clave]; if(!st) return;
+      const ni=document.getElementById("gfxn_"+clave), ei=document.getElementById("gfxe_"+clave), mi=document.getElementById("gfxm_"+clave);
+      const nombre=(ni&&ni.value||"").trim(), expr=(ei&&ei.value||"").trim();
+      if(!nombre){ toast("Pon un nombre a la columna.","neg"); return; }
+      if(!expr){ toast("Escribe la fórmula.","neg"); return; }
+      const fn=_gridCompile(expr); if(fn.error){ toast("Fórmula no válida: "+fn.error,"err"); return; }
+      // Comprueba que todas las referencias [..] existan.
+      const refs=(expr.match(/\[[^\]]*\]/g)||[]).map(x=>x.slice(1,-1).trim());
+      const falta=refs.find(r=>!_gridRefCol(st,r)); if(falta){ toast('No existe la columna "'+falta+'".',"err"); return; }
+      const k="fx"+Date.now().toString(36);
+      st.formulas.push({k,label:nombre,expr,tipo:(mi&&mi.checked)?"eur":"num"});
+      _gridRebuildCols(st); st.orden.push(k); st.aggs=st.aggs||{}; st.aggs[k]="suma"; st._menu=true;
+      _gridSave(st); _gridRefresh(clave); toast('Columna "'+nombre+'" añadida.',"ok");
+    }
+    function gridDelFormula(clave,k){ const st=_grids[clave]; if(!st) return;
+      st.formulas=st.formulas.filter(f=>f.k!==k); st.orden=st.orden.filter(x=>x!==k); st.ocultas.delete(k); if(st.aggs) delete st.aggs[k];
+      if(st.sortK===k) st.sortK=null; if(st.grupo===k) st.grupo=null;
+      _gridRebuildCols(st); st._menu=true; _gridSave(st); _gridRefresh(clave); }
     // Selección múltiple y filtros por columna
     function gridSelRow(clave,id,chk){ const st=_grids[clave]; if(!st) return; if(chk.checked) st.sel.add(id); else st.sel.delete(id); _gridRefreshBody(clave); }
     function gridSelAll(clave,chk){ const st=_grids[clave]; if(!st) return; const rows=_gridFilas(st); rows.forEach(r=>{ const id=String(st.selId(r)); if(chk.checked) st.sel.add(id); else st.sel.delete(id); }); _gridRefreshBody(clave); }
@@ -1146,7 +1308,7 @@
       const num=v=>(Number(v)||0).toString().replace(".",",");
       const cab=cols.map(c=>esc(c.label)).join(";");
       const lin=rows.map(r=>cols.map(c=>{ let v=_gridVal(c,r); if(_gridNum(c)) return num(v); if(c.tipo==="fecha") return esc(fdate(v)); return esc(v); }).join(";"));
-      const s=_gridAgrega(cols,rows); const tot=Object.keys(s).length?cols.map((c,i)=>i===0?"Total":(s[c.k]!==undefined?num(s[c.k]):"")).join(";"):null;
+      const s=_gridAgrega(st,cols,rows); const tot=Object.keys(s).length?cols.map((c,i)=>i===0?"Total":(s[c.k]!==undefined?num(s[c.k].v):"")).join(";"):null;
       const todo=[cab,...lin]; if(tot) todo.push(tot);
       const blob=new Blob(["﻿"+todo.join("\r\n")],{type:"text/csv;charset=utf-8"}); const u=URL.createObjectURL(blob);
       const a=document.createElement("a"); a.href=u; a.download=(st.opciones.csvNombre||st.clave)+(sufijo||"")+".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1500);
