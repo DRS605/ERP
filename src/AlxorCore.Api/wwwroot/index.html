@@ -476,9 +476,9 @@
   <!-- BÚSQUEDA GLOBAL (⌘K) -->
   <div class="cmdk-bg" id="cmdkBg" onclick="if(event.target===this)cmdkCerrar()">
     <div class="cmdk">
-      <div class="cmdk-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><input id="cmdkInput" placeholder="Buscar facturas, clientes, artículos, proveedores…" oninput="cmdkFiltrar()" autocomplete="off"/></div>
+      <div class="cmdk-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><input id="cmdkInput" placeholder="Buscar en el menú, facturas, clientes, artículos, proveedores…" oninput="cmdkFiltrar()" autocomplete="off"/></div>
       <div class="cmdk-list" id="cmdkList"></div>
-      <div class="cmdk-hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> moverse</span><span><span class="kbd">↵</span> abrir</span><span><span class="kbd">esc</span> cerrar</span></div>
+      <div class="cmdk-hint"><span><span class="kbd">↑</span> <span class="kbd">↓</span> moverse</span><span><span class="kbd">↵</span> abrir</span><span><span class="kbd">esc</span> cerrar</span><span><span class="kbd">Ctrl</span>+<span class="kbd">F</span> buscar</span><span><span class="kbd">Ctrl</span>+<span class="kbd">G</span> guardar</span></div>
     </div>
   </div>
 
@@ -859,20 +859,28 @@
       if(!_cmdkListo){ await cmdkCargar(); cmdkFiltrar(); }
     }
     function cmdkCerrar(){ document.getElementById("cmdkBg").classList.remove("show"); }
-    // Accesos rápidos de navegación (solo de los módulos activos de la empresa).
-    function cmdkBase(){ return [
-      {tag:"Ir a",label:"Inicio",k:"inicio",go:()=>ir("inicio")},
-      {tag:"Ir a",label:"Facturas",k:"facturas",go:()=>ir("facturas")},
-      {tag:"Ir a",label:"Clientes",k:"clientes",go:()=>ir("clientes")},
-      {tag:"Ir a",label:"Artículos",k:"productos",go:()=>ir("productos")},
-      {tag:"Ir a",label:"Pedidos de compra",k:"pedidos",go:()=>ir("pedidos")},
-      {tag:"Ir a",label:"Inventario",k:"inventario",go:()=>ir("inventario")},
-      {tag:"Ir a",label:"Contabilidad",k:"contabilidad",go:()=>ir("contabilidad")},
-      {tag:"Ir a",label:"Informes",k:"informes",go:()=>ir("informes")},
+    // Accesos de navegación: TODAS las opciones del menú activas para esta empresa (se generan del NAV).
+    function cmdkNav(){
+      const out=[]; const seen=new Set();
+      const push=(k,l,min)=>{ if(!moduloActivo(k,min)) return; const id=l+"|"+k; if(seen.has(id)) return; seen.add(id); out.push({tag:"Ir a",label:l,k,go:()=>ir(k)}); };
+      NAV.forEach(n=>{
+        if(n.t==="item"){ if(n.soloAdmin){ if(ESADMIN) push(n.k,n.l,n.min||1); } else push(n.k,n.l,n.min||1); return; }
+        (n.items||[]).forEach(it=>{ if(Array.isArray(it)) push(it[0],it[1],it[2]);
+          else if(it&&it.items) it.items.forEach(x=>push(x[0],x[1],x[2])); });
+      });
+      return out;
+    }
+    // Acciones rápidas (crear algo en un paso).
+    function cmdkAcciones(){ return [
       {tag:"Acción",label:"Nueva factura",k:"facturas",go:()=>{ir("facturas");setTimeout(modalFactura,60);}},
+      {tag:"Acción",label:"Nuevo presupuesto",k:"presupuestos",go:()=>{ir("presupuestos");setTimeout(()=>modalPresupuestoVenta(),60);}},
+      {tag:"Acción",label:"Nuevo pedido de venta",k:"pedidosventa",go:()=>{ir("pedidosventa");setTimeout(()=>modalPedidoVenta(),60);}},
+      {tag:"Acción",label:"Nuevo gasto",k:"gastos",go:()=>{ir("gastos");setTimeout(()=>modalGasto(),60);}},
       {tag:"Acción",label:"Nuevo cliente",k:"clientes",go:()=>{ir("clientes");setTimeout(()=>modalCliente(),60);}},
+      {tag:"Acción",label:"Nuevo proveedor",k:"proveedores",go:()=>{ir("proveedores");setTimeout(()=>modalProveedor(),60);}},
       {tag:"Acción",label:"Nuevo artículo",k:"productos",go:()=>{ir("productos");setTimeout(()=>modalProducto(),60);}},
     ].filter(x=>!x.k||moduloActivo(x.k)); }
+    function cmdkBase(){ return cmdkAcciones().concat(cmdkNav()); }
     async function cmdkCargar(){
       const [fac,cli,prod,prov]=await Promise.all([
         api("/facturas").catch(()=>[]), api("/clientes").catch(()=>[]),
@@ -5818,6 +5826,10 @@
     document.addEventListener("keydown",e=>{
       const abierto=document.getElementById("cmdkBg").classList.contains("show");
       if((e.metaKey||e.ctrlKey)&&(e.key==="k"||e.key==="K")){ e.preventDefault(); if(token){ abierto?cmdkCerrar():cmdkAbrir(); } return; }
+      // Ctrl/Cmd+F: abre el buscador de menú y datos (en vez del buscar del navegador).
+      if((e.metaKey||e.ctrlKey)&&(e.key==="f"||e.key==="F")){ e.preventDefault(); if(token&&!abierto) cmdkAbrir(); return; }
+      // Ctrl/Cmd+G: guarda lo que esté abierto (equivale al botón Guardar).
+      if((e.metaKey||e.ctrlKey)&&(e.key==="g"||e.key==="G")){ e.preventDefault(); const _mb=document.getElementById("modalBg"); if(_mb&&_mb.style.display==="grid"&&modalSave) guardarModal(); return; }
       // Atajos dentro de un modal: Ctrl/Cmd+Enter guarda; Escape cierra.
       const mbg=document.getElementById("modalBg");
       if(mbg && mbg.style.display==="grid"){
