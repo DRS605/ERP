@@ -3153,7 +3153,7 @@
     }
 
     function vGastos() {
-      const estadoPill=g=>g.estado==="Anulado"?'<span class="pill neg">Anulado</span>':'<span class="pill ok">Registrado</span>';
+      const estadoPill=g=>g.estado==="Anulado"?'<span class="pill neg">Anulado</span>':g.estado==="PendienteAprobacion"?'<span class="pill wait">Pendiente de aprobación</span>':'<span class="pill ok">Registrado</span>';
       listaServidor({
         clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos", claseTabla:"lista-limpia",
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,

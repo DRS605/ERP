@@ -71,11 +71,32 @@ Esquema **`aprobaciones`** con dos tablas (RLS por empresa):
 - `regla_aprobacion` — índice único `empresa+tipo_documento`.
 - `solicitud_aprobacion` — índice `empresa+estado+creado_en`; `estado` persistido como texto.
 
-## Alcance y siguiente paso
+## Enforcement en el origen: gastos por umbral
 
-Este incremento entrega el **motor de aprobaciones** independiente. La integración automática desde
-otros módulos (p. ej. bloquear el pago de una factura hasta que su solicitud esté aprobada) se apoya
-en el puerto `IFlujoAprobaciones` ya disponible: `RequiereAprobacionAsync` y `AbrirSolicitudAsync`.
+El motor ya **retiene documentos** en su origen. Primer consumidor: **Gastos**.
+
+- Al **registrar un gasto** iniciado por un usuario, el caso de uso `RegistrarGasto` consulta
+  `IFlujoAprobaciones.RequiereAprobacionAsync(empresa, "Gasto", total)`. Si supera el umbral, el gasto
+  queda en estado **`PendienteAprobacion`**, **no se contabiliza ni se paga**, y se abre
+  automáticamente la solicitud (`AbrirSolicitudAsync`). El solicitante es el usuario que lo registra,
+  por lo que **no podrá aprobarlo él mismo** (SoD).
+- Mientras está pendiente se **retira el evento de alta** del gasto: no genera asiento ni webhooks
+  hasta que se apruebe.
+- Al **aprobar**, el gasto pasa a **registrado** y entonces **sí** se contabiliza. Al **rechazar**,
+  queda **anulado** y nunca llega a los libros.
+- Los gastos generados por **otros flujos** (recepción de facturas, contabilización) no pasan por el
+  control (no hay un usuario solicitante); se tratarán en una fase posterior.
+
+La propagación de la decisión al documento se hace con un puerto transversal nuevo,
+`IAplicadorResolucionAprobacion` (núcleo): cada módulo dueño de un tipo de documento lo implementa
+(Gastos lo hace para «Gasto») y el módulo de Aprobaciones invoca a **todos** los aplicadores
+registrados al aprobar o rechazar; cada uno actúa solo sobre su tipo. Así, extender el control a
+**pedidos de compra** o **facturas** es añadir su aplicador, sin tocar el módulo de Aprobaciones.
+
+## Siguiente paso
+
+Replicar el enforcement en **pedidos de compra** y **facturas** (su propio estado
+`PendienteAprobacion` + aplicador), y cubrir los gastos que entran por **recepción**.
 
 ## Tests
 

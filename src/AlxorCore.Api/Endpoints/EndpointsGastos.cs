@@ -77,7 +77,10 @@ public static class EndpointsGastos
             return ResultadosHttp.AProblema(acceso);
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
+        // El usuario que registra es el solicitante: si el gasto supera el umbral, quedará pendiente de
+        // aprobación y no podrá aprobárselo él mismo (segregación de funciones).
+        var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, solicitante, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/gastos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 }

@@ -10,6 +10,9 @@ public enum EstadoGasto
 {
     Registrado = 1,
     Anulado = 2,
+
+    /// <summary>Supera el umbral de aprobación: retenido hasta que un aprobador lo valide.</summary>
+    PendienteAprobacion = 3,
 }
 
 /// <summary>Se ha registrado un gasto.</summary>
@@ -152,6 +155,53 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     {
         Estado = EstadoGasto.Anulado;
         ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>
+    /// Marca el gasto como <b>pendiente de aprobación</b> (supera el umbral). Mientras esté pendiente
+    /// no es efectivo: se retira el evento de alta para que no se contabilice ni dispare webhooks
+    /// hasta que lo apruebe un aprobador.
+    /// </summary>
+    public void MarcarPendienteAprobacion(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado != EstadoGasto.Registrado)
+        {
+            return;
+        }
+
+        Estado = EstadoGasto.PendienteAprobacion;
+        ActualizadoEn = reloj.AhoraUtc;
+        LimpiarEventos();
+    }
+
+    /// <summary>Aprueba un gasto pendiente: pasa a registrado y vuelve a emitir el evento de alta.</summary>
+    public Resultado Aprobar(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado != EstadoGasto.PendienteAprobacion)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.no_pendiente", "El gasto no está pendiente de aprobación."));
+        }
+
+        Estado = EstadoGasto.Registrado;
+        ActualizadoEn = reloj.AhoraUtc;
+        RegistrarEvento(new GastoRegistrado(Id, EmpresaId, Total, reloj.AhoraUtc));
+        return Resultado.Ok();
+    }
+
+    /// <summary>Rechaza un gasto pendiente: queda anulado y no llega a contabilizarse.</summary>
+    public Resultado RechazarAprobacion(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado != EstadoGasto.PendienteAprobacion)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.no_pendiente", "El gasto no está pendiente de aprobación."));
+        }
+
+        Estado = EstadoGasto.Anulado;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
     }
 
     private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();

@@ -111,7 +111,8 @@ public static class EndpointsAprobaciones
         return r.EsCorrecto ? r.ACreado($"/aprobaciones/solicitudes/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> AprobarAsync(Guid id, ClaimsPrincipal usuario, ResolverSolicitud caso, CancellationToken ct)
+    private static async Task<IResult> AprobarAsync(Guid id, ClaimsPrincipal usuario, ResolverSolicitud caso,
+        IContextoEmpresa contexto, IEnumerable<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion> aplicadores, CancellationToken ct)
     {
         var aprobador = usuario.ObtenerUsuarioId();
         if (aprobador is null)
@@ -119,10 +120,17 @@ public static class EndpointsAprobaciones
             return ResultadosHttp.AProblema(Error.Validacion("usuario.no_identificado", "No se ha podido identificar al usuario."));
         }
 
-        return (await caso.AprobarAsync(id, aprobador.Value, ct).ConfigureAwait(false)).AOk();
+        var r = await caso.AprobarAsync(id, aprobador.Value, ct).ConfigureAwait(false);
+        if (r.EsCorrecto)
+        {
+            await AplicarResolucionAsync(aplicadores, contexto, r.Valor, aprobada: true, ct).ConfigureAwait(false);
+        }
+
+        return r.AOk();
     }
 
-    private static async Task<IResult> RechazarAsync(Guid id, PeticionRechazo peticion, ClaimsPrincipal usuario, ResolverSolicitud caso, CancellationToken ct)
+    private static async Task<IResult> RechazarAsync(Guid id, PeticionRechazo peticion, ClaimsPrincipal usuario, ResolverSolicitud caso,
+        IContextoEmpresa contexto, IEnumerable<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion> aplicadores, CancellationToken ct)
     {
         var aprobador = usuario.ObtenerUsuarioId();
         if (aprobador is null)
@@ -130,6 +138,29 @@ public static class EndpointsAprobaciones
             return ResultadosHttp.AProblema(Error.Validacion("usuario.no_identificado", "No se ha podido identificar al usuario."));
         }
 
-        return (await caso.RechazarAsync(id, aprobador.Value, peticion.Motivo, ct).ConfigureAwait(false)).AOk();
+        var r = await caso.RechazarAsync(id, aprobador.Value, peticion.Motivo, ct).ConfigureAwait(false);
+        if (r.EsCorrecto)
+        {
+            await AplicarResolucionAsync(aplicadores, contexto, r.Valor, aprobada: false, ct).ConfigureAwait(false);
+        }
+
+        return r.AOk();
+    }
+
+    // Propaga la decisión al documento de origen (gasto, pedido, factura…) a través de los aplicadores
+    // registrados. Cada aplicador actúa solo sobre su tipo de documento.
+    private static async Task AplicarResolucionAsync(
+        IEnumerable<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion> aplicadores,
+        IContextoEmpresa contexto, SolicitudAprobacionDto solicitud, bool aprobada, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return;
+        }
+
+        foreach (var aplicador in aplicadores)
+        {
+            await aplicador.AplicarAsync(contexto.EmpresaId.Value, solicitud.TipoDocumento, solicitud.DocumentoId, aprobada, ct).ConfigureAwait(false);
+        }
     }
 }

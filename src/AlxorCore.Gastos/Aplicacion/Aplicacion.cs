@@ -88,8 +88,12 @@ public sealed class RegistrarGasto
     private readonly IPagosAutomaticos _pagos;
     private readonly IConsultaRiesgo _riesgo;
     private readonly IConsultaEmpresas _empresas;
+    private readonly IFlujoAprobaciones _aprobaciones;
     private readonly IResolverIvaBasico? _resolverIva;
     private readonly IReloj _reloj;
+
+    /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
+    public const string TipoDocumentoAprobacion = "Gasto";
 
     public RegistrarGasto(
         IRepositorioGastos gastos,
@@ -101,6 +105,7 @@ public sealed class RegistrarGasto
         IPagosAutomaticos pagos,
         IConsultaRiesgo riesgo,
         IConsultaEmpresas empresas,
+        IFlujoAprobaciones aprobaciones,
         IReloj reloj,
         IResolverIvaBasico? resolverIva = null)
     {
@@ -113,11 +118,22 @@ public sealed class RegistrarGasto
         _pagos = pagos;
         _riesgo = riesgo;
         _empresas = empresas;
+        _aprobaciones = aprobaciones;
         _reloj = reloj;
         _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, RegistrarGastoComando comando, CancellationToken ct = default)
+        => await EjecutarAsync(empresaId, comando, Guid.Empty, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Registra un gasto. Si <paramref name="solicitanteUsuarioId"/> no es vacío (alta iniciada por un
+    /// usuario) y el importe supera el umbral de aprobación configurado, el gasto queda <b>pendiente
+    /// de aprobación</b> (sin contabilizar ni pagar) y se abre una solicitud; en otro caso se registra
+    /// normalmente. Los gastos generados por otros flujos (recepción, contabilización) pasan
+    /// <c>Guid.Empty</c> y no pasan por el control de aprobación.
+    /// </summary>
+    public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, RegistrarGastoComando comando, Guid solicitanteUsuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
 
@@ -190,6 +206,20 @@ public sealed class RegistrarGasto
         // Bandeja de salida (outbox): la contabilización del gasto se encola en la MISMA transacción que
         // el gasto, garantizando atomicidad (ni gasto sin contabilizar, ni al revés).
         var g = gasto.Valor;
+
+        // Control de aprobación por umbral (solo en altas iniciadas por un usuario). Si el importe
+        // supera el umbral configurado, el gasto queda PENDIENTE: no se contabiliza ni se paga hasta
+        // que un aprobador lo valide, y se abre una solicitud de aprobación.
+        if (solicitanteUsuarioId != Guid.Empty
+            && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, g.Total, ct).ConfigureAwait(false))
+        {
+            g.MarcarPendienteAprobacion(_reloj);
+            _gastos.Agregar(g);
+            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, g.Id, g.Concepto, g.Total, solicitanteUsuarioId, ct).ConfigureAwait(false);
+            return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = "Gasto pendiente de aprobación: supera el umbral configurado." });
+        }
+
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
             SentidoContable.Compra, "Gasto", g.Id, g.Concepto, g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
             g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero));
@@ -243,5 +273,79 @@ public sealed class ObtenerGasto
         return gasto is null
             ? Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."))
             : Resultado.Ok(gasto);
+    }
+}
+
+/// <summary>
+/// Aplica al gasto la resolución de su solicitud de aprobación. Al aprobar, el gasto pasa a
+/// registrado y se contabiliza (lo que no se hizo al crearlo pendiente); al rechazar, queda anulado.
+/// Es idempotente: si el gasto ya no está pendiente, no hace nada. Lo invoca el módulo Aprobaciones
+/// a través del puerto <see cref="IAplicadorResolucionAprobacion"/>.
+/// </summary>
+public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
+{
+    private readonly IRepositorioGastos _gastos;
+    private readonly IUnidadDeTrabajoGastos _unidadDeTrabajo;
+    private readonly EncolarSalidaGastos _encolarSalida;
+    private readonly DespacharSalidaGastos _despacharSalida;
+    private readonly IConsultaProveedores _proveedores;
+    private readonly IReloj _reloj;
+
+    public AplicadorResolucionGastos(
+        IRepositorioGastos gastos,
+        IUnidadDeTrabajoGastos unidadDeTrabajo,
+        EncolarSalidaGastos encolarSalida,
+        DespacharSalidaGastos despacharSalida,
+        IConsultaProveedores proveedores,
+        IReloj reloj)
+    {
+        _gastos = gastos;
+        _unidadDeTrabajo = unidadDeTrabajo;
+        _encolarSalida = encolarSalida;
+        _despacharSalida = despacharSalida;
+        _proveedores = proveedores;
+        _reloj = reloj;
+    }
+
+    public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
+    {
+        if (!string.Equals(tipoDocumento, RegistrarGasto.TipoDocumentoAprobacion, StringComparison.OrdinalIgnoreCase) || documentoId == Guid.Empty)
+        {
+            return;
+        }
+
+        var gasto = await _gastos.ObtenerPorIdAsync(documentoId, ct).ConfigureAwait(false);
+        if (gasto is null || gasto.Estado != EstadoGasto.PendienteAprobacion)
+        {
+            return;
+        }
+
+        if (!aprobada)
+        {
+            gasto.RechazarAprobacion(_reloj);
+            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
+        var r = gasto.Aprobar(_reloj);
+        if (r.EsFallo)
+        {
+            return;
+        }
+
+        // Ahora sí es efectivo: se contabiliza (en la misma transacción que el cambio de estado).
+        string? tipoTercero = null;
+        if (gasto.ProveedorId is { } pid)
+        {
+            var proveedor = await _proveedores.ObtenerAsync(pid, ct).ConfigureAwait(false);
+            tipoTercero = proveedor?.Tipo;
+        }
+
+        _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
+            SentidoContable.Compra, "Gasto", gasto.Id, gasto.Concepto, gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
+            gasto.Fecha, gasto.BaseImponible, gasto.CodigoIva, gasto.CuotaIva, gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.Total, TipoTercero: tipoTercero));
+
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
     }
 }
