@@ -2203,6 +2203,7 @@
 
     // ---- Compras: solicitudes → pedidos → albarán → factura ----
     const estadoPillCompra = e => {
+      if(e==="PendienteAprobacion") return '<span class="pill wait">Pendiente de aprobación</span>';
       const c = (e==="Facturado"||e==="Aprobada"||e==="Convertida")?"ok":(e==="Cancelado"||e==="Rechazada")?"wait":(e==="Recibido")?"part":"part";
       return `<span class="pill ${c}">${e}</span>`;
     };

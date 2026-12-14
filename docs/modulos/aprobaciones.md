@@ -93,10 +93,27 @@ La propagación de la decisión al documento se hace con un puerto transversal n
 registrados al aprobar o rechazar; cada uno actúa solo sobre su tipo. Así, extender el control a
 **pedidos de compra** o **facturas** es añadir su aplicador, sin tocar el módulo de Aprobaciones.
 
+## Enforcement en el origen: pedidos de compra por umbral
+
+Segundo consumidor: **Compras** (tipo de documento **«Pedido»**). Aquí el punto de control es la
+**confirmación** del pedido, que es el compromiso real con el proveedor (crear el borrador no tiene
+efecto).
+
+- Al **confirmar** un pedido en borrador iniciado por un usuario, `DecidirPedido.ConfirmarAsync`
+  consulta `IFlujoAprobaciones.RequiereAprobacionAsync(empresa, "Pedido", total)`. Si supera el umbral,
+  el pedido queda en **`PendienteAprobacion`** (no se confirma, por lo que **no puede recibirse ni
+  facturarse**) y se abre la solicitud. El solicitante no podrá aprobarlo él mismo (SoD).
+- Al **aprobar**, el pedido pasa a **Confirmado** y sigue su curso normal (recibir → facturar). Al
+  **rechazar**, queda **Cancelado**.
+- Los pedidos confirmados por **flujos internos** (p. ej. aprovisionamiento automático) usan la
+  sobrecarga sin solicitante y no pasan por el control.
+
+El aplicador es `AplicadorResolucionPedidos` (Compras); el estado es columna de texto (sin migración).
+
 ## Siguiente paso
 
-Replicar el enforcement en **pedidos de compra** y **facturas** (su propio estado
-`PendienteAprobacion` + aplicador), y cubrir los gastos que entran por **recepción**.
+Replicar el enforcement en **facturas** (gatear la **emisión** antes de numerar y sellar VeriFactu,
+ya que la factura es inmutable una vez emitida), y cubrir los gastos que entran por **recepción**.
 
 ## Tests
 
@@ -108,3 +125,9 @@ Replicar el enforcement en **pedidos de compra** y **facturas** (su propio estad
   reconfigurar el mismo tipo no duplica); abrir una solicitud y listar las pendientes; la **SoD**
   extremo a extremo (el propietario, único usuario, crea la solicitud y al intentar aprobarla y
   rechazarla obtiene **409** y sigue pendiente); referencia vacía da **400**.
+- **Enforcement en el origen** (integración extremo a extremo, con un segundo propietario invitado):
+  - *Gastos*: bajo umbral → registrado; sobre umbral → `PendienteAprobacion` + solicitud; autoaprobar
+    **409** (SoD); otro usuario aprueba → registrado; rechazar → anulado.
+  - *Pedidos de compra*: confirmar bajo umbral → confirmado; confirmar sobre umbral →
+    `PendienteAprobacion` + solicitud; autoaprobar **409** (SoD); otro usuario aprueba → confirmado;
+    rechazar → cancelado. Más unitarios de dominio de las transiciones del pedido.

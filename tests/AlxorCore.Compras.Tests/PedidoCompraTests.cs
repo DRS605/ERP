@@ -78,4 +78,47 @@ public sealed class PedidoCompraTests
         s.MarcarConvertida().EsCorrecto.Should().BeTrue();
         s.Estado.Should().Be(EstadoSolicitud.Convertida);
     }
+
+    [Fact]
+    public void Pendiente_de_aprobacion_solo_desde_borrador()
+    {
+        var p = Pedido();
+        p.MarcarPendienteAprobacion().EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.PendienteAprobacion);
+
+        // No se vuelve a enviar a aprobación lo que ya está pendiente, ni se confirma/recibe directamente.
+        p.MarcarPendienteAprobacion().EsFallo.Should().BeTrue();
+        p.Confirmar().EsFallo.Should().BeTrue();
+        p.RegistrarRecepcion(new[] { (p.Lineas[0].Id, 1m) }).EsFallo.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Aprobar_un_pedido_pendiente_lo_confirma()
+    {
+        var p = Pedido();
+        p.MarcarPendienteAprobacion();
+        p.Aprobar().EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.Confirmado);
+
+        // Ya confirmado: puede recibirse, y no se vuelve a aprobar.
+        p.RegistrarRecepcion(new[] { (p.Lineas[0].Id, 1m) }).EsCorrecto.Should().BeTrue();
+        p.Aprobar().EsFallo.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Rechazar_un_pedido_pendiente_lo_cancela()
+    {
+        var p = Pedido();
+        p.MarcarPendienteAprobacion();
+        p.RechazarAprobacion().EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.Cancelado);
+    }
+
+    [Fact]
+    public void No_se_aprueba_ni_rechaza_lo_que_no_esta_pendiente()
+    {
+        var p = Pedido(); // en borrador
+        p.Aprobar().EsFallo.Should().BeTrue();
+        p.RechazarAprobacion().EsFallo.Should().BeTrue();
+    }
 }

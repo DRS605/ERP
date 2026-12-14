@@ -41,6 +41,7 @@ public static class RegistroServicios
         servicios.AddScoped<NecesidadesCompra>();
         servicios.AddScoped<GenerarEncargosCompra>();
         servicios.AddScoped<DecidirPedido>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAplicadorResolucionAprobacion, AplicadorResolucionPedidos>();
         servicios.AddScoped<ListarPedidos>();
         servicios.AddScoped<ObtenerPedido>();
         servicios.AddScoped<RecibirMercancia>();

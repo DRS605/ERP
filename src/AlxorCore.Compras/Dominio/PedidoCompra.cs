@@ -15,6 +15,12 @@ public enum EstadoPedido
     Recibido = 3,
     Facturado = 4,
     Cancelado = 5,
+
+    /// <summary>
+    /// Pendiente de aprobación: se ha intentado confirmar un pedido cuyo importe supera el umbral
+    /// configurado. No avanza (no se recibe ni se factura) hasta que un aprobador lo valide.
+    /// </summary>
+    PendienteAprobacion = 6,
 }
 
 /// <summary>Línea de un pedido de compra, con seguimiento de lo recibido y lo facturado.</summary>
@@ -157,6 +163,45 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         }
 
         Estado = EstadoPedido.Confirmado;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Marca el pedido como pendiente de aprobación (al confirmarlo supera el umbral configurado). El
+    /// pedido queda retenido: no puede recibirse ni facturarse hasta que un aprobador lo valide.
+    /// </summary>
+    public Resultado MarcarPendienteAprobacion()
+    {
+        if (Estado is not EstadoPedido.Borrador)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.estado", "Solo se envía a aprobación un pedido en borrador."));
+        }
+
+        Estado = EstadoPedido.PendienteAprobacion;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Aprueba un pedido pendiente: pasa a confirmado y sigue el curso normal (recibir, facturar).</summary>
+    public Resultado Aprobar()
+    {
+        if (Estado is not EstadoPedido.PendienteAprobacion)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.no_pendiente", "El pedido no está pendiente de aprobación."));
+        }
+
+        Estado = EstadoPedido.Confirmado;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Rechaza un pedido pendiente de aprobación: queda cancelado.</summary>
+    public Resultado RechazarAprobacion()
+    {
+        if (Estado is not EstadoPedido.PendienteAprobacion)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.no_pendiente", "El pedido no está pendiente de aprobación."));
+        }
+
+        Estado = EstadoPedido.Cancelado;
         return Resultado.Ok();
     }
 

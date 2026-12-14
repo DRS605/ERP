@@ -249,10 +249,57 @@ public sealed class DecidirPedido
 {
     private readonly IRepositorioPedidos _repo;
     private readonly IUnidadDeTrabajoCompras _unidad;
+    private readonly IFlujoAprobaciones _aprobaciones;
 
-    public DecidirPedido(IRepositorioPedidos repo, IUnidadDeTrabajoCompras unidad) { _repo = repo; _unidad = unidad; }
+    /// <summary>Código de tipo de documento usado en las reglas de aprobación de pedidos de compra.</summary>
+    public const string TipoDocumentoAprobacion = "Pedido";
 
+    public DecidirPedido(IRepositorioPedidos repo, IUnidadDeTrabajoCompras unidad, IFlujoAprobaciones aprobaciones)
+    {
+        _repo = repo; _unidad = unidad; _aprobaciones = aprobaciones;
+    }
+
+    /// <summary>Confirma un pedido sin control de aprobación (flujos internos; p. ej. aprovisionamiento).</summary>
     public Task<Resultado<PedidoDto>> ConfirmarAsync(Guid id, CancellationToken ct = default) => CambiarAsync(id, p => p.Confirmar(), ct);
+
+    /// <summary>
+    /// Confirma un pedido. Si lo confirma un usuario (<paramref name="solicitanteUsuarioId"/> no vacío) y
+    /// el importe supera el umbral de aprobación configurado, el pedido queda <b>pendiente de aprobación</b>
+    /// (no se confirma ni avanza) y se abre una solicitud; en otro caso se confirma normalmente.
+    /// </summary>
+    public async Task<Resultado<PedidoDto>> ConfirmarAsync(Guid empresaId, Guid id, Guid solicitanteUsuarioId, CancellationToken ct = default)
+    {
+        var pedido = await _repo.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+        if (pedido is null)
+        {
+            return Resultado.Fallo<PedidoDto>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
+        }
+
+        if (solicitanteUsuarioId != Guid.Empty && pedido.Estado == EstadoPedido.Borrador
+            && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, pedido.Total, ct).ConfigureAwait(false))
+        {
+            var pend = pedido.MarcarPendienteAprobacion();
+            if (pend.EsFallo)
+            {
+                return Resultado.Fallo<PedidoDto>(pend.Error);
+            }
+
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, pedido.Id,
+                $"Pedido {pedido.NumeroCompleto} · {pedido.ProveedorTexto}", pedido.Total, solicitanteUsuarioId, ct).ConfigureAwait(false);
+            return Resultado.Ok(PedidoDto.Desde(pedido));
+        }
+
+        var r = pedido.Confirmar();
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(r.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(PedidoDto.Desde(pedido));
+    }
+
     public Task<Resultado<PedidoDto>> CancelarAsync(Guid id, CancellationToken ct = default) => CambiarAsync(id, p => p.Cancelar(), ct);
 
     private async Task<Resultado<PedidoDto>> CambiarAsync(Guid id, Func<PedidoCompra, Resultado> accion, CancellationToken ct)
@@ -271,6 +318,45 @@ public sealed class DecidirPedido
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoDto.Desde(pedido));
+    }
+}
+
+/// <summary>
+/// Aplica al pedido de compra la resolución de su solicitud de aprobación: al aprobar pasa a
+/// confirmado (sigue el curso normal: recibir, facturar); al rechazar queda cancelado. Es idempotente:
+/// si el pedido ya no está pendiente, no hace nada. Lo invoca el módulo Aprobaciones a través del
+/// puerto <see cref="IAplicadorResolucionAprobacion"/>.
+/// </summary>
+public sealed class AplicadorResolucionPedidos : IAplicadorResolucionAprobacion
+{
+    private readonly IRepositorioPedidos _repo;
+    private readonly IUnidadDeTrabajoCompras _unidad;
+
+    public AplicadorResolucionPedidos(IRepositorioPedidos repo, IUnidadDeTrabajoCompras unidad)
+    {
+        _repo = repo; _unidad = unidad;
+    }
+
+    public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
+    {
+        if (!string.Equals(tipoDocumento, DecidirPedido.TipoDocumentoAprobacion, StringComparison.OrdinalIgnoreCase) || documentoId == Guid.Empty)
+        {
+            return;
+        }
+
+        var pedido = await _repo.ObtenerPorIdAsync(documentoId, ct).ConfigureAwait(false);
+        if (pedido is null || pedido.Estado != EstadoPedido.PendienteAprobacion)
+        {
+            return;
+        }
+
+        var r = aprobada ? pedido.Aprobar() : pedido.RechazarAprobacion();
+        if (r.EsFallo)
+        {
+            return;
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 }
 

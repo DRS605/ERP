@@ -105,8 +105,12 @@ public static class EndpointsCompras
         return r.EsCorrecto ? r.ACreado($"/compras/pedidos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ConfirmarPedidoAsync(Guid id, DecidirPedido caso, CancellationToken ct)
-        => (await caso.ConfirmarAsync(id, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ConfirmarPedidoAsync(Guid id, System.Security.Claims.ClaimsPrincipal usuario, IContextoEmpresa contexto, DecidirPedido caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is null) return SinEmpresa();
+        var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
+        return (await caso.ConfirmarAsync(contexto.EmpresaId!.Value, id, solicitante, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> CancelarPedidoAsync(Guid id, DecidirPedido caso, CancellationToken ct)
         => (await caso.CancelarAsync(id, ct).ConfigureAwait(false)).AOk();
