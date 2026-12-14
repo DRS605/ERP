@@ -281,6 +281,25 @@
     table.grid-rep th.grid-selcol input, table.grid-rep td.grid-selcol input { width:auto; margin:0; cursor:pointer; }
     table.grid-rep tr.grid-filtro th { padding:6px 10px; background:var(--surface); border-bottom:1px solid var(--line); cursor:default; text-transform:none; }
     table.grid-rep tr.grid-filtro input.gf { width:100%; padding:6px 9px; font-size:12px; border-radius:7px; font-weight:400; }
+    /* Barra de selección / acciones en masa */
+    .grid-selbar { display:flex; align-items:center; justify-content:space-between; gap:14px 18px; flex-wrap:wrap;
+      padding:12px 20px; border-top:1px solid var(--line); background:linear-gradient(0deg, var(--accent-soft), transparent 90%); }
+    .grid-selbar .sel-left { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .grid-selbar .sel-chip { font-size:13px; color:var(--muted); white-space:nowrap; }
+    .grid-selbar .sel-chip b { font-size:16px; color:var(--ink); font-weight:750; }
+    .grid-selbar .sel-imp { font-weight:760; color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap;
+      background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:4px 11px; font-size:13px; }
+    .grid-selbar .sel-tools { display:inline-flex; gap:4px; padding-left:10px; margin-left:2px; border-left:1px solid var(--line); }
+    .grid-selbar .iconbtn { width:31px; height:31px; border-radius:9px; border:1px solid var(--line); background:var(--surface); color:var(--muted);
+      display:grid; place-items:center; cursor:pointer; transition:color .15s, border-color .15s, background .15s; padding:0; }
+    .grid-selbar .iconbtn:hover { color:var(--accent); border-color:var(--accent); }
+    .grid-selbar .iconbtn svg { width:15px; height:15px; stroke:currentColor; fill:none; stroke-width:2; }
+    .grid-selbar .sel-acts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .btn.small.danger { background:var(--surface); color:var(--neg); border:1px solid #f1c9c4; box-shadow:none; }
+    .btn.small.danger:hover { background:#fdecea; border-color:var(--neg); }
+    :root[data-theme="dark"] .btn.small.danger { border-color:#5b2b2b; background:transparent; }
+    :root[data-theme="dark"] .btn.small.danger:hover { background:rgba(220,80,70,.14); }
+    .btn.small[disabled] { opacity:.45; cursor:not-allowed; box-shadow:none; }
 
     /* ---------- TPV / Tickets ---------- */
     .tpv { display:grid; grid-template-columns: 1fr 380px; gap: 20px; align-items:start; }
@@ -1068,18 +1087,22 @@
       return rows.map(r=>_gridRowHtml(st,cols,r,sel)).join("");
     }
     function _gridFootHtml(st,cols,rows){ const sel=!!st.opciones.seleccion; const f=_gridFilaAgr(st,cols,rows,"Total · "+rows.length,sel); return f?`<tr>${f}</tr>`:''; }
+    const _selIco={
+      check:'<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+      invert:'<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+      x:'<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>' };
+    const _selClase = c => c==='primary'?'':(c||'secondary');
     function _gridSelBarHtml(st,rows){
       if(!st.opciones.seleccion) return "";
-      const n=st.sel.size;
+      const n=st.sel.size, c=st.clave;
       let imp="";
-      if(st.selImporte && n){ const suma=st.filas.filter(r=>st.sel.has(String(st.selId(r)))).reduce((a,r)=>a+(Number(st.selImporte(r))||0),0); imp=` · <strong>${eur(suma)}</strong>`; }
-      const accs=(st.opciones.accionesSel||[]).map(a=>`<button class="btn small ${a.clase||'secondary'}" ${n?'':'disabled'} onclick="${a.fn}('${st.clave}')">${a.label}</button>`).join(" ");
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 20px;border-top:1px solid var(--line);flex-wrap:wrap;background:var(--bg)">
-        <div style="font-size:13px"><strong>${n}</strong> seleccionado${n===1?'':'s'}${imp}
-          <button class="btn small ghost" style="margin-left:8px" onclick="gridSelVisibles('${st.clave}')">Marcar visibles</button>
-          <button class="btn small ghost" onclick="gridSelNone('${st.clave}')">Desmarcar</button>
-          <button class="btn small ghost" onclick="gridSelInvert('${st.clave}')">Invertir</button></div>
-        <div class="grid-tools">${accs}</div></div>`;
+      if(st.selImporte && n){ const suma=st.filas.filter(r=>st.sel.has(String(st.selId(r)))).reduce((a,r)=>a+(Number(st.selImporte(r))||0),0); imp=`<span class="sel-imp">${eur(suma)}</span>`; }
+      const tools=`<span class="sel-tools">
+        <button class="iconbtn" title="Marcar los visibles" onclick="gridSelVisibles('${c}')">${_selIco.check}</button>
+        <button class="iconbtn" title="Invertir selección" onclick="gridSelInvert('${c}')">${_selIco.invert}</button>
+        <button class="iconbtn" title="Desmarcar todo" onclick="gridSelNone('${c}')">${_selIco.x}</button></span>`;
+      const accs=(st.opciones.accionesSel||[]).map(a=>`<button class="btn small ${_selClase(a.clase)}" ${n?'':'disabled'} onclick="${a.fn}('${c}')">${a.label}</button>`).join("");
+      return `<div class="grid-selbar"><div class="sel-left"><span class="sel-chip"><b>${n}</b> seleccionado${n===1?'':'s'}</span>${imp}${tools}</div><div class="sel-acts">${accs}</div></div>`;
     }
     function _gridInner(st){
       const cols=_gridColsVis(st), rows=_gridFilas(st), sel=!!st.opciones.seleccion, c=st.clave;
@@ -1183,10 +1206,9 @@
     }
     const _lsSel={}, _lsElems={};
     function lsSelBar(clave){ const cfg=_lsCfg[clave]; const n=(_lsSel[clave]||new Set()).size;
-      const accs=(cfg.accionesSel||[]).map(a=>`<button class="btn small ghost" ${n?'':'disabled'} onclick="${a.fn}('${clave}')">${a.label}</button>`).join(" ");
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0 0;border-top:1px solid var(--line);margin-top:12px;flex-wrap:wrap">
-        <div style="font-size:13px"><strong>${n}</strong> seleccionado${n===1?'':'s'} <button class="btn small ghost" ${n?'':'disabled'} onclick="lsSelClear('${clave}')">Desmarcar todo</button></div>
-        <div class="grid-tools">${accs}</div></div>`; }
+      const accs=(cfg.accionesSel||[]).map(a=>`<button class="btn small ${_selClase(a.clase)}" ${n?'':'disabled'} onclick="${a.fn}('${clave}')">${a.label}</button>`).join("");
+      const tools=`<span class="sel-tools"><button class="iconbtn" title="Desmarcar todo" ${n?'':'disabled'} onclick="lsSelClear('${clave}')">${_selIco.x}</button></span>`;
+      return `<div class="grid-selbar" style="border-radius:0 0 var(--radius) var(--radius);margin:12px -20px -16px"><div class="sel-left"><span class="sel-chip"><b>${n}</b> seleccionado${n===1?'':'s'}</span>${tools}</div><div class="sel-acts">${accs}</div></div>`; }
     function _lsSelRefresh(clave){ const el=document.getElementById("lsSelBar_"+clave); if(el) el.innerHTML=lsSelBar(clave); }
     function lsSelRow(clave,id,chk){ _lsSel[clave]=_lsSel[clave]||new Set(); if(chk.checked) _lsSel[clave].add(id); else _lsSel[clave].delete(id); _lsSelRefresh(clave); }
     function lsSelAllPage(clave,chk){ _lsSel[clave]=_lsSel[clave]||new Set();
@@ -1341,7 +1363,7 @@
       listaServidor({
         clave:"facturas", endpoint:"/facturas/buscar", titulo:"Facturas emitidas", claseTabla:"lista-limpia",
         seleccion:true, selId:f=>f.id,
-        accionesSel:[{label:"Anular seleccionadas", fn:"facturasAnularSel"},{label:"Remesa SEPA", fn:"facturasRemesaSel"},{label:"Cuaderno 19", fn:"facturasCuaderno19Sel"}],
+        accionesSel:[{label:"Remesa SEPA", fn:"facturasRemesaSel", clase:"primary"},{label:"Cuaderno 19", fn:"facturasCuaderno19Sel", clase:"secondary"},{label:"Anular", fn:"facturasAnularSel", clase:"danger"}],
         acciones:`<button class="btn small" onclick="modalFactura()">+ Nueva factura</button>`,
         resumen: async ()=>{
           const [fs,d]=await Promise.all([api("/facturas").catch(()=>[]),api("/informes/dashboard").catch(()=>({}))]);
@@ -2028,11 +2050,11 @@
       const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pagos-proveedores",
         seleccion:true, filtroFila:true, selImporte:r=>(r.bloqueado||r.liquidado)?0:r.pendiente,
         toolbar:`<button class="btn small" onclick="modalGasto()">+ Nuevo</button>`,
-        accionesSel:[{label:"Pagar seleccionados", fn:"pagosPagarSel", clase:"ghost"},
-          {label:"Transferencia SEPA", fn:"pagosTransferenciaSel", clase:"ghost"},
-          {label:"Confirming", fn:"pagosConfirmingSel", clase:"ghost"},
-          {label:"Anular", fn:"pagosAnularSel", clase:"ghost"},
-          {label:"Eliminar", fn:"pagosEliminarSel", clase:"ghost"}] };
+        accionesSel:[{label:"Pagar", fn:"pagosPagarSel", clase:"primary"},
+          {label:"Transferencia SEPA", fn:"pagosTransferenciaSel", clase:"secondary"},
+          {label:"Confirming", fn:"pagosConfirmingSel", clase:"secondary"},
+          {label:"Anular", fn:"pagosAnularSel", clase:"danger"},
+          {label:"Eliminar", fn:"pagosEliminarSel", clase:"danger"}] };
       const cuerpo=gs.length?gridReporte("pagos",cols,filas,opc):vacio("pagos","Nada que pagar aún","Cuando registres gastos verás aquí su estado de pago.");
       view(kpis+panel("Documentos de pago",cuerpo));
     }
@@ -2596,7 +2618,7 @@
       ];
       const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pedidos-compra", seleccion:true, filtroFila:true, selImporte:r=>r.total,
         toolbar:`<button class="btn small" onclick="modalPedido()">+ Nuevo</button>`,
-        accionesSel:[{label:"Confirmar seleccionados", fn:"pedidosConfirmarSel", clase:"ghost"},{label:"Cancelar seleccionados", fn:"pedidosCancelarSel", clase:"ghost"}] };
+        accionesSel:[{label:"Confirmar", fn:"pedidosConfirmarSel", clase:"primary"},{label:"Cancelar", fn:"pedidosCancelarSel", clase:"danger"}] };
       const cuerpo=ps.length?gridReporte("pedidos",cols,filas,opc)
         :vacio("compras","Sin pedidos de compra","Crea un pedido a proveedor (o conviértelo desde una solicitud aprobada).",`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`);
       view(panelNecesidades(nec)+panel("Pedidos de compra",cuerpo));
@@ -3508,7 +3530,7 @@
       listaServidor({
         clave:"gastos", endpoint:"/gastos/buscar", titulo:"Gastos", claseTabla:"lista-limpia",
         seleccion:true, selId:g=>g.id,
-        accionesSel:[{label:"Anular seleccionados", fn:"gastosAnularSel"},{label:"Transferencia SEPA", fn:"gastosTransferenciaSel"},{label:"Confirming", fn:"gastosConfirmingSel"}],
+        accionesSel:[{label:"Transferencia SEPA", fn:"gastosTransferenciaSel", clase:"primary"},{label:"Confirming", fn:"gastosConfirmingSel", clase:"secondary"},{label:"Anular", fn:"gastosAnularSel", clase:"danger"}],
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,
         resumen: async ()=>{
           const gs=await api("/gastos").catch(()=>[]);
@@ -3776,9 +3798,9 @@
         <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val">${eur(totalPend)}</div></div>
         <div class="kpi ${totalVenc>0?'warn':''}"><div class="lbl">Vencido${nVenc?` · ${nVenc} factura${nVenc>1?'s':''}`:''}</div><div class="val ${totalVenc>0?'neg':''}">${eur(totalVenc)}</div></div></div>`;
       const cuerpo=fs.length?gridReporte("cobros",cols,filas,{sortK:"vencimiento",csvNombre:"cartera-cobro",filtroFila:true,seleccion:true,selImporte:r=>r.cobrada?0:r.pendiente,
-        accionesSel:[{label:"Remesa SEPA", fn:"cobrosRemesaSel", clase:"ghost"},
-          {label:"Cuaderno 19", fn:"cobrosCuaderno19Sel", clase:"ghost"},
-          {label:"Exportar selección", fn:"gridCsvSeleccion", clase:"ghost"}]}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
+        accionesSel:[{label:"Remesa SEPA", fn:"cobrosRemesaSel", clase:"primary"},
+          {label:"Cuaderno 19", fn:"cobrosCuaderno19Sel", clase:"secondary"},
+          {label:"Exportar selección", fn:"gridCsvSeleccion", clase:"secondary"}]}):vacio("cobros","Nada que cobrar aún","Cuando emitas facturas verás aquí tu cartera de cobro.");
       view(kpis+panel("Cartera de cobro",cuerpo));
     }
     function _cobrosFacturaIdsSel(clave){ return gridSeleccion(clave).filter(r=>!r.cobrada&&r.estado!=="Anulada"&&r.estado!=="Rectificada"&&r.pendiente>0).map(r=>r.id); }
