@@ -1,5 +1,4 @@
 using AlxorCore.Nucleo.Aplicacion;
-using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
@@ -19,14 +18,14 @@ public class AvisosCasoTests
     private static readonly Guid Empresa = Guid.NewGuid();
     private static readonly Guid Ana = Guid.NewGuid();
     private static readonly Guid Beto = Guid.NewGuid();
+    private static readonly Guid Caro = Guid.NewGuid();
     private static readonly Guid Externo = Guid.NewGuid();
 
-    private static GestionAvisos Crear(out RepositorioAvisosEnMemoria repo)
+    private static GestionAvisos Crear(out RepositorioAvisosEnMemoria repo, params (Guid Id, string Rol)[] miembros)
     {
         repo = new RepositorioAvisosEnMemoria();
-        // Ana y Beto son miembros de la empresa; Externo no.
-        var membresias = new MembresiasFake(Empresa, Ana, Beto);
-        return new GestionAvisos(repo, membresias, new UnidadTrabajoFalsa(), Reloj);
+        var lista = miembros.Length > 0 ? miembros : new[] { (Ana, "propietario"), (Beto, "usuario") };
+        return new GestionAvisos(repo, new MembresiasFake(Empresa, Reloj, lista), new UnidadTrabajoFalsa(), Reloj);
     }
 
     private static EnviarAvisoComando Comando(Guid para, string asunto = "Asiento raro") =>
@@ -104,6 +103,46 @@ public class AvisosCasoTests
         enviados.Should().ContainSingle(a => a.Asunto == "Para Beto" && a.ParaUsuarioId == Beto);
     }
 
+    [Fact]
+    public async Task Enviar_a_un_rol_llega_a_todos_sus_miembros_con_lote_y_etiqueta()
+    {
+        var caso = Crear(out _, (Ana, "propietario"), (Beto, "usuario"), (Caro, "usuario"));
+
+        var r = await caso.EnviarARolAsync(Grupo, Empresa, Ana, "usuario", "Contabilidad", Comando(Guid.Empty, "Revisad esto"));
+
+        r.EsCorrecto.Should().BeTrue();
+        r.Valor.Should().Be(2);
+
+        var deBeto = await caso.RecibidosAsync(Empresa, Beto, soloNoLeidos: false);
+        var deCaro = await caso.RecibidosAsync(Empresa, Caro, soloNoLeidos: false);
+        deBeto.Should().ContainSingle(a => a.DestinoEtiqueta == "Contabilidad" && a.LoteId != null);
+        deCaro.Should().ContainSingle(a => a.DestinoEtiqueta == "Contabilidad");
+        deBeto[0].LoteId.Should().Be(deCaro[0].LoteId); // misma tanda
+    }
+
+    [Fact]
+    public async Task Enviar_a_un_rol_excluye_al_propio_remitente()
+    {
+        var caso = Crear(out _, (Ana, "contable"), (Beto, "contable"));
+
+        var r = await caso.EnviarARolAsync(Grupo, Empresa, Ana, "contable", "Contables", Comando(Guid.Empty));
+
+        r.EsCorrecto.Should().BeTrue();
+        r.Valor.Should().Be(1); // solo Beto, no Ana
+        (await caso.ContarNoLeidosAsync(Empresa, Ana)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Enviar_a_un_rol_sin_miembros_falla()
+    {
+        var caso = Crear(out _, (Ana, "propietario"));
+
+        var r = await caso.EnviarARolAsync(Grupo, Empresa, Ana, "usuario", "Usuarios", Comando(Guid.Empty));
+
+        r.EsFallo.Should().BeTrue();
+        r.Error.Tipo.Should().Be(TipoError.Validacion);
+    }
+
     private sealed class RepositorioAvisosEnMemoria : IRepositorioAvisos
     {
         private readonly List<Aviso> _datos = new();
@@ -134,23 +173,27 @@ public class AvisosCasoTests
     private sealed class MembresiasFake : IRepositorioMembresias
     {
         private readonly Guid _empresa;
-        private readonly HashSet<Guid> _miembros;
+        private readonly IReloj _reloj;
+        private readonly Dictionary<Guid, string> _miembros;
 
-        public MembresiasFake(Guid empresa, params Guid[] miembros)
+        public MembresiasFake(Guid empresa, IReloj reloj, IEnumerable<(Guid Id, string Rol)> miembros)
         {
             _empresa = empresa;
-            _miembros = new HashSet<Guid>(miembros);
+            _reloj = reloj;
+            _miembros = miembros.ToDictionary(m => m.Id, m => m.Rol);
         }
 
         public Task<Membresia?> ObtenerAsync(Guid usuarioId, Guid empresaId, CancellationToken ct = default) =>
-            Task.FromResult(empresaId == _empresa && _miembros.Contains(usuarioId)
-                ? Membresia.Crear(usuarioId, empresaId, Rol.Propietario, Reloj)
+            Task.FromResult(empresaId == _empresa && _miembros.TryGetValue(usuarioId, out var rol)
+                ? Membresia.Crear(usuarioId, empresaId, rol, _reloj)
                 : null);
 
         public void Agregar(Membresia membresia) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Membresia>> ListarPorEmpresaAsync(Guid empresaId, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<Membresia>>(Array.Empty<Membresia>());
+            Task.FromResult<IReadOnlyList<Membresia>>(empresaId == _empresa
+                ? _miembros.Select(kv => Membresia.Crear(kv.Key, empresaId, kv.Value, _reloj)).ToList()
+                : new List<Membresia>());
     }
 
     private sealed class UnidadTrabajoFalsa : IUnidadDeTrabajoOrganizacion

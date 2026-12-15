@@ -28,6 +28,8 @@ public sealed record AvisoDto(
     string? RefId,
     string? RefTexto,
     string? RefRuta,
+    Guid? LoteId,
+    string? DestinoEtiqueta,
     bool Leido,
     DateTimeOffset CreadoEn);
 
@@ -75,6 +77,50 @@ public sealed class GestionAvisos
         _avisos.Agregar(creacion.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(AMapa(creacion.Valor));
+    }
+
+    /// <summary>
+    /// Envía el mismo aviso a <b>todos los usuarios activos de un rol</b> (p. ej. «Contabilidad»), creando
+    /// una copia por destinatario y compartiendo un lote para poder agruparlas en «Enviados». Excluye al
+    /// propio remitente. Devuelve a cuántos usuarios se envió.
+    /// </summary>
+    public async Task<Resultado<int>> EnviarARolAsync(Guid grupoId, Guid empresaId, Guid deUsuarioId, string rolCodigo, string rolNombre, EnviarAvisoComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+        if (string.IsNullOrWhiteSpace(rolCodigo))
+        {
+            return Resultado.Fallo<int>(Error.Validacion("aviso.rol_requerido", "El rol de destino es obligatorio."));
+        }
+
+        var miembros = await _membresias.ListarPorEmpresaAsync(empresaId, ct).ConfigureAwait(false);
+        var destinatarios = miembros
+            .Where(m => m.Estado == EstadoMembresia.Activa && m.RolCodigo == rolCodigo && m.UsuarioId != deUsuarioId)
+            .Select(m => m.UsuarioId)
+            .Distinct()
+            .ToList();
+        if (destinatarios.Count == 0)
+        {
+            return Resultado.Fallo<int>(Error.Validacion("aviso.rol_sin_usuarios", "No hay otros usuarios con ese rol a quienes avisar."));
+        }
+
+        var etiqueta = string.IsNullOrWhiteSpace(rolNombre) ? rolCodigo : rolNombre.Trim();
+        var loteId = Guid.NewGuid();
+        foreach (var destino in destinatarios)
+        {
+            var creacion = Aviso.Crear(
+                grupoId, empresaId, deUsuarioId, destino,
+                comando.Asunto, comando.Mensaje, comando.Prioridad,
+                comando.RefTipo, comando.RefId, comando.RefTexto, comando.RefRuta, _reloj, loteId, etiqueta);
+            if (creacion.EsFallo)
+            {
+                return Resultado.Fallo<int>(creacion.Error);
+            }
+
+            _avisos.Agregar(creacion.Valor);
+        }
+
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(destinatarios.Count);
     }
 
     /// <summary>Bandeja de recibidos del usuario (opcionalmente solo los no leídos).</summary>
@@ -133,5 +179,5 @@ public sealed class GestionAvisos
 
     private static AvisoDto AMapa(Aviso a) => new(
         a.Id, a.DeUsuarioId, a.ParaUsuarioId, a.Asunto, a.Mensaje, a.Prioridad.ToString(),
-        a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.Leido, a.CreadoEn);
+        a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.LoteId, a.DestinoEtiqueta, a.Leido, a.CreadoEn);
 }

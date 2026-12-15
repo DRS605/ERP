@@ -25,6 +25,7 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     public const int LongitudMaximaRefId = 80;
     public const int LongitudMaximaRefTexto = 160;
     public const int LongitudMaximaRefRuta = 120;
+    public const int LongitudMaximaDestinoEtiqueta = 120;
 
     private Aviso(Guid id)
         : base(id, Guid.Empty)
@@ -36,7 +37,8 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     private Aviso(
         Guid id, Guid grupoId, Guid empresaId, Guid deUsuarioId, Guid paraUsuarioId,
         string asunto, string mensaje, PrioridadAviso prioridad,
-        string? refTipo, string? refId, string? refTexto, string? refRuta, DateTimeOffset ahora)
+        string? refTipo, string? refId, string? refTexto, string? refRuta,
+        Guid? loteId, string? destinoEtiqueta, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         EmpresaId = empresaId;
@@ -49,6 +51,8 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
         RefId = refId;
         RefTexto = refTexto;
         RefRuta = refRuta;
+        LoteId = loteId;
+        DestinoEtiqueta = destinoEtiqueta;
         CreadoEn = ahora;
     }
 
@@ -79,6 +83,12 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     /// <summary>Pantalla de la aplicación donde abrir la referencia (clave de navegación); opcional.</summary>
     public string? RefRuta { get; private set; }
 
+    /// <summary>Identificador del lote cuando el aviso es parte de un envío a varios (p. ej. a un rol); opcional.</summary>
+    public Guid? LoteId { get; private set; }
+
+    /// <summary>Etiqueta del destino del envío colectivo (p. ej. «Contabilidad»); opcional.</summary>
+    public string? DestinoEtiqueta { get; private set; }
+
     public bool Leido { get; private set; }
 
     public DateTimeOffset? LeidoEn { get; private set; }
@@ -89,7 +99,8 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     public static Resultado<Aviso> Crear(
         Guid grupoId, Guid empresaId, Guid deUsuarioId, Guid paraUsuarioId,
         string? asunto, string? mensaje, PrioridadAviso prioridad,
-        string? refTipo, string? refId, string? refTexto, string? refRuta, IReloj reloj)
+        string? refTipo, string? refId, string? refTexto, string? refRuta, IReloj reloj,
+        Guid? loteId = null, string? destinoEtiqueta = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -123,7 +134,8 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
         return Resultado.Ok(new Aviso(
             Guid.NewGuid(), grupoId, empresaId, deUsuarioId, paraUsuarioId, asu, msg, prioridad,
             Recorta(refTipo, LongitudMaximaRefTipo), Recorta(refId, LongitudMaximaRefId),
-            Recorta(refTexto, LongitudMaximaRefTexto), Recorta(refRuta, LongitudMaximaRefRuta), reloj.AhoraUtc));
+            Recorta(refTexto, LongitudMaximaRefTexto), Recorta(refRuta, LongitudMaximaRefRuta),
+            loteId, Recorta(destinoEtiqueta, LongitudMaximaDestinoEtiqueta), reloj.AhoraUtc));
     }
 
     /// <summary>Marca el aviso como leído (idempotente).</summary>

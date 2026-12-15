@@ -177,6 +177,11 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("de_usuario_id");
 
+                    b.Property<string>("DestinoEtiqueta")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("destino_etiqueta");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -192,6 +197,10 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset?>("LeidoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("leido_en");
+
+                    b.Property<Guid?>("LoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lote_id");
 
                     b.Property<string>("Mensaje")
                         .IsRequired()

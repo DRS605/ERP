@@ -325,6 +325,8 @@ internal sealed class ConfiguracionAviso : IEntityTypeConfiguration<Aviso>
         builder.Property(a => a.RefId).HasColumnName("ref_id").HasMaxLength(Aviso.LongitudMaximaRefId);
         builder.Property(a => a.RefTexto).HasColumnName("ref_texto").HasMaxLength(Aviso.LongitudMaximaRefTexto);
         builder.Property(a => a.RefRuta).HasColumnName("ref_ruta").HasMaxLength(Aviso.LongitudMaximaRefRuta);
+        builder.Property(a => a.LoteId).HasColumnName("lote_id");
+        builder.Property(a => a.DestinoEtiqueta).HasColumnName("destino_etiqueta").HasMaxLength(Aviso.LongitudMaximaDestinoEtiqueta);
         builder.Property(a => a.Leido).HasColumnName("leido").IsRequired();
         builder.Property(a => a.LeidoEn).HasColumnName("leido_en");
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();

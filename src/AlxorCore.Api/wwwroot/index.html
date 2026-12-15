@@ -860,9 +860,17 @@
     function avisosCerrar(){ _avisos.abierto=false; const pop=document.getElementById("avisosPop"), btn=document.getElementById("bellBtn"); if(pop) pop.classList.remove("open"); if(btn) btn.classList.remove("activa"); }
     async function avisosCargar(){ try{ const q=_avisos.buzon==="enviados"?"?buzon=enviados":"?buzon=recibidos"; _avisos.lista=await api("/avisos"+q); }catch(e){ _avisos.lista=[]; } avisosRender(); }
     function avisosBuzon(b){ _avisos.buzon=b; avisosRender(); avisosCargar(); }
+    // En «Enviados», agrupa las copias de un mismo envío a un rol (mismo lote) en una sola entrada.
+    function _avisosFilas(enviados){
+      const lista=_avisos.lista||[];
+      if(!enviados) return lista;
+      const out=[], idx={};
+      lista.forEach(a=>{ if(a.loteId){ if(idx[a.loteId]!=null){ out[idx[a.loteId]]._n++; return; } idx[a.loteId]=out.length; out.push(Object.assign({_n:1,_lote:true},a)); } else out.push(a); });
+      return out;
+    }
     function avisosRender(){ const pop=document.getElementById("avisosPop"); if(!pop) return; const enviados=_avisos.buzon==="enviados";
-      const items=(_avisos.lista||[]).map(a=>{
-        const quien=enviados?("Para "+cpEscapar(a.paraNombre)):cpEscapar(a.deNombre);
+      const items=_avisosFilas(enviados).map(a=>{
+        const quien=enviados?("Para "+cpEscapar(a._lote?((a.destinoEtiqueta||"varios")+" · "+a._n):a.paraNombre)):cpEscapar(a.deNombre);
         const nolei=!enviados&&!a.leido;
         const prio=a.prioridad==="Alta"?'<span class="av-prio">Importante</span>':'';
         const ref=a.refTexto?`<span class="av-ref">↗ ${cpEscapar(a.refTexto)}</span>`:'';
@@ -877,7 +885,8 @@
     async function avisoAbrir(id){ const a=(_avisos.lista||[]).find(x=>String(x.id)===String(id)); if(!a) return;
       if(_avisos.buzon==="recibidos"&&!a.leido){ try{ await api("/avisos/"+id+"/leido",{method:"POST"}); a.leido=true; avisosContador(); }catch(e){} }
       const ref=a.refTexto?`<div style="margin-top:14px"><button class="btn small" onclick="avisoIrRef(${JSON.stringify(a.refRuta||'').replace(/"/g,'&quot;')})">↗ Abrir ${cpEscapar(a.refTexto)}</button></div>`:'';
-      const meta=`<div class="muted" style="font-size:12.5px;margin-bottom:10px">${_avisos.buzon==="enviados"?("Para "+cpEscapar(a.paraNombre)):("De "+cpEscapar(a.deNombre))} · ${fdate(a.creadoEn)}${a.prioridad==="Alta"?' · <span style="color:var(--neg,#c0392b);font-weight:700">Importante</span>':''}</div>`;
+      const paraTxt=a.destinoEtiqueta?("Para "+cpEscapar(a.destinoEtiqueta)):("Para "+cpEscapar(a.paraNombre));
+      const meta=`<div class="muted" style="font-size:12.5px;margin-bottom:10px">${_avisos.buzon==="enviados"?paraTxt:("De "+cpEscapar(a.deNombre))} · ${fdate(a.creadoEn)}${a.prioridad==="Alta"?' · <span style="color:var(--neg,#c0392b);font-weight:700">Importante</span>':''}</div>`;
       abrirHtml(a.asunto, meta+`<div style="white-space:pre-wrap;line-height:1.5">${cpEscapar(a.mensaje)}</div>`+ref);
       avisosRender(); avisosCerrar();
     }
@@ -887,7 +896,10 @@
       if(!_avisosMiembros){ try{ _avisosMiembros=await api("/usuarios"); }catch(e){ _avisosMiembros=[]; } }
       const otros=(_avisosMiembros||[]).filter(m=>!m.esYo&&m.estado!=="Revocada");
       if(!otros.length){ toast("No hay otros usuarios en la empresa a quien avisar.","neg"); return; }
-      const opts=otros.map(m=>`<option value="${m.usuarioId}">${cpEscapar(m.nombre||m.email)}</option>`).join("");
+      const optsUsu=otros.map(m=>`<option value="u:${m.usuarioId}">${cpEscapar(m.nombre||m.email)}</option>`).join("");
+      const roles={}; otros.forEach(m=>{ const k=m.rol||m.rolNombre; if(!k) return; (roles[k]=roles[k]||{nombre:m.rolNombre||m.rol,n:0}).n++; });
+      const optsRol=Object.keys(roles).map(k=>`<option value="r:${k}">${cpEscapar(roles[k].nombre)} · todo el rol (${roles[k].n})</option>`).join("");
+      const opts=`<optgroup label="Usuarios">${optsUsu}</optgroup>${optsRol?`<optgroup label="Roles">${optsRol}</optgroup>`:''}`;
       const refHtml=(pref&&pref.refTexto)?`<div class="av-ref" style="align-self:flex-start">↗ ${cpEscapar(pref.refTexto)}</div>`:'';
       const body=`<div style="display:flex;flex-direction:column;gap:12px">
         <label style="display:block">Para<select id="av_para" style="width:100%;margin-top:4px">${opts}</select></label>
@@ -900,13 +912,17 @@
       setTimeout(()=>{ const a=document.getElementById(pref&&pref.asunto?"av_msg":"av_asunto"); if(a) a.focus(); },50);
     }
     async function avisoEnviar(){
-      const para=val("av_para"), asunto=(val("av_asunto")||"").trim(), mensaje=(val("av_msg")||"").trim();
-      if(!para){ toast("Elige un destinatario.","neg"); throw new Error("Sin destinatario."); }
+      const sel=val("av_para")||"", asunto=(val("av_asunto")||"").trim(), mensaje=(val("av_msg")||"").trim();
+      if(!sel){ toast("Elige un destinatario.","neg"); throw new Error("Sin destinatario."); }
       if(!asunto){ toast("Pon un asunto.","neg"); throw new Error("Sin asunto."); }
       if(!mensaje){ toast("Escribe el mensaje.","neg"); throw new Error("Sin mensaje."); }
       const p=_avisoPref||{}; const alta=!!(document.getElementById("av_alta")||{}).checked;
-      await api("/avisos",{method:"POST",body:JSON.stringify({paraUsuarioId:para,asunto,mensaje,prioridad:alta?"Alta":"Normal",refTipo:p.refTipo||null,refId:p.refId||null,refTexto:p.refTexto||null,refRuta:p.refRuta||null})});
-      toast("Aviso enviado.","ok"); _avisoPref=null;
+      const cuerpo={asunto,mensaje,prioridad:alta?"Alta":"Normal",refTipo:p.refTipo||null,refId:p.refId||null,refTexto:p.refTexto||null,refRuta:p.refRuta||null};
+      if(sel.slice(0,2)==="r:") cuerpo.paraRol=sel.slice(2); else cuerpo.paraUsuarioId=sel.replace(/^u:/,"");
+      const r=await api("/avisos",{method:"POST",body:JSON.stringify(cuerpo)});
+      if(r&&r.enviados!==undefined) toast("Aviso enviado a "+r.enviados+" persona"+(r.enviados===1?"":"s")+(r.destino?(" ("+r.destino+")"):"")+".","ok");
+      else toast("Aviso enviado.","ok");
+      _avisoPref=null;
     }
     // Lanza el modal de aviso prerreferenciado a un documento (p. ej. desde una factura o un asiento).
     function avisoSobre(tipo,id,texto,ruta){ avisoNuevoModal({refTipo:tipo,refId:String(id),refTexto:texto,refRuta:ruta}); }

@@ -33,9 +33,13 @@ public sealed class AvisosEndpointsTests : IClassFixture<FabricaApiPruebas>
 
     private sealed record EnviarAvisoPeticion(Guid ParaUsuarioId, string Asunto, string Mensaje, string? Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta);
 
-    private sealed record AvisoVista(Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre, string Asunto, string Mensaje, string Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, bool Leido, DateTimeOffset CreadoEn);
+    private sealed record AvisoVista(Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre, string Asunto, string Mensaje, string Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, Guid? LoteId, string? DestinoEtiqueta, bool Leido, DateTimeOffset CreadoEn);
 
     private sealed record NoLeidos(int Total);
+
+    private sealed record EnviarRolPeticion(string ParaRol, string Asunto, string Mensaje);
+
+    private sealed record EnvioRol(int Enviados, string Destino);
 
     private static int _contadorNif = 80_000_000;
 
@@ -104,6 +108,35 @@ public sealed class AvisosEndpointsTests : IClassFixture<FabricaApiPruebas>
         var leido = await beto.PostAsync(new Uri($"/avisos/{aviso.Id}/leido", UriKind.Relative), content: null);
         leido.StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await beto.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Avisar_a_un_rol_entero_llega_a_todos_sus_miembros()
+    {
+        // Dos usuarios que se unirán como «usuario»
+        var betoEmail = EmailUnico();
+        var (beto, _) = await RegistrarAsync(betoEmail);
+        var caroEmail = EmailUnico();
+        await RegistrarAsync(caroEmail);
+
+        // Ana crea empresa e invita a ambos con el rol «usuario»
+        var (ana, _) = await RegistrarAsync(EmailUnico());
+        var empresa = await (await ana.PostAsJsonAsync("/empresas", new CrearEmpresaPeticion(GenerarNif(), "Rol SL"))).Content.ReadFromJsonAsync<EmpresaDto>();
+        await SeleccionarAsync(ana, empresa!.Id);
+        await ana.PostAsJsonAsync("/usuarios/invitar", new InvitarPeticion(betoEmail, "Beto", "usuario"));
+        await ana.PostAsJsonAsync("/usuarios/invitar", new InvitarPeticion(caroEmail, "Caro", "usuario"));
+
+        // Envía al rol entero
+        var envio = await ana.PostAsJsonAsync("/avisos", new EnviarRolPeticion("usuario", "Cierre de mes", "Revisad vuestras tareas."));
+        envio.StatusCode.Should().Be(HttpStatusCode.OK);
+        var res = await envio.Content.ReadFromJsonAsync<EnvioRol>();
+        res!.Enviados.Should().Be(2);
+        res.Destino.Should().NotBeNullOrWhiteSpace();
+
+        // Beto lo recibe, con la etiqueta de destino
+        await SeleccionarAsync(beto, empresa.Id);
+        var recibidos = await beto.GetFromJsonAsync<List<AvisoVista>>("/avisos?buzon=recibidos");
+        recibidos!.Should().ContainSingle(a => a.Asunto == "Cierre de mes" && a.DestinoEtiqueta == res.Destino && a.LoteId != null);
     }
 
     [Fact]

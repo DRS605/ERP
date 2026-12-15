@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using AlxorCore.Api.Comun;
 using AlxorCore.Identidad.Aplicacion.Puertos;
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
@@ -30,16 +32,17 @@ public static class EndpointsAvisos
         return rutas;
     }
 
-    /// <summary>Datos para enviar un aviso.</summary>
+    /// <summary>Datos para enviar un aviso a un usuario (<c>ParaUsuarioId</c>) o a todos los de un rol (<c>ParaRol</c>).</summary>
     public sealed record EnviarAvisoPeticion(
-        Guid ParaUsuarioId, string Asunto, string Mensaje, string? Prioridad = null,
+        Guid? ParaUsuarioId, string Asunto, string Mensaje, string? Prioridad = null, string? ParaRol = null,
         string? RefTipo = null, string? RefId = null, string? RefTexto = null, string? RefRuta = null);
 
     /// <summary>Aviso decorado con los nombres del remitente y el destinatario.</summary>
     public sealed record AvisoVista(
         Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre,
         string Asunto, string Mensaje, string Prioridad,
-        string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, bool Leido, DateTimeOffset CreadoEn);
+        string? RefTipo, string? RefId, string? RefTexto, string? RefRuta,
+        Guid? LoteId, string? DestinoEtiqueta, bool Leido, DateTimeOffset CreadoEn);
 
     private static async Task<IResult> ListarAsync(string? buzon, bool? soloNoLeidos, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IConsultaUsuarios usuarios, CancellationToken ct)
     {
@@ -80,7 +83,7 @@ public static class EndpointsAvisos
         return Results.Ok(new { total });
     }
 
-    private static async Task<IResult> EnviarAsync(EnviarAvisoPeticion peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, CancellationToken ct)
+    private static async Task<IResult> EnviarAsync(EnviarAvisoPeticion peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IRepositorioRolesPersonalizados roles, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
         if (contexto.GrupoId is null || contexto.EmpresaId is null)
@@ -97,11 +100,36 @@ public static class EndpointsAvisos
         var prioridad = string.Equals(peticion.Prioridad, "Alta", StringComparison.OrdinalIgnoreCase)
             ? PrioridadAviso.Alta : PrioridadAviso.Normal;
         var comando = new EnviarAvisoComando(
-            peticion.ParaUsuarioId, peticion.Asunto, peticion.Mensaje, prioridad,
+            peticion.ParaUsuarioId ?? Guid.Empty, peticion.Asunto, peticion.Mensaje, prioridad,
             peticion.RefTipo, peticion.RefId, peticion.RefTexto, peticion.RefRuta);
+
+        // Envío a un rol entero (p. ej. «Contabilidad»): una copia por miembro activo del rol.
+        if (!string.IsNullOrWhiteSpace(peticion.ParaRol))
+        {
+            var nombre = await NombreRolAsync(peticion.ParaRol, contexto.EmpresaId.Value, roles, ct).ConfigureAwait(false);
+            var rr = await caso.EnviarARolAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value, usuarioId.Value, peticion.ParaRol, nombre, comando, ct).ConfigureAwait(false);
+            return rr.EsCorrecto ? Results.Ok(new { enviados = rr.Valor, destino = nombre }) : ResultadosHttp.AProblema(rr.Error);
+        }
+
+        if (peticion.ParaUsuarioId is null || peticion.ParaUsuarioId == Guid.Empty)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("aviso.destinatario_requerido", "Elige un destinatario o un rol."));
+        }
 
         var r = await caso.EnviarAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value, usuarioId.Value, comando, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<string> NombreRolAsync(string codigo, Guid empresaId, IRepositorioRolesPersonalizados roles, CancellationToken ct)
+    {
+        var predefinido = Rol.PorCodigoRol(codigo);
+        if (predefinido.EsCorrecto)
+        {
+            return predefinido.Valor.Nombre;
+        }
+
+        var aMedida = await roles.ListarPorEmpresaAsync(empresaId, ct).ConfigureAwait(false);
+        return aMedida.FirstOrDefault(r => r.Id.ToString() == codigo)?.Nombre ?? codigo;
     }
 
     private static async Task<IResult> MarcarLeidoAsync(Guid id, ClaimsPrincipal usuario, GestionAvisos caso, CancellationToken ct)
@@ -148,6 +176,7 @@ public static class EndpointsAvisos
 
         return avisos.Select(a => new AvisoVista(
             a.Id, a.DeUsuarioId, Nombre(a.DeUsuarioId), a.ParaUsuarioId, Nombre(a.ParaUsuarioId),
-            a.Asunto, a.Mensaje, a.Prioridad, a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.Leido, a.CreadoEn)).ToList();
+            a.Asunto, a.Mensaje, a.Prioridad, a.RefTipo, a.RefId, a.RefTexto, a.RefRuta,
+            a.LoteId, a.DestinoEtiqueta, a.Leido, a.CreadoEn)).ToList();
     }
 }
