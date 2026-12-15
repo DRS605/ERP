@@ -1,0 +1,120 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using FluentAssertions;
+using Xunit;
+
+namespace AlxorCore.IntegrationTests;
+
+/// <summary>Pruebas de integración de los <b>avisos internos</b> (envío entre miembros, bandeja y leído).</summary>
+public sealed class AvisosEndpointsTests : IClassFixture<FabricaApiPruebas>
+{
+    private readonly FabricaApiPruebas _fabrica;
+
+    public AvisosEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
+
+    private sealed record RegistroPeticion(string Email, string Nombre, string Contrasena);
+
+    private sealed record LoginPeticion(string Email, string Contrasena);
+
+    private sealed record LoginRespuesta(string Token);
+
+    private sealed record CrearEmpresaPeticion(string Nif, string RazonSocial);
+
+    private sealed record EmpresaDto(Guid Id, string Nif, string RazonSocial);
+
+    private sealed record EmpresaResumen(Guid Id, string Nif, string RazonSocial, string RolCodigo);
+
+    private sealed record SeleccionRespuesta(string Token, Guid EmpresaId);
+
+    private sealed record InvitarPeticion(string Email, string? Nombre, string Rol);
+
+    private sealed record MiembroDto(Guid UsuarioId, string Email, string Nombre, bool EmailVerificado, string Rol, string RolNombre, string Estado, bool EsYo);
+
+    private sealed record EnviarAvisoPeticion(Guid ParaUsuarioId, string Asunto, string Mensaje, string? Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta);
+
+    private sealed record AvisoVista(Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre, string Asunto, string Mensaje, string Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, bool Leido, DateTimeOffset CreadoEn);
+
+    private sealed record NoLeidos(int Total);
+
+    private static int _contadorNif = 80_000_000;
+
+    private static string EmailUnico() => $"u{Guid.NewGuid():N}@ejemplo.com";
+
+    private static string GenerarNif()
+    {
+        const string letras = "TRWAGMYFPDXBNJZSQVHLCKE";
+        var numero = System.Threading.Interlocked.Increment(ref _contadorNif) % 100_000_000;
+        return $"{numero:D8}{letras[numero % 23]}";
+    }
+
+    private async Task<(HttpClient cliente, string token)> RegistrarAsync(string email)
+    {
+        var cliente = _fabrica.CreateClient();
+        await cliente.PostAsJsonAsync("/auth/registro", new RegistroPeticion(email, "Usuario", "contrasena123"));
+        var login = await cliente.PostAsJsonAsync("/auth/login", new LoginPeticion(email, "contrasena123"));
+        var token = (await login.Content.ReadFromJsonAsync<LoginRespuesta>())!.Token;
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return (cliente, token);
+    }
+
+    private static async Task SeleccionarAsync(HttpClient cliente, Guid empresaId)
+    {
+        var seleccion = await cliente.PostAsync(new Uri($"/empresas/{empresaId}/seleccionar", UriKind.Relative), content: null);
+        var alcance = await seleccion.Content.ReadFromJsonAsync<SeleccionRespuesta>();
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", alcance!.Token);
+    }
+
+    [Fact]
+    public async Task Ana_avisa_a_Beto_y_Beto_lo_recibe_y_lo_marca_leido()
+    {
+        // Beto se registra (para poder iniciar sesión luego)
+        var betoEmail = EmailUnico();
+        var (beto, _) = await RegistrarAsync(betoEmail);
+
+        // Ana crea empresa, la selecciona e invita a Beto
+        var (ana, _) = await RegistrarAsync(EmailUnico());
+        var empresa = await (await ana.PostAsJsonAsync("/empresas", new CrearEmpresaPeticion(GenerarNif(), "Avisos SL"))).Content.ReadFromJsonAsync<EmpresaDto>();
+        await SeleccionarAsync(ana, empresa!.Id);
+        var invitar = await ana.PostAsJsonAsync("/usuarios/invitar", new InvitarPeticion(betoEmail, "Beto", "usuario"));
+        invitar.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var miembros = await ana.GetFromJsonAsync<List<MiembroDto>>("/usuarios");
+        var betoId = miembros!.Single(m => m.Email == betoEmail).UsuarioId;
+
+        // Ana envía el aviso con referencia a un asiento
+        var envio = await ana.PostAsJsonAsync("/avisos", new EnviarAvisoPeticion(betoId, "Asiento raro", "Mira el #123, no cuadra.", "Alta", "asiento", "123", "Asiento #123", "contabilidad"));
+        envio.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Enviados de Ana lo incluye; sus no-leídos siguen a 0
+        var enviadosAna = await ana.GetFromJsonAsync<List<AvisoVista>>("/avisos?buzon=enviados");
+        enviadosAna!.Should().ContainSingle(a => a.Asunto == "Asiento raro" && a.ParaUsuarioId == betoId);
+        (await ana.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(0);
+
+        // Beto entra, selecciona la empresa y ve el aviso sin leer
+        await SeleccionarAsync(beto, empresa.Id);
+        var recibidos = await beto.GetFromJsonAsync<List<AvisoVista>>("/avisos?buzon=recibidos");
+        var aviso = recibidos!.Single(a => a.Asunto == "Asiento raro");
+        aviso.Leido.Should().BeFalse();
+        aviso.RefRuta.Should().Be("contabilidad");
+        aviso.Prioridad.Should().Be("Alta");
+        (await beto.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(1);
+
+        // Beto lo marca como leído
+        var leido = await beto.PostAsync(new Uri($"/avisos/{aviso.Id}/leido", UriKind.Relative), content: null);
+        leido.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await beto.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Enviar_a_un_usuario_que_no_es_miembro_devuelve_400()
+    {
+        var (ana, _) = await RegistrarAsync(EmailUnico());
+        var empresa = await (await ana.PostAsJsonAsync("/empresas", new CrearEmpresaPeticion(GenerarNif(), "Avisos 2 SL"))).Content.ReadFromJsonAsync<EmpresaDto>();
+        await SeleccionarAsync(ana, empresa!.Id);
+
+        var envio = await ana.PostAsJsonAsync("/avisos", new EnviarAvisoPeticion(Guid.NewGuid(), "Hola", "Mensaje", null, null, null, null, null));
+
+        envio.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+}

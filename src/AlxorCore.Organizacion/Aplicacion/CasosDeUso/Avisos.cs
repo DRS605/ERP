@@ -1,0 +1,137 @@
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
+
+namespace AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+
+/// <summary>Datos para enviar un aviso interno (el remitente se toma del usuario autenticado).</summary>
+public sealed record EnviarAvisoComando(
+    Guid ParaUsuarioId,
+    string Asunto,
+    string Mensaje,
+    PrioridadAviso Prioridad = PrioridadAviso.Normal,
+    string? RefTipo = null,
+    string? RefId = null,
+    string? RefTexto = null,
+    string? RefRuta = null);
+
+/// <summary>Aviso interno tal como lo ve la interfaz (sin resolver nombres; eso lo hace la capa API).</summary>
+public sealed record AvisoDto(
+    Guid Id,
+    Guid DeUsuarioId,
+    Guid ParaUsuarioId,
+    string Asunto,
+    string Mensaje,
+    string Prioridad,
+    string? RefTipo,
+    string? RefId,
+    string? RefTexto,
+    string? RefRuta,
+    bool Leido,
+    DateTimeOffset CreadoEn);
+
+/// <summary>
+/// Caso de uso de <b>avisos internos</b>: enviar un aviso a otro usuario de la empresa (validando que es
+/// miembro), listar la bandeja de recibidos y enviados, contar los no leídos y marcarlos como leídos.
+/// </summary>
+public sealed class GestionAvisos
+{
+    private const int LimitePorDefecto = 100;
+
+    private readonly IRepositorioAvisos _avisos;
+    private readonly IRepositorioMembresias _membresias;
+    private readonly IUnidadDeTrabajoOrganizacion _unidadDeTrabajo;
+    private readonly IReloj _reloj;
+
+    public GestionAvisos(IRepositorioAvisos avisos, IRepositorioMembresias membresias, IUnidadDeTrabajoOrganizacion unidadDeTrabajo, IReloj reloj)
+    {
+        _avisos = avisos;
+        _membresias = membresias;
+        _unidadDeTrabajo = unidadDeTrabajo;
+        _reloj = reloj;
+    }
+
+    /// <summary>Envía un aviso del usuario actual a otro usuario de la empresa.</summary>
+    public async Task<Resultado<AvisoDto>> EnviarAsync(Guid grupoId, Guid empresaId, Guid deUsuarioId, EnviarAvisoComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+
+        var membresia = await _membresias.ObtenerAsync(comando.ParaUsuarioId, empresaId, ct).ConfigureAwait(false);
+        if (membresia is null || membresia.Estado != EstadoMembresia.Activa)
+        {
+            return Resultado.Fallo<AvisoDto>(Error.Validacion("aviso.destinatario_no_miembro", "El destinatario no es un usuario activo de la empresa."));
+        }
+
+        var creacion = Aviso.Crear(
+            grupoId, empresaId, deUsuarioId, comando.ParaUsuarioId,
+            comando.Asunto, comando.Mensaje, comando.Prioridad,
+            comando.RefTipo, comando.RefId, comando.RefTexto, comando.RefRuta, _reloj);
+        if (creacion.EsFallo)
+        {
+            return Resultado.Fallo<AvisoDto>(creacion.Error);
+        }
+
+        _avisos.Agregar(creacion.Valor);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(AMapa(creacion.Valor));
+    }
+
+    /// <summary>Bandeja de recibidos del usuario (opcionalmente solo los no leídos).</summary>
+    public async Task<IReadOnlyList<AvisoDto>> RecibidosAsync(Guid empresaId, Guid usuarioId, bool soloNoLeidos, CancellationToken ct = default)
+    {
+        var avisos = await _avisos.RecibidosAsync(empresaId, usuarioId, soloNoLeidos, LimitePorDefecto, ct).ConfigureAwait(false);
+        return avisos.Select(AMapa).ToList();
+    }
+
+    /// <summary>Bandeja de enviados del usuario.</summary>
+    public async Task<IReadOnlyList<AvisoDto>> EnviadosAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default)
+    {
+        var avisos = await _avisos.EnviadosAsync(empresaId, usuarioId, LimitePorDefecto, ct).ConfigureAwait(false);
+        return avisos.Select(AMapa).ToList();
+    }
+
+    /// <summary>Número de avisos sin leer (para el contador de la campana).</summary>
+    public Task<int> ContarNoLeidosAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default) =>
+        _avisos.ContarNoLeidosAsync(empresaId, usuarioId, ct);
+
+    /// <summary>Marca un aviso como leído (solo su destinatario).</summary>
+    public async Task<Resultado> MarcarLeidoAsync(Guid id, Guid usuarioId, CancellationToken ct = default)
+    {
+        var aviso = await _avisos.ObtenerAsync(id, ct).ConfigureAwait(false);
+        if (aviso is null)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("aviso.no_encontrado", "El aviso no existe."));
+        }
+
+        if (aviso.ParaUsuarioId != usuarioId)
+        {
+            return Resultado.Fallo(Error.Prohibido("aviso.ajeno", "Solo el destinatario puede marcar el aviso como leído."));
+        }
+
+        aviso.MarcarLeido(_reloj);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+
+    /// <summary>Marca como leídos todos los avisos no leídos del usuario; devuelve cuántos.</summary>
+    public async Task<int> MarcarTodosLeidosAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default)
+    {
+        var pendientes = await _avisos.NoLeidosParaMarcarAsync(empresaId, usuarioId, ct).ConfigureAwait(false);
+        foreach (var aviso in pendientes)
+        {
+            aviso.MarcarLeido(_reloj);
+        }
+
+        if (pendientes.Count > 0)
+        {
+            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
+
+        return pendientes.Count;
+    }
+
+    private static AvisoDto AMapa(Aviso a) => new(
+        a.Id, a.DeUsuarioId, a.ParaUsuarioId, a.Asunto, a.Mensaje, a.Prioridad.ToString(),
+        a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.Leido, a.CreadoEn);
+}

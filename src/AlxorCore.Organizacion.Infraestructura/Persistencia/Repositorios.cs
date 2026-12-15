@@ -368,6 +368,40 @@ internal sealed class RepositorioVistasInforme : IRepositorioVistasInforme
             .ToListAsync(ct).ConfigureAwait(false);
 }
 
+internal sealed class RepositorioAvisos : IRepositorioAvisos
+{
+    private readonly OrganizacionDbContext _contexto;
+
+    public RepositorioAvisos(OrganizacionDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(Aviso aviso) => _contexto.Avisos.Add(aviso);
+
+    public Task<Aviso?> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Avisos.SingleOrDefaultAsync(a => a.Id == id, ct);
+
+    public async Task<IReadOnlyList<Aviso>> RecibidosAsync(Guid empresaId, Guid usuarioId, bool soloNoLeidos, int limite, CancellationToken ct = default) =>
+        await _contexto.Avisos.AsNoTracking()
+            .Where(a => a.EmpresaId == empresaId && a.ParaUsuarioId == usuarioId && (!soloNoLeidos || !a.Leido))
+            .OrderByDescending(a => a.CreadoEn)
+            .Take(limite)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Aviso>> EnviadosAsync(Guid empresaId, Guid usuarioId, int limite, CancellationToken ct = default) =>
+        await _contexto.Avisos.AsNoTracking()
+            .Where(a => a.EmpresaId == empresaId && a.DeUsuarioId == usuarioId)
+            .OrderByDescending(a => a.CreadoEn)
+            .Take(limite)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<int> ContarNoLeidosAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default) =>
+        _contexto.Avisos.CountAsync(a => a.EmpresaId == empresaId && a.ParaUsuarioId == usuarioId && !a.Leido, ct);
+
+    public async Task<IReadOnlyList<Aviso>> NoLeidosParaMarcarAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default) =>
+        await _contexto.Avisos
+            .Where(a => a.EmpresaId == empresaId && a.ParaUsuarioId == usuarioId && !a.Leido)
+            .ToListAsync(ct).ConfigureAwait(false);
+}
+
 /// <summary>
 /// Adaptador del puerto <see cref="AlxorCore.Nucleo.Aplicacion.IAjustes"/>: resuelve el valor efectivo de un
 /// ajuste aplicando la cascada empresa → grupo → valor por defecto del catálogo, y lo convierte al tipo

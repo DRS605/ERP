@@ -54,6 +54,8 @@ public sealed class OrganizacionDbContext : DbContextEmpresaBase, AlxorCore.Orga
 
     public DbSet<VistaInforme> VistasInforme => Set<VistaInforme>();
 
+    public DbSet<Aviso> Avisos => Set<Aviso>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

@@ -156,6 +156,90 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("asignacion_serie", "organizacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Organizacion.Dominio.Aviso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Asunto")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("asunto");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("DeUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("de_usuario_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<bool>("Leido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("leido");
+
+                    b.Property<DateTimeOffset?>("LeidoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("leido_en");
+
+                    b.Property<string>("Mensaje")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("mensaje");
+
+                    b.Property<Guid>("ParaUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("para_usuario_id");
+
+                    b.Property<string>("Prioridad")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("prioridad");
+
+                    b.Property<string>("RefId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("ref_id");
+
+                    b.Property<string>("RefRuta")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ref_ruta");
+
+                    b.Property<string>("RefTexto")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("ref_texto");
+
+                    b.Property<string>("RefTipo")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("ref_tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "DeUsuarioId")
+                        .HasDatabaseName("ix_aviso_empresa_de");
+
+                    b.HasIndex("EmpresaId", "ParaUsuarioId", "Leido")
+                        .HasDatabaseName("ix_aviso_empresa_para_leido");
+
+                    b.ToTable("aviso", "organizacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Organizacion.Dominio.BloqueoDocumento", b =>
                 {
                     b.Property<Guid>("Id")

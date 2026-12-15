@@ -122,3 +122,23 @@ public interface IRepositorioVistasInforme
     /// <summary>Vistas privadas del usuario en una pantalla (para gestionar la predeterminada).</summary>
     Task<IReadOnlyList<VistaInforme>> ListarPrivadasAsync(Guid empresaId, Guid usuarioId, string pantalla, CancellationToken ct = default);
 }
+
+/// <summary>Repositorio de avisos internos (mensajes entre usuarios de una empresa).</summary>
+public interface IRepositorioAvisos
+{
+    void Agregar(Aviso aviso);
+
+    Task<Aviso?> ObtenerAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Avisos recibidos por un usuario en una empresa (más recientes primero).</summary>
+    Task<IReadOnlyList<Aviso>> RecibidosAsync(Guid empresaId, Guid usuarioId, bool soloNoLeidos, int limite, CancellationToken ct = default);
+
+    /// <summary>Avisos enviados por un usuario en una empresa (más recientes primero).</summary>
+    Task<IReadOnlyList<Aviso>> EnviadosAsync(Guid empresaId, Guid usuarioId, int limite, CancellationToken ct = default);
+
+    /// <summary>Número de avisos sin leer de un usuario (para el contador de la campana).</summary>
+    Task<int> ContarNoLeidosAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default);
+
+    /// <summary>Avisos no leídos del usuario, en seguimiento, para marcarlos como leídos en bloque.</summary>
+    Task<IReadOnlyList<Aviso>> NoLeidosParaMarcarAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default);
+}

@@ -1,0 +1,153 @@
+using System.Security.Claims;
+using AlxorCore.Api.Comun;
+using AlxorCore.Identidad.Aplicacion.Puertos;
+using AlxorCore.Nucleo.Multiempresa;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+using AlxorCore.Organizacion.Dominio;
+
+namespace AlxorCore.Api.Endpoints;
+
+/// <summary>
+/// Endpoints REST de <b>avisos internos</b>: mensajes que un usuario envía a otro dentro de la
+/// aplicación (p. ej. «mira este asiento raro»), con una referencia opcional al documento. Disponibles
+/// para cualquier miembro autenticado de la empresa activa.
+/// </summary>
+public static class EndpointsAvisos
+{
+    public static IEndpointRouteBuilder MapearAvisos(this IEndpointRouteBuilder rutas)
+    {
+        ArgumentNullException.ThrowIfNull(rutas);
+
+        var g = rutas.MapGroup("/avisos").WithTags("Avisos").RequireAuthorization();
+
+        g.MapGet("", ListarAsync).WithSummary("Bandeja de avisos (recibidos o enviados) del usuario.");
+        g.MapGet("/no-leidos", NoLeidosAsync).WithSummary("Número de avisos sin leer (para la campana).");
+        g.MapPost("", EnviarAsync).WithSummary("Envía un aviso a otro usuario de la empresa.");
+        g.MapPost("/{id:guid}/leido", MarcarLeidoAsync).WithSummary("Marca un aviso como leído.");
+        g.MapPost("/leidos", MarcarTodosAsync).WithSummary("Marca como leídos todos los avisos recibidos.");
+
+        return rutas;
+    }
+
+    /// <summary>Datos para enviar un aviso.</summary>
+    public sealed record EnviarAvisoPeticion(
+        Guid ParaUsuarioId, string Asunto, string Mensaje, string? Prioridad = null,
+        string? RefTipo = null, string? RefId = null, string? RefTexto = null, string? RefRuta = null);
+
+    /// <summary>Aviso decorado con los nombres del remitente y el destinatario.</summary>
+    public sealed record AvisoVista(
+        Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre,
+        string Asunto, string Mensaje, string Prioridad,
+        string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, bool Leido, DateTimeOffset CreadoEn);
+
+    private static async Task<IResult> ListarAsync(string? buzon, bool? soloNoLeidos, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IConsultaUsuarios usuarios, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var enviados = string.Equals(buzon, "enviados", StringComparison.OrdinalIgnoreCase);
+        var avisos = enviados
+            ? await caso.EnviadosAsync(contexto.EmpresaId.Value, usuarioId.Value, ct).ConfigureAwait(false)
+            : await caso.RecibidosAsync(contexto.EmpresaId.Value, usuarioId.Value, soloNoLeidos ?? false, ct).ConfigureAwait(false);
+
+        var vistas = await DecorarAsync(avisos, usuarios, ct).ConfigureAwait(false);
+        return Results.Ok(vistas);
+    }
+
+    private static async Task<IResult> NoLeidosAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return Results.Ok(new { total = 0 });
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var total = await caso.ContarNoLeidosAsync(contexto.EmpresaId.Value, usuarioId.Value, ct).ConfigureAwait(false);
+        return Results.Ok(new { total });
+    }
+
+    private static async Task<IResult> EnviarAsync(EnviarAvisoPeticion peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.GrupoId is null || contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var prioridad = string.Equals(peticion.Prioridad, "Alta", StringComparison.OrdinalIgnoreCase)
+            ? PrioridadAviso.Alta : PrioridadAviso.Normal;
+        var comando = new EnviarAvisoComando(
+            peticion.ParaUsuarioId, peticion.Asunto, peticion.Mensaje, prioridad,
+            peticion.RefTipo, peticion.RefId, peticion.RefTexto, peticion.RefRuta);
+
+        var r = await caso.EnviarAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value, usuarioId.Value, comando, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> MarcarLeidoAsync(Guid id, ClaimsPrincipal usuario, GestionAvisos caso, CancellationToken ct)
+    {
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var r = await caso.MarcarLeidoAsync(id, usuarioId.Value, ct).ConfigureAwait(false);
+        return r.ASinContenido();
+    }
+
+    private static async Task<IResult> MarcarTodosAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var marcados = await caso.MarcarTodosLeidosAsync(contexto.EmpresaId.Value, usuarioId.Value, ct).ConfigureAwait(false);
+        return Results.Ok(new { marcados });
+    }
+
+    private static async Task<IReadOnlyList<AvisoVista>> DecorarAsync(IReadOnlyList<AvisoDto> avisos, IConsultaUsuarios usuarios, CancellationToken ct)
+    {
+        if (avisos.Count == 0)
+        {
+            return Array.Empty<AvisoVista>();
+        }
+
+        var ids = avisos.SelectMany(a => new[] { a.DeUsuarioId, a.ParaUsuarioId }).Distinct().ToList();
+        var nombres = (await usuarios.ListarResumenesAsync(ids, ct).ConfigureAwait(false))
+            .ToDictionary(u => u.Id, u => string.IsNullOrWhiteSpace(u.Nombre) ? u.Email : u.Nombre);
+
+        string Nombre(Guid id) => nombres.TryGetValue(id, out var n) ? n : "—";
+
+        return avisos.Select(a => new AvisoVista(
+            a.Id, a.DeUsuarioId, Nombre(a.DeUsuarioId), a.ParaUsuarioId, Nombre(a.ParaUsuarioId),
+            a.Asunto, a.Mensaje, a.Prioridad, a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.Leido, a.CreadoEn)).ToList();
+    }
+}

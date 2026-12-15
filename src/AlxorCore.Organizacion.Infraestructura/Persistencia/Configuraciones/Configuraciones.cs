@@ -306,3 +306,30 @@ internal sealed class ConfiguracionVistaInforme : IEntityTypeConfiguration<Vista
         builder.Ignore(v => v.EventosDominio);
     }
 }
+
+internal sealed class ConfiguracionAviso : IEntityTypeConfiguration<Aviso>
+{
+    public void Configure(EntityTypeBuilder<Aviso> builder)
+    {
+        builder.ToTable("aviso");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).HasColumnName("id");
+        builder.Property(a => a.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(a => a.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(a => a.DeUsuarioId).HasColumnName("de_usuario_id").IsRequired();
+        builder.Property(a => a.ParaUsuarioId).HasColumnName("para_usuario_id").IsRequired();
+        builder.Property(a => a.Asunto).HasColumnName("asunto").HasMaxLength(Aviso.LongitudMaximaAsunto).IsRequired();
+        builder.Property(a => a.Mensaje).HasColumnName("mensaje").HasMaxLength(Aviso.LongitudMaximaMensaje).IsRequired();
+        builder.Property(a => a.Prioridad).HasColumnName("prioridad").HasMaxLength(10).HasConversion<string>().IsRequired();
+        builder.Property(a => a.RefTipo).HasColumnName("ref_tipo").HasMaxLength(Aviso.LongitudMaximaRefTipo);
+        builder.Property(a => a.RefId).HasColumnName("ref_id").HasMaxLength(Aviso.LongitudMaximaRefId);
+        builder.Property(a => a.RefTexto).HasColumnName("ref_texto").HasMaxLength(Aviso.LongitudMaximaRefTexto);
+        builder.Property(a => a.RefRuta).HasColumnName("ref_ruta").HasMaxLength(Aviso.LongitudMaximaRefRuta);
+        builder.Property(a => a.Leido).HasColumnName("leido").IsRequired();
+        builder.Property(a => a.LeidoEn).HasColumnName("leido_en");
+        builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.HasIndex(a => new { a.EmpresaId, a.ParaUsuarioId, a.Leido }).HasDatabaseName("ix_aviso_empresa_para_leido");
+        builder.HasIndex(a => new { a.EmpresaId, a.DeUsuarioId }).HasDatabaseName("ix_aviso_empresa_de");
+        builder.Ignore(a => a.EventosDominio);
+    }
+}

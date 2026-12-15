@@ -432,6 +432,34 @@
     .cols-btn.ana-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
     .tabla-analisis { margin-top:6px; }
     .tabla-analisis .grid-wrap { border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:var(--surface); }
+    /* Avisos internos (campana + bandeja) */
+    .bell-wrap { position:relative; }
+    .bell { position:relative; display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:11px; border:1px solid var(--line); background:var(--bg); color:var(--muted); cursor:pointer; }
+    .bell:hover { border-color:var(--accent); color:var(--accent); }
+    .bell.activa { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
+    .bell-badge { position:absolute; top:-5px; right:-5px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:var(--neg,#e03b3b); color:#fff; font-size:10.5px; font-weight:800; line-height:17px; text-align:center; box-shadow:0 0 0 2px var(--surface); }
+    .avisos-pop { display:none; position:absolute; right:0; top:calc(100% + 10px); width:380px; max-width:92vw; max-height:70vh; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 44px rgba(11,37,64,.22); z-index:80; display:none; flex-direction:column; }
+    .avisos-pop.open { display:flex; }
+    .avisos-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); }
+    .avisos-head b { font-size:14px; }
+    .avisos-head .lnk { background:none; border:none; color:var(--accent); font-size:12px; font-weight:600; cursor:pointer; padding:2px 4px; }
+    .avisos-tabs { display:flex; gap:4px; padding:8px 12px 0; }
+    .avisos-tabs button { flex:none; border:none; background:none; color:var(--muted); font-size:12.5px; font-weight:600; padding:6px 10px; border-radius:8px 8px 0 0; cursor:pointer; }
+    .avisos-tabs button.on { color:var(--accent); border-bottom:2px solid var(--accent); }
+    .avisos-list { overflow:auto; padding:6px; }
+    .avisos-foot { border-top:1px solid var(--line); padding:10px 12px; }
+    .av-item { display:block; width:100%; text-align:left; border:none; background:none; cursor:pointer; padding:10px 10px; border-radius:10px; }
+    .av-item:hover { background:var(--accent-soft); }
+    .av-item.nolei { background:color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+    .av-top { display:flex; align-items:center; gap:7px; }
+    .av-dot { width:8px; height:8px; border-radius:999px; background:var(--accent); flex:none; }
+    .av-de { font-weight:700; font-size:12.5px; color:var(--ink); }
+    .av-time { margin-left:auto; color:var(--muted); font-size:11px; white-space:nowrap; }
+    .av-asunto { font-weight:600; font-size:13px; margin:3px 0 1px; }
+    .av-msg { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+    .av-ref { display:inline-flex; align-items:center; gap:5px; margin-top:6px; font-size:11px; font-weight:600; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:2px 9px; }
+    .av-prio { flex:none; font-size:9.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--neg,#c0392b); background:var(--neg-soft,#fdecec); border-radius:999px; padding:1px 7px; }
+    .avisos-empty { padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; }
     .cols-wrap { position:relative; }
     .cols-menu { display:none; position:absolute; right:0; top:calc(100% + 6px); z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 16px 40px rgba(11,37,64,.22); padding:8px; min-width:200px; max-height:60vh; overflow:auto; }
     .cols-menu.show { display:block; }
@@ -532,7 +560,7 @@
           <button class="hamb" id="hambBtn" onclick="toggleMenu()" aria-label="Abrir menú">☰</button>
           <div class="title" id="viewTitle">Inicio</div>
         </div>
-        <div class="company"><button class="cmdk-trigger" id="cmdkBtn" onclick="cmdkAbrir()" title="Búsqueda global"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><span class="cmdk-lbl">Buscar</span> <span class="kbd">⌘K</span></button><button class="themebtn" id="themeBtn" onclick="toggleTheme()" title="Cambiar tema" aria-label="Cambiar tema"></button><span class="chip" id="empresaChip"></span><div class="avatar" id="avatar">U</div></div>
+        <div class="company"><button class="cmdk-trigger" id="cmdkBtn" onclick="cmdkAbrir()" title="Búsqueda global"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><span class="cmdk-lbl">Buscar</span> <span class="kbd">⌘K</span></button><button class="themebtn" id="themeBtn" onclick="toggleTheme()" title="Cambiar tema" aria-label="Cambiar tema"></button><div class="bell-wrap"><button class="bell" id="bellBtn" onclick="avisosToggle(event)" title="Avisos" aria-label="Avisos"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="bell-badge" id="bellBadge" style="display:none">0</span></button><div class="avisos-pop" id="avisosPop"></div></div><span class="chip" id="empresaChip"></span><div class="avatar" id="avatar">U</div></div>
       </header>
       <div class="content" id="view"></div>
     </div>
@@ -815,9 +843,74 @@
       ]).finally(()=>{
         document.getElementById("nav").innerHTML=renderNav();
         ir("inicio");
+        try{ avisosIniciar(); }catch(e){}
       });
     }
 
+    /* ================= Avisos internos (campana + bandeja) ================= */
+    let _avisos={ buzon:"recibidos", lista:[], abierto:false, timer:null }, _avisoPref=null, _avisosMiembros=null;
+    function avisosIniciar(){ _avisosMiembros=null; avisosContador(); if(_avisos.timer) clearInterval(_avisos.timer); _avisos.timer=setInterval(avisosContador, 60000); }
+    async function avisosContador(){ try{ const r=await api("/avisos/no-leidos"); avisosBadge(r&&r.total||0); }catch(e){} }
+    function avisosBadge(n){ const b=document.getElementById("bellBadge"); if(!b) return; if(n>0){ b.textContent=n>99?"99+":n; b.style.display=""; } else b.style.display="none"; }
+    function _avFecha(iso){ const d=new Date(iso), h=new Date(); const hoy=d.toDateString()===h.toDateString();
+      return hoy ? d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : d.toLocaleDateString("es-ES",{day:"2-digit",month:"2-digit"}); }
+    function avisosToggle(ev){ if(ev) ev.stopPropagation(); const pop=document.getElementById("avisosPop"), btn=document.getElementById("bellBtn"); if(!pop) return;
+      _avisos.abierto=!_avisos.abierto; pop.classList.toggle("open",_avisos.abierto); btn.classList.toggle("activa",_avisos.abierto);
+      if(_avisos.abierto){ avisosRender(); avisosCargar(); } }
+    function avisosCerrar(){ _avisos.abierto=false; const pop=document.getElementById("avisosPop"), btn=document.getElementById("bellBtn"); if(pop) pop.classList.remove("open"); if(btn) btn.classList.remove("activa"); }
+    async function avisosCargar(){ try{ const q=_avisos.buzon==="enviados"?"?buzon=enviados":"?buzon=recibidos"; _avisos.lista=await api("/avisos"+q); }catch(e){ _avisos.lista=[]; } avisosRender(); }
+    function avisosBuzon(b){ _avisos.buzon=b; avisosRender(); avisosCargar(); }
+    function avisosRender(){ const pop=document.getElementById("avisosPop"); if(!pop) return; const enviados=_avisos.buzon==="enviados";
+      const items=(_avisos.lista||[]).map(a=>{
+        const quien=enviados?("Para "+cpEscapar(a.paraNombre)):cpEscapar(a.deNombre);
+        const nolei=!enviados&&!a.leido;
+        const prio=a.prioridad==="Alta"?'<span class="av-prio">Importante</span>':'';
+        const ref=a.refTexto?`<span class="av-ref">↗ ${cpEscapar(a.refTexto)}</span>`:'';
+        return `<button class="av-item${nolei?' nolei':''}" onclick="avisoAbrir('${a.id}')"><div class="av-top">${nolei?'<span class="av-dot"></span>':''}<span class="av-de">${quien}</span>${prio}<span class="av-time">${_avFecha(a.creadoEn)}</span></div><div class="av-asunto">${cpEscapar(a.asunto)}</div><div class="av-msg">${cpEscapar(a.mensaje)}</div>${ref}</button>`;
+      }).join("");
+      const lista=items||`<div class="avisos-empty">${enviados?"No has enviado avisos.":"No tienes avisos."}</div>`;
+      pop.innerHTML=`<div class="avisos-head"><b>Avisos</b><button class="lnk" onclick="avisosMarcarTodo(event)">Marcar todo leído</button></div>
+        <div class="avisos-tabs"><button class="${!enviados?'on':''}" onclick="avisosBuzon('recibidos')">Recibidos</button><button class="${enviados?'on':''}" onclick="avisosBuzon('enviados')">Enviados</button></div>
+        <div class="avisos-list">${lista}</div>
+        <div class="avisos-foot"><button class="btn small" onclick="avisoNuevoModal()">✉ Nuevo aviso</button></div>`;
+    }
+    async function avisoAbrir(id){ const a=(_avisos.lista||[]).find(x=>String(x.id)===String(id)); if(!a) return;
+      if(_avisos.buzon==="recibidos"&&!a.leido){ try{ await api("/avisos/"+id+"/leido",{method:"POST"}); a.leido=true; avisosContador(); }catch(e){} }
+      const ref=a.refTexto?`<div style="margin-top:14px"><button class="btn small" onclick="avisoIrRef(${JSON.stringify(a.refRuta||'').replace(/"/g,'&quot;')})">↗ Abrir ${cpEscapar(a.refTexto)}</button></div>`:'';
+      const meta=`<div class="muted" style="font-size:12.5px;margin-bottom:10px">${_avisos.buzon==="enviados"?("Para "+cpEscapar(a.paraNombre)):("De "+cpEscapar(a.deNombre))} · ${fdate(a.creadoEn)}${a.prioridad==="Alta"?' · <span style="color:var(--neg,#c0392b);font-weight:700">Importante</span>':''}</div>`;
+      abrirHtml(a.asunto, meta+`<div style="white-space:pre-wrap;line-height:1.5">${cpEscapar(a.mensaje)}</div>`+ref);
+      avisosRender(); avisosCerrar();
+    }
+    function avisoIrRef(ruta){ cerrarModal(); avisosCerrar(); if(ruta){ try{ ir(ruta); }catch(e){} } }
+    async function avisosMarcarTodo(ev){ if(ev) ev.stopPropagation(); try{ await api("/avisos/leidos",{method:"POST"}); }catch(e){} (_avisos.lista||[]).forEach(a=>a.leido=true); avisosBadge(0); avisosRender(); }
+    async function avisoNuevoModal(pref){ _avisoPref=pref||null;
+      if(!_avisosMiembros){ try{ _avisosMiembros=await api("/usuarios"); }catch(e){ _avisosMiembros=[]; } }
+      const otros=(_avisosMiembros||[]).filter(m=>!m.esYo&&m.estado!=="Revocada");
+      if(!otros.length){ toast("No hay otros usuarios en la empresa a quien avisar.","neg"); return; }
+      const opts=otros.map(m=>`<option value="${m.usuarioId}">${cpEscapar(m.nombre||m.email)}</option>`).join("");
+      const refHtml=(pref&&pref.refTexto)?`<div class="av-ref" style="align-self:flex-start">↗ ${cpEscapar(pref.refTexto)}</div>`:'';
+      const body=`<div style="display:flex;flex-direction:column;gap:12px">
+        <label style="display:block">Para<select id="av_para" style="width:100%;margin-top:4px">${opts}</select></label>
+        <label style="display:block">Asunto<input id="av_asunto" maxlength="120" value="${pref&&pref.asunto?cpEscapar(pref.asunto).replace(/"/g,'&quot;'):''}" style="width:100%;margin-top:4px"/></label>
+        <label style="display:block">Mensaje<textarea id="av_msg" rows="4" maxlength="2000" style="width:100%;margin-top:4px"></textarea></label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);width:auto;margin:0"><input type="checkbox" id="av_alta" style="width:auto;margin:0"/> Marcar como importante</label>
+        ${refHtml}</div>`;
+      abrir("Nuevo aviso", body, avisoEnviar);
+      const ok=document.getElementById("modalOk"); if(ok) ok.textContent="Enviar";
+      setTimeout(()=>{ const a=document.getElementById(pref&&pref.asunto?"av_msg":"av_asunto"); if(a) a.focus(); },50);
+    }
+    async function avisoEnviar(){
+      const para=val("av_para"), asunto=(val("av_asunto")||"").trim(), mensaje=(val("av_msg")||"").trim();
+      if(!para){ toast("Elige un destinatario.","neg"); throw new Error("Sin destinatario."); }
+      if(!asunto){ toast("Pon un asunto.","neg"); throw new Error("Sin asunto."); }
+      if(!mensaje){ toast("Escribe el mensaje.","neg"); throw new Error("Sin mensaje."); }
+      const p=_avisoPref||{}; const alta=!!(document.getElementById("av_alta")||{}).checked;
+      await api("/avisos",{method:"POST",body:JSON.stringify({paraUsuarioId:para,asunto,mensaje,prioridad:alta?"Alta":"Normal",refTipo:p.refTipo||null,refId:p.refId||null,refTexto:p.refTexto||null,refRuta:p.refRuta||null})});
+      toast("Aviso enviado.","ok"); _avisoPref=null;
+    }
+    // Lanza el modal de aviso prerreferenciado a un documento (p. ej. desde una factura o un asiento).
+    function avisoSobre(tipo,id,texto,ruta){ avisoNuevoModal({refTipo:tipo,refId:String(id),refTexto:texto,refRuta:ruta}); }
+    document.addEventListener("click",e=>{ if(_avisos.abierto && !e.target.closest(".bell-wrap")) avisosCerrar(); });
     function toggleMenu(){ const s=document.querySelector(".sidebar"), b=document.getElementById("backdrop"); const abierto=s.classList.toggle("open"); b.classList.toggle("show",abierto); }
     function closeMenu(){ const s=document.querySelector(".sidebar"), b=document.getElementById("backdrop"); if(s)s.classList.remove("open"); if(b)b.classList.remove("show"); }
     function toggleSidebar(){ const a=document.getElementById("app"); const c=a.classList.toggle("compact"); try{ localStorage.setItem("sidebar_compacto", c?"1":"0"); }catch(e){} }
@@ -1072,6 +1165,7 @@
           <button class="btn small ghost" onclick="abrirXml('${f.id}')">Registro XML</button>
           ${(f.tipo!=="Simplificada"&&(f.clienteId||f.clienteNif))?`<button class="btn small ghost" onclick="abrirFacturae('${f.id}')" title="Factura electrónica Facturae 3.2.2 (para FACe)">Facturae (XML)</button>`:""}
           <button class="btn small ghost" onclick="cerrarModal();duplicarFactura('${f.id}')">Duplicar</button>
+          <button class="btn small ghost" onclick="cerrarModal();avisoSobre('factura','${f.id}','Factura ${f.numeroCompleto}','facturas')" title="Avisar a un compañero sobre esta factura">Avisar</button>
           ${(f.estado==="Emitida"&&f.tipo==="Ordinaria")?`<button class="btn small secondary" onclick="cerrarModal();modalRectificar('${f.id}')">Rectificar</button>`:""}
         </div>`;
         abrir("Factura "+f.numeroCompleto,body,null);
@@ -3081,7 +3175,7 @@
       // Diario
       const asientoHtml=a=>{
         const ap=a.apuntes.map(p=>`<tr><td style="padding-left:24px" class="muted">${p.cuentaCodigo}${p.concepto?(' · '+p.concepto):''}</td><td class="num">${p.debe>0?eur(p.debe):''}</td><td class="num">${p.haber>0?eur(p.haber):''}</td></tr>`).join("");
-        return `<tr><td><strong>#${a.numero}</strong> · ${fdate(a.fecha)} <span class="pill ${a.origen==="Compra"?"part":"ok"}" style="margin-left:6px">${a.origen}</span><div class="muted" style="font-size:12.5px">${a.concepto}</div></td><td class="num"></td><td class="num"><strong>${eur(a.total)}</strong></td></tr>${ap}`;
+        return `<tr><td><strong>#${a.numero}</strong> · ${fdate(a.fecha)} <span class="pill ${a.origen==="Compra"?"part":"ok"}" style="margin-left:6px">${a.origen}</span> <button class="actbtn" title="Avisar a un compañero sobre este asiento" onclick="avisoSobre('asiento','${a.numero}','Asiento #${a.numero} · ${fdate(a.fecha)}','contabilidad')"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button><div class="muted" style="font-size:12.5px">${a.concepto}</div></td><td class="num"></td><td class="num"><strong>${eur(a.total)}</strong></td></tr>${ap}`;
       };
       const diarioTabla=diario.length
         ? `<table><thead><tr><th>Asiento</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>${diario.map(asientoHtml).join("")}</tbody></table>`
