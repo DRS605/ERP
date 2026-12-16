@@ -20,6 +20,8 @@ export default defineConfig({
       "/facturas": "http://localhost:5080",
       "/presupuestos": "http://localhost:5080",
       "/pedidos-venta": "http://localhost:5080",
+      "/gastos": "http://localhost:5080",
+      "/recepcion": "http://localhost:5080",
       "/clientes": "http://localhost:5080",
       "/proveedores": "http://localhost:5080",
       "/comerciales": "http://localhost:5080",

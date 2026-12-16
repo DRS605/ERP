@@ -24,6 +24,8 @@ import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { Presupuestos } from "./pages/Presupuestos";
 import { PedidosVenta } from "./pages/PedidosVenta";
+import { Gastos } from "./pages/Gastos";
+import { Recepcion } from "./pages/Recepcion";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -56,6 +58,8 @@ export function App() {
         <Route path="/facturas" element={<Facturas />} />
         <Route path="/presupuestos" element={<Presupuestos />} />
         <Route path="/pedidos-venta" element={<PedidosVenta />} />
+        <Route path="/gastos" element={<Gastos />} />
+        <Route path="/recepcion" element={<Recepcion />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>
