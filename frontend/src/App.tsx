@@ -48,6 +48,9 @@ import { Aprobaciones } from "./pages/Aprobaciones";
 import { Inmovilizado } from "./pages/Inmovilizado";
 import { Analisis } from "./pages/Analisis";
 import { ObjetivosVenta } from "./pages/ObjetivosVenta";
+import { Empresa } from "./pages/Empresa";
+import { Parametros } from "./pages/Parametros";
+import { Modulos } from "./pages/Modulos";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -104,6 +107,9 @@ export function App() {
         <Route path="/inmovilizado" element={<Inmovilizado />} />
         <Route path="/analisis" element={<Analisis />} />
         <Route path="/objetivos-venta" element={<ObjetivosVenta />} />
+        <Route path="/empresa" element={<Empresa />} />
+        <Route path="/parametros" element={<Parametros />} />
+        <Route path="/modulos" element={<Modulos />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>

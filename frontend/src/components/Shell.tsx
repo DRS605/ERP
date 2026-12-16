@@ -51,6 +51,9 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/analisis", etiqueta: "Análisis por centro" },
   { a: "/objetivos-venta", etiqueta: "Objetivos de venta" },
   { a: "/tipos-iva", etiqueta: "Tipos de IVA" },
+  { a: "/empresa", etiqueta: "Empresa" },
+  { a: "/parametros", etiqueta: "Parámetros" },
+  { a: "/modulos", etiqueta: "Módulos" },
 ];
 
 function alternarTema() {
