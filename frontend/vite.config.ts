@@ -21,6 +21,7 @@ export default defineConfig({
       "/clientes": "http://localhost:5080",
       "/productos": "http://localhost:5080",
       "/familias": "http://localhost:5080",
+      "/tarifas": "http://localhost:5080",
       "/impuestos": "http://localhost:5080",
       "/tipos-iva": "http://localhost:5080",
       "/tokens.css": "http://localhost:5080",

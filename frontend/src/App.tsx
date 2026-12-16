@@ -6,6 +6,7 @@ import { Inicio } from "./pages/Inicio";
 import { Clientes } from "./pages/Clientes";
 import { Familias } from "./pages/Familias";
 import { Productos } from "./pages/Productos";
+import { Tarifas } from "./pages/Tarifas";
 import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { CartasPorte } from "./pages/CartasPorte";
@@ -22,6 +23,7 @@ export function App() {
         <Route path="/clientes" element={<Clientes />} />
         <Route path="/familias" element={<Familias />} />
         <Route path="/productos" element={<Productos />} />
+        <Route path="/tarifas" element={<Tarifas />} />
         <Route path="/actividades" element={<Actividades />} />
         <Route path="/facturas" element={<Facturas />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />

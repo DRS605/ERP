@@ -82,6 +82,10 @@ integrada, `npm run build` deja la SPA en `wwwroot/app` y el host .NET la sirve 
   con búsqueda, filtro por familia y alta/edición. Engancha con Familias: el selector de familia
   hereda el IVA por defecto de la familia elegida (su `codigoIvaDefecto`), de modo que clasificar
   el artículo ya arrastra su fiscalidad.
+- **Tarifas** (`/app/tarifas`): listas de precios en maestro-detalle sobre `/tarifas` y
+  `/tarifas/{id}/precios`, con alta/edición de la tarifa y sus líneas de precio por artículo.
+  Engancha con Productos: cada línea elige un artículo de `/productos` y parte de su precio de
+  catálogo; el precio neto (precio − descuento) lo calcula el servidor.
 
 Quedan fuera de esta primera migración de Productos las funciones avanzadas que el clásico ya cubre
 (stock/movimientos, variantes, escandallo, multiproveedor, histórico de precios); se migrarán cuando
