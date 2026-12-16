@@ -51,6 +51,10 @@ import { ObjetivosVenta } from "./pages/ObjetivosVenta";
 import { Empresa } from "./pages/Empresa";
 import { Parametros } from "./pages/Parametros";
 import { Modulos } from "./pages/Modulos";
+import { Personalizacion } from "./pages/Personalizacion";
+import { Integraciones } from "./pages/Integraciones";
+import { Auditoria } from "./pages/Auditoria";
+import { Implantacion } from "./pages/Implantacion";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -110,6 +114,10 @@ export function App() {
         <Route path="/empresa" element={<Empresa />} />
         <Route path="/parametros" element={<Parametros />} />
         <Route path="/modulos" element={<Modulos />} />
+        <Route path="/personalizacion" element={<Personalizacion />} />
+        <Route path="/integraciones" element={<Integraciones />} />
+        <Route path="/auditoria" element={<Auditoria />} />
+        <Route path="/implantacion" element={<Implantacion />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>

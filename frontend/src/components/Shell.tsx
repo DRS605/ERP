@@ -54,6 +54,10 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/empresa", etiqueta: "Empresa" },
   { a: "/parametros", etiqueta: "Parámetros" },
   { a: "/modulos", etiqueta: "Módulos" },
+  { a: "/personalizacion", etiqueta: "Campos personalizados" },
+  { a: "/integraciones", etiqueta: "Integraciones" },
+  { a: "/auditoria", etiqueta: "Auditoría" },
+  { a: "/implantacion", etiqueta: "Implantación" },
 ];
 
 function alternarTema() {
