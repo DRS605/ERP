@@ -59,6 +59,11 @@ La trampa del estrangulador es que la mitad nueva se quede obsoleta. Se evita po
   `wwwroot/app` **antes** de publicar. La imagen siempre lleva la SPA al día con el código.
 - **CI** (`.github/workflows/ci.yml`): en cada push se hace `typecheck` + `vitest` + `build` de la
   SPA antes de los tests de .NET. Si la SPA no compila o sus tests fallan, el build cae.
+- **Pruebas e2e** (job `e2e` + `frontend/e2e/`, Playwright): en cada push se publica la API, se
+  arranca sobre un PostgreSQL limpio y se recorren las pantallas migradas de `/app` por la UI real
+  (Familias → Productos → Tarifas, encadenando sus enganches). La suite es auto-sembrada: registra
+  su usuario y crea su empresa por API, sin depender de datos preexistentes. Es la red que cubre la
+  migración mientras avanza: romper una pantalla migrada tumba el build.
 
 Para desarrollo local: `cd frontend && npm run dev` (con el backend en `:5080`; el proxy de Vite
 reenvía `/api`, `/auth`, `/familias`, `/impuestos`, … y `/tokens.css`). Para ver la build

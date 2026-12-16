@@ -72,6 +72,91 @@ jobs:
       - name: Tests (unitarios + integración)
         run: dotnet test --no-build --configuration Release --verbosity normal
 
+  e2e:
+    # Pruebas de extremo a extremo (Playwright) contra la app real: publica la API, la arranca
+    # sobre un PostgreSQL limpio (auto-migra en Development) y recorre las pantallas React de /app.
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: alxor_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Dependencias nativas para PDF
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1
+
+      - name: SPA — instalar y construir (queda en wwwroot/app)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+        working-directory: frontend
+
+      - name: Publicar la API (con la SPA ya incrustada)
+        run: dotnet publish src/AlxorCore.Api/AlxorCore.Api.csproj -c Release -o publish /p:UseAppHost=false
+
+      - name: Navegadores de Playwright
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+
+      - name: Arrancar la API y ejecutar e2e
+        working-directory: frontend
+        env:
+          ConnectionStrings__AlxorCore: "Host=localhost;Port=5432;Database=alxor_e2e;Username=postgres;Password=postgres"
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: "http://0.0.0.0:8080"
+          Jwt__ClaveSecreta: "clave-de-ci-con-mas-de-32-caracteres-para-e2e"
+          E2E_BASE_URL: "http://localhost:8080"
+        run: |
+          cd "$GITHUB_WORKSPACE/publish"
+          dotnet AlxorCore.Api.dll > /tmp/api.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8080/salud/vivo >/dev/null 2>&1 && { echo "API lista"; break; }
+            sleep 2
+          done
+          cd "$GITHUB_WORKSPACE/frontend"
+          set +e
+          npm run e2e
+          STATUS=$?
+          if [ $STATUS -ne 0 ]; then echo "===== últimas líneas del log de la API ====="; tail -n 120 /tmp/api.log; fi
+          exit $STATUS
+
+      - name: Informe de Playwright (si falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
   imagen-docker:
     # Verifica que la imagen de producción se construye (no la publica).
     runs-on: ubuntu-latest
