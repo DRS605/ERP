@@ -12,6 +12,9 @@ import { TiposTercero } from "./pages/TiposTercero";
 import { Familias } from "./pages/Familias";
 import { Productos } from "./pages/Productos";
 import { Tarifas } from "./pages/Tarifas";
+import { FormasPago } from "./pages/FormasPago";
+import { CentrosCoste } from "./pages/CentrosCoste";
+import { Caracteristicas } from "./pages/Caracteristicas";
 import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { CartasPorte } from "./pages/CartasPorte";
@@ -34,6 +37,9 @@ export function App() {
         <Route path="/familias" element={<Familias />} />
         <Route path="/productos" element={<Productos />} />
         <Route path="/tarifas" element={<Tarifas />} />
+        <Route path="/formas-pago" element={<FormasPago />} />
+        <Route path="/centros-coste" element={<CentrosCoste />} />
+        <Route path="/caracteristicas" element={<Caracteristicas />} />
         <Route path="/actividades" element={<Actividades />} />
         <Route path="/facturas" element={<Facturas />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
