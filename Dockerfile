@@ -14,7 +14,9 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
 # Restauro primero (aprovecha la caché de capas).
-COPY *.sln Directory.Build.props nuget.config ./
+# .editorconfig es imprescindible: ajusta la severidad de los analizadores (varias reglas CA en
+# «none»); sin él, con TreatWarningsAsErrors, el publish falla por avisos que en CI están silenciados.
+COPY *.sln Directory.Build.props nuget.config .editorconfig ./
 COPY src/ src/
 
 # Incrusto la SPA recién construida y los tokens sincronizados (sobrescriben lo versionado).
