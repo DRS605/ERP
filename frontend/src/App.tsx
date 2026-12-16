@@ -34,6 +34,10 @@ import { Conciliacion } from "./pages/Conciliacion";
 import { PrevisionTesoreria } from "./pages/PrevisionTesoreria";
 import { Financiacion } from "./pages/Financiacion";
 import { Contabilidad } from "./pages/Contabilidad";
+import { Almacenes } from "./pages/Almacenes";
+import { Stock } from "./pages/Stock";
+import { Recuentos } from "./pages/Recuentos";
+import { Caducidades } from "./pages/Caducidades";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -76,6 +80,10 @@ export function App() {
         <Route path="/prevision-tesoreria" element={<PrevisionTesoreria />} />
         <Route path="/financiacion" element={<Financiacion />} />
         <Route path="/contabilidad" element={<Contabilidad />} />
+        <Route path="/almacenes" element={<Almacenes />} />
+        <Route path="/stock" element={<Stock />} />
+        <Route path="/recuentos" element={<Recuentos />} />
+        <Route path="/caducidades" element={<Caducidades />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>

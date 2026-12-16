@@ -35,6 +35,10 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/conciliacion", etiqueta: "Conciliación" },
   { a: "/prevision-tesoreria", etiqueta: "Previsión de tesorería" },
   { a: "/financiacion", etiqueta: "Financiación" },
+  { a: "/almacenes", etiqueta: "Almacenes" },
+  { a: "/stock", etiqueta: "Stock" },
+  { a: "/recuentos", etiqueta: "Recuentos" },
+  { a: "/caducidades", etiqueta: "Caducidades" },
   { a: "/contabilidad", etiqueta: "Contabilidad" },
   { a: "/tipos-iva", etiqueta: "Tipos de IVA" },
 ];
