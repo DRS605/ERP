@@ -41,6 +41,8 @@ import { Caducidades } from "./pages/Caducidades";
 import { PedidosCompra } from "./pages/PedidosCompra";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
 import { Aprovisionamiento } from "./pages/Aprovisionamiento";
+import { Proyectos } from "./pages/Proyectos";
+import { Produccion } from "./pages/Produccion";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -90,6 +92,8 @@ export function App() {
         <Route path="/pedidos-compra" element={<PedidosCompra />} />
         <Route path="/solicitudes-compra" element={<SolicitudesCompra />} />
         <Route path="/aprovisionamiento" element={<Aprovisionamiento />} />
+        <Route path="/proyectos" element={<Proyectos />} />
+        <Route path="/produccion" element={<Produccion />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>
