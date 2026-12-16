@@ -28,6 +28,11 @@ import { Gastos } from "./pages/Gastos";
 import { Recepcion } from "./pages/Recepcion";
 import { CuentasBancarias } from "./pages/CuentasBancarias";
 import { Cobros } from "./pages/Cobros";
+import { Pagos } from "./pages/Pagos";
+import { Remesas } from "./pages/Remesas";
+import { Conciliacion } from "./pages/Conciliacion";
+import { PrevisionTesoreria } from "./pages/PrevisionTesoreria";
+import { Financiacion } from "./pages/Financiacion";
 import { Contabilidad } from "./pages/Contabilidad";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
@@ -65,6 +70,11 @@ export function App() {
         <Route path="/recepcion" element={<Recepcion />} />
         <Route path="/cuentas-bancarias" element={<CuentasBancarias />} />
         <Route path="/cobros" element={<Cobros />} />
+        <Route path="/pagos" element={<Pagos />} />
+        <Route path="/remesas" element={<Remesas />} />
+        <Route path="/conciliacion" element={<Conciliacion />} />
+        <Route path="/prevision-tesoreria" element={<PrevisionTesoreria />} />
+        <Route path="/financiacion" element={<Financiacion />} />
         <Route path="/contabilidad" element={<Contabilidad />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />

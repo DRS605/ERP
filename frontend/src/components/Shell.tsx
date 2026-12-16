@@ -29,7 +29,12 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/gastos", etiqueta: "Gastos" },
   { a: "/recepcion", etiqueta: "Buzón de facturas" },
   { a: "/cobros", etiqueta: "Cobros" },
+  { a: "/pagos", etiqueta: "Pagos" },
   { a: "/cuentas-bancarias", etiqueta: "Cuentas bancarias" },
+  { a: "/remesas", etiqueta: "Remesas" },
+  { a: "/conciliacion", etiqueta: "Conciliación" },
+  { a: "/prevision-tesoreria", etiqueta: "Previsión de tesorería" },
+  { a: "/financiacion", etiqueta: "Financiación" },
   { a: "/contabilidad", etiqueta: "Contabilidad" },
   { a: "/tipos-iva", etiqueta: "Tipos de IVA" },
 ];
