@@ -20,6 +20,10 @@ export default defineConfig({
       "/facturas": "http://localhost:5080",
       "/clientes": "http://localhost:5080",
       "/productos": "http://localhost:5080",
+      "/familias": "http://localhost:5080",
+      "/impuestos": "http://localhost:5080",
+      "/tipos-iva": "http://localhost:5080",
+      "/tokens.css": "http://localhost:5080",
     },
   },
   test: {

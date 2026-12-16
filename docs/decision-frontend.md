@@ -1,0 +1,88 @@
+# Decisión de arquitectura de front-end (ADR)
+
+Estado: **aceptada** · Fecha: 2026-12-16 · Ámbito: interfaz de usuario de Core Evolution
+
+## Contexto
+
+Core Evolution tiene hoy **dos** interfaces que conviven en el mismo binario .NET:
+
+- **Interfaz clásica** — un único `src/AlxorCore.Api/wwwroot/index.html` (~6.700 líneas, un
+  solo `<script>` en línea, sin empaquetador). Se sirve en la raíz (`/`). Cubre decenas de
+  pantallas y es donde está casi todo el producto. Itera a una velocidad altísima (editar y
+  recargar, sin build).
+- **Interfaz React** — proyecto real en `frontend/` (Vite + React 18 + TypeScript estricto +
+  Vitest + React Router). Se compila a `wwwroot/app` y se sirve bajo `/app`. Hasta ahora con
+  pocas pantallas y, sobre todo, **sin estar integrada en el build**: `/app` servía un build
+  viejo que se pudría, y los tokens de diseño estaban **duplicados** y divergían (el clásico en
+  verde, el React en cian).
+
+## Decisión
+
+Adoptamos la **opción C (estrangulador / híbrido)**: la interfaz clásica se queda **funcionando**
+y **todo lo nuevo o lo que se reescriba a fondo** se hace en React bajo `/app`, pantalla a
+pantalla, sin un “día del cambio”. El peso se desplaza con el tiempo; nada obliga a parar la
+entrega para “empatar” lo ya hecho.
+
+Se descartan por ahora:
+
+- **A (reescribir todo en React ya)** — es la respuesta “de libro” con equipo y tiempo, pero con
+  un equipo pequeño y el valor real ya en el backend fiscal, retrasaría ingresos sin añadir valor
+  de negocio directo.
+- **B (invertir solo en el HTML clásico)** — válida y barata, pero escala peor con más manos y UIs
+  complejas, y nos aleja del ecosistema React.
+
+## Reglas de convivencia
+
+1. **Qué va en React** (`/app`): pantallas **nuevas**; cualquier pantalla que haya que **reescribir
+   a fondo**; y las **más usadas** cuando toque mejorarlas. Nada se migra “porque sí”.
+2. **Qué se queda en clásico** (`/`): todo lo demás, hasta que cumpla el criterio anterior. No se
+   duplica una pantalla en las dos interfaces.
+3. **Tokens de diseño: fuente única.** Viven **solo** en `frontend/src/styles/tokens.css`
+   (variables CSS de marca). El React los importa en el bundle; la interfaz clásica los consume en
+   `/tokens.css`, que genera `npm run sync:tokens` (lo dispara `npm run build` por su `prebuild`).
+   Al cambiar un color/radio/sombra se edita **ese** fichero y se ejecuta el sync. Los estilos base
+   de React (botones, inputs…) van en `base.css` y **no** se comparten: el clásico tiene los suyos.
+   El conmutador de paletas en vivo del clásico (Ajustes → Apariencia) sigue funcionando: pinta
+   variables en línea sobre `<html>`, que prevalecen.
+4. **Tema compartido.** Ambas mitades usan el mismo atributo y clave: `<html data-theme="dark">` y
+   `localStorage["tema"]`. Como comparten origen, la preferencia de tema viaja entre las dos.
+5. **Navegación entre mitades.** El clásico enlaza a la nueva interfaz (“Probar la nueva interfaz”)
+   y el `Shell` de React enlaza de vuelta a la clásica (“← Interfaz clásica”).
+6. **Mismo backend, misma sesión.** El React habla con los **mismos endpoints** (token Bearer en
+   `localStorage`), sin API nueva. No se crean endpoints “para el front nuevo”.
+
+## Anti-pudrición (integración del build)
+
+La trampa del estrangulador es que la mitad nueva se quede obsoleta. Se evita por **dos** vías:
+
+- **Imagen de producción** (`Dockerfile`): una etapa `node:22` compila la SPA y la incrusta en
+  `wwwroot/app` **antes** de publicar. La imagen siempre lleva la SPA al día con el código.
+- **CI** (`.github/workflows/ci.yml`): en cada push se hace `typecheck` + `vitest` + `build` de la
+  SPA antes de los tests de .NET. Si la SPA no compila o sus tests fallan, el build cae.
+
+Para desarrollo local: `cd frontend && npm run dev` (con el backend en `:5080`; el proxy de Vite
+reenvía `/api`, `/auth`, `/familias`, `/impuestos`, … y `/tokens.css`). Para ver la build
+integrada, `npm run build` deja la SPA en `wwwroot/app` y el host .NET la sirve en `/app`.
+
+## Cómo migrar una pantalla a React
+
+1. Crear `frontend/src/pages/<Pantalla>.tsx` reutilizando `api` (cliente tipado), `DataTable`,
+   `Modal`, `useToast` y los tokens. Sin texto auxiliar bajo el título; respetar márgenes; jerarquía
+   de botones (primario/secundario).
+2. Añadir la ruta en `src/App.tsx` y la entrada de menú en `components/Shell.tsx`.
+3. Añadir su endpoint al `proxy` de `vite.config.ts` (solo para `npm run dev`).
+4. Escribir su test en `frontend/src/pages/<Pantalla>.test.tsx` (Vitest + Testing Library).
+5. Retirar la pantalla equivalente del clásico cuando la de React la sustituya (evitar duplicado).
+
+## Piloto
+
+La primera pantalla migrada con este patrón es **Familias** (`/app/familias`): maestro de familias
+de artículos sobre `/familias` y `/impuestos`, con alta/edición/baja y árbol por indentación. Sirve
+de plantilla para las siguientes migraciones.
+
+## Consecuencias
+
+- **A favor:** cero parón de entrega; se migra por valor/tráfico; riesgo técnico bajo (infra ya
+  montada); la SPA no puede volver a pudrirse ni los tokens divergir.
+- **En contra:** conviven dos paradigmas durante la transición — exige disciplina para no duplicar
+  pantallas ni estilos. Estas reglas son el contrato para evitarlo.

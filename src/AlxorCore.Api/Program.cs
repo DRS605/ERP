@@ -294,8 +294,11 @@ app.MapearImportacionCompras();
 app.MapearSistema();
 
 // La nueva interfaz (SPA React) se sirve bajo /app con enrutado en el cliente: cualquier ruta
-// /app/... que no sea un fichero devuelve su index.html. Debe ir antes del fallback general.
-app.MapFallbackToFile("/app/{*rest}", "app/index.html");
+// /app/... que no sea un fichero (constraint :nonfile) devuelve su index.html. El :nonfile es
+// imprescindible: sin él este endpoint también casa con /app/assets/*.js|css, el enrutado marca
+// el endpoint y UseStaticFiles se salta el fichero real, sirviendo index.html con MIME text/html
+// (el navegador entonces rechaza el módulo JS). Debe ir antes del fallback general.
+app.MapFallbackToFile("/app/{*rest:nonfile}", "app/index.html");
 
 // Cualquier otra ruta no-API devuelve la interfaz clásica (enrutado en el cliente).
 app.MapFallbackToFile("index.html");

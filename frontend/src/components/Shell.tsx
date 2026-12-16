@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 const NAV: { a: string; etiqueta: string }[] = [
   { a: "/inicio", etiqueta: "Inicio" },
   { a: "/clientes", etiqueta: "Clientes" },
+  { a: "/familias", etiqueta: "Familias" },
   { a: "/actividades", etiqueta: "Actividades" },
   { a: "/facturas", etiqueta: "Facturas" },
   { a: "/cartas-porte", etiqueta: "Cartas de porte" },
@@ -13,10 +14,11 @@ const NAV: { a: string; etiqueta: string }[] = [
 
 function alternarTema() {
   const raiz = document.documentElement;
-  const oscuro = raiz.getAttribute("data-tema") === "oscuro";
-  raiz.setAttribute("data-tema", oscuro ? "claro" : "oscuro");
+  const oscuro = raiz.getAttribute("data-theme") === "dark";
+  if (oscuro) raiz.removeAttribute("data-theme");
+  else raiz.setAttribute("data-theme", "dark");
   try {
-    localStorage.setItem("alxor.tema", oscuro ? "claro" : "oscuro");
+    localStorage.setItem("tema", oscuro ? "light" : "dark");
   } catch {
     /* ignore */
   }

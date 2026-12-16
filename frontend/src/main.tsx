@@ -5,11 +5,15 @@ import { App } from "./App";
 import { ProveedorAuth } from "./lib/auth";
 import { ProveedorToast } from "./lib/toast";
 import "./styles/tokens.css";
+import "./styles/base.css";
 
-// Restaura el tema elegido por la persona (si lo hubiera).
+// Restaura el tema elegido por la persona. Se comparte clave y atributo con la interfaz
+// clásica (localStorage "tema" + <html data-theme="dark">), así la preferencia viaja entre
+// ambas mitades al estar en el mismo origen.
 try {
-  const tema = localStorage.getItem("alxor.tema");
-  if (tema) document.documentElement.setAttribute("data-tema", tema);
+  if (localStorage.getItem("tema") === "dark") {
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
 } catch {
   /* almacenamiento no disponible */
 }

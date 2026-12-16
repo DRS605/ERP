@@ -1,3 +1,14 @@
+# --- Etapa de la interfaz React (SPA) ---
+# La imagen de .NET no trae Node, así que la SPA (/app) se construye aquí y se copia a wwwroot
+# antes de publicar. Así la nueva interfaz nunca se queda obsoleta respecto al código fuente.
+FROM node:22-alpine AS frontend
+WORKDIR /fe
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+# `build` sincroniza los tokens (prebuild) y compila a /spa/app con base /app/.
+RUN npm run build -- --outDir /spa/app
+
 # --- Etapa de compilación ---
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
@@ -5,6 +16,11 @@ WORKDIR /src
 # Restauro primero (aprovecha la caché de capas).
 COPY *.sln Directory.Build.props nuget.config ./
 COPY src/ src/
+
+# Incrusto la SPA recién construida y los tokens sincronizados (sobrescriben lo versionado).
+COPY --from=frontend /spa/app/ src/AlxorCore.Api/wwwroot/app/
+COPY --from=frontend /src/AlxorCore.Api/wwwroot/tokens.css src/AlxorCore.Api/wwwroot/tokens.css
+
 RUN dotnet restore src/AlxorCore.Api/AlxorCore.Api.csproj
 
 # Publico la API (sin apphost: el ENTRYPOINT invoca el .dll con «dotnet»).

@@ -10,26 +10,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%230f172a'/%3E%3Cpath d='M39.6 20.4 A16 16 0 1 0 39.6 27.6' stroke='%23ffffff' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='24' r='3.2' fill='%2322d3ee'/%3E%3Cpath d='M15.5 24 a8.5 8.5 0 0 1 17 0' stroke='%2322d3ee' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32.5' cy='24' r='2' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <!-- Tokens de marca: FUENTE ÚNICA compartida con la interfaz React (/app).
+       Se editan en frontend/src/styles/tokens.css y se copian aquí con `npm run sync:tokens`.
+       El conmutador de paletas en vivo (Ajustes → Apariencia) sigue pintando sobre <html>. -->
+  <link rel="stylesheet" href="/tokens.css" />
   <style>
-    :root {
-      /* Paleta Core Evolution: menta sobre riel berenjena; base clara para trabajar.
-         (Se puede cambiar en vivo desde Ajustes → Apariencia; ver PALETAS en el script.) */
-      --ink: #0f172a; --muted: #64748b; --line: #e6e9ee; --bg: #f5f4f8; --surface: #ffffff; --field: #f3f5f9;
-      --brand1: #34d399; --brand2: #10b981; --accent: #047857; --accent-soft: #d2f7e6;
-      --on-accent: #06351f; --navy: #0f172a;
-      /* Rail lateral berenjena (centro de mando) */
-      --side1: #2e1f3e; --side2: #45305c; --side-ink: #ece7f2; --side-muted: #b3a6c4;
-      --side-hover: rgba(255,255,255,.06); --side-active: rgba(52,211,153,.20);
-      --pos: #0f9d58; --neg: #e0533d; --warn: #c07d1a;
-      --radius: 16px; --shadow: 0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.07);
-      --grad: linear-gradient(135deg, #34d399, #10b981);
-    }
-    /* Tema oscuro opcional (se activa con el botón; el claro es el de trabajo por defecto). */
-    :root[data-theme="dark"] {
-      --ink: #e7eaf0; --muted: #94a3b8; --line: #232a36; --bg: #0b0f17; --surface: #131a25; --field: #0e1621;
-      --accent-soft: rgba(52,211,153,.16); --navy: #e7eaf0;
-      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.45);
-    }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
     body { background: var(--bg); color: var(--ink); font-size: 14px; -webkit-font-smoothing: antialiased;

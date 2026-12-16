@@ -6,6 +6,8 @@
   "description": "Interfaz web (SPA) de ALXOR Core — React + TypeScript + Vite.",
   "scripts": {
     "dev": "vite",
+    "sync:tokens": "node scripts/sync-tokens.mjs",
+    "prebuild": "node scripts/sync-tokens.mjs",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",
