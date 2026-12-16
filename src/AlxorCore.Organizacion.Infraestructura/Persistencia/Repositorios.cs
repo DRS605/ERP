@@ -400,6 +400,12 @@ internal sealed class RepositorioAvisos : IRepositorioAvisos
         await _contexto.Avisos
             .Where(a => a.EmpresaId == empresaId && a.ParaUsuarioId == usuarioId && !a.Leido)
             .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Aviso>> PorHiloAsync(Guid empresaId, Guid hiloId, Guid usuarioId, CancellationToken ct = default) =>
+        await _contexto.Avisos
+            .Where(a => a.EmpresaId == empresaId && a.HiloId == hiloId && (a.DeUsuarioId == usuarioId || a.ParaUsuarioId == usuarioId))
+            .OrderBy(a => a.CreadoEn)
+            .ToListAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>

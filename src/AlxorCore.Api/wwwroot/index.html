@@ -460,6 +460,17 @@
     .av-ref { display:inline-flex; align-items:center; gap:5px; margin-top:6px; font-size:11px; font-weight:600; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:2px 9px; }
     .av-prio { flex:none; font-size:9.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--neg,#c0392b); background:var(--neg-soft,#fdecec); border-radius:999px; padding:1px 7px; }
     .avisos-empty { padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; }
+    .av-cnt { display:inline-flex; align-items:center; justify-content:center; min-width:17px; height:17px; padding:0 5px; border-radius:999px; background:var(--line); color:var(--muted); font-size:10px; font-weight:800; }
+    .av-conv { display:flex; flex-direction:column; gap:12px; }
+    .av-conv-ref { align-self:flex-start; }
+    .av-bubs { display:flex; flex-direction:column; gap:9px; max-height:46vh; overflow:auto; padding:2px; }
+    .av-bub { max-width:82%; padding:8px 12px; border-radius:13px; }
+    .av-bub .av-bub-meta { font-size:11px; color:var(--muted); margin-bottom:3px; }
+    .av-bub .av-bub-txt { white-space:pre-wrap; line-height:1.45; font-size:13.5px; }
+    .av-bub.mio { align-self:flex-end; background:var(--accent-soft); border-bottom-right-radius:4px; }
+    .av-bub.suyo { align-self:flex-start; background:var(--bg); border:1px solid var(--line); border-bottom-left-radius:4px; }
+    .av-reply { display:flex; gap:8px; align-items:flex-end; border-top:1px solid var(--line); padding-top:12px; }
+    .av-reply textarea { flex:1; margin:0; resize:vertical; min-height:42px; }
     .cols-wrap { position:relative; }
     .cols-menu { display:none; position:absolute; right:0; top:calc(100% + 6px); z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 16px 40px rgba(11,37,64,.22); padding:8px; min-width:200px; max-height:60vh; overflow:auto; }
     .cols-menu.show { display:block; }
@@ -848,7 +859,7 @@
     }
 
     /* ================= Avisos internos (campana + bandeja) ================= */
-    let _avisos={ buzon:"recibidos", lista:[], abierto:false, timer:null }, _avisoPref=null, _avisosMiembros=null;
+    let _avisos={ buzon:"recibidos", lista:[], abierto:false, timer:null }, _avisoPref=null, _avisosMiembros=null, _avisoHilo=null;
     function avisosIniciar(){ _avisosMiembros=null; avisosContador(); if(_avisos.timer) clearInterval(_avisos.timer); _avisos.timer=setInterval(avisosContador, 60000); }
     async function avisosContador(){ try{ const r=await api("/avisos/no-leidos"); avisosBadge(r&&r.total||0); }catch(e){} }
     function avisosBadge(n){ const b=document.getElementById("bellBadge"); if(!b) return; if(n>0){ b.textContent=n>99?"99+":n; b.style.display=""; } else b.style.display="none"; }
@@ -860,21 +871,23 @@
     function avisosCerrar(){ _avisos.abierto=false; const pop=document.getElementById("avisosPop"), btn=document.getElementById("bellBtn"); if(pop) pop.classList.remove("open"); if(btn) btn.classList.remove("activa"); }
     async function avisosCargar(){ try{ const q=_avisos.buzon==="enviados"?"?buzon=enviados":"?buzon=recibidos"; _avisos.lista=await api("/avisos"+q); }catch(e){ _avisos.lista=[]; } avisosRender(); }
     function avisosBuzon(b){ _avisos.buzon=b; avisosRender(); avisosCargar(); }
-    // En «Enviados», agrupa las copias de un mismo envío a un rol (mismo lote) en una sola entrada.
+    // Agrupa la bandeja: Recibidos por hilo (conversación); Enviados por lote (envío a rol) o, si no, por hilo.
     function _avisosFilas(enviados){
-      const lista=_avisos.lista||[];
-      if(!enviados) return lista;
-      const out=[], idx={};
-      lista.forEach(a=>{ if(a.loteId){ if(idx[a.loteId]!=null){ out[idx[a.loteId]]._n++; return; } idx[a.loteId]=out.length; out.push(Object.assign({_n:1,_lote:true},a)); } else out.push(a); });
+      const lista=_avisos.lista||[], out=[], idx={};
+      lista.forEach(a=>{ const key=enviados?(a.loteId||("h:"+a.hiloId)):("h:"+a.hiloId); const lote=enviados&&!!a.loteId;
+        if(idx[key]!=null){ const g=out[idx[key]]; g._n++; if(!enviados&&!a.leido) g._nolei=true; return; }
+        idx[key]=out.length; out.push(Object.assign({_n:1,_lote:lote,_nolei:!enviados&&!a.leido},a)); });
       return out;
     }
     function avisosRender(){ const pop=document.getElementById("avisosPop"); if(!pop) return; const enviados=_avisos.buzon==="enviados";
       const items=_avisosFilas(enviados).map(a=>{
         const quien=enviados?("Para "+cpEscapar(a._lote?((a.destinoEtiqueta||"varios")+" · "+a._n):a.paraNombre)):cpEscapar(a.deNombre);
-        const nolei=!enviados&&!a.leido;
+        const nolei=!!a._nolei;
         const prio=a.prioridad==="Alta"?'<span class="av-prio">Importante</span>':'';
         const ref=a.refTexto?`<span class="av-ref">↗ ${cpEscapar(a.refTexto)}</span>`:'';
-        return `<button class="av-item${nolei?' nolei':''}" onclick="avisoAbrir('${a.id}')"><div class="av-top">${nolei?'<span class="av-dot"></span>':''}<span class="av-de">${quien}</span>${prio}<span class="av-time">${_avFecha(a.creadoEn)}</span></div><div class="av-asunto">${cpEscapar(a.asunto)}</div><div class="av-msg">${cpEscapar(a.mensaje)}</div>${ref}</button>`;
+        const cnt=(!a._lote&&a._n>1)?`<span class="av-cnt" title="${a._n} mensajes">${a._n}</span>`:'';
+        const onc=a._lote?`avisoVerLote('${a.id}')`:`avisoHilo('${a.hiloId}')`;
+        return `<button class="av-item${nolei?' nolei':''}" onclick="${onc}"><div class="av-top">${nolei?'<span class="av-dot"></span>':''}<span class="av-de">${quien}</span>${prio}${cnt}<span class="av-time">${_avFecha(a.creadoEn)}</span></div><div class="av-asunto">${cpEscapar(a.asunto)}</div><div class="av-msg">${cpEscapar(a.mensaje)}</div>${ref}</button>`;
       }).join("");
       const lista=items||`<div class="avisos-empty">${enviados?"No has enviado avisos.":"No tienes avisos."}</div>`;
       pop.innerHTML=`<div class="avisos-head"><b>Avisos</b><button class="lnk" onclick="avisosMarcarTodo(event)">Marcar todo leído</button></div>
@@ -882,14 +895,36 @@
         <div class="avisos-list">${lista}</div>
         <div class="avisos-foot"><button class="btn small" onclick="avisoNuevoModal()">✉ Nuevo aviso</button></div>`;
     }
-    async function avisoAbrir(id){ const a=(_avisos.lista||[]).find(x=>String(x.id)===String(id)); if(!a) return;
-      if(_avisos.buzon==="recibidos"&&!a.leido){ try{ await api("/avisos/"+id+"/leido",{method:"POST"}); a.leido=true; avisosContador(); }catch(e){} }
-      const ref=a.refTexto?`<div style="margin-top:14px"><button class="btn small" onclick="avisoIrRef(${JSON.stringify(a.refRuta||'').replace(/"/g,'&quot;')})">↗ Abrir ${cpEscapar(a.refTexto)}</button></div>`:'';
-      const paraTxt=a.destinoEtiqueta?("Para "+cpEscapar(a.destinoEtiqueta)):("Para "+cpEscapar(a.paraNombre));
-      const meta=`<div class="muted" style="font-size:12.5px;margin-bottom:10px">${_avisos.buzon==="enviados"?paraTxt:("De "+cpEscapar(a.deNombre))} · ${fdate(a.creadoEn)}${a.prioridad==="Alta"?' · <span style="color:var(--neg,#c0392b);font-weight:700">Importante</span>':''}</div>`;
-      abrirHtml(a.asunto, meta+`<div style="white-space:pre-wrap;line-height:1.5">${cpEscapar(a.mensaje)}</div>`+ref);
-      avisosRender(); avisosCerrar();
+    // Ver un envío a un rol (no es un hilo: cada destinatario tiene su propia conversación).
+    function avisoVerLote(id){ const a=(_avisos.lista||[]).find(x=>String(x.id)===String(id)); if(!a) return;
+      const ref=a.refTexto?`<div style="margin-top:14px"><button class="btn small ghost" onclick="avisoIrRef(${JSON.stringify(a.refRuta||'').replace(/"/g,'&quot;')})">↗ Abrir ${cpEscapar(a.refTexto)}</button></div>`:'';
+      const meta=`<div class="muted" style="font-size:12.5px;margin-bottom:10px">Para ${cpEscapar(a.destinoEtiqueta||a.paraNombre)} · ${fdate(a.creadoEn)}${a.prioridad==="Alta"?' · <span style="color:var(--neg,#c0392b);font-weight:700">Importante</span>':''}</div>`;
+      abrirHtml(a.asunto, meta+`<div style="white-space:pre-wrap;line-height:1.5">${cpEscapar(a.mensaje)}</div>`+ref); avisosCerrar();
     }
+    // Abre un hilo de conversación (marca leídos los recibidos del hilo).
+    async function avisoHilo(hiloId){ let msgs=[]; try{ msgs=await api("/avisos/hilo/"+hiloId); }catch(e){ toast("No se pudo abrir la conversación.","err"); return; }
+      _avisoHilo={hiloId,msgs};
+      (_avisos.lista||[]).forEach(a=>{ if(a.hiloId===hiloId&&_avisos.buzon==="recibidos") a.leido=true; });
+      avisosContador(); avisosRender(); avisosCerrar(); _avisoHiloRender();
+    }
+    function _avisoHiloRender(){ const h=_avisoHilo; if(!h||!h.msgs.length) return;
+      const mio=String((usuario&&usuario.id)||"");
+      const asunto=h.msgs[0].asunto||"Conversación";
+      const r0=h.msgs.find(m=>m.refTexto);
+      const refBtn=r0?`<div class="av-conv-ref"><button class="btn small ghost" onclick="avisoIrRef(${JSON.stringify((r0.refRuta)||'').replace(/"/g,'&quot;')})">↗ Abrir ${cpEscapar(r0.refTexto)}</button></div>`:'';
+      const burbujas=h.msgs.map(m=>{ const esMio=String(m.deUsuarioId)===mio;
+        return `<div class="av-bub ${esMio?'mio':'suyo'}"><div class="av-bub-meta">${esMio?'Tú':cpEscapar(m.deNombre)} · ${_avFecha(m.creadoEn)}${m.prioridad==="Alta"?' · <span style="color:var(--neg,#c0392b);font-weight:700">Importante</span>':''}</div><div class="av-bub-txt">${cpEscapar(m.mensaje)}</div></div>`; }).join("");
+      const lastId=h.msgs[h.msgs.length-1].id;
+      const body=`<div class="av-conv">${refBtn}<div class="av-bubs">${burbujas}</div><div class="av-reply"><textarea id="av_reply" rows="2" maxlength="2000" placeholder="Escribe una respuesta…"></textarea><button class="btn small" onclick="avisoResponder('${h.hiloId}','${lastId}')">Responder</button></div></div>`;
+      abrirHtml(asunto, body);
+      setTimeout(()=>{ const b=document.querySelector(".av-bubs"); if(b) b.scrollTop=b.scrollHeight; const t=document.getElementById("av_reply"); if(t) t.focus(); },30);
+    }
+    async function avisoResponder(hiloId,lastId){ const t=document.getElementById("av_reply"); const msg=((t&&t.value)||"").trim();
+      if(!msg){ toast("Escribe una respuesta.","neg"); return; }
+      try{ const nuevo=await api("/avisos/"+lastId+"/responder",{method:"POST",body:JSON.stringify({mensaje:msg})});
+        if(_avisoHilo&&_avisoHilo.hiloId===hiloId){ _avisoHilo.msgs.push(nuevo); _avisoHiloRender(); }
+        avisosContador();
+      }catch(e){ toast(e.message,"err"); } }
     function avisoIrRef(ruta){ cerrarModal(); avisosCerrar(); if(ruta){ try{ ir(ruta); }catch(e){} } }
     async function avisosMarcarTodo(ev){ if(ev) ev.stopPropagation(); try{ await api("/avisos/leidos",{method:"POST"}); }catch(e){} (_avisos.lista||[]).forEach(a=>a.leido=true); avisosBadge(0); avisosRender(); }
     async function avisoNuevoModal(pref){ _avisoPref=pref||null;

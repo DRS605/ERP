@@ -190,6 +190,10 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
 
+                    b.Property<Guid>("HiloId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("hilo_id");
+
                     b.Property<bool>("Leido")
                         .HasColumnType("boolean")
                         .HasColumnName("leido");
@@ -242,6 +246,9 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("EmpresaId", "DeUsuarioId")
                         .HasDatabaseName("ix_aviso_empresa_de");
+
+                    b.HasIndex("EmpresaId", "HiloId")
+                        .HasDatabaseName("ix_aviso_empresa_hilo");
 
                     b.HasIndex("EmpresaId", "ParaUsuarioId", "Leido")
                         .HasDatabaseName("ix_aviso_empresa_para_leido");

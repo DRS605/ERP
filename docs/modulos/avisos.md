@@ -17,10 +17,22 @@ Un **aviso** (`Aviso`) pertenece al grupo (holding) y se acota a una **empresa**
 - **lote** / **destino** (opcional): cuando el aviso es parte de un **envío a un rol** (p. ej.
   «Contabilidad»), todas las copias comparten un `loteId` y guardan la etiqueta del destino, para
   agruparlas en «Enviados».
+- **hilo** (`hiloId`): la conversación a la que pertenece. El primer aviso usa su propio id como
+  raíz; las respuestas heredan el hilo.
 - **leído** / **leído en**: estado de lectura del destinatario.
 
 El **destinatario debe ser un usuario activo** de la empresa; enviarlo a quien no lo es se rechaza.
 Solo el destinatario puede marcar un aviso como leído.
+
+## Hilos de conversación
+
+Un aviso se puede **responder**, creando una conversación de ida y vuelta entre los dos usuarios. La
+respuesta va al **otro participante** (si respondes a algo que recibiste, va a quien te lo envió), se
+queda en el **mismo hilo** y **arrastra la referencia** al documento. La bandeja agrupa cada
+conversación en una sola entrada (con un contador de mensajes); al abrirla se ve el hilo completo en
+forma de **chat** (tus mensajes a un lado, los del otro al otro) con un cuadro para responder, y se
+marcan como leídos los mensajes recibidos de ese hilo. Un envío a un rol no es un hilo: cada
+destinatario mantiene su propia conversación con el remitente.
 
 ## Avisar a un rol entero
 
@@ -52,6 +64,8 @@ mensajería interna está disponible para cualquier miembro).
 | `POST` | `/avisos` | Envía un aviso a un usuario (`paraUsuarioId`) o a todos los de un rol (`paraRol`), con `asunto`, `mensaje`, `prioridad` y referencia opcional. Un envío a rol devuelve `{ enviados, destino }`. |
 | `POST` | `/avisos/{id}/leido` | Marca un aviso como leído (solo su destinatario). |
 | `POST` | `/avisos/leidos` | Marca como leídos todos los recibidos. |
+| `POST` | `/avisos/{id}/responder` | Responde a un aviso en el mismo hilo (el destinatario es el otro participante). |
+| `GET` | `/avisos/hilo/{hiloId}` | Mensajes del hilo en que participa el usuario; marca leídos sus recibidos. |
 
 Los nombres de usuario se resuelven en la capa API (vía `IConsultaUsuarios`); el aviso guarda solo
 los identificadores.
@@ -64,4 +78,6 @@ los identificadores.
 - **Integración**: ida y vuelta completa (un usuario invita a otro, le envía un aviso con referencia a
   un asiento, el destinatario lo recibe sin leer y lo marca como leído; el contador sube y baja),
   **envío a un rol entero** (invita a dos usuarios con el mismo rol y comprueba que a ambos les llega
-  con la misma etiqueta y lote) y rechazo al enviar a un no miembro.
+  con la misma etiqueta y lote), **hilo de conversación** (un usuario responde y el otro ve el hilo
+  completo, con el contador de no leídos subiendo y bajando al abrirlo) y rechazo al enviar a un no
+  miembro.

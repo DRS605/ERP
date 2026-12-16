@@ -133,6 +133,61 @@ public class AvisosCasoTests
     }
 
     [Fact]
+    public async Task Responder_crea_un_mensaje_en_el_mismo_hilo_invirtiendo_remitente()
+    {
+        var caso = Crear(out _);
+        var original = (await caso.EnviarAsync(Grupo, Empresa, Ana, Comando(Beto))).Valor;
+
+        var resp = await caso.ResponderAsync(Empresa, Beto, original.Id, "Lo he mirado, cuadra.", PrioridadAviso.Normal);
+
+        resp.EsCorrecto.Should().BeTrue();
+        resp.Valor.DeUsuarioId.Should().Be(Beto);
+        resp.Valor.ParaUsuarioId.Should().Be(Ana);
+        resp.Valor.HiloId.Should().Be(original.HiloId);
+        resp.Valor.RefTipo.Should().Be(original.RefTipo); // arrastra la referencia
+    }
+
+    [Fact]
+    public async Task El_hilo_devuelve_toda_la_conversacion_de_los_dos_participantes()
+    {
+        var caso = Crear(out _);
+        var original = (await caso.EnviarAsync(Grupo, Empresa, Ana, Comando(Beto))).Valor;
+        await caso.ResponderAsync(Empresa, Beto, original.Id, "Respuesta de Beto", PrioridadAviso.Normal);
+        await caso.ResponderAsync(Empresa, Ana, original.Id, "Gracias", PrioridadAviso.Normal);
+
+        var hiloAna = await caso.HiloAsync(Empresa, Ana, original.HiloId);
+        var hiloBeto = await caso.HiloAsync(Empresa, Beto, original.HiloId);
+
+        hiloAna.Should().HaveCount(3);
+        hiloBeto.Should().HaveCount(3);
+        hiloAna.Select(m => m.Mensaje).Should().Contain(new[] { "Respuesta de Beto", "Gracias" });
+    }
+
+    [Fact]
+    public async Task Abrir_el_hilo_marca_como_leidos_los_recibidos()
+    {
+        var caso = Crear(out _);
+        var original = (await caso.EnviarAsync(Grupo, Empresa, Ana, Comando(Beto))).Valor;
+        (await caso.ContarNoLeidosAsync(Empresa, Beto)).Should().Be(1);
+
+        await caso.HiloAsync(Empresa, Beto, original.HiloId);
+
+        (await caso.ContarNoLeidosAsync(Empresa, Beto)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task No_puede_responder_quien_no_participa_en_la_conversacion()
+    {
+        var caso = Crear(out _, (Ana, "propietario"), (Beto, "usuario"), (Caro, "usuario"));
+        var original = (await caso.EnviarAsync(Grupo, Empresa, Ana, Comando(Beto))).Valor;
+
+        var r = await caso.ResponderAsync(Empresa, Caro, original.Id, "Me cuelo", PrioridadAviso.Normal);
+
+        r.EsFallo.Should().BeTrue();
+        r.Error.Tipo.Should().Be(TipoError.Prohibido);
+    }
+
+    [Fact]
     public async Task Enviar_a_un_rol_sin_miembros_falla()
     {
         var caso = Crear(out _, (Ana, "propietario"));
@@ -168,6 +223,11 @@ public class AvisosCasoTests
         public Task<IReadOnlyList<Aviso>> NoLeidosParaMarcarAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<Aviso>>(_datos
                 .Where(a => a.EmpresaId == empresaId && a.ParaUsuarioId == usuarioId && !a.Leido).ToList());
+
+        public Task<IReadOnlyList<Aviso>> PorHiloAsync(Guid empresaId, Guid hiloId, Guid usuarioId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Aviso>>(_datos
+                .Where(a => a.EmpresaId == empresaId && a.HiloId == hiloId && (a.DeUsuarioId == usuarioId || a.ParaUsuarioId == usuarioId))
+                .OrderBy(a => a.CreadoEn).ToList());
     }
 
     private sealed class MembresiasFake : IRepositorioMembresias

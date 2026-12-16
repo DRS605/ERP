@@ -33,7 +33,9 @@ public sealed class AvisosEndpointsTests : IClassFixture<FabricaApiPruebas>
 
     private sealed record EnviarAvisoPeticion(Guid ParaUsuarioId, string Asunto, string Mensaje, string? Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta);
 
-    private sealed record AvisoVista(Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre, string Asunto, string Mensaje, string Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, Guid? LoteId, string? DestinoEtiqueta, bool Leido, DateTimeOffset CreadoEn);
+    private sealed record AvisoVista(Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre, string Asunto, string Mensaje, string Prioridad, string? RefTipo, string? RefId, string? RefTexto, string? RefRuta, Guid? LoteId, string? DestinoEtiqueta, Guid HiloId, bool Leido, DateTimeOffset CreadoEn);
+
+    private sealed record ResponderPeticion(string Mensaje, string? Prioridad = null);
 
     private sealed record NoLeidos(int Total);
 
@@ -108,6 +110,36 @@ public sealed class AvisosEndpointsTests : IClassFixture<FabricaApiPruebas>
         var leido = await beto.PostAsync(new Uri($"/avisos/{aviso.Id}/leido", UriKind.Relative), content: null);
         leido.StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await beto.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Responder_crea_un_hilo_de_conversacion_entre_los_dos()
+    {
+        var betoEmail = EmailUnico();
+        var (beto, _) = await RegistrarAsync(betoEmail);
+        var (ana, _) = await RegistrarAsync(EmailUnico());
+        var empresa = await (await ana.PostAsJsonAsync("/empresas", new CrearEmpresaPeticion(GenerarNif(), "Hilo SL"))).Content.ReadFromJsonAsync<EmpresaDto>();
+        await SeleccionarAsync(ana, empresa!.Id);
+        await ana.PostAsJsonAsync("/usuarios/invitar", new InvitarPeticion(betoEmail, "Beto", "usuario"));
+        var betoId = (await ana.GetFromJsonAsync<List<MiembroDto>>("/usuarios"))!.Single(m => m.Email == betoEmail).UsuarioId;
+
+        // Ana envía; captura el aviso (y su hilo)
+        var envio = await ana.PostAsJsonAsync("/avisos", new EnviarAvisoPeticion(betoId, "¿Lo revisas?", "El asiento #9.", "Normal", "asiento", "9", "Asiento #9", "contabilidad"));
+        var aviso = await envio.Content.ReadFromJsonAsync<AvisoVista>();
+
+        // Beto entra, abre el hilo y responde
+        await SeleccionarAsync(beto, empresa.Id);
+        var resp = await beto.PostAsJsonAsync($"/avisos/{aviso!.Id}/responder", new ResponderPeticion("Revisado, todo correcto."));
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // A Ana le llega la respuesta como no leída
+        (await ana.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(1);
+
+        // Ana abre el hilo completo (2 mensajes); al abrirlo se marca leído
+        var hilo = await ana.GetFromJsonAsync<List<AvisoVista>>($"/avisos/hilo/{aviso.HiloId}");
+        hilo!.Should().HaveCount(2);
+        hilo.Select(m => m.Mensaje).Should().Contain("Revisado, todo correcto.");
+        (await ana.GetFromJsonAsync<NoLeidos>("/avisos/no-leidos"))!.Total.Should().Be(0);
     }
 
     [Fact]

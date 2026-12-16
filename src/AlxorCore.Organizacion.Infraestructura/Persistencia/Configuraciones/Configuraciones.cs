@@ -327,11 +327,13 @@ internal sealed class ConfiguracionAviso : IEntityTypeConfiguration<Aviso>
         builder.Property(a => a.RefRuta).HasColumnName("ref_ruta").HasMaxLength(Aviso.LongitudMaximaRefRuta);
         builder.Property(a => a.LoteId).HasColumnName("lote_id");
         builder.Property(a => a.DestinoEtiqueta).HasColumnName("destino_etiqueta").HasMaxLength(Aviso.LongitudMaximaDestinoEtiqueta);
+        builder.Property(a => a.HiloId).HasColumnName("hilo_id").IsRequired();
         builder.Property(a => a.Leido).HasColumnName("leido").IsRequired();
         builder.Property(a => a.LeidoEn).HasColumnName("leido_en");
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.HasIndex(a => new { a.EmpresaId, a.ParaUsuarioId, a.Leido }).HasDatabaseName("ix_aviso_empresa_para_leido");
         builder.HasIndex(a => new { a.EmpresaId, a.DeUsuarioId }).HasDatabaseName("ix_aviso_empresa_de");
+        builder.HasIndex(a => new { a.EmpresaId, a.HiloId }).HasDatabaseName("ix_aviso_empresa_hilo");
         builder.Ignore(a => a.EventosDominio);
     }
 }

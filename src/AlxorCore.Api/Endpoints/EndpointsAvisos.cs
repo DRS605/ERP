@@ -28,9 +28,14 @@ public static class EndpointsAvisos
         g.MapPost("", EnviarAsync).WithSummary("Envía un aviso a otro usuario de la empresa.");
         g.MapPost("/{id:guid}/leido", MarcarLeidoAsync).WithSummary("Marca un aviso como leído.");
         g.MapPost("/leidos", MarcarTodosAsync).WithSummary("Marca como leídos todos los avisos recibidos.");
+        g.MapPost("/{id:guid}/responder", ResponderAsync).WithSummary("Responde a un aviso en el mismo hilo de conversación.");
+        g.MapGet("/hilo/{hiloId:guid}", HiloAsync).WithSummary("Mensajes de un hilo de conversación (marca leídos los recibidos).");
 
         return rutas;
     }
+
+    /// <summary>Datos para responder a un aviso.</summary>
+    public sealed record ResponderPeticion(string Mensaje, string? Prioridad = null);
 
     /// <summary>Datos para enviar un aviso a un usuario (<c>ParaUsuarioId</c>) o a todos los de un rol (<c>ParaRol</c>).</summary>
     public sealed record EnviarAvisoPeticion(
@@ -42,7 +47,7 @@ public static class EndpointsAvisos
         Guid Id, Guid DeUsuarioId, string DeNombre, Guid ParaUsuarioId, string ParaNombre,
         string Asunto, string Mensaje, string Prioridad,
         string? RefTipo, string? RefId, string? RefTexto, string? RefRuta,
-        Guid? LoteId, string? DestinoEtiqueta, bool Leido, DateTimeOffset CreadoEn);
+        Guid? LoteId, string? DestinoEtiqueta, Guid HiloId, bool Leido, DateTimeOffset CreadoEn);
 
     private static async Task<IResult> ListarAsync(string? buzon, bool? soloNoLeidos, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IConsultaUsuarios usuarios, CancellationToken ct)
     {
@@ -161,6 +166,43 @@ public static class EndpointsAvisos
         return Results.Ok(new { marcados });
     }
 
+    private static async Task<IResult> ResponderAsync(Guid id, ResponderPeticion peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var prioridad = string.Equals(peticion.Prioridad, "Alta", StringComparison.OrdinalIgnoreCase)
+            ? PrioridadAviso.Alta : PrioridadAviso.Normal;
+        var r = await caso.ResponderAsync(contexto.EmpresaId.Value, usuarioId.Value, id, peticion.Mensaje, prioridad, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> HiloAsync(Guid hiloId, ClaimsPrincipal usuario, IContextoEmpresa contexto, GestionAvisos caso, IConsultaUsuarios usuarios, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        if (usuarioId is null)
+        {
+            return ResultadosHttp.AProblema(Error.NoAutenticado("usuario.no_identificado", "No se ha podido identificar al usuario."));
+        }
+
+        var mensajes = await caso.HiloAsync(contexto.EmpresaId.Value, usuarioId.Value, hiloId, ct).ConfigureAwait(false);
+        return Results.Ok(await DecorarAsync(mensajes, usuarios, ct).ConfigureAwait(false));
+    }
+
     private static async Task<IReadOnlyList<AvisoVista>> DecorarAsync(IReadOnlyList<AvisoDto> avisos, IConsultaUsuarios usuarios, CancellationToken ct)
     {
         if (avisos.Count == 0)
@@ -177,6 +219,6 @@ public static class EndpointsAvisos
         return avisos.Select(a => new AvisoVista(
             a.Id, a.DeUsuarioId, Nombre(a.DeUsuarioId), a.ParaUsuarioId, Nombre(a.ParaUsuarioId),
             a.Asunto, a.Mensaje, a.Prioridad, a.RefTipo, a.RefId, a.RefTexto, a.RefRuta,
-            a.LoteId, a.DestinoEtiqueta, a.Leido, a.CreadoEn)).ToList();
+            a.LoteId, a.DestinoEtiqueta, a.HiloId, a.Leido, a.CreadoEn)).ToList();
     }
 }

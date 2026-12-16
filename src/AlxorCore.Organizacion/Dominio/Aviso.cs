@@ -38,7 +38,7 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
         Guid id, Guid grupoId, Guid empresaId, Guid deUsuarioId, Guid paraUsuarioId,
         string asunto, string mensaje, PrioridadAviso prioridad,
         string? refTipo, string? refId, string? refTexto, string? refRuta,
-        Guid? loteId, string? destinoEtiqueta, DateTimeOffset ahora)
+        Guid? loteId, string? destinoEtiqueta, Guid hiloId, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         EmpresaId = empresaId;
@@ -53,6 +53,7 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
         RefRuta = refRuta;
         LoteId = loteId;
         DestinoEtiqueta = destinoEtiqueta;
+        HiloId = hiloId;
         CreadoEn = ahora;
     }
 
@@ -89,6 +90,9 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
     /// <summary>Etiqueta del destino del envío colectivo (p. ej. «Contabilidad»); opcional.</summary>
     public string? DestinoEtiqueta { get; private set; }
 
+    /// <summary>Identificador del hilo (conversación). El primer aviso usa su propio id; las respuestas lo heredan.</summary>
+    public Guid HiloId { get; private set; }
+
     public bool Leido { get; private set; }
 
     public DateTimeOffset? LeidoEn { get; private set; }
@@ -100,7 +104,7 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
         Guid grupoId, Guid empresaId, Guid deUsuarioId, Guid paraUsuarioId,
         string? asunto, string? mensaje, PrioridadAviso prioridad,
         string? refTipo, string? refId, string? refTexto, string? refRuta, IReloj reloj,
-        Guid? loteId = null, string? destinoEtiqueta = null)
+        Guid? loteId = null, string? destinoEtiqueta = null, Guid? hiloId = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -131,11 +135,12 @@ public sealed class Aviso : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo<Aviso>(Error.Validacion("aviso.mensaje_largo", $"El mensaje no puede superar {LongitudMaximaMensaje} caracteres."));
         }
 
+        var id = Guid.NewGuid();
         return Resultado.Ok(new Aviso(
-            Guid.NewGuid(), grupoId, empresaId, deUsuarioId, paraUsuarioId, asu, msg, prioridad,
+            id, grupoId, empresaId, deUsuarioId, paraUsuarioId, asu, msg, prioridad,
             Recorta(refTipo, LongitudMaximaRefTipo), Recorta(refId, LongitudMaximaRefId),
             Recorta(refTexto, LongitudMaximaRefTexto), Recorta(refRuta, LongitudMaximaRefRuta),
-            loteId, Recorta(destinoEtiqueta, LongitudMaximaDestinoEtiqueta), reloj.AhoraUtc));
+            loteId, Recorta(destinoEtiqueta, LongitudMaximaDestinoEtiqueta), hiloId ?? id, reloj.AhoraUtc));
     }
 
     /// <summary>Marca el aviso como leído (idempotente).</summary>

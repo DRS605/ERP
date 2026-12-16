@@ -30,6 +30,7 @@ public sealed record AvisoDto(
     string? RefRuta,
     Guid? LoteId,
     string? DestinoEtiqueta,
+    Guid HiloId,
     bool Leido,
     DateTimeOffset CreadoEn);
 
@@ -141,6 +142,67 @@ public sealed class GestionAvisos
     public Task<int> ContarNoLeidosAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default) =>
         _avisos.ContarNoLeidosAsync(empresaId, usuarioId, ct);
 
+    /// <summary>Responde a un aviso creando un mensaje en el mismo hilo (el destinatario es el otro participante).</summary>
+    public async Task<Resultado<AvisoDto>> ResponderAsync(Guid empresaId, Guid deUsuarioId, Guid avisoId, string? mensaje, PrioridadAviso prioridad, CancellationToken ct = default)
+    {
+        var original = await _avisos.ObtenerAsync(avisoId, ct).ConfigureAwait(false);
+        if (original is null || original.EmpresaId != empresaId)
+        {
+            return Resultado.Fallo<AvisoDto>(Error.NoEncontrado("aviso.no_encontrado", "El aviso no existe."));
+        }
+
+        if (original.DeUsuarioId != deUsuarioId && original.ParaUsuarioId != deUsuarioId)
+        {
+            return Resultado.Fallo<AvisoDto>(Error.Prohibido("aviso.ajeno", "No participas en esta conversación."));
+        }
+
+        var para = original.DeUsuarioId == deUsuarioId ? original.ParaUsuarioId : original.DeUsuarioId;
+        var creacion = Aviso.Crear(
+            original.GrupoId, empresaId, deUsuarioId, para, original.Asunto, mensaje, prioridad,
+            original.RefTipo, original.RefId, original.RefTexto, original.RefRuta, _reloj,
+            loteId: null, destinoEtiqueta: null, hiloId: original.HiloId);
+        if (creacion.EsFallo)
+        {
+            return Resultado.Fallo<AvisoDto>(creacion.Error);
+        }
+
+        // Al responder, se dan por leídos los mensajes recibidos del hilo.
+        var enHilo = await _avisos.PorHiloAsync(empresaId, original.HiloId, deUsuarioId, ct).ConfigureAwait(false);
+        foreach (var m in enHilo)
+        {
+            if (m.ParaUsuarioId == deUsuarioId)
+            {
+                m.MarcarLeido(_reloj);
+            }
+        }
+
+        _avisos.Agregar(creacion.Valor);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(AMapa(creacion.Valor));
+    }
+
+    /// <summary>Devuelve el hilo (conversación) en el que participa el usuario, en orden, y marca como leídos sus recibidos.</summary>
+    public async Task<IReadOnlyList<AvisoDto>> HiloAsync(Guid empresaId, Guid usuarioId, Guid hiloId, CancellationToken ct = default)
+    {
+        var mensajes = await _avisos.PorHiloAsync(empresaId, hiloId, usuarioId, ct).ConfigureAwait(false);
+        var cambio = false;
+        foreach (var m in mensajes)
+        {
+            if (m.ParaUsuarioId == usuarioId && !m.Leido)
+            {
+                m.MarcarLeido(_reloj);
+                cambio = true;
+            }
+        }
+
+        if (cambio)
+        {
+            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
+
+        return mensajes.Select(AMapa).ToList();
+    }
+
     /// <summary>Marca un aviso como leído (solo su destinatario).</summary>
     public async Task<Resultado> MarcarLeidoAsync(Guid id, Guid usuarioId, CancellationToken ct = default)
     {
@@ -179,5 +241,5 @@ public sealed class GestionAvisos
 
     private static AvisoDto AMapa(Aviso a) => new(
         a.Id, a.DeUsuarioId, a.ParaUsuarioId, a.Asunto, a.Mensaje, a.Prioridad.ToString(),
-        a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.LoteId, a.DestinoEtiqueta, a.Leido, a.CreadoEn);
+        a.RefTipo, a.RefId, a.RefTexto, a.RefRuta, a.LoteId, a.DestinoEtiqueta, a.HiloId, a.Leido, a.CreadoEn);
 }

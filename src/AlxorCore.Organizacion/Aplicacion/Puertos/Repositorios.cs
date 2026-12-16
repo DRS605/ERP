@@ -141,4 +141,10 @@ public interface IRepositorioAvisos
 
     /// <summary>Avisos no leídos del usuario, en seguimiento, para marcarlos como leídos en bloque.</summary>
     Task<IReadOnlyList<Aviso>> NoLeidosParaMarcarAsync(Guid empresaId, Guid usuarioId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Mensajes de un hilo (conversación) en los que participa el usuario (como remitente o destinatario),
+    /// más antiguos primero y en seguimiento para poder marcarlos como leídos.
+    /// </summary>
+    Task<IReadOnlyList<Aviso>> PorHiloAsync(Guid empresaId, Guid hiloId, Guid usuarioId, CancellationToken ct = default);
 }
