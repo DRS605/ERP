@@ -25,6 +25,7 @@ export default defineConfig({
       "/tesoreria": "http://localhost:5080",
       "/cobros": "http://localhost:5080",
       "/informes": "http://localhost:5080",
+      "/contabilidad": "http://localhost:5080",
       "/clientes": "http://localhost:5080",
       "/proveedores": "http://localhost:5080",
       "/comerciales": "http://localhost:5080",
