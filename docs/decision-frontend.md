@@ -74,11 +74,18 @@ integrada, `npm run build` deja la SPA en `wwwroot/app` y el host .NET la sirve 
 4. Escribir su test en `frontend/src/pages/<Pantalla>.test.tsx` (Vitest + Testing Library).
 5. Retirar la pantalla equivalente del clásico cuando la de React la sustituya (evitar duplicado).
 
-## Piloto
+## Pantallas migradas
 
-La primera pantalla migrada con este patrón es **Familias** (`/app/familias`): maestro de familias
-de artículos sobre `/familias` y `/impuestos`, con alta/edición/baja y árbol por indentación. Sirve
-de plantilla para las siguientes migraciones.
+- **Familias** (`/app/familias`): maestro de familias de artículos sobre `/familias` y `/impuestos`,
+  con alta/edición/baja y árbol por indentación. Fue el piloto y sirve de plantilla.
+- **Artículos / Productos** (`/app/productos`): catálogo sobre `/productos` y `/productos/buscar`,
+  con búsqueda, filtro por familia y alta/edición. Engancha con Familias: el selector de familia
+  hereda el IVA por defecto de la familia elegida (su `codigoIvaDefecto`), de modo que clasificar
+  el artículo ya arrastra su fiscalidad.
+
+Quedan fuera de esta primera migración de Productos las funciones avanzadas que el clásico ya cubre
+(stock/movimientos, variantes, escandallo, multiproveedor, histórico de precios); se migrarán cuando
+toque tocarlas, según la regla de este ADR.
 
 ## Consecuencias
 
