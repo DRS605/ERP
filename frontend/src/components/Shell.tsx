@@ -44,6 +44,9 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/caducidades", etiqueta: "Caducidades" },
   { a: "/produccion", etiqueta: "Producción" },
   { a: "/proyectos", etiqueta: "Proyectos" },
+  { a: "/personal", etiqueta: "Personal" },
+  { a: "/aprobaciones", etiqueta: "Aprobaciones" },
+  { a: "/inmovilizado", etiqueta: "Inmovilizado" },
   { a: "/contabilidad", etiqueta: "Contabilidad" },
   { a: "/tipos-iva", etiqueta: "Tipos de IVA" },
 ];
