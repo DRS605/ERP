@@ -38,6 +38,9 @@ import { Almacenes } from "./pages/Almacenes";
 import { Stock } from "./pages/Stock";
 import { Recuentos } from "./pages/Recuentos";
 import { Caducidades } from "./pages/Caducidades";
+import { PedidosCompra } from "./pages/PedidosCompra";
+import { SolicitudesCompra } from "./pages/SolicitudesCompra";
+import { Aprovisionamiento } from "./pages/Aprovisionamiento";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -84,6 +87,9 @@ export function App() {
         <Route path="/stock" element={<Stock />} />
         <Route path="/recuentos" element={<Recuentos />} />
         <Route path="/caducidades" element={<Caducidades />} />
+        <Route path="/pedidos-compra" element={<PedidosCompra />} />
+        <Route path="/solicitudes-compra" element={<SolicitudesCompra />} />
+        <Route path="/aprovisionamiento" element={<Aprovisionamiento />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>

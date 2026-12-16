@@ -27,6 +27,7 @@ export default defineConfig({
       "/pagos": "http://localhost:5080",
       "/financiacion": "http://localhost:5080",
       "/inventario": "http://localhost:5080",
+      "/compras": "http://localhost:5080",
       "/informes": "http://localhost:5080",
       "/contabilidad": "http://localhost:5080",
       "/clientes": "http://localhost:5080",
