@@ -9,12 +9,15 @@ import { Comerciales } from "./pages/Comerciales";
 import { Transportistas } from "./pages/Transportistas";
 import { ZonasReparto } from "./pages/ZonasReparto";
 import { TiposTercero } from "./pages/TiposTercero";
+import { Agricultores } from "./pages/Agricultores";
 import { Familias } from "./pages/Familias";
 import { Productos } from "./pages/Productos";
 import { Tarifas } from "./pages/Tarifas";
 import { FormasPago } from "./pages/FormasPago";
 import { CentrosCoste } from "./pages/CentrosCoste";
 import { Caracteristicas } from "./pages/Caracteristicas";
+import { Series } from "./pages/Series";
+import { Divisas } from "./pages/Divisas";
 import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { CartasPorte } from "./pages/CartasPorte";
@@ -34,12 +37,15 @@ export function App() {
         <Route path="/transportistas" element={<Transportistas />} />
         <Route path="/zonas-reparto" element={<ZonasReparto />} />
         <Route path="/tipos-tercero" element={<TiposTercero />} />
+        <Route path="/agricultores" element={<Agricultores />} />
         <Route path="/familias" element={<Familias />} />
         <Route path="/productos" element={<Productos />} />
         <Route path="/tarifas" element={<Tarifas />} />
         <Route path="/formas-pago" element={<FormasPago />} />
         <Route path="/centros-coste" element={<CentrosCoste />} />
         <Route path="/caracteristicas" element={<Caracteristicas />} />
+        <Route path="/series" element={<Series />} />
+        <Route path="/divisas" element={<Divisas />} />
         <Route path="/actividades" element={<Actividades />} />
         <Route path="/facturas" element={<Facturas />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
