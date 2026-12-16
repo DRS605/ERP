@@ -4,6 +4,11 @@ import { Shell } from "./components/Shell";
 import { Login } from "./pages/Login";
 import { Inicio } from "./pages/Inicio";
 import { Clientes } from "./pages/Clientes";
+import { Proveedores } from "./pages/Proveedores";
+import { Comerciales } from "./pages/Comerciales";
+import { Transportistas } from "./pages/Transportistas";
+import { ZonasReparto } from "./pages/ZonasReparto";
+import { TiposTercero } from "./pages/TiposTercero";
 import { Familias } from "./pages/Familias";
 import { Productos } from "./pages/Productos";
 import { Tarifas } from "./pages/Tarifas";
@@ -21,6 +26,11 @@ export function App() {
       <Route element={autenticado ? <Shell /> : <Navigate to="/login" replace />}>
         <Route path="/inicio" element={<Inicio />} />
         <Route path="/clientes" element={<Clientes />} />
+        <Route path="/proveedores" element={<Proveedores />} />
+        <Route path="/comerciales" element={<Comerciales />} />
+        <Route path="/transportistas" element={<Transportistas />} />
+        <Route path="/zonas-reparto" element={<ZonasReparto />} />
+        <Route path="/tipos-tercero" element={<TiposTercero />} />
         <Route path="/familias" element={<Familias />} />
         <Route path="/productos" element={<Productos />} />
         <Route path="/tarifas" element={<Tarifas />} />

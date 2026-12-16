@@ -5,6 +5,11 @@ import { useAuth } from "../lib/auth";
 const NAV: { a: string; etiqueta: string }[] = [
   { a: "/inicio", etiqueta: "Inicio" },
   { a: "/clientes", etiqueta: "Clientes" },
+  { a: "/proveedores", etiqueta: "Proveedores" },
+  { a: "/comerciales", etiqueta: "Comerciales" },
+  { a: "/transportistas", etiqueta: "Transportistas" },
+  { a: "/zonas-reparto", etiqueta: "Zonas de reparto" },
+  { a: "/tipos-tercero", etiqueta: "Tipos de tercero" },
   { a: "/familias", etiqueta: "Familias" },
   { a: "/productos", etiqueta: "Artículos" },
   { a: "/tarifas", etiqueta: "Tarifas" },
