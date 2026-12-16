@@ -32,6 +32,7 @@ export default defineConfig({
       "/produccion": "http://localhost:5080",
       "/personal": "http://localhost:5080",
       "/aprobaciones": "http://localhost:5080",
+      "/analitica": "http://localhost:5080",
       "/informes": "http://localhost:5080",
       "/contabilidad": "http://localhost:5080",
       "/clientes": "http://localhost:5080",

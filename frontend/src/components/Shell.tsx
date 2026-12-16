@@ -48,6 +48,8 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/aprobaciones", etiqueta: "Aprobaciones" },
   { a: "/inmovilizado", etiqueta: "Inmovilizado" },
   { a: "/contabilidad", etiqueta: "Contabilidad" },
+  { a: "/analisis", etiqueta: "Análisis por centro" },
+  { a: "/objetivos-venta", etiqueta: "Objetivos de venta" },
   { a: "/tipos-iva", etiqueta: "Tipos de IVA" },
 ];
 

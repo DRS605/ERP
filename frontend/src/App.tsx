@@ -46,6 +46,8 @@ import { Produccion } from "./pages/Produccion";
 import { Personal } from "./pages/Personal";
 import { Aprobaciones } from "./pages/Aprobaciones";
 import { Inmovilizado } from "./pages/Inmovilizado";
+import { Analisis } from "./pages/Analisis";
+import { ObjetivosVenta } from "./pages/ObjetivosVenta";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -100,6 +102,8 @@ export function App() {
         <Route path="/personal" element={<Personal />} />
         <Route path="/aprobaciones" element={<Aprobaciones />} />
         <Route path="/inmovilizado" element={<Inmovilizado />} />
+        <Route path="/analisis" element={<Analisis />} />
+        <Route path="/objetivos-venta" element={<ObjetivosVenta />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>
