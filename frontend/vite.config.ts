@@ -18,6 +18,8 @@ export default defineConfig({
       "/auth": "http://localhost:5080",
       "/empresas": "http://localhost:5080",
       "/facturas": "http://localhost:5080",
+      "/presupuestos": "http://localhost:5080",
+      "/pedidos-venta": "http://localhost:5080",
       "/clientes": "http://localhost:5080",
       "/proveedores": "http://localhost:5080",
       "/comerciales": "http://localhost:5080",

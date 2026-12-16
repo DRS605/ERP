@@ -22,6 +22,8 @@ import { Usuarios } from "./pages/Usuarios";
 import { Roles } from "./pages/Roles";
 import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
+import { Presupuestos } from "./pages/Presupuestos";
+import { PedidosVenta } from "./pages/PedidosVenta";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -52,6 +54,8 @@ export function App() {
         <Route path="/roles" element={<Roles />} />
         <Route path="/actividades" element={<Actividades />} />
         <Route path="/facturas" element={<Facturas />} />
+        <Route path="/presupuestos" element={<Presupuestos />} />
+        <Route path="/pedidos-venta" element={<PedidosVenta />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>

@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../lib/cliente";
+import { useToast } from "../lib/toast";
+import { eur, fecha, cantidad } from "../lib/format";
+import { DataTable, type Columna } from "../components/DataTable";
+import { Modal } from "../components/Modal";
+import { EditorLineasVenta, IVA_FALLBACK, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import type { Cliente } from "../lib/tipos";
+
+interface LineaDet {
+  id: string;
+  descripcion: string;
+  cantidad: number;
+  precioUnitario: number;
+  codigoIva: string;
+  base: number;
+  cantidadServida: number;
+  pendienteServir: number;
+}
+interface Pedido {
+  id: string;
+  estado: string;
+  numeroCompleto: string;
+  clienteId: string;
+  clienteNombre: string;
+  fecha: string;
+  facturaId: string | null;
+  total: number;
+  servidoCompleto: boolean;
+  lineas: LineaDet[];
+}
+
+function estadoPill(e: string) {
+  const t = e === "Facturado" || e === "Servido" ? "ok" : e === "Cancelado" ? "err" : "warn";
+  return <span className={`pill ${t}`}>{e}</span>;
+}
+
+export function PedidosVenta() {
+  const toast = useToast();
+  const [lista, setLista] = useState<Pedido[] | null>(null);
+  const [error, setError] = useState("");
+  const [detalle, setDetalle] = useState<Pedido | null>(null);
+  const [creando, setCreando] = useState(false);
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [productos, setProductos] = useState<ProductoOpcion[]>([]);
+  const [impuestos, setImpuestos] = useState<ImpuestoOpcion[]>(IVA_FALLBACK);
+  const [clienteId, setClienteId] = useState("");
+  const [lineas, setLineas] = useState<LineaVenta[]>([{ ...lineaVentaVacia }]);
+
+  const cargar = useCallback(() => {
+    api.get<Pedido[]>("/pedidos-venta").then(setLista).catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(cargar, [cargar]);
+
+  function abrirNuevo() {
+    setClienteId("");
+    setLineas([{ ...lineaVentaVacia }]);
+    api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
+    api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
+    api.get<ImpuestoOpcion[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
+    setCreando(true);
+  }
+  async function crear() {
+    if (!clienteId) { toast("Selecciona un cliente.", "err"); return; }
+    const utiles = lineasUtiles(lineas);
+    if (!utiles.length) { toast("Añade al menos una línea.", "err"); return; }
+    await api.post("/pedidos-venta", {
+      clienteId,
+      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion, cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0, porcentajeDescuento: Number(l.descuento) || 0, codigoIva: l.codigoIva })),
+    });
+    setCreando(false);
+    toast("Pedido creado.", "ok");
+    cargar();
+  }
+  async function abrir(p: Pedido) {
+    try {
+      setDetalle(await api.get<Pedido>(`/pedidos-venta/${p.id}`));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo abrir.");
+    }
+  }
+  async function accion(verbo: string, ok: string) {
+    if (!detalle) return;
+    try {
+      await api.post(`/pedidos-venta/${detalle.id}/${verbo}`, {});
+      setDetalle(null);
+      toast(ok, "ok");
+      cargar();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se pudo completar la acción.", "err");
+    }
+  }
+
+  const columnas: Columna<Pedido>[] = [
+    { clave: "num", titulo: "Número", render: (p) => <strong className="mono">{p.numeroCompleto}</strong> },
+    { clave: "cliente", titulo: "Cliente", render: (p) => p.clienteNombre },
+    { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fecha) },
+    { clave: "estado", titulo: "Estado", render: (p) => estadoPill(p.estado) },
+    { clave: "total", titulo: "Total", numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
+  ];
+
+  const abierto = detalle && detalle.estado !== "Cancelado" && detalle.estado !== "Facturado";
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+        <h1 style={{ margin: 0 }}>Pedidos de venta</h1>
+        <button className="btn small" onClick={abrirNuevo}>+ Nuevo pedido</button>
+      </div>
+      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+      {lista === null && !error && <p className="muted">Cargando…</p>}
+      {lista && (
+        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
+          <DataTable columnas={columnas} filas={lista} claveFila={(p) => p.id} onFila={abrir} vacio="Aún no hay pedidos de venta." />
+        </div>
+      )}
+
+      {detalle && (
+        <Modal titulo={`Pedido ${detalle.numeroCompleto}`} onCerrar={() => setDetalle(null)}>
+          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <div><div className="muted" style={{ fontSize: 12 }}>Cliente</div><strong>{detalle.clienteNombre}</strong></div>
+            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Fecha</div><strong>{fecha(detalle.fecha)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle.estado)}</div></div>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 13 }}>
+            <thead><tr>
+              <th style={{ textAlign: "left", padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Descripción</th>
+              <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Cant.</th>
+              <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Servido</th>
+              <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Precio</th>
+              <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Base</th>
+            </tr></thead>
+            <tbody>
+              {detalle.lineas.map((l) => (
+                <tr key={l.id} style={{ borderBottom: "1px solid var(--line)" }}>
+                  <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadServida)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{eur(l.precioUnitario)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
+            <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
+          </div>
+          {abierto && (
+            <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <button className="btn small secondary" onClick={() => accion("cancelar", "Pedido cancelado.")} style={{ color: "var(--neg)" }}>Cancelar pedido</button>
+              {detalle.estado === "Borrador" && <button className="btn small secondary" onClick={() => accion("confirmar", "Pedido confirmado.")}>Confirmar</button>}
+              <button className="btn small" onClick={() => accion("facturar", "Pedido facturado.")}>Facturar</button>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {creando && (
+        <Modal titulo="Nuevo pedido de venta" onGuardar={crear} onCerrar={() => setCreando(false)} textoGuardar="Crear pedido">
+          <label htmlFor="pv_cliente">Cliente</label>
+          <select id="pv_cliente" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
+            <option value="">— Selecciona un cliente —</option>
+            {clientes.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
+          </select>
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Tot({ etiqueta, valor, fuerte }: { etiqueta: string; valor: string; fuerte?: boolean }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: fuerte ? "1px solid var(--line)" : undefined, fontWeight: fuerte ? 750 : 400 }}>
+      <span className={fuerte ? undefined : "muted"}>{etiqueta}</span>
+      <span>{valor}</span>
+    </div>
+  );
+}

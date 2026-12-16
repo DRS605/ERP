@@ -22,6 +22,8 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/usuarios", etiqueta: "Usuarios" },
   { a: "/roles", etiqueta: "Roles" },
   { a: "/actividades", etiqueta: "Actividades" },
+  { a: "/presupuestos", etiqueta: "Presupuestos" },
+  { a: "/pedidos-venta", etiqueta: "Pedidos de venta" },
   { a: "/facturas", etiqueta: "Facturas" },
   { a: "/cartas-porte", etiqueta: "Cartas de porte" },
   { a: "/tipos-iva", etiqueta: "Tipos de IVA" },
