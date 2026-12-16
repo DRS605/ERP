@@ -18,6 +18,8 @@ import { CentrosCoste } from "./pages/CentrosCoste";
 import { Caracteristicas } from "./pages/Caracteristicas";
 import { Series } from "./pages/Series";
 import { Divisas } from "./pages/Divisas";
+import { Usuarios } from "./pages/Usuarios";
+import { Roles } from "./pages/Roles";
 import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { CartasPorte } from "./pages/CartasPorte";
@@ -46,6 +48,8 @@ export function App() {
         <Route path="/caracteristicas" element={<Caracteristicas />} />
         <Route path="/series" element={<Series />} />
         <Route path="/divisas" element={<Divisas />} />
+        <Route path="/usuarios" element={<Usuarios />} />
+        <Route path="/roles" element={<Roles />} />
         <Route path="/actividades" element={<Actividades />} />
         <Route path="/facturas" element={<Facturas />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
