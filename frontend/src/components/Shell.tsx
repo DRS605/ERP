@@ -43,6 +43,7 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/stock", etiqueta: "Stock" },
   { a: "/recuentos", etiqueta: "Recuentos" },
   { a: "/caducidades", etiqueta: "Caducidades" },
+  { a: "/agro", etiqueta: "Agro" },
   { a: "/produccion", etiqueta: "Producción" },
   { a: "/proyectos", etiqueta: "Proyectos" },
   { a: "/personal", etiqueta: "Personal" },

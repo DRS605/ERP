@@ -58,6 +58,7 @@ import { Implantacion } from "./pages/Implantacion";
 import { Avisos } from "./pages/Avisos";
 import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
 import { Consolidacion } from "./pages/Consolidacion";
+import { Agro } from "./pages/Agro";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -124,6 +125,7 @@ export function App() {
         <Route path="/avisos" element={<Avisos />} />
         <Route path="/facturas-recurrentes" element={<FacturasRecurrentes />} />
         <Route path="/consolidacion" element={<Consolidacion />} />
+        <Route path="/agro" element={<Agro />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>
