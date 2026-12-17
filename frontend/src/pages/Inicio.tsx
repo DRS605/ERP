@@ -7,7 +7,7 @@ import type { FacturaResumen } from "../lib/tipos";
 function Kpi({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
     <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 18, boxShadow: "var(--shadow)" }}>
-      <div style={{ fontSize: 24, fontWeight: 750, color: "var(--navy)" }}>{valor}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: "var(--navy)", letterSpacing: "-0.01em" }}>{valor}</div>
       <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{etiqueta}</div>
     </div>
   );
@@ -28,7 +28,6 @@ export function Inicio() {
   return (
     <div>
       <h1 style={{ marginTop: 0 }}>Hola{nombre ? `, ${nombre}` : ""} 👋</h1>
-      <p className="muted" style={{ marginTop: -6 }}>Resumen de tu actividad de facturación.</p>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {facturas === null && !error && <p className="muted">Cargando…</p>}

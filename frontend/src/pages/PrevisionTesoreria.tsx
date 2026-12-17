@@ -200,7 +200,7 @@ function Kpi({ titulo, valor, sub, tono }: { titulo: string; valor: string; sub?
   return (
     <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: "12px 14px" }}>
       <div className="muted" style={{ fontSize: 12 }}>{titulo}</div>
-      <div style={{ fontSize: 22, fontWeight: 700, color }}>{valor}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color }}>{valor}</div>
       {sub && <div className="muted" style={{ fontSize: 12 }}>{sub}</div>}
     </div>
   );

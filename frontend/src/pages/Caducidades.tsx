@@ -120,7 +120,7 @@ function Kpi({ titulo, valor, tono }: { titulo: string; valor: string; tono?: "n
   return (
     <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: "12px 14px" }}>
       <div className="muted" style={{ fontSize: 12 }}>{titulo}</div>
-      <div style={{ fontSize: 22, fontWeight: 700, color: tono === "neg" ? "var(--neg)" : "inherit" }}>{valor}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: tono === "neg" ? "var(--neg)" : "inherit" }}>{valor}</div>
     </div>
   );
 }
