@@ -4,7 +4,7 @@ import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-interface Almacen { id: string; codigo: string; nombre: string; activo: boolean; }
+interface Almacen { id: string; codigo: string; nombre: string; activo: boolean; esCompartido: boolean; }
 interface Ubicacion { id: string; almacenId: string; codigo: string; nombre: string | null; }
 
 export function Almacenes() {
@@ -14,7 +14,7 @@ export function Almacenes() {
   const [sel, setSel] = useState<Almacen | null>(null);
   const [ubis, setUbis] = useState<Ubicacion[] | null>(null);
   const [nuevoAlm, setNuevoAlm] = useState(false);
-  const [almForm, setAlmForm] = useState({ codigo: "", nombre: "" });
+  const [almForm, setAlmForm] = useState({ codigo: "", nombre: "", esCompartido: false });
   const [nuevaUbi, setNuevaUbi] = useState(false);
   const [ubiForm, setUbiForm] = useState({ codigo: "", nombre: "" });
 
@@ -30,11 +30,19 @@ export function Almacenes() {
   }, []);
 
   async function crearAlmacen() {
-    const r = await api.post<Almacen>("/inventario/almacenes", { codigo: almForm.codigo.trim(), nombre: almForm.nombre.trim() })
+    const r = await api.post<Almacen>("/inventario/almacenes", { codigo: almForm.codigo.trim(), nombre: almForm.nombre.trim(), esCompartido: almForm.esCompartido })
       .catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setNuevoAlm(false); setAlmForm({ codigo: "", nombre: "" });
+    setNuevoAlm(false); setAlmForm({ codigo: "", nombre: "", esCompartido: false });
     toast("Almacén creado.", "ok"); cargar();
+  }
+
+  async function alternarCompartido(a: Almacen) {
+    const compartido = !a.esCompartido;
+    const r = await api.put<Almacen>(`/inventario/almacenes/${a.id}/compartir`, { compartido })
+      .catch((e: Error) => { toast(e.message, "err"); return null; });
+    if (!r) return;
+    toast(compartido ? "Almacén compartido con el grupo." : "Almacén ahora es privado.", "ok"); cargar();
   }
   async function crearUbicacion() {
     if (!sel) return;
@@ -49,6 +57,20 @@ export function Almacenes() {
     { clave: "codigo", titulo: "Código", render: (a) => <strong className="mono">{a.codigo}</strong> },
     { clave: "nombre", titulo: "Nombre", render: (a) => a.nombre },
     { clave: "activo", titulo: "Estado", render: (a) => (a.activo ? <span className="pill ok">Activo</span> : <span className="pill">Inactivo</span>) },
+    {
+      clave: "esCompartido", titulo: "Ámbito", render: (a) => (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          {a.esCompartido ? <span className="pill ok">Compartido</span> : <span className="pill">Privado</span>}
+          <button
+            className="btn ghost small"
+            onClick={(e) => { e.stopPropagation(); void alternarCompartido(a); }}
+            title={a.esCompartido ? "Dejar de compartir con el grupo" : "Compartir con el grupo"}
+          >
+            {a.esCompartido ? "Hacer privado" : "Compartir"}
+          </button>
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -93,6 +115,10 @@ export function Almacenes() {
           <input id="al_codigo" value={almForm.codigo} onChange={(e) => setAlmForm({ ...almForm, codigo: e.target.value })} placeholder="ALM01" />
           <label htmlFor="al_nombre">Nombre</label>
           <input id="al_nombre" value={almForm.nombre} onChange={(e) => setAlmForm({ ...almForm, nombre: e.target.value })} placeholder="Almacén central" />
+          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, cursor: "pointer" }}>
+            <input type="checkbox" style={{ width: "auto" }} checked={almForm.esCompartido} onChange={(e) => setAlmForm({ ...almForm, esCompartido: e.target.checked })} />
+            Compartido con todo el grupo
+          </label>
         </Modal>
       )}
 

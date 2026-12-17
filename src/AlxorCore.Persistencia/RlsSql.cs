@@ -48,6 +48,30 @@ public static class RlsSql
             """;
     }
 
+    /// <summary>
+    /// SQL que activa (y fuerza) la RLS de una tabla <b>compartible por grupo</b> (modelo híbrido por
+    /// fila): las filas privadas (<c>es_compartido = false</c>) se aíslan por <c>empresa_id</c> contra
+    /// <c>app.empresa_actual</c>; las compartidas (<c>es_compartido = true</c>) por <c>grupo_id</c>
+    /// contra <c>app.grupo_actual</c>.
+    /// </summary>
+    public static string ActivarCompartible(string esquema, string tabla)
+    {
+        var cualificada = $"\"{esquema}\".\"{tabla}\"";
+        var nombrePolitica = $"pol_compartible_{tabla}";
+        const string condicion =
+            "((es_compartido AND grupo_id = NULLIF(current_setting('app.grupo_actual', true), '')::uuid) "
+            + "OR (NOT es_compartido AND empresa_id = NULLIF(current_setting('app.empresa_actual', true), '')::uuid))";
+
+        return $"""
+            ALTER TABLE {cualificada} ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE {cualificada} FORCE ROW LEVEL SECURITY;
+            DROP POLICY IF EXISTS "{nombrePolitica}" ON {cualificada};
+            CREATE POLICY "{nombrePolitica}" ON {cualificada}
+                USING {condicion}
+                WITH CHECK {condicion};
+            """;
+    }
+
     /// <summary>SQL que desactiva la RLS de la tabla (para revertir la migración).</summary>
     public static string Desactivar(string esquema, string tabla)
     {

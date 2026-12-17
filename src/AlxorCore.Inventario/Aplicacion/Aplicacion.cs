@@ -6,9 +6,9 @@ using AlxorCore.Nucleo.Tiempo;
 namespace AlxorCore.Inventario.Aplicacion;
 
 // ---------------------------------------------------------------------------- DTOs
-public sealed record AlmacenDto(Guid Id, string Codigo, string Nombre, bool Activo)
+public sealed record AlmacenDto(Guid Id, string Codigo, string Nombre, bool Activo, bool EsCompartido)
 {
-    public static AlmacenDto Desde(Almacen a) => new(a.Id, a.Codigo, a.Nombre, a.Activo);
+    public static AlmacenDto Desde(Almacen a) => new(a.Id, a.Codigo, a.Nombre, a.Activo, a.EsCompartido);
 }
 
 public sealed record UbicacionDto(Guid Id, Guid AlmacenId, string Codigo, string Nombre)
@@ -27,9 +27,14 @@ public interface IRepositorioAlmacenes
 {
     void Agregar(Almacen almacen);
     Task<Almacen?> ObtenerAsync(Guid id, CancellationToken ct = default);
-    Task<IReadOnlyList<AlmacenDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Lista los almacenes visibles para el contexto (los propios de la empresa y los compartidos del grupo). El aislamiento lo garantiza el filtro global.</summary>
+    Task<IReadOnlyList<AlmacenDto>> ListarAsync(CancellationToken ct = default);
     void AgregarUbicacion(Ubicacion ubicacion);
-    Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid empresaId, Guid? almacenId = null, CancellationToken ct = default);
+    Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid? almacenId = null, CancellationToken ct = default);
+
+    /// <summary>Carga (con seguimiento) las ubicaciones de un almacén para actualizarlas, p. ej. al alternar el compartido.</summary>
+    Task<IReadOnlyList<Ubicacion>> CargarUbicacionesAsync(Guid almacenId, CancellationToken ct = default);
 }
 
 public interface IRepositorioExistencias
@@ -77,7 +82,8 @@ public interface IRepositorioLotes
 public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
 
 // ---------------------------------------------------------------------------- Comandos
-public sealed record CrearAlmacenComando(string Codigo, string Nombre);
+public sealed record CrearAlmacenComando(string Codigo, string Nombre, bool EsCompartido = false);
+public sealed record CompartirAlmacenComando(bool Compartido);
 public sealed record CrearUbicacionComando(Guid AlmacenId, string Codigo, string? Nombre = null);
 public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null, Guid? PartidaId = null);
 public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null);
@@ -91,10 +97,10 @@ public sealed class GestionAlmacenes
 
     public GestionAlmacenes(IRepositorioAlmacenes repo, IUnidadDeTrabajoInventario unidad) { _repo = repo; _unidad = unidad; }
 
-    public async Task<Resultado<AlmacenDto>> CrearAlmacenAsync(Guid empresaId, CrearAlmacenComando comando, CancellationToken ct = default)
+    public async Task<Resultado<AlmacenDto>> CrearAlmacenAsync(Guid empresaId, Guid grupoId, CrearAlmacenComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var almacen = Almacen.Crear(empresaId, comando.Codigo, comando.Nombre);
+        var almacen = Almacen.Crear(empresaId, grupoId, comando.Codigo, comando.Nombre, comando.EsCompartido);
         if (almacen.EsFallo)
         {
             return Resultado.Fallo<AlmacenDto>(almacen.Error);
@@ -105,7 +111,7 @@ public sealed class GestionAlmacenes
         return Resultado.Ok(AlmacenDto.Desde(almacen.Valor));
     }
 
-    public Task<IReadOnlyList<AlmacenDto>> ListarAlmacenesAsync(Guid empresaId, CancellationToken ct = default) => _repo.ListarAsync(empresaId, ct);
+    public Task<IReadOnlyList<AlmacenDto>> ListarAlmacenesAsync(CancellationToken ct = default) => _repo.ListarAsync(ct);
 
     public async Task<Resultado<UbicacionDto>> CrearUbicacionAsync(Guid empresaId, CrearUbicacionComando comando, CancellationToken ct = default)
     {
@@ -116,7 +122,9 @@ public sealed class GestionAlmacenes
             return Resultado.Fallo<UbicacionDto>(Error.NoEncontrado("almacen.no_encontrado", "No se encontró el almacén."));
         }
 
-        var ubicacion = Ubicacion.Crear(empresaId, comando.AlmacenId, comando.Codigo, comando.Nombre);
+        // La ubicación hereda el ámbito (grupo/compartido) de su almacén: si el almacén es común al
+        // grupo, sus ubicaciones también lo son.
+        var ubicacion = Ubicacion.Crear(empresaId, almacen.GrupoId, comando.AlmacenId, comando.Codigo, comando.Nombre, almacen.EsCompartido);
         if (ubicacion.EsFallo)
         {
             return Resultado.Fallo<UbicacionDto>(ubicacion.Error);
@@ -127,7 +135,35 @@ public sealed class GestionAlmacenes
         return Resultado.Ok(UbicacionDto.Desde(ubicacion.Valor));
     }
 
-    public Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid empresaId, Guid? almacenId, CancellationToken ct = default) => _repo.ListarUbicacionesAsync(empresaId, almacenId, ct);
+    public Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid? almacenId, CancellationToken ct = default) => _repo.ListarUbicacionesAsync(almacenId, ct);
+
+    /// <summary>Comparte o deja de compartir un almacén con el grupo; alinea sus ubicaciones con el mismo ámbito.</summary>
+    public async Task<Resultado<AlmacenDto>> FijarCompartidoAsync(Guid almacenId, bool compartido, CancellationToken ct = default)
+    {
+        var almacen = await _repo.ObtenerAsync(almacenId, ct).ConfigureAwait(false);
+        if (almacen is null)
+        {
+            return Resultado.Fallo<AlmacenDto>(Error.NoEncontrado("almacen.no_encontrado", "No se encontró el almacén."));
+        }
+
+        if (compartido)
+        {
+            almacen.Compartir();
+        }
+        else
+        {
+            almacen.DejarDeCompartir();
+        }
+
+        var ubicaciones = await _repo.CargarUbicacionesAsync(almacenId, ct).ConfigureAwait(false);
+        foreach (var u in ubicaciones)
+        {
+            u.FijarCompartido(compartido);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(AlmacenDto.Desde(almacen));
+    }
 }
 
 // ---------------------------------------------------------------------------- Movimientos de stock
@@ -911,7 +947,7 @@ public sealed class GestionRecuentos
     public async Task<IReadOnlyList<RecuentoDto>> ListarAsync(Guid empresaId, Guid? almacenId, CancellationToken ct = default)
     {
         var recuentos = await _recuentos.ListarAsync(empresaId, almacenId, ct).ConfigureAwait(false);
-        var nombres = (await _almacenes.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.Nombre);
+        var nombres = (await _almacenes.ListarAsync(ct).ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.Nombre);
         return recuentos.Select(r => Componer(r, nombres.GetValueOrDefault(r.AlmacenId, ""), null)).ToList();
     }
 
@@ -926,7 +962,7 @@ public sealed class GestionRecuentos
         IReadOnlyList<LineaRecuentoDto>? lineas = null;
         if (detalle)
         {
-            var ubicaciones = (await _almacenes.ListarUbicacionesAsync(empresaId, r.AlmacenId, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => u.Codigo);
+            var ubicaciones = (await _almacenes.ListarUbicacionesAsync(r.AlmacenId, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => u.Codigo);
             lineas = r.Lineas.Select(l => LineaRecuentoDto.Desde(l, l.UbicacionId is { } uid ? ubicaciones.GetValueOrDefault(uid) : null)).ToList();
         }
 

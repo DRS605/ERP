@@ -128,3 +128,39 @@ Compras para gastos); en caso contrario responde **403**. «Sin actividad» (nul
 agrega **ventas y compras en base imponible por actividad** en un periodo, con una fila «Sin
 actividad» para los documentos sin clasificar y el resultado (ventas − compras) por actividad y
 total. Los nombres de actividad se resuelven en el grupo.
+
+## Entidades compartibles por grupo (modelo híbrido por fila)
+
+Además del ámbito «todo por empresa» (`IEntidadEmpresa`) y «todo por grupo» (`IEntidadGrupo`), existe
+un tercer ámbito **híbrido por fila** para entidades que unas instalaciones quieren privadas y otras
+comunes al grupo: `IEntidadCompartibleGrupo` (raíz `RaizAgregadoEmpresaCompartible`). Cada fila lleva
+`empresa_id`, `grupo_id` y un indicador `es_compartido`:
+
+- `es_compartido = false` → privada de su empresa (se aísla por `empresa_id`, como cualquier dato de empresa).
+- `es_compartido = true` → compartida con el grupo (visible/usable por todas las empresas del mismo `grupo_id`).
+
+La infraestructura lo aplica en un solo sitio:
+
+- **Filtro global de EF** (`DbContextEmpresaBase`): se comprueba `IEntidadCompartibleGrupo` **antes**
+  que `IEntidadEmpresa` (lo hereda) y se aplica el filtro mixto
+  `(es_compartido && grupo_id == grupo_actual) || (!es_compartido && empresa_id == empresa_actual)`.
+- **RLS PostgreSQL** (`RlsSql.ActivarCompartible`): política `pol_compartible_<tabla>` con la misma
+  condición mixta contra `app.grupo_actual`/`app.empresa_actual`.
+
+### Almacén compartido de grupo
+
+El **almacén** (`inventario.almacen`) y sus **ubicaciones** usan este modelo. Un almacén se crea
+privado o compartido (`POST /inventario/almacenes` con `esCompartido`), y se puede alternar después
+(`PUT /inventario/almacenes/{id}/compartir`), alineando sus ubicaciones con el mismo ámbito. El
+**stock sigue siendo por empresa**: `existencia` y `movimiento_inventario` mantienen su `empresa_id`,
+así que en un almacén compartido cada empresa ve y valora **solo su propio stock** (mismo patrón que
+«catálogo por grupo, existencias por empresa»). El código de almacén es único por grupo
+(`ux_almacen_grupo_codigo`), equivalente a por-empresa en instalaciones de una sola empresa.
+
+**Migración** (`AlmacenCompartibleGrupo`): no disruptiva. Añade `grupo_id`/`es_compartido`, rellena
+`grupo_id` desde la empresa propietaria, deja todos los almacenes existentes **privados**, cambia la
+unicidad de código a ámbito de grupo y sustituye la RLS por empresa por la RLS compartible.
+
+**Tests de integración** (`AlmacenCompartidoTests`): un almacén compartido se ve desde otra empresa
+del grupo y el privado no; una empresa hermana puede crear ubicaciones en el compartido; y compartir
+un almacén privado lo hace visible a la hermana.

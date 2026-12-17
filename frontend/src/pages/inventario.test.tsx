@@ -13,7 +13,7 @@ import { Caducidades } from "./Caducidades";
 function montar(C: () => React.JSX.Element) {
   return render(<ProveedorToast><C /></ProveedorToast>);
 }
-const ALM = [{ id: "a1", codigo: "ALM01", nombre: "Central", activo: true }];
+const ALM = [{ id: "a1", codigo: "ALM01", nombre: "Central", activo: true, esCompartido: false }];
 const PROD = [{ id: "p1", referencia: "REF1", nombre: "Tornillo" }];
 
 describe("Inventario: almacenes, stock, recuentos, caducidades", () => {
@@ -29,6 +29,19 @@ describe("Inventario: almacenes, stock, recuentos, caducidades", () => {
     expect(await screen.findByText("Central")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Central"));
     expect(await screen.findByText("A-01")).toBeInTheDocument();
+  });
+
+  it("Almacenes comparte un almacén con el grupo", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
+      return Promise.resolve([]);
+    });
+    put.mockResolvedValue({ ...ALM[0], esCompartido: true });
+    montar(Almacenes);
+    expect(await screen.findByText("Central")).toBeInTheDocument();
+    expect(screen.getByText("Privado")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Compartir"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/inventario/almacenes/a1/compartir", { compartido: true }));
   });
 
   it("Stock muestra existencias y registra una entrada", async () => {

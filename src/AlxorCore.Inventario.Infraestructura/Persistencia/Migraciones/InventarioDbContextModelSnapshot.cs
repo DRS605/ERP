@@ -43,6 +43,14 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
 
+                    b.Property<bool>("EsCompartido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_compartido");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -51,9 +59,9 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "Codigo")
+                    b.HasIndex("GrupoId", "Codigo")
                         .IsUnique()
-                        .HasDatabaseName("ux_almacen_empresa_codigo");
+                        .HasDatabaseName("ux_almacen_grupo_codigo");
 
                     b.ToTable("almacen", "inventario");
                 });
@@ -503,6 +511,14 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
 
+                    b.Property<bool>("EsCompartido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_compartido");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -511,7 +527,7 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "AlmacenId", "Codigo")
+                    b.HasIndex("AlmacenId", "Codigo")
                         .IsUnique()
                         .HasDatabaseName("ux_ubicacion_almacen_codigo");
 

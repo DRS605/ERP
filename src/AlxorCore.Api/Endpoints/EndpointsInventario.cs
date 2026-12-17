@@ -14,8 +14,9 @@ public static class EndpointsInventario
         ArgumentNullException.ThrowIfNull(rutas);
         var g = rutas.MapGroup("/inventario").WithTags("Inventario");
 
-        g.MapGet("/almacenes", ListarAlmacenesAsync).WithSummary("Lista los almacenes.").RequierePermiso(Permisos.InventarioLeer);
-        g.MapPost("/almacenes", CrearAlmacenAsync).WithSummary("Crea un almacén.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapGet("/almacenes", ListarAlmacenesAsync).WithSummary("Lista los almacenes visibles (propios de la empresa y compartidos del grupo).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/almacenes", CrearAlmacenAsync).WithSummary("Crea un almacén (privado o compartido con el grupo).").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPut("/almacenes/{id:guid}/compartir", CompartirAlmacenAsync).WithSummary("Comparte o deja de compartir un almacén con el grupo.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapGet("/ubicaciones", ListarUbicacionesAsync).WithSummary("Lista las ubicaciones (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/ubicaciones", CrearUbicacionAsync).WithSummary("Crea una ubicación en un almacén.").RequierePermiso(Permisos.InventarioGestionar);
 
@@ -69,17 +70,24 @@ public static class EndpointsInventario
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     private static async Task<IResult> ListarAlmacenesAsync(IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAlmacenesAsync(c.EmpresaId.Value, ct).ConfigureAwait(false));
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAlmacenesAsync(ct).ConfigureAwait(false));
 
     private static async Task<IResult> CrearAlmacenAsync(CrearAlmacenComando cmd, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
     {
-        if (c.EmpresaId is null) return SinEmpresa();
-        var r = await caso.CrearAlmacenAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
+        if (c.EmpresaId is null || c.GrupoId is null) return SinEmpresa();
+        var r = await caso.CrearAlmacenAsync(c.EmpresaId.Value, c.GrupoId.Value, cmd, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado("/inventario/almacenes") : ResultadosHttp.AProblema(r.Error);
     }
 
+    private static async Task<IResult> CompartirAlmacenAsync(Guid id, CompartirAlmacenComando cmd, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
+    {
+        if (c.EmpresaId is null || c.GrupoId is null) return SinEmpresa();
+        var r = await caso.FijarCompartidoAsync(id, cmd.Compartido, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
+
     private static async Task<IResult> ListarUbicacionesAsync(Guid? almacenId, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarUbicacionesAsync(c.EmpresaId.Value, almacenId, ct).ConfigureAwait(false));
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarUbicacionesAsync(almacenId, ct).ConfigureAwait(false));
 
     private static async Task<IResult> CrearUbicacionAsync(CrearUbicacionComando cmd, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
     {

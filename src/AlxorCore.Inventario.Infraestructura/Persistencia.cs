@@ -49,10 +49,13 @@ internal sealed class ConfiguracionAlmacen : IEntityTypeConfiguration<Almacen>
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.GrupoId).HasColumnName("grupo_id").IsRequired();
+        b.Property(x => x.EsCompartido).HasColumnName("es_compartido").IsRequired();
         b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(Almacen.LongitudMaximaCodigo).IsRequired();
         b.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(Almacen.LongitudMaximaNombre).IsRequired();
         b.Property(x => x.Activo).HasColumnName("activo").IsRequired();
-        b.HasIndex(x => new { x.EmpresaId, x.Codigo }).IsUnique().HasDatabaseName("ux_almacen_empresa_codigo");
+        // Código único en todo el grupo (equivale a por-empresa en instalaciones de una sola empresa).
+        b.HasIndex(x => new { x.GrupoId, x.Codigo }).IsUnique().HasDatabaseName("ux_almacen_grupo_codigo");
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -65,10 +68,13 @@ internal sealed class ConfiguracionUbicacion : IEntityTypeConfiguration<Ubicacio
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.GrupoId).HasColumnName("grupo_id").IsRequired();
+        b.Property(x => x.EsCompartido).HasColumnName("es_compartido").IsRequired();
         b.Property(x => x.AlmacenId).HasColumnName("almacen_id").IsRequired();
         b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(40).IsRequired();
         b.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(120).IsRequired();
-        b.HasIndex(x => new { x.EmpresaId, x.AlmacenId, x.Codigo }).IsUnique().HasDatabaseName("ux_ubicacion_almacen_codigo");
+        // El almacén ya es único en el grupo, así que (almacén, código) basta para unicidad de ubicación.
+        b.HasIndex(x => new { x.AlmacenId, x.Codigo }).IsUnique().HasDatabaseName("ux_ubicacion_almacen_codigo");
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -295,15 +301,16 @@ internal sealed class RepositorioAlmacenes : IRepositorioAlmacenes
     public Task<Almacen?> ObtenerAsync(Guid id, CancellationToken ct = default) => _ctx.Almacenes.SingleOrDefaultAsync(a => a.Id == id, ct);
     public void AgregarUbicacion(Ubicacion ubicacion) => _ctx.Ubicaciones.Add(ubicacion);
 
-    public async Task<IReadOnlyList<AlmacenDto>> ListarAsync(Guid empresaId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<AlmacenDto>> ListarAsync(CancellationToken ct = default)
     {
-        var lista = await _ctx.Almacenes.AsNoTracking().Where(a => a.EmpresaId == empresaId).OrderBy(a => a.Codigo).ToListAsync(ct).ConfigureAwait(false);
+        // El filtro global (compartible) ya restringe a los propios de la empresa y los compartidos del grupo.
+        var lista = await _ctx.Almacenes.AsNoTracking().OrderBy(a => a.Codigo).ToListAsync(ct).ConfigureAwait(false);
         return lista.Select(AlmacenDto.Desde).ToList();
     }
 
-    public async Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid empresaId, Guid? almacenId = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid? almacenId = null, CancellationToken ct = default)
     {
-        var q = _ctx.Ubicaciones.AsNoTracking().Where(u => u.EmpresaId == empresaId);
+        var q = _ctx.Ubicaciones.AsNoTracking().AsQueryable();
         if (almacenId is { } aid)
         {
             q = q.Where(u => u.AlmacenId == aid);
@@ -311,6 +318,11 @@ internal sealed class RepositorioAlmacenes : IRepositorioAlmacenes
 
         var lista = await q.OrderBy(u => u.Codigo).ToListAsync(ct).ConfigureAwait(false);
         return lista.Select(UbicacionDto.Desde).ToList();
+    }
+
+    public async Task<IReadOnlyList<Ubicacion>> CargarUbicacionesAsync(Guid almacenId, CancellationToken ct = default)
+    {
+        return await _ctx.Ubicaciones.Where(u => u.AlmacenId == almacenId).ToListAsync(ct).ConfigureAwait(false);
     }
 }
 

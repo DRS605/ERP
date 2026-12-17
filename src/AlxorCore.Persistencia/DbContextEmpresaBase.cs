@@ -20,6 +20,9 @@ public abstract class DbContextEmpresaBase : DbContextBase
     private static readonly MethodInfo MetodoFiltroGrupo =
         typeof(DbContextEmpresaBase).GetMethod(nameof(ConstruirFiltroGrupo), BindingFlags.NonPublic | BindingFlags.Instance)!;
 
+    private static readonly MethodInfo MetodoFiltroCompartible =
+        typeof(DbContextEmpresaBase).GetMethod(nameof(ConstruirFiltroCompartible), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
     private readonly IContextoEmpresa _contextoEmpresa;
 
     protected DbContextEmpresaBase(DbContextOptions opciones, IPublicadorEventos publicadorEventos, IContextoEmpresa contextoEmpresa)
@@ -44,7 +47,14 @@ public abstract class DbContextEmpresaBase : DbContextBase
 
         foreach (var tipo in modelBuilder.Model.GetEntityTypes())
         {
-            if (typeof(IEntidadGrupo).IsAssignableFrom(tipo.ClrType))
+            if (typeof(IEntidadCompartibleGrupo).IsAssignableFrom(tipo.ClrType))
+            {
+                // Híbrido por fila: privada → por empresa; compartida → por grupo. (Comprobado antes
+                // que IEntidadEmpresa porque IEntidadCompartibleGrupo lo hereda.)
+                var filtro = (LambdaExpression)MetodoFiltroCompartible.MakeGenericMethod(tipo.ClrType).Invoke(this, null)!;
+                modelBuilder.Entity(tipo.ClrType).HasQueryFilter(filtro);
+            }
+            else if (typeof(IEntidadGrupo).IsAssignableFrom(tipo.ClrType))
             {
                 // Maestros compartidos: se filtran por grupo (holding), no por empresa.
                 var filtro = (LambdaExpression)MetodoFiltroGrupo.MakeGenericMethod(tipo.ClrType).Invoke(this, null)!;
@@ -68,5 +78,12 @@ public abstract class DbContextEmpresaBase : DbContextBase
         where T : class, IEntidadGrupo
     {
         return e => e.GrupoId == GrupoActualId;
+    }
+
+    private Expression<Func<T, bool>> ConstruirFiltroCompartible<T>()
+        where T : class, IEntidadCompartibleGrupo
+    {
+        return e => (e.EsCompartido && e.GrupoId == GrupoActualId)
+                 || (!e.EsCompartido && e.EmpresaId == EmpresaActualId);
     }
 }

@@ -50,10 +50,19 @@ public sealed class ExistenciaTests
     [Fact]
     public void Almacen_y_ubicacion_validan()
     {
-        Almacen.Crear(Emp, "", "Central").EsFallo.Should().BeTrue();
-        Almacen.Crear(Emp, "ALM1", "Central").EsCorrecto.Should().BeTrue();
-        Ubicacion.Crear(Emp, Guid.NewGuid(), "", null).EsFallo.Should().BeTrue();
-        var u = Ubicacion.Crear(Emp, Guid.NewGuid(), "A-3", null).Valor;
+        var grupo = Guid.NewGuid();
+        Almacen.Crear(Emp, grupo, "", "Central").EsFallo.Should().BeTrue();
+        var alm = Almacen.Crear(Emp, grupo, "ALM1", "Central");
+        alm.EsCorrecto.Should().BeTrue();
+        alm.Valor.EsCompartido.Should().BeFalse();
+        alm.Valor.Compartir();
+        alm.Valor.EsCompartido.Should().BeTrue();
+
+        var compartido = Almacen.Crear(Emp, grupo, "ALM2", "Común", esCompartido: true).Valor;
+        compartido.EsCompartido.Should().BeTrue();
+
+        Ubicacion.Crear(Emp, grupo, Guid.NewGuid(), "", null).EsFallo.Should().BeTrue();
+        var u = Ubicacion.Crear(Emp, grupo, Guid.NewGuid(), "A-3", null).Valor;
         u.Nombre.Should().Be("A-3");
     }
 }
