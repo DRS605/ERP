@@ -49,6 +49,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         PorcentajeIrpf = d.PorcentajeIrpf;
         RetencionIrpf = d.RetencionIrpf;
         Total = d.Total;
+        BaseReconocidaPendiente = d.BaseReconocidaPendiente;
         ProductoId = d.ProductoId;
         Familia = d.Familia;
         TipoTercero = d.TipoTercero;
@@ -85,6 +86,13 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     public decimal RetencionIrpf { get; private set; }
 
     public decimal Total { get; private set; }
+
+    /// <summary>
+    /// Base ya reconocida en «clientes, facturas pendientes de formalizar» (4309) por albaranes
+    /// contabilizados. En una factura de venta indica cuánta base regularizar contra 4309 (el resto va a
+    /// ingreso 7xx). 0 en el flujo normal.
+    /// </summary>
+    public decimal BaseReconocidaPendiente { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 

@@ -111,14 +111,37 @@ public sealed class PosterDocumento
 
     private static List<LineaAsiento> LineasVenta(DocumentoPendiente d, string cuentaIngreso, string cuentaCliente, string concepto)
     {
-        // Debe: cliente (total a cobrar) + retención soportada. Haber: ingreso (base) + IVA repercutido.
+        // Albarán de venta contabilizado (devengo anticipado): Debe 4309 «facturas pendientes de
+        // formalizar» / Haber ingreso, por la base, sin IVA ni cuenta de cliente.
+        if (d.OrigenTipo == OrigenesContabilizacion.AlbaranVenta)
+        {
+            return new List<LineaAsiento>
+            {
+                new(PlanBasico.CuentaClientesPendienteFacturar, d.BaseImponible, 0m, concepto),
+                new(cuentaIngreso, 0m, d.BaseImponible, concepto),
+            };
+        }
+
+        // Factura. Debe: cliente (total a cobrar) + retención soportada. Haber: 4309 (base ya reconocida
+        // en albaranes), ingreso (base restante) e IVA repercutido.
         var lineas = new List<LineaAsiento> { new(cuentaCliente, d.Total, 0m, concepto) };
         if (d.RetencionIrpf > 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaRetencionVenta, d.RetencionIrpf, 0m, "Retención IRPF"));
         }
 
-        lineas.Add(new LineaAsiento(cuentaIngreso, 0m, d.BaseImponible, concepto));
+        var pendiente = Math.Clamp(d.BaseReconocidaPendiente, 0m, d.BaseImponible);
+        if (pendiente > 0m)
+        {
+            lineas.Add(new LineaAsiento(PlanBasico.CuentaClientesPendienteFacturar, 0m, pendiente, "Regulariza facturas pendientes de formalizar"));
+        }
+
+        var ingreso = d.BaseImponible - pendiente;
+        if (ingreso > 0m)
+        {
+            lineas.Add(new LineaAsiento(cuentaIngreso, 0m, ingreso, concepto));
+        }
+
         if (d.CuotaIva > 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaIvaRepercutido, 0m, d.CuotaIva, "IVA repercutido"));
@@ -175,6 +198,19 @@ public sealed class EncolarDocumento : IColaContabilizacion
             return;
         }
 
+        // Contabilización del albarán (devengo anticipado): solo si la empresa lo tiene activado. Si no,
+        // el albarán no genera asiento y la factura contabiliza el ingreso como siempre (sin tocar 4309).
+        var contabilizarAlbaranes = config?.ContabilizarAlbaranes == true;
+        if (documento.OrigenTipo == OrigenesContabilizacion.AlbaranVenta && !contabilizarAlbaranes)
+        {
+            return;
+        }
+
+        if (!contabilizarAlbaranes && documento.BaseReconocidaPendiente != 0m)
+        {
+            documento = documento with { BaseReconocidaPendiente = 0m };
+        }
+
         // Idempotencia: si este documento de origen ya se encoló, no lo dupliques (la bandeja de salida
         // garantiza entrega «al menos una vez», así que el mismo mensaje puede reintentarse).
         if (await _pendientes.ExistePorOrigenAsync(empresaId, documento.OrigenTipo, documento.OrigenId, ct).ConfigureAwait(false))
@@ -208,7 +244,8 @@ public sealed record ConfigContabilidadDto(
     string RaizClientes,
     string RaizProveedores,
     string RaizAcreedores,
-    string RaizTrabajadores);
+    string RaizTrabajadores,
+    bool ContabilizarAlbaranes = false);
 
 /// <summary>Lee la configuración contable de la empresa (por defecto: Simple, sin automática).</summary>
 public sealed class ObtenerConfigContabilidad
@@ -227,7 +264,8 @@ public sealed class ObtenerConfigContabilidad
             SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Cliente),
             SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Proveedor),
             SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Acreedor),
-            SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Trabajador));
+            SubcuentasTerceros.RaizDe(c, TipoTerceroContable.Trabajador),
+            c?.ContabilizarAlbaranes ?? false);
     }
 }
 
@@ -311,7 +349,8 @@ public sealed class CambiarRaicesTercero
             SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Cliente),
             SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Proveedor),
             SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Acreedor),
-            SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Trabajador)));
+            SubcuentasTerceros.RaizDe(config, TipoTerceroContable.Trabajador),
+            config.ContabilizarAlbaranes));
     }
 }
 
@@ -399,6 +438,35 @@ public sealed class CambiarContabilizacionAutomatica
         else
         {
             config.CambiarContabilizacionAutomatica(automatica);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Activa o desactiva la contabilización del albarán de venta (devengo anticipado vía 4309).</summary>
+public sealed class CambiarContabilizarAlbaranes
+{
+    private readonly IRepositorioConfigContabilidad _config;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+
+    public CambiarContabilizarAlbaranes(IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad)
+    {
+        _config = config; _unidad = unidad;
+    }
+
+    public async Task EjecutarAsync(Guid empresaId, bool contabilizar, CancellationToken ct = default)
+    {
+        var config = await _config.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (config is null)
+        {
+            config = new ConfiguracionContabilidad(empresaId, ModoContabilidad.Simple);
+            config.CambiarContabilizarAlbaranes(contabilizar);
+            _config.Agregar(config);
+        }
+        else
+        {
+            config.CambiarContabilizarAlbaranes(contabilizar);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

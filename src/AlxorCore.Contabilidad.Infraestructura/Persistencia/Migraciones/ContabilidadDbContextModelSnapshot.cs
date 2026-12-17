@@ -84,6 +84,12 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("contabilizacion_automatica");
 
+                    b.Property<bool>("ContabilizarAlbaranes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("contabilizar_albaranes");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -195,6 +201,12 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("BaseImponible")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("base_imponible");
+
+                    b.Property<decimal>("BaseReconocidaPendiente")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("base_reconocida_pendiente");
 
                     b.Property<string>("CodigoIva")
                         .IsRequired()

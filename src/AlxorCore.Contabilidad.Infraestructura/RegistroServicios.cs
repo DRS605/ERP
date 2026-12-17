@@ -89,6 +89,7 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IReversionContable, ReversionDocumento>();
         servicios.AddScoped<ObtenerConfigContabilidad>();
         servicios.AddScoped<CambiarContabilizacionAutomatica>();
+        servicios.AddScoped<CambiarContabilizarAlbaranes>();
         servicios.AddScoped<CambiarPermitirDescuadres>();
         servicios.AddScoped<CambiarRaicesTercero>();
         servicios.AddScoped<ListarPendientesContabilizar>();

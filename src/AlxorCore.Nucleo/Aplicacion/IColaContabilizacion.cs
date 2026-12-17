@@ -7,6 +7,16 @@ public enum SentidoContable
     Compra = 2,
 }
 
+/// <summary>Valores de <see cref="DocumentoContabilizable.OrigenTipo"/> que la contabilización reconoce explícitamente.</summary>
+public static class OrigenesContabilizacion
+{
+    /// <summary>Factura de venta (asiento clásico 430/705/477, o regularización de 4309 si viene de albaranes contabilizados).</summary>
+    public const string FacturaVenta = "FacturaVenta";
+
+    /// <summary>Albarán de venta contabilizado (devengo anticipado del ingreso: 4309/705, sin IVA).</summary>
+    public const string AlbaranVenta = "AlbaranVenta";
+}
+
 /// <summary>
 /// Datos de un documento que debe contabilizarse (factura emitida, gasto, factura recibida, factura
 /// de compra). Los módulos de negocio los envían a la <see cref="IColaContabilizacion"/> sin conocer
@@ -28,7 +38,8 @@ public sealed record DocumentoContabilizable(
     decimal Total,
     Guid? ProductoId = null,
     string? Familia = null,
-    string? TipoTercero = null);
+    string? TipoTercero = null,
+    decimal BaseReconocidaPendiente = 0m);
 
 /// <summary>
 /// Cola de contabilización: recibe los documentos contabilizables y los deja <b>pendientes</b> de que

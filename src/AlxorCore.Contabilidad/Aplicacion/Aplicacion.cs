@@ -135,6 +135,7 @@ public static class PlanBasico
     public const string CuentaClientes = "430";      // Clientes
     public const string CuentaIvaRepercutido = "477"; // H.P. IVA repercutido
     public const string CuentaRetencionVenta = "473"; // H.P. retenciones y pagos a cuenta (ventas)
+    public const string CuentaClientesPendienteFacturar = "4309"; // Clientes, facturas pendientes de formalizar (albarán contabilizado)
     public const string CuentaTrabajadores = "465";   // Remuneraciones pendientes de pago (raíz de trabajadores)
 
     /// <summary>Cuenta de resultado del ejercicio (regularización de gastos e ingresos en el cierre).</summary>
@@ -144,6 +145,7 @@ public static class PlanBasico
     {
         ("129", "Resultado del ejercicio"),
         ("430", "Clientes"),
+        ("4309", "Clientes, facturas pendientes de formalizar"),
         ("400", "Proveedores"),
         ("410", "Acreedores por prestaciones de servicios"),
         ("472", "H.P. IVA soportado"),

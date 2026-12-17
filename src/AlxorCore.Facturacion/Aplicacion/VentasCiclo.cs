@@ -217,16 +217,20 @@ public sealed class EntregarPedido
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReservasStock _reservas;
+    private readonly EncolarSalida _encolarSalida;
+    private readonly DespacharSalida _despacharSalida;
     private readonly IReloj _reloj;
 
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
-        IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, IReloj reloj)
+        IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida, IReloj reloj)
     {
         _pedidos = pedidos;
         _albaranes = albaranes;
         _resolverSerie = resolverSerie;
         _unidad = unidad;
         _reservas = reservas;
+        _encolarSalida = encolarSalida;
+        _despacharSalida = despacharSalida;
         _reloj = reloj;
     }
 
@@ -268,7 +272,25 @@ public sealed class EntregarPedido
         }
 
         _albaranes.Agregar(albaran.Valor);
+
+        // Contabilización del albarán (devengo anticipado). Se encola SIEMPRE en la misma transacción
+        // que el albarán; Contabilidad decide si lo contabiliza según el ajuste de la empresa
+        // (ContabilizarAlbaranes). La base se valora con los precios del pedido de lo entregado.
+        var baseAlbaran = entregas.Sum(e =>
+        {
+            var lp = pedido.Lineas.Single(l => l.Id == e.LineaPedidoId);
+            return e.Cantidad * lp.PrecioUnitario * (1m - lp.PorcentajeDescuento / 100m);
+        });
+        if (baseAlbaran > 0m)
+        {
+            var lineaRef = pedido.Lineas.Single(l => l.Id == entregas[0].LineaPedidoId);
+            _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
+                SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.Valor.Id, albaran.Valor.NumeroCompleto,
+                pedido.ClienteId, pedido.ClienteNombre, fecha, baseAlbaran, lineaRef.CodigoIva, 0m, 0m, 0m, baseAlbaran, lineaRef.ProductoId));
+        }
+
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
         // El albarán es la salida real de stock: descuenta el físico de lo entregado y consume la reserva.
         var entregadas = lineasAlbaran
@@ -339,8 +361,14 @@ public sealed class FacturarPedidoVenta
         var lineas = pedido.Lineas.Select(l => new LineaComando(
             l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId)).ToList();
 
+        // Base ya servida en albaranes (lo entregado). Si la empresa contabiliza albaranes, esa base ya
+        // se reconoció como ingreso contra 4309; la factura la regulariza en lugar de volver a llevarla a
+        // ingreso. Si no lo hace, Contabilidad ignora este importe y la factura contabiliza como siempre.
+        var baseReconocida = pedido.Lineas.Sum(l => l.CantidadServida * l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m));
+
         var comandoFactura = new EmitirFacturaComando(
-            pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId);
+            pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId,
+            BaseReconocidaPendiente: baseReconocida);
 
         var factura = await _emitir.EjecutarAsync(empresaId, comandoFactura, ct).ConfigureAwait(false);
         if (factura.EsFallo)

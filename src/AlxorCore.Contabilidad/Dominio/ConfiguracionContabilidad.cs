@@ -46,6 +46,14 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     public bool ContabilizacionAutomatica { get; private set; }
 
     /// <summary>
+    /// Si es <c>true</c>, al emitir un <b>albarán de venta</b> se reconoce la venta por anticipado
+    /// (asiento Debe 4309 «clientes, facturas pendientes de formalizar» / Haber ingreso, por la base,
+    /// sin IVA); la factura posterior regulariza (430 / 4309) y añade el IVA, sin duplicar el ingreso.
+    /// Por defecto <c>false</c> (solo la factura contabiliza). Solo aplica en modo Completo.
+    /// </summary>
+    public bool ContabilizarAlbaranes { get; private set; }
+
+    /// <summary>
     /// Longitud total (dígitos) de las subcuentas individuales de cliente/proveedor/trabajador. Con
     /// raíz 430 y longitud 8, un cliente sería 43000001. Solo aplica en modo Completo; en Simple los
     /// terceros comparten la cuenta raíz (430/400/465).
@@ -93,6 +101,8 @@ public sealed class ConfiguracionContabilidad : RaizAgregadoEmpresa<Guid>
     public void CambiarModo(ModoContabilidad modo) => Modo = modo;
 
     public void CambiarContabilizacionAutomatica(bool automatica) => ContabilizacionAutomatica = automatica;
+
+    public void CambiarContabilizarAlbaranes(bool contabilizar) => ContabilizarAlbaranes = contabilizar;
 
     public void CambiarLongitudSubcuenta(int longitud)
     {

@@ -452,3 +452,27 @@ cerrado usa un `EXISTS` (`TieneCierreAsync`) en lugar de traer los asientos de c
 
 Modelo oficial de PyG y balance con todos los epígrafes normalizados del PGC (activo/pasivo/PN
 abreviado y normal).
+
+## Contabilización de albaranes de venta (devengo anticipado · opcional)
+
+Por defecto solo la **factura** genera asiento (Debe 430 cliente / Haber 705 ingreso + 477 IVA). Para
+la **facturación en diferido** (se entrega a lo largo del mes y se factura al final), la empresa puede
+activar **«Contabilizar albaranes»** (`ConfiguracionContabilidad.ContabilizarAlbaranes`, en el panel de
+Contabilidad; solo en modo Completo). Con el ajuste activo:
+
+- Al emitir un **albarán de venta** se reconoce la venta por anticipado: **Debe 4309** «Clientes,
+  facturas pendientes de formalizar» / **Haber 705** ingreso, por la **base** de lo entregado (valorada
+  con los precios del pedido), **sin IVA**. La cuenta 4309 se añade al plan básico.
+- La **factura** posterior **regulariza**: **Debe 430** (total) / **Haber 4309** (base ya reconocida en
+  albaranes) + **Haber 705** (base restante, si la hay) + **Haber 477** (IVA). Así el **ingreso se
+  reconoce una sola vez** (en el albarán) y el **IVA se devenga en la factura**; 4309 queda saldado.
+
+La base ya reconocida la calcula Facturación como lo **servido** del pedido (`CantidadServida ×
+precio`) y viaja a Contabilidad en `DocumentoContabilizable.BaseReconocidaPendiente`. El *gating* vive
+en la contabilización (`EncolarDocumento`): si el ajuste está **desactivado**, el albarán no genera
+asiento y la factura contabiliza el ingreso clásico (sin tocar 4309), ignorando ese importe. La
+idempotencia del *outbox* es por `(empresa, origen, id)`; «AlbaranVenta» y «FacturaVenta» son orígenes
+distintos. Respeta el bloqueo de periodo (un asiento en periodo cerrado queda **pendiente**).
+
+**Alcance:** implementado para **venta**. El albarán de **compra** contabiliza hoy por la vía del Gasto
+(`OrigenTipo="Gasto"`), así que su devengo anticipado es un incremento aparte.

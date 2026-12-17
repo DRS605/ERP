@@ -106,6 +106,7 @@ internal sealed class ConfiguracionConfigContabilidad : IEntityTypeConfiguration
         builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(c => c.Modo).HasColumnName("modo").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(c => c.ContabilizacionAutomatica).HasColumnName("contabilizacion_automatica").IsRequired();
+        builder.Property(c => c.ContabilizarAlbaranes).HasColumnName("contabilizar_albaranes").IsRequired().HasDefaultValue(false);
         builder.Property(c => c.LongitudSubcuenta).HasColumnName("longitud_subcuenta").IsRequired().HasDefaultValue(ConfiguracionContabilidad.LongitudSubcuentaDefecto);
         builder.Property(c => c.PermitirAsientosDescuadrados).HasColumnName("permitir_asientos_descuadrados").IsRequired().HasDefaultValue(false);
         builder.Property(c => c.RaizClientes).HasColumnName("raiz_clientes").HasMaxLength(ConfiguracionContabilidad.LongitudRaizMaxima);
@@ -140,6 +141,7 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.PorcentajeIrpf).HasColumnName("porcentaje_irpf").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(d => d.RetencionIrpf).HasColumnName("retencion_irpf").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(d => d.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(d => d.BaseReconocidaPendiente).HasColumnName("base_reconocida_pendiente").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
         builder.Property(d => d.ProductoId).HasColumnName("producto_id");
         builder.Property(d => d.Familia).HasColumnName("familia").HasMaxLength(80);
         builder.Property(d => d.TipoTercero).HasColumnName("tipo_tercero").HasMaxLength(80);
