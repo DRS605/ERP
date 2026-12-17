@@ -55,6 +55,9 @@ import { Personalizacion } from "./pages/Personalizacion";
 import { Integraciones } from "./pages/Integraciones";
 import { Auditoria } from "./pages/Auditoria";
 import { Implantacion } from "./pages/Implantacion";
+import { Avisos } from "./pages/Avisos";
+import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
+import { Consolidacion } from "./pages/Consolidacion";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -118,6 +121,9 @@ export function App() {
         <Route path="/integraciones" element={<Integraciones />} />
         <Route path="/auditoria" element={<Auditoria />} />
         <Route path="/implantacion" element={<Implantacion />} />
+        <Route path="/avisos" element={<Avisos />} />
+        <Route path="/facturas-recurrentes" element={<FacturasRecurrentes />} />
+        <Route path="/consolidacion" element={<Consolidacion />} />
         <Route path="/cartas-porte" element={<CartasPorte />} />
         <Route path="/tipos-iva" element={<TiposIva />} />
       </Route>
