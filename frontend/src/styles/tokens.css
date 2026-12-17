@@ -15,43 +15,46 @@
  * pinta variables como estilos en línea sobre <html>, que prevalecen sobre estos valores.
  */
 :root {
-  --ink: #0f172a;
-  --muted: #64748b;
-  --line: #e6e9ee;
-  --bg: #f5f4f8;
+  /* Paleta "SAP elegante": verde profundo atenuado como acento distintivo,
+     neutros fríos, esquinas cuadradas y sombras planas. */
+  --ink: #1b2733;
+  --muted: #5b6b7b;
+  --line: #dde2e8;
+  --bg: #f2f3f5;
   --surface: #ffffff;
-  --field: #f3f5f9;
-  --brand1: #34d399;
-  --brand2: #10b981;
-  --accent: #047857;
-  --accent-soft: #d2f7e6;
-  --on-accent: #06351f;
-  --navy: #0f172a;
+  --field: #f4f6f8;
+  --brand1: #2d8872;
+  --brand2: #1f6e5a;
+  --accent: #1f6e5a;
+  --accent-soft: #e6f0ec;
+  --on-accent: #ffffff;
+  --navy: #1b2733;
   /* Rail lateral berenjena (centro de mando) — lo usa la interfaz clásica. */
   --side1: #2e1f3e;
   --side2: #45305c;
   --side-ink: #ece7f2;
   --side-muted: #b3a6c4;
   --side-hover: rgba(255, 255, 255, 0.06);
-  --side-active: rgba(52, 211, 153, 0.2);
-  --pos: #0f9d58;
-  --neg: #e0533d;
-  --warn: #c07d1a;
-  --radius: 16px;
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.07);
-  --grad: linear-gradient(135deg, #34d399, #10b981);
+  --side-active: rgba(31, 110, 90, 0.26);
+  --pos: #2e7d55;
+  --neg: #c0392b;
+  --warn: #b47712;
+  --radius: 8px;
+  --shadow: 0 1px 0 rgba(27, 39, 51, 0.04), 0 1px 4px rgba(27, 39, 51, 0.07);
+  --grad: linear-gradient(135deg, #2d8872, #1f6e5a);
   --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 /* Tema oscuro (lo activa el botón de cada interfaz; el claro es el de trabajo por defecto). */
 :root[data-theme="dark"] {
   --ink: #e7eaf0;
-  --muted: #94a3b8;
-  --line: #232a36;
-  --bg: #0b0f17;
-  --surface: #131a25;
-  --field: #0e1621;
-  --accent-soft: rgba(52, 211, 153, 0.16);
+  --muted: #93a2b4;
+  --line: #222b36;
+  --bg: #0c1118;
+  --surface: #141b25;
+  --field: #0f1620;
+  --accent: #3fa589;
+  --accent-soft: rgba(63, 165, 137, 0.18);
   --navy: #e7eaf0;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 22px rgba(0, 0, 0, 0.45);
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.45);
 }
