@@ -6,12 +6,14 @@ import { Modal } from "../components/Modal";
 import { ReportGrid, exportarCsv, columnasPdf, filasTexto, type ColumnaInforme } from "../components/ReportGrid";
 
 type Row = Record<string, unknown>;
-type Filtro = "rango" | "dia" | "anio" | "ninguno" | "abc" | "extracto";
+type Filtro = "rango" | "dia" | "anio" | "ninguno" | "abc" | "extracto" | "trimestre" | "anio-solo" | "libroiva" | "sii";
 interface Resp extends Record<string, unknown> { desde?: string; hasta?: string; }
 
+interface Fichero { ruta: (f: Filtros) => string; nombre: (f: Filtros) => string; etiqueta: string; }
 interface DefInforme {
   clave: string; etiqueta: string; categoria: string; ruta: string; filtro: Filtro;
   columnas: ColumnaInforme[]; extraer: (dto: Resp) => Row[]; totales?: boolean;
+  fichero?: Fichero; soloFichero?: boolean; ayuda?: string;
 }
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -61,6 +63,44 @@ const CATALOGO: DefInforme[] = [
   { clave: "extracto-tercero", etiqueta: "Extracto de tercero", categoria: "Tesorería", ruta: "/informes/extracto-tercero", filtro: "extracto",
     columnas: [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("total", "Total", "moneda"), col("liquidado", "Liquidado", "moneda"), col("pendiente", "Pendiente", "moneda"), col("estado", "Estado")],
     extraer: (d) => lista(d, "lineas") },
+
+  // ---------------------------------------------------------------- Fiscal / AEAT
+  { clave: "libro-iva", etiqueta: "Libro registro de IVA", categoria: "Fiscal · AEAT", ruta: "/informes/libro-iva", filtro: "libroiva",
+    columnas: [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IVA", "moneda")],
+    extraer: (d) => lista(d, "asientos"),
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-iva-${f.tipoLibro.toLowerCase()}.csv` } },
+  { clave: "modelo-303", etiqueta: "Modelo 303 · IVA trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false,
+    columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
+    extraer: (d) => { const m = (d.modelo303 ?? {}) as Row; const p = (d.modelo130 ?? {}) as Row; return [
+      { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
+      { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
+      { concepto: "Resultado modelo 303", importe: m.resultado }, { concepto: "Pago fraccionado IRPF (modelo 130)", importe: p.resultado }]; },
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-303/csv", nombre: (f) => `modelo-303-${f.anio}-${f.trimestre}T.csv` } },
+  { clave: "modelo-390", etiqueta: "Modelo 390 · IVA anual", categoria: "Fiscal · AEAT", ruta: "/informes/declaracion-anual", filtro: "anio-solo", totales: false,
+    columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
+    extraer: (d) => { const m = (d.modelo390 ?? {}) as Row; return [
+      { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
+      { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
+      { concepto: "Resultado anual (390)", importe: m.resultado }]; },
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
+  { clave: "modelo-111", etiqueta: "Modelo 111 · IRPF trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-111", filtro: "trimestre", totales: false,
+    columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
+    extraer: (d) => [{ concepto: "Base de las percepciones", importe: d.basePercepciones }, { concepto: "Retenciones", importe: d.retenciones }, { concepto: "Total a ingresar", importe: d.totalAIngresar }],
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-111/csv", nombre: (f) => `modelo-111-${f.anio}-${f.trimestre}T.csv` } },
+  { clave: "modelo-190", etiqueta: "Modelo 190 · IRPF anual", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-190", filtro: "anio-solo",
+    columnas: [col("nombre", "Perceptor"), col("nif", "NIF"), col("provincia", "Provincia"), col("basePercepciones", "Base", "moneda"), col("retenciones", "Retenciones", "moneda")],
+    extraer: (d) => lista(d, "perceptores"),
+    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-190/fichero", nombre: (f) => `modelo-190-${f.anio}.txt` } },
+  { clave: "modelo-349", etiqueta: "Modelo 349 · Intracomunitarias", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-349", filtro: "trimestre",
+    columnas: [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")],
+    extraer: (d) => lista(d, "operadores"),
+    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-349/fichero", nombre: (f) => `modelo-349-${f.anio}-${f.trimestre}T.txt` } },
+  { clave: "modelo-347", etiqueta: "Modelo 347 · Operaciones +3.005 €", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-347/fichero", filtro: "anio-solo", soloFichero: true, columnas: [], extraer: () => [],
+    ayuda: "Declaración informativa anual de operaciones con terceros que superan 3.005,06 € (IVA incluido). Genera el fichero oficial AEAT.",
+    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-347/fichero", nombre: (f) => `modelo-347-${f.anio}.txt` } },
+  { clave: "sii", etiqueta: "SII · Libros registro (XML)", categoria: "Fiscal · AEAT", ruta: "/informes/sii", filtro: "sii", soloFichero: true, columnas: [], extraer: () => [],
+    ayuda: "Suministro Inmediato de Información: libro registro de facturas emitidas o recibidas en formato XML (SOAP AEAT) por mes.",
+    fichero: { etiqueta: "Descargar XML", ruta: () => "/informes/sii", nombre: (f) => `sii-${f.tipoSii.toLowerCase()}-${f.anio}-${String(f.periodo).padStart(2, "0")}.xml` } },
 ];
 
 const CATEGORIAS = [...new Set(CATALOGO.map((d) => d.categoria))];
@@ -68,21 +108,31 @@ const anioActual = new Date().getFullYear();
 const hoy = () => new Date().toISOString().slice(0, 10);
 const inicioAnio = () => `${anioActual}-01-01`;
 
-interface Filtros { desde: string; hasta: string; dia: string; anio: string; dimension: string; tipoTercero: string; terceroId: string; }
-const filtrosIniciales = (): Filtros => ({ desde: inicioAnio(), hasta: hoy(), dia: hoy(), anio: String(anioActual), dimension: "clientes", tipoTercero: "Cliente", terceroId: "" });
+interface Filtros { desde: string; hasta: string; dia: string; anio: string; dimension: string; tipoTercero: string; terceroId: string; trimestre: string; tipoLibro: string; tipoSii: string; periodo: string; }
+const filtrosIniciales = (): Filtros => ({ desde: inicioAnio(), hasta: hoy(), dia: hoy(), anio: String(anioActual), dimension: "clientes", tipoTercero: "Cliente", terceroId: "", trimestre: "1", tipoLibro: "Repercutido", tipoSii: "Emitidas", periodo: "1" });
 
 interface Tercero { id: string; nombre: string; }
 interface Vista { id: string; pantalla: string; nombre: string; configuracionJson: string; compartida: boolean; predeterminada: boolean; mia: boolean; }
 
-async function descargarPdf(body: unknown, nombre: string) {
-  const token = sesion.token;
-  const resp = await fetch("/informes/pdf", { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: JSON.stringify(body) });
-  if (!resp.ok) throw new Error(`No se pudo generar el PDF (HTTP ${resp.status}).`);
-  const blob = await resp.blob();
+function descargarBlob(blob: Blob, nombre: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = nombre;
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+function cabeceraAuth(): Record<string, string> {
+  const token = sesion.token;
+  return token ? { Authorization: "Bearer " + token } : {};
+}
+async function descargarPdf(body: unknown, nombre: string) {
+  const resp = await fetch("/informes/pdf", { method: "POST", headers: { "Content-Type": "application/json", ...cabeceraAuth() }, body: JSON.stringify(body) });
+  if (!resp.ok) throw new Error(`No se pudo generar el PDF (HTTP ${resp.status}).`);
+  descargarBlob(await resp.blob(), nombre);
+}
+async function descargarFichero(ruta: string, nombre: string) {
+  const resp = await fetch(ruta, { headers: { ...cabeceraAuth() } });
+  if (!resp.ok) throw new Error(`No se pudo generar el fichero (HTTP ${resp.status}).`);
+  descargarBlob(await resp.blob(), nombre);
 }
 
 export function Informes() {
@@ -113,18 +163,27 @@ export function Informes() {
   }, [claveSel]);
   useEffect(() => { cargarVistas(); setDto(null); setFilas(null); setError(""); }, [cargarVistas]);
 
-  function construirQuery(): string {
+  function construirQuery(f: Filtros = filtros): string {
     const q = new URLSearchParams();
-    if (def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto") { q.set("desde", filtros.desde); q.set("hasta", filtros.hasta); }
-    if (def.filtro === "dia") q.set("dia", filtros.dia);
-    if (def.filtro === "anio") q.set("anio", String(Number(filtros.anio) || anioActual));
-    if (def.filtro === "abc") q.set("dimension", filtros.dimension);
-    if (def.filtro === "extracto") { q.set("tipo", filtros.tipoTercero); q.set("terceroId", filtros.terceroId); }
+    if (def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto") { q.set("desde", f.desde); q.set("hasta", f.hasta); }
+    if (def.filtro === "libroiva") { q.set("tipo", f.tipoLibro); q.set("desde", f.desde); q.set("hasta", f.hasta); }
+    if (def.filtro === "dia") q.set("dia", f.dia);
+    if (def.filtro === "anio" || def.filtro === "anio-solo") q.set("anio", String(Number(f.anio) || anioActual));
+    if (def.filtro === "trimestre") { q.set("anio", String(Number(f.anio) || anioActual)); q.set("trimestre", f.trimestre); }
+    if (def.filtro === "sii") { q.set("tipo", f.tipoSii); q.set("ejercicio", String(Number(f.anio) || anioActual)); q.set("periodo", f.periodo); }
+    if (def.filtro === "abc") q.set("dimension", f.dimension);
+    if (def.filtro === "extracto") { q.set("tipo", f.tipoTercero); q.set("terceroId", f.terceroId); }
     const s = q.toString();
     return s ? `?${s}` : "";
   }
 
+  async function bajarFichero() {
+    if (!def.fichero) return;
+    await descargarFichero(def.fichero.ruta(filtros) + construirQuery(), def.fichero.nombre(filtros)).catch((e: Error) => toast(e.message, "err"));
+  }
+
   const generar = useCallback(async () => {
+    if (def.soloFichero) return;
     if (def.filtro === "extracto" && !filtros.terceroId) { toast("Selecciona un tercero.", "err"); return; }
     setCargando(true); setError("");
     try {
@@ -202,19 +261,27 @@ export function Informes() {
         <h1 style={{ marginTop: 0 }}>{def.etiqueta}</h1>
 
         <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 12 }}>
-          {(def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto") && <>
+          {(def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto" || def.filtro === "libroiva") && <>
             <div><label htmlFor="inf_d">Desde</label><input id="inf_d" type="date" value={filtros.desde} onChange={(e) => setFiltros({ ...filtros, desde: e.target.value })} /></div>
             <div><label htmlFor="inf_h">Hasta</label><input id="inf_h" type="date" value={filtros.hasta} onChange={(e) => setFiltros({ ...filtros, hasta: e.target.value })} /></div>
           </>}
+          {def.filtro === "libroiva" && <div><label htmlFor="inf_li">Libro</label><select id="inf_li" value={filtros.tipoLibro} onChange={(e) => setFiltros({ ...filtros, tipoLibro: e.target.value })}><option value="Repercutido">Repercutido (emitidas)</option><option value="Soportado">Soportado (recibidas)</option></select></div>}
           {def.filtro === "dia" && <div><label htmlFor="inf_dia">Día</label><input id="inf_dia" type="date" value={filtros.dia} onChange={(e) => setFiltros({ ...filtros, dia: e.target.value })} /></div>}
-          {def.filtro === "anio" && <div><label htmlFor="inf_a">Ejercicio</label><input id="inf_a" type="number" style={{ width: 110 }} value={filtros.anio} onChange={(e) => setFiltros({ ...filtros, anio: e.target.value })} /></div>}
+          {(def.filtro === "anio" || def.filtro === "anio-solo" || def.filtro === "trimestre" || def.filtro === "sii") && <div><label htmlFor="inf_a">Ejercicio</label><input id="inf_a" type="number" style={{ width: 110 }} value={filtros.anio} onChange={(e) => setFiltros({ ...filtros, anio: e.target.value })} /></div>}
+          {def.filtro === "trimestre" && <div><label htmlFor="inf_tr">Trimestre</label><select id="inf_tr" value={filtros.trimestre} onChange={(e) => setFiltros({ ...filtros, trimestre: e.target.value })}>{[1, 2, 3, 4].map((t) => (<option key={t} value={String(t)}>{t}T</option>))}</select></div>}
+          {def.filtro === "sii" && <>
+            <div><label htmlFor="inf_si">Libro SII</label><select id="inf_si" value={filtros.tipoSii} onChange={(e) => setFiltros({ ...filtros, tipoSii: e.target.value })}><option value="Emitidas">Emitidas</option><option value="Recibidas">Recibidas</option></select></div>
+            <div><label htmlFor="inf_pe">Periodo (mes)</label><select id="inf_pe" value={filtros.periodo} onChange={(e) => setFiltros({ ...filtros, periodo: e.target.value })}>{Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (<option key={m} value={String(m)}>{String(m).padStart(2, "0")}</option>))}</select></div>
+          </>}
           {def.filtro === "abc" && <div><label htmlFor="inf_dim">Dimensión</label><select id="inf_dim" value={filtros.dimension} onChange={(e) => setFiltros({ ...filtros, dimension: e.target.value })}><option value="clientes">Clientes</option><option value="articulos">Artículos</option></select></div>}
           {def.filtro === "extracto" && <>
             <div><label htmlFor="inf_tt">Tipo</label><select id="inf_tt" value={filtros.tipoTercero} onChange={(e) => setFiltros({ ...filtros, tipoTercero: e.target.value, terceroId: "" })}><option value="Cliente">Cliente</option><option value="Proveedor">Proveedor</option></select></div>
             <div><label htmlFor="inf_ter">Tercero</label><select id="inf_ter" value={filtros.terceroId} onChange={(e) => setFiltros({ ...filtros, terceroId: e.target.value })}><option value="">— Selecciona —</option>{tercerosDisp.map((t) => (<option key={t.id} value={t.id}>{t.nombre}</option>))}</select></div>
           </>}
-          <button className="btn" onClick={generar} disabled={cargando}>{cargando ? "Generando…" : "Generar"}</button>
+          {!def.soloFichero && <button className="btn" onClick={generar} disabled={cargando}>{cargando ? "Generando…" : "Generar"}</button>}
+          {def.fichero && <button className={def.soloFichero ? "btn" : "btn secondary"} onClick={bajarFichero}>{def.fichero.etiqueta}</button>}
         </div>
+        {def.ayuda && <p className="muted" style={{ fontSize: 13, marginTop: -4, marginBottom: 12 }}>{def.ayuda}</p>}
 
         {vistas.length > 0 && (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
@@ -242,7 +309,7 @@ export function Informes() {
             <ReportGrid columnas={def.columnas} filas={filas} mostrarTotales={def.totales !== false} />
           </>
         )}
-        {!filas && !error && !cargando && <p className="muted">Elige los filtros y pulsa «Generar».</p>}
+        {!filas && !error && !cargando && !def.soloFichero && <p className="muted">Elige los filtros y pulsa «Generar».</p>}
       </main>
 
       {guardarVista && (

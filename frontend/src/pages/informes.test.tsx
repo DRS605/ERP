@@ -68,4 +68,26 @@ describe("Informes: hub de reporting", () => {
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/informes/vistas", expect.objectContaining({ pantalla: "aging-cartera", nombre: "Mi aging" })));
   });
+
+  it("Modelo 303 muestra el resumen de casillas por concepto", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/resumen-trimestral")) return Promise.resolve({ modelo303: { ivaDevengadoBase: 1000, ivaDevengadoCuota: 210, ivaDeducibleBase: 400, ivaDeducibleCuota: 84, resultado: 126 }, modelo130: { resultado: 50 } });
+      return Promise.resolve([]);
+    });
+    montar();
+    fireEvent.click(screen.getByText("Modelo 303 · IVA trimestral"));
+    fireEvent.click(screen.getByText("Generar"));
+    expect(await screen.findByText("Resultado modelo 303")).toBeInTheDocument();
+    expect(screen.getByText("IVA devengado · cuota")).toBeInTheDocument();
+  });
+
+  it("Modelo 347 (sólo fichero) ofrece descargar sin rejilla", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r === "/clientes" || r === "/proveedores" ? [] : []));
+    montar();
+    fireEvent.click(screen.getByText(/Modelo 347/));
+    expect(await screen.findByText("Descargar fichero AEAT")).toBeInTheDocument();
+    expect(screen.queryByText("Generar")).not.toBeInTheDocument();
+  });
 });
