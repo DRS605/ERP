@@ -474,5 +474,11 @@ asiento y la factura contabiliza el ingreso clásico (sin tocar 4309), ignorando
 idempotencia del *outbox* es por `(empresa, origen, id)`; «AlbaranVenta» y «FacturaVenta» son orígenes
 distintos. Respeta el bloqueo de periodo (un asiento en periodo cerrado queda **pendiente**).
 
-**Alcance:** implementado para **venta**. El albarán de **compra** contabiliza hoy por la vía del Gasto
-(`OrigenTipo="Gasto"`), así que su devengo anticipado es un incremento aparte.
+**Compra (espejo):** el mismo ajuste gobierna el **albarán de compra**. Al recibir mercancía se asienta
+**Debe 6xx compra / Haber 4009** «Proveedores, facturas pendientes de recibir» (base recibida, sin IVA);
+la **factura de compra** regulariza **Debe 4009** (base recibida) **+ Debe 472** (IVA) / **Haber 400**
+(total), sin duplicar el gasto. La base recibida la calcula Compras como `CantidadRecibida × precio` del
+pedido y viaja por un **outbox propio del módulo Compras** (espejo del de Facturación/Gastos): el albarán
+y su mensaje de contabilización se guardan en la misma transacción, y la base recibida llega a la factura
+a través de `DatosContabilizacion → RegistrarGastoComando → DocumentoContabilizable.BaseReconocidaPendiente`
+(el gasto de la factura de compra se auto-contabiliza, nunca pasa por aprobación). Cuenta 4009 añadida al plan.

@@ -15,6 +15,12 @@ public static class OrigenesContabilizacion
 
     /// <summary>Albarán de venta contabilizado (devengo anticipado del ingreso: 4309/705, sin IVA).</summary>
     public const string AlbaranVenta = "AlbaranVenta";
+
+    /// <summary>Factura de compra (gasto). Regulariza 4009 si viene de albaranes de compra contabilizados.</summary>
+    public const string Gasto = "Gasto";
+
+    /// <summary>Albarán de compra contabilizado (devengo anticipado del gasto: 6xx/4009, sin IVA).</summary>
+    public const string AlbaranCompra = "AlbaranCompra";
 }
 
 /// <summary>

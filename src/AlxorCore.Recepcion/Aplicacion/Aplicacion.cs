@@ -51,7 +51,8 @@ public interface IUnidadDeTrabajoRecepcion : IUnidadDeTrabajo;
 /// <summary>Datos con los que se contabiliza una factura de proveedor.</summary>
 public sealed record DatosContabilizacion(
     Guid? ProveedorId, string? ProveedorTexto, string Concepto, DateOnly Fecha,
-    decimal BaseImponible, string CodigoIva, decimal PorcentajeIrpf);
+    decimal BaseImponible, string CodigoIva, decimal PorcentajeIrpf,
+    decimal BaseReconocidaPendiente = 0m);
 
 /// <summary>Resultado de contabilizar: el gasto generado (y, en el futuro, el asiento).</summary>
 public sealed record ResultadoContabilizacion(Guid GastoId, Guid? AsientoId = null);

@@ -77,7 +77,8 @@ public sealed record RegistrarGastoComando(
     DateOnly? Fecha = null,
     Guid? FormaPagoId = null,
     Guid? ActividadNegocioId = null,
-    Guid? CentroCosteId = null);
+    Guid? CentroCosteId = null,
+    decimal BaseReconocidaPendiente = 0m);
 
 /// <summary>Caso de uso: registrar un gasto. Si se indica un proveedor, se copia su nombre.</summary>
 public sealed class RegistrarGasto
@@ -224,8 +225,9 @@ public sealed class RegistrarGasto
         }
 
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, "Gasto", g.Id, g.Concepto, g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
-            g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero));
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, g.Concepto, g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
+            g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
+            BaseReconocidaPendiente: comando.BaseReconocidaPendiente));
 
         _gastos.Agregar(g);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);

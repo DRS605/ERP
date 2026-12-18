@@ -381,14 +381,19 @@ public sealed class RecibirMercancia
     private readonly IRepositorioAlbaranes _albaranes;
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoCompras _unidad;
+    private readonly EncolarSalidaCompras _encolarSalida;
+    private readonly DespacharSalidaCompras _despacharSalida;
     private readonly IReloj _reloj;
     private readonly IEntradaInventarioCompras? _inventario;
     private readonly IAsignacionVentas? _asignacionVentas;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
+        EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida,
         IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null)
     {
-        _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj; _inventario = inventario; _asignacionVentas = asignacionVentas;
+        _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad;
+        _encolarSalida = encolarSalida; _despacharSalida = despacharSalida;
+        _reloj = reloj; _inventario = inventario; _asignacionVentas = asignacionVentas;
     }
 
     public async Task<Resultado<AlbaranDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, RecibirMercanciaComando comando, CancellationToken ct = default)
@@ -429,7 +434,20 @@ public sealed class RecibirMercancia
         }
 
         _albaranes.Agregar(albaran.Valor);
+
+        // Contabilización del albarán de compra (devengo anticipado). Se encola SIEMPRE en la misma
+        // transacción; Contabilidad decide si lo contabiliza según el ajuste de la empresa
+        // (ContabilizarAlbaranes). La base se valora con los precios del pedido de lo recibido.
+        var baseAlbaran = recepciones.Sum(r => r.Cantidad * pedido.Lineas.Single(l => l.Id == r.LineaPedidoId).PrecioUnitario);
+        if (baseAlbaran > 0m)
+        {
+            _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
+                SentidoContable.Compra, OrigenesContabilizacion.AlbaranCompra, albaran.Valor.Id, albaran.Valor.NumeroCompleto,
+                pedido.ProveedorId, pedido.ProveedorTexto, fecha, baseAlbaran, "IVA21", 0m, 0m, 0m, baseAlbaran));
+        }
+
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
         // Entrada automática en inventario: solo si se indicó almacén y la línea tiene artículo del catálogo.
         if (comando.AlmacenId is { } almacenId && _inventario is not null)
@@ -501,9 +519,13 @@ public sealed class FacturarPedido
         }
 
         var concepto = $"Compra a {pedido.ProveedorTexto}";
+        // Base ya recibida en albaranes. Si la empresa contabiliza albaranes, ese importe ya se reconoció
+        // contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto (si no, se ignora).
+        var baseRecibida = pedido.Lineas.Sum(l => l.CantidadRecibida * l.PrecioUnitario);
         var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto,
             DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), facturado.Valor,
-            string.IsNullOrWhiteSpace(comando.CodigoIva) ? "IVA21" : comando.CodigoIva!, comando.PorcentajeIrpf);
+            string.IsNullOrWhiteSpace(comando.CodigoIva) ? "IVA21" : comando.CodigoIva!, comando.PorcentajeIrpf,
+            baseRecibida);
 
         var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
         if (contabilizado.EsFallo)

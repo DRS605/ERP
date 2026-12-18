@@ -152,8 +152,32 @@ public sealed class PosterDocumento
 
     private static List<LineaAsiento> LineasCompra(DocumentoPendiente d, string cuentaGasto, string cuentaProveedor, string concepto)
     {
-        // Debe: gasto (base) + IVA soportado. Haber: retención + proveedores (total).
-        var lineas = new List<LineaAsiento> { new(cuentaGasto, d.BaseImponible, 0m, concepto) };
+        // Albarán de compra contabilizado (devengo anticipado): Debe gasto / Haber 4009 «proveedores,
+        // facturas pendientes de recibir», por la base, sin IVA ni cuenta de proveedor.
+        if (d.OrigenTipo == OrigenesContabilizacion.AlbaranCompra)
+        {
+            return new List<LineaAsiento>
+            {
+                new(cuentaGasto, d.BaseImponible, 0m, concepto),
+                new(PlanBasico.CuentaProveedoresPendienteRecibir, 0m, d.BaseImponible, concepto),
+            };
+        }
+
+        // Factura. Debe: 4009 (base ya recibida en albaranes), gasto (base restante) e IVA soportado.
+        // Haber: retención + proveedores (total).
+        var pendiente = Math.Clamp(d.BaseReconocidaPendiente, 0m, d.BaseImponible);
+        var lineas = new List<LineaAsiento>();
+        if (pendiente > 0m)
+        {
+            lineas.Add(new LineaAsiento(PlanBasico.CuentaProveedoresPendienteRecibir, pendiente, 0m, "Regulariza facturas pendientes de recibir"));
+        }
+
+        var gasto = d.BaseImponible - pendiente;
+        if (gasto > 0m)
+        {
+            lineas.Add(new LineaAsiento(cuentaGasto, gasto, 0m, concepto));
+        }
+
         if (d.CuotaIva > 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaIvaSoportado, d.CuotaIva, 0m, "IVA soportado"));
@@ -201,7 +225,8 @@ public sealed class EncolarDocumento : IColaContabilizacion
         // Contabilización del albarán (devengo anticipado): solo si la empresa lo tiene activado. Si no,
         // el albarán no genera asiento y la factura contabiliza el ingreso como siempre (sin tocar 4309).
         var contabilizarAlbaranes = config?.ContabilizarAlbaranes == true;
-        if (documento.OrigenTipo == OrigenesContabilizacion.AlbaranVenta && !contabilizarAlbaranes)
+        var esAlbaran = documento.OrigenTipo is OrigenesContabilizacion.AlbaranVenta or OrigenesContabilizacion.AlbaranCompra;
+        if (esAlbaran && !contabilizarAlbaranes)
         {
             return;
         }

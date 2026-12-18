@@ -26,6 +26,8 @@ public sealed class ComprasDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCom
 
     public DbSet<AlbaranCompra> Albaranes => Set<AlbaranCompra>();
 
+    public DbSet<AlxorCore.Compras.Dominio.MensajeSalida> MensajesSalida => Set<AlxorCore.Compras.Dominio.MensajeSalida>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

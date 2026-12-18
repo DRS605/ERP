@@ -130,6 +130,7 @@ public static class PlanBasico
     public const string CuentaIvaSoportado = "472"; // H.P. IVA soportado
     public const string CuentaRetencion = "4751";   // H.P. acreedora por retenciones (compras)
     public const string CuentaProveedores = "400";  // Proveedores
+    public const string CuentaProveedoresPendienteRecibir = "4009"; // Proveedores, facturas pendientes de recibir (albarán de compra contabilizado)
     public const string CuentaAcreedores = "410";    // Acreedores por prestaciones de servicios
     public const string CuentaVentas = "705";        // Prestaciones de servicios (ingreso genérico)
     public const string CuentaClientes = "430";      // Clientes
@@ -147,6 +148,7 @@ public static class PlanBasico
         ("430", "Clientes"),
         ("4309", "Clientes, facturas pendientes de formalizar"),
         ("400", "Proveedores"),
+        ("4009", "Proveedores, facturas pendientes de recibir"),
         ("410", "Acreedores por prestaciones de servicios"),
         ("472", "H.P. IVA soportado"),
         ("473", "H.P. retenciones y pagos a cuenta"),
