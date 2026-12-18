@@ -30,6 +30,27 @@ Además de la factura, se generan e imprimen/envían el **presupuesto**, la **ca
 **albarán de venta** (nota de entrega, sin importes, con hueco de «recibí conforme»). El cliente del
 albarán se toma de su pedido de origen.
 
+### Cabecera de gestión y logística del albarán de venta (Inc ALB1)
+
+El albarán de entrega lleva su propia **cabecera de gestión y logística**, que la factura hereda al
+facturarse. Son dimensiones **informativas**: no alteran importes ni movimientos de stock. Se fijan en la
+propia entrega (`POST /pedidos-venta/{id}/entregar`) con los campos opcionales del comando:
+
+| Bloque | Campos |
+|---|---|
+| Comercial | `ComercialId`, `ComercialNombre` (snapshot) |
+| Envío | `AlmacenId` + `AlmacenNombre` (almacén de salida), `DireccionEnvio` (lugar de entrega si difiere del fiscal) |
+| Expedición | `Incoterm` (Incoterms 2020; se descarta si no es válido), `TransportistaId` + `TransportistaNombre`, `Portes` (`NoAplica`/`Pagados`/`Debidos`) |
+| Transporte físico | `Matricula`, `Conductor`, `FechaSalida`, `FechaLlegada` |
+| Analítica | `CentroCosteId` |
+| Notas | `Observaciones` |
+
+Los métodos de dominio son `AlbaranVenta.EstablecerComercial` / `EstablecerEnvio` / `EstablecerExpedicion`
+/ `EstablecerTransporte` / `EstablecerCentroCoste` / `EstablecerObservaciones`, equivalentes a los de la
+factura más el bloque de transporte físico (matrícula/conductor/fechas), que es propio del albarán. El PDF
+del albarán imprime un bloque **«Envío y transporte»** solo con los campos informados. Todos los campos son
+opcionales; una entrega sin cabecera deja las dimensiones vacías (`Portes = NoAplica`).
+
 ## Correo
 
 `POST /…/enviar` con `{ "email": "..." }` envía el documento con el PDF adjunto. El envío es **real por

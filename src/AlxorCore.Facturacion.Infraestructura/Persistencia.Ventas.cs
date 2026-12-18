@@ -64,6 +64,23 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.Property(a => a.Referencia).HasColumnName("referencia").HasMaxLength(200);
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
 
+        // Cabecera de gestión y logística del albarán (todas opcionales).
+        builder.Property(a => a.ComercialId).HasColumnName("comercial_id");
+        builder.Property(a => a.ComercialNombre).HasColumnName("comercial_nombre").HasMaxLength(AlbaranVenta.LongitudMaximaTexto);
+        builder.Property(a => a.AlmacenId).HasColumnName("almacen_id");
+        builder.Property(a => a.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(AlbaranVenta.LongitudMaximaTexto);
+        builder.Property(a => a.DireccionEnvio).HasColumnName("direccion_envio").HasMaxLength(AlbaranVenta.LongitudMaximaDireccionEnvio);
+        builder.Property(a => a.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+        builder.Property(a => a.TransportistaId).HasColumnName("transportista_id");
+        builder.Property(a => a.TransportistaNombre).HasColumnName("transportista_nombre").HasMaxLength(AlbaranVenta.LongitudMaximaTexto);
+        builder.Property(a => a.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(a => a.Matricula).HasColumnName("matricula").HasMaxLength(AlbaranVenta.LongitudMaximaTexto);
+        builder.Property(a => a.Conductor).HasColumnName("conductor").HasMaxLength(AlbaranVenta.LongitudMaximaTexto);
+        builder.Property(a => a.FechaSalida).HasColumnName("fecha_salida");
+        builder.Property(a => a.FechaLlegada).HasColumnName("fecha_llegada");
+        builder.Property(a => a.CentroCosteId).HasColumnName("centro_coste_id");
+        builder.Property(a => a.Observaciones).HasColumnName("observaciones").HasMaxLength(AlbaranVenta.LongitudMaximaObservaciones);
+
         builder.OwnsMany(a => a.Lineas, linea =>
         {
             linea.ToTable("linea_albaran_venta");

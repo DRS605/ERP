@@ -23,9 +23,17 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
 
 public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad);
 
-public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia, IReadOnlyList<LineaAlbaranVentaDto> Lineas)
+public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
+    Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
+    string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
+    string? Matricula, string? Conductor, DateOnly? FechaSalida, DateOnly? FechaLlegada,
+    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaAlbaranVentaDto> Lineas)
 {
     public static AlbaranVentaDto Desde(AlbaranVenta a) => new(a.Id, a.PedidoId, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
+        a.ComercialId, a.ComercialNombre, a.AlmacenId, a.AlmacenNombre, a.DireccionEnvio,
+        a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
+        a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada,
+        a.CentroCosteId, a.Observaciones,
         a.Lineas.Select(l => new LineaAlbaranVentaDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad)).ToList());
 }
 
@@ -68,7 +76,12 @@ public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, Date
 
 public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 
-public sealed record EntregarPedidoComando(IReadOnlyList<EntregaLineaComando> Lineas, DateOnly? Fecha = null, string? Referencia = null);
+public sealed record EntregarPedidoComando(IReadOnlyList<EntregaLineaComando> Lineas, DateOnly? Fecha = null, string? Referencia = null,
+    Guid? ComercialId = null, string? ComercialNombre = null,
+    Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
+    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura Portes = PortesFactura.NoAplica,
+    string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
+    Guid? CentroCosteId = null, string? Observaciones = null);
 
 public sealed record FacturarPedidoVentaComando(DateOnly? FechaEmision = null, int? DiasVencimiento = null, Guid? FormaPagoId = null);
 
@@ -270,6 +283,14 @@ public sealed class EntregarPedido
         {
             return Resultado.Fallo<AlbaranVentaDto>(albaran.Error);
         }
+
+        // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
+        albaran.Valor.EstablecerComercial(comando.ComercialId, comando.ComercialNombre);
+        albaran.Valor.EstablecerEnvio(comando.AlmacenId, comando.AlmacenNombre, comando.DireccionEnvio);
+        albaran.Valor.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+        albaran.Valor.EstablecerTransporte(comando.Matricula, comando.Conductor, comando.FechaSalida, comando.FechaLlegada);
+        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        albaran.Valor.EstablecerObservaciones(comando.Observaciones);
 
         _albaranes.Agregar(albaran.Valor);
 

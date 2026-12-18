@@ -80,6 +80,141 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    // ----------------------------------------------------------------- Cabecera de gestión
+    // El albarán es el documento de entrega: lleva su propia cabecera comercial y logística, que la
+    // factura hereda al facturarse. Son dimensiones informativas (no alteran importes ni stock).
+    public const int LongitudMaximaTexto = 120;
+    public const int LongitudMaximaDireccionEnvio = 300;
+    public const int LongitudMaximaObservaciones = 1000;
+
+    /// <summary>Comercial/agente al que se atribuye la entrega (snapshot). Null = sin comercial.</summary>
+    public Guid? ComercialId { get; private set; }
+
+    /// <summary>Nombre del comercial en el momento de la entrega (para el documento y los listados).</summary>
+    public string? ComercialNombre { get; private set; }
+
+    /// <summary>Almacén de salida de la mercancía entregada (dimensión logística). Null = sin almacén.</summary>
+    public Guid? AlmacenId { get; private set; }
+
+    /// <summary>Nombre del almacén de salida (para el documento y los listados). Null = sin almacén.</summary>
+    public string? AlmacenNombre { get; private set; }
+
+    /// <summary>
+    /// Dirección de envío (lugar de entrega) cuando difiere de la dirección fiscal del cliente. Texto libre;
+    /// si está vacío, la entrega se hace en la dirección fiscal.
+    /// </summary>
+    public string? DireccionEnvio { get; private set; }
+
+    /// <summary>Condición de entrega (Incoterms 2020, p. ej. «EXW», «CIF»). Null = sin indicar.</summary>
+    public string? Incoterm { get; private set; }
+
+    /// <summary>Transportista de la expedición (snapshot). Null = sin transportista.</summary>
+    public Guid? TransportistaId { get; private set; }
+
+    /// <summary>Nombre del transportista (para el documento y los listados). Null = sin transportista.</summary>
+    public string? TransportistaNombre { get; private set; }
+
+    /// <summary>Condición de portes (quién paga el transporte). Informativa.</summary>
+    public PortesFactura Portes { get; private set; }
+
+    /// <summary>Matrícula del vehículo de la expedición. Null = sin indicar.</summary>
+    public string? Matricula { get; private set; }
+
+    /// <summary>Nombre del conductor de la expedición. Null = sin indicar.</summary>
+    public string? Conductor { get; private set; }
+
+    /// <summary>Fecha de salida de la mercancía del almacén. Null = sin indicar.</summary>
+    public DateOnly? FechaSalida { get; private set; }
+
+    /// <summary>Fecha de llegada prevista/real al destino. Null = sin indicar.</summary>
+    public DateOnly? FechaLlegada { get; private set; }
+
+    /// <summary>Centro de coste al que se imputa la entrega (dimensión analítica). Null = sin centro.</summary>
+    public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>Observaciones del albarán, que se imprimen en el documento. Opcional.</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Fija el comercial de la entrega (id y nombre). Null/vacío = sin comercial.</summary>
+    public void EstablecerComercial(Guid? comercialId, string? nombre)
+    {
+        if (comercialId is { } c && c != Guid.Empty)
+        {
+            ComercialId = c;
+            ComercialNombre = Recortar(nombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            ComercialId = null;
+            ComercialNombre = null;
+        }
+    }
+
+    /// <summary>Fija el almacén de salida (id y nombre) y la dirección de envío de la entrega.</summary>
+    public void EstablecerEnvio(Guid? almacenId, string? almacenNombre, string? direccionEnvio)
+    {
+        if (almacenId is { } a && a != Guid.Empty)
+        {
+            AlmacenId = a;
+            AlmacenNombre = Recortar(almacenNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            AlmacenId = null;
+            AlmacenNombre = null;
+        }
+
+        DireccionEnvio = Recortar(direccionEnvio, LongitudMaximaDireccionEnvio);
+    }
+
+    /// <summary>Fija la condición de entrega: Incoterm, transportista de la expedición y condición de portes.</summary>
+    public void EstablecerExpedicion(string? incoterm, Guid? transportistaId, string? transportistaNombre, PortesFactura portes)
+    {
+        var codigo = incoterm?.Trim().ToUpperInvariant();
+        Incoterm = !string.IsNullOrWhiteSpace(codigo) && Factura.IncotermsValidos.Contains(codigo) ? codigo : null;
+
+        if (transportistaId is { } t && t != Guid.Empty)
+        {
+            TransportistaId = t;
+            TransportistaNombre = Recortar(transportistaNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            TransportistaId = null;
+            TransportistaNombre = null;
+        }
+
+        Portes = portes;
+    }
+
+    /// <summary>Fija los datos físicos del transporte: matrícula, conductor y fechas de salida/llegada.</summary>
+    public void EstablecerTransporte(string? matricula, string? conductor, DateOnly? fechaSalida, DateOnly? fechaLlegada)
+    {
+        Matricula = Recortar(matricula, LongitudMaximaTexto);
+        Conductor = Recortar(conductor, LongitudMaximaTexto);
+        FechaSalida = fechaSalida;
+        FechaLlegada = fechaLlegada;
+    }
+
+    /// <summary>Imputa la entrega a un centro de coste. Null/vacío = sin centro.</summary>
+    public void EstablecerCentroCoste(Guid? centroCosteId) =>
+        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+
+    /// <summary>Fija las observaciones del albarán (se recortan a su longitud máxima).</summary>
+    public void EstablecerObservaciones(string? observaciones) =>
+        Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+
+    private static string? Recortar(string? valor, int max)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return null;
+        }
+
+        var limpio = valor.Trim();
+        return limpio.Length > max ? limpio[..max] : limpio;
+    }
+
     public IReadOnlyList<LineaAlbaranVenta> Lineas => _lineas;
 
     public static Resultado<AlbaranVenta> Crear(Guid empresaId, Guid pedidoId, Guid clienteId, string clienteNombre, int numero, DateOnly fecha, string? referencia,

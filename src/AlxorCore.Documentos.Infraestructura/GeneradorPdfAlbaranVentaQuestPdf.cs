@@ -1,5 +1,6 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
@@ -48,7 +49,28 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                     {
                         cliente.Item().Text("Cliente").Bold();
                         cliente.Item().Text(clienteNombre);
+                        if (!string.IsNullOrWhiteSpace(albaran.DireccionEnvio))
+                        {
+                            cliente.Item().Text($"Envío a: {albaran.DireccionEnvio}").FontColor(Colors.Grey.Darken1);
+                        }
                     });
+
+                    var transporte = DatosTransporte(albaran);
+                    if (transporte.Count > 0)
+                    {
+                        col.Item().PaddingBottom(10).Column(bloque =>
+                        {
+                            bloque.Item().Text("Envío y transporte").Bold().FontColor(color);
+                            foreach (var (etiqueta, valor) in transporte)
+                            {
+                                bloque.Item().Text(texto =>
+                                {
+                                    texto.Span($"{etiqueta}: ").SemiBold();
+                                    texto.Span(valor);
+                                });
+                            }
+                        });
+                    }
 
                     col.Item().Table(tabla =>
                     {
@@ -87,5 +109,58 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
         });
 
         return documento.GeneratePdf();
+    }
+
+    /// <summary>Pares (etiqueta, valor) del bloque de envío/transporte, solo con los campos informados.</summary>
+    private static List<(string Etiqueta, string Valor)> DatosTransporte(AlbaranVentaDto a)
+    {
+        var datos = new List<(string, string)>();
+        if (!string.IsNullOrWhiteSpace(a.AlmacenNombre))
+        {
+            datos.Add(("Almacén de salida", a.AlmacenNombre));
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.TransportistaNombre))
+        {
+            datos.Add(("Transportista", a.TransportistaNombre));
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.Matricula))
+        {
+            datos.Add(("Matrícula", a.Matricula));
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.Conductor))
+        {
+            datos.Add(("Conductor", a.Conductor));
+        }
+
+        if (a.FechaSalida is { } salida)
+        {
+            datos.Add(("Salida", salida.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (a.FechaLlegada is { } llegada)
+        {
+            datos.Add(("Llegada", llegada.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.Incoterm))
+        {
+            datos.Add(("Incoterm", a.Incoterm));
+        }
+
+        var portes = a.Portes switch
+        {
+            PortesFactura.Pagados => "Portes pagados",
+            PortesFactura.Debidos => "Portes debidos",
+            _ => null,
+        };
+        if (portes is not null)
+        {
+            datos.Add(("Portes", portes));
+        }
+
+        return datos;
     }
 }
