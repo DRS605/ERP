@@ -4,6 +4,19 @@ using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Compras.Dominio;
 
+/// <summary>Condición de los portes de la recepción (quién paga el transporte). Informativa.</summary>
+public enum PortesCompra
+{
+    /// <summary>No se indica condición de portes.</summary>
+    NoAplica = 0,
+
+    /// <summary>Portes pagados: el transporte lo paga el proveedor (origen).</summary>
+    Pagados = 1,
+
+    /// <summary>Portes debidos: el transporte lo paga el receptor a la entrega.</summary>
+    Debidos = 2,
+}
+
 /// <summary>Línea de un albarán de recepción (referencia a la línea del pedido).</summary>
 public sealed class LineaAlbaran
 {
@@ -67,6 +80,115 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>
     public string? Referencia { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
+
+    // ----------------------------------------------------------------- Cabecera de gestión
+    // El albarán de recepción lleva su propia cabecera logística (almacén de entrada, transporte,
+    // centro de coste, observaciones). Son dimensiones informativas: no alteran importes ni stock.
+    public const int LongitudMaximaTexto = 120;
+    public const int LongitudMaximaObservaciones = 1000;
+
+    /// <summary>Incoterms 2020 admitidos como condición de entrega.</summary>
+    public static readonly IReadOnlySet<string> IncotermsValidos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    { "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP" };
+
+    /// <summary>Almacén de entrada de la mercancía recibida (dimensión logística). Null = sin almacén.</summary>
+    public Guid? AlmacenId { get; private set; }
+
+    /// <summary>Nombre del almacén de entrada (para el documento y los listados). Null = sin almacén.</summary>
+    public string? AlmacenNombre { get; private set; }
+
+    /// <summary>Condición de entrega (Incoterms 2020, p. ej. «EXW», «CIF»). Null = sin indicar.</summary>
+    public string? Incoterm { get; private set; }
+
+    /// <summary>Transportista de la recepción (snapshot). Null = sin transportista.</summary>
+    public Guid? TransportistaId { get; private set; }
+
+    /// <summary>Nombre del transportista (para el documento y los listados). Null = sin transportista.</summary>
+    public string? TransportistaNombre { get; private set; }
+
+    /// <summary>Condición de portes (quién paga el transporte). Informativa.</summary>
+    public PortesCompra Portes { get; private set; }
+
+    /// <summary>Matrícula del vehículo de la recepción. Null = sin indicar.</summary>
+    public string? Matricula { get; private set; }
+
+    /// <summary>Nombre del conductor de la recepción. Null = sin indicar.</summary>
+    public string? Conductor { get; private set; }
+
+    /// <summary>Fecha de salida de la mercancía del origen. Null = sin indicar.</summary>
+    public DateOnly? FechaSalida { get; private set; }
+
+    /// <summary>Fecha de llegada de la mercancía al almacén. Null = sin indicar.</summary>
+    public DateOnly? FechaLlegada { get; private set; }
+
+    /// <summary>Centro de coste al que se imputa la recepción (dimensión analítica). Null = sin centro.</summary>
+    public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>Observaciones del albarán, que se imprimen en el documento. Opcional.</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Fija el almacén de entrada (id y nombre). Null/vacío = sin almacén.</summary>
+    public void EstablecerAlmacen(Guid? almacenId, string? almacenNombre)
+    {
+        if (almacenId is { } a && a != Guid.Empty)
+        {
+            AlmacenId = a;
+            AlmacenNombre = Recortar(almacenNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            AlmacenId = null;
+            AlmacenNombre = null;
+        }
+    }
+
+    /// <summary>Fija la condición de entrega: Incoterm, transportista de la recepción y condición de portes.</summary>
+    public void EstablecerExpedicion(string? incoterm, Guid? transportistaId, string? transportistaNombre, PortesCompra portes)
+    {
+        var codigo = incoterm?.Trim().ToUpperInvariant();
+        Incoterm = !string.IsNullOrWhiteSpace(codigo) && IncotermsValidos.Contains(codigo) ? codigo : null;
+
+        if (transportistaId is { } t && t != Guid.Empty)
+        {
+            TransportistaId = t;
+            TransportistaNombre = Recortar(transportistaNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            TransportistaId = null;
+            TransportistaNombre = null;
+        }
+
+        Portes = portes;
+    }
+
+    /// <summary>Fija los datos físicos del transporte: matrícula, conductor y fechas de salida/llegada.</summary>
+    public void EstablecerTransporte(string? matricula, string? conductor, DateOnly? fechaSalida, DateOnly? fechaLlegada)
+    {
+        Matricula = Recortar(matricula, LongitudMaximaTexto);
+        Conductor = Recortar(conductor, LongitudMaximaTexto);
+        FechaSalida = fechaSalida;
+        FechaLlegada = fechaLlegada;
+    }
+
+    /// <summary>Imputa la recepción a un centro de coste. Null/vacío = sin centro.</summary>
+    public void EstablecerCentroCoste(Guid? centroCosteId) =>
+        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+
+    /// <summary>Fija las observaciones del albarán (se recortan a su longitud máxima).</summary>
+    public void EstablecerObservaciones(string? observaciones) =>
+        Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+
+    private static string? Recortar(string? valor, int max)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return null;
+        }
+
+        var limpio = valor.Trim();
+        return limpio.Length > max ? limpio[..max] : limpio;
+    }
 
     public IReadOnlyList<LineaAlbaran> Lineas => _lineas;
 

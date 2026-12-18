@@ -33,9 +33,15 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
 
 public sealed record LineaAlbaranDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad);
 
-public sealed record AlbaranDto(Guid Id, Guid PedidoId, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia, IReadOnlyList<LineaAlbaranDto> Lineas)
+public sealed record AlbaranDto(Guid Id, Guid PedidoId, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
+    Guid? AlmacenId, string? AlmacenNombre, string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesCompra Portes,
+    string? Matricula, string? Conductor, DateOnly? FechaSalida, DateOnly? FechaLlegada,
+    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaAlbaranDto> Lineas)
 {
     public static AlbaranDto Desde(AlbaranCompra a) => new(a.Id, a.PedidoId, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
+        a.AlmacenId, a.AlmacenNombre, a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
+        a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada,
+        a.CentroCosteId, a.Observaciones,
         a.Lineas.Select(l => new LineaAlbaranDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad)).ToList());
 }
 
@@ -108,7 +114,10 @@ public sealed record RecepcionLineaComando(Guid LineaPedidoId, decimal Cantidad,
 /// proveedor+almacén o solo almacén).
 /// </summary>
 public sealed record RecibirMercanciaComando(IReadOnlyList<RecepcionLineaComando> Lineas, DateOnly? Fecha = null,
-    string? Referencia = null, Guid? AlmacenId = null);
+    string? Referencia = null, Guid? AlmacenId = null, string? AlmacenNombre = null,
+    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesCompra Portes = PortesCompra.NoAplica,
+    string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
+    Guid? CentroCosteId = null, string? Observaciones = null);
 
 public sealed record FacturarPedidoComando(string? CodigoIva = "IVA21", decimal PorcentajeIrpf = 0m);
 
@@ -432,6 +441,13 @@ public sealed class RecibirMercancia
         {
             return Resultado.Fallo<AlbaranDto>(albaran.Error);
         }
+
+        // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
+        albaran.Valor.EstablecerAlmacen(comando.AlmacenId, comando.AlmacenNombre);
+        albaran.Valor.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+        albaran.Valor.EstablecerTransporte(comando.Matricula, comando.Conductor, comando.FechaSalida, comando.FechaLlegada);
+        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        albaran.Valor.EstablecerObservaciones(comando.Observaciones);
 
         _albaranes.Agregar(albaran.Valor);
 

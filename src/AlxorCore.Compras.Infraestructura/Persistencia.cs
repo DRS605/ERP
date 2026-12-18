@@ -115,6 +115,21 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
         builder.Property(a => a.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(a => a.Referencia).HasColumnName("referencia").HasMaxLength(120);
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
+
+        // Cabecera de gestión y logística del albarán de recepción (todas opcionales).
+        builder.Property(a => a.AlmacenId).HasColumnName("almacen_id");
+        builder.Property(a => a.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(AlbaranCompra.LongitudMaximaTexto);
+        builder.Property(a => a.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+        builder.Property(a => a.TransportistaId).HasColumnName("transportista_id");
+        builder.Property(a => a.TransportistaNombre).HasColumnName("transportista_nombre").HasMaxLength(AlbaranCompra.LongitudMaximaTexto);
+        builder.Property(a => a.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(a => a.Matricula).HasColumnName("matricula").HasMaxLength(AlbaranCompra.LongitudMaximaTexto);
+        builder.Property(a => a.Conductor).HasColumnName("conductor").HasMaxLength(AlbaranCompra.LongitudMaximaTexto);
+        builder.Property(a => a.FechaSalida).HasColumnName("fecha_salida");
+        builder.Property(a => a.FechaLlegada).HasColumnName("fecha_llegada");
+        builder.Property(a => a.CentroCosteId).HasColumnName("centro_coste_id");
+        builder.Property(a => a.Observaciones).HasColumnName("observaciones").HasMaxLength(AlbaranCompra.LongitudMaximaObservaciones);
+
         builder.OwnsMany(a => a.Lineas, l =>
         {
             l.ToTable("linea_albaran");

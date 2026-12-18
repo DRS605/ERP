@@ -19,6 +19,13 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    recepciones parciales; `RecibidoCompleto` indica si ya llegó todo. Numeración **por empresa ·
    ejercicio**. Si se indica un **almacén** al recibir, cada línea con artículo genera una **entrada
    automática de stock** en la ubicación por defecto (proveedor+almacén o, si no hay, la del almacén).
+   Lleva además una **cabecera de gestión y logística** (Inc ALB1b), análoga a la del albarán de venta:
+   almacén de entrada (`AlmacenId` + `AlmacenNombre`), expedición (`Incoterm` 2020, `TransportistaId` +
+   `TransportistaNombre`, `Portes` = `NoAplica`/`Pagados`/`Debidos`), transporte físico (`Matricula`,
+   `Conductor`, `FechaSalida`, `FechaLlegada`), `CentroCosteId` y `Observaciones`. Todos opcionales y
+   **informativos** (no alteran importes ni stock); se fijan en el propio comando de recepción con
+   `AlbaranCompra.EstablecerAlmacen` / `EstablecerExpedicion` / `EstablecerTransporte` /
+   `EstablecerCentroCoste` / `EstablecerObservaciones`.
 4. **Factura** — facturar el pedido lo marca `Facturado` y lo **contabiliza**: crea el gasto con
    IVA soportado (modo Simple) y, en modo Completo, además el asiento de partida doble.
 
