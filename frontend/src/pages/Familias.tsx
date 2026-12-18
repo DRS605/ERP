@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-// Pantalla piloto de la migración a React (estrangulador, opción C): el maestro de familias de
-// artículos sobre los mismos endpoints que usa la interfaz clásica (/familias, /impuestos).
+// Maestro de familias de artículos como ÁRBOL visual (familia → subfamilia) con su contabilización
+// por familia a la vista, y las reglas por familia + tipo de tercero (que caen a una cuenta general).
 
 interface Familia {
   id: string;
@@ -20,130 +19,177 @@ interface Familia {
   codigoIvaDefecto: string | null;
   margenObjetivo: number | null;
 }
-
-interface Impuesto {
-  codigo: string;
-  nombre: string;
-  porcentaje: number;
-}
+interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
+interface TipoTercero { id: string; nombre: string; ambito: string; }
+interface Regla { id: string; sentido: string; familia: string | null; tipoTercero: string | null; cuentaCodigo: string; especificidad: number; }
 
 interface Form {
-  nombre: string;
-  codigo: string;
-  padreId: string;
-  cuentaVentas: string;
-  cuentaCompras: string;
-  codigoIvaDefecto: string;
-  margenObjetivo: string;
-  activo: boolean;
+  nombre: string; codigo: string; padreId: string;
+  cuentaVentas: string; cuentaCompras: string; codigoIvaDefecto: string; margenObjetivo: string; activo: boolean;
 }
 const vacio: Form = { nombre: "", codigo: "", padreId: "", cuentaVentas: "", cuentaCompras: "", codigoIvaDefecto: "", margenObjetivo: "", activo: true };
+
+interface ReglaForm { sentido: string; familia: string; tipoTercero: string; cuentaCodigo: string; }
+const reglaVacia: ReglaForm = { sentido: "Venta", familia: "", tipoTercero: "", cuentaCodigo: "" };
 
 export function Familias() {
   const toast = useToast();
   const [familias, setFamilias] = useState<Familia[] | null>(null);
   const [impuestos, setImpuestos] = useState<Impuesto[]>([]);
+  const [tipos, setTipos] = useState<TipoTercero[]>([]);
+  const [reglas, setReglas] = useState<Regla[] | null>(null);
   const [error, setError] = useState("");
   const [verInactivas, setVerInactivas] = useState(false);
+  const [colapsadas, setColapsadas] = useState<Set<string>>(new Set());
+
   const [editando, setEditando] = useState<Familia | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [form, setForm] = useState<Form>(vacio);
 
+  const [reglaAbierta, setReglaAbierta] = useState(false);
+  const [reglaEditando, setReglaEditando] = useState<Regla | null>(null);
+  const [reglaForm, setReglaForm] = useState<ReglaForm>(reglaVacia);
+
   const cargar = useCallback(() => {
     api.get<Familia[]>("/familias").then(setFamilias).catch((e: Error) => setError(e.message));
   }, []);
-
+  const cargarReglas = useCallback(() => {
+    api.get<Regla[]>("/contabilidad/reglas").then(setReglas).catch(() => setReglas([]));
+  }, []);
   useEffect(cargar, [cargar]);
+  useEffect(cargarReglas, [cargarReglas]);
   useEffect(() => {
     api.get<Impuesto[]>("/impuestos").then(setImpuestos).catch(() => setImpuestos([]));
+    api.get<TipoTercero[]>("/tipos-tercero").then(setTipos).catch(() => setTipos([]));
   }, []);
 
-  const visibles = useMemo(
-    () => (familias ?? []).filter((f) => verInactivas || f.activo),
-    [familias, verInactivas],
-  );
+  // Árbol a partir de la lista plana (cada familia trae padreId y nivel).
+  const porPadre = useMemo(() => {
+    const m = new Map<string | null, Familia[]>();
+    for (const f of familias ?? []) {
+      if (!verInactivas && !f.activo) continue;
+      const k = f.padreId;
+      (m.get(k) ?? m.set(k, []).get(k)!).push(f);
+    }
+    for (const arr of m.values()) arr.sort((a, b) => (a.codigo ?? a.nombre).localeCompare(b.codigo ?? b.nombre, "es"));
+    return m;
+  }, [familias, verInactivas]);
 
-  function abrirNuevo() {
-    setForm(vacio);
-    setEditando(null);
-    setAbierto(true);
+  function alternar(id: string) {
+    setColapsadas((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   }
 
+  function abrirNuevo(padreId = "") { setForm({ ...vacio, padreId }); setEditando(null); setAbierto(true); }
   function abrirEdicion(f: Familia) {
     setForm({
-      nombre: f.nombre,
-      codigo: f.codigo ?? "",
-      padreId: f.padreId ?? "",
-      cuentaVentas: f.cuentaVentas ?? "",
-      cuentaCompras: f.cuentaCompras ?? "",
-      codigoIvaDefecto: f.codigoIvaDefecto ?? "",
-      margenObjetivo: f.margenObjetivo != null ? String(f.margenObjetivo) : "",
-      activo: f.activo,
+      nombre: f.nombre, codigo: f.codigo ?? "", padreId: f.padreId ?? "",
+      cuentaVentas: f.cuentaVentas ?? "", cuentaCompras: f.cuentaCompras ?? "",
+      codigoIvaDefecto: f.codigoIvaDefecto ?? "", margenObjetivo: f.margenObjetivo != null ? String(f.margenObjetivo) : "", activo: f.activo,
     });
-    setEditando(f);
-    setAbierto(true);
+    setEditando(f); setAbierto(true);
   }
 
   async function guardar() {
     const cuerpo = {
-      nombre: form.nombre.trim(),
-      codigo: form.codigo.trim() || null,
-      padreId: form.padreId || null,
-      cuentaVentas: form.cuentaVentas.trim() || null,
-      cuentaCompras: form.cuentaCompras.trim() || null,
+      nombre: form.nombre.trim(), codigo: form.codigo.trim() || null, padreId: form.padreId || null,
+      cuentaVentas: form.cuentaVentas.trim() || null, cuentaCompras: form.cuentaCompras.trim() || null,
       codigoIvaDefecto: form.codigoIvaDefecto || null,
-      margenObjetivo: form.margenObjetivo.trim() === "" ? null : Number(form.margenObjetivo),
-      activo: form.activo,
+      margenObjetivo: form.margenObjetivo.trim() === "" ? null : Number(form.margenObjetivo), activo: form.activo,
     };
-    if (editando) await api.put(`/familias/${editando.id}`, cuerpo);
-    else await api.post("/familias", cuerpo);
-    setAbierto(false);
-    toast("Familia guardada.", "ok");
-    cargar();
-  }
-
-  async function eliminar() {
-    if (!editando) return;
-    if (!window.confirm(`¿Eliminar la familia «${editando.nombre}»?`)) return;
     try {
-      await api.del(`/familias/${editando.id}`);
-      setAbierto(false);
-      toast("Familia eliminada.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo eliminar.", "err");
-    }
+      if (editando) await api.put(`/familias/${editando.id}`, cuerpo);
+      else await api.post("/familias", cuerpo);
+      setAbierto(false); toast("Familia guardada.", "ok"); cargar();
+    } catch (e) { toast(e instanceof Error ? e.message : "No se pudo guardar.", "err"); }
+  }
+  async function eliminar() {
+    if (!editando || !window.confirm(`¿Eliminar la familia «${editando.nombre}»?`)) return;
+    try { await api.del(`/familias/${editando.id}`); setAbierto(false); toast("Familia eliminada.", "ok"); cargar(); }
+    catch (e) { toast(e instanceof Error ? e.message : "No se pudo eliminar.", "err"); }
   }
 
-  // Opciones de padre: cualquier familia salvo la que se edita (no puede ser su propio padre).
-  const padres = (familias ?? []).filter((f) => f.id !== editando?.id);
+  function abrirReglaNueva() { setReglaForm(reglaVacia); setReglaEditando(null); setReglaAbierta(true); }
+  function abrirReglaEdicion(r: Regla) {
+    setReglaForm({ sentido: r.sentido, familia: r.familia ?? "", tipoTercero: r.tipoTercero ?? "", cuentaCodigo: r.cuentaCodigo });
+    setReglaEditando(r); setReglaAbierta(true);
+  }
+  async function guardarRegla() {
+    const cuerpo = {
+      sentido: reglaForm.sentido, familia: reglaForm.familia.trim() || null,
+      tipoTercero: reglaForm.tipoTercero.trim() || null, cuentaCodigo: reglaForm.cuentaCodigo.trim(),
+    };
+    if (!cuerpo.cuentaCodigo) { toast("Indica la cuenta.", "err"); return; }
+    try {
+      if (reglaEditando) await api.put(`/contabilidad/reglas/${reglaEditando.id}`, cuerpo);
+      else await api.post("/contabilidad/reglas", cuerpo);
+      setReglaAbierta(false); toast("Regla guardada.", "ok"); cargarReglas();
+    } catch (e) { toast(e instanceof Error ? e.message : "No se pudo guardar la regla.", "err"); }
+  }
+  async function eliminarRegla(r: Regla) {
+    if (!window.confirm("¿Eliminar esta regla?")) return;
+    try { await api.del(`/contabilidad/reglas/${r.id}`); toast("Regla eliminada.", "ok"); cargarReglas(); }
+    catch (e) { toast(e instanceof Error ? e.message : "No se pudo eliminar.", "err"); }
+  }
 
-  const columnas: Columna<Familia>[] = [
-    { clave: "codigo", titulo: "Código", render: (f) => (f.codigo ? <strong className="mono">{f.codigo}</strong> : <span className="muted">—</span>) },
-    {
-      clave: "nombre",
-      titulo: "Nombre",
-      render: (f) => (
-        <span style={{ paddingLeft: f.nivel * 18 }}>
-          {f.nivel > 0 && <span className="muted" style={{ marginRight: 6 }}>└</span>}
-          {f.nombre}
-        </span>
-      ),
-    },
-    { clave: "iva", titulo: "IVA", render: (f) => f.codigoIvaDefecto ?? <span className="muted">—</span> },
-    { clave: "cuenta", titulo: "Cuenta ventas", render: (f) => (f.cuentaVentas ? <span className="mono">{f.cuentaVentas}</span> : <span className="muted">—</span>) },
-    { clave: "estado", titulo: "Estado", render: (f) => (f.activo ? <span className="pill ok">Activa</span> : <span className="muted">Inactiva</span>) },
-  ];
+  const padres = (familias ?? []).filter((f) => f.id !== editando?.id);
+  const raices = porPadre.get(null) ?? [];
+
+  function ambitoRegla(r: Regla): string {
+    if (r.familia && r.tipoTercero) return `${r.familia} · ${r.tipoTercero}`;
+    if (r.familia) return r.familia;
+    if (r.tipoTercero) return `Cualquier familia · ${r.tipoTercero}`;
+    return "General";
+  }
+
+  function Nodo({ f }: { f: Familia }) {
+    const hijos = porPadre.get(f.id) ?? [];
+    const tieneHijos = hijos.length > 0;
+    const colapsado = colapsadas.has(f.id);
+    return (
+      <>
+        <div className="fam-fila" style={{ paddingLeft: 12 + f.nivel * 22 }} onClick={() => abrirEdicion(f)}>
+          <button
+            className="fam-chevron"
+            aria-label={tieneHijos ? (colapsado ? "Expandir" : "Contraer") : undefined}
+            onClick={(e) => { e.stopPropagation(); if (tieneHijos) alternar(f.id); }}
+            style={{ visibility: tieneHijos ? "visible" : "hidden" }}
+          >{colapsado ? "▸" : "▾"}</button>
+          {f.codigo && <span className="mono fam-cod">{f.codigo}</span>}
+          <span className="fam-nom" style={{ fontWeight: f.nivel === 0 ? 650 : 500 }}>{f.nombre}</span>
+          {!f.activo && <span className="pill" style={{ fontSize: 11 }}>Inactiva</span>}
+          <span className="fam-chips">
+            {f.codigoIvaDefecto && <span className="fam-chip">{f.codigoIvaDefecto}</span>}
+            {f.cuentaVentas && <span className="fam-chip" title="Cuenta de ventas">V·<span className="mono">{f.cuentaVentas}</span></span>}
+            {f.cuentaCompras && <span className="fam-chip" title="Cuenta de compras">C·<span className="mono">{f.cuentaCompras}</span></span>}
+          </span>
+          <button className="btn ghost small fam-add" title="Añadir subfamilia" onClick={(e) => { e.stopPropagation(); abrirNuevo(f.id); }}>+ sub</button>
+        </div>
+        {tieneHijos && !colapsado && hijos.map((h) => <Nodo key={h.id} f={h} />)}
+      </>
+    );
+  }
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}>
+      <style>{`
+        .fam-fila{display:flex;align-items:center;gap:10px;padding-top:9px;padding-bottom:9px;padding-right:12px;border-top:1px solid var(--line);cursor:pointer}
+        .fam-fila:first-child{border-top:0}
+        .fam-fila:hover{background:var(--field)}
+        .fam-chevron{border:0;background:transparent;color:var(--muted);cursor:pointer;width:18px;padding:0;font-size:12px;line-height:1}
+        .fam-cod{font-size:12px;color:var(--muted);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+        .fam-nom{color:var(--ink)}
+        .fam-chips{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+        .fam-chip{font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 7px;white-space:nowrap}
+        .fam-add{opacity:0;transition:opacity .12s}
+        .fam-fila:hover .fam-add{opacity:1}
+        @media(max-width:860px){.fam-chips{display:none}.fam-add{opacity:1}}
+      `}</style>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
         <h1 style={{ margin: 0 }}>Familias</h1>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button className="btn small secondary" onClick={() => setVerInactivas((v) => !v)}>
-            {verInactivas ? "Ocultar inactivas" : "Ver inactivas"}
-          </button>
-          <button className="btn small" onClick={abrirNuevo}>+ Nueva familia</button>
+          <button className="btn small secondary" onClick={() => setVerInactivas((v) => !v)}>{verInactivas ? "Ocultar inactivas" : "Ver inactivas"}</button>
+          <button className="btn small" onClick={() => abrirNuevo()}>+ Nueva familia</button>
         </div>
       </div>
 
@@ -152,15 +198,48 @@ export function Familias() {
 
       {familias && (
         <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={visibles} claveFila={(f) => f.id} onFila={abrirEdicion} vacio="Sin familias." />
+          {raices.length === 0 ? <p className="muted" style={{ padding: 16, margin: 0 }}>Sin familias.</p> : raices.map((f) => <Nodo key={f.id} f={f} />)}
         </div>
       )}
 
+      {/* Reglas de contabilización: por familia y/o tipo de tercero; si ninguna encaja, cuenta general. */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, margin: "28px 0 12px", flexWrap: "wrap" }}>
+        <h2 style={{ margin: 0 }}>Reglas de contabilización</h2>
+        <button className="btn small" onClick={abrirReglaNueva}>+ Nueva regla</button>
+      </div>
+      <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
+        {reglas === null ? <p className="muted" style={{ padding: 16, margin: 0 }}>Cargando…</p> : reglas.length === 0 ? (
+          <p className="muted" style={{ padding: 16, margin: 0 }}>Sin reglas: cada documento usa la cuenta general (705 ventas / 629 compras) o la de su familia.</p>
+        ) : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr style={{ color: "var(--muted)", textAlign: "left" }}>
+                <th style={{ padding: "8px 12px", fontWeight: 600 }}>Sentido</th>
+                <th style={{ padding: "8px 12px", fontWeight: 600 }}>Ámbito</th>
+                <th style={{ padding: "8px 12px", fontWeight: 600 }}>Cuenta</th>
+                <th style={{ padding: "8px 12px" }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {reglas.map((r) => (
+                <tr key={r.id} style={{ borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => abrirReglaEdicion(r)}>
+                  <td style={{ padding: "8px 12px" }}><span className="pill" style={{ fontSize: 11 }}>{r.sentido}</span></td>
+                  <td style={{ padding: "8px 12px" }}>{ambitoRegla(r)}</td>
+                  <td style={{ padding: "8px 12px" }}><strong className="mono">{r.cuentaCodigo}</strong></td>
+                  <td style={{ padding: "8px 12px", textAlign: "right" }}>
+                    <button className="btn ghost small" onClick={(e) => { e.stopPropagation(); void eliminarRegla(r); }} style={{ color: "var(--neg)" }}>Eliminar</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
       {abierto && (
-        <Modal titulo={editando ? `Editar ${editando.nombre}` : "Nueva familia"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
+        <Modal titulo={editando ? `Editar ${editando.nombre}` : form.padreId ? "Nueva subfamilia" : "Nueva familia"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
           <label htmlFor="f_nombre">Nombre</label>
           <input id="f_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
-
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="f_codigo">Código</label>
@@ -170,13 +249,10 @@ export function Familias() {
               <label htmlFor="f_padre">Familia padre</label>
               <select id="f_padre" value={form.padreId} onChange={(e) => setForm({ ...form, padreId: e.target.value })}>
                 <option value="">— Raíz —</option>
-                {padres.map((p) => (
-                  <option key={p.id} value={p.id}>{p.rutaCompleta}</option>
-                ))}
+                {padres.map((p) => <option key={p.id} value={p.id}>{p.rutaCompleta}</option>)}
               </select>
             </div>
           </div>
-
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="f_cv">Cuenta de ventas</label>
@@ -187,15 +263,12 @@ export function Familias() {
               <input id="f_cc" value={form.cuentaCompras} onChange={(e) => setForm({ ...form, cuentaCompras: e.target.value })} placeholder="p. ej. 600000" />
             </div>
           </div>
-
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="f_iva">IVA por defecto</label>
               <select id="f_iva" value={form.codigoIvaDefecto} onChange={(e) => setForm({ ...form, codigoIvaDefecto: e.target.value })}>
                 <option value="">— Hereda / sin fijar —</option>
-                {impuestos.map((i) => (
-                  <option key={i.codigo} value={i.codigo}>{i.nombre} ({i.porcentaje}%)</option>
-                ))}
+                {impuestos.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre} ({i.porcentaje}%)</option>)}
               </select>
             </div>
             <div>
@@ -203,16 +276,48 @@ export function Familias() {
               <input id="f_margen" type="number" value={form.margenObjetivo} onChange={(e) => setForm({ ...form, margenObjetivo: e.target.value })} placeholder="Opcional" />
             </div>
           </div>
-
           {editando && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-                <input type="checkbox" style={{ width: "auto" }} checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} />
-                Activa
+                <input type="checkbox" style={{ width: "auto" }} checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} /> Activa
               </label>
               <button type="button" className="btn small secondary" onClick={eliminar} style={{ color: "var(--neg)" }}>Eliminar</button>
             </div>
           )}
+        </Modal>
+      )}
+
+      {reglaAbierta && (
+        <Modal titulo={reglaEditando ? "Editar regla" : "Nueva regla de contabilización"} onGuardar={guardarRegla} onCerrar={() => setReglaAbierta(false)}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="r_sentido">Sentido</label>
+              <select id="r_sentido" value={reglaForm.sentido} onChange={(e) => setReglaForm({ ...reglaForm, sentido: e.target.value })}>
+                <option value="Venta">Venta (ingreso)</option>
+                <option value="Compra">Compra (gasto)</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="r_cuenta">Cuenta</label>
+              <input id="r_cuenta" value={reglaForm.cuentaCodigo} onChange={(e) => setReglaForm({ ...reglaForm, cuentaCodigo: e.target.value })} placeholder="p. ej. 700000" />
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="r_familia">Familia</label>
+              <select id="r_familia" value={reglaForm.familia} onChange={(e) => setReglaForm({ ...reglaForm, familia: e.target.value })}>
+                <option value="">— Cualquiera —</option>
+                {(familias ?? []).map((f) => <option key={f.id} value={f.nombre}>{f.rutaCompleta}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="r_tipo">Tipo de tercero</label>
+              <select id="r_tipo" value={reglaForm.tipoTercero} onChange={(e) => setReglaForm({ ...reglaForm, tipoTercero: e.target.value })}>
+                <option value="">— Cualquiera —</option>
+                {tipos.map((t) => <option key={t.id} value={t.nombre}>{t.nombre}</option>)}
+              </select>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

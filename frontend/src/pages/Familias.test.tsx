@@ -55,4 +55,19 @@ describe("Familias (pantalla piloto)", () => {
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/familias", expect.objectContaining({ nombre: "Snacks" })));
   });
+
+  it("muestra las reglas de contabilización y crea una nueva", async () => {
+    get.mockImplementation((ruta: string) => {
+      if (ruta === "/familias") return Promise.resolve(FAMILIAS);
+      if (ruta === "/contabilidad/reglas") return Promise.resolve([{ id: "r1", sentido: "Venta", familia: "Bebidas", tipoTercero: null, cuentaCodigo: "705001", especificidad: 2 }]);
+      return Promise.resolve([]);
+    });
+    post.mockResolvedValue({});
+    montar();
+    expect(await screen.findByText("705001")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("+ Nueva regla"));
+    fireEvent.change(screen.getByLabelText("Cuenta"), { target: { value: "700000" } });
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/contabilidad/reglas", expect.objectContaining({ cuentaCodigo: "700000", sentido: "Venta" })));
+  });
 });
