@@ -6,6 +6,7 @@ using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Recepcion.Aplicacion;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Compras.Aplicacion;
 
@@ -201,13 +202,14 @@ public sealed class CrearPedido
     private readonly IRepositorioPedidos _pedidos;
     private readonly IRepositorioSolicitudes _solicitudes;
     private readonly IConsultaProveedores _proveedores;
+    private readonly IBloqueosTercero _bloqueos;
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj)
     {
-        _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
+        _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
     }
 
     public async Task<Resultado<PedidoDto>> EjecutarAsync(Guid empresaId, CrearPedidoComando comando, CancellationToken ct = default)
@@ -223,6 +225,17 @@ public sealed class CrearPedido
             }
 
             proveedorTexto = proveedor.Nombre;
+
+            // Veta el pedido si el proveedor está bloqueado para compras en la empresa activa.
+            if (proveedor.SujetoId is { } sujetoId)
+            {
+                var fechaBloqueo = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+                var motivo = await _bloqueos.MotivoBloqueoActivoAsync(sujetoId, ProcesoBloqueado.Compras, fechaBloqueo, ct).ConfigureAwait(false);
+                if (motivo is not null)
+                {
+                    return Resultado.Fallo<PedidoDto>(Error.Conflicto("proveedor.bloqueado", $"Proveedor bloqueado para compras: {motivo}"));
+                }
+            }
         }
 
         SolicitudCompra? solicitud = null;

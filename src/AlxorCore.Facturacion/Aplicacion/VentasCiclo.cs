@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -101,19 +102,34 @@ public sealed class CrearPedidoVenta
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IConsultaClientes _clientes;
+    private readonly IBloqueosTercero _bloqueos;
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReloj _reloj;
 
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
-        IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
+        IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
     {
         _pedidos = pedidos;
         _presupuestos = presupuestos;
         _clientes = clientes;
+        _bloqueos = bloqueos;
         _resolverSerie = resolverSerie;
         _unidad = unidad;
         _reloj = reloj;
+    }
+
+    /// <summary>Veta el pedido si el cliente está bloqueado para ventas en la empresa activa; null si no lo está.</summary>
+    private async Task<Error?> BloqueoVentasAsync(Guid? sujetoId, DateOnly? fechaOpt, CancellationToken ct)
+    {
+        if (sujetoId is not { } s)
+        {
+            return null;
+        }
+
+        var fecha = fechaOpt ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var motivo = await _bloqueos.MotivoBloqueoActivoAsync(s, ProcesoBloqueado.Ventas, fecha, ct).ConfigureAwait(false);
+        return motivo is null ? null : Error.Conflicto("cliente.bloqueado", $"Cliente bloqueado para ventas: {motivo}");
     }
 
     public async Task<Resultado<PedidoVentaDto>> EjecutarAsync(Guid empresaId, CrearPedidoVentaComando comando, CancellationToken ct = default)
@@ -123,6 +139,11 @@ public sealed class CrearPedidoVenta
         if (cliente is null)
         {
             return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
+        }
+
+        if (await BloqueoVentasAsync(cliente.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
 
         var lineas = (comando.Lineas ?? Array.Empty<LineaPedidoVentaComando>())
@@ -145,6 +166,12 @@ public sealed class CrearPedidoVenta
         if (presupuesto is null)
         {
             return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("presupuesto.no_encontrado", "No se encontró el presupuesto."));
+        }
+
+        var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
+        if (await BloqueoVentasAsync(cliente?.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
 
         var lineas = presupuesto.Lineas

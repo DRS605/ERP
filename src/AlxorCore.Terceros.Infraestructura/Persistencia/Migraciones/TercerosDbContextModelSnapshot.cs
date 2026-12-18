@@ -108,6 +108,61 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.ToTable("agricultor", "terceros");
                 });
 
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.BloqueoTercero", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateOnly?>("FechaFin")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_fin");
+
+                    b.Property<DateOnly?>("FechaInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_inicio");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("motivo");
+
+                    b.Property<string>("Proceso")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("proceso");
+
+                    b.Property<Guid>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "SujetoId", "Activo")
+                        .HasDatabaseName("ix_bloqueo_tercero_empresa_sujeto_activo");
+
+                    b.ToTable("bloqueo_tercero", "terceros");
+                });
+
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.CategoriaTercero", b =>
                 {
                     b.Property<Guid>("Id")

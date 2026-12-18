@@ -125,6 +125,34 @@ UI: botón **«Condiciones»** en cada cliente y proveedor.
 > 200, cierre) ya los proporciona el módulo **Contabilidad**; este overlay es la capa de terceros que
 > lo complementa y que alimenta la cartera de tesorería.
 
+## Bloqueo de tercero por proceso (Inc TER1)
+
+Equivale al `AcreedorBloqueos` de Hispatec: permite **vetar operar con un tercero** en ventas, compras o
+ambos, con **motivo obligatorio** y **vigencia** opcional. Es un control más fino que el límite de riesgo:
+no mira importes, impide la operación. `BloqueoTercero` es **por empresa** y apunta al `SujetoId` (la
+identidad fiscal compartida por los roles de cliente y proveedor), así que un bloqueo de «ventas» veta al
+cliente y uno de «compras» veta al proveedor del mismo sujeto.
+
+- `Proceso` — `Ventas`, `Compras` o `Todo`.
+- `Motivo` — obligatorio; se muestra al intentar operar.
+- `FechaInicio` / `FechaFin` — vigencia (ambas opcionales: sin fechas = indefinido).
+- `Activo` — se **levanta** desactivándolo (no se borra, para conservar el histórico).
+
+**Enforcement.** Al crear un **pedido de venta** se comprueba el bloqueo de `Ventas` del sujeto del cliente
+(`cliente.bloqueado`, 409); al crear un **pedido de compra**, el de `Compras` del sujeto del proveedor
+(`proveedor.bloqueado`, 409). El puerto de solo lectura `IBloqueosTercero.MotivoBloqueoActivoAsync` resuelve
+el motivo del primer bloqueo vigente que aplique; la empresa activa la aplica el filtro multiempresa.
+
+### API
+
+- `GET /sujetos/{id}/bloqueos` — bloqueos del tercero en la empresa activa (`cliente.leer`).
+- `POST /sujetos/{id}/bloqueos` — crea un bloqueo (proceso, motivo, vigencia) (`cliente.gestionar`).
+- `DELETE /sujetos/bloqueos/{bid}` — levanta un bloqueo (`cliente.gestionar`).
+
+Persistencia: esquema `terceros`, tabla `bloqueo_tercero` (empresa-scoped vía filtro multiempresa),
+migración `BloqueoTercero`. **Tests**: unitarios de vigencia/proceso/levantar; integración del veto de
+pedidos de venta y compra y de la independencia ventas↔compras del mismo sujeto.
+
 ## Direcciones, contactos y cuentas bancarias (1:N por sujeto)
 
 El `Sujeto` deja de tener una única dirección embebida: ahora cuelgan de él tres colecciones **1:N**

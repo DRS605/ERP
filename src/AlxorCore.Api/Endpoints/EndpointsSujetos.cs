@@ -96,7 +96,25 @@ public static class EndpointsSujetos
         sujetos.MapDelete("/cuentas-bancarias/{bid:guid}", async (Guid bid, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(bid, ct).ConfigureAwait(false)).ASinContenido())
             .WithSummary("Elimina una cuenta bancaria.").RequierePermiso(Permisos.ClienteGestionar);
 
+        // --- Bloqueos de tercero por proceso (ventas/compras) en la empresa activa ---
+        sujetos.MapGet("/{id:guid}/bloqueos", async (Guid id, ListarBloqueosTercero caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Bloqueos de un tercero (por proceso) en la empresa activa.").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/bloqueos", (Guid id, DatosBloqueoTercero datos, IContextoEmpresa contexto, CrearBloqueoTercero caso, CancellationToken ct) => CrearBloqueoAsync(id, datos, contexto, caso, ct))
+            .WithSummary("Bloquea un tercero para ventas, compras o todo (con motivo y vigencia).").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapDelete("/bloqueos/{bid:guid}", async (Guid bid, LevantarBloqueoTercero caso, CancellationToken ct) => (await caso.EjecutarAsync(bid, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Levanta (desactiva) un bloqueo de tercero.").RequierePermiso(Permisos.ClienteGestionar);
+
         return rutas;
+    }
+
+    private static async Task<IResult> CrearBloqueoAsync(Guid sujetoId, DatosBloqueoTercero datos, IContextoEmpresa contexto, CrearBloqueoTercero caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, sujetoId, datos, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> CondicionesAsync(TipoTercero tipo, Guid terceroId, ObtenerCondicionesTercero caso, CancellationToken ct) =>

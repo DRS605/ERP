@@ -64,6 +64,13 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerCondicionesTercero>();
         servicios.AddScoped<GuardarCondicionesTercero>();
 
+        servicios.AddScoped<RepositorioBloqueosTercero>();
+        servicios.AddScoped<IRepositorioBloqueosTercero>(sp => sp.GetRequiredService<RepositorioBloqueosTercero>());
+        servicios.AddScoped<IBloqueosTercero>(sp => sp.GetRequiredService<RepositorioBloqueosTercero>());
+        servicios.AddScoped<CrearBloqueoTercero>();
+        servicios.AddScoped<ListarBloqueosTercero>();
+        servicios.AddScoped<LevantarBloqueoTercero>();
+
         servicios.AddScoped<IRepositorioContactabilidad, RepositorioContactabilidad>();
         servicios.AddScoped<DireccionesSujeto>();
         servicios.AddScoped<ContactosSujeto>();

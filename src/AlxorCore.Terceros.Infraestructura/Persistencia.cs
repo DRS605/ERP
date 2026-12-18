@@ -45,6 +45,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<CuentaBancariaSujeto> CuentasBancariasSujeto => Set<CuentaBancariaSujeto>();
 
+    public DbSet<BloqueoTercero> BloqueosTercero => Set<BloqueoTercero>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -817,6 +819,58 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
         _contexto.CondicionesTerceros.SingleOrDefaultAsync(c => c.Tipo == tipo && c.TerceroId == terceroId, ct);
 
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
+}
+
+internal sealed class ConfiguracionBloqueoTercero : IEntityTypeConfiguration<BloqueoTercero>
+{
+    public void Configure(EntityTypeBuilder<BloqueoTercero> builder)
+    {
+        builder.ToTable("bloqueo_tercero");
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).HasColumnName("id");
+        builder.Property(b => b.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(b => b.SujetoId).HasColumnName("sujeto_id").IsRequired();
+        builder.Property(b => b.Proceso).HasColumnName("proceso").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(b => b.Motivo).HasColumnName("motivo").HasMaxLength(BloqueoTercero.LongitudMaximaMotivo).IsRequired();
+        builder.Property(b => b.FechaInicio).HasColumnName("fecha_inicio");
+        builder.Property(b => b.FechaFin).HasColumnName("fecha_fin");
+        builder.Property(b => b.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(b => b.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(b => b.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+
+        builder.HasIndex(b => new { b.EmpresaId, b.SujetoId, b.Activo }).HasDatabaseName("ix_bloqueo_tercero_empresa_sujeto_activo");
+        builder.Ignore(b => b.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioBloqueosTercero : IRepositorioBloqueosTercero, IBloqueosTercero
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioBloqueosTercero(TercerosDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(BloqueoTercero bloqueo) => _contexto.BloqueosTercero.Add(bloqueo);
+
+    public Task<BloqueoTercero?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.BloqueosTercero.SingleOrDefaultAsync(b => b.Id == id, ct);
+
+    public async Task<IReadOnlyList<BloqueoTerceroDto>> ListarPorSujetoAsync(Guid sujetoId, CancellationToken ct = default)
+    {
+        var bloqueos = await _contexto.BloqueosTercero.AsNoTracking()
+            .Where(b => b.SujetoId == sujetoId)
+            .OrderByDescending(b => b.Activo).ThenByDescending(b => b.CreadoEn)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return bloqueos.Select(BloqueoTerceroDto.Desde).ToList();
+    }
+
+    public async Task<string?> MotivoBloqueoActivoAsync(Guid sujetoId, ProcesoBloqueado proceso, DateOnly fecha, CancellationToken ct = default)
+    {
+        var candidatos = await _contexto.BloqueosTercero.AsNoTracking()
+            .Where(b => b.SujetoId == sujetoId && b.Activo
+                && (b.Proceso == ProcesoBloqueado.Todo || b.Proceso == proceso))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return candidatos.FirstOrDefault(b => b.AplicaA(proceso, fecha))?.Motivo;
+    }
 }
 
 internal sealed class ConfiguracionDireccionSujeto : IEntityTypeConfiguration<DireccionSujeto>
