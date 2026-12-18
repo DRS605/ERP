@@ -118,6 +118,116 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    // ----------------------------------------------------------------- Cabecera de gestión
+    // El pedido es el origen del ciclo: lleva la cabecera comercial y logística que el albarán y la
+    // factura heredan si no se indica otra cosa. Son dimensiones informativas (no alteran importes).
+    public const int LongitudMaximaDireccionEnvio = 300;
+    public const int LongitudMaximaObservaciones = 1000;
+
+    /// <summary>Comercial/agente al que se atribuye el pedido (snapshot). Null = sin comercial.</summary>
+    public Guid? ComercialId { get; private set; }
+
+    /// <summary>Nombre del comercial (para el documento y los listados). Null = sin comercial.</summary>
+    public string? ComercialNombre { get; private set; }
+
+    /// <summary>Almacén previsto de salida de la mercancía. Null = sin almacén.</summary>
+    public Guid? AlmacenId { get; private set; }
+
+    /// <summary>Nombre del almacén previsto de salida. Null = sin almacén.</summary>
+    public string? AlmacenNombre { get; private set; }
+
+    /// <summary>Dirección de envío cuando difiere de la dirección fiscal del cliente. Null = dirección fiscal.</summary>
+    public string? DireccionEnvio { get; private set; }
+
+    /// <summary>Condición de entrega (Incoterms 2020). Null = sin indicar.</summary>
+    public string? Incoterm { get; private set; }
+
+    /// <summary>Transportista previsto de la expedición (snapshot). Null = sin transportista.</summary>
+    public Guid? TransportistaId { get; private set; }
+
+    /// <summary>Nombre del transportista previsto. Null = sin transportista.</summary>
+    public string? TransportistaNombre { get; private set; }
+
+    /// <summary>Condición de portes (quién paga el transporte). Informativa.</summary>
+    public PortesFactura Portes { get; private set; }
+
+    /// <summary>Centro de coste al que se imputa el pedido (dimensión analítica). Null = sin centro.</summary>
+    public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>Observaciones del pedido, que se imprimen en el documento. Opcional.</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Fija el comercial del pedido (id y nombre). Null/vacío = sin comercial.</summary>
+    public void EstablecerComercial(Guid? comercialId, string? nombre)
+    {
+        if (comercialId is { } c && c != Guid.Empty)
+        {
+            ComercialId = c;
+            ComercialNombre = Recortar(nombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            ComercialId = null;
+            ComercialNombre = null;
+        }
+    }
+
+    /// <summary>Fija el almacén previsto de salida (id y nombre) y la dirección de envío del pedido.</summary>
+    public void EstablecerEnvio(Guid? almacenId, string? almacenNombre, string? direccionEnvio)
+    {
+        if (almacenId is { } a && a != Guid.Empty)
+        {
+            AlmacenId = a;
+            AlmacenNombre = Recortar(almacenNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            AlmacenId = null;
+            AlmacenNombre = null;
+        }
+
+        DireccionEnvio = Recortar(direccionEnvio, LongitudMaximaDireccionEnvio);
+    }
+
+    /// <summary>Fija la condición de entrega: Incoterm, transportista previsto y condición de portes.</summary>
+    public void EstablecerExpedicion(string? incoterm, Guid? transportistaId, string? transportistaNombre, PortesFactura portes)
+    {
+        var codigo = incoterm?.Trim().ToUpperInvariant();
+        Incoterm = !string.IsNullOrWhiteSpace(codigo) && Factura.IncotermsValidos.Contains(codigo) ? codigo : null;
+
+        if (transportistaId is { } t && t != Guid.Empty)
+        {
+            TransportistaId = t;
+            TransportistaNombre = Recortar(transportistaNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            TransportistaId = null;
+            TransportistaNombre = null;
+        }
+
+        Portes = portes;
+    }
+
+    /// <summary>Imputa el pedido a un centro de coste. Null/vacío = sin centro.</summary>
+    public void EstablecerCentroCoste(Guid? centroCosteId) =>
+        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+
+    /// <summary>Fija las observaciones del pedido (se recortan a su longitud máxima).</summary>
+    public void EstablecerObservaciones(string? observaciones) =>
+        Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+
+    private static string? Recortar(string? valor, int max)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return null;
+        }
+
+        var limpio = valor.Trim();
+        return limpio.Length > max ? limpio[..max] : limpio;
+    }
+
     public IReadOnlyList<LineaPedidoVenta> Lineas => _lineas;
 
     public decimal Total => Redondeo.Dos(_lineas.Sum(l => l.Base));

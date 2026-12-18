@@ -13,10 +13,16 @@ public sealed record LineaPedidoVentaDto(Guid Id, Guid? ProductoId, string Descr
     decimal PorcentajeDescuento, string CodigoIva, decimal Base, decimal CantidadServida, decimal CantidadFacturada, decimal PendienteServir);
 
 public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid ClienteId, string ClienteNombre,
-    DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto, IReadOnlyList<LineaPedidoVentaDto> Lineas)
+    DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto,
+    Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
+    string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
+    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaPedidoVentaDto> Lineas)
 {
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
+        p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
+        p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
+        p.CentroCosteId, p.Observaciones,
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
             l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir)).ToList());
 }
@@ -70,7 +76,11 @@ public interface IConsultaAlbaranesVenta
 public sealed record LineaPedidoVentaComando(string Descripcion, decimal Cantidad, decimal PrecioUnitario,
     string? CodigoIva = "IVA21", decimal PorcentajeDescuento = 0m, Guid? ProductoId = null);
 
-public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null);
+public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
+    Guid? ComercialId = null, string? ComercialNombre = null,
+    Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
+    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura Portes = PortesFactura.NoAplica,
+    Guid? CentroCosteId = null, string? Observaciones = null);
 
 public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null);
 
@@ -118,7 +128,14 @@ public sealed class CrearPedidoVenta
         var lineas = (comando.Lineas ?? Array.Empty<LineaPedidoVentaComando>())
             .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva ?? "IVA21")).ToList();
 
-        return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct).ConfigureAwait(false);
+        return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct, p =>
+        {
+            p.EstablecerComercial(comando.ComercialId, comando.ComercialNombre);
+            p.EstablecerEnvio(comando.AlmacenId, comando.AlmacenNombre, comando.DireccionEnvio);
+            p.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+            p.EstablecerCentroCoste(comando.CentroCosteId);
+            p.EstablecerObservaciones(comando.Observaciones);
+        }).ConfigureAwait(false);
     }
 
     public async Task<Resultado<PedidoVentaDto>> DesdePresupuestoAsync(Guid empresaId, CrearPedidoDesdePresupuestoComando comando, CancellationToken ct = default)
@@ -136,7 +153,7 @@ public sealed class CrearPedidoVenta
     }
 
     private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
-        List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct)
+        List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct, Action<PedidoVenta>? aplicarCabecera = null)
     {
         var fecha = fechaOpt ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
@@ -147,6 +164,7 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(pedido.Error);
         }
 
+        aplicarCabecera?.Invoke(pedido.Valor);
         _pedidos.Agregar(pedido.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoVentaDto.Desde(pedido.Valor));
@@ -285,12 +303,15 @@ public sealed class EntregarPedido
         }
 
         // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
-        albaran.Valor.EstablecerComercial(comando.ComercialId, comando.ComercialNombre);
-        albaran.Valor.EstablecerEnvio(comando.AlmacenId, comando.AlmacenNombre, comando.DireccionEnvio);
-        albaran.Valor.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+        // El albarán HEREDA del pedido cada campo que la entrega no indique expresamente.
+        albaran.Valor.EstablecerComercial(comando.ComercialId ?? pedido.ComercialId, comando.ComercialNombre ?? pedido.ComercialNombre);
+        albaran.Valor.EstablecerEnvio(comando.AlmacenId ?? pedido.AlmacenId, comando.AlmacenNombre ?? pedido.AlmacenNombre,
+            comando.DireccionEnvio ?? pedido.DireccionEnvio);
+        albaran.Valor.EstablecerExpedicion(comando.Incoterm ?? pedido.Incoterm, comando.TransportistaId ?? pedido.TransportistaId,
+            comando.TransportistaNombre ?? pedido.TransportistaNombre, comando.Portes == PortesFactura.NoAplica ? pedido.Portes : comando.Portes);
         albaran.Valor.EstablecerTransporte(comando.Matricula, comando.Conductor, comando.FechaSalida, comando.FechaLlegada);
-        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId);
-        albaran.Valor.EstablecerObservaciones(comando.Observaciones);
+        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId ?? pedido.CentroCosteId);
+        albaran.Valor.EstablecerObservaciones(comando.Observaciones ?? pedido.Observaciones);
 
         _albaranes.Agregar(albaran.Valor);
 
@@ -387,8 +408,18 @@ public sealed class FacturarPedidoVenta
         // ingreso. Si no lo hace, Contabilidad ignora este importe y la factura contabiliza como siempre.
         var baseReconocida = pedido.Lineas.Sum(l => l.CantidadServida * l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m));
 
+        // La factura HEREDA la cabecera de gestión del pedido (comercial, almacén, envío, expedición,
+        // centro de coste, observaciones). EmitirFactura resuelve los nombres a partir de los IDs.
         var comandoFactura = new EmitirFacturaComando(
             pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId,
+            CentroCosteId: pedido.CentroCosteId,
+            Observaciones: pedido.Observaciones,
+            ComercialId: pedido.ComercialId,
+            AlmacenId: pedido.AlmacenId,
+            DireccionEnvio: pedido.DireccionEnvio,
+            Incoterm: pedido.Incoterm,
+            TransportistaId: pedido.TransportistaId,
+            Portes: pedido.Portes,
             BaseReconocidaPendiente: baseReconocida);
 
         var factura = await _emitir.EjecutarAsync(empresaId, comandoFactura, ct).ConfigureAwait(false);

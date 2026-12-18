@@ -30,6 +30,21 @@ Además de la factura, se generan e imprimen/envían el **presupuesto**, la **ca
 **albarán de venta** (nota de entrega, sin importes, con hueco de «recibí conforme»). El cliente del
 albarán se toma de su pedido de origen.
 
+### Cabecera de gestión en el pedido de venta y herencia (Inc ALB2)
+
+El **pedido de venta** es el origen del ciclo y lleva su propia cabecera de gestión: comercial, almacén
+previsto de salida (`AlmacenId` + `AlmacenNombre`), dirección de envío, expedición (`Incoterm`,
+`TransportistaId` + `TransportistaNombre`, `Portes`), centro de coste y observaciones. Se fija al crear el
+pedido (`POST /pedidos-venta`) con los campos opcionales del comando, con los métodos de dominio
+`PedidoVenta.EstablecerComercial` / `EstablecerEnvio` / `EstablecerExpedicion` / `EstablecerCentroCoste` /
+`EstablecerObservaciones`.
+
+**Herencia pedido → albarán → factura.** El albarán hereda del pedido **cada campo que la entrega no
+indique** (`comando.X ?? pedido.X`); la factura hereda del pedido la cabecera de gestión al facturarse
+(`FacturarPedidoVenta` traslada comercial, almacén, dirección, expedición, centro de coste y observaciones
+al `EmitirFacturaComando`, que resuelve los nombres a partir de los IDs). Así el dato se captura una vez en
+el pedido y fluye al resto de documentos, sin volver a teclearlo.
+
 ### Cabecera de gestión y logística del albarán de venta (Inc ALB1)
 
 El albarán de entrega lleva su propia **cabecera de gestión y logística**, que la factura hereda al
