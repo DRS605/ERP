@@ -8,6 +8,14 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
 1. **Solicitud de compra** (`SolicitudCompra`) — petición interna de aprovisionamiento (qué se
    necesita y cuánto). Estados: `Borrador → Aprobada → Convertida` / `Rechazada`.
+   El **pedido de compra** lleva además una **cabecera de gestión** (Inc ALB2b): almacén previsto de
+   entrada (`AlmacenId` + `AlmacenNombre`), expedición (`Incoterm`, `TransportistaId` + `TransportistaNombre`,
+   `Portes`), `CentroCosteId` y `Observaciones`, con los métodos `PedidoCompra.EstablecerAlmacen` /
+   `EstablecerExpedicion` / `EstablecerCentroCoste` / `EstablecerObservaciones`. El **albarán de recepción
+   la hereda**: toma del pedido cada campo que la recepción no indique (`comando.X ?? pedido.X`), de modo
+   que el dato se captura una vez en el pedido y fluye a la recepción. (La factura de compra es un gasto vía
+   `IContabilizador`; heredar el centro de coste al gasto queda como mejora de la vía de contabilización.)
+
 2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor (con precios). Se puede crear
    desde una solicitud aprobada (que queda `Convertida`). Estados: `Borrador → Confirmado →
    Recibido → Facturado` / `Cancelado`. Cada línea lleva **cantidad**, **cantidad recibida**,

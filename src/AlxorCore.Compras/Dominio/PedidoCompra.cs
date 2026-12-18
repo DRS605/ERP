@@ -111,6 +111,90 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    // ----------------------------------------------------------------- Cabecera de gestión
+    // El pedido de compra es el origen del ciclo de aprovisionamiento: lleva la cabecera logística que
+    // el albarán de recepción (y la factura de compra) heredan si no se indica otra cosa. Son
+    // dimensiones informativas: no alteran importes ni stock.
+    public const int LongitudMaximaObservaciones = 1000;
+
+    /// <summary>Almacén previsto de entrada de la mercancía. Null = sin almacén.</summary>
+    public Guid? AlmacenId { get; private set; }
+
+    /// <summary>Nombre del almacén previsto de entrada. Null = sin almacén.</summary>
+    public string? AlmacenNombre { get; private set; }
+
+    /// <summary>Condición de entrega (Incoterms 2020). Null = sin indicar.</summary>
+    public string? Incoterm { get; private set; }
+
+    /// <summary>Transportista previsto de la recepción (snapshot). Null = sin transportista.</summary>
+    public Guid? TransportistaId { get; private set; }
+
+    /// <summary>Nombre del transportista previsto. Null = sin transportista.</summary>
+    public string? TransportistaNombre { get; private set; }
+
+    /// <summary>Condición de portes (quién paga el transporte). Informativa.</summary>
+    public PortesCompra Portes { get; private set; }
+
+    /// <summary>Centro de coste al que se imputa el pedido (dimensión analítica). Null = sin centro.</summary>
+    public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>Observaciones del pedido, que se imprimen en el documento. Opcional.</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Fija el almacén previsto de entrada (id y nombre). Null/vacío = sin almacén.</summary>
+    public void EstablecerAlmacen(Guid? almacenId, string? almacenNombre)
+    {
+        if (almacenId is { } a && a != Guid.Empty)
+        {
+            AlmacenId = a;
+            AlmacenNombre = Recortar(almacenNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            AlmacenId = null;
+            AlmacenNombre = null;
+        }
+    }
+
+    /// <summary>Fija la condición de entrega: Incoterm, transportista previsto y condición de portes.</summary>
+    public void EstablecerExpedicion(string? incoterm, Guid? transportistaId, string? transportistaNombre, PortesCompra portes)
+    {
+        var codigo = incoterm?.Trim().ToUpperInvariant();
+        Incoterm = !string.IsNullOrWhiteSpace(codigo) && AlbaranCompra.IncotermsValidos.Contains(codigo) ? codigo : null;
+
+        if (transportistaId is { } t && t != Guid.Empty)
+        {
+            TransportistaId = t;
+            TransportistaNombre = Recortar(transportistaNombre, LongitudMaximaTexto);
+        }
+        else
+        {
+            TransportistaId = null;
+            TransportistaNombre = null;
+        }
+
+        Portes = portes;
+    }
+
+    /// <summary>Imputa el pedido a un centro de coste. Null/vacío = sin centro.</summary>
+    public void EstablecerCentroCoste(Guid? centroCosteId) =>
+        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+
+    /// <summary>Fija las observaciones del pedido (se recortan a su longitud máxima).</summary>
+    public void EstablecerObservaciones(string? observaciones) =>
+        Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+
+    private static string? Recortar(string? valor, int max)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return null;
+        }
+
+        var limpio = valor.Trim();
+        return limpio.Length > max ? limpio[..max] : limpio;
+    }
+
     public IReadOnlyList<LineaPedido> Lineas => _lineas;
 
     public decimal Total => Redondeo.Dos(_lineas.Sum(l => l.Importe));

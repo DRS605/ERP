@@ -80,6 +80,17 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
         builder.Property(p => p.SolicitudOrigenId).HasColumnName("solicitud_origen_id");
         builder.Property(p => p.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
+
+        // Cabecera de gestión y logística del pedido (todas opcionales; el albarán la hereda).
+        builder.Property(p => p.AlmacenId).HasColumnName("almacen_id");
+        builder.Property(p => p.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
+        builder.Property(p => p.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+        builder.Property(p => p.TransportistaId).HasColumnName("transportista_id");
+        builder.Property(p => p.TransportistaNombre).HasColumnName("transportista_nombre").HasMaxLength(PedidoCompra.LongitudMaximaTexto);
+        builder.Property(p => p.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(p => p.CentroCosteId).HasColumnName("centro_coste_id");
+        builder.Property(p => p.Observaciones).HasColumnName("observaciones").HasMaxLength(PedidoCompra.LongitudMaximaObservaciones);
+
         builder.OwnsMany(p => p.Lineas, l =>
         {
             l.ToTable("linea_pedido");

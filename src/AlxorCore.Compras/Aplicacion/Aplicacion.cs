@@ -23,10 +23,14 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
     decimal Importe, decimal CantidadRecibida, decimal CantidadFacturada, decimal PendienteRecibir);
 
 public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid? ProveedorId, string ProveedorTexto, DateOnly Fecha,
-    Guid? SolicitudOrigenId, decimal Total, bool RecibidoCompleto, IReadOnlyList<LineaPedidoDto> Lineas)
+    Guid? SolicitudOrigenId, decimal Total, bool RecibidoCompleto,
+    Guid? AlmacenId, string? AlmacenNombre, string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesCompra Portes,
+    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaPedidoDto> Lineas)
 {
     public static PedidoDto Desde(PedidoCompra p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ProveedorId, p.ProveedorTexto,
         p.Fecha, p.SolicitudOrigenId, p.Total, p.RecibidoCompleto,
+        p.AlmacenId, p.AlmacenNombre, p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
+        p.CentroCosteId, p.Observaciones,
         p.Lineas.Select(l => new LineaPedidoDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Importe,
             l.CantidadRecibida, l.CantidadFacturada, l.PendienteRecibir)).ToList());
 }
@@ -104,7 +108,10 @@ public sealed record CrearSolicitudComando(IReadOnlyList<LineaSolicitudComando> 
 
 public sealed record LineaPedidoComando(string Descripcion, decimal Cantidad, decimal PrecioUnitario, Guid? ProductoId = null);
 public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<LineaPedidoComando> Lineas,
-    Guid? ProveedorId = null, DateOnly? Fecha = null, Guid? SolicitudOrigenId = null);
+    Guid? ProveedorId = null, DateOnly? Fecha = null, Guid? SolicitudOrigenId = null,
+    Guid? AlmacenId = null, string? AlmacenNombre = null,
+    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesCompra Portes = PortesCompra.NoAplica,
+    Guid? CentroCosteId = null, string? Observaciones = null);
 
 public sealed record RecepcionLineaComando(Guid LineaPedidoId, decimal Cantidad, string? Lote = null);
 
@@ -238,6 +245,12 @@ public sealed class CrearPedido
         {
             return Resultado.Fallo<PedidoDto>(pedido.Error);
         }
+
+        // Cabecera de gestión y logística del pedido (dimensiones informativas; el albarán la hereda).
+        pedido.Valor.EstablecerAlmacen(comando.AlmacenId, comando.AlmacenNombre);
+        pedido.Valor.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+        pedido.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        pedido.Valor.EstablecerObservaciones(comando.Observaciones);
 
         if (solicitud is not null)
         {
@@ -443,11 +456,14 @@ public sealed class RecibirMercancia
         }
 
         // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
-        albaran.Valor.EstablecerAlmacen(comando.AlmacenId, comando.AlmacenNombre);
-        albaran.Valor.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+        // El albarán HEREDA del pedido cada campo que la recepción no indique expresamente. La entrada
+        // automática de stock sigue atada al almacén que indique la propia recepción (comando.AlmacenId).
+        albaran.Valor.EstablecerAlmacen(comando.AlmacenId ?? pedido.AlmacenId, comando.AlmacenNombre ?? pedido.AlmacenNombre);
+        albaran.Valor.EstablecerExpedicion(comando.Incoterm ?? pedido.Incoterm, comando.TransportistaId ?? pedido.TransportistaId,
+            comando.TransportistaNombre ?? pedido.TransportistaNombre, comando.Portes == PortesCompra.NoAplica ? pedido.Portes : comando.Portes);
         albaran.Valor.EstablecerTransporte(comando.Matricula, comando.Conductor, comando.FechaSalida, comando.FechaLlegada);
-        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId);
-        albaran.Valor.EstablecerObservaciones(comando.Observaciones);
+        albaran.Valor.EstablecerCentroCoste(comando.CentroCosteId ?? pedido.CentroCosteId);
+        albaran.Valor.EstablecerObservaciones(comando.Observaciones ?? pedido.Observaciones);
 
         _albaranes.Agregar(albaran.Valor);
 
