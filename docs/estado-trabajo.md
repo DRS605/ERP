@@ -30,6 +30,14 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   `FacturaImpresaLegalTests` (8, leen el texto del PDF con PdfPig) y un test React.
   Pendiente para el módulo de Ventas: el bloque `Corrective` de Facturae en las rectificativas (necesita
   el código de motivo R1–R5) y exigir el domicilio del destinatario al emitir una factura completa.
+- **B0-3 · Recargo de equivalencia en el asiento y lote tolerante.** El recargo viaja en
+  `DocumentoContabilizable.CuotaRecargo` (factura y ticket) y se asienta en la `4771`; antes el asiento
+  descuadraba y la factura nunca se contabilizaba. `POST /contabilidad/pendientes/contabilizar` ya no
+  se para en el primer fallo: contabiliza lo que puede y devuelve los `errores` con su motivo, que
+  queda en `documento_pendiente.ultimo_error` (también si falla la automática). La clásica lo muestra.
+  Migración `RecargoYErrorEnPendientes` con reparación de las ventas con recargo ya encoladas. Tests:
+  `DocumentoPendienteTests` (+5) y `ContabilizacionRecargoYLoteTests` (5). Pendiente para Compras: el
+  recargo soportado (hoy las compras no tienen recargo).
 
 ## Hecho y pusheado (últimos incrementos)
 

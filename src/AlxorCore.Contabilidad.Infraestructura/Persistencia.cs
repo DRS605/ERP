@@ -138,6 +138,7 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(d => d.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
         builder.Property(d => d.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(d => d.CuotaRecargo).HasColumnName("cuota_recargo").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
         builder.Property(d => d.PorcentajeIrpf).HasColumnName("porcentaje_irpf").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(d => d.RetencionIrpf).HasColumnName("retencion_irpf").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(d => d.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
@@ -147,6 +148,7 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.TipoTercero).HasColumnName("tipo_tercero").HasMaxLength(80);
         builder.Property(d => d.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(d => d.AsientoId).HasColumnName("asiento_id");
+        builder.Property(d => d.UltimoError).HasColumnName("ultimo_error").HasMaxLength(DocumentoPendiente.LongitudMaximaError);
         builder.Property(d => d.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.HasIndex(d => new { d.EmpresaId, d.Estado }).HasDatabaseName("ix_documento_pendiente_empresa_estado");
         builder.Ignore(d => d.EventosDominio);

@@ -26,7 +26,8 @@ public static class OrigenesContabilizacion
 /// <summary>
 /// Datos de un documento que debe contabilizarse (factura emitida, gasto, factura recibida, factura
 /// de compra). Los módulos de negocio los envían a la <see cref="IColaContabilizacion"/> sin conocer
-/// el módulo de Contabilidad.
+/// el módulo de Contabilidad. <see cref="CuotaRecargo"/> es el recargo de equivalencia repercutido
+/// (ventas a minoristas en ese régimen): forma parte de <see cref="Total"/> y va a su propia cuenta.
 /// </summary>
 public sealed record DocumentoContabilizable(
     SentidoContable Sentido,
@@ -45,7 +46,8 @@ public sealed record DocumentoContabilizable(
     Guid? ProductoId = null,
     string? Familia = null,
     string? TipoTercero = null,
-    decimal BaseReconocidaPendiente = 0m);
+    decimal BaseReconocidaPendiente = 0m,
+    decimal CuotaRecargo = 0m);
 
 /// <summary>
 /// Cola de contabilización: recibe los documentos contabilizables y los deja <b>pendientes</b> de que

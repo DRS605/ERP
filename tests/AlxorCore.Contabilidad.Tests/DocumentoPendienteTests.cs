@@ -49,4 +49,56 @@ public sealed class DocumentoPendienteTests
         doc.CambiarFechaRegistro(new DateOnly(2026, 10, 1)).EsFallo.Should().BeTrue();
         doc.AsientoId.Should().Be(asientoId);
     }
+
+    [Fact]
+    public void Conserva_el_recargo_de_equivalencia_del_documento()
+    {
+        var venta = new DocumentoContabilizable(
+            SentidoContable.Venta, "FacturaVenta", Guid.NewGuid(), "A-1", null, "Minorista SL",
+            new DateOnly(2026, 8, 1), 1000m, "IVA21", 210m, 0m, 0m, 1262m, CuotaRecargo: 52m);
+
+        DocumentoPendiente.Crear(Empresa, venta, Ahora).CuotaRecargo.Should().Be(52m);
+    }
+
+    [Fact]
+    public void Un_fallo_al_contabilizar_queda_anotado_y_el_documento_sigue_pendiente()
+    {
+        var doc = DocumentoPendiente.Crear(Empresa, Compra(new DateOnly(2026, 8, 1)), Ahora);
+
+        doc.RegistrarError("  El periodo está cerrado.  ");
+
+        doc.Estado.Should().Be(EstadoContabilizacion.Pendiente);
+        doc.UltimoError.Should().Be("El periodo está cerrado.");
+    }
+
+    [Fact]
+    public void Contabilizar_limpia_el_ultimo_error()
+    {
+        var doc = DocumentoPendiente.Crear(Empresa, Compra(new DateOnly(2026, 8, 1)), Ahora);
+        doc.RegistrarError("El periodo está cerrado.");
+
+        doc.MarcarContabilizado(Guid.NewGuid()).EsCorrecto.Should().BeTrue();
+
+        doc.UltimoError.Should().BeNull();
+    }
+
+    [Fact]
+    public void El_motivo_se_recorta_a_la_longitud_de_la_columna()
+    {
+        var doc = DocumentoPendiente.Crear(Empresa, Compra(new DateOnly(2026, 8, 1)), Ahora);
+
+        doc.RegistrarError(new string('x', DocumentoPendiente.LongitudMaximaError + 50));
+
+        doc.UltimoError.Should().HaveLength(DocumentoPendiente.LongitudMaximaError);
+    }
+
+    [Fact]
+    public void Un_motivo_vacio_se_anota_como_error_desconocido()
+    {
+        var doc = DocumentoPendiente.Crear(Empresa, Compra(new DateOnly(2026, 8, 1)), Ahora);
+
+        doc.RegistrarError(" ");
+
+        doc.UltimoError.Should().NotBeNullOrWhiteSpace();
+    }
 }

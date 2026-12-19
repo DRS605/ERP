@@ -10,13 +10,23 @@ public sealed record DocumentoPendienteDto(
     Guid Id, string Sentido, string OrigenTipo, Guid OrigenId, string Referencia,
     Guid? TerceroId, string TerceroNombre, DateOnly FechaDocumento, DateOnly FechaRegistro,
     decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total,
-    string? Familia, string? TipoTercero, string Estado, Guid? AsientoId)
+    string? Familia, string? TipoTercero, string Estado, Guid? AsientoId,
+    decimal CuotaRecargo = 0m, string? UltimoError = null)
 {
     public static DocumentoPendienteDto Desde(DocumentoPendiente d) => new(
         d.Id, d.Sentido.ToString(), d.OrigenTipo, d.OrigenId, d.Referencia, d.TerceroId, d.TerceroNombre,
         d.FechaDocumento, d.FechaRegistro, d.BaseImponible, d.CuotaIva, d.RetencionIrpf, d.Total,
-        d.Familia, d.TipoTercero, d.Estado.ToString(), d.AsientoId);
+        d.Familia, d.TipoTercero, d.Estado.ToString(), d.AsientoId, d.CuotaRecargo, d.UltimoError);
 }
+
+/// <summary>Un documento del lote que no se pudo contabilizar y por qué.</summary>
+public sealed record ErrorContabilizacion(Guid Id, string Referencia, string Codigo, string Mensaje);
+
+/// <summary>
+/// Resultado de contabilizar un lote: cuántos se contabilizaron y cuáles no (con el motivo). Un
+/// documento que falla no impide contabilizar los demás.
+/// </summary>
+public sealed record ResultadoLoteContabilizacion(int Contabilizados, IReadOnlyList<ErrorContabilizacion> Errores);
 
 /// <summary>Repositorio de la cola de documentos pendientes de contabilizar.</summary>
 public interface IRepositorioDocumentosPendientes
@@ -123,7 +133,7 @@ public sealed class PosterDocumento
         }
 
         // Factura. Debe: cliente (total a cobrar) + retención soportada. Haber: 4309 (base ya reconocida
-        // en albaranes), ingreso (base restante) e IVA repercutido.
+        // en albaranes), ingreso (base restante), IVA repercutido y recargo de equivalencia repercutido.
         var lineas = new List<LineaAsiento> { new(cuentaCliente, d.Total, 0m, concepto) };
         if (d.RetencionIrpf > 0m)
         {
@@ -145,6 +155,11 @@ public sealed class PosterDocumento
         if (d.CuotaIva > 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaIvaRepercutido, 0m, d.CuotaIva, "IVA repercutido"));
+        }
+
+        if (d.CuotaRecargo > 0m)
+        {
+            lineas.Add(new LineaAsiento(PlanBasico.CuentaRecargoRepercutido, 0m, d.CuotaRecargo, "Recargo de equivalencia repercutido"));
         }
 
         return lineas;
@@ -253,6 +268,11 @@ public sealed class EncolarDocumento : IColaContabilizacion
             {
                 _poster.Agregar(asiento.Valor);
                 pendiente.MarcarContabilizado(asiento.Valor.Id);
+            }
+            else
+            {
+                // Queda pendiente con el motivo a la vista del contable (periodo cerrado, descuadre…).
+                pendiente.RegistrarError(asiento.Error.Mensaje);
             }
         }
 
@@ -592,7 +612,11 @@ public sealed class CambiarFechaRegistro
     }
 }
 
-/// <summary>Contabiliza uno o varios documentos pendientes (genera su asiento con la fecha de registro).</summary>
+/// <summary>
+/// Contabiliza uno o varios documentos pendientes (genera su asiento con la fecha de registro). Es
+/// tolerante: un documento que no se puede contabilizar (periodo cerrado, asiento descuadrado…) se
+/// queda pendiente con su motivo y los demás se contabilizan igualmente.
+/// </summary>
 public sealed class ContabilizarPendientes
 {
     private readonly IRepositorioDocumentosPendientes _pendientes;
@@ -604,11 +628,12 @@ public sealed class ContabilizarPendientes
         _pendientes = pendientes; _poster = poster; _unidad = unidad;
     }
 
-    public async Task<Resultado<int>> EjecutarAsync(Guid empresaId, IReadOnlyList<Guid> ids, CancellationToken ct = default)
+    public async Task<ResultadoLoteContabilizacion> EjecutarAsync(Guid empresaId, IReadOnlyList<Guid> ids, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
         var contabilizados = 0;
-        foreach (var id in ids)
+        var errores = new List<ErrorContabilizacion>();
+        foreach (var id in ids.Distinct())
         {
             var doc = await _pendientes.ObtenerAsync(id, ct).ConfigureAwait(false);
             if (doc is null || doc.EmpresaId != empresaId || doc.Estado != EstadoContabilizacion.Pendiente)
@@ -619,7 +644,9 @@ public sealed class ContabilizarPendientes
             var asiento = await _poster.ConstruirAsync(doc, ct).ConfigureAwait(false);
             if (asiento.EsFallo)
             {
-                return Resultado.Fallo<int>(asiento.Error);
+                doc.RegistrarError(asiento.Error.Mensaje);
+                errores.Add(new ErrorContabilizacion(doc.Id, doc.Referencia, asiento.Error.Codigo, asiento.Error.Mensaje));
+                continue;
             }
 
             _poster.Agregar(asiento.Valor);
@@ -628,6 +655,6 @@ public sealed class ContabilizarPendientes
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(contabilizados);
+        return new ResultadoLoteContabilizacion(contabilizados, errores);
     }
 }

@@ -222,6 +222,12 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva");
 
+                    b.Property<decimal>("CuotaRecargo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("cuota_recargo");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -297,6 +303,11 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("total");
+
+                    b.Property<string>("UltimoError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ultimo_error");
 
                     b.HasKey("Id");
 

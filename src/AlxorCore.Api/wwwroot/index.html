@@ -3171,7 +3171,7 @@
         if(_cachePendientes.length){
           const filas=_cachePendientes.map((p,i)=>`<tr>
             <td style="width:34px"><input type="checkbox" class="pend-chk" data-id="${p.id}" checked style="width:auto;margin:0"/></td>
-            <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${p.sentido}</span> <strong>${p.referencia}</strong><div class="muted" style="font-size:12px">${p.terceroNombre||''} · ${p.origenTipo}</div></td>
+            <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${p.sentido}</span> <strong>${p.referencia}</strong><div class="muted" style="font-size:12px">${p.terceroNombre||''} · ${p.origenTipo}</div>${p.ultimoError?`<div style="font-size:12px;color:var(--neg)">No se pudo contabilizar: ${cpEscapar(p.ultimoError)}</div>`:''}</td>
             <td class="muted">${fdate(p.fechaDocumento)}</td>
             <td><input type="date" value="${p.fechaRegistro}" onchange="cambiarFechaRegPend('${p.id}',this.value)" style="width:auto;padding:6px 8px;font-size:13px"/></td>
             <td class="num"><strong>${eur(p.total)}</strong></td></tr>`).join("");
@@ -3639,7 +3639,13 @@
       const ids=[...document.querySelectorAll('.pend-chk')].filter(c=>c.checked).map(c=>c.dataset.id);
       if(!ids.length){ toast("Selecciona al menos un documento.","err"); return; }
       try{ const r=await api("/contabilidad/pendientes/contabilizar",{method:"POST",body:JSON.stringify({ids})});
-        toast(r.contabilizados+" documento(s) contabilizado(s).","ok"); vContabilidad();
+        const errores=r.errores||[];
+        if(errores.length){
+          toast(r.contabilizados+" contabilizado(s). "+errores.length+" no: "+errores.map(e=>e.referencia+" ("+e.mensaje+")").join("; "),"err");
+        } else {
+          toast(r.contabilizados+" documento(s) contabilizado(s).","ok");
+        }
+        vContabilidad();
       }catch(e){ toast(e.message,"err"); vContabilidad(); }
     }
     function asientoLineaHtml(){

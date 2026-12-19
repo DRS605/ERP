@@ -190,7 +190,8 @@ public static class EndpointsContabilidad
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapPost("/pendientes/contabilizar", ContabilizarPendientesAsync)
-            .WithSummary("Contabiliza (genera el asiento de) los documentos pendientes indicados.")
+            .WithSummary("Contabiliza los documentos pendientes indicados. Los que no se pueden contabilizar se quedan pendientes y se devuelven en «errores» con su motivo.")
+            .Produces<ResultadoLoteContabilizacion>()
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapGet("/subcuenta-siguiente", SubcuentaSiguienteAsync)
@@ -602,8 +603,9 @@ public static class EndpointsContabilidad
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        // Lote tolerante: 200 con lo contabilizado y, aparte, los que no se pudieron y por qué.
         var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, peticion.Ids ?? Array.Empty<Guid>(), ct).ConfigureAwait(false);
-        return resultado.EsCorrecto ? Results.Ok(new { contabilizados = resultado.Valor }) : ResultadosHttp.AProblema(resultado.Error);
+        return Results.Ok(resultado);
     }
 
     private static async Task<IResult> SubcuentaSiguienteAsync(TipoTerceroContable tipo, IContextoEmpresa contexto, ObtenerSiguienteSubcuenta caso, CancellationToken ct)

@@ -30,7 +30,12 @@ contabilizar* en vez de asentarse al instante. El contable dispone de un **panel
   llegan fuera de plazo y deben registrarse en otro periodo— con
   `PUT /contabilidad/pendientes/{id}/fecha-registro`;
 - **contabiliza** los que elija de una vez (`POST /contabilidad/pendientes/contabilizar`), generando
-  cada asiento con su fecha de registro (el ejercicio se deriva de esa fecha).
+  cada asiento con su fecha de registro (el ejercicio se deriva de esa fecha). El lote es
+  **tolerante**: si un documento no se puede contabilizar (periodo cerrado, asiento descuadrado…) se
+  queda pendiente y los demás se contabilizan igualmente. La respuesta es
+  `{ contabilizados, errores: [{ id, referencia, codigo, mensaje }] }`;
+- ve **por qué** no se contabilizó un documento: el pendiente guarda su `ultimoError` (también cuando
+  falla la contabilización automática) y lo limpia al contabilizarlo.
 
 El puerto compartido `IColaContabilizacion` (en `AlxorCore.Nucleo`) recibe los documentos desde
 Facturación, Gastos, Recepción y Compras sin que esos módulos conozcan Contabilidad. Su
@@ -57,6 +62,11 @@ Para una factura de base `B`, IVA `i %` y retención `r %`:
 | `473` H.P. retenciones y pagos a cuenta | `B · r%` | |
 | `705` Prestaciones de servicios (ingreso) | | `B` |
 | `477` H.P. IVA repercutido | | `B · i%` |
+| `4771` H.P. IVA repercutido, recargo de equivalencia | | `B · re%` (solo si hay recargo) |
+
+El cliente debe `B + B·i% + B·re% − B·r%`. El recargo de equivalencia llega en
+`DocumentoContabilizable.CuotaRecargo` desde la factura y el ticket; antes no viajaba y el asiento
+descuadraba por su importe, así que esas facturas no se contabilizaban nunca.
 
 Ambos asientos **cuadran** por construcción (Σ debe = Σ haber). El número es correlativo por empresa y
 ejercicio (el ejercicio se deriva del año de la **fecha de registro**).
@@ -320,7 +330,7 @@ en `config_contabilidad` guardan solo la personalización (`null` = PGC).
 | `PUT` | `/contabilidad/raices-tercero` | `contabilidad.gestionar` | Personaliza las raíces contables de tercero (deben extender la raíz PGC). |
 | `GET` | `/contabilidad/pendientes` | `contabilidad.leer` | Documentos pendientes de contabilizar (panel). |
 | `PUT` | `/contabilidad/pendientes/{id}/fecha-registro` | `contabilidad.gestionar` | Cambia la fecha de registro de un pendiente. **204** |
-| `POST` | `/contabilidad/pendientes/contabilizar` | `contabilidad.gestionar` | Contabiliza (asienta) los pendientes indicados. |
+| `POST` | `/contabilidad/pendientes/contabilizar` | `contabilidad.gestionar` | Contabiliza los pendientes indicados. **200** con `contabilizados` y `errores` (los que no se pudieron, con su motivo). |
 | `GET` | `/contabilidad/reglas` | `contabilidad.leer` | Reglas de contabilización (cuenta por familia/tipo). |
 | `POST` | `/contabilidad/reglas` | `contabilidad.gestionar` | Crea una regla. **201** |
 | `PUT` | `/contabilidad/reglas/{id}` | `contabilidad.gestionar` | Actualiza una regla. |
@@ -329,7 +339,7 @@ en `config_contabilidad` guardan solo la personalización (`null` = PGC).
 ## Plan de cuentas
 
 Se siembra por empresa un subconjunto común del PGC (129 Resultado del ejercicio, 400, 430, 472, 477,
-475, 4751, 570, 572, 600, 621–629, 700, 705…) la primera vez que se consulta el plan o se genera un
+4771, 475, 4751, 570, 572, 600, 621–629, 700, 705…) la primera vez que se consulta el plan o se genera un
 asiento. Es ampliable (los asientos referencian cuentas por su código; el plan da el nombre para los
 informes).
 
@@ -350,6 +360,9 @@ informes).
   + columna `contabilizacion_automatica` + RLS), `ReglasContabilizacion` (tabla
   `regla_contabilizacion` + RLS), `Inmovilizado` (tablas del inmovilizado + RLS) y
   `SubcuentasTerceros` (columnas `tercero_id`/`tipo_tercero` en `cuenta` y `longitud_subcuenta`).
+- `RecargoYErrorEnPendientes`: columnas `cuota_recargo` y `ultimo_error` en `documento_pendiente`.
+  Repara las ventas pendientes que ya tenían recargo: lo recupera como
+  `total − (base + IVA − retención)`, para que se puedan contabilizar.
 
 ## Composición
 

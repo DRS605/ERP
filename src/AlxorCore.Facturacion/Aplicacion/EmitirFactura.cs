@@ -455,7 +455,7 @@ public sealed class EmitirFactura
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
             SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre,
             f.FechaEmision, f.BaseImponible, codigoIva, f.CuotaIva, f.PorcentajeIrpf, f.RetencionIrpf, f.Total, productoId, familia, cliente.Tipo,
-            comando.BaseReconocidaPendiente));
+            comando.BaseReconocidaPendiente, f.RecargoTotal));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 

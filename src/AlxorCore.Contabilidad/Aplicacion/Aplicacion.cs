@@ -135,6 +135,7 @@ public static class PlanBasico
     public const string CuentaVentas = "705";        // Prestaciones de servicios (ingreso genérico)
     public const string CuentaClientes = "430";      // Clientes
     public const string CuentaIvaRepercutido = "477"; // H.P. IVA repercutido
+    public const string CuentaRecargoRepercutido = "4771"; // H.P. IVA repercutido, recargo de equivalencia
     public const string CuentaRetencionVenta = "473"; // H.P. retenciones y pagos a cuenta (ventas)
     public const string CuentaClientesPendienteFacturar = "4309"; // Clientes, facturas pendientes de formalizar (albarán contabilizado)
     public const string CuentaTrabajadores = "465";   // Remuneraciones pendientes de pago (raíz de trabajadores)
@@ -153,6 +154,7 @@ public static class PlanBasico
         ("472", "H.P. IVA soportado"),
         ("473", "H.P. retenciones y pagos a cuenta"),
         ("477", "H.P. IVA repercutido"),
+        ("4771", "H.P. IVA repercutido, recargo de equivalencia"),
         ("475", "H.P. acreedora por conceptos fiscales"),
         ("4751", "H.P. acreedora por retenciones practicadas"),
         ("465", "Remuneraciones pendientes de pago"),

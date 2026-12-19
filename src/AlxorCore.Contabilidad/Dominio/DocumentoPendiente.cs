@@ -46,6 +46,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         BaseImponible = d.BaseImponible;
         CodigoIva = d.CodigoIva;
         CuotaIva = d.CuotaIva;
+        CuotaRecargo = d.CuotaRecargo;
         PorcentajeIrpf = d.PorcentajeIrpf;
         RetencionIrpf = d.RetencionIrpf;
         Total = d.Total;
@@ -81,6 +82,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
 
     public decimal CuotaIva { get; private set; }
 
+    /// <summary>Recargo de equivalencia repercutido (incluido en <see cref="Total"/>).</summary>
+    public decimal CuotaRecargo { get; private set; }
+
     public decimal PorcentajeIrpf { get; private set; }
 
     public decimal RetencionIrpf { get; private set; }
@@ -105,6 +109,15 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     public EstadoContabilizacion Estado { get; private set; }
 
     public Guid? AsientoId { get; private set; }
+
+    /// <summary>
+    /// Por qué no se pudo contabilizar la última vez (periodo cerrado, asiento descuadrado…), o null.
+    /// Se limpia al contabilizarlo. Así el contable ve en el panel qué falla sin reintentar a ciegas.
+    /// </summary>
+    public string? UltimoError { get; private set; }
+
+    /// <summary>Longitud máxima del motivo guardado.</summary>
+    public const int LongitudMaximaError = 500;
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -134,7 +147,15 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
 
         Estado = EstadoContabilizacion.Contabilizado;
         AsientoId = asientoId;
+        UltimoError = null;
         return Resultado.Ok();
+    }
+
+    /// <summary>Anota por qué falló el último intento de contabilizarlo. El documento sigue pendiente.</summary>
+    public void RegistrarError(string mensaje)
+    {
+        var texto = string.IsNullOrWhiteSpace(mensaje) ? "Error desconocido al contabilizar." : mensaje.Trim();
+        UltimoError = texto.Length > LongitudMaximaError ? texto[..LongitudMaximaError] : texto;
     }
 
     /// <summary>
