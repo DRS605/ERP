@@ -17,6 +17,8 @@ interface LineaForm {
 const lineaVacia: LineaForm = { productoId: "", descripcion: "", cantidad: 1, precioUnitario: 0, descuento: 0, codigoIva: "IVA21" };
 
 interface LineaDetalle {
+  productoId?: string | null;
+  codigoIva: string;
   descripcion: string;
   cantidad: number;
   precioUnitario: number;
@@ -69,6 +71,17 @@ interface Impuesto {
   porcentaje: number;
   recargoEquivalencia?: number;
 }
+interface LineaRect {
+  productoId: string | null;
+  descripcion: string;
+  cantidad: number;
+  precioUnitario: number;
+  descuento: number;
+  codigoIva: string;
+}
+interface Rectificacion { factura: FacturaDetalle; motivo: string; lineas: LineaRect[]; }
+interface MovimientoSaldo { id: string; sentido: string; importe: number; fecha: string; metodo: string | null; }
+interface Saldo { total: number; liquidado: number; pendiente: number; estado: string; movimientos: MovimientoSaldo[]; }
 interface Comercial { id: string; nombre: string; }
 interface FormaPago { id: string; nombre: string; }
 
@@ -89,6 +102,10 @@ export function Facturas() {
   const [facturas, setFacturas] = useState<FacturaResumen[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<FacturaDetalle | null>(null);
+  const [saldo, setSaldo] = useState<Saldo | null>(null);
+  const [anulando, setAnulando] = useState(false);
+  const [motivoAnular, setMotivoAnular] = useState("");
+  const [rect, setRect] = useState<Rectificacion | null>(null);
 
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -204,13 +221,110 @@ export function Facturas() {
 
   const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
 
-  async function abrir(f: FacturaResumen) {
+  async function abrir(f: { id: string }) {
     try {
-      setDetalle(await api.get<FacturaDetalle>(`/facturas/${f.id}`));
+      const d = await api.get<FacturaDetalle>(`/facturas/${f.id}`);
+      setAnulando(false);
+      setMotivoAnular("");
+      setDetalle(d);
+      cargarSaldo(d.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir la factura.");
     }
   }
+
+  function cargarSaldo(id: string) {
+    setSaldo(null);
+    api.get<Saldo>(`/facturas/${id}/saldo`).then(setSaldo).catch(() => setSaldo(null));
+  }
+
+  // Deshacer un cobro devuelve la factura a pendiente por ese importe (y permite anularla).
+  async function deshacerCobro(m: MovimientoSaldo) {
+    if (!detalle) return;
+    if (!window.confirm(`¿Deshacer el cobro de ${eur(m.importe)} del ${fecha(m.fecha)}?`)) return;
+    try {
+      await api.del(`/tesoreria/movimientos/${m.id}`);
+      toast("Cobro deshecho.", "ok");
+      cargarSaldo(detalle.id);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se pudo deshacer el cobro.", "err");
+    }
+  }
+
+  async function anular() {
+    if (!detalle) return;
+    if (!motivoAnular.trim()) {
+      toast("Indica el motivo de la anulación.", "err");
+      return;
+    }
+    try {
+      await api.post(`/facturas/${detalle.id}/anular`, { motivo: motivoAnular.trim() });
+      toast("Factura anulada.", "ok");
+      cargar();
+      await abrir(detalle);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se pudo anular la factura.", "err");
+    }
+  }
+
+  // Rectificativa por sustitución: parte de todas las líneas de la original, con su artículo, para que el
+  // stock se mueva solo por la diferencia; la original queda rectificada.
+  function abrirRectificar() {
+    if (!detalle) return;
+    api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
+    setRect({
+      factura: detalle,
+      motivo: "",
+      lineas: detalle.lineas.map((l) => ({
+        productoId: l.productoId ?? null,
+        descripcion: l.descripcion,
+        cantidad: l.cantidad,
+        precioUnitario: l.precioUnitario,
+        descuento: l.porcentajeDescuento,
+        codigoIva: l.codigoIva || "IVA21",
+      })),
+    });
+    setDetalle(null);
+  }
+
+  function setLineaRect(i: number, cambios: Partial<LineaRect>) {
+    setRect((r) => (r ? { ...r, lineas: r.lineas.map((x, j) => (j === i ? { ...x, ...cambios } : x)) } : r));
+  }
+
+  async function emitirRectificativa() {
+    if (!rect) return;
+    if (!rect.motivo.trim()) throw new Error("Indica el motivo de la rectificación.");
+    const utiles = rect.lineas.filter((l) => l.descripcion.trim() !== "" && Number(l.cantidad) > 0);
+    if (utiles.length === 0) throw new Error("Deja al menos una línea con descripción y cantidad.");
+    await api.post(`/facturas/${rect.factura.id}/rectificar`, {
+      motivo: rect.motivo.trim(),
+      lineas: utiles.map((l) => ({
+        productoId: l.productoId,
+        descripcion: l.descripcion,
+        cantidad: Number(l.cantidad) || 0,
+        precioUnitario: Number(l.precioUnitario) || 0,
+        porcentajeDescuento: Number(l.descuento) || 0,
+        codigoIva: l.codigoIva,
+      })),
+    });
+    setRect(null);
+    toast("Rectificativa emitida.", "ok");
+    cargar();
+  }
+
+  const totalRect = useMemo(() => {
+    if (!rect) return 0;
+    let t = 0;
+    for (const l of rect.lineas) {
+      const b = (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0) * (1 - (Number(l.descuento) || 0) / 100);
+      t += b * (1 + (ivaPorCodigo.get(l.codigoIva)?.porcentaje ?? 0) / 100);
+    }
+    return Math.round(t * 100) / 100;
+  }, [rect, ivaPorCodigo]);
+
+  // Se anula la factura vigente ordinaria o un ticket; la rectificativa se corrige con otra rectificativa.
+  const anulable = !!detalle && detalle.estado === "Emitida" && detalle.tipo !== "Rectificativa";
+  const cobros = saldo?.movimientos ?? [];
 
   const columnas: Columna<FacturaResumen>[] = [
     { clave: "num", titulo: "Número", render: (f) => <strong className="mono">{f.numeroCompleto}</strong> },
@@ -305,12 +419,103 @@ export function Facturas() {
             <div className="muted" style={{ marginTop: 12, fontStyle: "italic", fontSize: 13 }}>{detalle.mencionFiscal}</div>
           )}
 
+          {saldo && (cobros.length > 0 || detalle.estado === "Emitida") && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                <h3 style={{ margin: 0, fontSize: 14 }}>Cobros</h3>
+                <span>Pendiente: <strong>{eur(saldo.pendiente)}</strong></span>
+              </div>
+              {cobros.length === 0 ? (
+                <p style={{ margin: "6px 0 0" }}>Sin cobros registrados.</p>
+              ) : (
+                <table aria-label="Cobros de la factura" style={{ width: "100%", borderCollapse: "collapse", marginTop: 6, fontSize: 13 }}>
+                  <tbody>
+                    {cobros.map((m) => (
+                      <tr key={m.id} style={{ borderBottom: "1px solid var(--line)" }}>
+                        <td style={{ padding: "6px" }}>{fecha(m.fecha)}</td>
+                        <td style={{ padding: "6px" }}>{m.metodo ?? ""}</td>
+                        <td className="num" style={{ padding: "6px" }}>{eur(m.importe)}</td>
+                        <td className="num" style={{ padding: "6px", width: 1 }}>
+                          <button className="btn small secondary" onClick={() => deshacerCobro(m)}>Deshacer</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {anulando && (
+            <div style={{ marginTop: 16, padding: "10px 12px", border: "1px solid var(--line)", borderRadius: "var(--radius)" }}>
+              <p style={{ margin: "0 0 8px" }}>
+                La factura no se borra: queda <strong>anulada</strong>, se revierte su asiento y vuelve al almacén la mercancía vendida.
+                {cobros.length > 0 && " Antes deshaz sus cobros."}
+              </p>
+              <label htmlFor="an_motivo">Motivo de la anulación</label>
+              <input id="an_motivo" value={motivoAnular} onChange={(e) => setMotivoAnular(e.target.value)} />
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
+                <button className="btn small secondary" onClick={() => setAnulando(false)}>Cancelar</button>
+                <button className="btn small danger" onClick={anular}>Anular factura</button>
+              </div>
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
             <a className="btn small ghost" href={`/facturas/${detalle.id}/pdf`} target="_blank" rel="noreferrer">Ver PDF</a>
             {detalle.tipo !== "Simplificada" && (detalle.clienteNif || detalle.clienteNombre) && (
               <a className="btn small ghost" href={`/facturas/${detalle.id}/facturae.xml`} target="_blank" rel="noreferrer">Facturae (XML)</a>
             )}
+            {detalle.estado === "Emitida" && detalle.tipo === "Ordinaria" && (
+              <button className="btn small secondary" style={{ marginLeft: "auto" }} onClick={abrirRectificar}>Rectificar…</button>
+            )}
+            {anulable && !anulando && (
+              <button className="btn small secondary" style={detalle.tipo === "Ordinaria" ? undefined : { marginLeft: "auto" }} onClick={() => setAnulando(true)}>Anular…</button>
+            )}
           </div>
+        </Modal>
+      )}
+
+      {rect && (
+        <Modal titulo={`Rectificar ${rect.factura.numeroCompleto}`} onGuardar={emitirRectificativa} onCerrar={() => setRect(null)} textoGuardar="Emitir rectificativa">
+          <p style={{ marginTop: 0 }}>
+            La rectificativa sustituye a esta factura: contabiliza solo la diferencia y hereda sus plazos y cobros. La original queda <em>rectificada</em>.
+          </p>
+          <label htmlFor="rc_motivo">Motivo de la rectificación</label>
+          <input id="rc_motivo" value={rect.motivo} onChange={(e) => setRect({ ...rect, motivo: e.target.value })} placeholder="Ej. Error en el precio" />
+          {rect.lineas.map((l, i) => (
+            <div key={i} style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+              <label htmlFor={`rc_desc_${i}`}>Descripción</label>
+              <input id={`rc_desc_${i}`} value={l.descripcion} onChange={(e) => setLineaRect(i, { descripcion: e.target.value })} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr auto", gap: 8, alignItems: "end" }}>
+                <div>
+                  <label htmlFor={`rc_cant_${i}`}>Cant.</label>
+                  <input id={`rc_cant_${i}`} type="number" step="0.001" value={l.cantidad} onChange={(e) => setLineaRect(i, { cantidad: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label htmlFor={`rc_prec_${i}`}>Precio €</label>
+                  <input id={`rc_prec_${i}`} type="number" step="0.0001" value={l.precioUnitario} onChange={(e) => setLineaRect(i, { precioUnitario: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label htmlFor={`rc_dto_${i}`}>Dto %</label>
+                  <input id={`rc_dto_${i}`} type="number" step="0.01" value={l.descuento} onChange={(e) => setLineaRect(i, { descuento: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label htmlFor={`rc_iva_${i}`}>IVA</label>
+                  <select id={`rc_iva_${i}`} value={l.codigoIva} onChange={(e) => setLineaRect(i, { codigoIva: e.target.value })}>
+                    {impuestos.map((imp) => (<option key={imp.codigo} value={imp.codigo}>{imp.porcentaje ? `${imp.porcentaje}%` : "Exento"}</option>))}
+                  </select>
+                </div>
+                <button
+                  className="btn small secondary"
+                  title="Quitar la línea"
+                  disabled={rect.lineas.length <= 1}
+                  onClick={() => setRect({ ...rect, lineas: rect.lineas.filter((_, j) => j !== i) })}
+                >✕</button>
+              </div>
+            </div>
+          ))}
+          <div style={{ textAlign: "right", marginTop: 12 }}>Base + IVA corregidos: <strong>{eur(totalRect)}</strong></div>
         </Modal>
       )}
 

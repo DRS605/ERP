@@ -76,6 +76,12 @@ descuadraba por su importe, así que esas facturas no se contabilizaban nunca.
 Ambos asientos **cuadran** por construcción (Σ debe = Σ haber). El número es correlativo por empresa y
 ejercicio (el ejercicio se deriva del año de la **fecha de registro**).
 
+**Rectificativas y anulaciones.** La rectificativa se contabiliza por la **diferencia** con la factura
+que sustituye; si la rebaja, los importes del documento son negativos y cada apunte negativo pasa a la
+columna contraria (un Debe de −48,40 en la 430 es un Haber de 48,40), así que el asiento sigue
+cuadrando y sin importes negativos. Anular una factura o un ticket ya asentados genera el
+**contrasiento** (origen `Anulacion`); si aún estaban pendientes, el documento pendiente se cancela.
+
 ## Reglas de contabilización (cuenta por familia / tipo)
 
 La cuenta de resultado (ingreso 7xx en ventas, gasto 6xx en compras) se elige con **reglas

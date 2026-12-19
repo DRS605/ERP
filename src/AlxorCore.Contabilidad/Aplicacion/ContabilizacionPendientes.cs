@@ -134,36 +134,50 @@ public sealed class PosterDocumento
 
         // Factura. Debe: cliente (total a cobrar) + retención soportada. Haber: 4309 (base ya reconocida
         // en albaranes), ingreso (base restante), IVA repercutido y recargo de equivalencia repercutido.
+        // Los importes pueden ser negativos (rectificativa que rebaja la factura: se contabiliza la
+        // diferencia): cada apunte negativo pasa a la columna contraria, y el asiento sigue cuadrando.
         var lineas = new List<LineaAsiento> { new(cuentaCliente, d.Total, 0m, concepto) };
-        if (d.RetencionIrpf > 0m)
+        if (d.RetencionIrpf != 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaRetencionVenta, d.RetencionIrpf, 0m, "Retención IRPF"));
         }
 
-        var pendiente = Math.Clamp(d.BaseReconocidaPendiente, 0m, d.BaseImponible);
+        var pendiente = d.BaseImponible > 0m ? Math.Clamp(d.BaseReconocidaPendiente, 0m, d.BaseImponible) : 0m;
         if (pendiente > 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaClientesPendienteFacturar, 0m, pendiente, "Regulariza facturas pendientes de formalizar"));
         }
 
         var ingreso = d.BaseImponible - pendiente;
-        if (ingreso > 0m)
+        if (ingreso != 0m)
         {
             lineas.Add(new LineaAsiento(cuentaIngreso, 0m, ingreso, concepto));
         }
 
-        if (d.CuotaIva > 0m)
+        if (d.CuotaIva != 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaIvaRepercutido, 0m, d.CuotaIva, "IVA repercutido"));
         }
 
-        if (d.CuotaRecargo > 0m)
+        if (d.CuotaRecargo != 0m)
         {
             lineas.Add(new LineaAsiento(PlanBasico.CuentaRecargoRepercutido, 0m, d.CuotaRecargo, "Recargo de equivalencia repercutido"));
         }
 
-        return lineas;
+        return Normalizar(lineas);
     }
+
+    /// <summary>
+    /// Pasa a la columna contraria los apuntes con importe negativo (un debe de −10 es un haber de 10) y
+    /// quita los que quedan a cero. El asiento cuadra igual: la suma de cada lado cambia en lo mismo.
+    /// </summary>
+    public static List<LineaAsiento> Normalizar(IEnumerable<LineaAsiento> lineas) =>
+        lineas
+            .Select(l => l.Debe < 0m || l.Haber < 0m
+                ? l with { Debe = Math.Max(l.Debe, 0m) - Math.Min(l.Haber, 0m), Haber = Math.Max(l.Haber, 0m) - Math.Min(l.Debe, 0m) }
+                : l)
+            .Where(l => l.Debe != 0m || l.Haber != 0m)
+            .ToList();
 
     private static List<LineaAsiento> LineasCompra(DocumentoPendiente d, string cuentaGasto, string cuentaProveedor, string concepto)
     {

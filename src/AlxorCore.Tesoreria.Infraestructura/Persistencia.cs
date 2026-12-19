@@ -239,6 +239,11 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
 
     public void Agregar(Movimiento movimiento) => _contexto.Movimientos.Add(movimiento);
 
+    public Task<Movimiento?> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.Movimientos.FirstOrDefaultAsync(m => m.Id == id, ct);
+
+    public void Eliminar(Movimiento movimiento) => _contexto.Movimientos.Remove(movimiento);
+
     public async Task<decimal> SumaAsync(TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct = default)
     {
         var suma = await _contexto.Movimientos

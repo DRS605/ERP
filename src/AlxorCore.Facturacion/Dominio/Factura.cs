@@ -328,6 +328,38 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>
+    /// Vencimientos de una rectificativa por sustitución: los mismos plazos que la factura que sustituye,
+    /// con su total repartido en la misma proporción (el último plazo absorbe el redondeo). Un plazo ya
+    /// vencido pasa a la fecha de la rectificativa. Sin plazos que copiar, o si el total no es positivo,
+    /// queda un único vencimiento en la fecha de emisión.
+    /// </summary>
+    public void GenerarVencimientosComo(IReadOnlyList<VencimientoFactura> plazosOriginal, decimal totalOriginal)
+    {
+        ArgumentNullException.ThrowIfNull(plazosOriginal);
+        _vencimientos.Clear();
+        var plazos = plazosOriginal.OrderBy(v => v.Numero).ToList();
+        if (plazos.Count == 0 || totalOriginal <= 0m || Total <= 0m)
+        {
+            _vencimientos.Add(new VencimientoFactura(EmpresaId, 1, FechaEmision, Total));
+        }
+        else
+        {
+            var asignado = 0m;
+            for (var i = 0; i < plazos.Count; i++)
+            {
+                var importe = i == plazos.Count - 1
+                    ? Total - asignado
+                    : Redondeo.Dos(Total * plazos[i].Importe / totalOriginal);
+                asignado += importe;
+                var fecha = plazos[i].Fecha < FechaEmision ? FechaEmision : plazos[i].Fecha;
+                _vencimientos.Add(new VencimientoFactura(EmpresaId, i + 1, fecha, importe));
+            }
+        }
+
+        FechaVencimiento = _vencimientos[^1].Fecha;
+    }
+
+    /// <summary>
     /// Emite una factura ordinaria, calculando sus importes (IVA por línea + retención de IRPF) y
     /// congelando los datos. El número debe haberse asignado antes de forma atómica y correlativa.
     /// </summary>

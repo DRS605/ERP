@@ -100,6 +100,29 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   clásica siguen como servicio: conviene revisarlos.
   Pendiente para Ventas: presupuesto, pedido y albarán no calculan el recargo en sus totales (la
   factura sí); el % de recargo de tipos de IVA propios de la empresa en el total en vivo de la clásica.
+- **B0-8 · Rectificativa contabilizada y anulación que deshace.** La rectificativa no se contabilizaba
+  (el diario se quedaba con la factura original) y anular solo cambiaba el estado: el asiento, el
+  stock descontado y el vencimiento seguían vivos, y la factura anulada se podía cobrar y remesar.
+  Ahora la rectificativa encola la **diferencia** con la original (con importes negativos si la rebaja;
+  `PosterDocumento.Normalizar` pasa cada apunte negativo a la columna contraria), copia los **plazos**
+  de la original repartiendo el nuevo total, se queda con sus **cobros** (`IReasignacionCobros`) y
+  mueve el **stock** solo por la diferencia de cantidades. Anular genera el **contrasiento** (o cancela
+  el pendiente), **devuelve el stock** (`TipoMovimientoStock.DevolucionVenta`) y la saca de cartera;
+  se niega si tiene cobros (409, con la pista de deshacerlos) o si es una rectificativa. Cobro, remesa
+  SEPA y Cuaderno 19 rechazan u omiten la factura anulada o rectificada. **Nuevo** `DELETE
+  /tesoreria/movimientos/{id}` para deshacer un cobro o pago (antes no había forma). UI: la ficha de
+  factura (React y clásica) lista los cobros con «Deshacer» y ofrece «Anular…» (React no lo tenía) y
+  «Rectificar…» con **todas** las líneas de la original y su artículo (antes solo la primera y sin
+  artículo, así que la rectificativa habría devuelto al almacén toda la mercancía). Arreglado de paso:
+  la clásica no enviaba el artículo de las líneas de factura, pedido y presupuesto (esas facturas no
+  descontaban stock ni distinguían bienes de servicios para el recargo) y elegir un artículo en el
+  pedido de venta clásico fallaba; `LineaFacturaDto` expone `ProductoId`, con lo que «Duplicar» lo
+  conserva. Tests: `AnulacionYRectificativaTests` (14), `RectificativaVencimientosTests` (3),
+  `NormalizarApuntesTests` (2), `MovimientoTests` (+2), React `anulacion-rectificativa.test.tsx` (5) y
+  clásica `anulacionRectificativa.test.ts` (8).
+  Pendiente: anular una factura no libera el pedido o el proyecto de origen (siguen «Facturado»; va
+  con B0-10); el stock que anulación y rectificativa reponen es el del catálogo, igual que el que
+  descuenta la emisión (B0-9 lo unificará con el de almacén).
 
 ## Hecho y pusheado (últimos incrementos)
 

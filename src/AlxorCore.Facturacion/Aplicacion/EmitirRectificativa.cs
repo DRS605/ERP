@@ -1,5 +1,7 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -20,6 +22,9 @@ public sealed record EmitirRectificativaComando(
 /// Caso de uso: emitir una <b>factura rectificativa</b> (por sustitución). Referencia a la factura
 /// original (que debe estar emitida), congela sus datos de cliente, numera en su serie (por defecto
 /// <c>R</c>), genera su registro VeriFactu (tipo R1, encadenado) y marca la original como rectificada.
+/// Como la sustituye, también toma su lugar fuera de la factura: se <b>contabiliza la diferencia</b> con
+/// la original, el <b>stock</b> se ajusta a la diferencia de cantidades, la rectificativa reparte su
+/// total en los <b>plazos</b> de la original y los <b>cobros</b> de la original pasan a ella.
 /// </summary>
 public sealed class EmitirRectificativa
 {
@@ -34,6 +39,10 @@ public sealed class EmitirRectificativa
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly IConsultaClientes _clientes;
+    private readonly EncolarSalida _encolarSalida;
+    private readonly DespacharSalida _despacharSalida;
+    private readonly IStockVentas _stock;
+    private readonly IReasignacionCobros _cobros;
     private readonly IReloj _reloj;
 
     public EmitirRectificativa(
@@ -45,6 +54,10 @@ public sealed class EmitirRectificativa
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IResolverIvaEmpresa resolverIva,
         IConsultaClientes clientes,
+        EncolarSalida encolarSalida,
+        DespacharSalida despacharSalida,
+        IStockVentas stock,
+        IReasignacionCobros cobros,
         IReloj reloj)
     {
         _productos = productos;
@@ -55,6 +68,10 @@ public sealed class EmitirRectificativa
         _unidadDeTrabajo = unidadDeTrabajo;
         _resolverIva = resolverIva;
         _clientes = clientes;
+        _encolarSalida = encolarSalida;
+        _despacharSalida = despacharSalida;
+        _stock = stock;
+        _cobros = cobros;
         _reloj = reloj;
     }
 
@@ -125,14 +142,105 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<FacturaDto>(rectificativa.Error);
         }
 
-        rectificativa.Valor.EstablecerMencionFiscal(mencionFiscal);
-        await RegistroVerifactu.AplicarAsync(empresaId, rectificativa.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
-        _facturas.Agregar(rectificativa.Valor);
+        var r = rectificativa.Valor;
+        r.EstablecerMencionFiscal(mencionFiscal);
+        r.GenerarVencimientosComo(original.Vencimientos, original.Total);
+        await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
+        _facturas.Agregar(r);
+
+        // Contabilidad: la original ya está (o estará) contabilizada; la rectificativa contabiliza solo la
+        // diferencia, en la misma transacción (bandeja de salida). Si la diferencia es nula (cambia solo el
+        // texto), no hay asiento.
+        var diferencia = await DocumentoDiferenciaAsync(r, original, ct).ConfigureAwait(false);
+        if (diferencia is not null)
+        {
+            _encolarSalida.Contabilizacion(empresaId, diferencia);
+        }
+
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(FacturaDto.Desde(rectificativa.Valor) with
+        await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
+
+        // Existencias: se mueve solo la diferencia de cantidades por artículo (mejor esfuerzo, como al emitir).
+        await AjustarStockAsync(empresaId, r, original, ct).ConfigureAwait(false);
+
+        // Cartera: lo cobrado de la original se aplica a la rectificativa que la sustituye.
+        await _cobros.ReasignarCobrosFacturaAsync(empresaId, original.Id, r.Id, ct).ConfigureAwait(false);
+
+        return Resultado.Ok(FacturaDto.Desde(r) with
         {
             RectificaNumero = original.NumeroCompleto,
             RectificaFecha = original.FechaEmision,
         });
+    }
+
+    /// <summary>Documento contable con la diferencia rectificativa − original (null si no cambia ningún importe).</summary>
+    private async Task<DocumentoContabilizable?> DocumentoDiferenciaAsync(Factura r, Factura original, CancellationToken ct)
+    {
+        var baseImponible = r.BaseImponible - original.BaseImponible;
+        var cuotaIva = r.CuotaIva - original.CuotaIva;
+        var recargo = r.RecargoTotal - original.RecargoTotal;
+        var retencion = r.RetencionIrpf - original.RetencionIrpf;
+        var total = r.Total - original.Total;
+        if (baseImponible == 0m && cuotaIva == 0m && recargo == 0m && retencion == 0m && total == 0m)
+        {
+            return null;
+        }
+
+        var codigoIva = r.Lineas.Count > 0 ? r.Lineas[0].CodigoIva : "IVA21";
+        var productoId = r.Lineas.FirstOrDefault(l => l.ProductoId is not null)?.ProductoId;
+        string? familia = null;
+        if (productoId is { } pid)
+        {
+            familia = (await _productos.ObtenerAsync(pid, ct).ConfigureAwait(false))?.Familia;
+        }
+
+        string? tipoCliente = null;
+        if (r.ClienteId is { } cid)
+        {
+            tipoCliente = (await _clientes.ObtenerAsync(cid, ct).ConfigureAwait(false))?.Tipo;
+        }
+
+        return new DocumentoContabilizable(
+            SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, r.Id,
+            $"{r.NumeroCompleto} (rect. {original.NumeroCompleto})", r.ClienteId, r.ClienteNombre, r.FechaEmision,
+            baseImponible, codigoIva, cuotaIva, r.PorcentajeIrpf, retencion, total, productoId, familia, tipoCliente,
+            CuotaRecargo: recargo);
+    }
+
+    /// <summary>Mueve el stock por la diferencia de cantidades de cada artículo entre la rectificativa y la original.</summary>
+    private async Task AjustarStockAsync(Guid empresaId, Factura r, Factura original, CancellationToken ct)
+    {
+        // Como al emitir: solo cuentan las líneas de venta (cantidad positiva) de artículos.
+        static Dictionary<Guid, decimal> Cantidades(Factura f) => f.Lineas
+            .Where(l => l.ProductoId is not null && l.Cantidad > 0m)
+            .GroupBy(l => l.ProductoId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
+
+        var nuevas = Cantidades(r);
+        var antiguas = Cantidades(original);
+        var salida = new List<LineaVenta>();
+        var devolucion = new List<LineaVenta>();
+        foreach (var productoId in nuevas.Keys.Union(antiguas.Keys))
+        {
+            var delta = nuevas.GetValueOrDefault(productoId) - antiguas.GetValueOrDefault(productoId);
+            if (delta > 0m)
+            {
+                salida.Add(new LineaVenta(productoId, delta));
+            }
+            else if (delta < 0m)
+            {
+                devolucion.Add(new LineaVenta(productoId, -delta));
+            }
+        }
+
+        if (salida.Count > 0)
+        {
+            await _stock.DescontarVentaAsync(empresaId, salida, ct).ConfigureAwait(false);
+        }
+
+        if (devolucion.Count > 0)
+        {
+            await _stock.ReponerVentaAsync(empresaId, devolucion, $"Rectificativa {r.NumeroCompleto} de {original.NumeroCompleto}", ct).ConfigureAwait(false);
+        }
     }
 }

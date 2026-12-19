@@ -1167,6 +1167,7 @@
     async function abrirFactura(id){
       try{
         const f=await api("/facturas/"+id);
+        const saldo=await api("/facturas/"+id+"/saldo").catch(()=>null);
         const tipoPill=f.tipo==="Simplificada"?'<span class="pill part">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part">Rectificativa</span>':"");
         const estPill=`<span class="pill ${f.estado==="Rectificada"||f.estado==="Anulada"?"wait":"ok"}">${f.estado}</span>`;
         const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eur(l.precioUnitario)}</td><td class="num">${l.porcentajeDescuento?l.porcentajeDescuento+"%":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
@@ -1196,7 +1197,7 @@
           ${f.recargoTotal?`<div class="doc-tot"><span class="muted">Recargo eq.</span><span>${eur(f.recargoTotal)}</span></div>`:""}
           ${f.retencionIrpf?`<div class="doc-tot"><span class="muted">Retención IRPF (${f.porcentajeIrpf}%)</span><span>−${eur(f.retencionIrpf)}</span></div>`:""}
           <div class="doc-tot grand"><span>Total</span><span>${eur(f.total)}</span></div>
-        </div>${vf}${await cpDetalleHtml("factura", f.id)}
+        </div>${facCobrosHtml(f,saldo)}${vf}${await cpDetalleHtml("factura", f.id)}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
           <button class="btn small ghost" onclick="abrirPdfFactura('${f.id}')">Ver PDF</button>
           <button class="btn small ghost" onclick="abrirXml('${f.id}')">Registro XML</button>
@@ -1204,10 +1205,25 @@
           <button class="btn small ghost" onclick="cerrarModal();duplicarFactura('${f.id}')">Duplicar</button>
           <button class="btn small ghost" onclick="cerrarModal();avisoSobre('factura','${f.id}','Factura ${f.numeroCompleto}','facturas')" title="Avisar a un compañero sobre esta factura">Avisar</button>
           ${(f.estado==="Emitida"&&f.tipo==="Ordinaria")?`<button class="btn small secondary" onclick="cerrarModal();modalRectificar('${f.id}')">Rectificar</button>`:""}
+          ${(f.estado==="Emitida"&&f.tipo!=="Rectificativa")?`<button class="btn small secondary" style="margin-left:auto" onclick="cerrarModal();modalAnular('${f.id}','${f.numeroCompleto}')">Anular…</button>`:""}
         </div>`;
         abrir("Factura "+f.numeroCompleto,body,null);
         document.getElementById("modalOk").style.display="none";
       }catch(e){ toast(e.message,"err"); }
+    }
+    // Cobros de la factura con su botón Deshacer (paso previo para anular una factura cobrada).
+    function facCobrosHtml(f,saldo){
+      if(!saldo) return "";
+      const movs=saldo.movimientos||[];
+      if(!movs.length&&f.estado!=="Emitida") return "";
+      const filas=movs.map(m=>`<tr><td>${fdate(m.fecha)}</td><td>${cpEscapar(m.metodo||"")}</td><td class="num">${eur(m.importe)}</td><td class="num" style="width:1%"><button class="btn small secondary" onclick="deshacerCobro('${m.id}','${f.id}')">Deshacer</button></td></tr>`).join("");
+      return `<div id="fac_cobros" style="margin-top:16px"><div class="doc-tot"><b>Cobros</b><span>Pendiente: <b>${eur(saldo.pendiente)}</b></span></div>
+        ${movs.length?`<table><tbody>${filas}</tbody></table>`:`<div>Sin cobros registrados.</div>`}</div>`;
+    }
+    async function deshacerCobro(movId,facturaId){
+      if(!confirm("¿Deshacer este cobro? La factura vuelve a quedar pendiente por ese importe.")) return;
+      try{ await api("/tesoreria/movimientos/"+movId,{method:"DELETE"}); toast("Cobro deshecho.","ok"); abrirFactura(facturaId); }
+      catch(e){ toast(e.message,"err"); }
     }
     const panel = (t,c,a="") => `<div class="panel">${(t||a)?`<div class="panel-head">${t?`<h2>${t}</h2>`:'<span></span>'}${a}</div>`:''}${c}</div>`;
 
@@ -1769,13 +1785,14 @@
     function vFacturas() {
       const tipoPill=f=>f.tipo==="Simplificada"?'<span class="pill part" style="margin-left:8px">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part" style="margin-left:8px">Rectificativa</span>':"");
       const estadoPill=f=>{const c=f.estado==="Rectificada"?"wait":(f.estado==="Anulada"?"neg":"ok");return `<span class="pill ${c}"${f.estado==="Anulada"&&f.motivoAnulacion?` title="${(f.motivoAnulacion||'').replace(/"/g,'&quot;')}"`:''}>${f.estado}</span>`;};
-      // Solo se puede rectificar/anular una factura ordinaria emitida (no tickets, rectificativas ni ya rectificadas/anuladas).
+      // Se rectifica una factura ordinaria emitida; se anula también un ticket, pero no una rectificativa
+      // (se corrige con otra) ni una ya rectificada o anulada.
       const editable=f=>f.estado==="Emitida"&&f.tipo==="Ordinaria";
       const acts=f=>`<div class="acts">`
         +`<button class="actbtn" title="Descargar PDF" onclick="abrirPdfFactura('${f.id}')">${_actIcon.pdf}</button>`
         +`<button class="actbtn" title="Duplicar" onclick="duplicarFactura('${f.id}')">${_actIcon.dup}</button>`
         +(editable(f)?`<button class="actbtn" title="Rectificar" onclick="modalRectificar('${f.id}')">${_actIcon.rect}</button>`:``)
-        +(editable(f)?`<button class="actbtn danger" title="Anular (antifraude: no se borra)" onclick="modalAnular('${f.id}','${f.numeroCompleto}')">${_actIcon.ban}</button>`:``)
+        +((f.estado==="Emitida"&&f.tipo!=="Rectificativa")?`<button class="actbtn danger" title="Anular (antifraude: no se borra)" onclick="modalAnular('${f.id}','${f.numeroCompleto}')">${_actIcon.ban}</button>`:``)
         +`</div>`;
       listaServidor({
         clave:"facturas", endpoint:"/facturas/buscar", titulo:"Facturas emitidas", claseTabla:"lista-limpia",
@@ -1878,7 +1895,7 @@
           <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>`},
         {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
       ]),
-        async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0}));
+        async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(facLineaCuerpo);
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const b=JSON.stringify({clienteId:val("f_cli"),diasValidez:Number(val("f_validez")),lineas});
           await api("/presupuestos"+(editando?"/"+src.id:""),{method:editando?"PUT":"POST",body:b}); vPresupuestos(); },true);
@@ -3711,7 +3728,7 @@
           <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>`},
         {id:'tot',label:'Totales',html:`<div id="f_totales" class="muted" style="font-size:13px">Añade líneas para ver el desglose.</div>`},
       ]),
-        async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0}));
+        async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(facLineaCuerpo);
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           await api("/pedidos-venta",{method:"POST",body:JSON.stringify({clienteId:val("pv_cli"),fecha:val("pv_fecha")||null,lineas})}); toast("Pedido de venta creado.","ok"); vPedidosVenta(); },true);
       facTotal();
@@ -6537,7 +6554,7 @@
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
       const hoy=new Date().toISOString().slice(0,10);
       _facLineas = (src&&src.lineas&&src.lineas.length)
-        ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
+        ? src.lineas.map(l=>({productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       _facCargos=[];
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_cli_resumen" class="muted" style="font-size:13px">Rellena la cabecera para empezar.</div><div id="f_total" style="font-weight:650;white-space:nowrap;text-align:right"></div></div>`+tabs([
@@ -6561,8 +6578,7 @@
           <div id="f_cp"></div>`},
       ]),
         async()=>{ const serie=document.getElementById("f_serie")?document.getElementById("f_serie").value:null;
-          const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>{ const b={descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
-            if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; });
+          const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(facLineaCuerpo);
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
           const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,fechaEmision:val("f_fecha")||null,fechaOperacion:val("f_fecha_op")||null,porcentajeIrpf:Number(val("f_irpf"))||0,actividadNegocioId:val("f_actividad")||null,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs")||null,comercialId:val("f_comercial")||null,almacenId:val("f_almacen")||null,direccionEnvio:val("f_envio")||null,incoterm:val("f_inco")||null,transportistaId:val("f_transp")||null,portes:val("f_portes")||"NoAplica",descuentoProntoPago:Number(val("f_pp"))||0,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.estado==="PendienteAprobacion"){ toast(_f.avisoRiesgo||"Factura pendiente de aprobación.","ok"); vFacturas(); return; } if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); },true);
@@ -6582,6 +6598,10 @@
     let _facProdMap={},_facProdOpts="";
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
     const REPCT={IVA21:5.2,IVA10:1.4,IVA4:0.5,IVA0:0};
+    // Línea tal como la espera la API: con su artículo (sin él no se descuenta stock, ni se sabe si es
+    // un servicio, ni sale el margen ni la cuenta de la familia) y el precio por unidad pactada si lo hay.
+    function facLineaCuerpo(l){ const b={productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
+      if(l.pep){ b.unidadPrecio=l.up||null; b.precioEnUnidadPrecio=l.pep; b.factorPrecio=l.fp||1; } return b; }
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">
       <div style="flex:1.2"><label>Artículo</label>${comboHtml('fprod_'+i,'prod',l.productoId||'','Buscar artículo…','facLineaProd',i)}</div>
       <div style="flex:2"><input placeholder="Descripción" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="_facLineas[${i}].descripcion=this.value"/></div>
@@ -6599,7 +6619,9 @@
       const p=_facProdMap[pid]; if(!p) return;
       l.productoId=pid; l.descripcion=p.nombre; if(p.codigoIva&&IVAPCT[p.codigoIva]!==undefined) l.iva=p.codigoIva;
       l.pep=null; l.up=null; l.fp=1;
-      const cli=(_cacheCli||[]).find(c=>c.id===val("f_cli"));
+      // El pedido de venta llama a su cliente «pv_cli»; factura y presupuesto, «f_cli».
+      const cliId=(document.getElementById("f_cli")||document.getElementById("pv_cli")||{}).value;
+      const cli=(_cacheCli||[]).find(c=>c.id===cliId);
       const tar=cli&&cli.tarifaId?("&tarifaId="+cli.tarifaId):"";
       try{ const r=await api(`/tarifas/resolver-precio?productoId=${pid}${tar}`); l.precio=(r&&typeof r.precio==="number")?r.precio:p.precioUnitario; if(r&&r.origen&&r.origen!=="Catalogo"&&r.tarifaNombre) toast("Precio de tarifa «"+r.tarifaNombre+"»","ok"); }
       catch(e){ l.precio=p.precioUnitario; }
@@ -6681,15 +6703,35 @@
     function ajustarRecargoCliente(){ const sel=document.getElementById("f_cli"), chk=document.getElementById("f_recargo"); if(!sel||!chk)return;
       const c=_cacheCli.find(x=>x.id===sel.value); const fijo=!!(c&&c.recargoEquivalencia);
       chk.checked=fijo; chk.disabled=fijo; chk.title=fijo?"El cliente está en recargo de equivalencia según su ficha":""; facTotal(); }
+    // Rectificativa por sustitución: parte de TODAS las líneas de la original (con su artículo, para que el
+    // stock se mueva solo por la diferencia) y se corrigen cantidades, precios, descuentos o IVA.
+    let _rcLineas=[];
     async function modalRectificar(id){ const f=await api("/facturas/"+id);
-      const l=f.lineas[0]||{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:"IVA21"};
-      abrir(`Rectificar ${f.numeroCompleto}`,`<p class="muted" style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa (R1)</strong> para ${f.clienteNombre}, con su propia numeración y encadenada en VeriFactu. La original quedará marcada como <em>rectificada</em>.</p>
+      _rcLineas=(f.lineas&&f.lineas.length?f.lineas:[{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:"IVA21"}])
+        .map(l=>({productoId:l.productoId||null,descripcion:l.descripcion||"",cantidad:l.cantidad,precio:l.precioUnitario,dto:l.porcentajeDescuento||0,iva:l.codigoIva||"IVA21"}));
+      abrir(`Rectificar ${f.numeroCompleto}`,`<p style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa (R1)</strong> para ${cpEscapar(f.clienteNombre)} que sustituye a esta: su propia numeración, encadenada en VeriFactu, contabiliza solo la diferencia y hereda los plazos y los cobros. La original quedará <em>rectificada</em>.</p>
         <label>Motivo de la rectificación</label><input id="rc_motivo" placeholder="Ej. Error en el importe, descuento no aplicado…"/>
-        <label style="margin-top:16px">Importe corregido</label>
-        <div class="row"><div><input id="rc_desc" value="${(l.descripcion||"").replace(/"/g,'&quot;')}" placeholder="Descripción"/></div><div><label>Cant.</label><input id="rc_cant" type="number" value="${l.cantidad}"/></div><div><label>Precio €</label><input id="rc_prec" type="number" value="${l.precioUnitario}"/></div><div><label>IVA</label>${ivaSel("rc_iva")}</div></div>`,
-        async()=>{ await api("/facturas/"+id+"/rectificar",{method:"POST",body:JSON.stringify({motivo:val("rc_motivo"),lineas:[{descripcion:val("rc_desc"),cantidad:Number(val("rc_cant")),precioUnitario:Number(val("rc_prec")),codigoIva:val("rc_iva")}]})}); vFacturas(); }); }
+        <label style="margin-top:16px">Líneas corregidas</label>
+        <div id="rc_lineas">${rcLineasHtml()}</div>
+        <div id="rc_total" style="text-align:right;font-weight:650;margin-top:8px"></div>`,
+        async()=>{ const lineas=_rcLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({productoId:l.productoId,descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,porcentajeDescuento:l.dto||0,codigoIva:l.iva}));
+          if(!lineas.length) throw new Error("Deja al menos una línea con descripción y cantidad.");
+          await api("/facturas/"+id+"/rectificar",{method:"POST",body:JSON.stringify({motivo:val("rc_motivo"),lineas})}); toast("Rectificativa emitida.","ok"); vFacturas(); },true);
+      rcTotal(); }
+    function rcLineasHtml(){ return _rcLineas.map((l,i)=>`<div class="row" style="align-items:end">
+      <div style="flex:2"><label>Descripción</label><input id="rc_desc_${i}" value="${cpEscapar(l.descripcion)}" oninput="_rcLineas[${i}].descripcion=this.value"/></div>
+      <div><label>Cant.</label><input id="rc_cant_${i}" type="number" step="0.001" value="${l.cantidad}" oninput="_rcLineas[${i}].cantidad=Number(this.value);rcTotal()"/></div>
+      <div><label>Precio €</label><input id="rc_prec_${i}" type="number" step="0.0001" value="${l.precio}" oninput="_rcLineas[${i}].precio=Number(this.value);rcTotal()"/></div>
+      <div><label>Dto %</label><input id="rc_dto_${i}" type="number" step="0.01" value="${l.dto}" oninput="_rcLineas[${i}].dto=Number(this.value);rcTotal()"/></div>
+      <div><label>IVA</label><select id="rc_iva_${i}" onchange="_rcLineas[${i}].iva=this.value;rcTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':IVAPCT[c]+'%'}</option>`).join("")}</select></div>
+      <div><button class="btn small secondary" title="Quitar la línea" onclick="rcQuitar(${i})" ${_rcLineas.length<=1?'disabled':''}>✕</button></div>
+    </div>`).join(""); }
+    function rcQuitar(i){ if(_rcLineas.length<=1)return; _rcLineas.splice(i,1); document.getElementById("rc_lineas").innerHTML=rcLineasHtml(); rcTotal(); }
+    function rcTotal(){ let base=0,iva=0; for(const l of _rcLineas){ const b=(Number(l.cantidad)||0)*(Number(l.precio)||0)*(1-(Number(l.dto)||0)/100); base+=b; iva+=b*((IVAPCT[l.iva]||0)/100); }
+      const el=document.getElementById("rc_total"); if(el) el.textContent="Total corregido (sin recargo ni retención): "+eur(Math.round((base+iva)*100)/100); }
     function modalAnular(id,numero){
-      abrir(`Anular ${numero}`,`<p class="muted" style="margin:0 0 14px">La factura <strong>no se borra</strong> (ley antifraude): pasará a estado <em>Anulada</em> y se generará un <strong>registro de anulación</strong> con su huella encadenada. Para corregir importes usa mejor una <em>rectificativa</em>.</p>
+      abrir(`Anular ${numero}`,`<p style="margin:0 0 10px">La factura <strong>no se borra</strong> (ley antifraude): pasará a <em>Anulada</em> con un <strong>registro de anulación</strong> encadenado. Se revierte su asiento, la mercancía vuelve al almacén y sale de la cartera.</p>
+        <p style="margin:0 0 14px">Si tiene cobros, deshazlos antes desde la ficha de la factura. Para corregir importes usa mejor una <em>rectificativa</em>.</p>
         <label>Motivo de la anulación</label><input id="an_motivo" placeholder="Ej. Factura duplicada, emitida por error…"/>`,
         async()=>{ await api("/facturas/"+id+"/anular",{method:"POST",body:JSON.stringify({motivo:val("an_motivo")})}); toast("Factura anulada.","ok"); vFacturas(); }); }
     async function modalRecurrente(){ const cs=await api("/clientes");

@@ -484,7 +484,13 @@ public sealed class StockVentas : IStockVentas
         _reloj = reloj;
     }
 
-    public async Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default)
+    public Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default) =>
+        AplicarAsync(empresaId, lineas, TipoMovimientoStock.Venta, "Venta", ct);
+
+    public Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, CancellationToken ct = default) =>
+        AplicarAsync(empresaId, lineas, TipoMovimientoStock.DevolucionVenta, string.IsNullOrWhiteSpace(motivo) ? "Devolución de venta" : motivo, ct);
+
+    private async Task AplicarAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, TipoMovimientoStock tipo, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(lineas);
 
@@ -501,7 +507,7 @@ public sealed class StockVentas : IStockVentas
             var nueva = existencia is null;
             existencia ??= ExistenciaSimple.Crear(empresaId, linea.ProductoId, _reloj);
 
-            var movimiento = existencia.Aplicar(TipoMovimientoStock.Venta, linea.Cantidad, "Venta", _reloj);
+            var movimiento = existencia.Aplicar(tipo, linea.Cantidad, motivo, _reloj);
             if (movimiento.EsCorrecto)
             {
                 if (nueva)

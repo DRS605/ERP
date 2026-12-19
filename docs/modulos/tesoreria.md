@@ -9,6 +9,12 @@ del **saldo** de cada documento.
   de uso lo comprueba antes de registrar (devuelve 409).
 - **P2 — Estado derivado**: el estado (`Pendiente` / `Parcial` / `Liquidado`) se **calcula** a partir
   del total y de lo liquidado, nunca se fija a mano.
+- **P3 — Solo se cobra la factura vigente**: una factura anulada no se debe y una rectificada se cobra
+  en su rectificativa, así que ninguna de las dos admite cobros (409 `factura.no_cobrable`) ni entra en
+  la remesa SEPA ni en el Cuaderno 19 (se omiten con su motivo). Al rectificar, los cobros de la
+  original **pasan a la rectificativa**.
+- **P4 — Un cobro o pago se puede deshacer**: `DELETE /tesoreria/movimientos/{id}` lo borra y el saldo
+  del documento se recalcula solo (P2). Es el paso previo para anular una factura cobrada.
 
 ## API
 
@@ -16,6 +22,7 @@ del **saldo** de cada documento.
 |---|---|---|---|
 | `POST` | `/cobros` | permiso `cobro.registrar` | Registra un cobro de una factura. |
 | `POST` | `/pagos` | permiso `pago.registrar` | Registra un pago de un gasto. |
+| `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. **204** |
 | `GET` | `/facturas/{id}/saldo` | permiso `factura.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/gastos/{id}/saldo` | permiso `gasto.leer` | Total, liquidado, pendiente y estado. |
 | `POST` | `/tesoreria/conciliacion` | permiso `cobro.registrar` | Lee un extracto Norma 43 y propone casaciones. |

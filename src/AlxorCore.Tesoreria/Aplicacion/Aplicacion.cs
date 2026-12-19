@@ -27,6 +27,10 @@ public interface IRepositorioMovimientos
     Task<decimal> SumaAsync(TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct = default);
 
     Task<IReadOnlyList<Movimiento>> ListarAsync(TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct = default);
+
+    Task<Movimiento?> ObtenerAsync(Guid id, CancellationToken ct = default);
+
+    void Eliminar(Movimiento movimiento);
 }
 
 /// <summary>Unidad de trabajo del módulo Tesorería.</summary>
@@ -79,6 +83,13 @@ public sealed class RegistrarCobro
         if (factura is null)
         {
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
+        }
+
+        // Solo se cobra la factura vigente: la anulada no se debe y la rectificada se cobra en su rectificativa.
+        if (!string.Equals(factura.Estado, "Emitida", StringComparison.OrdinalIgnoreCase))
+        {
+            return Resultado.Fallo<SaldoDto>(Error.Conflicto("factura.no_cobrable",
+                $"La factura {factura.NumeroCompleto} está {factura.Estado.ToLowerInvariant()}: no admite cobros."));
         }
 
         return await RegistrarAsync(empresaId, TipoDocumentoTesoreria.Factura, comando.FacturaId, SentidoMovimiento.Cobro,
@@ -194,6 +205,36 @@ public sealed class ConsultarSaldo
         return Resultado.Ok(new SaldoDto(
             tipo.ToString(), documentoId, total, liquidado, pendiente, estado.ToString(),
             movimientos.Select(MovimientoDto.Desde).ToList()));
+    }
+}
+
+/// <summary>
+/// Caso de uso: deshacer un cobro o un pago registrado por error (o para poder anular su documento).
+/// Borra el movimiento; el saldo y el estado del documento se recalculan solos porque se derivan de
+/// los movimientos que quedan.
+/// </summary>
+public sealed class DeshacerMovimiento
+{
+    private readonly IRepositorioMovimientos _movimientos;
+    private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
+
+    public DeshacerMovimiento(IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo)
+    {
+        _movimientos = movimientos;
+        _unidadDeTrabajo = unidadDeTrabajo;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default)
+    {
+        var movimiento = await _movimientos.ObtenerAsync(movimientoId, ct).ConfigureAwait(false);
+        if (movimiento is null || movimiento.EmpresaId != empresaId)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("movimiento.no_encontrado", "El cobro o pago no existe."));
+        }
+
+        _movimientos.Eliminar(movimiento);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
     }
 }
 

@@ -10,4 +10,7 @@ public interface IConsultaPagosDocumento
 {
     /// <summary>Importe total pagado de un gasto (0 si no tiene pagos).</summary>
     Task<decimal> TotalPagadoGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default);
+
+    /// <summary>Importe total cobrado de una factura o ticket de venta (0 si no tiene cobros).</summary>
+    Task<decimal> TotalCobradoFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 }

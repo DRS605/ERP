@@ -91,6 +91,20 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok(movimiento);
     }
 
+    /// <summary>
+    /// Pasa el movimiento a otro documento del mismo tipo: los cobros de una factura rectificada se
+    /// aplican a la rectificativa que la sustituye. Fecha, importe y método no cambian.
+    /// </summary>
+    public void ReasignarDocumento(Guid documentoId)
+    {
+        if (documentoId == Guid.Empty)
+        {
+            throw new ArgumentException("El documento de destino es obligatorio.", nameof(documentoId));
+        }
+
+        DocumentoId = documentoId;
+    }
+
     /// <summary>Deriva el estado de saldo de un documento a partir de su total y lo ya liquidado (P2).</summary>
     public static EstadoSaldo DerivarEstado(decimal total, decimal liquidado)
     {

@@ -18,6 +18,9 @@ public enum TipoMovimientoStock
 
     /// <summary>Salida automática por una venta (factura o ticket).</summary>
     Venta = 4,
+
+    /// <summary>Entrada por la anulación o la rectificación a la baja de una venta: devuelve lo vendido.</summary>
+    DevolucionVenta = 5,
 }
 
 /// <summary>
@@ -114,6 +117,7 @@ public sealed class ExistenciaSimple : RaizAgregadoEmpresa<Guid>
             TipoMovimientoStock.Entrada => cantidad,
             TipoMovimientoStock.Salida => -cantidad,
             TipoMovimientoStock.Venta => -cantidad,
+            TipoMovimientoStock.DevolucionVenta => cantidad,
             TipoMovimientoStock.Ajuste => cantidad - Cantidad,
             _ => 0m,
         };

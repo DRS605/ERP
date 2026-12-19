@@ -176,6 +176,12 @@ public sealed record LineaVenta(Guid ProductoId, decimal Cantidad);
 public interface IStockVentas
 {
     Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default);
+
+    /// <summary>
+    /// Devuelve a existencias lo que una venta descontó (anulación de la factura o rectificativa que
+    /// reduce cantidades). Mismo criterio que <see cref="DescontarVentaAsync"/>: ignora lo que no lleva stock.
+    /// </summary>
+    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Catálogo.</summary>

@@ -81,6 +81,12 @@ public sealed class GenerarRemesaSepa
                 continue;
             }
 
+            if (!string.Equals(factura.Estado, "Emitida", StringComparison.OrdinalIgnoreCase))
+            {
+                omitidas.Add($"{factura.NumeroCompleto}: está {factura.Estado.ToLowerInvariant()}, no se cobra.");
+                continue;
+            }
+
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, facturaId, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(factura.Total - liquidado);
             if (pendiente <= 0)

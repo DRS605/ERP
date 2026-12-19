@@ -105,6 +105,7 @@ de la AEAT (`GeneradorXmlVerifactu`).
 | `GET` | `/facturas/buscar` | permiso `factura.leer` | Búsqueda paginada: `texto` (nº/cliente/NIF), `estado`, `desde`/`hasta`, `importeMin`/`importeMax`, `clienteId`, `pagina`, `tamanoPagina`. |
 | `GET` | `/facturas/{id}` | permiso `factura.leer` | Factura con sus líneas. |
 | `POST` | `/facturas/{id}/rectificar` | permiso `factura.emitir` | Emite una rectificativa de esa factura. **201** |
+| `POST` | `/facturas/{id}/anular` | permiso `factura.emitir` | Anula la factura (motivo obligatorio). **409** si tiene cobros o es una rectificativa. |
 
 ## Rectificativas (R1)
 
@@ -114,6 +115,32 @@ líneas corregidas), congela los datos de cliente de la original, genera su regi
 encadenado y marca la **original como `Rectificada`**. Solo puede rectificarse una factura **emitida**
 (no un ticket, ni una ya rectificada/anulada). *La rectificativa por diferencias / abono total con
 importes negativos queda como mejora futura.*
+
+Fuera de la factura, la rectificativa **sustituye** a la original en todo lo que esta había movido:
+
+| Dónde | Qué hace la rectificativa |
+|---|---|
+| Contabilidad | Encola un documento con la **diferencia** rectificativa − original (base, IVA, recargo, retención y total), con referencia «R… (rect. FA…)». Si rebaja la factura, los importes son negativos y el asiento lleva cada apunte en la columna contraria (Debe 705 y 477 / Haber 430): lo contabilizado de las dos queda igual que la rectificativa sola. Si solo cambia el texto, no hay asiento. |
+| Cartera | Sus **vencimientos** copian los plazos de la original repartiendo el nuevo total en la misma proporción (un plazo ya pasado vence el día de la rectificativa). Los **cobros** de la original pasan a la rectificativa, que queda con su pendiente real; la original ya no admite cobros ni entra en remesas. |
+| Existencias | Se mueve solo la **diferencia** de cantidades por artículo: si se rectifica a menos, vuelve al almacén (movimiento `DevolucionVenta`); si a más, se descuenta. |
+
+Una rectificativa **no se anula** (409): se corrige con otra rectificativa.
+
+## Anulación
+
+Anular no borra la factura (ley antifraude): pasa a `Anulada`, guarda el motivo y genera el registro
+de anulación VeriFactu encadenado. Además **deshace lo que hizo su emisión**:
+
+- **Contabilidad**: si ya estaba asentada, genera el **contrasiento** (origen `Anulacion`); si seguía
+  pendiente de contabilizar, la saca de pendientes. Sirve igual para facturas y tickets.
+- **Existencias**: devuelve al almacén lo que la venta descontó (`DevolucionVenta`, motivo «Anulación de FA…»).
+- **Cartera**: una factura anulada no está en la cartera, ni en el riesgo del cliente, ni en la
+  previsión; no admite cobros y las remesas SEPA y el Cuaderno 19 la omiten.
+
+Una factura **con cobros no se anula** (409 «Deshaz los cobros antes de anularla, o emite una
+rectificativa»): en su ficha se listan los cobros con un botón **Deshacer** (`DELETE
+/tesoreria/movimientos/{id}`), y una vez deshechos se puede anular. Lo mismo vale para un ticket
+cobrado al momento.
 
 ## Tickets (factura simplificada) — TPV
 

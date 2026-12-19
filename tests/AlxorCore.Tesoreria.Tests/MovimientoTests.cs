@@ -32,6 +32,28 @@ public class MovimientoTests
             .EsFallo.Should().BeTrue();
     }
 
+    [Fact]
+    public void Reasignar_lleva_el_cobro_a_otro_documento_sin_cambiar_importe_ni_fecha()
+    {
+        var destino = Guid.NewGuid();
+        var mov = Movimiento.Crear(Guid.NewGuid(), TipoDocumentoTesoreria.Factura, Guid.NewGuid(), SentidoMovimiento.Cobro, 50m, new DateOnly(2026, 1, 5), "Efectivo", Reloj).Valor;
+
+        mov.ReasignarDocumento(destino);
+
+        mov.DocumentoId.Should().Be(destino);
+        mov.Importe.Should().Be(50m);
+        mov.Fecha.Should().Be(new DateOnly(2026, 1, 5));
+        mov.TipoDocumento.Should().Be(TipoDocumentoTesoreria.Factura);
+    }
+
+    [Fact]
+    public void Reasignar_exige_documento_de_destino()
+    {
+        var mov = Movimiento.Crear(Guid.NewGuid(), TipoDocumentoTesoreria.Factura, Guid.NewGuid(), SentidoMovimiento.Cobro, 50m, new DateOnly(2026, 1, 5), null, Reloj).Valor;
+        var accion = () => mov.ReasignarDocumento(Guid.Empty);
+        accion.Should().Throw<ArgumentException>();
+    }
+
     [Theory]
     [InlineData(100, 0, EstadoSaldo.Pendiente)]
     [InlineData(100, 40, EstadoSaldo.Parcial)]

@@ -135,6 +135,12 @@ public sealed class GenerarCuaderno19
                 continue;
             }
 
+            if (!string.Equals(f.Estado, "Emitida", StringComparison.OrdinalIgnoreCase))
+            {
+                omitidos.Add($"{f.NumeroCompleto}: está {f.Estado.ToLowerInvariant()}, no se cobra.");
+                continue;
+            }
+
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, id, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(f.Total - liquidado);
             if (pendiente <= 0m)

@@ -103,6 +103,11 @@ select:focus {
   background: var(--accent-soft);
   color: var(--accent);
 }
+/* Acción destructiva (anular): mismo peso que la principal, en rojo. */
+.btn.danger {
+  background: var(--neg);
+  color: #fff;
+}
 
 .pill {
   display: inline-flex;

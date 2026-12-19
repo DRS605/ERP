@@ -27,6 +27,10 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Registra un pago contra un gasto.")
             .RequierePermiso(Permisos.PagoRegistrar);
 
+        rutas.MapDelete("/tesoreria/movimientos/{id:guid}", DeshacerMovimientoAsync)
+            .WithTags("Tesorería").WithSummary("Deshace un cobro o un pago (el documento vuelve a quedar pendiente por ese importe).")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
         rutas.MapGet("/cartera-inicial", ListarCarteraAsync)
             .WithTags("Tesorería").WithSummary("Cartera inicial: cobros/pagos pendientes cargados al implantar.")
             .RequierePermiso(Permisos.CobroRegistrar);
@@ -351,6 +355,17 @@ public static class EndpointsTesoreria
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado("/tesoreria/previsiones") : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> DeshacerMovimientoAsync(Guid id, IContextoEmpresa contexto, DeshacerMovimiento caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.NoContent() : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> EliminarPrevisionAsync(Guid id, EliminarPrevision caso, CancellationToken ct)
