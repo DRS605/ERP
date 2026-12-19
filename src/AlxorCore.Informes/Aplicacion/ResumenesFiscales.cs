@@ -56,7 +56,7 @@ public sealed class GenerarResumenesFiscales
         }
 
         var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-        var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
 
         // Solo cuentan las facturas realmente emitidas (se excluyen las anuladas y las ya
         // sustituidas por una rectificativa, que aportaría los importes corregidos).

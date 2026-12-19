@@ -14,8 +14,8 @@ public class ResumenesFiscalesTests
     private static FacturaResumen Factura(DateOnly fecha, decimal baseImp, decimal cuota, decimal retencion = 0m, string estado = "Emitida") =>
         new(Guid.NewGuid(), "FA2026/0001", fecha, fecha, "Cliente", "B12345674", baseImp, cuota, retencion, baseImp + cuota - retencion, estado, "Ordinaria", Guid.NewGuid());
 
-    private static GastoDto Gasto(DateOnly fecha, decimal baseImp, decimal cuota) =>
-        new(Guid.NewGuid(), null, "Proveedor", "Concepto", fecha, baseImp, "IVA21", 21m, cuota, 0m, 0m, baseImp + cuota, "Registrado");
+    private static GastoDto Gasto(DateOnly fecha, decimal baseImp, decimal cuota, string estado = "Registrado") =>
+        new(Guid.NewGuid(), null, "Proveedor", "Concepto", fecha, baseImp, "IVA21", 21m, cuota, 0m, 0m, baseImp + cuota, estado);
 
     private sealed class FakeFacturas(IReadOnlyList<FacturaResumen> lista) : IConsultaFacturas
     {
@@ -61,6 +61,24 @@ public class ResumenesFiscalesTests
         resumen.Modelo303.IvaDeducibleBase.Should().Be(400m);
         resumen.Modelo303.IvaDeducibleCuota.Should().Be(84m);
         resumen.Modelo303.Resultado.Should().Be(126m); // 210 - 84
+    }
+
+    [Fact]
+    public async Task El_303_y_el_130_no_cuentan_gastos_anulados_ni_pendientes_de_aprobacion()
+    {
+        var caso = Caso(
+            [Factura(new DateOnly(2026, 2, 10), 1000m, 210m)],
+            [
+                Gasto(new DateOnly(2026, 3, 5), 400m, 84m),
+                Gasto(new DateOnly(2026, 3, 6), 2000m, 420m, "Anulado"),
+                Gasto(new DateOnly(2026, 3, 7), 3000m, 630m, "PendienteAprobacion"),
+            ]);
+
+        var resumen = await caso.EjecutarAsync(Empresa, 2026, 1);
+
+        resumen.Modelo303.IvaDeducibleBase.Should().Be(400m);
+        resumen.Modelo303.IvaDeducibleCuota.Should().Be(84m);
+        resumen.Modelo130.GastosAcumulados.Should().Be(400m);
     }
 
     [Fact]

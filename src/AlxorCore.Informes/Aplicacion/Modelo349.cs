@@ -94,7 +94,7 @@ public sealed class GenerarModelo349
         var proveedoresIntra = proveedores.Where(p => p.NifIva is { Length: > 0 }).ToDictionary(p => p.Id);
 
         var adquisiciones = gastos
-            .Where(g => g.Estado != "Anulado" && g.Fecha >= desde && g.Fecha <= hasta
+            .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta
                         && g.ProveedorId is { } id && proveedoresIntra.ContainsKey(id))
             .GroupBy(g => proveedoresIntra[g.ProveedorId!.Value])
             .Select(g => new Modelo349OperadorDto(ClaveAdquisiciones, g.Key.NifIva!, g.Key.Nombre, Redondeo.Dos(g.Sum(x => x.BaseImponible))));

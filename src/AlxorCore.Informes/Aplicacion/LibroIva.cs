@@ -42,7 +42,7 @@ public sealed class GenerarLibroIva
         {
             var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
             asientos = facturas
-                .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
+                .Where(f => EstadosVentaFactura.Cuenta(f.Estado) && f.FechaEmision >= desde && f.FechaEmision <= hasta)
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto)
                 .Select(f => new AsientoIva(f.FechaEmision, f.NumeroCompleto, f.ClienteNombre, f.ClienteNif, f.BaseImponible, f.CuotaIva))
                 .ToList();
@@ -51,7 +51,7 @@ public sealed class GenerarLibroIva
         {
             var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
             asientos = gastos
-                .Where(g => g.Fecha >= desde && g.Fecha <= hasta)
+                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
                 .OrderBy(g => g.Fecha)
                 .Select(g => new AsientoIva(g.Fecha, g.Concepto, g.ProveedorTexto ?? string.Empty, null, g.BaseImponible, g.CuotaIva))
                 .ToList();

@@ -59,8 +59,20 @@ public interface IConsultaGastos
     /// <summary>Búsqueda paginada y filtrada de gastos (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<GastoDto>> BuscarAsync(Guid empresaId, FiltroGastos filtro, Paginacion paginacion, CancellationToken ct = default);
 
-    /// <summary>Suma de gastos (no anulados) por centro de coste en un periodo, para el informe analítico.</summary>
+    /// <summary>Suma de gastos computables (registrados) por centro de coste en un periodo, para el informe analítico.</summary>
     Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Criterio único de qué gasto computa en impuestos (303, 390, 347, 349, 111/190, SII), libros de IVA
+/// e informes: solo el <b>registrado</b>. Un gasto anulado no existe a efectos fiscales y uno pendiente
+/// de aprobación todavía no se ha aceptado (ni se contabiliza ni se paga). Centralizado para que todos
+/// los consumidores apliquen exactamente el mismo filtro, igual que <c>EstadosVentaFactura</c> en ventas.
+/// </summary>
+public static class EstadosGasto
+{
+    public static bool Computa(string estado) =>
+        string.Equals(estado, nameof(EstadoGasto.Registrado), StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Unidad de trabajo del módulo Gastos.</summary>

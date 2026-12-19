@@ -93,7 +93,8 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
 
     public async Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
     {
-        var consulta = _contexto.Gastos.Where(g => g.EmpresaId == empresaId && g.Estado != EstadoGasto.Anulado);
+        // Mismo criterio que EstadosGasto.Computa: solo los registrados.
+        var consulta = _contexto.Gastos.Where(g => g.EmpresaId == empresaId && g.Estado == EstadoGasto.Registrado);
         if (desde is { } d)
         {
             consulta = consulta.Where(g => g.Fecha >= d);

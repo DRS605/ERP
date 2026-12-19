@@ -36,7 +36,7 @@ public sealed class GenerarBeneficio
     public async Task<BeneficioDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
         var lineas = await _facturas.ListarLineasMargenAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
-        var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
 
         var porProducto = lineas
             .GroupBy(l => l.ProductoId is { } id ? id.ToString() : "c:" + l.Descripcion)

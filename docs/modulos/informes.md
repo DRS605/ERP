@@ -103,8 +103,15 @@ los gastos, los dos modelos que un autónomo en estimación directa presenta cad
   fraccionados de los trimestres anteriores**. Nunca resulta negativo (mínimo 0).
 
 Solo cuentan las facturas en estado **Emitida**: se excluyen las **anuladas** y las ya
-**rectificadas** (sustituidas por su rectificativa, que aporta los importes corregidos). Requiere el
+**rectificadas** (sustituidas por su rectificativa, que aporta los importes corregidos). De los gastos
+solo cuentan los **registrados**: ni los anulados ni los pendientes de aprobación. Requiere el
 permiso `informe.leer`.
+
+**Un solo criterio en todos los informes.** Qué venta cuenta lo decide `EstadosVentaFactura.Cuenta`
+(Facturación) y qué gasto cuenta, `EstadosGasto.Computa` (Gastos). Lo aplican el 303 y el 130, el 390
+y el 347, el 349, el 111 y el 190, los libros de IVA (repercutido y soportado), el SII de recibidas,
+el beneficio, el panel, la cartera (extracto y periodo medio de pago), los informes de compras y el
+analítico por centro. Así el libro de IVA cuadra con el 303.
 
 ## Declaraciones anuales (390 y 347)
 

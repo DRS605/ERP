@@ -48,7 +48,7 @@ public sealed class GenerarExtractoTercero
         if (esProveedor)
         {
             var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Where(g => g.ProveedorId == terceroId && g.Fecha >= desde && g.Fecha <= hasta)
+                .Where(g => g.ProveedorId == terceroId && EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
                 .OrderBy(g => g.Fecha).ToList();
             var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
             nombre = gastos.Select(g => g.ProveedorTexto).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "";
@@ -125,7 +125,7 @@ public sealed class GenerarPeriodoMedio
 
         // Pago: gastos del periodo (no anulados), con lo pagado en Tesorería.
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(g => !string.Equals(g.Estado, "Anulado", StringComparison.OrdinalIgnoreCase) && g.Fecha >= desde && g.Fecha <= hasta)
+            .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
             .ToList();
         var pagadoPorId = await _tesoreria.LiquidadoPorDocumentosAsync(
             TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);

@@ -75,7 +75,7 @@ public sealed class GenerarSii
         else
         {
             var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Where(g => g.Fecha >= desde && g.Fecha <= hasta)
+                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
                 .OrderBy(g => g.Fecha).ToList();
             EscribirRecibidas(w, empresa, ejercicio, periodoTexto, gastos);
         }

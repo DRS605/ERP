@@ -34,6 +34,9 @@ Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%
   Tesorería): hay que reversar los pagos antes.
 - **Eliminar** solo borra gastos ya anulados o pendientes de aprobación (nunca uno registrado) y sin
   pagos.
+- **Qué computa.** Solo el gasto **registrado** cuenta en impuestos, libros e informes
+  (`EstadosGasto.Computa`). El anulado no existe a efectos fiscales; el pendiente de aprobación aún no
+  se ha aceptado (ni se contabiliza ni se paga).
 
 ## Persistencia
 

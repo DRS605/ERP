@@ -37,8 +37,8 @@ public sealed class ObtenerDashboard
     {
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 
-        var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-        var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(f => EstadosVentaFactura.Cuenta(f.Estado)).ToList();
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
 
         var facturasMes = facturas.Where(f => f.FechaEmision.Year == hoy.Year && f.FechaEmision.Month == hoy.Month).ToList();
         var gastosMes = gastos.Where(g => g.Fecha.Year == hoy.Year && g.Fecha.Month == hoy.Month).ToList();

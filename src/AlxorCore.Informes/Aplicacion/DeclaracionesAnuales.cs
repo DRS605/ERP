@@ -101,7 +101,7 @@ public sealed class GenerarDeclaracionAnual
         var emitidas = facturas
             .Where(f => f.Estado == "Emitida" && f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
-        var gastosAnio = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta).ToList();
+        var gastosAnio = gastos.Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta).ToList();
 
         return new DeclaracionAnualDto(
             Calcular390(anio, emitidas, gastosAnio),

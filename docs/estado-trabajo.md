@@ -38,6 +38,13 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   Migración `RecargoYErrorEnPendientes` con reparación de las ventas con recargo ya encoladas. Tests:
   `DocumentoPendienteTests` (+5) y `ContabilizacionRecargoYLoteTests` (5). Pendiente para Compras: el
   recargo soportado (hoy las compras no tienen recargo).
+- **B0-4 · Gastos anulados fuera de los impuestos.** Un único criterio, `EstadosGasto.Computa`
+  (solo el gasto registrado), aplicado en 303/130, 390/347, 349, 111/190, libro de IVA soportado, SII
+  de recibidas, beneficio, panel, cartera, informes de compras y analítico por centro. Antes el gasto
+  anulado (y el pendiente de aprobación) deducía IVA, salía en el 347 y se enviaba al SII. El libro de
+  IVA repercutido excluye también las facturas anuladas y las rectificadas, y cuadra con el 303; el
+  panel no suma facturas anuladas. Tests: `GastosNoComputablesTests` (6), `EstadosGastoTests` (5) y
+  uno más en `ResumenesFiscalesTests`.
 
 ## Hecho y pusheado (últimos incrementos)
 

@@ -125,7 +125,7 @@ public sealed class GenerarRetencionesIrpf
         var mapa = proveedores.ToDictionary(p => p.Id);
 
         var conRetencion = gastos
-            .Where(g => g.Estado != "Anulado" && g.RetencionIrpf > 0m && g.Fecha >= desde && g.Fecha <= hasta)
+            .Where(g => EstadosGasto.Computa(g.Estado) && g.RetencionIrpf > 0m && g.Fecha >= desde && g.Fecha <= hasta)
             .ToList();
 
         var lineas = conRetencion

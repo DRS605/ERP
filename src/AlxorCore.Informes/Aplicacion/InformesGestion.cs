@@ -203,7 +203,7 @@ public sealed class GenerarComprasPorProveedor
     public async Task<ComprasPorProveedorDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(g => g.Fecha >= desde && g.Fecha <= hasta && !string.Equals(g.Estado, "Anulado", StringComparison.OrdinalIgnoreCase))
+            .Where(g => g.Fecha >= desde && g.Fecha <= hasta && EstadosGasto.Computa(g.Estado))
             .ToList();
 
         var nombres = (await _proveedores.ListarAsync(empresaId, incluirInactivos: true, ct: ct).ConfigureAwait(false))
@@ -302,7 +302,7 @@ public sealed class GenerarComparativaMensual
             .Where(f => f.FechaEmision.Year == ejercicio && EstadosVenta.Cuenta(f.Estado))
             .ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(g => g.Fecha.Year == ejercicio && !string.Equals(g.Estado, "Anulado", StringComparison.OrdinalIgnoreCase))
+            .Where(g => g.Fecha.Year == ejercicio && EstadosGasto.Computa(g.Estado))
             .ToList();
 
         var meses = new List<MesComparativaDto>(12);
@@ -401,7 +401,7 @@ public sealed class GenerarInformePorActividad
             .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta && EstadosVenta.Cuenta(f.Estado))
             .ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(g => g.Fecha >= desde && g.Fecha <= hasta && !string.Equals(g.Estado, "Anulado", StringComparison.OrdinalIgnoreCase))
+            .Where(g => g.Fecha >= desde && g.Fecha <= hasta && EstadosGasto.Computa(g.Estado))
             .ToList();
 
         var nombres = (await _actividades.ListarAsync(grupoId, ct).ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.Nombre);
