@@ -15,7 +15,7 @@
     pasala con -PgPassword. La primera vez tarda un poco (descarga y compila).
     La base de datos se crea sola. Para parar el ERP: Ctrl+C en esta ventana.
 #>
-param([int]$Puerto = 3400, [string]$PgPassword = "postgres")
+param([int]$Puerto = 3400, [string]$PgPassword = "postgres", [switch]$Recrear)
 
 $ErrorActionPreference = "Stop"
 
@@ -89,6 +89,20 @@ if (-not (Probar-Clave $PgPassword)) {
         Write-Host "   No coincide. Intento $i de 5." -ForegroundColor Yellow
     }
     if (-not $logrado) { Write-Host "No se pudo validar la contrasena. Relanza con  .\scripts\arrancar.ps1 -PgPassword 'TuClave'" -ForegroundColor Yellow; exit 1 }
+}
+
+# 2c) (opcional) Recrear la base 'alxor' desde cero (borra sus datos).
+if ($Recrear) {
+    if ($psql) {
+        Write-Host "Recreando la base de datos 'alxor' desde cero (se pierden los datos actuales)..." -ForegroundColor Yellow
+        $env:PGPASSWORD = $PgPassword
+        & $psql -h localhost -p 5432 -U postgres -d postgres -w -c "DROP DATABASE IF EXISTS alxor WITH (FORCE);" *> $null
+        Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+        if ($LASTEXITCODE -eq 0) { Write-Host "Base 'alxor' eliminada (se crea limpia al arrancar)." -ForegroundColor Green }
+        else { Write-Host "No se pudo eliminar la base; se intentara arrancar sobre la existente." -ForegroundColor Yellow }
+    } else {
+        Write-Host "No encuentro psql para recrear la base; se intentara arrancar sobre la existente." -ForegroundColor Yellow
+    }
 }
 
 # 3) Configuracion y arranque.

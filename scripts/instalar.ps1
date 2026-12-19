@@ -10,6 +10,7 @@
         .\scripts\instalar.ps1
         .\scripts\instalar.ps1 -Demo
         .\scripts\instalar.ps1 -PgPassword "TuClave"
+        .\scripts\instalar.ps1 -Recrear               # borra la base 'alxor' y la crea limpia
         .\scripts\instalar.ps1 -Puerto 8080
 
     La primera vez tarda (instala .NET/PostgreSQL y compila). Para parar: Ctrl+C.
@@ -18,6 +19,7 @@ param(
     [int]$Puerto = 3400,
     [string]$PgPassword = "postgres",
     [switch]$Demo,
+    [switch]$Recrear,
     [switch]$Elevado
 )
 
@@ -34,6 +36,7 @@ if (-not $esAdmin -and -not $Elevado) {
     Aviso "Relanzando como administrador (para instalar .NET/PostgreSQL)..."
     $a = @("-NoProfile","-ExecutionPolicy","Bypass","-File","`"$PSCommandPath`"","-Elevado","-Puerto",$Puerto,"-PgPassword","`"$PgPassword`"")
     if ($Demo) { $a += "-Demo" }
+    if ($Recrear) { $a += "-Recrear" }
     Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $a
     return
 }
@@ -109,6 +112,22 @@ if (-not (Probar-Clave $PgPassword)) {
         Aviso "   No coincide. Intento $i de 5."
     }
     if (-not $logrado) { Aviso "No se pudo validar la contrasena. Relanza con  .\scripts\instalar.ps1 -PgPassword 'TuClave'"; return }
+}
+
+# --- (opcional) Recrear la base de datos 'alxor' desde cero ---
+# Util si una instalacion anterior dejo la base a medias o con un esquema antiguo
+# (p. ej. error 42701 'ya existe la columna ...' al migrar). Borra TODOS los datos de 'alxor'.
+if ($Recrear) {
+    if ($psql) {
+        Aviso "Recreando la base de datos 'alxor' desde cero (se pierden los datos actuales)..."
+        $env:PGPASSWORD = $PgPassword
+        & $psql -h localhost -p 5432 -U postgres -d postgres -w -c "DROP DATABASE IF EXISTS alxor WITH (FORCE);" *> $null
+        Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+        if ($LASTEXITCODE -eq 0) { Ok "Base 'alxor' eliminada (se crea limpia al arrancar)." }
+        else { Aviso "No se pudo eliminar la base; se intentara arrancar sobre la existente." }
+    } else {
+        Aviso "No encuentro psql para recrear la base; se intentara arrancar sobre la existente."
+    }
 }
 
 # --- Arrancar el ERP y abrir el navegador ---
