@@ -12,6 +12,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.10" />
+    <!-- Lectura del texto de los PDF generados (contenido legal de la factura impresa). -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <!-- Npgsql llega transitivamente desde AlxorCore.Identidad.Infraestructura (versión compatible con el proveedor EF). -->
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />

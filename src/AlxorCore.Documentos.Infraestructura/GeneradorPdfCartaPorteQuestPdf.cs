@@ -22,7 +22,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte
             {
                 pagina.Size(PageSizes.A4);
                 pagina.Margin(40);
-                pagina.DefaultTextStyle(x => x.FontSize(10));
+                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
 
                 pagina.Header().Row(fila =>
                 {

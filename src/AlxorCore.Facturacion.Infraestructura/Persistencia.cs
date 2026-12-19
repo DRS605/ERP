@@ -316,7 +316,23 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<FacturaDto?> ObtenerAsync(Guid facturaId, CancellationToken ct = default)
     {
         var factura = await _contexto.Facturas.SingleOrDefaultAsync(f => f.Id == facturaId, ct).ConfigureAwait(false);
-        return factura is null ? null : FacturaDto.Desde(factura);
+        if (factura is null)
+        {
+            return null;
+        }
+
+        var dto = FacturaDto.Desde(factura);
+        if (factura.RectificaFacturaId is not { } rectificadaId)
+        {
+            return dto;
+        }
+
+        // La rectificativa identifica en el impreso la factura que rectifica (número y fecha).
+        var rectificada = await _contexto.Facturas.AsNoTracking()
+            .Where(f => f.Id == rectificadaId)
+            .Select(f => new { f.NumeroCompleto, f.FechaEmision })
+            .SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        return rectificada is null ? dto : dto with { RectificaNumero = rectificada.NumeroCompleto, RectificaFecha = rectificada.FechaEmision };
     }
 
     public async Task<IReadOnlyList<FacturaResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default)

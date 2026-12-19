@@ -18,6 +18,18 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   proveedor habitual y margen. UI clásica: el tipo impositivo ya no envía `centroId: null` y la
   cantidad mínima por proveedor se conserva. Tests: `EdicionSinPerdidaDeDatosTests` (19) y
   `ActualizacionParcialContratoTests` (13).
+- **B0-2 · Factura impresa legal (RD 1619/2012).** El PDF A4 lleva el domicilio del destinatario
+  (calle, CP, población, provincia y país si no es España), la fecha de la operación cuando difiere de
+  la de expedición, la columna de descuento si alguna línea lo tiene y el cuadro de base y cuota por
+  tipo de IVA y de recargo. La rectificativa se titula «FACTURA RECTIFICATIVA» e identifica la factura
+  que rectifica (número y fecha), el motivo y la modalidad (por sustitución). Una factura anulada se
+  marca como tal. Los PDF ya no usan ligaduras tipográficas: el texto copiado o leído del PDF sale
+  entero. `FacturaDto` expone `RectificaNumero` y `RectificaFecha`. El detalle React muestra
+  domicilio, fecha de operación, factura rectificada, motivo, descuento y recargo. Lógica pura en
+  `Facturacion/Aplicacion/ContenidoLegalFactura.cs`. Tests: `ContenidoLegalFacturaTests` (18),
+  `FacturaImpresaLegalTests` (8, leen el texto del PDF con PdfPig) y un test React.
+  Pendiente para el módulo de Ventas: el bloque `Corrective` de Facturae en las rectificativas (necesita
+  el código de motivo R1–R5) y exigir el domicilio del destinatario al emitir una factura completa.
 
 ## Hecho y pusheado (últimos incrementos)
 

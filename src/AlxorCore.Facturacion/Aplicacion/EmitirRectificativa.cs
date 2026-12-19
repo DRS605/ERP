@@ -116,6 +116,10 @@ public sealed class EmitirRectificativa
         await RegistroVerifactu.AplicarAsync(empresaId, rectificativa.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(rectificativa.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(FacturaDto.Desde(rectificativa.Valor));
+        return Resultado.Ok(FacturaDto.Desde(rectificativa.Valor) with
+        {
+            RectificaNumero = original.NumeroCompleto,
+            RectificaFecha = original.FechaEmision,
+        });
     }
 }

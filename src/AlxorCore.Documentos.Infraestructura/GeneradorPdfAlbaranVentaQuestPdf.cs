@@ -25,7 +25,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
             {
                 pagina.Size(PageSizes.A4);
                 pagina.Margin(40);
-                pagina.DefaultTextStyle(x => x.FontSize(10));
+                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
 
                 var color = PlantillaImpreso.ColorMarca(emisor);
                 pagina.Header().Row(fila =>

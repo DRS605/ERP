@@ -60,3 +60,46 @@ describe("Facturas (alta enganchada con Artículos)", () => {
     await waitFor(() => expect(screen.getByText("12,10 €")).toBeInTheDocument());
   });
 });
+
+describe("Facturas (detalle con el contenido legal)", () => {
+  const RECTIFICATIVA = {
+    ...FACTURAS[0],
+    id: "f1",
+    numeroCompleto: "R2026/000001",
+    tipo: "Rectificativa",
+    fechaOperacion: "2026-11-28",
+    clienteCalle: "Avda. del Mediterráneo 12",
+    clienteCodigoPostal: "04700",
+    clientePoblacion: "El Ejido",
+    clienteProvincia: "Almería",
+    clientePais: "ES",
+    porcentajeIrpf: 0,
+    recargoTotal: 5.2,
+    motivoRectificacion: "Descuento no aplicado",
+    rectificaNumero: "FA2026/000007",
+    rectificaFecha: "2026-11-20",
+    lineas: [
+      { descripcion: "Tomate", cantidad: 1, precioUnitario: 100, porcentajeDescuento: 10, porcentajeIva: 21, base: 90 },
+    ],
+  };
+
+  beforeEach(() => {
+    get.mockReset();
+    get.mockImplementation((ruta: string) => (ruta === "/facturas/f1" ? Promise.resolve(RECTIFICATIVA) : respuesta(ruta)));
+  });
+
+  it("muestra el domicilio, la factura rectificada, el motivo, el descuento y el recargo", async () => {
+    montar();
+    fireEvent.click(await screen.findByText("FA2026/000001"));
+
+    expect(await screen.findByText("Factura rectificativa R2026/000001")).toBeInTheDocument();
+    expect(screen.getByText("Avda. del Mediterráneo 12")).toBeInTheDocument();
+    expect(screen.getByText("04700 El Ejido (Almería)")).toBeInTheDocument();
+    expect(screen.getByText(/Rectifica a la factura FA2026\/000007 de/)).toBeInTheDocument();
+    expect(screen.getByText("Motivo: Descuento no aplicado")).toBeInTheDocument();
+    expect(screen.getByText(/Operación:/)).toBeInTheDocument();
+    expect(screen.getByText("Dto.")).toBeInTheDocument();
+    expect(screen.getByText("10%")).toBeInTheDocument();
+    expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();
+  });
+});

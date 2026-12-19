@@ -20,14 +20,40 @@ interface LineaDetalle {
   descripcion: string;
   cantidad: number;
   precioUnitario: number;
+  porcentajeDescuento: number;
   porcentajeIva: number;
   base: number;
 }
 interface FacturaDetalle extends FacturaResumen {
+  fechaOperacion: string;
+  clienteCalle: string;
+  clienteCodigoPostal: string;
+  clientePoblacion: string;
+  clienteProvincia: string;
+  clientePais: string;
   porcentajeIrpf: number;
   recargoTotal: number;
   lineas: LineaDetalle[];
   mencionFiscal?: string | null;
+  motivoRectificacion?: string | null;
+  motivoAnulacion?: string | null;
+  rectificaNumero?: string | null;
+  rectificaFecha?: string | null;
+}
+
+/** Domicilio del destinatario en líneas (calle; CP población (provincia); país si no es España). */
+function domicilioDestinatario(f: Pick<FacturaDetalle, "clienteCalle" | "clienteCodigoPostal" | "clientePoblacion" | "clienteProvincia" | "clientePais">): string[] {
+  const lineas: string[] = [];
+  if (f.clienteCalle?.trim()) lineas.push(f.clienteCalle.trim());
+  let localidad = [f.clienteCodigoPostal, f.clientePoblacion].filter((x) => x && x.trim()).map((x) => x.trim()).join(" ");
+  const provincia = f.clienteProvincia?.trim();
+  if (provincia && provincia.toLowerCase() !== (f.clientePoblacion ?? "").trim().toLowerCase()) {
+    localidad = localidad ? `${localidad} (${provincia})` : provincia;
+  }
+  if (localidad) lineas.push(localidad);
+  const pais = f.clientePais?.trim();
+  if (pais && !["ES", "ESP", "ESPAÑA", "ESPANA"].includes(pais.toUpperCase())) lineas.push(pais.toUpperCase());
+  return lineas;
 }
 interface Producto {
   id: string;
@@ -160,6 +186,8 @@ export function Facturas() {
     }
   }
 
+  const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
+
   async function abrir(f: FacturaResumen) {
     try {
       setDetalle(await api.get<FacturaDetalle>(`/facturas/${f.id}`));
@@ -192,19 +220,37 @@ export function Facturas() {
       )}
 
       {detalle && (
-        <Modal titulo={`Factura ${detalle.numeroCompleto}`} onCerrar={() => setDetalle(null)}>
+        <Modal titulo={`${detalle.tipo === "Rectificativa" ? "Factura rectificativa" : "Factura"} ${detalle.numeroCompleto}`} onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <div>
               <div className="muted" style={{ fontSize: 12 }}>Cliente</div>
               <strong>{detalle.clienteNombre}</strong>
-              {detalle.clienteNif && <div className="mono muted">{detalle.clienteNif}</div>}
+              {detalle.clienteNif && <div className="mono">{detalle.clienteNif}</div>}
+              {domicilioDestinatario(detalle).map((l) => (<div key={l}>{l}</div>))}
             </div>
             <div style={{ textAlign: "right" }}>
               <div className="muted" style={{ fontSize: 12 }}>Emisión</div>
               <strong>{fecha(detalle.fechaEmision)}</strong>
+              {detalle.fechaOperacion && detalle.fechaOperacion !== detalle.fechaEmision && (
+                <div>Operación: {fecha(detalle.fechaOperacion)}</div>
+              )}
               <div style={{ marginTop: 4 }}>{estadoPill(detalle.estado)}</div>
             </div>
           </div>
+
+          {detalle.tipo === "Rectificativa" && (
+            <div style={{ marginTop: 12, padding: "8px 10px", border: "1px solid var(--line)", borderRadius: "var(--radius)" }}>
+              <strong>
+                {detalle.rectificaNumero
+                  ? `Rectifica a la factura ${detalle.rectificaNumero}${detalle.rectificaFecha ? ` de ${fecha(detalle.rectificaFecha)}` : ""}`
+                  : "Rectifica a una factura anterior"}
+              </strong>
+              {detalle.motivoRectificacion && <div>Motivo: {detalle.motivoRectificacion}</div>}
+            </div>
+          )}
+          {detalle.estado === "Anulada" && detalle.motivoAnulacion && (
+            <div style={{ marginTop: 12, color: "var(--neg)" }}>Motivo de la anulación: {detalle.motivoAnulacion}</div>
+          )}
 
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 13 }}>
             <thead>
@@ -212,6 +258,7 @@ export function Facturas() {
                 <th style={{ textAlign: "left", padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Descripción</th>
                 <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Cant.</th>
                 <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Precio</th>
+                {hayDescuentos && <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Dto.</th>}
                 <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>IVA</th>
                 <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Base</th>
               </tr>
@@ -222,6 +269,7 @@ export function Facturas() {
                   <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.precioUnitario)}</td>
+                  {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${l.porcentajeDescuento}%` : ""}</td>}
                   <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeIva}%</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
@@ -232,6 +280,7 @@ export function Facturas() {
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
             <Tot etiqueta="IVA" valor={eur(detalle.cuotaIva)} />
+            {detalle.recargoTotal > 0 && <Tot etiqueta="Recargo de equivalencia" valor={eur(detalle.recargoTotal)} />}
             {detalle.retencionIrpf > 0 && <Tot etiqueta={`Retención IRPF (${detalle.porcentajeIrpf}%)`} valor={`−${eur(detalle.retencionIrpf)}`} />}
             <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>

@@ -40,78 +40,126 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
     private static byte[] GenerarFacturaA4(FacturaDto factura, EmpresaDto emisor)
     {
+        var titulo = ContenidoLegalFactura.Titulo(factura);
+        var hayDescuentos = ContenidoLegalFactura.HayDescuentos(factura);
+        var cuadro = ContenidoLegalFactura.CuadroImpuestos(factura);
+        var hayRecargo = cuadro.Any(c => c.CuotaRecargo != 0m);
+
         var documento = Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
             {
                 pagina.Size(PageSizes.A4);
                 pagina.Margin(40);
-                pagina.DefaultTextStyle(x => x.FontSize(10));
+                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
 
                 var color = PlantillaImpreso.ColorMarca(emisor);
                 pagina.Header().Row(fila =>
                 {
                     fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
-                    fila.ConstantItem(200).AlignRight().Column(col =>
+                    fila.ConstantItem(220).AlignRight().Column(col =>
                     {
-                        col.Item().Text("FACTURA").Bold().FontSize(16).FontColor(color);
-                        col.Item().Text(factura.NumeroCompleto);
-                        col.Item().Text($"Fecha: {factura.FechaEmision:dd/MM/yyyy}");
-                        col.Item().Text($"Vencimiento: {factura.FechaVencimiento:dd/MM/yyyy}");
+                        col.Item().AlignRight().Text(titulo).Bold().FontSize(titulo.Length > 10 ? 13 : 16).FontColor(color);
+                        if (ContenidoLegalFactura.EsAnulada(factura))
+                        {
+                            col.Item().AlignRight().Text("ANULADA").Bold().FontSize(12).FontColor(Colors.Red.Darken2);
+                        }
+
+                        col.Item().AlignRight().Text(factura.NumeroCompleto).SemiBold();
+                        col.Item().AlignRight().Text($"Fecha: {factura.FechaEmision:dd/MM/yyyy}");
+                        if (ContenidoLegalFactura.FechaOperacionDistinta(factura))
+                        {
+                            col.Item().AlignRight().Text($"Fecha de la operación: {factura.FechaOperacion:dd/MM/yyyy}");
+                        }
+
+                        col.Item().AlignRight().Text($"Vencimiento: {factura.FechaVencimiento:dd/MM/yyyy}");
                         if (!string.IsNullOrWhiteSpace(factura.Referencia))
                         {
-                            col.Item().Text($"Ref.: {factura.Referencia}");
+                            col.Item().AlignRight().Text($"Ref.: {factura.Referencia}");
                         }
 
                         if (!string.IsNullOrWhiteSpace(factura.ComercialNombre))
                         {
-                            col.Item().Text($"Comercial: {factura.ComercialNombre}");
+                            col.Item().AlignRight().Text($"Comercial: {factura.ComercialNombre}");
                         }
 
                         if (!string.IsNullOrWhiteSpace(factura.AlmacenNombre))
                         {
-                            col.Item().Text($"Almacén: {factura.AlmacenNombre}");
+                            col.Item().AlignRight().Text($"Almacén: {factura.AlmacenNombre}");
                         }
 
                         if (!string.IsNullOrWhiteSpace(factura.Incoterm))
                         {
-                            col.Item().Text($"Entrega: {factura.Incoterm}");
+                            col.Item().AlignRight().Text($"Entrega: {factura.Incoterm}");
                         }
 
                         if (!string.IsNullOrWhiteSpace(factura.TransportistaNombre))
                         {
-                            col.Item().Text($"Transportista: {factura.TransportistaNombre}");
+                            col.Item().AlignRight().Text($"Transportista: {factura.TransportistaNombre}");
                         }
 
-                        if (factura.Portes != AlxorCore.Facturacion.Dominio.PortesFactura.NoAplica)
+                        if (factura.Portes != PortesFactura.NoAplica)
                         {
-                            col.Item().Text($"Portes: {(factura.Portes == AlxorCore.Facturacion.Dominio.PortesFactura.Pagados ? "pagados" : "debidos")}");
+                            col.Item().AlignRight().Text($"Portes: {(factura.Portes == PortesFactura.Pagados ? "pagados" : "debidos")}");
                         }
 
                         if (factura.DescuentoProntoPago > 0m)
                         {
-                            col.Item().Text($"Pronto pago: {factura.DescuentoProntoPago:0.##}%");
+                            col.Item().AlignRight().Text($"Pronto pago: {ContenidoLegalFactura.Porcentaje(factura.DescuentoProntoPago)}");
                         }
                     });
                 });
 
                 pagina.Content().PaddingVertical(15).Column(col =>
                 {
-                    col.Item().PaddingBottom(10).Column(cliente =>
+                    // Destinatario: nombre, NIF y domicilio (art. 6.1 d y e del RD 1619/2012).
+                    col.Item().PaddingBottom(10).Row(fila =>
                     {
-                        cliente.Item().Text("Cliente").Bold();
-                        cliente.Item().Text(factura.ClienteNombre);
-                        if (!string.IsNullOrWhiteSpace(factura.ClienteNif))
+                        fila.RelativeItem().Column(cliente =>
                         {
-                            cliente.Item().Text($"NIF: {factura.ClienteNif}");
-                        }
+                            cliente.Item().Text("Cliente").Bold().FontSize(9).FontColor(color);
+                            cliente.Item().Text(factura.ClienteNombre).SemiBold();
+                            if (!string.IsNullOrWhiteSpace(factura.ClienteNif))
+                            {
+                                cliente.Item().Text($"NIF: {factura.ClienteNif}");
+                            }
+
+                            foreach (var linea in ContenidoLegalFactura.DomicilioDestinatario(factura))
+                            {
+                                cliente.Item().Text(linea);
+                            }
+                        });
 
                         if (!string.IsNullOrWhiteSpace(factura.DireccionEnvio))
                         {
-                            cliente.Item().PaddingTop(4).Text("Enviar a").Bold().FontSize(9);
-                            cliente.Item().Text(factura.DireccionEnvio).FontSize(9).FontColor(Colors.Grey.Darken2);
+                            fila.ConstantItem(20);
+                            fila.RelativeItem().Column(envio =>
+                            {
+                                envio.Item().Text("Enviar a").Bold().FontSize(9).FontColor(color);
+                                envio.Item().Text(factura.DireccionEnvio);
+                            });
                         }
                     });
+
+                    // Rectificativa: su condición, la factura que rectifica y la causa (art. 15 del RD 1619/2012).
+                    if (ContenidoLegalFactura.EsRectificativa(factura))
+                    {
+                        col.Item().PaddingBottom(10).Border(0.75f).BorderColor(color).Padding(6).Column(rect =>
+                        {
+                            rect.Item().Text(ContenidoLegalFactura.FacturaRectificada(factura)!).SemiBold();
+                            if (!string.IsNullOrWhiteSpace(factura.MotivoRectificacion))
+                            {
+                                rect.Item().Text($"Motivo: {factura.MotivoRectificacion}");
+                            }
+
+                            rect.Item().Text(ContenidoLegalFactura.ModalidadRectificacion(factura)!).FontSize(8);
+                        });
+                    }
+
+                    if (ContenidoLegalFactura.EsAnulada(factura) && !string.IsNullOrWhiteSpace(factura.MotivoAnulacion))
+                    {
+                        col.Item().PaddingBottom(10).Text($"Motivo de la anulación: {factura.MotivoAnulacion}").FontColor(Colors.Red.Darken2);
+                    }
 
                     col.Item().Table(tabla =>
                     {
@@ -120,6 +168,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             columnas.RelativeColumn(4);
                             columnas.RelativeColumn(1);
                             columnas.RelativeColumn(1);
+                            if (hayDescuentos)
+                            {
+                                columnas.RelativeColumn(1);
+                            }
+
                             columnas.RelativeColumn(1);
                             columnas.RelativeColumn(1);
                         });
@@ -130,35 +183,90 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             Celda(encabezado.Cell(), color).Text("Descripción").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Cantidad").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Precio").Bold().FontColor(color);
+                            if (hayDescuentos)
+                            {
+                                Celda(encabezado.Cell(), color).AlignRight().Text("Dto.").Bold().FontColor(color);
+                            }
+
                             Celda(encabezado.Cell(), color).AlignRight().Text("IVA").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Base").Bold().FontColor(color);
                         });
 
                         foreach (var linea in factura.Lineas)
                         {
-                            tabla.Cell().Text(linea.Descripcion);
-                            tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
-                            tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.PrecioUnitario));
-                            tabla.Cell().AlignRight().Text($"{linea.PorcentajeIva:0}%");
-                            tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Base));
+                            tabla.Cell().PaddingVertical(2).Text(linea.Descripcion);
+                            tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
+                            tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.PrecioUnitario));
+                            if (hayDescuentos)
+                            {
+                                tabla.Cell().PaddingVertical(2).AlignRight().Text(linea.PorcentajeDescuento != 0m ? ContenidoLegalFactura.Porcentaje(linea.PorcentajeDescuento) : string.Empty);
+                            }
+
+                            tabla.Cell().PaddingVertical(2).AlignRight().Text(ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva));
+                            tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.Base));
                         }
                     });
 
-                    col.Item().AlignRight().PaddingTop(15).Column(totales =>
+                    // Cuadro de impuestos (base y cuota de cada tipo, art. 6.2) a la izquierda; totales a la derecha.
+                    col.Item().PaddingTop(15).Row(fila =>
                     {
-                        totales.Item().Text($"Base imponible: {Redondeo.Formatear(factura.BaseImponible)} €");
-                        totales.Item().Text($"IVA: {Redondeo.Formatear(factura.CuotaIva)} €");
-                        if (factura.RecargoTotal > 0)
+                        fila.RelativeItem(3).Table(tabla =>
                         {
-                            totales.Item().Text($"Recargo de equivalencia: {Redondeo.Formatear(factura.RecargoTotal)} €");
-                        }
+                            tabla.ColumnsDefinition(columnas =>
+                            {
+                                columnas.RelativeColumn(2);
+                                columnas.RelativeColumn(1);
+                                columnas.RelativeColumn(2);
+                                if (hayRecargo)
+                                {
+                                    columnas.RelativeColumn(1);
+                                    columnas.RelativeColumn(2);
+                                }
+                            });
 
-                        if (factura.RetencionIrpf > 0)
+                            tabla.Header(encabezado =>
+                            {
+                                static IContainer Celda(IContainer c) => c.BorderBottom(0.75f).BorderColor(Colors.Grey.Lighten1).PaddingBottom(2);
+                                Celda(encabezado.Cell()).AlignRight().Text("Base").SemiBold().FontSize(9);
+                                Celda(encabezado.Cell()).AlignRight().Text("% IVA").SemiBold().FontSize(9);
+                                Celda(encabezado.Cell()).AlignRight().Text("Cuota IVA").SemiBold().FontSize(9);
+                                if (hayRecargo)
+                                {
+                                    Celda(encabezado.Cell()).AlignRight().Text("% RE").SemiBold().FontSize(9);
+                                    Celda(encabezado.Cell()).AlignRight().Text("Cuota RE").SemiBold().FontSize(9);
+                                }
+                            });
+
+                            foreach (var tipo in cuadro)
+                            {
+                                tabla.Cell().AlignRight().Text(Redondeo.Formatear(tipo.Base)).FontSize(9);
+                                tabla.Cell().AlignRight().Text(ContenidoLegalFactura.Porcentaje(tipo.PorcentajeIva)).FontSize(9);
+                                tabla.Cell().AlignRight().Text(Redondeo.Formatear(tipo.CuotaIva)).FontSize(9);
+                                if (hayRecargo)
+                                {
+                                    tabla.Cell().AlignRight().Text(tipo.CuotaRecargo != 0m ? ContenidoLegalFactura.Porcentaje(tipo.PorcentajeRecargo) : string.Empty).FontSize(9);
+                                    tabla.Cell().AlignRight().Text(tipo.CuotaRecargo != 0m ? Redondeo.Formatear(tipo.CuotaRecargo) : string.Empty).FontSize(9);
+                                }
+                            }
+                        });
+
+                        fila.ConstantItem(24);
+                        fila.RelativeItem(2).AlignRight().Column(totales =>
                         {
-                            totales.Item().Text($"Retención IRPF ({factura.PorcentajeIrpf:0}%): -{Redondeo.Formatear(factura.RetencionIrpf)} €");
-                        }
+                            totales.Item().AlignRight().Text($"Base imponible: {Redondeo.Formatear(factura.BaseImponible)} €");
+                            totales.Item().AlignRight().Text($"IVA: {Redondeo.Formatear(factura.CuotaIva)} €");
+                            if (factura.RecargoTotal != 0m)
+                            {
+                                totales.Item().AlignRight().Text($"Recargo de equivalencia: {Redondeo.Formatear(factura.RecargoTotal)} €");
+                            }
 
-                        totales.Item().Text($"TOTAL: {Redondeo.Formatear(factura.Total)} €").Bold().FontSize(13).FontColor(color);
+                            if (factura.RetencionIrpf != 0m)
+                            {
+                                totales.Item().AlignRight().Text($"Retención IRPF ({ContenidoLegalFactura.Porcentaje(factura.PorcentajeIrpf)}): -{Redondeo.Formatear(factura.RetencionIrpf)} €");
+                            }
+
+                            totales.Item().AlignRight().Text($"TOTAL: {Redondeo.Formatear(factura.Total)} €").Bold().FontSize(13).FontColor(color);
+                        });
                     });
 
                     // Observaciones de la factura (notas visibles para el cliente).
@@ -167,7 +275,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         col.Item().PaddingTop(12).Column(obs =>
                         {
                             obs.Item().Text("Observaciones").Bold().FontSize(9);
-                            obs.Item().Text(factura.Observaciones).FontSize(9).FontColor(Colors.Grey.Darken2);
+                            obs.Item().Text(factura.Observaciones).FontSize(9);
                         });
                     }
 
@@ -176,7 +284,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     if (!string.IsNullOrWhiteSpace(factura.MencionFiscal))
                     {
                         col.Item().PaddingTop(12).BorderTop(0.75f).BorderColor(Colors.Grey.Lighten1).PaddingTop(6)
-                            .Text(factura.MencionFiscal).FontSize(8).Italic().FontColor(Colors.Grey.Darken2);
+                            .Text(factura.MencionFiscal).FontSize(8).Italic();
                     }
 
                     var qr = GenerarQr(factura, emisor);
@@ -212,7 +320,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 pagina.ContinuousSize(72, Unit.Millimetre);
                 pagina.Margin(6, Unit.Millimetre);
                 // Todo el texto del ticket en NEGRO: el gris no imprime bien en impresora térmica.
-                pagina.DefaultTextStyle(x => x.FontSize(8).FontFamily(Fonts.Calibri).FontColor(Colors.Black));
+                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(8).FontFamily(Fonts.Calibri).FontColor(Colors.Black));
 
                 pagina.Content().Column(col =>
                 {

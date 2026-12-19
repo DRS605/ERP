@@ -65,7 +65,9 @@ public sealed record FacturaDto(
     Guid? TransportistaId = null,
     string? TransportistaNombre = null,
     PortesFactura Portes = PortesFactura.NoAplica,
-    decimal DescuentoProntoPago = 0m)
+    decimal DescuentoProntoPago = 0m,
+    string? RectificaNumero = null,
+    DateOnly? RectificaFecha = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,

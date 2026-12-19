@@ -27,7 +27,7 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
             {
                 pagina.Size(PageSizes.A4.Landscape());
                 pagina.Margin(32);
-                pagina.DefaultTextStyle(x => x.FontSize(8.5f));
+                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(8.5f));
 
                 var color = PlantillaImpreso.ColorMarca(emisor);
 

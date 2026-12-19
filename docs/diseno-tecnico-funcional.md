@@ -326,6 +326,28 @@ resultado se pasa al caso de uso `Actualizar…` como siempre.
 - Al rehacer cada ficha en su módulo, sus demás `PUT` (zonas, transportistas, tarifas…) pasan a la
   misma semántica.
 
+### Factura impresa: contenido legal
+
+El contenido obligatorio de la factura impresa (RD 1619/2012) se calcula en
+`Facturacion/Aplicacion/ContenidoLegalFactura.cs`, con funciones puras sobre `FacturaDto`, y el PDF
+(`GeneradorPdfFacturaQuestPdf`) solo lo pinta:
+
+| Requisito | Artículo | Qué imprime |
+|---|---|---|
+| Título según el tipo | 15 | «FACTURA», «FACTURA RECTIFICATIVA» o «FACTURA SIMPLIFICADA» |
+| Domicilio del destinatario | 6.1.e | Calle; «CP población (provincia)»; país si no es España |
+| Fecha de la operación | 6.1.l | Solo si difiere de la fecha de expedición |
+| Descuentos no incluidos en el precio | 6.1.f | Columna «Dto.» si alguna línea lo lleva |
+| Base y cuota por tipo impositivo | 6.2 | Cuadro Base · % IVA · Cuota IVA (· % RE · Cuota RE) |
+| Rectificativa | 15 | Factura rectificada (número y fecha), motivo y modalidad (por sustitución) |
+
+- La rectificativa obtiene el número y la fecha de la factura rectificada al leerla
+  (`FacturaDto.RectificaNumero` y `RectificaFecha`); no se duplican en la tabla de facturas.
+- Una factura anulada sale marcada «ANULADA», con su motivo.
+- Todos los PDF desactivan las ligaduras tipográficas (`PlantillaImpreso.Legible`). Con ellas,
+  «fi» y «ti» se dibujan como un glifo y el texto extraído del PDF sale partido, lo que rompe la
+  búsqueda, el copiar y pegar y la lectura automática de la factura.
+
 ---
 
 ## 14. Método de desarrollo: **un módulo a la vez, completamente terminado**

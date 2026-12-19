@@ -17,6 +17,13 @@ internal static class PlantillaImpreso
     public static Color ColorMarca(EmpresaDto emisor) =>
         string.IsNullOrWhiteSpace(emisor.ColorPrincipal) ? Color.FromHex(ColorPorDefecto) : Color.FromHex(emisor.ColorPrincipal);
 
+    /// <summary>
+    /// Estilo base de todo impreso: sin ligaduras tipográficas. Con ellas «fi» o «ti» se dibujan como un
+    /// solo glifo y el texto copiado o leído del PDF sale partido («Rec ﬁca» en vez de «Rectifica»), lo
+    /// que estropea la búsqueda, el copiar y pegar y la lectura automática de la factura por el cliente.
+    /// </summary>
+    public static TextStyle Legible(TextStyle estilo) => estilo.DisableFontFeature(FontFeatures.StandardLigatures);
+
     /// <summary>Dirección en una línea («Calle, 28001 Madrid (Madrid)»), o null si no hay dirección.</summary>
     public static string? LineaDireccion(EmpresaDto e)
     {
