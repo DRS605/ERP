@@ -1,9 +1,13 @@
+using System.Text.Json;
 using AlxorCore.Api.Comun;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -25,6 +29,7 @@ public static class EndpointsTiposIva
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         g.MapPut("/{id:guid}", ActualizarAsync)
+            .Accepts<PeticionTipoIva>("application/json")
             .WithSummary("Actualiza un tipo de IVA (nombre, porcentaje, recargo, clase, mención y estado).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
@@ -41,6 +46,7 @@ public static class EndpointsTiposIva
             .RequireAuthorization();
 
         g.MapPut("/impositivos/{impId:guid}", ActualizarImpositivoAsync)
+            .Accepts<DatosTipoImpositivo>("application/json")
             .WithSummary("Actualiza un tipo impositivo.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
@@ -77,9 +83,16 @@ public static class EndpointsTiposIva
         return r.EsCorrecto ? r.ACreado($"/tipos-iva/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ActualizarAsync(Guid id, PeticionTipoIva peticion, ActualizarTipoIva caso, CancellationToken ct)
+    private static async Task<IResult> ActualizarAsync(Guid id, [FromBody] JsonElement cuerpo, IRepositorioTiposIva repositorio, IOptions<JsonOptions> json, ActualizarTipoIva caso, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(peticion);
+        var fusion = await ActualizacionParcial.FusionarAsync<TipoIvaDto, PeticionTipoIva>(
+            ObtenerTipoIvaAsync(repositorio, id, ct), Error.NoEncontrado("tipoiva.no_encontrado", "El tipo de IVA no existe."), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var peticion = fusion.Valor;
         var datos = new DatosTipoIva(peticion.Codigo, peticion.Nombre, peticion.Porcentaje, peticion.RecargoEquivalencia, peticion.Clase, peticion.MencionFactura);
         return (await caso.EjecutarAsync(id, datos, peticion.Activo, ct).ConfigureAwait(false)).AOk();
     }
@@ -99,10 +112,25 @@ public static class EndpointsTiposIva
         return r.EsCorrecto ? r.ACreado($"/tipos-iva/impositivos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ActualizarImpositivoAsync(Guid impId, DatosTipoImpositivo datos, ActualizarTipoImpositivo caso, CancellationToken ct)
+    private static async Task<IResult> ActualizarImpositivoAsync(Guid impId, [FromBody] JsonElement cuerpo, IRepositorioTiposImpositivos repositorio, IOptions<JsonOptions> json, ActualizarTipoImpositivo caso, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(datos);
-        return (await caso.EjecutarAsync(impId, datos, ct).ConfigureAwait(false)).AOk();
+        var fusion = await ActualizacionParcial.FusionarAsync<TipoImpositivoDto, DatosTipoImpositivo>(
+            ObtenerImpositivoAsync(repositorio, impId, ct), Error.NoEncontrado("tipoimpositivo.no_encontrado", "El tipo impositivo no existe."), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        return fusion.EsFallo
+            ? ResultadosHttp.AProblema(fusion.Error)
+            : (await caso.EjecutarAsync(impId, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<TipoIvaDto?> ObtenerTipoIvaAsync(IRepositorioTiposIva repositorio, Guid id, CancellationToken ct)
+    {
+        var tipo = await repositorio.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+        return tipo is null ? null : TipoIvaDto.Desde(tipo);
+    }
+
+    private static async Task<TipoImpositivoDto?> ObtenerImpositivoAsync(IRepositorioTiposImpositivos repositorio, Guid id, CancellationToken ct)
+    {
+        var tipo = await repositorio.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+        return tipo is null ? null : TipoImpositivoDto.Desde(tipo);
     }
 
     private static async Task<IResult> EliminarImpositivoAsync(Guid impId, EliminarTipoImpositivo caso, CancellationToken ct) =>

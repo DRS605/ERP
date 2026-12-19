@@ -5,7 +5,13 @@ using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using System.Security.Claims;
+using System.Text.Json;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -97,7 +103,8 @@ public static class EndpointsOrganizacion
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         formasPago.MapPut("/{id:guid}", ActualizarFormaPagoAsync)
-            .WithSummary("Actualiza una forma de pago.")
+            .Accepts<DatosFormaPago>("application/json")
+            .WithSummary("Actualiza una forma de pago. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         formasPago.MapDelete("/{id:guid}", EliminarFormaPagoAsync)
@@ -123,14 +130,21 @@ public static class EndpointsOrganizacion
         return r.EsCorrecto ? r.ACreado("/formas-pago") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ActualizarFormaPagoAsync(Guid id, DatosFormaPago datos, IContextoEmpresa contexto, GuardarFormaPago caso, CancellationToken ct)
+    private static async Task<IResult> ActualizarFormaPagoAsync(Guid id, [FromBody] JsonElement cuerpo, IConsultaFormasPago consulta, IOptions<JsonOptions> json, IContextoEmpresa contexto, GuardarFormaPago caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, datos, ct).ConfigureAwait(false);
+        var fusion = await ActualizacionParcial.FusionarAsync<FormaPagoDto, DatosFormaPago>(
+            consulta.ObtenerAsync(id, ct), Error.NoEncontrado("formapago.no_encontrada", "La forma de pago no existe."), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, fusion.Valor, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
 

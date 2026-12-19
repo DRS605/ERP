@@ -522,7 +522,8 @@ internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamil
         var todas = await _contexto.Familias.ToListAsync(ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
         var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel);
+        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
+            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo);
     }
 }
 

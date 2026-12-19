@@ -6,6 +6,19 @@
 
 Rama de desarrollo: `claude/alxor-core-erp-mnggwz` · Autor: D. Ramírez
 
+## Bloque 0 de la auditoría frente a Hispatec (rama `claude/sleepy-pasteur-oiizp8`)
+
+La matriz de carencias está en `DRS605/Clon`, `docs/auditoria/MATRIZ_CARENCIAS_GESTION.md`
+(revisión 2, criterio de producto). El Bloque 0 son 17 errores que corrompen datos o incumplen la
+ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
+
+- **B0-1 · Editar no borra datos.** Los PUT de cliente, proveedor, agricultor, artículo, familia,
+  forma de pago, tipo de IVA y tipo impositivo solo cambian lo que traen (`ActualizacionParcial`,
+  ver §13 de `diseno-tecnico-funcional.md`). La consulta de familia devuelve ya sus cuentas, IVA,
+  proveedor habitual y margen. UI clásica: el tipo impositivo ya no envía `centroId: null` y la
+  cantidad mínima por proveedor se conserva. Tests: `EdicionSinPerdidaDeDatosTests` (19) y
+  `ActualizacionParcialContratoTests` (13).
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

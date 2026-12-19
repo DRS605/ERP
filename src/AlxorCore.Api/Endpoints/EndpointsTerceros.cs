@@ -1,4 +1,8 @@
 using System.Security.Claims;
+using System.Text.Json;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using AlxorCore.Api.Comun;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
@@ -38,7 +42,8 @@ public static class EndpointsTerceros
             .RequierePermiso(Permisos.ClienteGestionar);
 
         clientes.MapPut("/{id:guid}", ActualizarAsync)
-            .WithSummary("Actualiza un cliente.")
+            .Accepts<DatosCliente>("application/json")
+            .WithSummary("Actualiza un cliente. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.ClienteGestionar);
 
         clientes.MapPost("/importar", ImportarClientesAsync)
@@ -92,7 +97,8 @@ public static class EndpointsTerceros
             .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapPut("/{id:guid}", ActualizarProvAsync)
-            .WithSummary("Actualiza un proveedor.")
+            .Accepts<DatosProveedor>("application/json")
+            .WithSummary("Actualiza un proveedor. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.GastoGestionar);
 
         var agricultores = rutas.MapGroup("/agricultores").WithTags("Agricultores");
@@ -126,7 +132,8 @@ public static class EndpointsTerceros
             .RequierePermiso(Permisos.GastoGestionar);
 
         agricultores.MapPut("/{id:guid}", ActualizarAgriAsync)
-            .WithSummary("Actualiza un agricultor.")
+            .Accepts<DatosAgricultor>("application/json")
+            .WithSummary("Actualiza un agricultor. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.GastoGestionar);
 
         agricultores.MapDelete("/{id:guid}", async (Guid id, EliminarAgricultor caso, CancellationToken ct) =>
@@ -362,8 +369,15 @@ public static class EndpointsTerceros
         return resultado.EsCorrecto ? resultado.ACreado($"/agricultores/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ActualizarAgriAsync(Guid id, DatosAgricultor datos, IContextoEmpresa contexto, ActualizarAgricultor caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> ActualizarAgriAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerAgricultor obtener, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarAgricultor caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
+        var fusion = await ActualizacionParcial.FusionarAsync<AgricultorDto, DatosAgricultor>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var datos = fusion.Valor;
         var estandar = await ValidarEstandarAsync(contexto, validar, "agricultor", CamposEstandarAgricultor(datos), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {
@@ -456,8 +470,15 @@ public static class EndpointsTerceros
         return Results.Ok(resultado);
     }
 
-    private static async Task<IResult> ActualizarProvAsync(Guid id, DatosProveedor datos, IContextoEmpresa contexto, ActualizarProveedor caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> ActualizarProvAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerProveedor obtener, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarProveedor caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
+        var fusion = await ActualizacionParcial.FusionarAsync<ProveedorDto, DatosProveedor>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var datos = fusion.Valor;
         var estandar = await ValidarEstandarAsync(contexto, validar, "proveedor", CamposEstandarProveedor(datos), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {
@@ -524,8 +545,15 @@ public static class EndpointsTerceros
         return Results.Ok(resultado);
     }
 
-    private static async Task<IResult> ActualizarAsync(Guid id, DatosCliente datos, IContextoEmpresa contexto, ActualizarCliente caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> ActualizarAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerCliente obtener, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarCliente caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
+        var fusion = await ActualizacionParcial.FusionarAsync<ClienteDto, DatosCliente>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var datos = fusion.Valor;
         var estandar = await ValidarEstandarAsync(contexto, validar, "cliente", CamposEstandarCliente(datos), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {

@@ -305,6 +305,27 @@ tests/
   Testcontainers**.
 - Coste operativo bajo: 1 contenedor .NET + 1 PostgreSQL pequeño.
 
+### Actualización de fichas maestras: un PUT solo cambia lo que trae
+
+Los `PUT` de las fichas maestras (cliente, proveedor, agricultor, artículo, familia, forma de pago,
+tipo de IVA y tipo impositivo) **solo cambian los campos que vienen en el cuerpo**. Un campo que no
+viene conserva su valor y, para vaciarlo, hay que enviarlo explícitamente a `null`. Es la fusión de
+JSON Merge Patch (RFC 7396) a un nivel, implementada en `Api/Comun/ActualizacionParcial.cs`: se parte
+de la vista actual de la ficha (su DTO de lectura), se sobrescriben las propiedades recibidas y el
+resultado se pasa al caso de uso `Actualizar…` como siempre.
+
+- **Por qué:** antes el PUT reemplazaba la ficha entera y cada pantalla enviaba solo los campos que
+  mostraba. Al editar se borraba lo demás: el domicilio y el IBAN del cliente, la marca de acreedor del
+  proveedor, la ficha logística del artículo… Ahora ninguna pantalla, importación o integración puede
+  borrar un campo que no conoce.
+- **Requisito:** el DTO de lectura expone, con el mismo nombre, todo lo que acepta la actualización.
+  Lo comprueba `ActualizacionParcialContratoTests` por reflexión; añadir un campo a `Datos…` sin
+  añadirlo a la vista rompe esa prueba.
+- **Errores:** un cuerpo que no es un objeto JSON o un campo con el tipo equivocado → 400; una ficha
+  que no existe → 404.
+- Al rehacer cada ficha en su módulo, sus demás `PUT` (zonas, transportistas, tarifas…) pasan a la
+  misma semántica.
+
 ---
 
 ## 14. Método de desarrollo: **un módulo a la vez, completamente terminado**

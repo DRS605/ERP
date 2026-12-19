@@ -1,4 +1,8 @@
 using System.Security.Claims;
+using System.Text.Json;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using AlxorCore.Api.Comun;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
@@ -42,7 +46,8 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoGestionar);
 
         productos.MapPut("/{id:guid}", ActualizarAsync)
-            .WithSummary("Actualiza un producto.")
+            .Accepts<DatosProducto>("application/json")
+            .WithSummary("Actualiza un producto. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         productos.MapPost("/importar", ImportarAsync)
@@ -105,7 +110,8 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoGestionar);
 
         familias.MapPut("/{id:guid}", ActualizarFamiliaAsync)
-            .WithSummary("Actualiza una familia (nombre, código, padre y estado).")
+            .Accepts<PeticionFamilia>("application/json")
+            .WithSummary("Actualiza una familia. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         familias.MapDelete("/{id:guid}", EliminarFamiliaAsync)
@@ -242,8 +248,16 @@ public static class EndpointsCatalogo
         return r.EsCorrecto ? r.ACreado($"/familias/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ActualizarFamiliaAsync(Guid id, PeticionFamilia peticion, IContextoEmpresa contexto, ActualizarFamilia caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> ActualizarFamiliaAsync(Guid id, [FromBody] JsonElement cuerpo, IConsultaFamilias consulta, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarFamilia caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
+        var fusion = await ActualizacionParcial.FusionarAsync<FamiliaDto, PeticionFamilia>(
+            consulta.ObtenerAsync(id, ct), Error.NoEncontrado("familia.no_encontrada", "La familia no existe."), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var peticion = fusion.Valor;
         var estandar = await ValidarEstandarAsync(contexto, validar, "familia", CamposEstandarFamilia(peticion), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {
@@ -432,8 +446,15 @@ public static class EndpointsCatalogo
         return resultado.EsCorrecto ? resultado.ACreado($"/productos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ActualizarAsync(Guid id, DatosProducto datos, IContextoEmpresa contexto, ActualizarProducto caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> ActualizarAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerProducto obtener, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarProducto caso, ValidarCamposEstandar validar, CancellationToken ct)
     {
+        var fusion = await ActualizacionParcial.FusionarAsync<ProductoDto, DatosProducto>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        var datos = fusion.Valor;
         var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", CamposEstandarArticulo(datos), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {
