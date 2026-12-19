@@ -5,9 +5,22 @@ factura (Facturación) y los datos del emisor (Organización).
 
 ## PDF
 
-`GET /facturas/{id}/pdf` devuelve el PDF de la factura (cabecera con la empresa emisora, datos del
-cliente, líneas, base/IVA/IRPF y total). Se genera con **QuestPDF** (licencia Community). El importe
-se formatea en español (coma decimal) sin depender de la cultura instalada.
+`GET /facturas/{id}/pdf` devuelve el PDF de la factura. Se genera con **QuestPDF** (licencia
+Community). El importe se formatea en español (coma decimal) sin depender de la cultura instalada.
+
+La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
+`Facturacion/Aplicacion/ContenidoLegalFactura.cs`:
+
+- título según el tipo («FACTURA», «FACTURA RECTIFICATIVA»); «ANULADA» y su motivo si se anuló;
+- número, fecha de expedición y, si difiere, **fecha de la operación**;
+- emisor y destinatario con NIF y **domicilio** (calle; CP, población y provincia; país si no es España);
+- en la rectificativa, la **factura que rectifica** (número y fecha), el **motivo** y la modalidad;
+- líneas con cantidad, precio, **descuento** (si alguna lo lleva), % de IVA y base;
+- **cuadro de impuestos**: base, % y cuota de cada tipo de IVA y, si hay, de recargo de equivalencia;
+- totales (base, IVA, recargo, retención y total), observaciones y mención fiscal.
+
+Ningún PDF usa ligaduras tipográficas (`PlantillaImpreso.Legible`): así el texto que se copia o se
+lee del PDF sale entero. `FacturaImpresaLegalTests` comprueba el texto del PDF real.
 
 ## Plantilla de documentos (marca configurable por el usuario)
 
