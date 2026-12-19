@@ -356,6 +356,44 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
 
             modelBuilder.Entity("AlxorCore.Compras.Dominio.PedidoCompra", b =>
                 {
+                    b.OwnsMany("AlxorCore.Compras.Dominio.FacturacionPedidoCompra", "Facturaciones", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<Guid>("GastoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("gasto_id");
+
+                            b1.Property<Guid>("LineaPedidoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_pedido_id");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<Guid>("pedido_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("GastoId")
+                                .HasDatabaseName("ix_facturacion_pedido_compra_gasto");
+
+                            b1.HasIndex("pedido_id");
+
+                            b1.ToTable("facturacion_pedido_compra", "compras");
+
+                            b1.WithOwner()
+                                .HasForeignKey("pedido_id");
+                        });
+
                     b.OwnsMany("AlxorCore.Compras.Dominio.LineaPedido", "Lineas", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -400,6 +438,8 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("pedido_id");
                         });
+
+                    b.Navigation("Facturaciones");
 
                     b.Navigation("Lineas");
                 });

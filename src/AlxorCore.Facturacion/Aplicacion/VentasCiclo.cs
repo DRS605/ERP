@@ -19,7 +19,8 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
-    Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<LineaCargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas)
+    Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<LineaCargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas,
+    IReadOnlyList<Guid> FacturaIds, bool HayQueFacturar)
 {
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
@@ -28,7 +29,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         p.CentroCosteId, p.Observaciones, p.TotalCargos,
         p.Cargos.Select(c => new LineaCargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList(),
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
-            l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir)).ToList());
+            l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir)).ToList(),
+        p.FacturaIds,
+        (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0);
 }
 
 public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad);
@@ -51,6 +54,10 @@ public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, int Numero, string 
 public interface IRepositorioPedidosVenta
 {
     Task<PedidoVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Pedidos (con seguimiento) que facturó la factura indicada.</summary>
+    Task<IReadOnlyList<PedidoVenta>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default);
+
     void Agregar(PedidoVenta pedido);
     Task<IReadOnlyList<PedidoVentaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
     Task<PedidoVentaDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
@@ -176,6 +183,16 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("presupuesto.no_encontrado", "No se encontró el presupuesto."));
         }
 
+        // Un presupuesto se acepta una sola vez: o se factura o se convierte en un pedido, no las dos cosas
+        // ni dos pedidos.
+        if (presupuesto.Estado != EstadoPresupuesto.Borrador)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(Error.Conflicto("presupuesto.no_borrador",
+                presupuesto.Estado == EstadoPresupuesto.Aceptado
+                    ? "El presupuesto ya se convirtió en un pedido o en una factura."
+                    : "Solo se puede convertir un presupuesto en borrador."));
+        }
+
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
         if (await BloqueoVentasAsync(cliente?.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
@@ -184,7 +201,8 @@ public sealed class CrearPedidoVenta
 
         var lineas = presupuesto.Lineas
             .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva)).ToList();
-        return await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, ct).ConfigureAwait(false);
+        return await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, ct,
+            p => presupuesto.MarcarConvertidoEnPedido(p.Id)).ConfigureAwait(false);
     }
 
     private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
@@ -216,12 +234,14 @@ public sealed class DecidirPedidoVenta
     public const string OrigenReserva = "PedidoVenta";
 
     private readonly IRepositorioPedidosVenta _repo;
+    private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReservasStock _reservas;
 
-    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas)
+    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas)
     {
         _repo = repo;
+        _presupuestos = presupuestos;
         _unidad = unidad;
         _reservas = reservas;
     }
@@ -240,9 +260,27 @@ public sealed class DecidirPedidoVenta
             }
         }, ct);
 
-    /// <summary>Cancela el pedido y libera cualquier reserva de stock asociada.</summary>
-    public Task<Resultado<PedidoVentaDto>> CancelarAsync(Guid id, CancellationToken ct = default) =>
-        CambiarAsync(id, p => p.Cancelar(), (p, c) => _reservas.LiberarPorOrigenAsync(p.EmpresaId, OrigenReserva, p.Id, c), ct);
+    /// <summary>
+    /// Cancela el pedido y libera cualquier reserva de stock asociada. Si venía de un presupuesto y no
+    /// llegó a facturarse nada, el presupuesto vuelve a borrador (se puede rechazar o volver a convertir).
+    /// </summary>
+    public async Task<Resultado<PedidoVentaDto>> CancelarAsync(Guid id, CancellationToken ct = default)
+    {
+        var presupuestos = await _presupuestos.ListarPorPedidoAsync(id, ct).ConfigureAwait(false);
+        return await CambiarAsync(id, p =>
+        {
+            var r = p.Cancelar();
+            if (r.EsCorrecto && p.Facturaciones.Count == 0)
+            {
+                foreach (var presupuesto in presupuestos)
+                {
+                    presupuesto.Reabrir(p.Id);
+                }
+            }
+
+            return r;
+        }, (p, c) => _reservas.LiberarPorOrigenAsync(p.EmpresaId, OrigenReserva, p.Id, c), ct).ConfigureAwait(false);
+    }
 
     private async Task<Resultado<PedidoVentaDto>> CambiarAsync(Guid id, Func<PedidoVenta, Resultado> accion,
         Func<PedidoVenta, CancellationToken, Task> despuesDeGuardar, CancellationToken ct)
@@ -399,7 +437,9 @@ public sealed class ListarAlbaranesVenta
 /// <summary>
 /// Factura un pedido de venta: genera una <b>factura real</b> con toda su maquinaria (numeración
 /// correlativa, VeriFactu, salida de existencias, vencimientos y contabilización) reutilizando
-/// <see cref="EmitirFactura"/>, y enlaza la factura al pedido.
+/// <see cref="EmitirFactura"/>, y la enlaza al pedido. Factura <b>lo entregado con albarán y aún no
+/// facturado</b>; si no se entregó nada, todo el pedido (venta directa, la mercancía sale con la factura).
+/// Un pedido puede facturarse en varias veces, a medida que se entrega.
 /// </summary>
 public sealed class FacturarPedidoVenta
 {
@@ -425,37 +465,32 @@ public sealed class FacturarPedidoVenta
             return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("pedidoventa.no_encontrado", "No se encontró el pedido."));
         }
 
-        if (pedido.Estado is EstadoPedidoVenta.Facturado)
+        // Qué se factura ahora: lo entregado con albarán y no facturado o, si no se entregó nada, todo
+        // (venta directa). Lo ya servido con albarán salió entonces del almacén: la factura no lo vuelve a
+        // sacar (CantidadEntregada); lo de una venta directa sale con la factura.
+        var preparada = pedido.PrepararFactura();
+        if (preparada.EsFallo)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Conflicto("pedidoventa.ya_facturado", "El pedido ya está facturado."));
+            return Resultado.Fallo<FacturaDto>(preparada.Error);
         }
 
-        if (pedido.Estado is EstadoPedidoVenta.Borrador)
-        {
-            return Resultado.Fallo<FacturaDto>(Error.Conflicto("pedidoventa.no_confirmado", "Confirma el pedido antes de facturarlo."));
-        }
+        var aFacturar = preparada.Valor;
+        var lineas = aFacturar.Select(x => new LineaComando(
+            x.Cantidad, x.Linea.Descripcion, x.Linea.PrecioUnitario, x.Linea.CodigoIva, x.Linea.PorcentajeDescuento, x.Linea.ProductoId,
+            CantidadEntregada: x.CantidadEntregada)).ToList();
 
-        if (pedido.Estado is EstadoPedidoVenta.Cancelado)
-        {
-            return Resultado.Fallo<FacturaDto>(Error.Conflicto("pedidoventa.cancelado", "El pedido está cancelado."));
-        }
-
-        // Lo ya servido con albarán salió entonces del almacén: la factura no lo vuelve a sacar. Solo sale
-        // con la factura lo que no se había entregado.
-        var lineas = pedido.Lineas.Select(l => new LineaComando(
-            l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId,
-            CantidadEntregada: l.CantidadServida)).ToList();
-
-        // Base ya servida en albaranes (lo entregado). Si la empresa contabiliza albaranes, esa base ya
-        // se reconoció como ingreso contra 4309; la factura la regulariza en lugar de volver a llevarla a
+        // Base de lo facturado que ya se entregó con albarán. Si la empresa contabiliza albaranes, esa base
+        // ya se reconoció como ingreso contra 4309; la factura la regulariza en lugar de volver a llevarla a
         // ingreso. Si no lo hace, Contabilidad ignora este importe y la factura contabiliza como siempre.
-        var baseReconocida = pedido.Lineas.Sum(l => l.CantidadServida * l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m));
+        var baseReconocida = aFacturar.Sum(x => x.CantidadEntregada * x.Linea.PrecioUnitario * (1m - x.Linea.PorcentajeDescuento / 100m));
 
         // La factura HEREDA la cabecera de gestión del pedido (comercial, almacén, envío, expedición,
-        // centro de coste, observaciones) y sus cargos/abonos de documento (portes, suplidos, descuentos),
-        // que se suman a los cargos/abonos por defecto de la empresa. EmitirFactura resuelve nombres y
-        // expande cada cargo a una línea con su IVA.
+        // centro de coste, observaciones) y sus cargos/abonos de documento, que se suman a los cargos/abonos
+        // por defecto de la empresa. Los de importe fijo (portes, suplidos) solo van en la primera factura
+        // del pedido; los porcentuales, en cada una sobre lo que factura.
+        var conCargosFijos = pedido.CargosFijosPendientes && pedido.Cargos.Any(c => !c.Porcentaje);
         var cargos = pedido.Cargos
+            .Where(c => c.Porcentaje || pedido.CargosFijosPendientes)
             .Select(c => new CargoComando(c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList();
 
         var comandoFactura = new EmitirFacturaComando(
@@ -477,7 +512,7 @@ public sealed class FacturarPedidoVenta
             return Resultado.Fallo<FacturaDto>(factura.Error);
         }
 
-        var marcado = pedido.Facturar(factura.Valor.Id);
+        var marcado = pedido.Facturar(factura.Valor.Id, aFacturar, conCargosFijos);
         if (marcado.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(marcado.Error);
@@ -485,8 +520,13 @@ public sealed class FacturarPedidoVenta
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
-        // La factura ya ha sacado del almacén lo que faltaba por entregar: la reserva soft deja de tener sentido (si no, se restaría dos veces).
-        await _reservas.LiberarPorOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, ct).ConfigureAwait(false);
+        // Si ya no queda nada por servir (venta directa o todo entregado), la reserva soft deja de tener
+        // sentido: si no, el stock se restaría dos veces. Lo que siga pendiente de entregar conserva su reserva.
+        if (pedido.Lineas.All(l => l.PendienteServir <= 0m))
+        {
+            await _reservas.LiberarPorOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, ct).ConfigureAwait(false);
+        }
+
         return Resultado.Ok(factura.Valor);
     }
 }

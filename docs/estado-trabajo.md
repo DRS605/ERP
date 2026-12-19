@@ -120,9 +120,8 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   conserva. Tests: `AnulacionYRectificativaTests` (14), `RectificativaVencimientosTests` (3),
   `NormalizarApuntesTests` (2), `MovimientoTests` (+2), React `anulacion-rectificativa.test.tsx` (5) y
   clásica `anulacionRectificativa.test.ts` (8).
-  Pendiente: anular una factura no libera el pedido o el proyecto de origen (siguen «Facturado»; va
-  con B0-10); el stock que anulación y rectificativa reponen es el del catálogo, igual que el que
-  descuenta la emisión (B0-9 lo unificará con el de almacén).
+  *(Lo que quedaba pendiente lo resolvieron B0-9 y B0-10: el stock y el libro único, y que anular
+  libere el pedido, el presupuesto y el proyecto.)*
 - **B0-9 · Un solo libro de existencias.** Había dos stocks sin conexión: el «simple» de la ficha
   (Catálogo, que movían la factura, el ticket, la anulación y la ficha) y el de almacén (Inventario, que
   movían el albarán, las compras y los movimientos de almacén). Un artículo vendido con pedido + albarán
@@ -141,6 +140,44 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   pedidos). Borrar la cuenta borra también el inventario de la empresa. UI: los tipos de movimiento
   salen con nombre legible (clásica y React). Tests: `LibroUnicoExistenciasTests` (8), `ReglaFefoTests`
   (5), `LineaEntregadaTests` (3), React `inventario.test.tsx` (+1).
+- **B0-10 · Facturar lo entregado o recibido, y presupuesto que se convierte una vez.**
+  - *Antes:*
+    - facturar un pedido de venta facturaba el pedido entero, aunque solo se hubiera entregado una
+      parte, y el pedido quedaba «Facturado» para siempre;
+    - en compras pasaba igual con lo recibido;
+    - un presupuesto se podía convertir en pedido y además facturar (o en dos pedidos);
+    - anular la factura no liberaba el pedido, el presupuesto ni el proyecto, y anular el gasto no
+      liberaba el pedido de compra.
+  - *Ventas, ahora:*
+    - con albaranes se factura lo entregado y aún sin facturar, en tantas facturas como haga falta;
+      sin albaranes (venta directa) se factura todo y la mercancía sale con la factura;
+    - los cargos fijos (portes…) van solo en la primera factura y los porcentuales en cada una;
+    - cada facturación queda anotada (`facturacion_pedido_venta`), y anular la factura la deshace: el
+      pedido vuelve a estar pendiente de facturar, los cargos fijos vuelven a la siguiente factura y,
+      en venta directa, el stock devuelto se vuelve a reservar;
+    - la misma anulación reabre el presupuesto y desenlaza el proyecto.
+  - *Compras, ahora:*
+    - se factura lo recibido y aún sin facturar, o todo si aún no ha llegado nada;
+    - un pedido facturado admite recepciones;
+    - anular el gasto libera el pedido (puerto `IOrigenGasto`).
+  - *Presupuesto, ahora:* se convierte una sola vez (`pedido_venta_id`) y vuelve a borrador si se
+    cancela su pedido sin facturar o se anula su factura.
+  - *Migraciones:*
+    - `FacturacionPorEntregasYPresupuestoUnico`: libera lo facturado con facturas ya anuladas, anota la
+      factura vigente de cada pedido y acepta los presupuestos ya convertidos en pedido;
+    - `FacturacionPorRecepciones`: sin relleno, porque los pedidos de compra no guardaban su gasto.
+  - *UI (clásica y React):*
+    - «Facturar lo entregado» / «Facturar lo recibido» solo cuando hay algo por facturar;
+    - columna Facturado y lista de facturas del pedido;
+    - presupuesto «Convertir en pedido» y estado «En pedido»;
+    - «Recibir» en pedidos de compra facturados con mercancía pendiente.
+  - *Tests:*
+    - `FacturacionPorEntregasTests` (9);
+    - `FacturacionPedidoVentaTests` (6);
+    - `PedidoCompraTests` (+3, sustituye 1);
+    - `LibroUnicoExistenciasTests` (2 adaptados a facturar solo lo entregado);
+    - React: `ventas.test.tsx` (+3), `compras-pedidos.test.tsx` (+1), `factura-proveedor.test.tsx`
+      (adaptado).
 
 ## Hecho y pusheado (últimos incrementos)
 

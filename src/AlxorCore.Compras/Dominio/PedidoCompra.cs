@@ -11,8 +11,13 @@ public enum EstadoPedido
     Borrador = 1,
     Confirmado = 2,
 
-    /// <summary>Se ha recibido mercancía (parcial o total; ver <see cref="PedidoCompra.RecibidoCompleto"/>).</summary>
+    /// <summary>
+    /// En curso: se ha recibido o facturado una parte (ver <see cref="PedidoCompra.RecibidoCompleto"/> y lo
+    /// facturado de cada línea). Admite más recepciones y más facturas.
+    /// </summary>
     Recibido = 3,
+
+    /// <summary>Facturado del todo: no queda nada por facturar.</summary>
     Facturado = 4,
     Cancelado = 5,
 
@@ -56,9 +61,52 @@ public sealed class LineaPedido
 
     public decimal PendienteRecibir => Cantidad - CantidadRecibida;
 
+    /// <summary>Lo que falta por facturar de la línea (pedido − facturado).</summary>
+    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+
     internal void Recibir(decimal cantidad) => CantidadRecibida = Math.Round(CantidadRecibida + cantidad, 3, MidpointRounding.AwayFromZero);
 
-    internal void Facturar() => CantidadFacturada = Cantidad;
+    internal void Facturar(decimal cantidad) => CantidadFacturada = Math.Round(CantidadFacturada + cantidad, 3, MidpointRounding.AwayFromZero);
+
+    internal void Desfacturar(decimal cantidad) => CantidadFacturada = Math.Max(0m, Math.Round(CantidadFacturada - cantidad, 3, MidpointRounding.AwayFromZero));
+}
+
+/// <summary>Una línea a facturar de un pedido de compra: cuánto se factura y cuánto de ello ya se recibió.</summary>
+public sealed record LineaAFacturarCompra(LineaPedido Linea, decimal Cantidad, decimal CantidadRecibida)
+{
+    public decimal Importe => Redondeo.Dos(Cantidad * Linea.PrecioUnitario);
+}
+
+/// <summary>
+/// Lo que una factura de compra (registrada como gasto) facturó de una línea del pedido. Si el gasto se
+/// anula, el pedido deshace exactamente esto.
+/// </summary>
+public sealed class FacturacionPedidoCompra
+{
+    private FacturacionPedidoCompra()
+    {
+    }
+
+    internal FacturacionPedidoCompra(Guid id, int orden, Guid gastoId, Guid lineaPedidoId, decimal cantidad)
+    {
+        Id = id;
+        Orden = orden;
+        GastoId = gastoId;
+        LineaPedidoId = lineaPedidoId;
+        Cantidad = cantidad;
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Número de orden de la factura dentro del pedido (1 = la primera); igual en todas sus líneas.</summary>
+    public int Orden { get; private set; }
+
+    /// <summary>Gasto (factura de compra) que facturó la línea.</summary>
+    public Guid GastoId { get; private set; }
+
+    public Guid LineaPedidoId { get; private set; }
+
+    public decimal Cantidad { get; private set; }
 }
 
 /// <summary>
@@ -69,6 +117,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaTexto = 200;
     private readonly List<LineaPedido> _lineas = new();
+    private readonly List<FacturacionPedidoCompra> _facturaciones = new();
 
     private PedidoCompra(Guid id) : base(id, Guid.Empty) { ProveedorTexto = null!; }
 
@@ -197,6 +246,12 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 
     public IReadOnlyList<LineaPedido> Lineas => _lineas;
 
+    /// <summary>Lo que cada factura de compra (gasto) facturó de cada línea: un pedido puede facturarse en varias veces.</summary>
+    public IReadOnlyList<FacturacionPedidoCompra> Facturaciones => _facturaciones;
+
+    /// <summary>Gastos (facturas de compra) generados desde el pedido, sin repetir y en orden.</summary>
+    public IReadOnlyList<Guid> GastoIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.GastoId).Distinct().ToList();
+
     public decimal Total => Redondeo.Dos(_lineas.Sum(l => l.Importe));
 
     /// <summary>Todas las líneas se han recibido por completo.</summary>
@@ -293,7 +348,9 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     public Resultado RegistrarRecepcion(IReadOnlyList<(Guid LineaId, decimal Cantidad)> recepciones)
     {
         ArgumentNullException.ThrowIfNull(recepciones);
-        if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido))
+        // Una factura puede llegar antes que la mercancía: un pedido ya facturado sigue admitiendo la
+        // recepción de lo que falta por recibir.
+        if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido or EstadoPedido.Facturado))
         {
             return Resultado.Fallo(Error.Conflicto("pedido.no_confirmado", "Confirma el pedido antes de recibir mercancía."));
         }
@@ -322,30 +379,121 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
             _lineas.Single(l => l.Id == lineaId).Recibir(cantidad);
         }
 
-        Estado = EstadoPedido.Recibido;
+        RecalcularEstado();
         return Resultado.Ok();
     }
 
-    /// <summary>Marca el pedido como facturado (genera un gasto por el total). Devuelve el total.</summary>
-    public Resultado<decimal> Facturar()
+    /// <summary>
+    /// Lo que se factura ahora del pedido. Si se recibió algo, se factura <b>lo recibido y aún no
+    /// facturado</b> (lo que falte se facturará cuando llegue). Si no se recibió nada (servicios, o la factura
+    /// llega antes que la mercancía), se factura todo lo pendiente.
+    /// </summary>
+    public IReadOnlyList<LineaAFacturarCompra> PendienteDeFacturar()
+    {
+        var conRecepciones = _lineas.Any(l => l.CantidadRecibida > 0m);
+        return _lineas
+            .Select(l => conRecepciones
+                ? new LineaAFacturarCompra(l, Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada), Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada))
+                : new LineaAFacturarCompra(l, l.PendienteFacturar, 0m))
+            .Where(x => x.Cantidad > 0m)
+            .ToList();
+    }
+
+    /// <summary>Comprueba que el pedido se puede facturar ahora y devuelve lo que se facturaría.</summary>
+    public Resultado<IReadOnlyList<LineaAFacturarCompra>> PrepararFactura()
     {
         if (Estado is EstadoPedido.Facturado)
         {
-            return Resultado.Fallo<decimal>(Error.Conflicto("pedido.ya_facturado", "El pedido ya está facturado."));
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(Error.Conflicto("pedido.ya_facturado", "El pedido ya está facturado."));
         }
 
         if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido))
         {
-            return Resultado.Fallo<decimal>(Error.Conflicto("pedido.no_confirmado", "Confirma el pedido antes de facturarlo."));
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(Error.Conflicto("pedido.no_confirmado", "Confirma el pedido antes de facturarlo."));
         }
 
-        foreach (var l in _lineas)
+        var lineas = PendienteDeFacturar();
+        if (lineas.Count == 0)
         {
-            l.Facturar();
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarCompra>>(Error.Conflicto("pedido.nada_que_facturar",
+                "Todo lo recibido ya está facturado. Registra la recepción de lo que falta para poder facturarlo."));
         }
 
-        Estado = EstadoPedido.Facturado;
-        return Resultado.Ok(Total);
+        return Resultado.Ok(lineas);
+    }
+
+    /// <summary>
+    /// Registra la factura de compra (gasto) con lo que facturó de cada línea. El pedido pasa a
+    /// <c>Facturado</c> cuando ya no queda nada por facturar.
+    /// </summary>
+    public Resultado Facturar(Guid gastoId, IReadOnlyList<LineaAFacturarCompra> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (Estado is not (EstadoPedido.Confirmado or EstadoPedido.Recibido))
+        {
+            return Resultado.Fallo(Error.Conflicto("pedido.no_confirmado", "El pedido no admite facturas en su estado actual."));
+        }
+
+        foreach (var l in lineas)
+        {
+            var linea = _lineas.SingleOrDefault(x => x.Id == l.Linea.Id);
+            if (linea is null || l.Cantidad <= 0m || l.Cantidad > linea.PendienteFacturar)
+            {
+                return Resultado.Fallo(Error.Validacion("pedido.factura_invalida", "Una línea a facturar no cuadra con el pedido."));
+            }
+        }
+
+        var orden = _facturaciones.Count == 0 ? 1 : _facturaciones.Max(f => f.Orden) + 1;
+        foreach (var l in lineas)
+        {
+            _lineas.Single(x => x.Id == l.Linea.Id).Facturar(l.Cantidad);
+            _facturaciones.Add(new FacturacionPedidoCompra(Guid.NewGuid(), orden, gastoId, l.Linea.Id, l.Cantidad));
+        }
+
+        RecalcularEstado();
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Deshace un gasto anulado: lo que facturó vuelve a estar pendiente de facturar. Devuelve si el
+    /// pedido tenía facturaciones de ese gasto.
+    /// </summary>
+    public bool LiberarGasto(Guid gastoId)
+    {
+        var deshechas = _facturaciones.Where(f => f.GastoId == gastoId).ToList();
+        if (deshechas.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var f in deshechas)
+        {
+            _lineas.SingleOrDefault(l => l.Id == f.LineaPedidoId)?.Desfacturar(f.Cantidad);
+            _facturaciones.Remove(f);
+        }
+
+        if (Estado is not EstadoPedido.Cancelado)
+        {
+            RecalcularEstado();
+        }
+
+        return true;
+    }
+
+    private void RecalcularEstado()
+    {
+        if (_lineas.All(l => l.CantidadFacturada >= l.Cantidad))
+        {
+            Estado = EstadoPedido.Facturado;
+        }
+        else if (_lineas.Any(l => l.CantidadRecibida > 0m || l.CantidadFacturada > 0m))
+        {
+            Estado = EstadoPedido.Recibido;
+        }
+        else
+        {
+            Estado = EstadoPedido.Confirmado;
+        }
     }
 
     public Resultado Cancelar()

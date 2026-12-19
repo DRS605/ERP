@@ -169,15 +169,20 @@ public sealed class LibroUnicoExistenciasTests : IClassFixture<FabricaApiPruebas
         await EntregarAsync(c, pedido, 3m);
         (await StockFichaAsync(c, producto)).Should().Be(7m);
 
-        // La factura del pedido solo saca lo que no se había entregado.
+        // La factura del pedido factura lo entregado (B0-10) y no lo vuelve a sacar del almacén.
         var resp = await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/facturar", new { });
         resp.StatusCode.Should().Be(HttpStatusCode.Created);
         var factura = (await resp.Content.ReadFromJsonAsync<FacturaResp>())!;
-        (await StockFichaAsync(c, producto)).Should().Be(6m);
+        (await StockFichaAsync(c, producto)).Should().Be(7m);
 
-        // Anularla devuelve solo lo que ella sacó: lo entregado con albarán sigue entregado.
+        // Anularla no devuelve nada: lo entregado con albarán sigue entregado.
         (await c.PostAsJsonAsync($"/facturas/{factura.Id}/anular", new { Motivo = "Error" })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await StockFichaAsync(c, producto)).Should().Be(7m);
+
+        // Una venta directa (pedido sin albaranes) sí saca la mercancía con la factura, una sola vez.
+        var directa = await PedidoConfirmadoAsync(c, producto, 2m);
+        (await c.PostAsJsonAsync($"/pedidos-venta/{directa.Id}/facturar", new { })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await StockFichaAsync(c, producto)).Should().Be(5m);
     }
 
     [Fact]
@@ -292,8 +297,8 @@ public sealed class LibroUnicoExistenciasTests : IClassFixture<FabricaApiPruebas
         await EntregarAsync(c, pedido, 3m);
         var factura = (await (await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/facturar", new { })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
-        // Una factura de antes de B0-9 no sabía qué se había entregado.
-        await EjecutarSqlAsync($"UPDATE facturacion.linea_factura SET cantidad_entregada = 0 WHERE factura_id = '{factura.Id}';");
+        // Una factura de antes de B0-9 facturaba todo lo pedido (4) y no sabía qué se había entregado (3).
+        await EjecutarSqlAsync($"UPDATE facturacion.linea_factura SET cantidad = 4, cantidad_entregada = 0 WHERE factura_id = '{factura.Id}';");
         await EjecutarSqlAsync(SqlDe(new LineaFacturaCantidadEntregada()));
 
         await using var conexion = new NpgsqlConnection(FabricaApiPruebas.Conexion);

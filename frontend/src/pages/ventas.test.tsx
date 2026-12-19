@@ -55,6 +55,45 @@ describe("Presupuestos y Pedidos de venta", () => {
     await waitFor(() => expect(screen.getByText("12,10 €")).toBeInTheDocument()); // 10 + 21%
   });
 
+  it("Convertir un presupuesto en pedido lo crea desde el presupuesto y luego se ve «En pedido»", async () => {
+    const det = { ...PRESUP[0], estado: "Borrador", clienteNombre: "ACME SL", baseImponible: 100, cuotaIva: 21, pedidoVentaId: null, lineas: [] };
+    const convertido = { ...PRESUP[0], id: "q2", numeroCompleto: "PR2026/000002", estado: "Aceptado", pedidoVentaId: "pv9" };
+    get.mockImplementation((r: string) => r === "/presupuestos/q1" ? Promise.resolve(det) : resp({ "/presupuestos": [PRESUP[0], convertido] })(r));
+    post.mockResolvedValue({ id: "pv1", numeroCompleto: "PV2026/000007" });
+    montar(Presupuestos);
+    expect(await screen.findByText("En pedido")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("PR2026/000001"));
+    fireEvent.click(await screen.findByText("Convertir en pedido"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/desde-presupuesto", { presupuestoId: "q1" }));
+  });
+
+  it("un pedido con albaranes ofrece «Facturar lo entregado» y enseña sus facturas", async () => {
+    const pedido = {
+      ...PEDIDOS[0], estado: "Servido", hayQueFacturar: true, facturaIds: ["f1"],
+      lineas: [{ id: "l1", descripcion: "Agua", cantidad: 10, precioUnitario: 10, codigoIva: "IVA21", base: 100, cantidadServida: 6, cantidadFacturada: 4, pendienteServir: 4 }],
+    };
+    const factura = { id: "f1", numeroCompleto: "F2026/000003", fechaEmision: "2026-12-03", total: 48.4, estado: "Emitida" };
+    get.mockImplementation((r: string) => r === "/pedidos-venta/pv1" ? Promise.resolve(pedido) : r === "/facturas/f1" ? Promise.resolve(factura) : resp({ "/pedidos-venta": [pedido] })(r));
+    post.mockResolvedValue({});
+    montar(PedidosVenta);
+    fireEvent.click(await screen.findByText("PV2026/000001"));
+    expect(await screen.findByText("F2026/000003")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Facturar lo entregado"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/pv1/facturar", {}));
+  });
+
+  it("un pedido sin nada pendiente de facturar no ofrece Facturar", async () => {
+    const pedido = {
+      ...PEDIDOS[0], estado: "Servido", hayQueFacturar: false, facturaIds: [],
+      lineas: [{ id: "l1", descripcion: "Agua", cantidad: 10, precioUnitario: 10, codigoIva: "IVA21", base: 100, cantidadServida: 6, cantidadFacturada: 6, pendienteServir: 4 }],
+    };
+    get.mockImplementation((r: string) => r === "/pedidos-venta/pv1" ? Promise.resolve(pedido) : resp({ "/pedidos-venta": [pedido] })(r));
+    montar(PedidosVenta);
+    fireEvent.click(await screen.findByText("PV2026/000001"));
+    expect(await screen.findByText("Cancelar pedido")).toBeInTheDocument();
+    expect(screen.queryByText(/^Facturar/)).not.toBeInTheDocument();
+  });
+
   it("Pedidos de venta lista sus filas", async () => {
     get.mockImplementation(resp({ "/pedidos-venta": PEDIDOS }));
     montar(PedidosVenta);

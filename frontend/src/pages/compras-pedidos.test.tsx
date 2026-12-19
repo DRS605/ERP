@@ -32,6 +32,26 @@ describe("Compras: pedidos, solicitudes, aprovisionamiento", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc1/confirmar"));
   });
 
+  it("un pedido con todo lo recibido ya facturado no ofrece Facturar; uno facturado con mercancía pendiente sí admite recibir", async () => {
+    const recibidoYFacturado = {
+      ...PEDIDO, id: "pc2", numeroCompleto: "PC2026/000002", estado: "Recibido", hayQueFacturar: false, gastoIds: ["g1"],
+      lineas: [{ ...PEDIDO.lineas[0], cantidadRecibida: 4, cantidadFacturada: 4, pendienteRecibir: 6 }],
+    };
+    const facturadoSinLlegar = {
+      ...PEDIDO, id: "pc3", numeroCompleto: "PC2026/000003", estado: "Facturado", hayQueFacturar: false, gastoIds: ["g2"],
+      lineas: [{ ...PEDIDO.lineas[0], cantidadRecibida: 0, cantidadFacturada: 10, pendienteRecibir: 10 }],
+    };
+    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/pedidos" ? [recibidoYFacturado, facturadoSinLlegar] : []));
+    montar(PedidosCompra);
+    fireEvent.click(await screen.findByText("PC2026/000002"));
+    expect(await screen.findByText("Recibir")).toBeInTheDocument();
+    expect(screen.queryByText(/^Facturar/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Cerrar"));
+    fireEvent.click(await screen.findByText("PC2026/000003"));
+    expect(await screen.findByText("Recibir")).toBeInTheDocument();
+    expect(screen.queryByText(/^Facturar/)).not.toBeInTheDocument();
+  });
+
   it("Pedidos de compra crea un pedido nuevo con una línea", async () => {
     get.mockImplementation((r: string) => Promise.resolve(r === "/compras/pedidos" ? [] : []));
     post.mockResolvedValue(PEDIDO);

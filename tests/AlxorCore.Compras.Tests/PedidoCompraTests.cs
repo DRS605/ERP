@@ -56,16 +56,64 @@ public sealed class PedidoCompraTests
     }
 
     [Fact]
-    public void Facturar_marca_facturado_y_devuelve_el_total()
+    public void Sin_recepciones_se_factura_todo_y_no_dos_veces()
     {
         var p = Pedido();
         p.Confirmar();
-        var r = p.Facturar();
-        r.EsCorrecto.Should().BeTrue();
-        r.Valor.Should().Be(40m);
+        var preparada = p.PrepararFactura();
+        preparada.EsCorrecto.Should().BeTrue();
+        preparada.Valor.Sum(x => x.Importe).Should().Be(40m);
+        preparada.Valor.Should().OnlyContain(x => x.CantidadRecibida == 0m);
+
+        p.Facturar(Guid.NewGuid(), preparada.Valor).EsCorrecto.Should().BeTrue();
         p.Estado.Should().Be(EstadoPedido.Facturado);
-        p.Facturar().EsFallo.Should().BeTrue(); // no dos veces
+        p.PrepararFactura().EsFallo.Should().BeTrue(); // no dos veces
         p.Cancelar().EsFallo.Should().BeTrue(); // no cancelar facturado
+    }
+
+    [Fact]
+    public void Con_recepciones_se_factura_solo_lo_recibido_y_el_resto_queda_pendiente()
+    {
+        var p = Pedido();
+        p.Confirmar();
+        p.RegistrarRecepcion(new[] { (p.Lineas[0].Id, 4m) });
+
+        var primera = p.PrepararFactura().Valor;
+        primera.Should().ContainSingle().Which.Should().Match<LineaAFacturarCompra>(x => x.Cantidad == 4m && x.CantidadRecibida == 4m && x.Importe == 8m);
+        var gasto1 = Guid.NewGuid();
+        p.Facturar(gasto1, primera).EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.Recibido);
+        p.Lineas[0].CantidadFacturada.Should().Be(4m);
+
+        // Nada más recibido: no hay nada que facturar.
+        p.PrepararFactura().Error.Codigo.Should().Be("pedido.nada_que_facturar");
+
+        // Llega el resto y se factura en una segunda factura.
+        p.RegistrarRecepcion(new[] { (p.Lineas[0].Id, 6m), (p.Lineas[1].Id, 20m) });
+        var segunda = p.PrepararFactura().Valor;
+        segunda.Sum(x => x.Importe).Should().Be(32m); // 6×2 + 20×1
+        p.Facturar(Guid.NewGuid(), segunda).EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.Facturado);
+        p.GastoIds.Should().HaveCount(2);
+
+        // Anular el primer gasto devuelve a pendiente lo que facturó.
+        p.LiberarGasto(gasto1).Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.Recibido);
+        p.Lineas[0].CantidadFacturada.Should().Be(6m);
+        p.PrepararFactura().Valor.Should().ContainSingle().Which.Cantidad.Should().Be(4m);
+        p.LiberarGasto(gasto1).Should().BeFalse(); // idempotente
+    }
+
+    [Fact]
+    public void Un_pedido_facturado_antes_de_llegar_la_mercancia_admite_la_recepcion()
+    {
+        var p = Pedido();
+        p.Confirmar();
+        p.Facturar(Guid.NewGuid(), p.PrepararFactura().Valor);
+
+        p.RegistrarRecepcion(new[] { (p.Lineas[0].Id, 10m) }).EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedido.Facturado);
+        p.Lineas[0].CantidadRecibida.Should().Be(10m);
     }
 
     [Fact]

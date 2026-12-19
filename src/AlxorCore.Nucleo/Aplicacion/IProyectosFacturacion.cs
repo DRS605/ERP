@@ -18,4 +18,10 @@ public interface IProyectosFacturacion
 
     /// <summary>Enlaza la factura emitida al proyecto y registra el ingreso (base facturada).</summary>
     Task<Resultado> MarcarFacturadoAsync(Guid empresaId, Guid proyectoId, Guid facturaId, decimal importeBase, CancellationToken ct = default);
+
+    /// <summary>
+    /// La factura se anuló: el proyecto que se facturó con ella vuelve a quedar sin facturar (se puede
+    /// facturar de nuevo y su margen deja de contar ese ingreso). Sin proyecto con esa factura, no hace nada.
+    /// </summary>
+    Task LiberarFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 }

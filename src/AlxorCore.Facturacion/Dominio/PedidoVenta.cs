@@ -11,8 +11,13 @@ public enum EstadoPedidoVenta
     Borrador = 1,
     Confirmado = 2,
 
-    /// <summary>Se ha entregado mercancía (parcial o total; ver <see cref="PedidoVenta.ServidoCompleto"/>).</summary>
+    /// <summary>
+    /// En curso: se ha entregado o facturado una parte (ver <see cref="PedidoVenta.ServidoCompleto"/> y lo
+    /// facturado de cada línea). Admite más albaranes y más facturas.
+    /// </summary>
     Servido = 3,
+
+    /// <summary>Facturado del todo: no queda nada por facturar.</summary>
     Facturado = 4,
     Cancelado = 5,
 }
@@ -60,9 +65,58 @@ public sealed class LineaPedidoVenta
 
     public decimal PendienteServir => Cantidad - CantidadServida;
 
+    /// <summary>Lo que falta por facturar de la línea (pedido − facturado).</summary>
+    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+
     internal void Servir(decimal cantidad) => CantidadServida = Math.Round(CantidadServida + cantidad, 3, MidpointRounding.AwayFromZero);
 
-    internal void Facturar() => CantidadFacturada = Cantidad;
+    internal void Facturar(decimal cantidad) => CantidadFacturada = Math.Round(CantidadFacturada + cantidad, 3, MidpointRounding.AwayFromZero);
+
+    /// <summary>Deshace lo facturado (y lo servido con la propia factura) por una factura anulada.</summary>
+    internal void Desfacturar(decimal cantidad, decimal servidaConFactura)
+    {
+        CantidadFacturada = Math.Max(0m, Math.Round(CantidadFacturada - cantidad, 3, MidpointRounding.AwayFromZero));
+        CantidadServida = Math.Max(0m, Math.Round(CantidadServida - servidaConFactura, 3, MidpointRounding.AwayFromZero));
+    }
+}
+
+/// <summary>Una línea a facturar de un pedido: cuánto se factura y cuánto de ello ya se entregó con albarán.</summary>
+public sealed record LineaAFacturarPedido(LineaPedidoVenta Linea, decimal Cantidad, decimal CantidadEntregada);
+
+/// <summary>
+/// Lo que una factura del pedido facturó de una de sus líneas. Si la factura se anula, el pedido
+/// deshace exactamente esto: lo facturado y, en una venta directa, lo que salió con la propia factura.
+/// </summary>
+public sealed class FacturacionPedidoVenta
+{
+    private FacturacionPedidoVenta()
+    {
+    }
+
+    internal FacturacionPedidoVenta(Guid id, int orden, Guid facturaId, Guid lineaPedidoId, decimal cantidad, decimal cantidadServidaConFactura)
+    {
+        Id = id;
+        Orden = orden;
+        FacturaId = facturaId;
+        LineaPedidoId = lineaPedidoId;
+        Cantidad = cantidad;
+        CantidadServidaConFactura = cantidadServidaConFactura;
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Número de orden de la factura dentro del pedido (1 = la primera); igual en todas sus líneas.</summary>
+    public int Orden { get; private set; }
+
+    public Guid FacturaId { get; private set; }
+
+    public Guid LineaPedidoId { get; private set; }
+
+    /// <summary>Cantidad facturada de la línea.</summary>
+    public decimal Cantidad { get; private set; }
+
+    /// <summary>Parte de <see cref="Cantidad"/> que no tenía albarán: salió del almacén con la factura (venta directa).</summary>
+    public decimal CantidadServidaConFactura { get; private set; }
 }
 
 /// <summary>
@@ -125,6 +179,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     public const int MaximoCargos = 50;
     private readonly List<LineaPedidoVenta> _lineas = new();
     private readonly List<LineaCargoVenta> _cargos = new();
+    private readonly List<FacturacionPedidoVenta> _facturaciones = new();
 
     private PedidoVenta(Guid id)
         : base(id, Guid.Empty)
@@ -281,6 +336,18 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     public IReadOnlyList<LineaPedidoVenta> Lineas => _lineas;
 
+    /// <summary>Lo que cada factura del pedido facturó de cada línea (un pedido puede facturarse en varias veces).</summary>
+    public IReadOnlyList<FacturacionPedidoVenta> Facturaciones => _facturaciones;
+
+    /// <summary>
+    /// Factura que llevó los cargos y abonos de importe fijo del pedido (portes, suplidos…), que solo se
+    /// facturan una vez; los porcentuales van en cada factura sobre lo que factura. Null si aún no se han facturado.
+    /// </summary>
+    public Guid? FacturaCargosId { get; private set; }
+
+    /// <summary>Facturas emitidas desde el pedido (sin repetir), en orden.</summary>
+    public IReadOnlyList<Guid> FacturaIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.FacturaId).Distinct().ToList();
+
     /// <summary>Cargos y abonos de documento del pedido (portes, suplidos, descuentos globales…).</summary>
     public IReadOnlyList<LineaCargoVenta> Cargos => _cargos;
 
@@ -422,34 +489,166 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok();
     }
 
-    /// <summary>Marca el pedido como facturado, enlazando la factura generada.</summary>
-    public Resultado Facturar(Guid facturaId)
+    /// <summary>
+    /// Lo que se factura ahora del pedido. Si se entregó algo con albarán, se factura <b>lo entregado y
+    /// aún no facturado</b> (lo que quede por entregar se facturará con su albarán). Si no se entregó
+    /// nada, es una venta directa: se factura todo lo pendiente y la mercancía sale con la propia factura.
+    /// </summary>
+    public IReadOnlyList<LineaAFacturarPedido> PendienteDeFacturar()
+    {
+        var conAlbaranes = _lineas.Any(l => l.CantidadServida > 0m);
+        return _lineas
+            .Select(l => conAlbaranes
+                ? new LineaAFacturarPedido(l, Math.Max(0m, l.CantidadServida - l.CantidadFacturada), Math.Max(0m, l.CantidadServida - l.CantidadFacturada))
+                : new LineaAFacturarPedido(l, l.PendienteFacturar, 0m))
+            .Where(x => x.Cantidad > 0m)
+            .ToList();
+    }
+
+    /// <summary>Comprueba que el pedido se puede facturar ahora y devuelve lo que se facturaría.</summary>
+    public Resultado<IReadOnlyList<LineaAFacturarPedido>> PrepararFactura()
     {
         if (Estado is EstadoPedidoVenta.Facturado)
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.ya_facturado", "El pedido ya está facturado."));
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarPedido>>(Error.Conflicto("pedidoventa.ya_facturado", "El pedido ya está facturado."));
         }
 
         if (Estado is EstadoPedidoVenta.Cancelado)
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.cancelado", "El pedido está cancelado."));
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarPedido>>(Error.Conflicto("pedidoventa.cancelado", "El pedido está cancelado."));
         }
 
         if (Estado is EstadoPedidoVenta.Borrador)
         {
-            return Resultado.Fallo(Error.Conflicto("pedidoventa.no_confirmado", "Confirma el pedido antes de facturarlo."));
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarPedido>>(Error.Conflicto("pedidoventa.no_confirmado", "Confirma el pedido antes de facturarlo."));
         }
 
-        foreach (var l in _lineas)
+        var lineas = PendienteDeFacturar();
+        if (lineas.Count == 0)
         {
-            l.Facturar();
+            return Resultado.Fallo<IReadOnlyList<LineaAFacturarPedido>>(Error.Conflicto("pedidoventa.nada_que_facturar",
+                "Todo lo entregado ya está facturado. Entrega con un albarán lo que falta para poder facturarlo."));
         }
 
-        Estado = EstadoPedidoVenta.Facturado;
+        return Resultado.Ok(lineas);
+    }
+
+    /// <summary>¿Lleva la próxima factura los cargos y abonos de importe fijo? Solo la primera que se emita.</summary>
+    public bool CargosFijosPendientes => FacturaCargosId is null;
+
+    /// <summary>
+    /// Registra la factura emitida con lo que facturó de cada línea. Lo que no tenía albarán (venta
+    /// directa) queda servido por la propia factura. El pedido pasa a <c>Facturado</c> cuando ya no queda
+    /// nada por facturar.
+    /// </summary>
+    public Resultado Facturar(Guid facturaId, IReadOnlyList<LineaAFacturarPedido> lineas, bool conCargosFijos)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (Estado is EstadoPedidoVenta.Facturado or EstadoPedidoVenta.Cancelado or EstadoPedidoVenta.Borrador)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.estado", "El pedido no admite facturas en su estado actual."));
+        }
+
+        foreach (var l in lineas)
+        {
+            var linea = _lineas.SingleOrDefault(x => x.Id == l.Linea.Id);
+            if (linea is null || l.Cantidad <= 0m || l.Cantidad > linea.PendienteFacturar)
+            {
+                return Resultado.Fallo(Error.Validacion("pedidoventa.factura_invalida", "Una línea a facturar no cuadra con el pedido."));
+            }
+        }
+
+        var orden = _facturaciones.Count == 0 ? 1 : _facturaciones.Max(f => f.Orden) + 1;
+        foreach (var l in lineas)
+        {
+            var linea = _lineas.Single(x => x.Id == l.Linea.Id);
+            var servidaConFactura = Math.Max(0m, l.Cantidad - l.CantidadEntregada);
+            linea.Facturar(l.Cantidad);
+            if (servidaConFactura > 0m)
+            {
+                linea.Servir(servidaConFactura);
+            }
+
+            _facturaciones.Add(new FacturacionPedidoVenta(Guid.NewGuid(), orden, facturaId, linea.Id, l.Cantidad, servidaConFactura));
+        }
+
+        if (conCargosFijos)
+        {
+            FacturaCargosId = facturaId;
+        }
+
         FacturaId = facturaId;
+        RecalcularEstado();
         return Resultado.Ok();
     }
 
+    /// <summary>
+    /// Deshace una factura anulada: devuelve a pendiente de facturar lo que facturó y, en una venta
+    /// directa, a pendiente de servir lo que salió con ella. Devuelve lo que vuelve a quedar por servir
+    /// por línea (para reservar de nuevo el stock). Sin facturaciones de esa factura no hace nada.
+    /// </summary>
+    public IReadOnlyList<(LineaPedidoVenta Linea, decimal Cantidad)> LiberarFactura(Guid facturaId)
+    {
+        var deshechas = _facturaciones.Where(f => f.FacturaId == facturaId).ToList();
+        var porServir = new List<(LineaPedidoVenta, decimal)>();
+        if (deshechas.Count == 0)
+        {
+            return porServir;
+        }
+
+        foreach (var f in deshechas)
+        {
+            var linea = _lineas.SingleOrDefault(l => l.Id == f.LineaPedidoId);
+            if (linea is not null)
+            {
+                linea.Desfacturar(f.Cantidad, f.CantidadServidaConFactura);
+                if (f.CantidadServidaConFactura > 0m)
+                {
+                    porServir.Add((linea, f.CantidadServidaConFactura));
+                }
+            }
+
+            _facturaciones.Remove(f);
+        }
+
+        if (FacturaCargosId == facturaId)
+        {
+            FacturaCargosId = null;
+        }
+
+        if (FacturaId == facturaId)
+        {
+            FacturaId = _facturaciones.Count > 0 ? _facturaciones.MaxBy(f => f.Orden)!.FacturaId : null;
+        }
+
+        if (Estado is not EstadoPedidoVenta.Cancelado)
+        {
+            RecalcularEstado();
+        }
+
+        return porServir;
+    }
+
+    private void RecalcularEstado()
+    {
+        if (_lineas.All(l => l.CantidadFacturada >= l.Cantidad))
+        {
+            Estado = EstadoPedidoVenta.Facturado;
+        }
+        else if (_lineas.Any(l => l.CantidadServida > 0m || l.CantidadFacturada > 0m))
+        {
+            Estado = EstadoPedidoVenta.Servido;
+        }
+        else
+        {
+            Estado = EstadoPedidoVenta.Confirmado;
+        }
+    }
+
+    /// <summary>
+    /// Cancela el pedido. Si ya tiene facturas, cancela lo que queda pendiente (lo facturado sigue
+    /// facturado). Un pedido facturado del todo no se cancela.
+    /// </summary>
     public Resultado Cancelar()
     {
         if (Estado is EstadoPedidoVenta.Facturado)

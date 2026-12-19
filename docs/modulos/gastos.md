@@ -53,7 +53,9 @@ Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%
   cancela, y si ya tenía asiento le genera un **contrasiento** (mismos apuntes con el debe y el haber
   invertidos, cuadra por construcción). En modo Simple (sin asientos) no hay nada que revertir. Se
   bloquea si el gasto tiene pagos registrados (puerto `IConsultaPagosDocumento`, lo implementa
-  Tesorería): hay que reversar los pagos antes.
+  Tesorería): hay que reversar los pagos antes. Si el gasto venía de facturar un **pedido de compra**,
+  la anulación libera el pedido: lo facturado vuelve a estar pendiente de facturar. Gastos llama a cada
+  `IOrigenGasto` registrado; Compras lo implementa.
 - **Eliminar** solo borra gastos ya anulados o pendientes de aprobación (nunca uno registrado) y sin
   pagos.
 - **Qué computa.** Solo el gasto **registrado** cuenta en impuestos, libros e informes

@@ -16,8 +16,10 @@ public sealed record AnularFacturaComando(string Motivo);
 /// genera un <b>registro de anulación</b> VeriFactu con su huella encadenada. Y deshace lo que la
 /// emisión hizo fuera de la factura: revierte su <b>contabilización</b> (contrasiento, o cancela el
 /// pendiente), devuelve al <b>stock</b> lo que descontó y la saca de la <b>cartera</b> (una factura anulada
-/// no se cobra ni se remesa). No se anula una factura con cobros (hay que deshacerlos antes) ni una
-/// rectificativa (se corrige con otra rectificativa).
+/// no se cobra ni se remesa). Además libera su <b>origen</b>: el pedido de venta vuelve a tener pendiente
+/// de facturar lo que ella facturó (y de servir lo que salió con ella, que se vuelve a reservar), el
+/// presupuesto aceptado vuelve a borrador y el proyecto queda sin facturar. No se anula una factura con
+/// cobros (hay que deshacerlos antes) ni una rectificativa (se corrige con otra rectificativa).
 /// </summary>
 public sealed class AnularFactura
 {
@@ -27,6 +29,10 @@ public sealed class AnularFactura
     private readonly IReversionContable _reversion;
     private readonly IConsultaPagosDocumento _cobros;
     private readonly IStockVentas _stock;
+    private readonly IRepositorioPedidosVenta _pedidos;
+    private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly IReservasStock _reservas;
+    private readonly IProyectosFacturacion _proyectos;
     private readonly IReloj _reloj;
 
     public AnularFactura(
@@ -36,6 +42,10 @@ public sealed class AnularFactura
         IReversionContable reversion,
         IConsultaPagosDocumento cobros,
         IStockVentas stock,
+        IRepositorioPedidosVenta pedidos,
+        IRepositorioPresupuestos presupuestos,
+        IReservasStock reservas,
+        IProyectosFacturacion proyectos,
         IReloj reloj)
     {
         _facturas = facturas;
@@ -44,6 +54,10 @@ public sealed class AnularFactura
         _reversion = reversion;
         _cobros = cobros;
         _stock = stock;
+        _pedidos = pedidos;
+        _presupuestos = presupuestos;
+        _reservas = reservas;
+        _proyectos = proyectos;
         _reloj = reloj;
     }
 
@@ -89,6 +103,23 @@ public sealed class AnularFactura
             return Resultado.Fallo<FacturaDto>(r.Error);
         }
 
+        // Origen: el pedido vuelve a tener pendiente lo que esta factura facturó, y el presupuesto aceptado
+        // con ella vuelve a borrador. Se guarda junto con la anulación (misma unidad de trabajo).
+        var aReservar = new List<(PedidoVenta Pedido, IReadOnlyList<(LineaPedidoVenta Linea, decimal Cantidad)> Lineas)>();
+        foreach (var pedido in await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
+        {
+            var vuelveAServir = pedido.LiberarFactura(factura.Id);
+            if (vuelveAServir.Count > 0 && pedido.Estado is not EstadoPedidoVenta.Cancelado)
+            {
+                aReservar.Add((pedido, vuelveAServir));
+            }
+        }
+
+        foreach (var presupuesto in await _presupuestos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
+        {
+            presupuesto.Reabrir(factura.Id);
+        }
+
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         // Contabilidad: contrasiento si ya estaba contabilizada; si seguía pendiente, se cancela.
@@ -104,6 +135,22 @@ public sealed class AnularFactura
         {
             await _stock.ReponerVentaAsync(empresaId, lineas, $"Anulación de {factura.NumeroCompleto}", factura.AlmacenId, factura.NumeroCompleto, ct).ConfigureAwait(false);
         }
+
+        // Lo que la factura sirvió en una venta directa vuelve a estar pendiente de servir: se reserva de nuevo.
+        foreach (var (pedido, vuelven) in aReservar)
+        {
+            var reservas = vuelven
+                .Where(x => x.Linea.ProductoId is not null)
+                .Select(x => new LineaAReservar(x.Linea.ProductoId!.Value, x.Cantidad))
+                .ToList();
+            if (reservas.Count > 0)
+            {
+                await _reservas.ReservarParaOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedido.Id, pedido.NumeroCompleto, reservas, ct).ConfigureAwait(false);
+            }
+        }
+
+        // Proyecto: si se facturó con esta factura, queda otra vez sin facturar (su margen deja de contar el ingreso).
+        await _proyectos.LiberarFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false);
 
         return Resultado.Ok(FacturaDto.Desde(factura));
     }

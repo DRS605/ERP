@@ -299,6 +299,24 @@ public sealed class Proyecto : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok();
     }
 
+    /// <summary>
+    /// La factura del proyecto se anuló: el proyecto vuelve a quedar sin facturar (sin ingreso para el
+    /// margen) y se puede facturar de nuevo. Devuelve si estaba facturado con esa factura.
+    /// </summary>
+    public bool DesenlazarFactura(Guid facturaId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (FacturaId != facturaId)
+        {
+            return false;
+        }
+
+        FacturaId = null;
+        ImporteFacturado = 0m;
+        ActualizadoEn = reloj.AhoraUtc;
+        return true;
+    }
+
     private Resultado<Imputacion> Imputar(TipoImputacion tipo, Guid referenciaId, string? descripcion, decimal cantidad,
         decimal costeUnitario, DateOnly fecha, IReloj reloj, string nombreCantidad)
     {

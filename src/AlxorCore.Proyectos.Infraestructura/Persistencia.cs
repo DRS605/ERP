@@ -87,6 +87,10 @@ internal sealed class RepositorioProyectos : IRepositorioProyectos
     public Task<Proyecto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _ctx.Proyectos.Include(p => p.Imputaciones).SingleOrDefaultAsync(p => p.Id == id, ct);
 
+    public async Task<IReadOnlyList<Proyecto>> ListarPorFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
+        await _ctx.Proyectos.Include(p => p.Imputaciones).Where(p => p.EmpresaId == empresaId && p.FacturaId == facturaId)
+            .ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<ProyectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default)
     {
         var lista = await _ctx.Proyectos.AsNoTracking().Include(p => p.Imputaciones)

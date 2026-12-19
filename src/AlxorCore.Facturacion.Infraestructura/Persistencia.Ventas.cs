@@ -67,6 +67,24 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             cargo.Property(c => c.EsAbono).HasColumnName("es_abono").IsRequired();
         });
 
+        // Lo que cada factura del pedido facturó de cada línea (para deshacerlo si se anula).
+        builder.OwnsMany(p => p.Facturaciones, f =>
+        {
+            f.ToTable("facturacion_pedido_venta");
+            f.WithOwner().HasForeignKey("pedido_venta_id");
+            f.HasKey(x => x.Id);
+            f.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            f.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            f.Property(x => x.FacturaId).HasColumnName("factura_id").IsRequired();
+            f.Property(x => x.LineaPedidoId).HasColumnName("linea_pedido_id").IsRequired();
+            f.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            f.Property(x => x.CantidadServidaConFactura).HasColumnName("cantidad_servida_con_factura").HasColumnType("numeric(14,3)").IsRequired();
+            f.HasIndex(x => x.FacturaId).HasDatabaseName("ix_facturacion_pedido_venta_factura");
+        });
+        builder.Property(p => p.FacturaCargosId).HasColumnName("factura_cargos_id");
+        builder.Ignore(p => p.FacturaIds);
+        builder.Ignore(p => p.CargosFijosPendientes);
+
         builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.Numero }).IsUnique().HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
         builder.Ignore(p => p.EventosDominio);
     }
@@ -132,6 +150,10 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
 
     public Task<PedidoVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.PedidosVenta.SingleOrDefaultAsync(p => p.Id == id, ct);
+
+    public async Task<IReadOnlyList<PedidoVenta>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default) =>
+        await _contexto.PedidosVenta.Where(p => p.Facturaciones.Any(f => f.FacturaId == facturaId))
+            .ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(PedidoVenta pedido) => _contexto.PedidosVenta.Add(pedido);
 

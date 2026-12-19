@@ -48,7 +48,7 @@ public static class EndpointsVentas
             .RequierePermiso(Permisos.FacturaLeer);
 
         pedidos.MapPost("/{id:guid}/facturar", FacturarAsync)
-            .WithSummary("Factura el pedido: genera la factura real y la enlaza.")
+            .WithSummary("Factura lo entregado y aún sin facturar (o el pedido entero si no hay albaranes): genera la factura real y la anota en el pedido.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         return rutas;

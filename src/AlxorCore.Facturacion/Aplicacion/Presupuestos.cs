@@ -15,22 +15,31 @@ public sealed record LineaPresupuestoDto(
 /// <summary>Vista de un presupuesto.</summary>
 public sealed record PresupuestoDto(
     Guid Id, string NumeroCompleto, Guid ClienteId, string ClienteNombre, DateOnly Fecha, DateOnly Validez,
-    string Estado, decimal BaseImponible, decimal CuotaIva, decimal Total, Guid? FacturaId, IReadOnlyList<LineaPresupuestoDto> Lineas)
+    string Estado, decimal BaseImponible, decimal CuotaIva, decimal Total, Guid? FacturaId, IReadOnlyList<LineaPresupuestoDto> Lineas,
+    Guid? PedidoVentaId)
 {
     public static PresupuestoDto Desde(Presupuesto p) => new(
         p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(),
         p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
-        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva)).ToList());
+        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva)).ToList(),
+        p.PedidoVentaId);
 }
 
 /// <summary>Resumen de presupuesto para listados.</summary>
 public sealed record PresupuestoResumen(
-    Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string ClienteNombre, decimal Total, string Estado, Guid? FacturaId);
+    Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string ClienteNombre, decimal Total, string Estado, Guid? FacturaId,
+    Guid? PedidoVentaId = null);
 
 /// <summary>Repositorio de presupuestos (escritura).</summary>
 public interface IRepositorioPresupuestos
 {
     Task<Presupuesto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Presupuestos (con seguimiento) que acabaron en la factura indicada.</summary>
+    Task<IReadOnlyList<Presupuesto>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default);
+
+    /// <summary>Presupuestos (con seguimiento) que se convirtieron en el pedido indicado.</summary>
+    Task<IReadOnlyList<Presupuesto>> ListarPorPedidoAsync(Guid pedidoId, CancellationToken ct = default);
 
     void Agregar(Presupuesto presupuesto);
 

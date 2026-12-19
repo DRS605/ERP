@@ -500,6 +500,7 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
         builder.Property(p => p.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(p => p.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(p => p.FacturaId).HasColumnName("factura_id");
+        builder.Property(p => p.PedidoVentaId).HasColumnName("pedido_venta_id");
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
 
         builder.OwnsMany(p => p.Lineas, linea =>
@@ -534,6 +535,12 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
     public Task<Presupuesto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Presupuestos.SingleOrDefaultAsync(p => p.Id == id, ct);
 
+    public async Task<IReadOnlyList<Presupuesto>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default) =>
+        await _contexto.Presupuestos.Where(p => p.FacturaId == facturaId).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Presupuesto>> ListarPorPedidoAsync(Guid pedidoId, CancellationToken ct = default) =>
+        await _contexto.Presupuestos.Where(p => p.PedidoVentaId == pedidoId).ToListAsync(ct).ConfigureAwait(false);
+
     public void Agregar(Presupuesto presupuesto) => _contexto.Presupuestos.Add(presupuesto);
 
     public async Task<long> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
@@ -557,7 +564,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
             .ToListAsync(ct).ConfigureAwait(false);
         return presupuestos
-            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId))
+            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId))
             .ToList();
     }
 }

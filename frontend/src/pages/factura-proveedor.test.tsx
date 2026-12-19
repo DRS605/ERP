@@ -122,14 +122,14 @@ describe("Factura del proveedor y clave de retención", () => {
   it("facturar un pedido pide el nº y la fecha de la factura del proveedor", async () => {
     const pedido = {
       id: "pc1", estado: "Recibido", ejercicio: 2026, numero: 1, numeroCompleto: "PC2026/000001",
-      proveedorId: "pr1", proveedorTexto: "Inmuebles Centro SL", fecha: "2026-03-01", solicitudOrigenId: null, total: 100, recibidoCompleto: true,
+      proveedorId: "pr1", proveedorTexto: "Inmuebles Centro SL", fecha: "2026-03-01", solicitudOrigenId: null, total: 100, recibidoCompleto: true, gastoIds: [], hayQueFacturar: true,
       lineas: [{ id: "l1", productoId: null, descripcion: "Cajas", cantidad: 10, precioUnitario: 10, importe: 100, cantidadRecibida: 10, cantidadFacturada: 0, pendienteRecibir: 0 }],
     };
     get.mockImplementation(resp({ "/compras/pedidos": [pedido] }));
     post.mockResolvedValue({ ...pedido, estado: "Facturado" });
     montar(PedidosCompra);
     fireEvent.click(await screen.findByText("PC2026/000001"));
-    fireEvent.click(await screen.findByText("Facturar"));
+    fireEvent.click(await screen.findByText("Facturar lo recibido"));
     cambiar("Nº factura del proveedor", "E-7781");
     cambiar("Fecha de la factura", "2026-03-20");
     cambiar("IVA", "IVA10");

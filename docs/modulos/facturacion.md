@@ -136,6 +136,11 @@ de anulación VeriFactu encadenado. Además **deshace lo que hizo su emisión**:
 - **Existencias**: devuelve lo que la factura sacó —no lo entregado antes con albarán— a la ubicación y el lote de donde salió (`DevolucionVenta`, motivo «Anulación de FA…»).
 - **Cartera**: una factura anulada no está en la cartera, ni en el riesgo del cliente, ni en la
   previsión; no admite cobros y las remesas SEPA y el Cuaderno 19 la omiten.
+- **Pedido de venta**: lo que facturó vuelve a estar pendiente de facturar (ver `ventas.md`). Si era una
+  venta directa, la mercancía que volvió al almacén se vuelve a reservar para el pedido.
+- **Presupuesto**: si la factura salió de un presupuesto, este vuelve a `Borrador`.
+- **Proyecto**: si la factura salió de un proyecto, se desenlaza (`FacturaId` e `ImporteFacturado` a
+  cero) y se puede volver a facturar (`IProyectosFacturacion.LiberarFacturaAsync`).
 
 Una factura **con cobros no se anula** (409 «Deshaz los cobros antes de anularla, o emite una
 rectificativa»): en su ficha se listan los cobros con un botón **Deshacer** (`DELETE
@@ -193,13 +198,18 @@ validez**. **No es un documento fiscal**: es editable mientras está en borrador
 numeración correlativa legal ni VeriFactu. Su numeración es meramente informativa (`P{año}/NNNNNN`).
 
 Estados: `Borrador → Aceptado | Rechazado`. Solo un presupuesto en **borrador** se puede editar,
-aceptar o rechazar.
+aceptar, convertir en pedido o rechazar. `Aceptado` significa **convertido**, en factura o en pedido, y
+**solo una vez**.
 
 - **Aceptar = convertir en factura**: `AceptarPresupuesto` construye un `EmitirFacturaComando` con
   las líneas del presupuesto y **reutiliza el caso de uso de emisión** (`EmitirFactura`), de modo que
   la factura resultante aplica todos los invariantes fiscales (numeración correlativa, congelado de
   datos, VeriFactu, F1–F5). El presupuesto queda `Aceptado` con `factura_id` apuntando a la factura
   emitida. Puede indicarse la **serie** y el **vencimiento** de la factura al aceptar.
+- **Convertir en pedido** (`POST /pedidos-venta/desde-presupuesto`): crea un pedido de venta con sus
+  líneas y deja el presupuesto `Aceptado` con `pedido_venta_id`. La UI lo muestra como «En pedido».
+- **Reabrir**: vuelve a `Borrador` si se anula la factura que salió de él, o si se cancela su pedido sin
+  haber facturado nada.
 - **Rechazar**: marca el presupuesto como `Rechazado` (no se puede aceptar después).
 
 | Método | Ruta | Auth | Descripción |

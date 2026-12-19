@@ -52,4 +52,14 @@ internal sealed class ServicioProyectosFacturacion : IProyectosFacturacion
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
+
+    public async Task LiberarFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
+    {
+        var proyectos = await _proyectos.ListarPorFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false);
+        var liberados = proyectos.Count(p => p.DesenlazarFactura(facturaId, _reloj));
+        if (liberados > 0)
+        {
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
+    }
 }

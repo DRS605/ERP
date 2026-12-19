@@ -39,6 +39,10 @@ public interface IRepositorioProyectos
 {
     void Agregar(Proyecto proyecto);
     Task<Proyecto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Proyectos (con seguimiento) facturados con la factura indicada.</summary>
+    Task<IReadOnlyList<Proyecto>> ListarPorFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
+
     Task<IReadOnlyList<ProyectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
     Task<ProyectoDetalleDto?> ObtenerDetalleAsync(Guid id, CancellationToken ct = default);
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);

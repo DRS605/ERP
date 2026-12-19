@@ -36,17 +36,40 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    **informativos** (no alteran importes ni stock); se fijan en el propio comando de recepción con
    `AlbaranCompra.EstablecerAlmacen` / `EstablecerExpedicion` / `EstablecerTransporte` /
    `EstablecerCentroCoste` / `EstablecerObservaciones`.
-4. **Factura** — facturar el pedido lo marca `Facturado` y lo **contabiliza**: crea el gasto con
-   IVA soportado (modo Simple) y, en modo Completo, además el asiento de partida doble. La petición
-   lleva `codigoIva`, `porcentajeIrpf`, el **nº de la factura del proveedor**
-   (`numeroFacturaProveedor`) y su **fecha** (`fechaFactura`, hoy si no se indica): el gasto los
-   guarda para el libro de IVA soportado y el SII, y el NIF sale de la ficha del proveedor.
+4. **Factura** — facturar el pedido lo **contabiliza**: crea el gasto con IVA soportado (modo Simple)
+   y, en modo Completo, además el asiento de partida doble. La petición lleva:
+   - `codigoIva` y `porcentajeIrpf`;
+   - el **nº de la factura del proveedor** (`numeroFacturaProveedor`);
+   - su **fecha** (`fechaFactura`, hoy si no se indica).
+
+   El gasto guarda el número y la fecha para el libro de IVA soportado y el SII; el NIF sale de la ficha
+   del proveedor.
+
+   **Qué se factura:**
+   - **Con recepciones:** lo **recibido y aún sin facturar**, línea a línea. Lo que falte por llegar se
+     factura en otra factura cuando se reciba.
+   - **Sin ninguna recepción:** el pedido entero. Es el caso del proveedor que factura antes de servir.
+     El pedido sigue admitiendo recepciones después, aunque esté `Facturado`.
+   - Si todo lo recibido ya está facturado: 409 `pedido.nada_que_facturar`.
+
+   El pedido queda `Facturado` cuando todo está facturado; mientras tanto sigue `Confirmado` o `Recibido`.
+   Cada gasto queda anotado en el pedido (tabla `facturacion_pedido_compra`) y `GastoIds` los devuelve en
+   orden. `HayQueFacturar` le dice a la UI si mostrar **Facturar** («Facturar lo recibido» si hay
+   recepciones).
+
+   **Anular el gasto** (`POST /gastos/{id}/anular`) **libera el pedido**: lo que facturó vuelve a estar
+   pendiente de facturar. Gastos llama al puerto `IOrigenGasto`, que implementa Compras con
+   `OrigenGastoCompras`.
+
+   Los pedidos facturados antes de este cambio no guardaban qué gasto los facturó, así que no se
+   enlazan: siguen `Facturado` como estaban.
 
 ## Reglas (invariantes)
 
 - No se recibe mercancía de un pedido sin **confirmar** (409).
 - No se puede recibir **más de lo pedido** en una línea (400).
-- No se factura dos veces ni se cancela un pedido ya facturado.
+- No se factura dos veces la misma cantidad: cada factura cubre lo recibido y aún no facturado (o el
+  pedido entero si no hay recepciones). No se cancela un pedido ya facturado entero.
 - El total del pedido = Σ(cantidad × precio) por línea.
 - Numeración de pedidos **sin huecos por serie** (empresa · ejercicio · proveedor), garantizada por
   índice único `ux_pedido_serie_proveedor`.
@@ -72,7 +95,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 | `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `SolicitudOrigenId`). **201** |
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
 | `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción. **201** |
-| `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura (genera gasto / asiento). |
+| `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura lo recibido sin facturar, o el pedido entero si no hay recepciones (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |
 
 **Aprovisionamiento por demanda de venta** (`/compras/necesidades-venta`)
@@ -124,20 +147,32 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
 - La entrada automática usa el puerto `IEntradaInventarioCompras` (aplicación), implementado en la
   infraestructura sobre el módulo **Inventario** (resuelve la ubicación por defecto y registra la
   entrada). Mantiene el proyecto de aplicación de Compras sin dependencia de Inventario.
-- Migraciones: `MigracionInicialCompras` (incluye la activación de RLS) y `NumeracionYProductoCompras`
-  (numeración por serie + `producto_id`).
+- `facturacion_pedido_compra` (dependiente del pedido): una fila por línea y gasto, con `orden`,
+  `gasto_id`, `linea_pedido_id` y `cantidad`. Lleva el índice `ix_facturacion_pedido_compra_gasto` para
+  encontrar el pedido de un gasto al anularlo.
+- Migraciones:
+  - `MigracionInicialCompras`: incluye la activación de RLS.
+  - `NumeracionYProductoCompras`: numeración por serie y `producto_id`.
+  - `FacturacionPorRecepciones`: la tabla de facturaciones, sin relleno de datos antiguos.
 
 ## Tests
 
-- **Unitarios**: totales del pedido, recepción (no sin confirmar, parcial/total, no sobre-recepción),
-  facturación (no dos veces) y estados de la solicitud (aprobar → convertir).
+- **Unitarios**:
+  - totales del pedido;
+  - recepción: no sin confirmar, parcial o total, sin recibir de más;
+  - facturación: sin recepciones se factura todo y no dos veces; con recepciones solo lo recibido, y el
+    resto queda pendiente; un pedido facturado antes de llegar la mercancía admite la recepción;
+  - estados de la solicitud: aprobar → convertir.
 - **Integración**: la **cadena completa** solicitud → aprobar → pedido (desde la solicitud, que queda
   Convertida) → confirmar → recibir (albarán total) → facturar, comprobando que genera el gasto que
   cuadra (40 base + 21 % = 48,40); que no se recibe un pedido sin confirmar (409); la **numeración por
   proveedor y año** (serie independiente por proveedor); y la **entrada automática** al recibir con
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
+  `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
+  gasto deja el pedido otra vez pendiente de facturar.
 
 ## Futuro (documentado)
 
-Casación factura↔albarán (fase 2 del pliego), facturación parcial por líneas recibidas, y precios
-sugeridos desde el catálogo o el histórico del proveedor.
+Casación factura↔albarán (fase 2 del pliego): elegir qué albaranes cubre cada factura del proveedor y
+cuadrar las diferencias de precio. También, precios sugeridos desde el catálogo o el histórico del
+proveedor.

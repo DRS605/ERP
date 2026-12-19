@@ -104,6 +104,22 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.CantidadRecibida).HasColumnName("cantidad_recibida").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
         });
+
+        // Lo que cada factura de compra (gasto) facturó de cada línea (para deshacerlo si se anula).
+        builder.OwnsMany(p => p.Facturaciones, f =>
+        {
+            f.ToTable("facturacion_pedido_compra");
+            f.WithOwner().HasForeignKey("pedido_id");
+            f.HasKey(x => x.Id);
+            f.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            f.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            f.Property(x => x.GastoId).HasColumnName("gasto_id").IsRequired();
+            f.Property(x => x.LineaPedidoId).HasColumnName("linea_pedido_id").IsRequired();
+            f.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            f.HasIndex(x => x.GastoId).HasDatabaseName("ix_facturacion_pedido_compra_gasto");
+        });
+        builder.Ignore(p => p.GastoIds);
+
         builder.HasIndex(p => new { p.EmpresaId, p.Estado }).HasDatabaseName("ix_pedido_empresa_estado");
         builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.ProveedorId, p.Numero })
             .IsUnique().HasDatabaseName("ux_pedido_serie_proveedor");
@@ -188,6 +204,9 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
 
     public Task<PedidoCompra?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Pedidos.SingleOrDefaultAsync(p => p.Id == id, ct);
+
+    public async Task<IReadOnlyList<PedidoCompra>> ListarPorGastoAsync(Guid gastoId, CancellationToken ct = default) =>
+        await _contexto.Pedidos.Where(p => p.Facturaciones.Any(f => f.GastoId == gastoId)).ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(PedidoCompra pedido) => _contexto.Pedidos.Add(pedido);
 

@@ -1852,9 +1852,10 @@
     async function vPresupuestos() {
       view('<div class="muted">Cargando…</div>');
       const ps=await api("/presupuestos");
-      const badge=e=>e==="Aceptado"?'<span class="pill ok">Facturado</span>':(e==="Rechazado"?'<span class="pill wait">Rechazado</span>':'<span class="pill part">Borrador</span>');
+      const badge=p=>p.estado==="Aceptado"?(p.pedidoVentaId?'<span class="pill ok">En pedido</span>':'<span class="pill ok">Facturado</span>'):(p.estado==="Rechazado"?'<span class="pill wait">Rechazado</span>':'<span class="pill part">Borrador</span>');
       const acts=p=>`<div class="acts">`
         +(p.estado==="Borrador"?`<button class="actbtn" title="Convertir en factura" onclick="aceptarPresupuesto('${p.id}')">${_actIcon.check}</button>`:``)
+        +(p.estado==="Borrador"?`<button class="actbtn" title="Convertir en pedido de venta" onclick="pedidoDesdePresupuesto('${p.id}')">${_actIcon.link}</button>`:``)
         +(p.estado==="Borrador"?`<button class="actbtn" title="Editar" onclick="editarPresupuesto('${p.id}')">${_actIcon.edit}</button>`:``)
         +`<button class="actbtn" title="Descargar PDF" onclick="pdfPresupuesto('${p.id}')">${_actIcon.pdf}</button>`
         +`<button class="actbtn" title="Enviar por email" onclick="enviarPresupuesto('${p.id}')">${_actIcon.mail}</button>`
@@ -1866,7 +1867,7 @@
       const kpis=ps.length?`<div class="kpis">
         <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Presupuestos</div><div class="val">${ent(ps.length)}</div></div>
         <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">${borr.length}</span></div><div class="lbl">En oferta (borrador)</div><div class="val">${eur(importeBorr)}</div></div>
-        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Convertidos en factura</div><div class="val">${ent(acep.length)}</div></div>
+        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Aceptados (factura o pedido)</div><div class="val">${ent(acep.length)}</div></div>
         <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Tasa de conversión</div><div class="val">${ps.length?Math.round(acep.length/ps.length*100):0}%</div></div>
       </div>`:"";
       const filas=ps.map(p=>`<tr>`
@@ -1874,10 +1875,10 @@
         +`<td>${_cliCell(p.clienteNombre,'')}</td>`
         +`<td class="muted">${fdate(p.fecha)}<div class="sub" style="font-size:11px">válido hasta ${fdate(p.validez)}</div></td>`
         +`<td class="num"><span class="imp-total">${eur(p.total)}</span></td>`
-        +`<td class="right">${badge(p.estado)}</td>`
+        +`<td class="right">${badge(p)}</td>`
         +`<td>${acts(p)}</td></tr>`).join("");
       const cuerpo=ps.length?`<div style="overflow-x:auto"><table class="lista-limpia"><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>`
-        :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura con un clic.",`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`);
+        :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura o en pedido con un clic.",`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`);
       view(kpis+panel("Presupuestos y ofertas",cuerpo,`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`));
     }
     async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
@@ -1904,6 +1905,8 @@
     async function editarPresupuesto(id){ try{ const p=await api("/presupuestos/"+id); modalPresupuestoVenta(p); }catch(e){ toast(e.message,"err"); } }
     async function aceptarPresupuesto(id){ if(!confirm("Se emitirá una factura real a partir de este presupuesto. ¿Continuar?"))return;
       try{ const f=await api("/presupuestos/"+id+"/aceptar",{method:"POST",body:JSON.stringify({})}); toast("Factura "+f.numeroCompleto+" emitida","ok"); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
+    async function pedidoDesdePresupuesto(id){ if(!confirm("Se creará un pedido de venta con las líneas del presupuesto. Un presupuesto solo se convierte una vez. ¿Continuar?"))return;
+      try{ const pv=await api("/pedidos-venta/desde-presupuesto",{method:"POST",body:JSON.stringify({presupuestoId:id})}); toast("Pedido "+pv.numeroCompleto+" creado.","ok"); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
     async function rechazarPresupuesto(id){ if(!confirm("¿Marcar este presupuesto como rechazado?"))return;
       try{ await api("/presupuestos/"+id+"/rechazar",{method:"POST"}); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
     async function pdfPresupuesto(id){ try{
@@ -3041,7 +3044,9 @@
     function _accPedido(p){
       const b=[];
       if(p.estado==="Borrador") b.push(`<button class="btn small secondary" onclick="accionPedido('${p.id}','confirmar')">Confirmar</button>`);
-      if(p.estado==="Confirmado"||p.estado==="Recibido"){ b.push(`<button class="btn small secondary" onclick="modalRecibir('${p.id}')">Recibir</button>`); b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="modalFacturarPedido('${p.id}')">Facturar</button>`); }
+      const conRecepciones=(p.lineas||[]).some(l=>l.cantidadRecibida>0);
+      if((p.estado==="Confirmado"||p.estado==="Recibido"||p.estado==="Facturado")&&!p.recibidoCompleto) b.push(`<button class="btn small secondary" onclick="modalRecibir('${p.id}')">Recibir</button>`);
+      if(p.hayQueFacturar) b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="modalFacturarPedido('${p.id}',${conRecepciones})">${conRecepciones?"Facturar lo recibido":"Facturar"}</button>`);
       if(p.estado!=="Facturado"&&p.estado!=="Cancelado"&&p.estado!=="PendienteAprobacion") b.push(`<button class="btn small ghost" onclick="accionPedido('${p.id}','cancelar')" title="Cancelar">✕</button>`);
       return b.join(" ");
     }
@@ -3140,10 +3145,11 @@
           await api(`/compras/pedidos/${id}/recibir`,{method:"POST",body:JSON.stringify({fecha:val("rec_fecha"),referencia:val("rec_ref")||null,almacenId:val("rec_alm")||null,lineas:lineas.map(({_seg,...l})=>l)})});
           toast(val("rec_alm")?"Recepción registrada: stock dado de alta y asignado a ventas.":"Recepción registrada (albarán).","ok"); vPedidos(); });
     }
-    function modalFacturarPedido(id){
+    function modalFacturarPedido(id,conRecepciones){
       const iva=["IVA21","IVA10","IVA4","IVA0"].map(c=>`<option value="${c}"${c==="IVA21"?" selected":""}>${c.replace("IVA","")+" %"}</option>`).join("");
       const hoy=new Date().toISOString().slice(0,10);
-      abrir("Facturar pedido",`
+      abrir(conRecepciones?"Facturar lo recibido":"Facturar pedido",`
+        <p style="margin:0 0 10px">${conRecepciones?"Se factura lo recibido con albarán que aún no está facturado. Lo que falte por llegar se facturará cuando se reciba.":"Aún no hay recepciones: se factura el pedido completo."}</p>
         <div class="grid2"><div><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="fac_num" maxlength="60"/></div><div><label>Fecha de la factura</label><input id="fac_fecha" type="date" value="${hoy}"/></div></div>
         <div class="grid2"><div><label>IVA</label><select id="fac_iva">${iva}</select></div><div><label>Retención IRPF (%)</label><input id="fac_irpf" type="number" step="0.01" value="0"/></div></div>`,
         async()=>{ await api(`/compras/pedidos/${id}/facturar`,{method:"POST",body:JSON.stringify({codigoIva:val("fac_iva"),porcentajeIrpf:Number(val("fac_irpf")||0),numeroFacturaProveedor:val("fac_num")||null,fechaFactura:val("fac_fecha")||null})});
@@ -3708,7 +3714,11 @@
       const acc=p=>{
         const b=[`<button class="btn small ghost" onclick="verPedidoVenta('${p.id}')">Ver</button>`,`<button class="btn small ghost" title="Descargar PDF" onclick="pedidoVentaPdf('${p.id}')">PDF</button>`,`<button class="btn small ghost" title="Enviar por correo" onclick="pedidoVentaEmail('${p.id}')">✉</button>`];
         if(p.estado==="Borrador"){ b.push(`<button class="btn small" onclick="confirmarPedidoVenta('${p.id}')">Confirmar</button>`); b.push(`<button class="btn small ghost" onclick="cancelarPedidoVenta('${p.id}')">✕</button>`); }
-        else if(p.estado==="Confirmado"||p.estado==="Servido"){ b.push(`<button class="btn small ghost" onclick="entregarPedidoVenta('${p.id}')">Entregar</button>`); b.push(`<button class="btn small" onclick="facturarPedidoVenta('${p.id}')">Facturar</button>`); b.push(`<button class="btn small ghost" onclick="cancelarPedidoVenta('${p.id}')">✕</button>`); }
+        else if(p.estado==="Confirmado"||p.estado==="Servido"){
+          const conEntregas=p.lineas.some(l=>l.cantidadServida>0);
+          if(!p.servidoCompleto) b.push(`<button class="btn small ghost" onclick="entregarPedidoVenta('${p.id}')">Entregar</button>`);
+          if(p.hayQueFacturar) b.push(`<button class="btn small" onclick="facturarPedidoVenta('${p.id}',${conEntregas})">${conEntregas?"Facturar lo entregado":"Facturar"}</button>`);
+          b.push(`<button class="btn small ghost" title="Cancelar" onclick="cancelarPedidoVenta('${p.id}')">✕</button>`); }
         return b.join(" ");
       };
       const filas=ps.map(p=>`<tr><td><strong>${p.numeroCompleto}</strong></td><td>${p.clienteNombre}</td><td class="muted">${fdate(p.fecha)}</td><td class="num"><strong>${eur(p.total)}</strong></td><td class="right">${estadoPillPV(p.estado)}</td><td class="right" style="white-space:nowrap">${acc(p)}</td></tr>`).join("");
@@ -3738,7 +3748,9 @@
     }
     async function confirmarPedidoVenta(id){ try{ await api("/pedidos-venta/"+id+"/confirmar",{method:"POST"}); toast("Pedido confirmado y stock reservado.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
     async function cancelarPedidoVenta(id){ if(!confirm("¿Cancelar este pedido de venta?"))return; try{ await api("/pedidos-venta/"+id+"/cancelar",{method:"POST"}); toast("Pedido cancelado.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
-    async function facturarPedidoVenta(id){ if(!confirm("Se generará una factura real a partir del pedido. ¿Continuar?"))return;
+    async function facturarPedidoVenta(id,conEntregas){ if(!confirm(conEntregas
+        ?"Se facturará lo entregado con albarán que aún no está facturado. Lo que falte por entregar se facturará cuando salga. ¿Continuar?"
+        :"Se facturará el pedido completo y la mercancía saldrá del almacén con la factura. ¿Continuar?"))return;
       try{ const f=await api("/pedidos-venta/"+id+"/facturar",{method:"POST",body:JSON.stringify({})}); toast("Factura "+f.numeroCompleto+" emitida.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
     async function entregarPedidoVenta(id){
       const p=await api("/pedidos-venta/"+id);
@@ -3753,12 +3765,16 @@
     }
     async function verPedidoVenta(id){
       const [p,albaranes]=await Promise.all([api("/pedidos-venta/"+id),api("/pedidos-venta/"+id+"/albaranes").catch(()=>[])]);
-      const lin=p.lineas.map(l=>`<tr><td>${l.descripcion}</td><td class="num">${l.cantidad}</td><td class="num">${eur(l.precioUnitario)}</td><td class="num muted">${l.cantidadServida}</td><td class="num">${eur(l.base)}</td></tr>`).join("");
+      const facturas=await Promise.all((p.facturaIds||[]).map(fid=>api("/facturas/"+fid).catch(()=>null)));
+      const lin=p.lineas.map(l=>`<tr><td>${l.descripcion}</td><td class="num">${l.cantidad}</td><td class="num">${eur(l.precioUnitario)}</td><td class="num muted">${l.cantidadServida}</td><td class="num muted">${l.cantidadFacturada}</td><td class="num">${eur(l.base)}</td></tr>`).join("");
+      const fac=facturas.filter(Boolean).map(f=>`<tr><td><strong>${f.numeroCompleto}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="num">${eur(f.total)}</td><td class="right">${f.estado==="Anulada"?'<span class="pill neg">Anulada</span>':''} <button class="btn small ghost" title="Descargar PDF" onclick="abrirPdfFactura('${f.id}')">PDF</button></td></tr>`).join("");
       const alb=(albaranes||[]).map(a=>`<tr><td><strong>${a.numeroCompleto}</strong></td><td class="muted">${fdate(a.fecha)}</td><td class="muted">${a.lineas.length} línea(s)</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Descargar PDF" onclick="albaranVentaPdf('${a.id}')">PDF</button> <button class="btn small ghost" title="Enviar por correo" onclick="albaranVentaEmail('${a.id}')">✉</button></td></tr>`).join("");
-      abrir("Pedido de venta "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">${p.clienteNombre} · ${estadoPillPV(p.estado)} · Total <strong>${eur(p.total)}</strong>${p.facturaId?' · facturado':''} <button class="btn small ghost" onclick="pedidoVentaPdf('${p.id}')">PDF del pedido</button></p>
-        <table><thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Servido</th><th class="num">Base</th></tr></thead><tbody>${lin}</tbody></table>
+      abrir("Pedido de venta "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">${p.clienteNombre} · ${estadoPillPV(p.estado)} · Total <strong>${eur(p.total)}</strong> <button class="btn small ghost" onclick="pedidoVentaPdf('${p.id}')">PDF del pedido</button></p>
+        <table><thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Servido</th><th class="num">Facturado</th><th class="num">Base</th></tr></thead><tbody>${lin}</tbody></table>
         <label style="margin-top:14px">Albaranes de entrega</label>
-        ${alb?`<table><thead><tr><th>Número</th><th>Fecha</th><th>Líneas</th><th></th></tr></thead><tbody>${alb}</tbody></table>`:'<p class="muted">Sin albaranes todavía.</p>'}`,
+        ${alb?`<table><thead><tr><th>Número</th><th>Fecha</th><th>Líneas</th><th></th></tr></thead><tbody>${alb}</tbody></table>`:'<p class="muted">Sin albaranes todavía.</p>'}
+        <label style="margin-top:14px">Facturas</label>
+        ${fac?`<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">Total</th><th></th></tr></thead><tbody>${fac}</tbody></table>`:'<p class="muted">Sin facturar todavía.</p>'}`,
         null);
       document.getElementById("modalOk").style.display="none";
     }

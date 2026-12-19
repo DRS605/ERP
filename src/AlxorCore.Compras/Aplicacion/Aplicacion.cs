@@ -1,5 +1,6 @@
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -26,14 +27,17 @@ public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcio
 public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid? ProveedorId, string ProveedorTexto, DateOnly Fecha,
     Guid? SolicitudOrigenId, decimal Total, bool RecibidoCompleto,
     Guid? AlmacenId, string? AlmacenNombre, string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesCompra Portes,
-    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaPedidoDto> Lineas)
+    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaPedidoDto> Lineas,
+    IReadOnlyList<Guid> GastoIds, bool HayQueFacturar)
 {
     public static PedidoDto Desde(PedidoCompra p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ProveedorId, p.ProveedorTexto,
         p.Fecha, p.SolicitudOrigenId, p.Total, p.RecibidoCompleto,
         p.AlmacenId, p.AlmacenNombre, p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
         p.CentroCosteId, p.Observaciones,
         p.Lineas.Select(l => new LineaPedidoDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Importe,
-            l.CantidadRecibida, l.CantidadFacturada, l.PendienteRecibir)).ToList());
+            l.CantidadRecibida, l.CantidadFacturada, l.PendienteRecibir)).ToList(),
+        p.GastoIds,
+        (p.Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido) && p.PendienteDeFacturar().Count > 0);
 }
 
 public sealed record LineaAlbaranDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad);
@@ -68,6 +72,10 @@ public sealed record SugerenciaProveedorCompra(Guid ProveedorId, string Proveedo
 public interface IRepositorioPedidos
 {
     Task<PedidoCompra?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Pedidos (con seguimiento) que facturó el gasto indicado.</summary>
+    Task<IReadOnlyList<PedidoCompra>> ListarPorGastoAsync(Guid gastoId, CancellationToken ct = default);
+
     void Agregar(PedidoCompra pedido);
     Task<IReadOnlyList<PedidoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
     Task<PedidoDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
@@ -549,8 +557,10 @@ public sealed class ListarAlbaranesPedido
 
 // ---------------------------------------------------------------------------- Facturación del pedido
 /// <summary>
-/// Factura un pedido: marca el pedido como facturado y lo contabiliza a través del puerto
-/// <see cref="IContabilizador"/> (crea el gasto con IVA soportado y, en modo Completo, el asiento).
+/// Factura un pedido de compra: contabiliza la factura del proveedor a través del puerto
+/// <see cref="IContabilizador"/> (crea el gasto con IVA soportado y, en modo Completo, el asiento) por
+/// <b>lo recibido y aún no facturado</b> —o todo, si no se recibió nada— y lo anota en el pedido. Un
+/// pedido puede facturarse en varias veces, a medida que llega la mercancía.
 /// </summary>
 public sealed class FacturarPedido
 {
@@ -573,19 +583,24 @@ public sealed class FacturarPedido
             return Resultado.Fallo<PedidoDto>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
         }
 
-        var facturado = pedido.Facturar();
-        if (facturado.EsFallo)
+        // Qué se factura: lo recibido y aún no facturado o, si no se recibió nada, todo lo pendiente.
+        var preparada = pedido.PrepararFactura();
+        if (preparada.EsFallo)
         {
-            return Resultado.Fallo<PedidoDto>(facturado.Error);
+            return Resultado.Fallo<PedidoDto>(preparada.Error);
         }
+
+        var aFacturar = preparada.Valor;
+        var importe = Redondeo.Dos(aFacturar.Sum(x => x.Importe));
 
         // El nº de la factura va en su propio campo del gasto (y en la referencia contable), no en el concepto.
         var concepto = $"Compra a {pedido.ProveedorTexto}";
-        // Base ya recibida en albaranes. Si la empresa contabiliza albaranes, ese importe ya se reconoció
-        // contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto (si no, se ignora).
-        var baseRecibida = pedido.Lineas.Sum(l => l.CantidadRecibida * l.PrecioUnitario);
+        // Base de lo facturado que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese
+        // importe ya se reconoció contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto
+        // (si no, se ignora).
+        var baseRecibida = aFacturar.Sum(x => x.CantidadRecibida * x.Linea.PrecioUnitario);
         var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto,
-            comando.FechaFactura ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), facturado.Valor,
+            comando.FechaFactura ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), importe,
             string.IsNullOrWhiteSpace(comando.CodigoIva) ? "IVA21" : comando.CodigoIva!, comando.PorcentajeIrpf,
             baseRecibida, NumeroFactura: comando.NumeroFacturaProveedor);
 
@@ -593,6 +608,12 @@ public sealed class FacturarPedido
         if (contabilizado.EsFallo)
         {
             return Resultado.Fallo<PedidoDto>(contabilizado.Error);
+        }
+
+        var facturado = pedido.Facturar(contabilizado.Valor.GastoId, aFacturar);
+        if (facturado.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(facturado.Error);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

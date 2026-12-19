@@ -58,6 +58,8 @@ recargo de equivalencia, la línea de mano de obra (un servicio) no lo lleva; ma
 
 Requiere que el proyecto tenga **cliente** (`proyecto.sin_cliente`) y **coste imputado**
 (`proyecto.sin_coste`); no se factura dos veces (`proyecto.ya_facturado`) ni un proyecto cancelado.
+Si se **anula** su factura, el proyecto se desenlaza (`FacturaId` y `ImporteFacturado` vuelven a vacío
+y cero) y se puede facturar de nuevo. Facturación lo pide por `IProyectosFacturacion.LiberarFacturaAsync`.
 
 `GET /proyectos/rentabilidad` agrega la cartera (excluye cancelados y proyectos vacíos): coste total,
 facturado total y **margen total** (y % sobre facturado), con el detalle por proyecto. Se muestra como

@@ -13,6 +13,10 @@ interface Pedido {
   id: string; estado: string; ejercicio: number; numero: number; numeroCompleto: string;
   proveedorId: string | null; proveedorTexto: string; fecha: string; solicitudOrigenId: string | null;
   total: number; recibidoCompleto: boolean; lineas: LineaPedido[];
+  /** Gastos (facturas del proveedor) que han facturado el pedido, del primero al último. */
+  gastoIds?: string[];
+  /** Si hay algo por facturar: lo recibido sin facturar o, si no hay recepciones, el pedido entero. */
+  hayQueFacturar?: boolean;
 }
 interface Proveedor { id: string; nombre: string; }
 interface Producto { id: string; referencia: string; nombre: string; precioCompra?: number; }
@@ -23,6 +27,11 @@ interface LineaForm { productoId: string; descripcion: string; cantidad: string;
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 const lineaVacia = (): LineaForm => ({ productoId: "", descripcion: "", cantidad: "1", precioUnitario: "" });
+
+/** Con alguna recepción, la factura cubre solo lo recibido y aún sin facturar. */
+function conRecepciones(p: Pedido) {
+  return p.lineas.some((l) => l.cantidadRecibida > 0);
+}
 
 function estadoPill(e: string) {
   const map: Record<string, string> = { Borrador: "", Confirmado: "ok", Recibido: "ok", Facturado: "ok", Cancelado: "err", PendienteAprobacion: "" };
@@ -201,8 +210,8 @@ export function PedidosCompra() {
             <span>{estadoPill(detalle.estado)} <span className="muted">· {quienEs(detalle)} · {fecha(detalle.fecha)}</span></span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {detalle.estado === "Borrador" && <button className="btn small" onClick={() => accion(detalle, "confirmar")}>Confirmar</button>}
-              {(detalle.estado === "Confirmado" || detalle.estado === "Recibido") && !detalle.recibidoCompleto && <button className="btn small" onClick={() => abrirRecibir(detalle)}>Recibir</button>}
-              {(detalle.estado === "Confirmado" || detalle.estado === "Recibido") && <button className="btn small secondary" onClick={() => abrirFacturar(detalle)}>Facturar</button>}
+              {(detalle.estado === "Confirmado" || detalle.estado === "Recibido" || detalle.estado === "Facturado") && !detalle.recibidoCompleto && <button className="btn small" onClick={() => abrirRecibir(detalle)}>Recibir</button>}
+              {detalle.hayQueFacturar && <button className="btn small secondary" onClick={() => abrirFacturar(detalle)}>{conRecepciones(detalle) ? "Facturar lo recibido" : "Facturar"}</button>}
               {detalle.estado !== "Cancelado" && detalle.estado !== "Facturado" && <button className="btn small ghost" onClick={() => accion(detalle, "cancelar")}>Cancelar</button>}
             </div>
           </div>
@@ -212,6 +221,7 @@ export function PedidosCompra() {
                 <th style={{ padding: "6px 8px" }}>Descripción</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Cantidad</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Recibido</th>
+                <th style={{ padding: "6px 8px", textAlign: "right" }}>Facturado</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Precio</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Importe</th>
               </tr>
@@ -222,6 +232,7 @@ export function PedidosCompra() {
                   <td style={{ padding: "6px 8px" }}>{l.descripcion}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidad)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidadRecibida)}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidadFacturada)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(l.precioUnitario)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(l.importe)}</td>
                 </tr>
@@ -234,6 +245,11 @@ export function PedidosCompra() {
 
       {facturando && (
         <Modal titulo={`Facturar · ${facturando.numeroCompleto}`} onGuardar={facturar} onCerrar={() => setFacturando(null)} textoGuardar="Registrar factura">
+          <p style={{ margin: "0 0 12px" }}>
+            {conRecepciones(facturando)
+              ? "Se factura lo recibido con albarán que aún no está facturado. Lo que falte por llegar se facturará cuando se reciba."
+              : "Aún no hay recepciones: se factura el pedido completo."}
+          </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="fac_num">Nº factura del proveedor</label>

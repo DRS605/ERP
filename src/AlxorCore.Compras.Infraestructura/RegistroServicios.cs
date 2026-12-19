@@ -28,6 +28,7 @@ public static class RegistroServicios
         servicios.AddScoped<IUnidadDeTrabajoCompras>(sp => sp.GetRequiredService<ComprasDbContext>());
         servicios.AddScoped<IRepositorioSolicitudes, RepositorioSolicitudes>();
         servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoCompras>();
         servicios.AddScoped<IRepositorioAlbaranes, RepositorioAlbaranes>();
         servicios.AddScoped<IRepositorioSalidaCompras, RepositorioSalidaCompras>();
         servicios.AddScoped<EncolarSalidaCompras>();

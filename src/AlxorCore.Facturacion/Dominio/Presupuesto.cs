@@ -11,7 +11,7 @@ public enum EstadoPresupuesto
     /// <summary>Editable; aún no aceptado ni rechazado.</summary>
     Borrador = 1,
 
-    /// <summary>Aceptado: se ha convertido en factura.</summary>
+    /// <summary>Aceptado: se ha convertido en una factura o en un pedido de venta (solo una vez).</summary>
     Aceptado = 2,
 
     /// <summary>Rechazado por el cliente.</summary>
@@ -111,8 +111,11 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
 
     public decimal Total { get; private set; }
 
-    /// <summary>Factura resultante si se aceptó (conversión), o null.</summary>
+    /// <summary>Factura resultante si se aceptó facturándolo, o null.</summary>
     public Guid? FacturaId { get; private set; }
+
+    /// <summary>Pedido de venta resultante si se aceptó convirtiéndolo en pedido, o null.</summary>
+    public Guid? PedidoVentaId { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -165,6 +168,39 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
         Estado = EstadoPresupuesto.Aceptado;
         FacturaId = facturaId;
         return Resultado.Ok();
+    }
+
+    /// <summary>Acepta el presupuesto convirtiéndolo en un pedido de venta. Solo desde borrador: no se convierte dos veces.</summary>
+    public Resultado MarcarConvertidoEnPedido(Guid pedidoId)
+    {
+        if (Estado != EstadoPresupuesto.Borrador)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador",
+                FacturaId is not null || PedidoVentaId is not null
+                    ? "El presupuesto ya se convirtió en un pedido o en una factura."
+                    : "Solo se puede convertir un presupuesto en borrador."));
+        }
+
+        Estado = EstadoPresupuesto.Aceptado;
+        PedidoVentaId = pedidoId;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Vuelve a dejar el presupuesto en borrador porque el documento en que se convirtió se deshizo
+    /// (factura anulada o pedido cancelado sin facturar). Solo si ese documento es el suyo.
+    /// </summary>
+    public bool Reabrir(Guid documentoId)
+    {
+        if (Estado != EstadoPresupuesto.Aceptado || (FacturaId != documentoId && PedidoVentaId != documentoId))
+        {
+            return false;
+        }
+
+        Estado = EstadoPresupuesto.Borrador;
+        FacturaId = null;
+        PedidoVentaId = null;
+        return true;
     }
 
     public Resultado MarcarRechazado()

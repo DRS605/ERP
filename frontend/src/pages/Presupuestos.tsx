@@ -16,6 +16,7 @@ interface Resumen {
   total: number;
   estado: string;
   facturaId: string | null;
+  pedidoVentaId?: string | null;
 }
 interface LineaDet {
   descripcion: string;
@@ -36,12 +37,15 @@ interface Detalle {
   cuotaIva: number;
   total: number;
   facturaId: string | null;
+  pedidoVentaId?: string | null;
   lineas: LineaDet[];
 }
 
-function estadoPill(e: string) {
+/** Aceptado significa convertido: en pedido de venta o en factura (solo una vez). */
+function estadoPill(e: string, pedidoVentaId?: string | null) {
   const t = e === "Aceptado" || e === "Facturado" ? "ok" : e === "Rechazado" ? "err" : "warn";
-  return <span className={`pill ${t}`}>{e}</span>;
+  const texto = e === "Aceptado" ? (pedidoVentaId ? "En pedido" : "Facturado") : e;
+  return <span className={`pill ${t}`}>{texto}</span>;
 }
 
 export function Presupuestos() {
@@ -102,6 +106,17 @@ export function Presupuestos() {
       toast(e instanceof Error ? e.message : "No se pudo aceptar.", "err");
     }
   }
+  async function aPedido() {
+    if (!detalle) return;
+    try {
+      const pv = await api.post<{ numeroCompleto: string }>("/pedidos-venta/desde-presupuesto", { presupuestoId: detalle.id });
+      setDetalle(null);
+      toast(`Pedido ${pv.numeroCompleto} creado.`, "ok");
+      cargar();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se pudo crear el pedido.", "err");
+    }
+  }
   async function rechazar() {
     if (!detalle) return;
     try {
@@ -119,7 +134,7 @@ export function Presupuestos() {
     { clave: "cliente", titulo: "Cliente", render: (r) => r.clienteNombre },
     { clave: "fecha", titulo: "Fecha", render: (r) => fecha(r.fecha) },
     { clave: "validez", titulo: "Validez", render: (r) => fecha(r.validez) },
-    { clave: "estado", titulo: "Estado", render: (r) => estadoPill(r.estado) },
+    { clave: "estado", titulo: "Estado", render: (r) => estadoPill(r.estado, r.pedidoVentaId) },
     { clave: "total", titulo: "Total", numerica: true, render: (r) => <strong>{eur(r.total)}</strong> },
   ];
 
@@ -143,7 +158,7 @@ export function Presupuestos() {
         <Modal titulo={`Presupuesto ${detalle.numeroCompleto}`} onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <div><div className="muted" style={{ fontSize: 12 }}>Cliente</div><strong>{detalle.clienteNombre}</strong></div>
-            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Validez</div><strong>{fecha(detalle.validez)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle.estado)}</div></div>
+            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Validez</div><strong>{fecha(detalle.validez)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle.estado, detalle.pedidoVentaId)}</div></div>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 13 }}>
             <thead><tr>
@@ -173,6 +188,7 @@ export function Presupuestos() {
           {pendiente && (
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>
               <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>
+              <button className="btn small secondary" onClick={aPedido}>Convertir en pedido</button>
               <button className="btn small" onClick={aceptar}>Aceptar y facturar</button>
             </div>
           )}

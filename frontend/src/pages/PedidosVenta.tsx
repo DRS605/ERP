@@ -15,7 +15,15 @@ interface LineaDet {
   codigoIva: string;
   base: number;
   cantidadServida: number;
+  cantidadFacturada: number;
   pendienteServir: number;
+}
+interface FacturaEnlazada {
+  id: string;
+  numeroCompleto: string;
+  fechaEmision: string;
+  total: number;
+  estado: string;
 }
 interface Pedido {
   id: string;
@@ -28,6 +36,10 @@ interface Pedido {
   total: number;
   servidoCompleto: boolean;
   lineas: LineaDet[];
+  /** Facturas que han facturado el pedido (una por cada facturación parcial), de la primera a la última. */
+  facturaIds?: string[];
+  /** Si hay algo por facturar: lo entregado sin facturar o, si no hay albaranes, el pedido entero. */
+  hayQueFacturar?: boolean;
 }
 
 function estadoPill(e: string) {
@@ -40,6 +52,7 @@ export function PedidosVenta() {
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Pedido | null>(null);
+  const [facturas, setFacturas] = useState<FacturaEnlazada[]>([]);
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
@@ -74,7 +87,10 @@ export function PedidosVenta() {
   }
   async function abrir(p: Pedido) {
     try {
-      setDetalle(await api.get<Pedido>(`/pedidos-venta/${p.id}`));
+      const d = await api.get<Pedido>(`/pedidos-venta/${p.id}`);
+      setDetalle(d);
+      const fs = await Promise.all((d.facturaIds ?? []).map((id) => api.get<FacturaEnlazada>(`/facturas/${id}`).catch(() => null)));
+      setFacturas(fs.filter((f): f is FacturaEnlazada => f !== null));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir.");
     }
@@ -100,6 +116,7 @@ export function PedidosVenta() {
   ];
 
   const abierto = detalle && detalle.estado !== "Cancelado" && detalle.estado !== "Facturado";
+  const conEntregas = !!detalle && detalle.lineas.some((l) => l.cantidadServida > 0);
 
   return (
     <div>
@@ -126,6 +143,7 @@ export function PedidosVenta() {
               <th style={{ textAlign: "left", padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Descripción</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Cant.</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Servido</th>
+              <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Facturado</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Precio</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Base</th>
             </tr></thead>
@@ -135,6 +153,7 @@ export function PedidosVenta() {
                   <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadServida)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadFacturada)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.precioUnitario)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
@@ -144,11 +163,27 @@ export function PedidosVenta() {
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
+          {facturas.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Facturas del pedido</div>
+              {facturas.map((f) => (
+                <div key={f.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
+                  <strong className="mono">{f.numeroCompleto}</strong>
+                  <span>{fecha(f.fechaEmision)}</span>
+                  <span>{f.estado === "Anulada" ? <span className="pill err">Anulada</span> : eur(f.total)}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {abierto && (
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end", flexWrap: "wrap" }}>
               <button className="btn small secondary" onClick={() => accion("cancelar", "Pedido cancelado.")} style={{ color: "var(--neg)" }}>Cancelar pedido</button>
               {detalle.estado === "Borrador" && <button className="btn small secondary" onClick={() => accion("confirmar", "Pedido confirmado.")}>Confirmar</button>}
-              <button className="btn small" onClick={() => accion("facturar", "Pedido facturado.")}>Facturar</button>
+              {detalle.hayQueFacturar && (
+                <button className="btn small" onClick={() => accion("facturar", conEntregas ? "Facturado lo entregado." : "Pedido facturado.")}>
+                  {conEntregas ? "Facturar lo entregado" : "Facturar"}
+                </button>
+              )}
             </div>
           )}
         </Modal>

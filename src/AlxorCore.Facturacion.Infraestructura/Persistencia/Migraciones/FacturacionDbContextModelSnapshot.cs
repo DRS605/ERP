@@ -767,6 +767,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
 
+                    b.Property<Guid?>("FacturaCargosId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("factura_cargos_id");
+
                     b.Property<Guid?>("FacturaId")
                         .HasColumnType("uuid")
                         .HasColumnName("factura_id");
@@ -874,6 +878,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("numero_completo");
+
+                    b.Property<Guid?>("PedidoVentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_venta_id");
 
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(14,2)")
@@ -1236,6 +1244,48 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.PedidoVenta", b =>
                 {
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.FacturacionPedidoVenta", "Facturaciones", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<decimal>("CantidadServidaConFactura")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad_servida_con_factura");
+
+                            b1.Property<Guid>("FacturaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("factura_id");
+
+                            b1.Property<Guid>("LineaPedidoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_pedido_id");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<Guid>("pedido_venta_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("FacturaId")
+                                .HasDatabaseName("ix_facturacion_pedido_venta_factura");
+
+                            b1.HasIndex("pedido_venta_id");
+
+                            b1.ToTable("facturacion_pedido_venta", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("pedido_venta_id");
+                        });
+
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaCargoVenta", "Cargos", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1335,6 +1385,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         });
 
                     b.Navigation("Cargos");
+
+                    b.Navigation("Facturaciones");
 
                     b.Navigation("Lineas");
                 });

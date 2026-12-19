@@ -423,17 +423,20 @@ public sealed class AnularGasto
     private readonly IUnidadDeTrabajoGastos _unidad;
     private readonly IReversionContable _reversion;
     private readonly IConsultaPagosDocumento _pagos;
+    private readonly IEnumerable<IOrigenGasto> _origenes;
     private readonly IReloj _reloj;
 
     /// <summary>Tipo de documento de origen usado al contabilizar un gasto (para revertirlo).</summary>
     public const string TipoDocumentoContable = "Gasto";
 
-    public AnularGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IReversionContable reversion, IConsultaPagosDocumento pagos, IReloj reloj)
+    public AnularGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IReversionContable reversion, IConsultaPagosDocumento pagos,
+        IEnumerable<IOrigenGasto> origenes, IReloj reloj)
     {
         _gastos = gastos;
         _unidad = unidad;
         _reversion = reversion;
         _pagos = pagos;
+        _origenes = origenes;
         _reloj = reloj;
     }
 
@@ -462,6 +465,12 @@ public sealed class AnularGasto
 
         // Revierte la contabilización (si la hubo): contrasiento o cancelación del pendiente.
         await _reversion.RevertirAsync(empresaId, TipoDocumentoContable, gastoId, ct).ConfigureAwait(false);
+
+        // El documento que generó el gasto (pedido de compra facturado) vuelve a tener pendiente lo que facturó.
+        foreach (var origen in _origenes)
+        {
+            await origen.LiberarGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);
+        }
 
         return Resultado.Ok(GastoDto.Desde(gasto));
     }
