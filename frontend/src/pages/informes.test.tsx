@@ -83,11 +83,89 @@ describe("Informes: hub de reporting", () => {
     expect(screen.getByText("IVA devengado · cuota")).toBeInTheDocument();
   });
 
-  it("Modelo 347 (sólo fichero) ofrece descargar sin rejilla", async () => {
-    get.mockImplementation((r: string) => Promise.resolve(r === "/clientes" || r === "/proveedores" ? [] : []));
+  it("Modelo 347 muestra los terceros con clave, provincia y trimestres, y avisa de lo excluido", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/declaracion-anual")) return Promise.resolve({
+        modelo390: {},
+        modelo347: {
+          anio: 2026, umbral: 3005.06, documentosConRetencion: 2, documentosExtranjero: 1,
+          clientes: [{ nombre: "Gran Cliente SL", nif: "A11111111", claveOperacion: "B", codigoProvincia: "46", t1: 6050, t2: 0, t3: 0, t4: 0, importeAnual: 6050 }],
+          proveedores: [{ nombre: "Taller sin ficha", nif: "B55555555", claveOperacion: "A", codigoProvincia: "99", t1: 0, t2: 4235, t3: 0, t4: 0, importeAnual: 4235 }],
+        },
+      });
+      return Promise.resolve([]);
+    });
     montar();
     fireEvent.click(screen.getByText(/Modelo 347/));
-    expect(await screen.findByText("Descargar fichero AEAT")).toBeInTheDocument();
-    expect(screen.queryByText("Generar")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Generar"));
+    expect(await screen.findByText("Gran Cliente SL")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/informes\/declaracion-anual\?anio=\d{4}$/));
+    expect(screen.getByText("46")).toBeInTheDocument();
+    expect(screen.getByText(/2 documentos con retención de IRPF quedan fuera/)).toBeInTheDocument();
+    expect(screen.getByText(/1 documento con un tercero de fuera de España queda fuera/)).toBeInTheDocument();
+    expect(screen.getByText(/1 tercero sin provincia \(Taller sin ficha\)/)).toBeInTheDocument();
+  });
+
+  it("Modelo 349 avisa de los operadores con base negativa", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/modelo-349")) return Promise.resolve({ anio: 2026, trimestre: 1, periodo: "1T", baseTotal: 900,
+        operadores: [{ clave: "E", nifIva: "IT22222222222", nombre: "Vendite SRL", baseImponible: 900 }],
+        rectificaciones: [{ clave: "E", nifIva: "DE111111111", nombre: "Abono GmbH", baseImponible: -250 }] });
+      return Promise.resolve([]);
+    });
+    montar();
+    fireEvent.click(screen.getByText(/Modelo 349/));
+    fireEvent.click(screen.getByText("Generar"));
+    expect(await screen.findByText("Vendite SRL")).toBeInTheDocument();
+    expect(screen.getByText(/1 operador tiene base negativa en el trimestre \(Abono GmbH DE111111111\)/)).toBeInTheDocument();
+  });
+
+  it("el fichero AEAT pide justificante, sustitutiva y contacto y los manda en la petición", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r.startsWith("/informes/vistas") ? [] : []));
+    const fetchMock = vi.fn().mockResolvedValue(new Response("1347", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const crear = vi.fn(() => "blob:x");
+    URL.createObjectURL = crear;
+    URL.revokeObjectURL = vi.fn();
+    const clicEnlace = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      montar();
+      fireEvent.click(screen.getByText(/Modelo 347/));
+      fireEvent.click(await screen.findByText("Descargar fichero AEAT"));
+      fireEvent.change(await screen.findByLabelText("Sustituye a la declaración nº"), { target: { value: "3472026000001" } });
+      fireEvent.change(screen.getByLabelText("Persona de contacto"), { target: { value: "Ana Pérez" } });
+      fireEvent.click(screen.getByText("Descargar"));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      const url = String(fetchMock.mock.calls[0][0]);
+      expect(url).toMatch(/^\/informes\/modelo-347\/fichero\?anio=\d{4}&sustituye=3472026000001&contacto=Ana\+P%C3%A9rez$/);
+      expect(url).not.toContain("justificante=");
+      await waitFor(() => expect(screen.queryByLabelText("Sustituye a la declaración nº")).not.toBeInTheDocument());
+      expect(crear).toHaveBeenCalled();
+      expect(clicEnlace).toHaveBeenCalled();
+    } finally {
+      clicEnlace.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("si el servidor rechaza el justificante el diálogo sigue abierto y se ve el motivo", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r.startsWith("/informes/vistas") ? [] : []));
+    const problema = JSON.stringify({ title: "El nº de justificante debe tener 13 cifras y empezar por 190." });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(problema, { status: 400, headers: { "Content-Type": "application/problem+json" } })));
+    try {
+      montar();
+      fireEvent.click(screen.getByText(/Modelo 190/));
+      fireEvent.click(await screen.findByText("Descargar fichero AEAT"));
+      fireEvent.change(await screen.findByLabelText("Nº de justificante"), { target: { value: "123" } });
+      fireEvent.click(screen.getByText("Descargar"));
+      expect(await screen.findByText(/debe tener 13 cifras y empezar por 190/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Nº de justificante")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

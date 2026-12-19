@@ -62,7 +62,8 @@ Detalle por perceptor de las percepciones y retenciones del ejercicio (la suma d
 - `GET /informes/modelo-190?anio={a}` · permiso `informe.leer` → resumen JSON (perceptores + los que
   no tienen NIF).
 - `GET /informes/modelo-190/fichero?anio={a}` · permiso `datos.exportar` → **fichero telemático**
-  (`text/plain`).
+  (`text/plain`). Admite `justificante` (13 cifras que empiezan por 190; por defecto `190` +
+  ejercicio + `000001`), `sustituye` (declaración sustitutiva) y `contacto`, como el 347 y el 349.
 
 ### Fichero telemático (diseño de registro AEAT)
 
@@ -76,12 +77,28 @@ Convenciones **oficiales** aplicadas:
 - **Alfanuméricos**: a la izquierda, blancos a la derecha, MAYÚSCULAS sin acentos (la **Ñ** se
   conserva). Provincia por **código INE** (mapeada desde el nombre; «99» si se desconoce).
 
-> **Validación (importante):** en el entorno de construcción no fue posible descargar los PDF
-> oficiales del diseño de registro de la AEAT para confirmar cada offset byte a byte, por lo que
-> algunos rellenos del bloque de totales del tipo 1 siguen el diseño estándar publicado. Como hace
-> cualquier software fiscal, **el fichero generado debe validarse con el servicio de predeclaración /
-> validación de la AEAT** antes de su presentación oficial. Las posiciones están centralizadas como
-> constantes en `FicheroModelo190.cs` para ajustarlas con facilidad.
+Posiciones (contrastadas con el diseño publicado):
+
+- **Tipo 1**:
+  - 59-135: teléfono de la ficha de la empresa, persona de contacto, nº de justificante, marca de
+    sustitutiva y nº de la declaración sustituida;
+  - 136-144: nº de percepciones;
+  - 145-160: signo + importe de las percepciones;
+  - 161-175: importe de las retenciones, **sin signo**.
+- **Tipo 2**:
+  - 76-77 provincia, 78 clave, 79-80 subclave;
+  - 81-94: signo + percepción dineraria;
+  - 95-107: retenciones;
+  - 108-121: signo + especie (ceros);
+  - 122-147: ingresos a cuenta (ceros);
+  - 148-151: ejercicio de devengo (ceros);
+  - 152: Ceuta o Melilla (`0`).
+  Los datos adicionales de las claves A, B, C y E (153 en adelante) no se generan, porque el sistema
+  solo declara retenciones de proveedores (claves G y H).
+
+> **Validación:** como hace cualquier software fiscal, **valida el fichero en el servicio de
+> predeclaración de la AEAT** antes de presentarlo. Las posiciones están centralizadas como
+> constantes en `FicheroModelo190.cs`.
 
 ## Tests
 
@@ -101,5 +118,6 @@ Convenciones **oficiales** aplicadas:
 
 En **Informes**, panel «Retenciones de IRPF» con el 111 y el 115 del trimestre elegido, el detalle
 del 190 (con la clave y subclave de cada perceptor) y los botones **↓ CSV 111**, **↓ CSV 115** y
-**↓ Fichero oficial 190**, con el aviso de validar en la AEAT. La clave se elige en la ficha del
+**↓ Fichero oficial 190**. Este último abre un diálogo con el nº de justificante, la declaración que
+se sustituye y la persona de contacto, y recuerda validar el fichero en la AEAT. La clave se elige en la ficha del
 proveedor (pestaña fiscal) y se puede cambiar en cada gasto.

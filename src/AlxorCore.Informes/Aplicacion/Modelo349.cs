@@ -15,10 +15,15 @@ public sealed record Modelo349OperadorDto(string Clave, string NifIva, string No
 
 /// <summary>
 /// Resumen del <b>modelo 349</b> (declaración recapitulativa de operaciones intracomunitarias) de un
-/// periodo. Los operadores se detectan porque el cliente/proveedor tiene <b>NIF-IVA (VIES)</b>.
+/// periodo. Un tercero es operador intracomunitario si tiene <b>NIF-IVA (VIES)</b> de otro Estado
+/// miembro: el prefijo del NIF-IVA (o, si no lo lleva, el país de la ficha) no es «ES» y es de la UE.
+/// <paramref name="Rectificaciones"/> son los operadores con base negativa en el periodo (abonos que
+/// superan las operaciones): no van en el fichero porque se declaran como rectificación del periodo
+/// en que se declaró la operación original.
 /// </summary>
 public sealed record Modelo349Dto(
-    int Anio, int Trimestre, string Periodo, decimal BaseTotal, IReadOnlyList<Modelo349OperadorDto> Operadores);
+    int Anio, int Trimestre, string Periodo, decimal BaseTotal, IReadOnlyList<Modelo349OperadorDto> Operadores,
+    IReadOnlyList<Modelo349OperadorDto>? Rectificaciones = null);
 
 /// <summary>
 /// Caso de uso: calcula el modelo 349 a partir de las facturas emitidas a clientes con NIF-IVA
@@ -49,13 +54,20 @@ public sealed class GenerarModelo349
     public async Task<Modelo349Dto> EjecutarAsync(Guid empresaId, int anio, int trimestre, CancellationToken ct = default)
     {
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
-        var operadores = await OperadoresAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+        var todos = await OperadoresAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+        var operadores = todos.Where(o => o.BaseImponible > 0m).ToList();
+        var rectificaciones = todos.Where(o => o.BaseImponible < 0m).ToList();
         var total = Redondeo.Dos(operadores.Sum(o => o.BaseImponible));
-        return new Modelo349Dto(anio, trimestre, $"{trimestre}T", total, operadores);
+        return new Modelo349Dto(anio, trimestre, $"{trimestre}T", total, operadores, rectificaciones);
     }
 
-    /// <summary>Genera el fichero telemático del 349; null si no hay empresa ni operadores.</summary>
-    public async Task<byte[]?> FicheroAsync(Guid empresaId, int anio, int trimestre, CancellationToken ct = default)
+    /// <summary>
+    /// Genera el fichero telemático del 349; null si no hay empresa ni operadores.
+    /// <paramref name="presentacion"/> lleva el nº de justificante, la declaración que se sustituye y
+    /// la persona de contacto (null = justificante por defecto).
+    /// </summary>
+    public async Task<byte[]?> FicheroAsync(
+        Guid empresaId, int anio, int trimestre, PresentacionAeat? presentacion = null, CancellationToken ct = default)
     {
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         if (empresa is null)
@@ -69,7 +81,7 @@ public sealed class GenerarModelo349
             return null;
         }
 
-        return FicheroModelo349.Generar(new DeclaranteAeat(empresa.Nif, empresa.RazonSocial), modelo);
+        return FicheroModelo349.Generar(DeclaranteAeat.Desde(empresa.Nif, empresa.RazonSocial, empresa.Telefono), modelo, presentacion);
     }
 
     private async Task<List<Modelo349OperadorDto>> OperadoresAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
@@ -79,25 +91,43 @@ public sealed class GenerarModelo349
         var clientes = await _clientes.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
         var proveedores = await _proveedores.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
 
-        // Entregas: clientes con NIF-IVA. Se casan las facturas por su NIF fiscal (congelado).
+        // Entregas: facturas emitidas a clientes que son operadores intracomunitarios. La ficha se
+        // busca por id y, si no, por el NIF fiscal congelado en la factura.
         var clientesIntra = clientes
-            .Where(c => c.NifIva is { Length: > 0 } && c.NifFiscal is { Length: > 0 })
-            .ToDictionary(c => c.NifFiscal!.Trim().ToUpperInvariant());
+            .Select(c => (Ficha: c, NifIva: IdentificadorAeat.OperadorIntracomunitario(c.NifIva, c.Pais)))
+            .Where(x => x.NifIva is not null)
+            .ToList();
+        var intraPorId = clientesIntra.ToDictionary(x => x.Ficha.Id);
+        var intraPorNif = clientesIntra
+            .Where(x => x.Ficha.NifFiscal is { Length: > 0 })
+            .GroupBy(x => IdentificadorAeat.Nif(x.Ficha.NifFiscal))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        (ClienteDto Ficha, string? NifIva)? ClienteIntra(FacturaResumen f) =>
+            f.ClienteId is { } id && intraPorId.TryGetValue(id, out var porId) ? porId
+            : f.ClienteNif is { Length: > 0 } nif && intraPorNif.TryGetValue(IdentificadorAeat.Nif(nif), out var porNif) ? porNif
+            : null;
 
         var entregas = facturas
-            .Where(f => f.Estado == "Emitida" && f.FechaEmision >= desde && f.FechaEmision <= hasta
-                        && f.ClienteNif is { Length: > 0 } && clientesIntra.ContainsKey(f.ClienteNif.Trim().ToUpperInvariant()))
-            .GroupBy(f => clientesIntra[f.ClienteNif!.Trim().ToUpperInvariant()])
-            .Select(g => new Modelo349OperadorDto(ClaveEntregas, g.Key.NifIva!, g.Key.Nombre, Redondeo.Dos(g.Sum(f => f.BaseImponible))));
+            .Where(f => f.Estado == "Emitida" && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+            .Select(f => (Factura: f, Operador: ClienteIntra(f)))
+            .Where(x => x.Operador is not null)
+            .GroupBy(x => x.Operador!.Value.NifIva!)
+            .Select(g => new Modelo349OperadorDto(ClaveEntregas, g.Key, g.First().Operador!.Value.Ficha.Nombre,
+                Redondeo.Dos(g.Sum(x => x.Factura.BaseImponible))));
 
-        // Adquisiciones: proveedores con NIF-IVA. Se casan los gastos por su id.
-        var proveedoresIntra = proveedores.Where(p => p.NifIva is { Length: > 0 }).ToDictionary(p => p.Id);
+        // Adquisiciones: gastos de proveedores que son operadores intracomunitarios.
+        var proveedoresIntra = proveedores
+            .Select(p => (Ficha: p, NifIva: IdentificadorAeat.OperadorIntracomunitario(p.NifIva, p.Pais)))
+            .Where(x => x.NifIva is not null)
+            .ToDictionary(x => x.Ficha.Id);
 
         var adquisiciones = gastos
             .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta
                         && g.ProveedorId is { } id && proveedoresIntra.ContainsKey(id))
-            .GroupBy(g => proveedoresIntra[g.ProveedorId!.Value])
-            .Select(g => new Modelo349OperadorDto(ClaveAdquisiciones, g.Key.NifIva!, g.Key.Nombre, Redondeo.Dos(g.Sum(x => x.BaseImponible))));
+            .GroupBy(g => proveedoresIntra[g.ProveedorId!.Value].NifIva!)
+            .Select(g => new Modelo349OperadorDto(ClaveAdquisiciones, g.Key, proveedoresIntra[g.First().ProveedorId!.Value].Ficha.Nombre,
+                Redondeo.Dos(g.Sum(x => x.BaseImponible))));
 
         return entregas.Concat(adquisiciones)
             .Where(o => o.BaseImponible != 0m)

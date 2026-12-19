@@ -20,21 +20,33 @@ public sealed record Modelo390Dto(
 /// <summary>
 /// Un tercero (cliente o proveedor) con su volumen de operaciones del año para el modelo 347.
 /// <paramref name="ClaveOperacion"/> es la clave AEAT (B = ventas/entregas del declarante;
-/// A = compras/adquisiciones) y T1–T4 el desglose por trimestre (IVA incluido).
+/// A = compras/adquisiciones) y T1–T4 el desglose por trimestre. Los importes son el total de las
+/// facturas: base, IVA y recargo de equivalencia. <paramref name="CodigoProvincia"/> es el código de
+/// la provincia del domicilio (del código postal o del nombre de la provincia de la ficha); «99» si
+/// no se ha podido resolver, y entonces hay que completar la ficha antes de presentar.
 /// </summary>
 public sealed record Modelo347LineaDto(
     string Clave, string Nombre, string? Nif, string Sentido, string ClaveOperacion,
-    decimal ImporteAnual, decimal T1, decimal T2, decimal T3, decimal T4);
+    decimal ImporteAnual, decimal T1, decimal T2, decimal T3, decimal T4,
+    string CodigoProvincia = ProvinciasAeat.NoResidenteODesconocida);
 
 /// <summary>
 /// Resumen del <b>modelo 347</b> (declaración anual de operaciones con terceros): relación de
 /// clientes y proveedores con los que el volumen de operaciones del año (IVA incluido) ha superado
 /// el umbral legal de <b>3.005,06 €</b>.
+///
+/// <para>Quedan fuera, porque se declaran en otros modelos (art. 33.2 del RD 1065/2007): los
+/// documentos con retención de IRPF (190/180) y las operaciones con terceros de fuera de España
+/// (349 si son de la UE con NIF-IVA; exportaciones e importaciones en otro caso).
+/// <paramref name="DocumentosConRetencion"/> y <paramref name="DocumentosExtranjero"/> cuentan los
+/// documentos excluidos por cada motivo.</para>
 /// </summary>
 public sealed record Modelo347Dto(
     int Anio, decimal Umbral,
     IReadOnlyList<Modelo347LineaDto> Clientes,
-    IReadOnlyList<Modelo347LineaDto> Proveedores);
+    IReadOnlyList<Modelo347LineaDto> Proveedores,
+    int DocumentosConRetencion = 0,
+    int DocumentosExtranjero = 0);
 
 /// <summary>Declaraciones anuales de una empresa: modelo 390 (IVA) y modelo 347 (operaciones con terceros).</summary>
 public sealed record DeclaracionAnualDto(Modelo390Dto Modelo390, Modelo347Dto Modelo347);
@@ -51,13 +63,16 @@ public sealed class GenerarDeclaracionAnual
 
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
+    private readonly IConsultaClientes _clientes;
     private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
 
-    public GenerarDeclaracionAnual(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas)
+    public GenerarDeclaracionAnual(
+        IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaClientes clientes, IConsultaProveedores proveedores, IConsultaEmpresas empresas)
     {
         _facturas = facturas;
         _gastos = gastos;
+        _clientes = clientes;
         _proveedores = proveedores;
         _empresas = empresas;
     }
@@ -65,9 +80,11 @@ public sealed class GenerarDeclaracionAnual
     /// <summary>
     /// Genera el fichero telemático oficial del modelo 347 del ejercicio (bytes ISO-8859-1). Solo
     /// incluye los terceros con NIF que superan el umbral. Devuelve null si no hay empresa ni nada
-    /// que declarar.
+    /// que declarar. <paramref name="presentacion"/> lleva el nº de justificante, la declaración que
+    /// se sustituye y la persona de contacto (null = justificante por defecto).
     /// </summary>
-    public async Task<byte[]?> FicheroModelo347Async(Guid empresaId, int anio, CancellationToken ct = default)
+    public async Task<byte[]?> FicheroModelo347Async(
+        Guid empresaId, int anio, PresentacionAeat? presentacion = null, CancellationToken ct = default)
     {
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         if (empresa is null)
@@ -84,7 +101,7 @@ public sealed class GenerarDeclaracionAnual
             return null;
         }
 
-        return FicheroModelo347.Generar(new DeclaranteAeat(empresa.Nif, empresa.RazonSocial), anio, lineas);
+        return FicheroModelo347.Generar(DeclaranteAeat.Desde(empresa.Nif, empresa.RazonSocial, empresa.Telefono), anio, lineas, presentacion);
     }
 
     public async Task<DeclaracionAnualDto> EjecutarAsync(Guid empresaId, int anio, CancellationToken ct = default)
@@ -94,6 +111,7 @@ public sealed class GenerarDeclaracionAnual
 
         var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
         var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var clientes = await _clientes.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
         var proveedores = await _proveedores.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
 
         // Solo cuentan las facturas realmente emitidas del ejercicio (se excluyen anuladas y ya
@@ -105,7 +123,7 @@ public sealed class GenerarDeclaracionAnual
 
         return new DeclaracionAnualDto(
             Calcular390(anio, emitidas, gastosAnio),
-            Calcular347(anio, emitidas, gastosAnio, proveedores));
+            Calcular347(anio, emitidas, gastosAnio, clientes, proveedores));
     }
 
     private static Modelo390Dto Calcular390(int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos)
@@ -118,52 +136,107 @@ public sealed class GenerarDeclaracionAnual
     }
 
     private static Modelo347Dto Calcular347(
-        int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos, IReadOnlyList<ProveedorDto> proveedores)
+        int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos,
+        IReadOnlyList<ClienteDto> clientes, IReadOnlyList<ProveedorDto> proveedores)
     {
-        // Clientes: se agrupan por NIF si lo hay; si no, por nombre (las facturas congelan ambos).
-        var clientes = facturas
-            .GroupBy(f => f.ClienteNif is { Length: > 0 } nif ? "nif:" + nif : "nom:" + f.ClienteNombre)
+        var conRetencion = 0;
+        var extranjero = 0;
+
+        // Clientes: la factura congela nombre y NIF; el domicilio (provincia, país) y el NIF-IVA se
+        // toman de la ficha, buscada por id y, si no, por NIF.
+        var clientesPorId = clientes.ToDictionary(c => c.Id);
+        var clientesPorNif = clientes
+            .Where(c => c.NifFiscal is { Length: > 0 })
+            .GroupBy(c => IdentificadorAeat.Nif(c.NifFiscal))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        ClienteDto? FichaCliente(FacturaResumen f) =>
+            f.ClienteId is { } id && clientesPorId.TryGetValue(id, out var porId) ? porId
+            : f.ClienteNif is { Length: > 0 } nif && clientesPorNif.TryGetValue(IdentificadorAeat.Nif(nif), out var porNif) ? porNif
+            : null;
+
+        var ventas = new List<(FacturaResumen Factura, ClienteDto? Ficha)>();
+        foreach (var f in facturas)
+        {
+            var ficha = FichaCliente(f);
+            if (f.RetencionIrpf != 0m)
+            {
+                conRetencion++;
+            }
+            else if (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva))
+            {
+                extranjero++;
+            }
+            else
+            {
+                ventas.Add((f, ficha));
+            }
+        }
+
+        var clientesLinea = ventas
+            .GroupBy(v => v.Factura.ClienteNif is { Length: > 0 } nif ? "nif:" + IdentificadorAeat.Nif(nif) : "nom:" + v.Factura.ClienteNombre)
             .Select(g =>
             {
-                var primera = g.First();
-                var (t1, t2, t3, t4) = PorTrimestre(g.Select(f => (f.FechaEmision, f.Total)));
+                var primera = g.First().Factura;
+                var ficha = g.Select(v => v.Ficha).FirstOrDefault(c => c is not null);
+                var (t1, t2, t3, t4) = PorTrimestre(g.Select(v => (v.Factura.FechaEmision, v.Factura.Total)));
                 return new Modelo347LineaDto(g.Key, primera.ClienteNombre, primera.ClienteNif, "Cliente", "B",
-                    Redondeo.Dos(g.Sum(f => f.Total)), t1, t2, t3, t4);
+                    Redondeo.Dos(g.Sum(v => v.Factura.Total)), t1, t2, t3, t4,
+                    ProvinciasAeat.Resolver(ficha?.CodigoPostal, ficha?.Provincia));
             })
             .Where(l => l.ImporteAnual > Umbral347)
             .OrderByDescending(l => l.ImporteAnual)
             .ToList();
 
-        // Proveedores: se agrupan por su id (resolviendo nombre y NIF del maestro de proveedores);
-        // los gastos sin proveedor asociado se agrupan por el texto libre.
+        // Proveedores: se agrupan por su id (nombre, NIF y domicilio de la ficha); los gastos sin
+        // proveedor dado de alta, por el NIF guardado en el gasto o, si no lo hay, por el texto libre.
         var mapa = proveedores.ToDictionary(p => p.Id);
-        var proveedoresLinea = gastos
-            .GroupBy(g => g.ProveedorId is { } id ? "id:" + id : "txt:" + (g.ProveedorTexto ?? "Sin proveedor"))
+        var compras = new List<(GastoDto Gasto, ProveedorDto? Ficha)>();
+        foreach (var g in gastos)
+        {
+            var ficha = g.ProveedorId is { } id && mapa.TryGetValue(id, out var prov) ? prov : null;
+            if (g.RetencionIrpf != 0m)
+            {
+                conRetencion++;
+            }
+            else if (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva))
+            {
+                extranjero++;
+            }
+            else
+            {
+                compras.Add((g, ficha));
+            }
+        }
+
+        var proveedoresLinea = compras
+            .GroupBy(c => c.Ficha is not null ? "id:" + c.Ficha.Id
+                : c.Gasto.ProveedorNif is { Length: > 0 } nif ? "nif:" + IdentificadorAeat.Nif(nif)
+                : "txt:" + (c.Gasto.ProveedorTexto ?? "Sin proveedor"))
             .Select(g =>
             {
                 var primero = g.First();
-                string nombre;
-                string? nif;
-                if (primero.ProveedorId is { } id && mapa.TryGetValue(id, out var prov))
-                {
-                    nombre = prov.Nombre;
-                    nif = prov.NifFiscal;
-                }
-                else
-                {
-                    nombre = primero.ProveedorTexto ?? "Sin proveedor";
-                    nif = null;
-                }
-
-                var (t1, t2, t3, t4) = PorTrimestre(g.Select(x => (x.Fecha, x.Total)));
-                return new Modelo347LineaDto(g.Key, nombre, nif, "Proveedor", "A", Redondeo.Dos(g.Sum(x => x.Total)), t1, t2, t3, t4);
+                var ficha = primero.Ficha;
+                var nombre = ficha?.Nombre ?? primero.Gasto.ProveedorTexto ?? "Sin proveedor";
+                var nif = ficha is not null ? ficha.NifFiscal : primero.Gasto.ProveedorNif;
+                var (t1, t2, t3, t4) = PorTrimestre(g.Select(c => (c.Gasto.Fecha, c.Gasto.Total)));
+                return new Modelo347LineaDto(g.Key, nombre, string.IsNullOrWhiteSpace(nif) ? null : nif, "Proveedor", "A",
+                    Redondeo.Dos(g.Sum(c => c.Gasto.Total)), t1, t2, t3, t4,
+                    ProvinciasAeat.Resolver(ficha?.CodigoPostal, ficha?.Provincia));
             })
             .Where(l => l.ImporteAnual > Umbral347)
             .OrderByDescending(l => l.ImporteAnual)
             .ToList();
 
-        return new Modelo347Dto(anio, Umbral347, clientes, proveedoresLinea);
+        return new Modelo347Dto(anio, Umbral347, clientesLinea, proveedoresLinea, conRetencion, extranjero);
     }
+
+    /// <summary>
+    /// ¿El tercero es de España y no es un operador intracomunitario? Los de otros Estados miembros con
+    /// NIF-IVA van al 349 y los de fuera de la UE son exportaciones o importaciones: ninguno va al 347.
+    /// </summary>
+    private static bool EsTerceroNacional(string? pais, string? nifIva) =>
+        IdentificadorAeat.EsEspana(pais) && IdentificadorAeat.OperadorIntracomunitario(nifIva, pais) is null;
 
     /// <summary>Reparte importes por trimestre según su fecha.</summary>
     private static (decimal T1, decimal T2, decimal T3, decimal T4) PorTrimestre(IEnumerable<(DateOnly Fecha, decimal Importe)> ops)

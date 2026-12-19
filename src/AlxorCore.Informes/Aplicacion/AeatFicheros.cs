@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Informes.Aplicacion;
 
@@ -72,6 +73,44 @@ public sealed class RegistroAeat
         var centimos = (long)Math.Round(Math.Abs(valor) * 100m, MidpointRounding.AwayFromZero);
         return Num(desde, hasta, centimos);
     }
+
+    /// <summary>
+    /// Escribe el bloque común de presentación del registro de declarante (tipo 1) de las informativas:
+    /// teléfono (59-67), persona con quien relacionarse (68-107), nº de justificante (108-120),
+    /// marca de sustitutiva (122) y nº de la declaración sustituida (123-135).
+    /// </summary>
+    public RegistroAeat DatosPresentacion(DeclaranteAeat declarante, PresentacionAeat presentacion)
+    {
+        ArgumentNullException.ThrowIfNull(declarante);
+        ArgumentNullException.ThrowIfNull(presentacion);
+
+        var telefono = IdentificadorAeat.Telefono(declarante.Telefono);
+        if (telefono is null)
+        {
+            Ceros(59, 67);
+        }
+        else
+        {
+            Copiar(59, telefono);
+        }
+
+        Alfa(68, 107, presentacion.Contacto ?? declarante.RazonSocial);
+        Copiar(108, presentacion.Justificante);
+        if (presentacion.Sustituye is { } anterior)
+        {
+            Car(122, PresentacionAeat.MarcaSustitutiva);
+            Copiar(123, anterior);
+        }
+        else
+        {
+            Ceros(123, 135);
+        }
+
+        return this;
+    }
+
+    /// <summary>Rellena de ceros un campo numérico que no aplica (la AEAT no admite blancos en los numéricos).</summary>
+    public RegistroAeat Ceros(int desde, int hasta) => Num(desde, hasta, 0);
 
     /// <summary>Fija un único carácter (constante) en una posición.</summary>
     public RegistroAeat Car(int posicion, char valor)
@@ -147,6 +186,25 @@ public static class ProvinciasAeat
 
     private static readonly Dictionary<string, string> PorNombre = Construir();
 
+    /// <summary>
+    /// Código de provincia de un domicilio en España: las dos primeras cifras del código postal (01–52)
+    /// y, si no hay un código postal válido, el nombre de la provincia. «99» si no se puede resolver.
+    /// </summary>
+    public static string Resolver(string? codigoPostal, string? provincia)
+    {
+        var cp = (codigoPostal ?? string.Empty).Trim();
+        if (cp.Length == 5 && cp.All(char.IsAsciiDigit))
+        {
+            var prefijo = int.Parse(cp[..2], CultureInfo.InvariantCulture);
+            if (prefijo is >= 1 and <= 52)
+            {
+                return cp[..2];
+            }
+        }
+
+        return Codigo(provincia);
+    }
+
     /// <summary>Devuelve el código INE de la provincia, o «99» si no se reconoce.</summary>
     public static string Codigo(string? provincia)
     {
@@ -187,5 +245,183 @@ public static class ProvinciasAeat
         }
 
         return mapa;
+    }
+}
+
+/// <summary>
+/// Datos identificativos del declarante para el registro tipo 1 de los ficheros AEAT. El teléfono (de
+/// la ficha de la empresa) va en el bloque de contacto.
+/// </summary>
+public sealed record DeclaranteAeat(string Nif, string RazonSocial, string? Telefono = null)
+{
+    /// <summary>Declarante a partir de la ficha de la empresa (NIF normalizado, razón social y teléfono).</summary>
+    public static DeclaranteAeat Desde(string nif, string razonSocial, string? telefono) =>
+        new(IdentificadorAeat.Nif(nif), razonSocial, telefono);
+}
+
+/// <summary>
+/// Normalización de identificadores y datos de contacto para los ficheros de la AEAT: NIF español,
+/// NIF-IVA intracomunitario, país y teléfono.
+/// </summary>
+public static class IdentificadorAeat
+{
+    /// <summary>Prefijos de país de los NIF-IVA de la Unión Europea (VIES). Grecia usa «EL»; Irlanda del Norte «XI».</summary>
+    private static readonly HashSet<string> PaisesUe = new(StringComparer.Ordinal)
+    {
+        "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "HR", "HU", "IE", "IT",
+        "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "XI",
+    };
+
+    /// <summary>
+    /// NIF español para los campos de 9 posiciones: mayúsculas, sin espacios, guiones ni puntos, y sin
+    /// el prefijo «ES» del NIF-IVA (ESB12345674 → B12345674).
+    /// </summary>
+    public static string Nif(string? nif)
+    {
+        var limpio = Compactar(nif);
+        return limpio.Length == 11 && limpio.StartsWith("ES", StringComparison.Ordinal) ? limpio[2..] : limpio;
+    }
+
+    /// <summary>¿El país (código ISO o nombre) es España? Vacío cuenta como España (el país por defecto de las fichas).</summary>
+    public static bool EsEspana(string? pais)
+    {
+        var p = RegistroAeat.NormalizarTexto(pais);
+        return p.Length == 0 || p is "ES" or "ESP" or "ESPAÑA" or "ESPANA" or "SPAIN";
+    }
+
+    /// <summary>
+    /// NIF-IVA de un operador intracomunitario, como lo pide el 349: código de país (2) + número, sin
+    /// separadores. El país sale del prefijo del NIF-IVA o, si se escribió sin él, del país de la ficha.
+    /// Devuelve null si no hay NIF-IVA o si el operador no es de otro Estado miembro (España o fuera de la UE).
+    /// </summary>
+    public static string? OperadorIntracomunitario(string? nifIva, string? paisFicha)
+    {
+        var limpio = Compactar(nifIva);
+        if (limpio.Length < 3)
+        {
+            return null;
+        }
+
+        string pais;
+        string numero;
+        if (char.IsAsciiLetter(limpio[0]) && char.IsAsciiLetter(limpio[1]))
+        {
+            pais = limpio[..2];
+            numero = limpio[2..];
+        }
+        else
+        {
+            pais = RegistroAeat.NormalizarTexto(paisFicha);
+            numero = limpio;
+        }
+
+        if (pais == "GR")
+        {
+            pais = "EL"; // el VIES identifica a Grecia con «EL»
+        }
+
+        return pais != "ES" && PaisesUe.Contains(pais) && numero.Length > 0 ? pais + numero : null;
+    }
+
+    /// <summary>Teléfono de 9 cifras para el campo numérico de contacto (sin prefijo 34); null si no lo es.</summary>
+    public static string? Telefono(string? telefono)
+    {
+        if (string.IsNullOrWhiteSpace(telefono))
+        {
+            return null;
+        }
+
+        var cifras = new string(telefono.Where(char.IsAsciiDigit).ToArray());
+        if (cifras.StartsWith("0034", StringComparison.Ordinal))
+        {
+            cifras = cifras[4..];
+        }
+        else if (cifras.Length == 11 && cifras.StartsWith("34", StringComparison.Ordinal))
+        {
+            cifras = cifras[2..];
+        }
+
+        return cifras.Length == 9 ? cifras : null;
+    }
+
+    private static string Compactar(string? valor) =>
+        string.IsNullOrWhiteSpace(valor)
+            ? string.Empty
+            : new string(valor.Trim().ToUpperInvariant().Where(c => c is not (' ' or '-' or '.' or '/')).ToArray());
+}
+
+/// <summary>
+/// Datos de la presentación que van en el registro de declarante (tipo 1) de las informativas
+/// (347, 349, 190): el <b>número identificativo de la declaración</b> (13 cifras que empiezan por el
+/// código del modelo), si es una declaración <b>sustitutiva</b> el número de la que sustituye, y la
+/// persona con quien relacionarse.
+///
+/// <para>Solo se admite la sustitutiva: una complementaria lleva únicamente los registros omitidos
+/// en la anterior, y el fichero se genera siempre completo.</para>
+/// </summary>
+public sealed record PresentacionAeat(string Justificante, string? Sustituye = null, string? Contacto = null)
+{
+    /// <summary>Marca de declaración sustitutiva (posición 122 del registro de declarante).</summary>
+    public const char MarcaSustitutiva = 'S';
+
+    /// <summary>
+    /// Nº de justificante por defecto: modelo (3) + ejercicio (4) + periodo (2: 00 anual, 01–04
+    /// trimestre) + «0001». Es estable: regenerar el fichero da el mismo número.
+    /// </summary>
+    public static string JustificantePorDefecto(string modelo, int ejercicio, int periodo) =>
+        string.Create(CultureInfo.InvariantCulture, $"{modelo}{ejercicio:D4}{periodo:D2}0001");
+
+    /// <summary>
+    /// Valida los datos de presentación que llegan de la petición. Sin justificante se usa el de por
+    /// defecto o, en una sustitutiva, el siguiente al de la declaración sustituida.
+    /// </summary>
+    public static Resultado<PresentacionAeat> Crear(
+        string modelo, int ejercicio, int periodo, string? justificante, string? sustituye, string? contacto)
+    {
+        string? anterior = null;
+        if (!string.IsNullOrWhiteSpace(sustituye))
+        {
+            anterior = sustituye.Trim();
+            if (!EsJustificante(modelo, anterior))
+            {
+                return Resultado.Fallo<PresentacionAeat>(Error.Validacion("aeat.sustituye_invalido",
+                    $"El nº de la declaración que se sustituye debe tener 13 cifras y empezar por {modelo}."));
+            }
+        }
+
+        string numero;
+        if (!string.IsNullOrWhiteSpace(justificante))
+        {
+            numero = justificante.Trim();
+            if (!EsJustificante(modelo, numero))
+            {
+                return Resultado.Fallo<PresentacionAeat>(Error.Validacion("aeat.justificante_invalido",
+                    $"El nº de justificante debe tener 13 cifras y empezar por {modelo}."));
+            }
+        }
+        else
+        {
+            numero = anterior is null ? JustificantePorDefecto(modelo, ejercicio, periodo) : Siguiente(anterior);
+        }
+
+        if (anterior is not null && numero == anterior)
+        {
+            return Resultado.Fallo<PresentacionAeat>(Error.Validacion("aeat.justificante_repetido",
+                "La declaración sustitutiva necesita un nº de justificante distinto del de la declaración que sustituye."));
+        }
+
+        var persona = string.IsNullOrWhiteSpace(contacto) ? null : contacto.Trim();
+        return Resultado.Ok(new PresentacionAeat(numero, anterior, persona));
+    }
+
+    private static bool EsJustificante(string modelo, string valor) =>
+        valor.Length == 13 && valor.All(char.IsAsciiDigit) && valor.StartsWith(modelo, StringComparison.Ordinal);
+
+    /// <summary>El número siguiente conservando el código del modelo (las 10 últimas cifras + 1, cíclico).</summary>
+    private static string Siguiente(string anterior)
+    {
+        var resto = long.Parse(anterior[3..], CultureInfo.InvariantCulture);
+        var siguiente = (resto + 1) % 10_000_000_000L;
+        return anterior[..3] + siguiente.ToString("D10", CultureInfo.InvariantCulture);
     }
 }

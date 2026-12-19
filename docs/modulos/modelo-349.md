@@ -5,31 +5,51 @@ periodo, con **fichero telemático** en el diseño de registro de la AEAT.
 
 ## Marca de operación intracomunitaria
 
-Un cliente o proveedor es **operador intracomunitario** cuando tiene informado su **NIF-IVA (VIES)**
-—código de país (2 letras) + número, p. ej. `DE123456789`— en su ficha (campo `NifIva` añadido a
-Cliente y Proveedor). No se han tocado los esquemas de facturas/gastos: las operaciones se derivan
-del maestro de terceros.
+Un cliente o proveedor es **operador intracomunitario** cuando su **NIF-IVA (VIES)** es de **otro
+Estado miembro**:
 
-- **Entregas (clave E)**: facturas emitidas cuyo cliente (casado por NIF fiscal) tiene NIF-IVA.
-- **Adquisiciones (clave A)**: gastos cuyo proveedor (por id) tiene NIF-IVA.
-- Se agrupa por operador y se suma la **base imponible** del trimestre.
+- el país sale del prefijo del NIF-IVA (`DE123456789`) o, si se escribió sin prefijo, del país de
+  la ficha;
+- Grecia se declara como `EL`, como en el VIES;
+- un NIF-IVA español (`ESB…`) o de fuera de la UE no es intracomunitario.
+
+`IdentificadorAeat.OperadorIntracomunitario` normaliza el NIF-IVA (sin espacios, guiones ni puntos).
+
+- **Entregas (clave E)**: facturas emitidas cuyo cliente es operador intracomunitario. La ficha se
+  busca por id y, si no, por el NIF fiscal congelado en la factura.
+- **Adquisiciones (clave A)**: gastos cuyo proveedor (por id) es operador intracomunitario.
+- Se agrupa por clave y NIF-IVA y se suma la **base imponible** del trimestre.
+- Un operador con **base negativa** en el trimestre (abonos que superan las operaciones) no entra
+  en el fichero. Se devuelve en `Rectificaciones` porque hay que declararlo como rectificación del
+  periodo original, y la pantalla lo avisa.
 
 ## API
 
-- `GET /informes/modelo-349?anio={a}&trimestre={1-4}` · `informe.leer` → resumen JSON.
+- `GET /informes/modelo-349?anio={a}&trimestre={1-4}` · `informe.leer` → resumen JSON
+  (`Operadores` y `Rectificaciones`).
 - `GET /informes/modelo-349/fichero?anio={a}&trimestre={1-4}` · `datos.exportar` → **fichero
-  telemático** (`text/plain`).
+  telemático** (`text/plain`). Admite `justificante`, `sustituye` y `contacto`, igual que el 347.
+  El justificante por defecto es `349` + ejercicio + trimestre (2 cifras) + `0001`.
 
-## Fichero telemático (diseño de registro AEAT)
+## Fichero telemático (diseño de registro AEAT, Orden HAC/174/2020 y siguientes)
 
-`FicheroModelo349.cs` sobre `RegistroAeat`. Registro tipo 1 (declarante, con el **período** `1T`–`4T`)
-+ un registro tipo 2 por operador con NIF-IVA (país+número, 17), nombre (40), clave (E/A) y base
-imponible (13 = 11+2). Convenciones comunes en `docs/modulos/modelos-retenciones-irpf.md`.
+`FicheroModelo349.cs` sobre `RegistroAeat`.
 
-> **Validación:** las longitudes de los campos del tipo 2 están verificadas; los offsets del bloque
-> de totales del tipo 1 siguen el diseño estándar. Como en los demás modelos, **valida el fichero con
-> el servicio de predeclaración de la AEAT** antes de presentarlo. Posiciones centralizadas como
-> constantes en `FicheroModelo349.cs`.
+| Registro | Posiciones | Contenido |
+| --- | --- | --- |
+| Tipo 1 | 1-58 | `1`, `349`, ejercicio, NIF, razón social, soporte `T` |
+| | 59-135 | Teléfono, persona de contacto, nº de justificante, sustitutiva y nº sustituido |
+| | 136-137 | Periodo (`1T`–`4T`) |
+| | 138-161 | Nº de operadores e importe total (13+2, sin signo) |
+| | 162-185 | Nº e importe de rectificaciones (a ceros) |
+| Tipo 2 | 18-75 | En blanco |
+| | 76-92 | NIF-IVA del operador: país (2) + número |
+| | 93-132 | Nombre o razón social |
+| | 133 | Clave (E/A) |
+| | 134-146 | Base imponible (11+2, sin signo) |
+
+La clave (133) y la base (134-146) están contrastadas con el diseño publicado. **Valida el fichero
+con el servicio de predeclaración de la AEAT** antes de presentarlo.
 
 ## Alcance (honesto)
 
@@ -40,12 +60,18 @@ quedan como ampliación futura (una clave por operación en factura/gasto).
 
 ## Tests
 
-- **Unitario** (`Modelo349Tests`): separación de entregas/adquisiciones, filtro por trimestre y
-  fichero (registros de 500, `1349`/`2349`, período, NIF-IVA y base en sus posiciones).
-- **Integración** (`InformesEndpointsTests`): cliente con NIF-IVA + factura → 349 con una entrega y
-  descarga del fichero.
+- **Unitarios**:
+  - `Modelo349Tests`: entregas y adquisiciones, filtro por trimestre, el fichero posición a posición,
+    NIF-IVA español excluido, país de la ficha sin prefijo, Grecia como EL, y la base negativa en
+    rectificaciones fuera del fichero.
+  - `AeatPresentacionTests`: casos del NIF-IVA.
+- **Integración** (`FicherosAeatInformativasTests`, `InformesEndpointsTests`): cliente francés con
+  NIF-IVA sin prefijo frente a un cliente con NIF-IVA español; el fichero en sus posiciones; un
+  justificante de otro modelo da 400.
 
 ## Interfaz
 
-En Terceros, campo **NIF-IVA intracomunitario** en las fichas de cliente y proveedor. En Informes,
-panel «Modelo 349» con los operadores del trimestre y el botón **↓ Fichero oficial 349**.
+En Terceros, campo **NIF-IVA intracomunitario** en las fichas de cliente y proveedor. En Informes
+(clásica y React), panel «Modelo 349» con los operadores del trimestre, el aviso de rectificaciones
+y el botón **↓ Fichero oficial 349**, que pide el nº de justificante, la declaración que se
+sustituye y la persona de contacto.

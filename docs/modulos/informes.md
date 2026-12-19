@@ -120,11 +120,13 @@ anuales. Como los trimestrales, es **ayuda informativa** para la gestoría, no u
 
 - **Modelo 390 (resumen anual de IVA)** — es la suma de los cuatro `303` del año: IVA repercutido
   (facturas emitidas del ejercicio) menos IVA soportado (gastos del ejercicio).
-- **Modelo 347 (operaciones con terceros)** — relación de **clientes** y **proveedores** con los que
-  el volumen de operaciones del año (**IVA incluido**) supera el umbral legal de **3.005,06 €**. Los
-  clientes se agrupan por NIF (o por nombre si la factura no lo llevaba) sumando el total de sus
-  facturas; los proveedores se agrupan por el maestro de proveedores (resolviendo nombre y NIF) o,
-  en su defecto, por el texto libre del gasto. Requiere el permiso `informe.leer`.
+- **Modelo 347 (operaciones con terceros)** — relación de **clientes** (clave B) y **proveedores**
+  (clave A) con los que las operaciones del año superan el umbral legal de **3.005,06 €** (IVA
+  incluido), con su provincia y el desglose por trimestre. No cuentan los documentos con retención
+  de IRPF (van al 190 o al 180) ni los documentos con terceros de fuera de España (349,
+  exportaciones o importaciones); el resumen dice cuántos se han excluido. Requiere el permiso
+  `informe.leer`. Detalle, diseño del fichero y parámetros de presentación en
+  [modelo 347](modelo-347.md).
 
 ## SII (Suministro Inmediato de Información)
 
@@ -261,7 +263,9 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/declaracion-anual` | permiso `informe.leer` | Declaraciones anuales 390 (IVA) y 347 (terceros). |
 | `GET` | `/informes/sii` | permiso `datos.exportar` | XML del SII (libro de facturas emitidas o recibidas de un mes). |
 | `GET` | `/informes/modelo-111` · `/modelo-115` | permiso `informe.leer` | Retenciones del trimestre: profesionales y agrarias (111) y alquileres (115). Ver [modelos de retenciones](modelos-retenciones-irpf.md). |
-| `GET` | `/informes/modelo-190` · `/modelo-190/fichero` | `informe.leer` · `datos.exportar` | Resumen anual de retenciones y fichero de la AEAT. |
+| `GET` | `/informes/modelo-190` · `/modelo-190/fichero` | `informe.leer` · `datos.exportar` | Resumen anual de retenciones y fichero de la AEAT (`justificante`, `sustituye` y `contacto` opcionales). |
+| `GET` | `/informes/modelo-347/fichero` | `datos.exportar` | Fichero AEAT del 347 (`justificante`, `sustituye` y `contacto` opcionales). Ver [modelo 347](modelo-347.md). |
+| `GET` | `/informes/modelo-349` · `/modelo-349/fichero` | `informe.leer` · `datos.exportar` | 349 del trimestre (operadores y rectificaciones) y su fichero AEAT. Ver [modelo 349](modelo-349.md). |
 | `GET` | `/informes/ventas-cliente` | permiso `informe.leer` | Ventas por cliente del periodo. |
 | `GET` | `/informes/ventas-articulo` | permiso `informe.leer` | Ventas por artículo (con margen). |
 | `GET` | `/informes/margen-cliente` | permiso `informe.leer` | Rentabilidad por cliente (ingresos, coste, margen y %). |

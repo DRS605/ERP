@@ -53,11 +53,11 @@ public static class EndpointsInformes
             .RequierePermiso(Permisos.InformeLeer);
 
         informes.MapGet("/modelo-349/fichero", Modelo349FicheroAsync)
-            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 349.")
+            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 349. Opcionales: justificante (13 cifras), sustituye (nº de la declaración que se sustituye) y contacto.")
             .RequierePermiso(Permisos.DatosExportar);
 
         informes.MapGet("/modelo-347/fichero", Modelo347FicheroAsync)
-            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 347.")
+            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 347. Opcionales: justificante (13 cifras), sustituye (nº de la declaración que se sustituye) y contacto.")
             .RequierePermiso(Permisos.DatosExportar);
 
         informes.MapGet("/modelo-111", Modelo111Async)
@@ -77,7 +77,7 @@ public static class EndpointsInformes
             .RequierePermiso(Permisos.InformeLeer);
 
         informes.MapGet("/modelo-190/fichero", Modelo190FicheroAsync)
-            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 190.")
+            .WithSummary("Genera el fichero telemático (diseño AEAT) del modelo 190. Opcionales: justificante (13 cifras), sustituye (nº de la declaración que se sustituye) y contacto.")
             .RequierePermiso(Permisos.DatosExportar);
 
         informes.MapGet("/beneficio", BeneficioAsync)
@@ -384,7 +384,8 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> Modelo349FicheroAsync(
-        IContextoEmpresa contexto, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1,
+        string? justificante = null, string? sustituye = null, string? contacto = null)
     {
         if (contexto.EmpresaId is null)
         {
@@ -397,7 +398,13 @@ public static class EndpointsInformes
         }
 
         var ejercicio = anio ?? DateTime.UtcNow.Year;
-        var bytes = await caso.FicheroAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
+        var presentacion = PresentacionAeat.Crear(FicheroModelo349.Modelo, ejercicio, trimestre, justificante, sustituye, contacto);
+        if (presentacion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(presentacion.Error);
+        }
+
+        var bytes = await caso.FicheroAsync(contexto.EmpresaId.Value, ejercicio, trimestre, presentacion.Valor, ct).ConfigureAwait(false);
         if (bytes is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("modelo349.sin_datos", "No hay operaciones intracomunitarias en ese periodo (clientes/proveedores con NIF-IVA)."));
@@ -407,7 +414,8 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> Modelo347FicheroAsync(
-        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
+        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null,
+        string? justificante = null, string? sustituye = null, string? contacto = null)
     {
         if (contexto.EmpresaId is null)
         {
@@ -415,7 +423,13 @@ public static class EndpointsInformes
         }
 
         var ejercicio = anio ?? DateTime.UtcNow.Year;
-        var bytes = await caso.FicheroModelo347Async(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
+        var presentacion = PresentacionAeat.Crear(FicheroModelo347.Modelo, ejercicio, 0, justificante, sustituye, contacto);
+        if (presentacion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(presentacion.Error);
+        }
+
+        var bytes = await caso.FicheroModelo347Async(contexto.EmpresaId.Value, ejercicio, presentacion.Valor, ct).ConfigureAwait(false);
         if (bytes is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("modelo347.sin_datos", "No hay terceros con NIF que superen el umbral del modelo 347 en ese ejercicio."));
@@ -489,7 +503,8 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> Modelo190FicheroAsync(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null)
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null,
+        string? justificante = null, string? sustituye = null, string? contacto = null)
     {
         if (contexto.EmpresaId is null)
         {
@@ -497,7 +512,13 @@ public static class EndpointsInformes
         }
 
         var ejercicio = anio ?? DateTime.UtcNow.Year;
-        var bytes = await caso.FicheroModelo190Async(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
+        var presentacion = PresentacionAeat.Crear(FicheroModelo190.Modelo, ejercicio, 0, justificante, sustituye, contacto);
+        if (presentacion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(presentacion.Error);
+        }
+
+        var bytes = await caso.FicheroModelo190Async(contexto.EmpresaId.Value, ejercicio, presentacion.Valor, ct).ConfigureAwait(false);
         if (bytes is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("modelo190.sin_datos", "No hay perceptores con NIF para declarar en el modelo 190 de ese ejercicio."));

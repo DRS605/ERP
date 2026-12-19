@@ -4849,19 +4849,40 @@
     }
     function panelIntracomunitarias(m,anio){
       const clave=c=>({E:"Entregas (ventas)",A:"Adquisiciones (compras)"}[c]||c);
-      const filas=m.operadores.map(o=>`<tr><td><span class="pill" style="font-size:11px">${o.clave}</span> ${clave(o.clave)}</td><td>${o.nombre}</td><td class="mono muted">${o.nifIva}</td><td class="num"><strong>${eur(o.baseImponible)}</strong></td></tr>`).join("");
-      const cuerpo=m.operadores.length
+      const filas=m.operadores.map(o=>`<tr><td><span class="pill" style="font-size:11px">${o.clave}</span> ${clave(o.clave)}</td><td>${cpEscapar(o.nombre)}</td><td class="mono muted">${cpEscapar(o.nifIva)}</td><td class="num"><strong>${eur(o.baseImponible)}</strong></td></tr>`).join("");
+      const rect=m.rectificaciones||[];
+      const avisoRect=rect.length?avisoAeatHtml([`${rect.length===1?"1 operador tiene":rect.length+" operadores tienen"} base negativa en el ${m.periodo} (${rect.map(o=>cpEscapar(o.nombre)+" "+cpEscapar(o.nifIva)+" "+eur(o.baseImponible)).join(", ")}): son rectificaciones de periodos anteriores y no van en el fichero.`]):"";
+      const cuerpo=(m.operadores.length
         ? `<table><thead><tr><th>Tipo</th><th>Operador</th><th>NIF-IVA</th><th class="num">Base imponible</th></tr></thead><tbody>${filas}<tr><td colspan="3" class="right"><strong>Total</strong></td><td class="num"><strong>${eur(m.baseTotal)}</strong></td></tr></tbody></table>`
-        : `<p class="muted">Sin operaciones intracomunitarias en el ${m.periodo}. Marca a tus clientes/proveedores de la UE con su NIF-IVA para que aparezcan aquí.</p>`;
+        : `<p class="muted">Sin operaciones intracomunitarias en el ${m.periodo}. Marca a tus clientes/proveedores de la UE con su NIF-IVA para que aparezcan aquí.</p>`)+avisoRect;
       const nota=`<p class="muted" style="font-size:12px;margin:14px 0 0">Operaciones con clientes/proveedores que tienen NIF-IVA intracomunitario. El fichero sigue el diseño de la AEAT; <strong>valídalo con el servicio de predeclaración de la AEAT</strong> antes de presentarlo.</p>`;
       const acc=selTrim(anio)+(m.operadores.length?` <button class="btn small ghost" onclick="descargarModelo349(${anio},${m.trimestre})">↓ Fichero oficial 349</button>`:"");
       return panel(`Modelo 349 · Operaciones intracomunitarias · ${anio}`,cuerpo+nota,acc);
     }
-    async function descargarModelo349(anio,trimestre){
-      try{ const r=await fetch(`/informes/modelo-349/fichero?anio=${anio}&trimestre=${trimestre}`,{headers:{Authorization:"Bearer "+token}});
-        if(!r.ok){ toast("No hay operaciones intracomunitarias en el periodo.","err"); return; }
-        const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=`modelo-349-${anio}-${trimestre}T.txt`; a.click(); URL.revokeObjectURL(u);
-      }catch(e){ toast(e.message,"err"); } }
+    function descargarModelo349(anio,trimestre){ ficheroAeat("349",anio,trimestre); }
+    // Avisos que hay que leer antes de presentar una informativa (documentos excluidos, datos que faltan).
+    function avisoAeatHtml(lineas){ return `<div role="note" style="border-left:3px solid var(--warn);padding:8px 12px;margin:12px 0 0;font-size:12.5px">${lineas.map(l=>`<p style="margin:2px 0">${l}</p>`).join("")}</div>`; }
+    // Descarga del fichero de una informativa (347, 349, 190): pide el nº de justificante, la declaración
+    // que se sustituye y la persona de contacto (todo opcional); si el servidor rechaza los datos, se ve el motivo.
+    function ficheroAeat(modelo,anio,trimestre){
+      const periodo=modelo==="349"?String(trimestre).padStart(2,"0"):"00";
+      const defecto=`${modelo}${anio}${periodo}0001`;
+      abrir(`Fichero AEAT del modelo ${modelo}${modelo==="349"?" · "+trimestre+"T":""} · ${anio}`,`
+        <label for="ae_just">Nº de justificante</label><input id="ae_just" class="mono" maxlength="13" inputmode="numeric" placeholder="${defecto}"/>
+        <label for="ae_sust">Sustituye a la declaración nº</label><input id="ae_sust" class="mono" maxlength="13" inputmode="numeric" placeholder="Solo si es una declaración sustitutiva"/>
+        <label for="ae_cont">Persona de contacto</label><input id="ae_cont" placeholder="Apellidos y nombre (por defecto, la razón social)"/>
+        <p style="font-size:12.5px;margin:10px 0 0">Sin nº de justificante se usa ${defecto}; en una sustitutiva, el siguiente al sustituido. Valida el fichero en el servicio de predeclaración de la AEAT antes de presentarlo.</p>`,
+        async()=>{
+          const q=new URLSearchParams({anio:String(anio)}); if(modelo==="349") q.set("trimestre",String(trimestre));
+          [["justificante","ae_just"],["sustituye","ae_sust"],["contacto","ae_cont"]].forEach(([k,id])=>{ const v=(val(id)||"").trim(); if(v) q.set(k,v); });
+          const r=await fetch(`/informes/modelo-${modelo}/fichero?${q}`,{headers:{Authorization:"Bearer "+token}});
+          if(!r.ok){ let m="No se pudo generar el fichero."; try{ const p=await r.json(); if(p&&p.title) m=p.title; }catch(_){ /* sin cuerpo JSON */ } throw new Error(m); }
+          const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u;
+          a.download=modelo==="349"?`modelo-349-${anio}-${trimestre}T.txt`:`modelo-${modelo}-${anio}.txt`; a.click(); URL.revokeObjectURL(u);
+          toast(`Fichero del modelo ${modelo} descargado.`,"ok");
+        });
+      document.getElementById("modalOk").textContent="Descargar";
+    }
     function panelRetenciones(m111,m190,anio,m115){
       const fila=(l,v,fuerte)=>`<tr><td class="${fuerte?'':'muted'}">${l}</td><td class="num">${fuerte?'<strong>':''}${eur(v)}${fuerte?'</strong>':''}</td></tr>`;
       const filaN=(l,n)=>`<tr><td class="muted">${l}</td><td class="num">${ent(n)}</td></tr>`;
@@ -4884,11 +4905,7 @@
         <p style="font-size:12.5px;margin:14px 0 0">Antes de presentar el fichero del 190, <strong>valídalo con el servicio de predeclaración de la AEAT</strong>.</p>`;
       return panel(`Retenciones de IRPF · ${anio}`,cuerpo,selTrim(anio)+" "+botonFichero);
     }
-    async function descargarModelo190(anio){
-      try{ const r=await fetch(`/informes/modelo-190/fichero?anio=${anio}`,{headers:{Authorization:"Bearer "+token}});
-        if(!r.ok){ toast("No hay perceptores con NIF para el 190.","err"); return; }
-        const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=`modelo-190-${anio}.txt`; a.click(); URL.revokeObjectURL(u);
-      }catch(e){ toast(e.message,"err"); } }
+    function descargarModelo190(anio){ ficheroAeat("190",anio,0); }
     // Gráficos de Informes (SVG puro, sin dependencias): barras de facturación vs gasto por mes + donut de gastos.
     function graficosHtml(facturas,gastos,anio){
       const mesFact=Array(12).fill(0), mesGasto=Array(12).fill(0);
@@ -4935,14 +4952,25 @@
         ${fila('IVA soportado (año)',m9.ivaDeducibleCuota)}
         <tr><td><strong>Resultado anual</strong> <span class="pill ${cls}">${signo}</span></td><td class="num"><strong>${eur(Math.abs(m9.resultado))}</strong></td></tr>
         </tbody></table>`;
-      const linea=l=>`<tr><td><strong>${l.nombre}</strong>${l.nif?` <span class="muted">${l.nif}</span>`:''}</td><td class="num"><strong>${eur(l.importeAnual)}</strong></td></tr>`;
+      const prov=l=>l.codigoProvincia==="99"?'<span class="pill wait" style="font-size:11px">Sin provincia</span>':`<span class="pill" style="font-size:11px">Prov. ${cpEscapar(l.codigoProvincia)}</span>`;
+      const trims=l=>[l.t1,l.t2,l.t3,l.t4].map((t,i)=>`${i+1}T ${eur(t)}`).join(" · ");
+      const linea=l=>`<tr><td><strong>${cpEscapar(l.nombre)}</strong>${l.nif?` <span class="muted">${cpEscapar(l.nif)}</span>`:' <span class="pill wait" style="font-size:11px">Sin NIF</span>'} ${prov(l)}<br><small>${trims(l)}</small></td><td class="num"><strong>${eur(l.importeAnual)}</strong></td></tr>`;
+      const terceros347=[...m7.clientes,...m7.proveedores];
+      const avisos347=[];
+      if(m7.documentosConRetencion) avisos347.push(m7.documentosConRetencion===1?"1 documento con retención de IRPF queda fuera: se declara en el 190 o el 180.":`${m7.documentosConRetencion} documentos con retención de IRPF quedan fuera: se declaran en el 190 o el 180.`);
+      if(m7.documentosExtranjero) avisos347.push(m7.documentosExtranjero===1?"1 documento con un tercero de fuera de España queda fuera: va al 349 o es una exportación o importación.":`${m7.documentosExtranjero} documentos con terceros de fuera de España quedan fuera: van al 349 o son exportaciones o importaciones.`);
+      const sinProv=terceros347.filter(l=>l.codigoProvincia==="99");
+      if(sinProv.length) avisos347.push(`Completa el código postal de ${sinProv.map(l=>cpEscapar(l.nombre)).join(", ")} antes de presentar: sin él no hay provincia.`);
+      const sinNif=terceros347.filter(l=>!l.nif);
+      if(sinNif.length) avisos347.push(`Sin NIF no entran en el fichero: ${sinNif.map(l=>cpEscapar(l.nombre)).join(", ")}.`);
       const bloque347=(titulo,arr)=>arr.length
         ? `<div><h4 style="margin:0 0 8px">${titulo}</h4><table><tbody>${arr.map(linea).join("")}</tbody></table></div>`
         : `<div><h4 style="margin:0 0 8px">${titulo}</h4><p class="muted" style="font-size:12.5px">Ninguno supera el umbral.</p></div>`;
       const cuerpo=`<div class="grid2">
         <div><h4 style="margin:0 0 8px">Modelo 390 · Resumen anual de IVA</h4>${t390}</div>
         <div><h4 style="margin:0 0 8px">Modelo 347 · Operaciones &gt; ${eur(m7.umbral)}</h4>
-          <div style="display:grid;gap:14px">${bloque347('Clientes',m7.clientes)}${bloque347('Proveedores',m7.proveedores)}</div>
+          <div style="display:grid;gap:14px">${bloque347('Clientes · clave B',m7.clientes)}${bloque347('Proveedores · clave A',m7.proveedores)}</div>
+          ${avisos347.length?avisoAeatHtml(avisos347):""}
         </div></div>
         <p class="muted" style="font-size:12px;margin:14px 0 0">El 390 es el resumen anual del IVA (suma de los cuatro 303). El 347 lista los terceros con los que has superado ${eur(m7.umbral)} en el año (IVA incluido). El fichero del 347 sigue el diseño de la AEAT; <strong>valídalo con el servicio de predeclaración de la AEAT</strong> antes de presentarlo. Ayuda informativa; no es un envío oficial.</p>`;
       const tieneDatos=m7.clientes.length||m7.proveedores.length;
@@ -4955,11 +4983,7 @@
         if(!r.ok){ toast("No se pudo generar el CSV.","err"); return; }
         const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=`modelo-${modelo}-${anio}${trimestre?("-"+trimestre+"T"):""}.csv`; a.click(); URL.revokeObjectURL(u);
       }catch(e){ toast(e.message,"err"); } }
-    async function descargarModelo347(anio){
-      try{ const r=await fetch(`/informes/modelo-347/fichero?anio=${anio}`,{headers:{Authorization:"Bearer "+token}});
-        if(!r.ok){ toast("No hay terceros con NIF que superen el umbral del 347.","err"); return; }
-        const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=`modelo-347-${anio}.txt`; a.click(); URL.revokeObjectURL(u);
-      }catch(e){ toast(e.message,"err"); } }
+    function descargarModelo347(anio){ ficheroAeat("347",anio,0); }
     function panelRanking(b,anio){
       const pct=p=>p.ingresos>0?(p.margen/p.ingresos*100):0;
       const top=(arr,fn,dir)=>[...arr].sort((x,y)=>dir*(fn(y)-fn(x))).slice(0,5);
@@ -6200,7 +6224,7 @@
     /* modales */
     let modalSave=null;
     let _modalAncho=false;
-    function abrir(t,b,f,ancho){ const w = ancho!==undefined?ancho:_modalAncho; _modalAncho=false; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=f; document.getElementById("modalOk").style.display=""; document.getElementById("modalPanel").classList.toggle("wide",!!w); document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; activarBuscadoresModal(); }
+    function abrir(t,b,f,ancho){ const w = ancho!==undefined?ancho:_modalAncho; _modalAncho=false; document.getElementById("modalOk").textContent="Guardar"; document.getElementById("modalTitle").textContent=t; document.getElementById("modalBody").innerHTML=b; modalSave=f; document.getElementById("modalOk").style.display=""; document.getElementById("modalPanel").classList.toggle("wide",!!w); document.getElementById("modalBg").style.display="grid"; document.getElementById("modalBody").scrollTop=0; activarBuscadoresModal(); }
     // Convierte los <select> largos del modal en buscadores (tras la precarga síncrona) y vigila los añadidos después.
     let _comboObs=null;
     function activarBuscadoresModal(){ const mb=document.getElementById("modalBody"); if(!mb) return;

@@ -122,7 +122,8 @@ public sealed class GenerarRetencionesIrpf
     /// Genera el fichero telemático oficial del modelo 190 del ejercicio (bytes ISO-8859-1). Devuelve
     /// null si no hay empresa o no hay ningún perceptor con NIF (sin datos que declarar).
     /// </summary>
-    public async Task<byte[]?> FicheroModelo190Async(Guid empresaId, int anio, CancellationToken ct = default)
+    public async Task<byte[]?> FicheroModelo190Async(
+        Guid empresaId, int anio, PresentacionAeat? presentacion = null, CancellationToken ct = default)
     {
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         if (empresa is null)
@@ -136,8 +137,8 @@ public sealed class GenerarRetencionesIrpf
             return null;
         }
 
-        var declarante = new DeclaranteAeat(empresa.Nif, empresa.RazonSocial);
-        return FicheroModelo190.Generar(declarante, modelo);
+        var declarante = DeclaranteAeat.Desde(empresa.Nif, empresa.RazonSocial, empresa.Telefono);
+        return FicheroModelo190.Generar(declarante, modelo, presentacion);
     }
 
     /// <summary>

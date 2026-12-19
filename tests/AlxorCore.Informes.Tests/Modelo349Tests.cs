@@ -97,6 +97,8 @@ public class Modelo349Tests
         m.Operadores.Should().BeEmpty();
     }
 
+    private static string Campo(string registro, int desde, int hasta) => registro.Substring(desde - 1, hasta - desde + 1);
+
     [Fact]
     public async Task El_fichero_349_respeta_el_diseno_de_registro()
     {
@@ -106,11 +108,79 @@ public class Modelo349Tests
 
         lineas.Should().HaveCount(3); // declarante + 2 operadores
         lineas.Should().OnlyContain(l => l.Length == 500);
-        lineas[0][..4].Should().Be("1349");
-        lineas[0].Substring(135, 2).Should().Be("1T");         // período (136-137)
 
-        var entregas = lineas.Single(l => l.StartsWith("2349", System.StringComparison.Ordinal) && l[74] == 'E');
-        entregas.Substring(17, 17).TrimEnd().Should().Be("DE123456789");  // NIF-IVA (18-34)
-        entregas.Substring(75, 13).Should().Be("0000000100000");          // base 1000,00 (76-88)
+        var cab = lineas[0];
+        Campo(cab, 1, 17).Should().Be("13492026B12345674");
+        Campo(cab, 58, 58).Should().Be("T");
+        Campo(cab, 59, 67).Should().Be("000000000");             // la empresa no tiene teléfono
+        Campo(cab, 68, 107).TrimEnd().Should().Be("MI EMPRESA SL");
+        Campo(cab, 108, 120).Should().Be("3492026010001");       // justificante: modelo + ejercicio + trimestre
+        Campo(cab, 121, 135).Should().Be("  0000000000000");
+        Campo(cab, 136, 137).Should().Be("1T");
+        Campo(cab, 138, 146).Should().Be("000000002");
+        Campo(cab, 147, 161).Should().Be("000000000150000");     // 1.500,00 sin signo
+        Campo(cab, 162, 185).Should().Be(new string('0', 24));   // rectificaciones
+        Campo(cab, 186, 500).Trim().Should().BeEmpty();
+
+        var entregas = lineas.Single(l => l.StartsWith("2349", StringComparison.Ordinal) && l[132] == 'E');
+        Campo(entregas, 9, 17).Should().Be("B12345674");
+        Campo(entregas, 18, 75).Trim().Should().BeEmpty();
+        Campo(entregas, 76, 92).TrimEnd().Should().Be("DE123456789");
+        Campo(entregas, 93, 132).TrimEnd().Should().Be("KUNDE GMBH");
+        Campo(entregas, 134, 146).Should().Be("0000000100000");   // 1.000,00
+        Campo(entregas, 147, 500).Trim().Should().BeEmpty();
+
+        var adquisiciones = lineas.Single(l => l.StartsWith("2349", StringComparison.Ordinal) && l[132] == 'A');
+        Campo(adquisiciones, 76, 92).TrimEnd().Should().Be("IT99999999999");
+        Campo(adquisiciones, 134, 146).Should().Be("0000000050000");
+    }
+
+    private static ClienteDto Cliente(string nifFiscal, string pais, string? nifIva, string nombre = "Cliente") =>
+        new(Guid.NewGuid(), nombre, null, nifFiscal, null, "", "", "", "", pais, 0m, true, false, null, null, null, nifIva, null, null, null);
+
+    private static FacturaResumen FacturaDe(ClienteDto c, DateOnly fecha, decimal baseImp) =>
+        new(Guid.NewGuid(), "FA2026/0009", fecha, fecha, c.Nombre, c.NifFiscal, baseImp, 0m, 0m, baseImp, "Emitida", "Ordinaria", c.Id);
+
+    private static GenerarModelo349 CasoCon(IReadOnlyList<ClienteDto> clientes, IReadOnlyList<FacturaResumen> facturas) => new(
+        new FakeFacturas(facturas), new FakeGastos([]), new FakeClientes(clientes), new FakeProveedores([]),
+        new FakeEmpresas(EmpresaDeclarante()));
+
+    [Fact]
+    public async Task Un_NIF_IVA_espanol_no_es_operador_intracomunitario()
+    {
+        var nacional = Cliente("B11111111", "ES", "ESB11111111");
+        var m = await CasoCon([nacional], [FacturaDe(nacional, new DateOnly(2026, 1, 10), 800m)]).EjecutarAsync(Empresa, 2026, 1);
+
+        m.Operadores.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task El_pais_de_la_ficha_completa_el_NIF_IVA_escrito_sin_prefijo_y_Grecia_es_EL()
+    {
+        var frances = Cliente("FR-1", "FR", "12345678901", "Client SARL");
+        var griego = Cliente("GR-1", "GR", "GR094259216", "Pelatis AE");
+        var m = await CasoCon([frances, griego],
+            [FacturaDe(frances, new DateOnly(2026, 1, 10), 700m), FacturaDe(griego, new DateOnly(2026, 2, 10), 300m)])
+            .EjecutarAsync(Empresa, 2026, 1);
+
+        m.Operadores.Select(o => o.NifIva).Should().BeEquivalentTo(["FR12345678901", "EL094259216"]);
+    }
+
+    [Fact]
+    public async Task Un_operador_con_base_negativa_va_a_rectificaciones_y_no_al_fichero()
+    {
+        var aleman = Cliente("DE-1", "DE", "DE111111111", "Abono GmbH");
+        var italiano = Cliente("IT-1", "IT", "IT22222222222", "Vendite SRL");
+        var caso = CasoCon([aleman, italiano],
+            [FacturaDe(aleman, new DateOnly(2026, 1, 10), -250m), FacturaDe(italiano, new DateOnly(2026, 1, 12), 900m)]);
+
+        var m = await caso.EjecutarAsync(Empresa, 2026, 1);
+        m.Operadores.Should().ContainSingle(o => o.NifIva == "IT22222222222");
+        m.Rectificaciones.Should().ContainSingle(o => o.NifIva == "DE111111111" && o.BaseImponible == -250m);
+        m.BaseTotal.Should().Be(900m);
+
+        var lineas = Encoding.Latin1.GetString((await caso.FicheroAsync(Empresa, 2026, 1))!).Split("\r\n");
+        lineas.Should().HaveCount(2);
+        Campo(lineas[0], 138, 146).Should().Be("000000001");
     }
 }

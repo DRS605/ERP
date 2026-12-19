@@ -293,6 +293,49 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
       anulaciones simultáneas en una sola cadena (sin el bloqueo, fallan), encadenado de la anulación,
       PDF por modalidad en factura y ticket, modalidad desconocida;
     - React: `empresa.test.tsx` (+1).
+- **B0-17 · Ficheros 347, 349 y 190 con el diseño de registro de la AEAT.**
+  - *Antes:*
+    - 347:
+      - clave en la posición 99 (va en la 82);
+      - provincia «99» fija y en 76-77 (va en 77-78, con el tipo de hoja «D» en la 76);
+      - trimestres desde la 100 (van desde la 136, con los inmuebles intercalados);
+      - numéricos que no aplicaban en blanco;
+      - el importe restaba el IRPF;
+      - entraban los documentos con retención y los terceros intracomunitarios o extranjeros.
+    - 349:
+      - NIF-IVA en 18-34, nombre en 35-74, clave en 75 y base en 76-88 (van en 76-92, 93-132, 133 y
+        134-146);
+      - total del tipo 1 con signo y desplazado;
+      - un NIF-IVA español contaba como intracomunitario;
+      - una base negativa salía en positivo.
+    - 190: total de retenciones con signo en 161-176 (va sin signo en 161-175).
+    - Los tres ficheros: sin teléfono ni nº de justificante, sin poder hacer una sustitutiva, y el
+      contacto era siempre la razón social.
+  - *Ahora:*
+    - `FicheroModelo347`/`349`/`190` con las posiciones del diseño publicado (contrastadas: 347
+      clave 82, provincia y país 77-80, totales 136-185, BDNS 300-305; 349 clave 133, base 134-146;
+      190 totales 145-175);
+    - numéricos a ceros;
+    - bloque común de presentación (`RegistroAeat.DatosPresentacion`): teléfono de la empresa,
+      contacto, nº de justificante (`PresentacionAeat`: por defecto modelo + ejercicio + periodo +
+      0001) y sustitutiva;
+    - `IdentificadorAeat` (NIF sin prefijo ES, NIF-IVA de otro Estado miembro con Grecia como EL,
+      teléfono de 9 cifras) y `ProvinciasAeat.Resolver` (código postal o nombre);
+    - el 347 usa el total de la factura y excluye retenciones y terceros de fuera de España, contando
+      los documentos excluidos; un gasto sin ficha entra con su NIF;
+    - el 349 separa las bases negativas en `Rectificaciones`;
+    - los endpoints de fichero admiten `justificante`, `sustituye` y `contacto` (400 si están mal);
+    - UI clásica y React: provincia, trimestres, avisos y diálogo de presentación; el 347 de React ya
+      muestra la rejilla, antes solo descargaba;
+    - el botón del modal clásico vuelve a «Guardar» en cada apertura: antes se quedaba con el texto
+      del último modal que lo cambió.
+  - *Criterio a confirmar con la gestoría:* las ventas con retención de IRPF se excluyen del 347
+    (criterio práctico más extendido; la DGT tiene consultas sobre profesionales).
+  - *Tests:*
+    - unitarios: `Modelo347FicheroTests` (5), `Modelo347CalculoTests` (4), `AeatPresentacionTests`
+      (36 casos), `Modelo349Tests` (+3) y `RetencionesIrpfTests` (posiciones del 190);
+    - integración: `FicherosAeatInformativasTests` (9);
+    - React: `informes.test.tsx` (+3).
 
 ## Hecho y pusheado (últimos incrementos)
 

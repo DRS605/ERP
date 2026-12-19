@@ -118,6 +118,12 @@ public class RetencionesIrpfTests
         lineas[0][..8].Should().Be("11902026"); // tipo 1 + modelo 190 + ejercicio
         lineas[0].Substring(8, 9).Should().Be("B12345674"); // NIF declarante 9-17
         lineas[0][57].Should().Be('T'); // tipo de soporte (pos 58)
+        lineas[0].Substring(107, 13).Should().Be("1902026000001"); // nº de justificante 108-120
+        lineas[0].Substring(122, 13).Should().Be("0000000000000"); // sin declaración sustituida 123-135
+        lineas[0].Substring(135, 9).Should().Be("000000001");      // nº de percepciones 136-144
+        lineas[0].Substring(144, 16).Should().Be(" 000000000100000"); // percepciones con signo 145-160
+        lineas[0].Substring(160, 15).Should().Be("000000000015000");  // retenciones sin signo 161-175
+        lineas[0].Substring(175).Trim().Should().BeEmpty();
 
         // Perceptor (tipo 2).
         var p = lineas[1];
@@ -129,6 +135,9 @@ public class RetencionesIrpfTests
         p.Substring(78, 2).Should().Be("01");          // subclave 79-80
         p.Substring(81, 13).Should().Be("0000000100000"); // percepción íntegra 82-94: 1000,00 → 100000
         p.Substring(94, 13).Should().Be("0000000015000"); // retenciones 95-107: 150,00 → 15000
+        p.Substring(107, 14).Should().Be(" 0000000000000"); // especie con signo 108-121
+        p.Substring(121, 26).Should().Be(new string('0', 26)); // ingresos a cuenta 122-147
+        p.Substring(147, 5).Should().Be("00000");          // ejercicio de devengo 148-151 y Ceuta/Melilla 152
     }
 
     private static GastoDto GastoClave(Guid? proveedorId, DateOnly fecha, decimal baseImp, decimal porcentaje, string? clave,

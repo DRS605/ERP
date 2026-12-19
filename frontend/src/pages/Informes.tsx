@@ -9,16 +9,42 @@ type Row = Record<string, unknown>;
 type Filtro = "rango" | "dia" | "anio" | "ninguno" | "abc" | "extracto" | "trimestre" | "anio-solo" | "libroiva" | "sii";
 interface Resp extends Record<string, unknown> { desde?: string; hasta?: string; }
 
-interface Fichero { ruta: (f: Filtros) => string; nombre: (f: Filtros) => string; etiqueta: string; }
+/** <c>aeat</c>: código del modelo de una declaración informativa; su fichero pide antes los datos de presentación. */
+interface Fichero { ruta: (f: Filtros) => string; nombre: (f: Filtros) => string; etiqueta: string; aeat?: string; }
 interface DefInforme {
   clave: string; etiqueta: string; categoria: string; ruta: string; filtro: Filtro;
   columnas: ColumnaInforme[]; extraer: (dto: Resp) => Row[]; totales?: boolean;
   fichero?: Fichero; soloFichero?: boolean; ayuda?: string;
+  /** Avisos que hay que leer antes de presentar (documentos excluidos, datos que faltan…). */
+  avisos?: (dto: Resp) => string[];
 }
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const col = (clave: string, titulo: string, tipo?: ColumnaInforme["tipo"]): ColumnaInforme => ({ clave, titulo, tipo });
 const lista = (dto: Resp, campo: string): Row[] => (Array.isArray(dto[campo]) ? (dto[campo] as Row[]) : []);
+const modelo347 = (d: Resp): Resp => ((d.modelo347 ?? {}) as Resp);
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+function avisos347(d: Resp): string[] {
+  const m = modelo347(d);
+  const avisos: string[] = [];
+  const conRetencion = Number(m.documentosConRetencion ?? 0);
+  const extranjero = Number(m.documentosExtranjero ?? 0);
+  if (conRetencion > 0) avisos.push(plural(conRetencion, "documento con retención de IRPF queda fuera: se declara en el 190 o el 180.", "documentos con retención de IRPF quedan fuera: se declaran en el 190 o el 180."));
+  if (extranjero > 0) avisos.push(plural(extranjero, "documento con un tercero de fuera de España queda fuera: va al 349 o es una exportación o importación.", "documentos con terceros de fuera de España quedan fuera: van al 349 o son exportaciones o importaciones."));
+  const sinProvincia = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => l.codigoProvincia === "99");
+  if (sinProvincia.length > 0) avisos.push(`${plural(sinProvincia.length, "tercero sin provincia", "terceros sin provincia")} (${sinProvincia.map((l) => String(l.nombre)).join(", ")}): completa el código postal en su ficha antes de presentar.`);
+  const sinNif = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => !l.nif);
+  if (sinNif.length > 0) avisos.push(`${plural(sinNif.length, "tercero sin NIF no entra", "terceros sin NIF no entran")} en el fichero: ${sinNif.map((l) => String(l.nombre)).join(", ")}.`);
+  return avisos;
+}
+
+function avisos349(d: Resp): string[] {
+  const rect = lista(d, "rectificaciones");
+  return rect.length > 0
+    ? [`${plural(rect.length, "operador tiene", "operadores tienen")} base negativa en el trimestre (${rect.map((o) => `${String(o.nombre)} ${String(o.nifIva)}`).join(", ")}): son rectificaciones de periodos anteriores y no van en el fichero.`]
+    : [];
+}
 
 const CATALOGO: DefInforme[] = [
   { clave: "ventas-cliente", etiqueta: "Ventas por cliente", categoria: "Comercial", ruta: "/informes/ventas-cliente", filtro: "rango",
@@ -95,14 +121,18 @@ const CATALOGO: DefInforme[] = [
   { clave: "modelo-190", etiqueta: "Modelo 190 · IRPF anual", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-190", filtro: "anio-solo",
     columnas: [col("nombre", "Perceptor"), col("nif", "NIF"), col("provincia", "Provincia"), col("claveSubclave", "Clave"), col("basePercepciones", "Base", "moneda"), col("retenciones", "Retenciones", "moneda")],
     extraer: (d) => lista(d, "perceptores").map((p) => ({ ...p, claveSubclave: `${String(p.clave ?? "")}${String(p.subclave ?? "")}` })),
-    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-190/fichero", nombre: (f) => `modelo-190-${f.anio}.txt` } },
+    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-190/fichero", nombre: (f) => `modelo-190-${f.anio}.txt`, aeat: "190" } },
   { clave: "modelo-349", etiqueta: "Modelo 349 · Intracomunitarias", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-349", filtro: "trimestre",
     columnas: [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")],
-    extraer: (d) => lista(d, "operadores"),
-    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-349/fichero", nombre: (f) => `modelo-349-${f.anio}-${f.trimestre}T.txt` } },
-  { clave: "modelo-347", etiqueta: "Modelo 347 · Operaciones +3.005 €", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-347/fichero", filtro: "anio-solo", soloFichero: true, columnas: [], extraer: () => [],
-    ayuda: "Declaración informativa anual de operaciones con terceros que superan 3.005,06 € (IVA incluido). Genera el fichero oficial AEAT.",
-    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-347/fichero", nombre: (f) => `modelo-347-${f.anio}.txt` } },
+    extraer: (d) => lista(d, "operadores"), avisos: avisos349,
+    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-349/fichero", nombre: (f) => `modelo-349-${f.anio}-${f.trimestre}T.txt`, aeat: "349" } },
+  { clave: "modelo-347", etiqueta: "Modelo 347 · Operaciones +3.005 €", categoria: "Fiscal · AEAT", ruta: "/informes/declaracion-anual", filtro: "anio-solo",
+    columnas: [col("nombre", "Tercero"), col("nif", "NIF"), col("claveOperacion", "Clave"), col("codigoProvincia", "Prov."),
+      col("t1", "1T", "moneda"), col("t2", "2T", "moneda"), col("t3", "3T", "moneda"), col("t4", "4T", "moneda"), col("importeAnual", "Importe anual", "moneda")],
+    extraer: (d) => [...lista(modelo347(d), "clientes"), ...lista(modelo347(d), "proveedores")],
+    avisos: avisos347,
+    ayuda: "Terceros con los que las operaciones del año superan 3.005,06 € (IVA incluido). Clave B: ventas · A: compras.",
+    fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-347/fichero", nombre: (f) => `modelo-347-${f.anio}.txt`, aeat: "347" } },
   { clave: "sii", etiqueta: "SII · Libros registro (XML)", categoria: "Fiscal · AEAT", ruta: "/informes/sii", filtro: "sii", soloFichero: true, columnas: [], extraer: () => [],
     ayuda: "Suministro Inmediato de Información: libro registro de facturas emitidas o recibidas en formato XML (SOAP AEAT) por mes.",
     fichero: { etiqueta: "Descargar XML", ruta: () => "/informes/sii", nombre: (f) => `sii-${f.tipoSii.toLowerCase()}-${f.anio}-${String(f.periodo).padStart(2, "0")}.xml` } },
@@ -165,6 +195,7 @@ export function Informes() {
   const [vistaForm, setVistaForm] = useState({ nombre: "", compartir: false });
   const [enviar, setEnviar] = useState(false);
   const [emailForm, setEmailForm] = useState({ email: "", asunto: "", cuerpo: "" });
+  const [presentacion, setPresentacion] = useState<{ justificante: string; sustituye: string; contacto: string } | null>(null);
 
   const def = useMemo(() => CATALOGO.find((d) => d.clave === claveSel)!, [claveSel]);
 
@@ -192,9 +223,21 @@ export function Informes() {
     return s ? `?${s}` : "";
   }
 
-  async function bajarFichero() {
+  async function bajarFichero(extra?: Record<string, string>) {
     if (!def.fichero) return;
-    await descargarFichero(def.fichero.ruta(filtros) + construirQuery(), def.fichero.nombre(filtros)).catch((e: Error) => toast(e.message, "err"));
+    const q = construirQuery();
+    const adicional = new URLSearchParams(Object.entries(extra ?? {}).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, v.trim()])).toString();
+    const query = adicional ? (q ? `${q}&${adicional}` : `?${adicional}`) : q;
+    return descargarFichero(def.fichero.ruta(filtros) + query, def.fichero.nombre(filtros))
+      .then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
+  }
+  function pedirFichero() {
+    if (def.fichero?.aeat) setPresentacion({ justificante: "", sustituye: "", contacto: "" });
+    else void bajarFichero();
+  }
+  async function hacerFicheroAeat() {
+    if (!presentacion) return;
+    if (await bajarFichero(presentacion)) setPresentacion(null);
   }
 
   const generar = useCallback(async () => {
@@ -294,7 +337,7 @@ export function Informes() {
             <div><label htmlFor="inf_ter">Tercero</label><select id="inf_ter" value={filtros.terceroId} onChange={(e) => setFiltros({ ...filtros, terceroId: e.target.value })}><option value="">— Selecciona —</option>{tercerosDisp.map((t) => (<option key={t.id} value={t.id}>{t.nombre}</option>))}</select></div>
           </>}
           {!def.soloFichero && <button className="btn" onClick={generar} disabled={cargando}>{cargando ? "Generando…" : "Generar"}</button>}
-          {def.fichero && <button className={def.soloFichero ? "btn" : "btn secondary"} onClick={bajarFichero}>{def.fichero.etiqueta}</button>}
+          {def.fichero && <button className={def.soloFichero ? "btn" : "btn secondary"} onClick={pedirFichero}>{def.fichero.etiqueta}</button>}
         </div>
         {def.ayuda && <p className="muted" style={{ fontSize: 13, marginTop: -4, marginBottom: 12 }}>{def.ayuda}</p>}
 
@@ -311,6 +354,11 @@ export function Informes() {
         )}
 
         {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+        {dto && def.avisos && def.avisos(dto).length > 0 && (
+          <div role="note" style={{ borderLeft: "3px solid var(--warn)", background: "var(--surface)", padding: "8px 12px", marginBottom: 12, borderRadius: 6 }}>
+            {def.avisos(dto).map((a) => <p key={a} style={{ margin: "2px 0", fontSize: 13 }}>{a}</p>)}
+          </div>
+        )}
         {subtitulo && filas && <p className="muted" style={{ marginTop: 0 }}>{subtitulo}</p>}
 
         {filas && (
@@ -335,6 +383,21 @@ export function Informes() {
             <input type="checkbox" checked={vistaForm.compartir} onChange={(e) => setVistaForm({ ...vistaForm, compartir: e.target.checked })} /> Compartir con toda la empresa
           </label>
           <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Guarda los filtros actuales de «{def.etiqueta}».</p>
+        </Modal>
+      )}
+
+      {presentacion && def.fichero?.aeat && (
+        <Modal titulo={`Fichero AEAT del modelo ${def.fichero.aeat}`} onGuardar={hacerFicheroAeat} onCerrar={() => setPresentacion(null)} textoGuardar="Descargar">
+          <label htmlFor="ae_just">Nº de justificante</label>
+          <input id="ae_just" className="mono" inputMode="numeric" maxLength={13} value={presentacion.justificante}
+            onChange={(e) => setPresentacion({ ...presentacion, justificante: e.target.value })} placeholder={`13 cifras que empiezan por ${def.fichero.aeat}`} />
+          <label htmlFor="ae_sust">Sustituye a la declaración nº</label>
+          <input id="ae_sust" className="mono" inputMode="numeric" maxLength={13} value={presentacion.sustituye}
+            onChange={(e) => setPresentacion({ ...presentacion, sustituye: e.target.value })} placeholder="Solo si es una declaración sustitutiva" />
+          <label htmlFor="ae_cont">Persona de contacto</label>
+          <input id="ae_cont" value={presentacion.contacto}
+            onChange={(e) => setPresentacion({ ...presentacion, contacto: e.target.value })} placeholder="Apellidos y nombre (por defecto, la razón social)" />
+          <p style={{ fontSize: 12.5, marginBottom: 0 }}>Sin nº de justificante se usa {def.fichero.aeat}{filtros.anio}{def.filtro === "trimestre" ? filtros.trimestre.padStart(2, "0") : "00"}0001; en una sustitutiva, el siguiente al sustituido. Valida el fichero en el servicio de predeclaración de la AEAT antes de presentarlo.</p>
         </Modal>
       )}
 
