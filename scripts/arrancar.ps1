@@ -54,6 +54,43 @@ if ($svc.Status -ne "Running") {
 }
 Write-Host "PostgreSQL en marcha ($($svc.Name))."
 
+# 2b) Verificar la contrasena del usuario 'postgres' (y pedirla si no es la de por defecto).
+function Buscar-Psql {
+    $c = Get-Command psql -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    foreach ($b in @(
+        "$env:ProgramFiles\PostgreSQL\16\bin\psql.exe",
+        "$env:ProgramFiles\PostgreSQL\15\bin\psql.exe",
+        "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe",
+        "${env:ProgramFiles(x86)}\PostgreSQL\16\bin\psql.exe")) {
+        if (Test-Path $b) { return $b }
+    }
+    $g = Get-ChildItem "$env:ProgramFiles\PostgreSQL" -Filter psql.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($g) { return $g.FullName }
+    return $null
+}
+$psql = Buscar-Psql
+function Probar-Clave($clave) {
+    if (-not $psql) { return $true }  # sin psql no podemos verificar: confiamos y seguimos
+    $env:PGPASSWORD = $clave
+    & $psql -h localhost -p 5432 -U postgres -d postgres -w -t -c "SELECT 1" *> $null
+    $ok = ($LASTEXITCODE -eq 0)
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    return $ok
+}
+if (-not (Probar-Clave $PgPassword)) {
+    Write-Host "La contrasena del usuario 'postgres' no es la de por defecto ('postgres')." -ForegroundColor Yellow
+    Write-Host "Es la que pusiste al instalar PostgreSQL. Escribela (o Ctrl+C y relanza con -PgPassword 'TuClave')." -ForegroundColor Yellow
+    $logrado = $false
+    for ($i = 1; $i -le 5; $i++) {
+        $sec = Read-Host "   Contrasena de PostgreSQL (usuario postgres)" -AsSecureString
+        $PgPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+        if (Probar-Clave $PgPassword) { Write-Host "Contrasena correcta." -ForegroundColor Green; $logrado = $true; break }
+        Write-Host "   No coincide. Intento $i de 5." -ForegroundColor Yellow
+    }
+    if (-not $logrado) { Write-Host "No se pudo validar la contrasena. Relanza con  .\scripts\arrancar.ps1 -PgPassword 'TuClave'" -ForegroundColor Yellow; exit 1 }
+}
+
 # 3) Configuracion y arranque.
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 $env:ASPNETCORE_URLS = "http://localhost:$Puerto"

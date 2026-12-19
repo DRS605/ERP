@@ -74,6 +74,43 @@ if ($null -eq $svc) { Aviso "No se pudo preparar PostgreSQL. Instalalo a mano (v
 if ($svc.Status -ne "Running") { Info "Arrancando PostgreSQL ($($svc.Name))..."; Start-Service $svc.Name }
 Ok "PostgreSQL en marcha ($($svc.Name))."
 
+# --- Verificar la contrasena del usuario 'postgres' (y pedirla si no es la de por defecto) ---
+function Buscar-Psql {
+    $c = Get-Command psql -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    foreach ($b in @(
+        "$env:ProgramFiles\PostgreSQL\16\bin\psql.exe",
+        "$env:ProgramFiles\PostgreSQL\15\bin\psql.exe",
+        "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe",
+        "${env:ProgramFiles(x86)}\PostgreSQL\16\bin\psql.exe")) {
+        if (Test-Path $b) { return $b }
+    }
+    $g = Get-ChildItem "$env:ProgramFiles\PostgreSQL" -Filter psql.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($g) { return $g.FullName }
+    return $null
+}
+$psql = Buscar-Psql
+function Probar-Clave($clave) {
+    if (-not $psql) { return $true }  # sin psql no podemos verificar: confiamos y seguimos
+    $env:PGPASSWORD = $clave
+    & $psql -h localhost -p 5432 -U postgres -d postgres -w -t -c "SELECT 1" *> $null
+    $ok = ($LASTEXITCODE -eq 0)
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    return $ok
+}
+if (-not (Probar-Clave $PgPassword)) {
+    Aviso "La contrasena del usuario 'postgres' no es la de por defecto ('postgres')."
+    Aviso "Es la que pusiste al instalar PostgreSQL. Escribela (o Ctrl+C y relanza con -PgPassword 'TuClave')."
+    $logrado = $false
+    for ($i = 1; $i -le 5; $i++) {
+        $sec = Read-Host "   Contrasena de PostgreSQL (usuario postgres)" -AsSecureString
+        $PgPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+        if (Probar-Clave $PgPassword) { Ok "Contrasena correcta."; $logrado = $true; break }
+        Aviso "   No coincide. Intento $i de 5."
+    }
+    if (-not $logrado) { Aviso "No se pudo validar la contrasena. Relanza con  .\scripts\instalar.ps1 -PgPassword 'TuClave'"; return }
+}
+
 # --- Arrancar el ERP y abrir el navegador ---
 Set-Location $raiz
 $env:ASPNETCORE_ENVIRONMENT = "Development"
