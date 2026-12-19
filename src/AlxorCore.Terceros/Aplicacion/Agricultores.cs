@@ -11,12 +11,14 @@ public sealed record AgricultorDto(
     Guid Id, string Nombre, string? Codigo, string? NifFiscal, string? Email,
     string Calle, string CodigoPostal, string Poblacion, string Provincia, string Pais,
     decimal PorcentajeIrpfDefecto, string? Iban, bool EsSocio, string? NumeroSocio, DateOnly? FechaAlta,
-    Guid? ActividadNegocioId, bool Activo)
+    Guid? ActividadNegocioId, bool Activo, Guid? SujetoId = null, string? NombreComercial = null,
+    DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null)
 {
     public static AgricultorDto Desde(Agricultor a) => new(
         a.Id, a.Nombre, a.Codigo, a.NifFiscal, a.Email,
         a.Direccion.Calle, a.Direccion.CodigoPostal, a.Direccion.Poblacion, a.Direccion.Provincia, a.Direccion.Pais,
-        a.PorcentajeIrpfDefecto, a.Iban, a.EsSocio, a.NumeroSocio, a.FechaAlta, a.ActividadNegocioId, a.Activo);
+        a.PorcentajeIrpfDefecto, a.Iban, a.EsSocio, a.NumeroSocio, a.FechaAlta, a.ActividadNegocioId, a.Activo,
+        a.SujetoId, a.NombreComercial, a.CreadoEn, a.ActualizadoEn);
 }
 
 /// <summary>Repositorio de agricultores (escritura).</summary>
@@ -63,18 +65,21 @@ public sealed record DatosAgricultor(
     DateOnly? FechaAlta = null,
     Guid? ActividadNegocioId = null,
     string? Codigo = null,
-    bool Activo = true);
+    bool Activo = true,
+    string? NombreComercial = null);
 
 /// <summary>Caso de uso: crear un agricultor.</summary>
 public sealed class CrearAgricultor
 {
     private readonly IRepositorioAgricultores _agricultores;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearAgricultor(IRepositorioAgricultores agricultores, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearAgricultor(IRepositorioAgricultores agricultores, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _agricultores = agricultores;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -93,6 +98,13 @@ public sealed class CrearAgricultor
         agricultor.Valor.EstablecerSocio(datos.EsSocio, datos.NumeroSocio);
         agricultor.Valor.EstablecerFechaAlta(datos.FechaAlta);
         agricultor.Valor.EstablecerActividad(datos.ActividadNegocioId);
+        agricultor.Valor.EstablecerNombreComercial(datos.NombreComercial);
+
+        var identidad = await _identidad.AsignarAsync(agricultor.Valor, esAlta: true, null, null, agricultor.Valor.Direccion.Pais, ct).ConfigureAwait(false);
+        if (identidad.EsFallo)
+        {
+            return Resultado.Fallo<AgricultorDto>(identidad.Error);
+        }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _agricultores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _agricultores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
@@ -111,12 +123,14 @@ public sealed class CrearAgricultor
 public sealed class ActualizarAgricultor
 {
     private readonly IRepositorioAgricultores _agricultores;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarAgricultor(IRepositorioAgricultores agricultores, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarAgricultor(IRepositorioAgricultores agricultores, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _agricultores = agricultores;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -131,6 +145,7 @@ public sealed class ActualizarAgricultor
             return Resultado.Fallo<AgricultorDto>(Error.NoEncontrado("agricultor.no_encontrado", "El agricultor no existe."));
         }
 
+        var nifAnterior = agricultor.NifFiscal;
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
         var r = agricultor.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.Iban);
         if (r.EsFallo)
@@ -141,6 +156,14 @@ public sealed class ActualizarAgricultor
         agricultor.EstablecerSocio(datos.EsSocio, datos.NumeroSocio);
         agricultor.EstablecerFechaAlta(datos.FechaAlta);
         agricultor.EstablecerActividad(datos.ActividadNegocioId);
+        agricultor.EstablecerNombreComercial(datos.NombreComercial);
+
+        var identidad = await _identidad.AsignarAsync(agricultor, esAlta: false, nifAnterior, null, agricultor.Direccion.Pais, ct).ConfigureAwait(false);
+        if (identidad.EsFallo)
+        {
+            return Resultado.Fallo<AgricultorDto>(identidad.Error);
+        }
+
         if (!activo)
         {
             agricultor.Desactivar(_reloj);

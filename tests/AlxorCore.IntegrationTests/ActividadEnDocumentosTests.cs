@@ -53,7 +53,7 @@ public sealed class ActividadEnDocumentosTests : IClassFixture<FabricaApiPruebas
         // El usuario solo tiene acceso a «Permitida» en Ventas.
         await cli.PutAsJsonAsync($"/actividades/visibilidad/{usuario}", new { Area = "Ventas", Actividades = new[] { permitida } });
 
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345683" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345682" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         object Comando(Guid actividad) => new
         {

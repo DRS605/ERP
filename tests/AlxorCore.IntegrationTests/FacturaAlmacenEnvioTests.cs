@@ -45,7 +45,7 @@ public sealed class FacturaAlmacenEnvioTests : IClassFixture<FabricaApiPruebas>
     public async Task Sin_almacen_ni_direccion_quedan_nulos()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin env", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin env", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { LineaBasica } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -58,7 +58,7 @@ public sealed class FacturaAlmacenEnvioTests : IClassFixture<FabricaApiPruebas>
     public async Task Almacen_inexistente_se_ignora_pero_conserva_la_direccion_de_envio()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente alm fantasma", NifFiscal = "B12345676" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente alm fantasma", NifFiscal = "B12345625" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new
         {

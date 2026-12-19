@@ -57,7 +57,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
         {
             DestinatarioClienteId = clienteId,
             TransportistaNombre = "Transportes Rápidos SA",
-            TransportistaNif = "A11111111",
+            TransportistaNif = "A11111119",
             Matricula = "1234 ABC",
             LugarOrigen = "Almacén central, Oviedo",
             Lineas = new[]

@@ -1,142 +1,404 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
-import type { Actividad, Cliente } from "../lib/tipos";
+import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
+import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
+import type { Cliente, Opcion } from "../lib/tipos";
 
+/** Todos los campos editables de la ficha (DatosCliente), como texto para los controles. */
 interface Formulario {
+  codigo: string;
   nombre: string;
+  nombreComercial: string;
   nifFiscal: string;
-  email: string;
+  nifIva: string;
+  tipo: string;
+  actividadNegocioId: string;
+  calle: string;
+  codigoPostal: string;
   poblacion: string;
   provincia: string;
-  porcentajeIrpfDefecto: number;
+  pais: string;
+  email: string;
+  comercialId: string;
+  tarifaId: string;
+  zonaRepartoId: string;
+  transportistaHabitualId: string;
+  formaPagoDefectoId: string;
+  limiteRiesgo: string;
+  porcentajeIrpfDefecto: string;
   recargoEquivalencia: boolean;
-  actividadNegocioId: string;
+  esAdministracionPublica: boolean;
+  dir3OficinaContable: string;
+  dir3OrganoGestor: string;
+  dir3UnidadTramitadora: string;
+  iban: string;
+  mandatoReferencia: string;
+  mandatoFecha: string;
 }
 
-const vacio: Formulario = { nombre: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0, recargoEquivalencia: false, actividadNegocioId: "" };
+const vacio: Formulario = {
+  codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "",
+  calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
+  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "", limiteRiesgo: "",
+  porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
+  dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
+  iban: "", mandatoReferencia: "", mandatoFecha: "",
+};
+
+function desde(c: Cliente): Formulario {
+  return {
+    codigo: c.codigo ?? "",
+    nombre: c.nombre,
+    nombreComercial: c.nombreComercial ?? "",
+    nifFiscal: c.nifFiscal ?? "",
+    nifIva: c.nifIva ?? "",
+    tipo: c.tipo ?? "",
+    actividadNegocioId: c.actividadNegocioId ?? "",
+    calle: c.calle ?? "",
+    codigoPostal: c.codigoPostal ?? "",
+    poblacion: c.poblacion ?? "",
+    provincia: c.provincia ?? "",
+    pais: c.pais || "ES",
+    email: c.email ?? "",
+    comercialId: c.comercialId ?? "",
+    tarifaId: c.tarifaId ?? "",
+    zonaRepartoId: c.zonaRepartoId ?? "",
+    transportistaHabitualId: c.transportistaHabitualId ?? "",
+    formaPagoDefectoId: c.formaPagoDefectoId ?? "",
+    limiteRiesgo: c.limiteRiesgo == null ? "" : String(c.limiteRiesgo),
+    porcentajeIrpfDefecto: String(c.porcentajeIrpfDefecto ?? 0),
+    recargoEquivalencia: !!c.recargoEquivalencia,
+    esAdministracionPublica: !!c.esAdministracionPublica,
+    dir3OficinaContable: c.dir3OficinaContable ?? "",
+    dir3OrganoGestor: c.dir3OrganoGestor ?? "",
+    dir3UnidadTramitadora: c.dir3UnidadTramitadora ?? "",
+    iban: c.iban ?? "",
+    mandatoReferencia: c.mandatoReferencia ?? "",
+    mandatoFecha: c.mandatoFecha ?? "",
+  };
+}
+
+const texto = (v: string) => (v.trim() === "" ? null : v.trim());
+const ref = (v: string) => (v === "" ? null : v);
+const numero = (v: string) => Number(v.replace(",", "."));
+
+/** Cuerpo de alta o modificación: todos los campos de la ficha (la API fusiona sobre lo guardado). */
+function cuerpo(f: Formulario) {
+  return {
+    codigo: texto(f.codigo),
+    nombre: f.nombre.trim(),
+    nombreComercial: texto(f.nombreComercial),
+    nifFiscal: texto(f.nifFiscal),
+    nifIva: texto(f.nifIva),
+    tipo: texto(f.tipo),
+    actividadNegocioId: ref(f.actividadNegocioId),
+    calle: texto(f.calle),
+    codigoPostal: texto(f.codigoPostal),
+    poblacion: texto(f.poblacion),
+    provincia: texto(f.provincia),
+    pais: texto(f.pais) ?? "ES",
+    email: texto(f.email),
+    comercialId: ref(f.comercialId),
+    tarifaId: ref(f.tarifaId),
+    zonaRepartoId: ref(f.zonaRepartoId),
+    transportistaHabitualId: ref(f.transportistaHabitualId),
+    formaPagoDefectoId: ref(f.formaPagoDefectoId),
+    limiteRiesgo: f.limiteRiesgo.trim() === "" ? null : numero(f.limiteRiesgo),
+    porcentajeIrpfDefecto: numero(f.porcentajeIrpfDefecto) || 0,
+    recargoEquivalencia: f.recargoEquivalencia,
+    esAdministracionPublica: f.esAdministracionPublica,
+    dir3OficinaContable: f.esAdministracionPublica ? texto(f.dir3OficinaContable) : null,
+    dir3OrganoGestor: f.esAdministracionPublica ? texto(f.dir3OrganoGestor) : null,
+    dir3UnidadTramitadora: f.esAdministracionPublica ? texto(f.dir3UnidadTramitadora) : null,
+    iban: texto(f.iban),
+    mandatoReferencia: texto(f.mandatoReferencia),
+    mandatoFecha: texto(f.mandatoFecha),
+  };
+}
+
+interface Maestros {
+  actividades: Opcion[];
+  comerciales: Opcion[];
+  tarifas: Opcion[];
+  zonas: Opcion[];
+  transportistas: Opcion[];
+  formasPago: Opcion[];
+  tipos: Opcion[];
+}
+const sinMaestros: Maestros = { actividades: [], comerciales: [], tarifas: [], zonas: [], transportistas: [], formasPago: [], tipos: [] };
 
 export function Clientes() {
   const toast = useToast();
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
-  const [actividades, setActividades] = useState<Actividad[]>([]);
+  const [maestros, setMaestros] = useState<Maestros>(sinMaestros);
   const [error, setError] = useState("");
+  const [busqueda, setBusqueda] = useState("");
   const [editando, setEditando] = useState<Cliente | null>(null);
-  const [creando, setCreando] = useState(false);
+  const [abierta, setAbierta] = useState(false);
   const [form, setForm] = useState<Formulario>(vacio);
+  const [siguienteCodigo, setSiguienteCodigo] = useState("");
 
   const cargar = useCallback(() => {
     api.get<Cliente[]>("/clientes").then(setClientes).catch((e: Error) => setError(e.message));
   }, []);
-
   useEffect(cargar, [cargar]);
 
   useEffect(() => {
-    api.get<Actividad[]>("/actividades").then((a) => setActividades(a.filter((x) => x.activa))).catch(() => setActividades([]));
+    const lista = (ruta: string) => api.get<Opcion[]>(ruta).then((r) => r ?? []).catch(() => [] as Opcion[]);
+    Promise.all([
+      lista("/actividades"), lista("/comerciales"), lista("/tarifas"), lista("/zonas-reparto"),
+      lista("/transportistas"), lista("/formas-pago"), lista("/tipos-tercero"),
+    ]).then(([actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos]) =>
+      setMaestros({ actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos: tipos.filter((t) => t.ambito !== "Proveedor") }),
+    );
   }, []);
+
+  const identificacion = useIdentificacion(abierta ? form.nifFiscal : "", abierta ? form.nifIva : "", form.pais);
+  const errorNif = identificacion && !identificacion.valido ? identificacion.mensaje : null;
+
+  const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
 
   function abrirNuevo() {
     setForm(vacio);
     setEditando(null);
-    setCreando(true);
+    setSiguienteCodigo("");
+    api.get<{ codigo: string }>("/clientes/siguiente-codigo").then((r) => setSiguienteCodigo(r?.codigo ?? "")).catch(() => setSiguienteCodigo(""));
+    setAbierta(true);
   }
 
   function abrirEdicion(c: Cliente) {
-    setForm({
-      nombre: c.nombre,
-      nifFiscal: c.nifFiscal ?? "",
-      email: c.email ?? "",
-      poblacion: c.poblacion,
-      provincia: c.provincia,
-      porcentajeIrpfDefecto: c.porcentajeIrpfDefecto,
-      recargoEquivalencia: !!c.recargoEquivalencia,
-      actividadNegocioId: c.actividadNegocioId ?? "",
-    });
+    setForm(desde(c));
     setEditando(c);
-    setCreando(true);
+    setAbierta(true);
   }
 
   async function guardar() {
-    const cuerpo = {
-      nombre: form.nombre,
-      nifFiscal: form.nifFiscal || null,
-      email: form.email || null,
-      poblacion: form.poblacion || null,
-      provincia: form.provincia || null,
-      porcentajeIrpfDefecto: Number(form.porcentajeIrpfDefecto) || 0,
-      recargoEquivalencia: form.recargoEquivalencia,
-      actividadNegocioId: form.actividadNegocioId || null,
-    };
-    if (editando) await api.put(`/clientes/${editando.id}`, cuerpo);
-    else await api.post("/clientes", cuerpo);
-    setCreando(false);
-    toast("Cliente guardado.", "ok");
+    if (!form.nombre.trim()) throw new ErrorFicha("Indica la razón social o el nombre y apellidos.", "datos");
+    if (errorNif) throw new ErrorFicha(errorNif, "datos");
+    const irpf = numero(form.porcentajeIrpfDefecto);
+    if (Number.isNaN(irpf) || irpf < 0 || irpf > 60) throw new ErrorFicha("La retención de IRPF debe estar entre 0 y 60 %.", "fiscal");
+    const riesgo = numero(form.limiteRiesgo);
+    if (form.limiteRiesgo.trim() !== "" && (Number.isNaN(riesgo) || riesgo < 0)) throw new ErrorFicha("El límite de riesgo debe ser un importe positivo.", "comercial");
+    try {
+      if (editando) await api.put(`/clientes/${editando.id}`, cuerpo(form));
+      else await api.post("/clientes", cuerpo(form));
+    } catch (e) {
+      const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
+      throw new ErrorFicha(mensaje, pestanaDeError(mensaje));
+    }
+    setAbierta(false);
+    toast(editando ? "Cliente guardado." : "Cliente dado de alta.", "ok");
     cargar();
   }
 
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!clientes || !q) return clientes ?? [];
+    return clientes.filter((c) =>
+      [c.codigo, c.nombre, c.nombreComercial, c.nifFiscal, c.nifIva, c.poblacion, c.email].some((v) => (v ?? "").toLowerCase().includes(q)),
+    );
+  }, [clientes, busqueda]);
+
   const columnas: Columna<Cliente>[] = [
-    { clave: "nombre", titulo: "Nombre", render: (c) => <strong>{c.nombre}</strong> },
-    { clave: "nif", titulo: "NIF", render: (c) => <span className="mono muted">{c.nifFiscal ?? "—"}</span> },
+    { clave: "codigo", titulo: "Código", render: (c) => (c.codigo ? <span className="mono">{c.codigo}</span> : "—") },
+    { clave: "nombre", titulo: "Razón social", render: (c) => <strong>{c.nombre}</strong> },
+    { clave: "comercial", titulo: "Nombre comercial", render: (c) => c.nombreComercial || "—" },
+    { clave: "nif", titulo: "NIF", render: (c) => <span className="mono">{c.nifFiscal ?? c.nifIva ?? "—"}</span> },
     { clave: "poblacion", titulo: "Población", render: (c) => c.poblacion || "—" },
-    { clave: "irpf", titulo: "IRPF", numerica: true, render: (c) => (c.porcentajeIrpfDefecto ? `${c.porcentajeIrpfDefecto}%` : "—") },
     { clave: "re", titulo: "Recargo eq.", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
+    { clave: "estado", titulo: "Estado", render: (c) => (c.activo === false ? <span className="pill err">De baja</span> : <span className="pill ok">Activo</span>) },
+  ];
+
+  const titulo = editando ? editando.nombreComercial || editando.nombre : "Nuevo cliente";
+  const subtitulo = editando ? (
+    <>
+      {editando.codigo && <span className="mono">Cliente {editando.codigo}</span>}
+      {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
+      {editando.nombreComercial && <span>· {editando.nombre}</span>}
+      {editando.activo === false && <span className="pill err">De baja</span>}
+    </>
+  ) : siguienteCodigo ? (
+    <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>
+  ) : undefined;
+
+  const pestanas = [
+    {
+      id: "datos",
+      titulo: "Datos",
+      conError: !!errorNif,
+      contenido: (
+        <>
+          <div className="rejilla">
+            <Campo etiqueta="Código" id="c_codigo" ancho={1}>
+              <input id="c_codigo" inputMode="numeric" value={form.codigo} placeholder={siguienteCodigo} onChange={(e) => set("codigo", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Razón social o nombre y apellidos" id="c_nombre" ancho={3}>
+              <input id="c_nombre" value={form.nombre} onChange={(e) => set("nombre", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Nombre comercial" id="c_ncomercial">
+              <input id="c_ncomercial" value={form.nombreComercial} onChange={(e) => set("nombreComercial", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="NIF" id="c_nif" error={errorNif}>
+              <input id="c_nif" className="mono" value={form.nifFiscal} aria-invalid={!!errorNif} onChange={(e) => set("nifFiscal", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="NIF-IVA intracomunitario" id="c_nifiva">
+              <input id="c_nifiva" className="mono" value={form.nifIva} onChange={(e) => set("nifIva", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="País" id="c_pais_datos">
+              <SelectorPais id="c_pais_datos" valor={form.pais} onCambio={(v) => set("pais", v)} />
+            </Campo>
+            <Campo etiqueta="Tipo de cliente" id="c_tipo" ancho={3}>
+              <select id="c_tipo" value={form.tipo} onChange={(e) => set("tipo", e.target.value)}>
+                <option value="">Sin tipo</option>
+                {activos(maestros.tipos).map((t) => (
+                  <option key={t.id} value={t.nombre}>{t.nombre}</option>
+                ))}
+                {form.tipo && !activos(maestros.tipos).some((t) => t.nombre === form.tipo) && <option value={form.tipo}>{form.tipo}</option>}
+              </select>
+            </Campo>
+            <Campo etiqueta="Actividad de negocio" id="c_act" ancho={3}>
+              <SelectorMaestro id="c_act" valor={form.actividadNegocioId} opciones={maestros.actividades} onCambio={(v) => set("actividadNegocioId", v)} vacioTexto="Todas las actividades" />
+            </Campo>
+          </div>
+          <AvisoIdentidad identificacion={identificacion} idFicha={editando?.id} nombre={form.nombre} onUsarNombre={(n) => set("nombre", n)} />
+        </>
+      ),
+    },
+    {
+      id: "contacto",
+      titulo: "Contacto",
+      contenido: (
+        <div className="rejilla">
+          <Campo etiqueta="Dirección" id="c_calle" ancho={6}>
+            <input id="c_calle" value={form.calle} onChange={(e) => set("calle", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Código postal" id="c_cp" ancho={1}>
+            <input id="c_cp" inputMode="numeric" value={form.codigoPostal} onChange={(e) => set("codigoPostal", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Población" id="c_pob">
+            <input id="c_pob" value={form.poblacion} onChange={(e) => set("poblacion", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Provincia" id="c_prov" ancho={1}>
+            <input id="c_prov" value={form.provincia} onChange={(e) => set("provincia", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="País" id="c_pais">
+            <SelectorPais id="c_pais" valor={form.pais} onCambio={(v) => set("pais", v)} />
+          </Campo>
+          <Campo etiqueta="Email de facturación" id="c_email" ancho={4}>
+            <input id="c_email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+          </Campo>
+        </div>
+      ),
+    },
+    {
+      id: "comercial",
+      titulo: "Comercial",
+      contenido: (
+        <div className="rejilla">
+          <Campo etiqueta="Agente comercial" id="c_comercial" ancho={3}>
+            <SelectorMaestro id="c_comercial" valor={form.comercialId} opciones={maestros.comerciales} onCambio={(v) => set("comercialId", v)} />
+          </Campo>
+          <Campo etiqueta="Tarifa" id="c_tarifa" ancho={3}>
+            <SelectorMaestro id="c_tarifa" valor={form.tarifaId} opciones={maestros.tarifas} onCambio={(v) => set("tarifaId", v)} vacioTexto="Tarifa por defecto" />
+          </Campo>
+          <Campo etiqueta="Zona de reparto" id="c_zona" ancho={3}>
+            <SelectorMaestro id="c_zona" valor={form.zonaRepartoId} opciones={maestros.zonas} onCambio={(v) => set("zonaRepartoId", v)} />
+          </Campo>
+          <Campo etiqueta="Transportista habitual" id="c_transp" ancho={3}>
+            <SelectorMaestro id="c_transp" valor={form.transportistaHabitualId} opciones={maestros.transportistas} onCambio={(v) => set("transportistaHabitualId", v)} />
+          </Campo>
+          <Campo etiqueta="Forma de pago" id="c_fpago" ancho={3}>
+            <SelectorMaestro id="c_fpago" valor={form.formaPagoDefectoId} opciones={maestros.formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="La de la empresa" />
+          </Campo>
+          <Campo etiqueta="Límite de riesgo (€)" id="c_riesgo" ancho={3}>
+            <input id="c_riesgo" inputMode="decimal" className="num" value={form.limiteRiesgo} placeholder="Sin límite" onChange={(e) => set("limiteRiesgo", e.target.value)} />
+          </Campo>
+        </div>
+      ),
+    },
+    {
+      id: "fiscal",
+      titulo: "Fiscal",
+      contenido: (
+        <div className="rejilla">
+          <Campo etiqueta="Retención IRPF por defecto (%)" id="c_irpf">
+            <input id="c_irpf" inputMode="decimal" className="num" value={form.porcentajeIrpfDefecto} onChange={(e) => set("porcentajeIrpfDefecto", e.target.value)} />
+          </Campo>
+          <div className="campo ancho-4 campo-casilla">
+            <label className="casilla" htmlFor="c_recargo">
+              <input id="c_recargo" type="checkbox" checked={form.recargoEquivalencia} onChange={(e) => set("recargoEquivalencia", e.target.checked)} />
+              Recargo de equivalencia (comerciante minorista)
+            </label>
+          </div>
+          <div className="campo ancho-6">
+            <label className="casilla" htmlFor="c_aapp">
+              <input id="c_aapp" type="checkbox" checked={form.esAdministracionPublica} onChange={(e) => set("esAdministracionPublica", e.target.checked)} />
+              Administración pública (factura electrónica por FACe)
+            </label>
+          </div>
+          {form.esAdministracionPublica && (
+            <>
+              <Campo etiqueta="DIR3 oficina contable" id="c_dir3oc">
+                <input id="c_dir3oc" className="mono" value={form.dir3OficinaContable} onChange={(e) => set("dir3OficinaContable", e.target.value)} />
+              </Campo>
+              <Campo etiqueta="DIR3 órgano gestor" id="c_dir3og">
+                <input id="c_dir3og" className="mono" value={form.dir3OrganoGestor} onChange={(e) => set("dir3OrganoGestor", e.target.value)} />
+              </Campo>
+              <Campo etiqueta="DIR3 unidad tramitadora" id="c_dir3ut">
+                <input id="c_dir3ut" className="mono" value={form.dir3UnidadTramitadora} onChange={(e) => set("dir3UnidadTramitadora", e.target.value)} />
+              </Campo>
+            </>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "bancos",
+      titulo: "Bancos",
+      contenido: (
+        <div className="rejilla">
+          <Campo etiqueta="IBAN para domiciliar recibos" id="c_iban" ancho={6}>
+            <input id="c_iban" className="mono" value={form.iban} onChange={(e) => set("iban", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Referencia del mandato SEPA" id="c_mandato" ancho={4}>
+            <input id="c_mandato" className="mono" value={form.mandatoReferencia} onChange={(e) => set("mandatoReferencia", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Fecha de firma del mandato" id="c_mfecha">
+            <input id="c_mfecha" type="date" value={form.mandatoFecha} onChange={(e) => set("mandatoFecha", e.target.value)} />
+          </Campo>
+        </div>
+      ),
+    },
   ];
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Clientes</h1>
-        <button className="btn small" onClick={abrirNuevo}>+ Nuevo cliente</button>
+      <div className="cabecera-lista">
+        <h1>Clientes</h1>
+        <div className="acciones-lista">
+          <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <button className="btn small" onClick={abrirNuevo}>+ Nuevo cliente</button>
+        </div>
       </div>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {clientes === null && !error && <p className="muted">Cargando…</p>}
 
       {clientes && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={clientes} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay clientes. Crea el primero." />
+        <div className="tarjeta-lista">
+          <DataTable
+            columnas={columnas}
+            filas={filtrados}
+            claveFila={(c) => c.id}
+            onFila={abrirEdicion}
+            vacio={busqueda ? "Ningún cliente coincide con la búsqueda." : "Aún no hay clientes. Crea el primero."}
+          />
         </div>
       )}
 
-      {creando && (
-        <Modal titulo={editando ? "Editar cliente" : "Nuevo cliente"} onGuardar={guardar} onCerrar={() => setCreando(false)}>
-          <label htmlFor="c_nombre">Nombre o razón social</label>
-          <input id="c_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
-          <label htmlFor="c_nif">NIF (opcional)</label>
-          <input id="c_nif" value={form.nifFiscal} onChange={(e) => setForm({ ...form, nifFiscal: e.target.value })} />
-          <label htmlFor="c_email">Email (opcional)</label>
-          <input id="c_email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="c_pob">Población</label>
-              <input id="c_pob" value={form.poblacion} onChange={(e) => setForm({ ...form, poblacion: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="c_prov">Provincia</label>
-              <input id="c_prov" value={form.provincia} onChange={(e) => setForm({ ...form, provincia: e.target.value })} />
-            </div>
-          </div>
-          <label htmlFor="c_irpf">IRPF por defecto (%)</label>
-          <input id="c_irpf" type="number" value={form.porcentajeIrpfDefecto} onChange={(e) => setForm({ ...form, porcentajeIrpfDefecto: Number(e.target.value) })} />
-          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-            <input id="c_recargo" type="checkbox" style={{ width: "auto" }} checked={form.recargoEquivalencia} onChange={(e) => setForm({ ...form, recargoEquivalencia: e.target.checked })} />
-            Recargo de equivalencia (comerciante minorista)
-          </label>
-          {actividades.length > 0 && (
-            <>
-              <label htmlFor="c_act">Actividad de negocio (opcional)</label>
-              <select id="c_act" value={form.actividadNegocioId} onChange={(e) => setForm({ ...form, actividadNegocioId: e.target.value })}>
-                <option value="">Sin actividad (visible para todos)</option>
-                {actividades.map((a) => (
-                  <option key={a.id} value={a.id}>{a.nombre}</option>
-                ))}
-              </select>
-            </>
-          )}
-        </Modal>
-      )}
+      {abierta && <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={() => setAbierta(false)} />}
     </div>
   );
 }

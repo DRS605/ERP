@@ -26,7 +26,7 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
         (await (await c.PostAsJsonAsync("/clientes", new
         {
             Nombre = "Hortalizas del Poniente SL",
-            NifFiscal = "B04123457",
+            NifFiscal = "B04123451",
             Calle = "Avda. del Mediterráneo 12",
             CodigoPostal = "04700",
             Poblacion = "El Ejido",
@@ -66,7 +66,7 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
         var texto = await TextoPdfAsync(cliente, factura.Id);
 
         texto.Should().Contain(Compactar("Hortalizas del Poniente SL"));
-        texto.Should().Contain(Compactar("NIF: B04123457"));
+        texto.Should().Contain(Compactar("NIF: B04123451"));
         texto.Should().Contain(Compactar("Avda. del Mediterráneo 12"));
         texto.Should().Contain(Compactar("04700 El Ejido (Almería)"));
         texto.Should().NotContain("RECTIFICATIVA");

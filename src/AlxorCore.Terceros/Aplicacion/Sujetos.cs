@@ -98,12 +98,14 @@ public sealed class CrearSujeto
 public sealed class ActualizarSujeto
 {
     private readonly IRepositorioSujetos _sujetos;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarSujeto(IRepositorioSujetos sujetos, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarSujeto(IRepositorioSujetos sujetos, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _sujetos = sujetos;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -133,6 +135,8 @@ public sealed class ActualizarSujeto
             }
         }
 
+        // La razón social y el NIF son de la identidad: se copian a sus fichas de cliente, proveedor…
+        await _identidad.PropagarDesdeSujetoAsync(sujeto, ct).ConfigureAwait(false);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(SujetoDto.Desde(sujeto));
     }
@@ -281,4 +285,15 @@ public sealed class ObtenerSujeto
             ? Resultado.Fallo<SujetoDto>(Error.NoEncontrado("sujeto.no_encontrado", "El sujeto no existe."))
             : Resultado.Ok(sujeto);
     }
+}
+
+/// <summary>Caso de uso: las fichas (cliente, proveedor, agricultor) de un sujeto.</summary>
+public sealed class ListarRolesSujeto
+{
+    private readonly IRolesSujeto _roles;
+
+    public ListarRolesSujeto(IRolesSujeto roles) => _roles = roles;
+
+    public Task<IReadOnlyList<RolSujetoDto>> EjecutarAsync(Guid sujetoId, CancellationToken ct = default) =>
+        _roles.VistaAsync(sujetoId, ct);
 }

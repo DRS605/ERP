@@ -30,7 +30,7 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
     private sealed record Rotacion(List<RotArt> Articulos);
 
     private static async Task<Guid> ClienteAsync(HttpClient c, string nombre) =>
-        (await (await c.PostAsJsonAsync("/clientes", new { Nombre = nombre, NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        (await (await c.PostAsJsonAsync("/clientes", new { Nombre = nombre, NifFiscal = Ayudas.GenerarNif() })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
     private static Task FacturaAsync(HttpClient c, Guid clienteId, string fecha, decimal precio, Guid? productoId = null, string desc = "Servicio") =>
         c.PostAsJsonAsync("/facturas", new

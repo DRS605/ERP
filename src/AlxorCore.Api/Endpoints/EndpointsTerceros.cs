@@ -462,7 +462,11 @@ public static class EndpointsTerceros
                 CodigoPostal: fila.Campo("cp", "codigo postal"),
                 Poblacion: fila.Campo("poblacion", "ciudad", "localidad"),
                 Provincia: fila.Campo("provincia"),
-                PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")));
+                Pais: fila.Campo("pais", "codigo pais"),
+                PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")),
+                NifIva: fila.Campo("nif iva", "nif-iva", "nif intracomunitario", "vat"),
+                Codigo: fila.Campo("codigo", "cod", "codigo proveedor"),
+                NombreComercial: fila.Campo("nombre comercial", "alias"));
             filas.Add(new FilaImportacionProveedor(fila.Numero, datos));
         }
 
@@ -537,7 +541,11 @@ public static class EndpointsTerceros
                 CodigoPostal: fila.Campo("cp", "codigo postal"),
                 Poblacion: fila.Campo("poblacion", "ciudad", "localidad"),
                 Provincia: fila.Campo("provincia"),
-                PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")));
+                Pais: fila.Campo("pais", "codigo pais"),
+                PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")),
+                NifIva: fila.Campo("nif iva", "nif-iva", "nif intracomunitario", "vat"),
+                Codigo: fila.Campo("codigo", "cod", "codigo cliente"),
+                NombreComercial: fila.Campo("nombre comercial", "alias"));
             filas.Add(new FilaImportacionCliente(fila.Numero, datos));
         }
 

@@ -65,8 +65,8 @@ public sealed class SujetosEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Vincular_un_cliente_marca_el_rol_en_el_sujeto()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var sujeto = await (await cliente.PostAsJsonAsync("/sujetos", new { Tipo = "Juridica", TipoIdentificador = "Nif", Identificador = "B11111111", Nombre = "Bodega del Sol SL" })).Content.ReadFromJsonAsync<SujetoDto>();
-        var clienteCreado = await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Bodega del Sol SL", NifFiscal = "B11111111" })).Content.ReadFromJsonAsync<IdDto>();
+        var sujeto = await (await cliente.PostAsJsonAsync("/sujetos", new { Tipo = "Juridica", TipoIdentificador = "Nif", Identificador = "B11111119", Nombre = "Bodega del Sol SL" })).Content.ReadFromJsonAsync<SujetoDto>();
+        var clienteCreado = await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Bodega del Sol SL", NifFiscal = "B11111119" })).Content.ReadFromJsonAsync<IdDto>();
 
         var vincular = await cliente.PostAsJsonAsync($"/clientes/{clienteCreado!.Id}/sujeto", new { SujetoId = sujeto!.Id });
         vincular.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -80,9 +80,9 @@ public sealed class SujetosEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Mismo_sujeto_puede_ser_cliente_y_proveedor()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var sujeto = await (await cliente.PostAsJsonAsync("/sujetos", new { Tipo = "Juridica", TipoIdentificador = "Nif", Identificador = "B22222222", Nombre = "Mixta SL" })).Content.ReadFromJsonAsync<SujetoDto>();
-        var cli = await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Mixta SL", NifFiscal = "B22222222" })).Content.ReadFromJsonAsync<IdDto>();
-        var prov = await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Mixta SL", NifFiscal = "B22222222" })).Content.ReadFromJsonAsync<IdDto>();
+        var sujeto = await (await cliente.PostAsJsonAsync("/sujetos", new { Tipo = "Juridica", TipoIdentificador = "Nif", Identificador = "B22222228", Nombre = "Mixta SL" })).Content.ReadFromJsonAsync<SujetoDto>();
+        var cli = await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Mixta SL", NifFiscal = "B22222228" })).Content.ReadFromJsonAsync<IdDto>();
+        var prov = await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Mixta SL", NifFiscal = "B22222228" })).Content.ReadFromJsonAsync<IdDto>();
 
         await cliente.PostAsJsonAsync($"/clientes/{cli!.Id}/sujeto", new { SujetoId = sujeto!.Id });
         await cliente.PostAsJsonAsync($"/proveedores/{prov!.Id}/sujeto", new { SujetoId = sujeto.Id });
@@ -96,10 +96,10 @@ public sealed class SujetosEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Buscar_sujetos_por_identificador()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PostAsJsonAsync("/sujetos", new { Tipo = "Juridica", TipoIdentificador = "Nif", Identificador = "B33333333", Nombre = "Buscable SL" });
+        await cliente.PostAsJsonAsync("/sujetos", new { Tipo = "Juridica", TipoIdentificador = "Nif", Identificador = "B33333337", Nombre = "Buscable SL" });
 
-        var pagina = await cliente.GetFromJsonAsync<Pagina>("/sujetos?texto=B33333333");
-        pagina!.Elementos.Should().ContainSingle(s => s.Identificador == "B33333333");
+        var pagina = await cliente.GetFromJsonAsync<Pagina>("/sujetos?texto=B33333337");
+        pagina!.Elementos.Should().ContainSingle(s => s.Identificador == "B33333337");
     }
 
     [Fact]

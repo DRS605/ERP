@@ -9,19 +9,22 @@ namespace AlxorCore.Terceros.Aplicacion;
 public sealed record FilaImportacionCliente(int Fila, DatosCliente Datos);
 
 /// <summary>
-/// Caso de uso: importar clientes por lotes (desde CSV). Valida cada fila con las mismas reglas del
-/// dominio; en previsualización no persiste, y al confirmar da de alta las filas correctas en una
-/// sola transacción. Las filas con error se devuelven con su número de línea y motivo.
+/// Caso de uso: importar clientes por lotes (desde CSV). Valida cada fila con las mismas reglas que el
+/// alta manual (nombre, IRPF, NIF y código); en previsualización no persiste, y al confirmar da de alta
+/// las filas correctas en una sola transacción, cada una con su sujeto (el del mismo NIF si ya existe) y
+/// su código (el indicado o el siguiente libre). Las filas con error se devuelven con su línea y motivo.
 /// </summary>
 public sealed class ImportarClientes
 {
     private readonly IRepositorioClientes _clientes;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarClientes(IRepositorioClientes clientes, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ImportarClientes(IRepositorioClientes clientes, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _clientes = clientes;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -32,27 +35,49 @@ public sealed class ImportarClientes
         ArgumentNullException.ThrowIfNull(filas);
 
         var errores = new List<ErrorFila>();
-        var validos = new List<Cliente>();
+        var validos = new List<(Cliente Cliente, DatosCliente Datos, string? Codigo)>();
+        var codigosDelLote = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var fila in filas)
         {
             var d = fila.Datos;
             var direccion = Direccion.Crear(d.Calle, d.CodigoPostal, d.Poblacion, d.Provincia, d.Pais);
-            var cliente = Cliente.Crear(grupoId, d.Nombre, d.NifFiscal, d.Email, direccion, d.PorcentajeIrpfDefecto, _reloj);
+            var cliente = Cliente.Crear(grupoId, d.Nombre, d.NifFiscal, d.Email, direccion, d.PorcentajeIrpfDefecto, _reloj, nifIva: d.NifIva);
             if (cliente.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, cliente.Error.Mensaje));
+                continue;
             }
-            else
+
+            var identificacion = IdentificacionFiscal.Clasificar(d.NifFiscal, d.NifIva, d.Pais);
+            if (identificacion.EsFallo)
             {
-                validos.Add(cliente.Valor);
+                errores.Add(new ErrorFila(fila.Fila, identificacion.Error.Mensaje));
+                continue;
             }
+
+            var codigo = Cliente.NormalizarCodigo(d.Codigo);
+            if (codigo is not null && (!codigosDelLote.Add(codigo) || await _clientes.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false)))
+            {
+                errores.Add(new ErrorFila(fila.Fila, $"Ya existe un cliente con el código «{codigo}»."));
+                continue;
+            }
+
+            validos.Add((cliente.Valor, d, codigo));
         }
 
         if (!previsualizar && validos.Count > 0)
         {
-            foreach (var cliente in validos)
+            foreach (var (cliente, d, codigo) in validos)
             {
+                cliente.EstablecerNombreComercial(d.NombreComercial);
+                var identidad = await _identidad.AsignarAsync(cliente, esAlta: true, null, cliente.NifIva, cliente.Direccion.Pais, ct).ConfigureAwait(false);
+                if (identidad.EsFallo)
+                {
+                    throw new InvalidOperationException(identidad.Error.Mensaje); // ya validado arriba
+                }
+
+                cliente.EstablecerCodigoExacto(codigo ?? await _clientes.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false));
                 _clientes.Agregar(cliente);
             }
 

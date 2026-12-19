@@ -37,7 +37,7 @@ public sealed class InformePorActividadTests : IClassFixture<FabricaApiPruebas>
 
         // Cliente sin actividad.
         var clienteSin = (await (await cli.PostAsJsonAsync("/clientes",
-            new { Nombre = "Cliente General", NifFiscal = "B12345683" }))
+            new { Nombre = "Cliente General", NifFiscal = "B12345682" }))
             .Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         // Factura de 200 (Comercial) + factura de 50 (sin actividad); gasto de 100 (Comercial).

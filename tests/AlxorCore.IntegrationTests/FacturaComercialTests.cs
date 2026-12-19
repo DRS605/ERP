@@ -44,7 +44,7 @@ public sealed class FacturaComercialTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var comercialId = (await (await cli.PostAsJsonAsync("/comerciales", new { Nombre = "Agente habitual", Email = (string?)null, ComisionPorcentaje = 2m })).Content.ReadFromJsonAsync<IdResp>())!.Id;
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente con agente", NifFiscal = "B12345675", ComercialId = comercialId })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente con agente", NifFiscal = "B12345609", ComercialId = comercialId })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { LineaBasica } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -56,7 +56,7 @@ public sealed class FacturaComercialTests : IClassFixture<FabricaApiPruebas>
     public async Task Sin_comercial_ni_en_comando_ni_en_cliente_queda_nulo()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin agente", NifFiscal = "B12345676" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin agente", NifFiscal = "B12345625" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { LineaBasica } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 

@@ -43,7 +43,10 @@ public sealed record ClienteDto(
     Guid? TarifaId = null,
     Guid? ZonaRepartoId = null,
     Guid? TransportistaHabitualId = null,
-    Guid? SujetoId = null)
+    Guid? SujetoId = null,
+    string? NombreComercial = null,
+    DateTimeOffset? CreadoEn = null,
+    DateTimeOffset? ActualizadoEn = null)
 {
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
@@ -56,7 +59,8 @@ public sealed record ClienteDto(
         c.Id, c.Nombre, c.Codigo, c.NifFiscal, c.Email,
         c.Direccion.Calle, c.Direccion.CodigoPostal, c.Direccion.Poblacion, c.Direccion.Provincia, c.Direccion.Pais,
         c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, c.Iban, c.MandatoReferencia, c.MandatoFecha, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
-        c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId, c.SujetoId);
+        c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId, c.SujetoId,
+        c.NombreComercial, c.CreadoEn, c.ActualizadoEn);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>

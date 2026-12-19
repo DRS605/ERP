@@ -83,6 +83,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("NombreComercial")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_comercial");
+
                     b.Property<string>("NumeroSocio")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -303,6 +308,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("NombreComercial")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_comercial");
 
                     b.Property<decimal>("PorcentajeIrpfDefecto")
                         .HasColumnType("numeric(5,2)")
@@ -689,6 +699,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("NombreComercial")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_comercial");
 
                     b.Property<decimal>("PorcentajeIrpfDefecto")
                         .HasColumnType("numeric(5,2)")

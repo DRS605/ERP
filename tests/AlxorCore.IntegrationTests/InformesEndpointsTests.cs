@@ -37,7 +37,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Fichero_347_del_ejercicio_tiene_registros_de_500_posiciones()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Gran Cliente SL", NifFiscal = "A11111111" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Gran Cliente SL", NifFiscal = "A11111119" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
         // Factura por encima del umbral de 3.005,06 € (IVA incluido).
         var comando = new { ClienteId = clienteId, Lineas = new[] { new { Cantidad = 1m, Descripcion = "Proyecto", PrecioUnitario = 5000m, CodigoIva = "IVA21" } } };
         await cliente.PostAsJsonAsync("/facturas", comando);
@@ -51,7 +51,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         lineas[1].Length.Should().Be(500);
         lineas[0][..4].Should().Be("1347");
         lineas[1][..4].Should().Be("2347");
-        lineas[1].Substring(17, 9).Should().Be("A11111111"); // NIF del declarado
+        lineas[1].Substring(17, 9).Should().Be("A11111119"); // NIF del declarado
     }
 
     private sealed record Operador349Resp(string Clave, string NifIva, string Nombre, decimal BaseImponible);
@@ -192,7 +192,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var pequenoId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Pequeño", NifFiscal = "B00000000" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
         await cliente.PostAsJsonAsync("/facturas", new { ClienteId = pequenoId, Lineas = new[] { new { Cantidad = 1m, Descripcion = "Consulta", PrecioUnitario = 100m, CodigoIva = "IVA21" } } });
         // Gasto de un proveedor por encima del umbral.
-        var proveedorId = (await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Gran Proveedor SL", NifFiscal = "B99999999", FormaPago = "Transferencia" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        var proveedorId = (await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Gran Proveedor SL", NifFiscal = "B99999997", FormaPago = "Transferencia" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
         await cliente.PostAsJsonAsync("/gastos", new { ProveedorId = proveedorId, Concepto = "Mercancía", BaseImponible = 5000m, CodigoIva = "IVA21" });
 
         var dec = await cliente.GetFromJsonAsync<DeclaracionAnualResp>($"/informes/declaracion-anual?anio={hoy.Year}");
@@ -207,7 +207,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         dec.Modelo347.Clientes.Should().ContainSingle(c => c.Nombre == "Gran Cliente SL");
         dec.Modelo347.Clientes.Should().NotContain(c => c.Nombre == "Cliente Pequeño");
         dec.Modelo347.Clientes.Single().ImporteAnual.Should().Be(4840m); // 4000 + 21% IVA
-        dec.Modelo347.Proveedores.Should().ContainSingle(p => p.Nombre == "Gran Proveedor SL" && p.Nif == "B99999999");
+        dec.Modelo347.Proveedores.Should().ContainSingle(p => p.Nombre == "Gran Proveedor SL" && p.Nif == "B99999997");
         dec.Modelo347.Proveedores.Single().ImporteAnual.Should().Be(6050m); // 5000 + 21% IVA
     }
 

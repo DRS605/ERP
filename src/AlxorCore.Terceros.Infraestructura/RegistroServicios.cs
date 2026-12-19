@@ -58,6 +58,9 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerSujeto>();
         servicios.AddScoped<VincularSujetoACliente>();
         servicios.AddScoped<VincularSujetoAProveedor>();
+        servicios.AddScoped<IRolesSujeto, RepositorioRolesSujeto>();
+        servicios.AddScoped<IdentidadTerceros>();
+        servicios.AddScoped<ListarRolesSujeto>();
 
         servicios.AddScoped<IRepositorioCondicionesTercero, RepositorioCondicionesTercero>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente, AdaptadorCondicionesCobro>();

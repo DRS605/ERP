@@ -265,13 +265,6 @@ public sealed record DeclaranteAeat(string Nif, string RazonSocial, string? Tele
 /// </summary>
 public static class IdentificadorAeat
 {
-    /// <summary>Prefijos de país de los NIF-IVA de la Unión Europea (VIES). Grecia usa «EL»; Irlanda del Norte «XI».</summary>
-    private static readonly HashSet<string> PaisesUe = new(StringComparer.Ordinal)
-    {
-        "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "HR", "HU", "IE", "IT",
-        "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "XI",
-    };
-
     /// <summary>
     /// NIF español para los campos de 9 posiciones: mayúsculas, sin espacios, guiones ni puntos, y sin
     /// el prefijo «ES» del NIF-IVA (ESB12345674 → B12345674).
@@ -320,7 +313,7 @@ public static class IdentificadorAeat
             pais = "EL"; // el VIES identifica a Grecia con «EL»
         }
 
-        return pais != "ES" && PaisesUe.Contains(pais) && numero.Length > 0 ? pais + numero : null;
+        return pais != "ES" && Nucleo.Comun.PaisesUe.Contiene(pais) && numero.Length > 0 ? pais + numero : null;
     }
 
     /// <summary>Teléfono de 9 cifras para el campo numérico de contacto (sin prefijo 34); null si no lo es.</summary>

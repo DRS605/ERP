@@ -7,7 +7,8 @@ lleva `empresa_id`, con filtro global y RLS).
 
 ## Modelo
 
-`Cliente` { Nombre (obligatorio), NifFiscal (opcional, texto — admite clientes extranjeros), Email,
+`Cliente` { Nombre (obligatorio; razón social, común a las fichas del mismo NIF), **NombreComercial**
+(propio de la ficha), NifFiscal (opcional, texto — admite clientes extranjeros), Email,
 Direccion, PorcentajeIrpfDefecto (0–60 %, se prerrellena al facturar), **RecargoEquivalencia**
 (minorista: todas sus facturas, tickets y rectificativas llevan el recargo; ver `facturacion.md`), **Iban / MandatoReferencia /
 MandatoFecha** (opcionales, para domiciliar sus recibos en una remesa SEPA), **Tipo** (categoría
@@ -31,7 +32,9 @@ igualmente un campo **Tipo** (categoría para elegir la cuenta de gasto).
 `POST /clientes/importar` con `{ contenido, previsualizar }` da de alta clientes por lotes. El lector
 (`AlxorCore.Api.Comun.LectorCsv`) detecta el separador (`;`, `,` o tabulador) y respeta los campos
 entrecomillados; las columnas se reconocen por nombre (p. ej. *nombre/razón social*, *nif/cif/dni*,
-*email*, *irpf*). En **previsualización** valida sin crear y devuelve las filas con error (número de
+*email*, *irpf*, *codigo*, *nombre comercial/alias*, *nif iva/vat*, *pais*). Cada fila se valida con las
+mismas reglas que el alta manual (también el NIF, ver «Alta de tercero = sujeto + rol») y el código no
+puede repetirse ni en el lote ni en la base. En **previsualización** valida sin crear y devuelve las filas con error (número de
 línea + motivo); al **confirmar** crea las válidas en una transacción. Productos usa el mismo patrón
 en `/productos/importar` (columnas *nombre*, *código/ean*, *precio*, *iva*, *tipo*).
 
@@ -91,6 +94,11 @@ cliente y proveedor.
 - `POST /sujetos/resolver` — resolver-o-crear por identificador (dedupe).
 - `POST /clientes/{id}/sujeto` y `POST /proveedores/{id}/sujeto` — vinculan (o desvinculan, con
   `sujetoId` nulo) el rol a un sujeto.
+- `GET /sujetos/{id}/roles` — fichas del sujeto: `[{ rol, id, codigo, nombre, nombreComercial, activo }]`
+  con `rol` = `cliente`, `proveedor`, `acreedor` (proveedor marcado como acreedor) o `agricultor`.
+- `GET /sujetos/identificar?nif=&nifIva=&pais=` — valida un NIF con el país de la ficha y dice si ya
+  es de un sujeto del grupo y en qué fichas se usa: `{ valido, mensaje, tipoPersona, tipoIdentificador,
+  identificador, paisEmisor, sujeto, roles }`. Lo usa la ficha React para avisar antes de guardar.
 
 ### Persistencia y tests
 
@@ -99,6 +107,82 @@ cliente y proveedor.
 - **Unitarios**: validación y normalización de `Sujeto`, `NombreCompleto`, intracomunitario,
   vinculación de rol. **Integración**: alta, dedupe por identificador, conflicto 409, un mismo sujeto
   como cliente y proveedor, búsqueda y aislamiento por grupo.
+
+## Alta de tercero = sujeto + rol (T1, decisión D4)
+
+Desde T1, **cada** cliente, proveedor/acreedor y agricultor tiene su sujeto, sin pasos manuales: el
+alta, la edición y la importación lo asignan solas (`IdentidadTerceros.AsignarAsync`).
+
+- **Un NIF ⇒ un sujeto por grupo.** Si el NIF (o, a falta de él, el NIF-IVA) ya es de un sujeto, la
+  ficha se cuelga de él; si no, se crea. Las fichas sin identificador tienen cada una su propio sujeto
+  «sin identificar». El prefijo `ES` de un NIF-IVA español se quita (`ESB12345674` = `B12345674`).
+- **La razón social y el NIF son del sujeto.** Al cambiarlos en una ficha se copian al sujeto y a las
+  demás fichas del mismo NIF (y al revés: editar el sujeto en `PUT /sujetos/{id}` los copia a todas).
+  Si el nombre llega igual que el que ya tenía, se conservan el nombre y los apellidos separados.
+- **El nombre comercial es de cada ficha** (`nombre_comercial`, hasta 200). Distingue varias fichas
+  del mismo NIF: dos plataformas de un mismo cliente, o el nombre con el que se conoce al proveedor.
+  Entra en la búsqueda de clientes y proveedores.
+- **Varias fichas del mismo rol pueden compartir NIF** (no se rechaza): cada una con su código, sus
+  condiciones y su nombre comercial.
+- **Corregir el NIF** de una ficha corrige su sujeto si es solo suyo; si el sujeto lo comparten otras
+  fichas, la ficha pasa al sujeto del NIF nuevo (o a uno nuevo) y las demás no se tocan. Cambiar a un
+  NIF que ya existe lleva la ficha a ese sujeto.
+- **Tipo de persona**: lo dice el propio NIF (DNI, NIE y K/L/M → física; CIF → jurídica). Con un
+  identificador extranjero no se deduce: se conserva el que tuviera el sujeto.
+
+### Validación del NIF
+
+`Nif.Clasificar` (Núcleo) comprueba la letra o el dígito de control de DNI, NIE, CIF y los NIF
+especiales K, L y M. `IdentificacionFiscal.Clasificar` decide con el país de la ficha:
+
+| Entrada | Resultado |
+|---|---|
+| NIF español válido, con o sin `ES` | `Nif` o `Nie`, país `ES` |
+| Prefijo de otro Estado de la UE (`DE123…`, `FR…`; `GR` → `EL`) | `NifIva` de ese país |
+| Ficha de otro país de la UE sin prefijo | `NifIva` del país de la ficha |
+| Ficha de fuera de la UE | `Otro` |
+| Ficha de España con un NIF que no cuadra | **400 `tercero.nif_invalido`**: «El NIF «X» no es válido: revisa la letra o el dígito de control. Si es un identificador de otro país, indica el país en la dirección.» |
+
+El NIF se valida **al dar de alta y al cambiarlo**. Una ficha antigua con un NIF incorrecto se puede
+seguir editando mientras no se toque el NIF.
+
+### Relleno de las bases en uso
+
+La migración `SujetoPorTercero` añade `nombre_comercial` a `cliente`, `proveedor` y `agricultor` y
+ejecuta `VinculacionSujetos.Sentencias` con la RLS levantada (`RlsSql.ConTodasLasEmpresas`). Es
+idempotente y solo toca las fichas sin sujeto:
+
+1. Agrupa las fichas por grupo y NIF normalizado (sin separadores ni prefijo `ES`) y crea un sujeto
+   por NIF que no lo tenga, con el nombre de la ficha más antigua. Clase y país se deducen del formato.
+2. Cuelga cada ficha de su sujeto.
+3. Las fichas sin NIF reciben su propio sujeto (con el mismo id que la ficha).
+4. Si una ficha se llamaba distinto que su sujeto, ese nombre pasa a ser su **nombre comercial**: así,
+   al editar una ficha del NIF compartido, las demás no pierden el nombre con el que se las conocía.
+
+El relleno no comprueba la letra de control: los NIF incorrectos antiguos se vinculan igual.
+
+### Ficha React
+
+`Clientes` y `Proveedores` usan la ficha común `components/Ficha.tsx`: diálogo de altura fija con
+pestañas (Datos · Contacto · Comercial o Compra y pago · Fiscal · Bancos), rejilla de campos y pie con
+Cancelar y Guardar. Expone **todos** los campos de `DatosCliente` (28) y `DatosProveedor` (20), y los
+envía todos al guardar. Mientras se escribe el NIF consulta `/sujetos/identificar`: marca el NIF
+incorrecto en el campo y en la pestaña, y si el NIF ya está en otras fichas lo dice y ofrece su razón
+social. Un error del servidor salta a la pestaña del campo afectado. La lista tiene buscador (código,
+razón social, nombre comercial, NIF, población).
+
+### Tests
+
+- **Unitarios** (`IdentificacionFiscalTests`, `RolDeSujetoTests`, `NifClasificarTests`, `PaisesUeTests`):
+  clases de NIF (K/L/M incluidos), NIF-IVA, países, `Sujeto.CrearDesde`/`Identificar`, nombre
+  comercial y copia de identidad en los tres roles.
+- **Integración** (`IdentidadTercerosTests`): alta con sujeto, proveedor que reutiliza el sujeto del
+  cliente, renombrado compartido, dos clientes con el mismo NIF, corrección y cambio de NIF, NIF
+  incorrecto rechazado en los tres roles, extranjeros y NIF-IVA, fichas sin NIF, ficha antigua con NIF
+  incorrecto editable, `/sujetos/identificar` (y aislamiento por grupo), edición del sujeto, importación
+  y el **relleno** de la migración (incluida su idempotencia).
+- **React** (`fichas-terceros.test.tsx`): pestañas, cada dato en la suya, envío de todos los campos,
+  NIF incorrecto, aviso de NIF compartido, salto a la pestaña del error y teclado.
 
 ## Condiciones por empresa (overlay de terceros)
 

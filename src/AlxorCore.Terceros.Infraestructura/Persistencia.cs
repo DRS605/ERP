@@ -64,6 +64,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Id).HasColumnName("id");
         builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(Cliente.LongitudMaximaNombre).IsRequired();
+        builder.Property(c => c.NombreComercial).HasColumnName("nombre_comercial").HasMaxLength(Cliente.LongitudMaximaNombreComercial);
         builder.Property(c => c.Codigo).HasColumnName("codigo").HasMaxLength(Cliente.LongitudMaximaCodigo);
         builder.Property(c => c.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
         builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(254);
@@ -124,6 +125,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
         var codigos = await _contexto.Clientes.Where(c => c.Codigo != null).Select(c => c.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        codigos.AddRange(_contexto.Clientes.Local.Where(c => c.Codigo != null).Select(c => c.Codigo!)); // altas aún sin guardar (importación)
         long maximo = 0;
         foreach (var cod in codigos)
         {
@@ -175,6 +177,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(c =>
                 EF.Functions.ILike(c.Nombre, patron) ||
+                (c.NombreComercial != null && EF.Functions.ILike(c.NombreComercial, patron)) ||
                 (c.Codigo != null && EF.Functions.ILike(c.Codigo, patron)) ||
                 (c.NifFiscal != null && EF.Functions.ILike(c.NifFiscal, patron)) ||
                 (c.Email != null && EF.Functions.ILike(c.Email, patron)));
@@ -213,6 +216,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.Id).HasColumnName("id");
         builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(Proveedor.LongitudMaximaNombre).IsRequired();
+        builder.Property(p => p.NombreComercial).HasColumnName("nombre_comercial").HasMaxLength(Proveedor.LongitudMaximaNombreComercial);
         builder.Property(p => p.Codigo).HasColumnName("codigo").HasMaxLength(Proveedor.LongitudMaximaCodigo);
         builder.Property(p => p.EsAcreedor).HasColumnName("es_acreedor").IsRequired();
         builder.Property(p => p.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
@@ -264,6 +268,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
         var codigos = await _contexto.Proveedores.Where(p => p.Codigo != null).Select(p => p.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        codigos.AddRange(_contexto.Proveedores.Local.Where(p => p.Codigo != null).Select(p => p.Codigo!)); // altas aún sin guardar (importación)
         long maximo = 0;
         foreach (var cod in codigos)
         {
@@ -315,6 +320,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(p =>
                 EF.Functions.ILike(p.Nombre, patron) ||
+                (p.NombreComercial != null && EF.Functions.ILike(p.NombreComercial, patron)) ||
                 (p.Codigo != null && EF.Functions.ILike(p.Codigo, patron)) ||
                 (p.NifFiscal != null && EF.Functions.ILike(p.NifFiscal, patron)) ||
                 (p.Email != null && EF.Functions.ILike(p.Email, patron)));
@@ -353,6 +359,7 @@ internal sealed class ConfiguracionAgricultor : IEntityTypeConfiguration<Agricul
         builder.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(a => a.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(a => a.Nombre).HasColumnName("nombre").HasMaxLength(Agricultor.LongitudMaximaNombre).IsRequired();
+        builder.Property(a => a.NombreComercial).HasColumnName("nombre_comercial").HasMaxLength(Agricultor.LongitudMaximaNombreComercial);
         builder.Property(a => a.Codigo).HasColumnName("codigo").HasMaxLength(Agricultor.LongitudMaximaCodigo);
         builder.Property(a => a.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
         builder.Property(a => a.Email).HasColumnName("email").HasMaxLength(254);
@@ -453,6 +460,7 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(a =>
                 EF.Functions.ILike(a.Nombre, patron) ||
+                (a.NombreComercial != null && EF.Functions.ILike(a.NombreComercial, patron)) ||
                 (a.Codigo != null && EF.Functions.ILike(a.Codigo, patron)) ||
                 (a.NifFiscal != null && EF.Functions.ILike(a.NifFiscal, patron)) ||
                 (a.NumeroSocio != null && EF.Functions.ILike(a.NumeroSocio, patron)) ||
@@ -731,8 +739,12 @@ internal sealed class RepositorioSujetos : IRepositorioSujetos, IConsultaSujetos
     public Task<Sujeto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Sujetos.SingleOrDefaultAsync(s => s.Id == id, ct);
 
-    public Task<Sujeto?> ObtenerPorIdentificadorAsync(Guid grupoId, string identificadorNormalizado, CancellationToken ct = default) =>
-        _contexto.Sujetos.SingleOrDefaultAsync(s => s.Identificador == identificadorNormalizado, ct);
+    public async Task<Sujeto?> ObtenerPorIdentificadorAsync(Guid grupoId, string identificadorNormalizado, CancellationToken ct = default)
+    {
+        // Primero los dados de alta en esta misma unidad de trabajo (una importación con el NIF repetido).
+        var local = _contexto.Sujetos.Local.FirstOrDefault(s => s.GrupoId == grupoId && s.Identificador == identificadorNormalizado);
+        return local ?? await _contexto.Sujetos.SingleOrDefaultAsync(s => s.Identificador == identificadorNormalizado, ct).ConfigureAwait(false);
+    }
 
     public void Agregar(Sujeto sujeto) => _contexto.Sujetos.Add(sujeto);
 
@@ -784,6 +796,42 @@ internal sealed class RepositorioSujetos : IRepositorioSujetos, IConsultaSujetos
 
         var dtos = sujetos.Select(s => SujetoDto.Desde(s, setCliente.Contains(s.Id), setProveedor.Contains(s.Id))).ToList();
         return PaginaResultado<SujetoDto>.Crear(dtos, total, paginacion);
+    }
+}
+
+/// <summary>Fichas (roles) de un sujeto: clientes, proveedores y agricultores que apuntan a él.</summary>
+internal sealed class RepositorioRolesSujeto : IRolesSujeto
+{
+    private readonly TercerosDbContext _contexto;
+
+    public RepositorioRolesSujeto(TercerosDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<IRolDeSujeto>> ListarAsync(Guid sujetoId, CancellationToken ct = default)
+    {
+        // Se cargan las de la base y se devuelven las que sigue habiendo en memoria: así entran también
+        // las fichas dadas de alta en esta misma unidad de trabajo (p. ej. dos filas de una importación
+        // con el mismo NIF) y quedan fuera las que se acaban de mover a otro sujeto.
+        await _contexto.Clientes.Where(c => c.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
+        await _contexto.Proveedores.Where(p => p.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
+        await _contexto.Agricultores.Where(a => a.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
+
+        var roles = new List<IRolDeSujeto>();
+        roles.AddRange(_contexto.Clientes.Local.Where(c => c.SujetoId == sujetoId));
+        roles.AddRange(_contexto.Proveedores.Local.Where(p => p.SujetoId == sujetoId));
+        roles.AddRange(_contexto.Agricultores.Local.Where(a => a.SujetoId == sujetoId));
+        return roles;
+    }
+
+    public async Task<IReadOnlyList<RolSujetoDto>> VistaAsync(Guid sujetoId, CancellationToken ct = default)
+    {
+        var vista = new List<RolSujetoDto>();
+        vista.AddRange(await _contexto.Clientes.AsNoTracking().Where(c => c.SujetoId == sujetoId)
+            .Select(c => new RolSujetoDto("cliente", c.Id, c.Codigo, c.Nombre, c.NombreComercial, c.Activo)).ToListAsync(ct).ConfigureAwait(false));
+        vista.AddRange(await _contexto.Proveedores.AsNoTracking().Where(p => p.SujetoId == sujetoId)
+            .Select(p => new RolSujetoDto(p.EsAcreedor ? "acreedor" : "proveedor", p.Id, p.Codigo, p.Nombre, p.NombreComercial, p.Activo)).ToListAsync(ct).ConfigureAwait(false));
+        vista.AddRange(await _contexto.Agricultores.AsNoTracking().Where(a => a.SujetoId == sujetoId)
+            .Select(a => new RolSujetoDto("agricultor", a.Id, a.Codigo, a.Nombre, a.NombreComercial, a.Activo)).ToListAsync(ct).ConfigureAwait(false));
+        return vista;
     }
 }
 

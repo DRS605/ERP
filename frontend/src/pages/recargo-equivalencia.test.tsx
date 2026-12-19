@@ -53,6 +53,7 @@ describe("Ficha de cliente: recargo de equivalencia", () => {
   it("al editar muestra el recargo de la ficha y lo guarda", async () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Empresa General SL"));
+    fireEvent.click(screen.getByRole("tab", { name: "Fiscal" }));
     const casilla = screen.getByLabelText("Recargo de equivalencia (comerciante minorista)") as HTMLInputElement;
     expect(casilla.checked).toBe(false);
     fireEvent.click(casilla);
@@ -65,6 +66,7 @@ describe("Ficha de cliente: recargo de equivalencia", () => {
   it("un cliente en recargo aparece marcado al editarlo", async () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Droguería Minorista"));
+    fireEvent.click(screen.getByRole("tab", { name: "Fiscal" }));
     expect((screen.getByLabelText("Recargo de equivalencia (comerciante minorista)") as HTMLInputElement).checked).toBe(true);
   });
 });

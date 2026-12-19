@@ -9,19 +9,22 @@ namespace AlxorCore.Terceros.Aplicacion;
 public sealed record FilaImportacionProveedor(int Fila, DatosProveedor Datos);
 
 /// <summary>
-/// Caso de uso: importar proveedores por lotes (desde CSV). Valida cada fila con las reglas del
-/// dominio; en previsualización no persiste, y al confirmar da de alta las filas correctas en una sola
-/// transacción. Las filas con error se devuelven con su número de línea y motivo.
+/// Caso de uso: importar proveedores por lotes (desde CSV). Valida cada fila con las mismas reglas que el
+/// alta manual (nombre, IRPF, NIF y código); en previsualización no persiste, y al confirmar da de alta
+/// las filas correctas en una sola transacción, cada una con su sujeto (el del mismo NIF si ya existe) y
+/// su código (el indicado o el siguiente libre). Las filas con error se devuelven con su línea y motivo.
 /// </summary>
 public sealed class ImportarProveedores
 {
     private readonly IRepositorioProveedores _proveedores;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProveedores(IRepositorioProveedores proveedores, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ImportarProveedores(IRepositorioProveedores proveedores, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -32,7 +35,8 @@ public sealed class ImportarProveedores
         ArgumentNullException.ThrowIfNull(filas);
 
         var errores = new List<ErrorFila>();
-        var validos = new List<Proveedor>();
+        var validos = new List<(Proveedor Proveedor, DatosProveedor Datos, string? Codigo)>();
+        var codigosDelLote = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var fila in filas)
         {
@@ -42,17 +46,38 @@ public sealed class ImportarProveedores
             if (proveedor.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, proveedor.Error.Mensaje));
+                continue;
             }
-            else
+
+            var identificacion = IdentificacionFiscal.Clasificar(d.NifFiscal, d.NifIva, d.Pais);
+            if (identificacion.EsFallo)
             {
-                validos.Add(proveedor.Valor);
+                errores.Add(new ErrorFila(fila.Fila, identificacion.Error.Mensaje));
+                continue;
             }
+
+            var codigo = Cliente.NormalizarCodigo(d.Codigo);
+            if (codigo is not null && (!codigosDelLote.Add(codigo) || await _proveedores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false)))
+            {
+                errores.Add(new ErrorFila(fila.Fila, $"Ya existe un proveedor con el código «{codigo}»."));
+                continue;
+            }
+
+            validos.Add((proveedor.Valor, d, codigo));
         }
 
         if (!previsualizar && validos.Count > 0)
         {
-            foreach (var proveedor in validos)
+            foreach (var (proveedor, d, codigo) in validos)
             {
+                proveedor.EstablecerNombreComercial(d.NombreComercial);
+                var identidad = await _identidad.AsignarAsync(proveedor, esAlta: true, null, proveedor.NifIva, proveedor.Direccion.Pais, ct).ConfigureAwait(false);
+                if (identidad.EsFallo)
+                {
+                    throw new InvalidOperationException(identidad.Error.Mensaje); // ya validado arriba
+                }
+
+                proveedor.EstablecerCodigoExacto(codigo ?? await _proveedores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false));
                 _proveedores.Agregar(proveedor);
             }
 

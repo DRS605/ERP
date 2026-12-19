@@ -2,9 +2,25 @@ using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Nucleo.Comun;
 
+/// <summary>Clase de un NIF español válido.</summary>
+public enum ClaseNif
+{
+    /// <summary>DNI: 8 cifras y letra (persona física española).</summary>
+    Dni = 1,
+
+    /// <summary>NIE: X, Y o Z, 7 cifras y letra (persona física extranjera residente).</summary>
+    Nie = 2,
+
+    /// <summary>NIF de entidad (antiguo CIF): letra de forma jurídica, 7 cifras y carácter de control.</summary>
+    Cif = 3,
+
+    /// <summary>NIF especial de persona física (K, L o M, 7 cifras y letra): menores, no residentes sin NIE…</summary>
+    Especial = 4,
+}
+
 /// <summary>
-/// Número de identificación fiscal español (NIF/DNI, NIE o CIF) válido y normalizado
-/// (mayúsculas, sin espacios). Value object: valida el dígito/letra de control en la creación.
+/// Número de identificación fiscal español (NIF/DNI, NIE, CIF o NIF especial K/L/M) válido y
+/// normalizado (mayúsculas, sin espacios). Value object: valida el dígito/letra de control en la creación.
 /// </summary>
 public sealed record Nif
 {
@@ -28,12 +44,57 @@ public sealed record Nif
 
         var v = entrada.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
 
-        if (EsDniValido(v) || EsNieValido(v) || EsCifValido(v))
+        if (Clasificar(v) is not null)
         {
             return Resultado.Ok(new Nif(v));
         }
 
         return Resultado.Fallo<Nif>(Error.Validacion("nif.invalido", "El NIF/CIF no es válido."));
+    }
+
+    /// <summary>
+    /// Clase del NIF si es un NIF español válido (con su letra o dígito de control correctos); null si
+    /// no lo es. Acepta espacios, guiones, puntos y barras, y minúsculas.
+    /// </summary>
+    public static ClaseNif? Clasificar(string? entrada)
+    {
+        var v = Compactar(entrada);
+        if (v.Length != 9)
+        {
+            return null;
+        }
+
+        if (EsDniValido(v))
+        {
+            return ClaseNif.Dni;
+        }
+
+        if (EsNieValido(v))
+        {
+            return ClaseNif.Nie;
+        }
+
+        if (EsEspecialValido(v))
+        {
+            return ClaseNif.Especial;
+        }
+
+        return EsCifValido(v) ? ClaseNif.Cif : null;
+    }
+
+    /// <summary>Deja solo letras y cifras, en mayúsculas (quita espacios, guiones, puntos, barras…).</summary>
+    public static string Compactar(string? entrada) =>
+        string.IsNullOrWhiteSpace(entrada) ? string.Empty : new string(entrada.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
+    private static bool EsEspecialValido(string v)
+    {
+        if (v.Length != 9 || !"KLM".Contains(v[0], StringComparison.Ordinal) || !v[1..8].All(char.IsDigit) || !char.IsLetter(v[8]))
+        {
+            return false;
+        }
+
+        var numero = int.Parse(v[1..8], System.Globalization.CultureInfo.InvariantCulture);
+        return LetrasDni[numero % 23] == v[8];
     }
 
     private static bool EsDniValido(string v)

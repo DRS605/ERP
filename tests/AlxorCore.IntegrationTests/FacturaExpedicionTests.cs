@@ -44,7 +44,7 @@ public sealed class FacturaExpedicionTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var transId = (await (await cli.PostAsJsonAsync("/transportistas", new { Nombre = "Logística Mediterránea" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente con transp", NifFiscal = "B12345675", TransportistaHabitualId = transId })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente con transp", NifFiscal = "B12345609", TransportistaHabitualId = transId })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { LineaBasica } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -56,7 +56,7 @@ public sealed class FacturaExpedicionTests : IClassFixture<FabricaApiPruebas>
     public async Task Incoterm_invalido_se_ignora_y_portes_por_defecto_no_aplica()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente inco malo", NifFiscal = "B12345676" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente inco malo", NifFiscal = "B12345625" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Incoterm = "ZZZ", Lineas = new[] { LineaBasica } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 

@@ -33,20 +33,23 @@ public sealed record DatosCliente(
     Guid? ComercialId = null,
     Guid? TarifaId = null,
     Guid? ZonaRepartoId = null,
-    Guid? TransportistaHabitualId = null);
+    Guid? TransportistaHabitualId = null,
+    string? NombreComercial = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
 {
     private readonly IRepositorioClientes _clientes;
     private readonly IRepositorioCategoriasTercero _categorias;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _clientes = clientes;
         _categorias = categorias;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -77,6 +80,13 @@ public sealed class CrearCliente
         cliente.Valor.EstablecerTarifa(datos.TarifaId);
         cliente.Valor.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.Valor.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
+        cliente.Valor.EstablecerNombreComercial(datos.NombreComercial);
+
+        var identidad = await _identidad.AsignarAsync(cliente.Valor, esAlta: true, null, cliente.Valor.NifIva, cliente.Valor.Direccion.Pais, ct).ConfigureAwait(false);
+        if (identidad.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(identidad.Error);
+        }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _clientes.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _clientes.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
@@ -96,13 +106,15 @@ public sealed class ActualizarCliente
 {
     private readonly IRepositorioClientes _clientes;
     private readonly IRepositorioCategoriasTercero _categorias;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _clientes = clientes;
         _categorias = categorias;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -123,6 +135,7 @@ public sealed class ActualizarCliente
             return Resultado.Fallo<ClienteDto>(tipoValido.Error);
         }
 
+        var nifAnterior = cliente.NifFiscal;
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
         var actualizado = cliente.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.RecargoEquivalencia, datos.Iban, datos.MandatoReferencia, datos.MandatoFecha, datos.NifIva);
         if (actualizado.EsFallo)
@@ -139,6 +152,13 @@ public sealed class ActualizarCliente
         cliente.EstablecerTarifa(datos.TarifaId);
         cliente.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
+        cliente.EstablecerNombreComercial(datos.NombreComercial);
+
+        var identidad = await _identidad.AsignarAsync(cliente, esAlta: false, nifAnterior, cliente.NifIva, cliente.Direccion.Pais, ct).ConfigureAwait(false);
+        if (identidad.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(identidad.Error);
+        }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? cliente.Codigo ?? await _clientes.SiguienteCodigoAsync(cliente.GrupoId, ct).ConfigureAwait(false);
         if (codigo != cliente.Codigo && await _clientes.ExisteCodigoAsync(cliente.GrupoId, codigo, clienteId, ct).ConfigureAwait(false))

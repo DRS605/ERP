@@ -41,7 +41,7 @@ public sealed class FacturaReferenciaObservacionesTests : IClassFixture<FabricaA
     public async Task Sin_referencia_ni_observaciones_quedan_nulas()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin ref", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin ref", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { Cantidad = 1m, Descripcion = "X", PrecioUnitario = 50m, CodigoIva = "IVA21" } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 

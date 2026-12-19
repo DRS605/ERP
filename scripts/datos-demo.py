@@ -107,8 +107,8 @@ def main():
         ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0),
         ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15),
         ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0),
-        ("Bar La Plaza", "77889900X", "laplaza@example.com", 0),
-        ("Ayuntamiento de Alcañiz", "P4400900J", "registro@alcaniz.example", 0),
+        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0),
+        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0),
     ]:
         c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf})
         clientes.append(c["id"])

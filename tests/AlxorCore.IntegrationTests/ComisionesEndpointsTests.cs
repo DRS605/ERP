@@ -27,7 +27,7 @@ public sealed class ComisionesEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         var comercialId = (await (await cli.PostAsJsonAsync("/comerciales", new { Nombre = "Juan Ruiz", ComisionPorcentaje = 5m })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var clienteConAgente = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente con agente", NifFiscal = "B12345674", ComercialId = comercialId })).Content.ReadFromJsonAsync<IdResp>())!.Id;
-        var clienteSin = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin agente", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteSin = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin agente", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         // Base 1000 al cliente con agente (comisión 5% = 50) y base 400 al cliente sin agente.
         await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteConAgente, Lineas = new[] { new { Cantidad = 1m, Descripcion = "Servicio", PrecioUnitario = 1000m, CodigoIva = "IVA21" } } });

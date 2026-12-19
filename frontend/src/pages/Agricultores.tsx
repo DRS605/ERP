@@ -7,6 +7,7 @@ import { Modal } from "../components/Modal";
 interface Agricultor {
   id: string;
   nombre: string;
+  nombreComercial?: string | null;
   codigo: string | null;
   nifFiscal: string | null;
   email: string | null;
@@ -20,6 +21,7 @@ interface Agricultor {
 
 interface Form {
   nombre: string;
+  nombreComercial: string;
   nifFiscal: string;
   email: string;
   poblacion: string;
@@ -28,7 +30,7 @@ interface Form {
   esSocio: boolean;
   numeroSocio: string;
 }
-const vacio: Form = { nombre: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0, esSocio: false, numeroSocio: "" };
+const vacio: Form = { nombre: "", nombreComercial: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0, esSocio: false, numeroSocio: "" };
 
 export function Agricultores() {
   const toast = useToast();
@@ -51,6 +53,7 @@ export function Agricultores() {
   function abrirEdicion(a: Agricultor) {
     setForm({
       nombre: a.nombre,
+      nombreComercial: a.nombreComercial ?? "",
       nifFiscal: a.nifFiscal ?? "",
       email: a.email ?? "",
       poblacion: a.poblacion ?? "",
@@ -65,6 +68,7 @@ export function Agricultores() {
   async function guardar() {
     const cuerpo = {
       nombre: form.nombre.trim(),
+      nombreComercial: form.nombreComercial.trim() || null,
       nifFiscal: form.nifFiscal.trim() || null,
       email: form.email.trim() || null,
       poblacion: form.poblacion.trim() || null,
@@ -106,8 +110,10 @@ export function Agricultores() {
 
       {abierto && (
         <Modal titulo={editando ? "Editar agricultor" : "Nuevo agricultor"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
-          <label htmlFor="ag_nombre">Nombre</label>
+          <label htmlFor="ag_nombre">Nombre y apellidos o razón social</label>
           <input id="ag_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
+          <label htmlFor="ag_ncomercial">Nombre comercial o de la explotación</label>
+          <input id="ag_ncomercial" value={form.nombreComercial} onChange={(e) => setForm({ ...form, nombreComercial: e.target.value })} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="ag_nif">NIF</label>

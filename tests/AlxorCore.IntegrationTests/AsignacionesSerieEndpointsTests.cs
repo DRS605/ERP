@@ -28,7 +28,7 @@ public sealed class AsignacionesSerieEndpointsTests : IClassFixture<FabricaApiPr
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var cli1 = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Especial", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!;
-        var cli2 = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Normal", NifFiscal = "A11111111" })).Content.ReadFromJsonAsync<IdResp>())!;
+        var cli2 = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Normal", NifFiscal = "A11111119" })).Content.ReadFromJsonAsync<IdResp>())!;
 
         // Serie por defecto de la empresa para facturas: «EMP». Serie específica del cliente 1: «CLI».
         (await cliente.PostAsJsonAsync("/series/asignaciones", new { TipoDocumento = "Factura", Ambito = "Empresa", Prefijo = "EMP" })).StatusCode.Should().Be(HttpStatusCode.Created);

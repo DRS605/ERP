@@ -41,7 +41,7 @@ public sealed class FacturaProntoPagoTests : IClassFixture<FabricaApiPruebas>
     public async Task Sin_descuento_por_pronto_pago_no_altera_los_importes()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin pp", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin pp", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var creada = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 

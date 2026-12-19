@@ -38,7 +38,7 @@ public sealed class VencimientoDesdeCondicionesTests : IClassFixture<FabricaApiP
     public async Task Sin_condiciones_la_factura_vence_al_contado()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Contado", NifFiscal = "B12345683" })).Content.ReadFromJsonAsync<IdDto>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Contado", NifFiscal = "B12345682" })).Content.ReadFromJsonAsync<IdDto>())!.Id;
 
         var factura = await (await cli.PostAsJsonAsync("/facturas", Factura(clienteId))).Content.ReadFromJsonAsync<FacturaDto>();
         factura!.FechaVencimiento.Should().Be(new DateOnly(2026, 1, 10));
@@ -48,7 +48,7 @@ public sealed class VencimientoDesdeCondicionesTests : IClassFixture<FabricaApiP
     public async Task Solo_dias_sin_dia_fijo_es_emision_mas_dias()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente 30d", NifFiscal = "B12345692" })).Content.ReadFromJsonAsync<IdDto>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente 30d", NifFiscal = "B12345690" })).Content.ReadFromJsonAsync<IdDto>())!.Id;
 
         await cli.PutAsJsonAsync($"/clientes/{clienteId}/condiciones", new { DiasVencimiento = 30 });
 

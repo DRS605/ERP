@@ -48,7 +48,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
         var producto = await CrearProducto(cli, "Artículo Y", 100m);
         var tarifa = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "Con descuento" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
         await cli.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new { ProductoId = producto, Precio = 100m, DescuentoPorcentaje = 10m });
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente dto", NifFiscal = "B12345675", TarifaId = tarifa })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente dto", NifFiscal = "B12345609", TarifaId = tarifa })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -60,7 +60,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var producto = await CrearProducto(cli, "Artículo Z", 100m);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin tarifa", NifFiscal = "B12345661" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin tarifa", NifFiscal = "B12345641" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -75,7 +75,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
         var defecto = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "PVP", EsDefecto = true })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
         await cli.PutAsJsonAsync($"/tarifas/{defecto}/precios", new { ProductoId = producto, Precio = 80m });
         // Cliente sin tarifa asignada.
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin tarifa propia", NifFiscal = "B12345662" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente sin tarifa propia", NifFiscal = "B12345633" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -91,7 +91,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
         await cli.PutAsJsonAsync($"/tarifas/{defecto}/precios", new { ProductoId = producto, Precio = 85m });
         // La tarifa del cliente existe pero NO contiene este producto.
         var propia = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "Cliente VIP" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente VIP SL", NifFiscal = "B12345663", TarifaId = propia })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente VIP SL", NifFiscal = "B12345666", TarifaId = propia })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -105,7 +105,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
         var producto = await CrearProducto(cli, "Artículo W", 100m);
         var tarifa = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "Tarifa W" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
         await cli.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new { ProductoId = producto, Precio = 70m });
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente W", NifFiscal = "B12345646", TarifaId = tarifa })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente W", NifFiscal = "B12345658", TarifaId = tarifa })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m, PrecioUnitario = 55m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 

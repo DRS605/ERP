@@ -32,6 +32,14 @@ public static class EndpointsSujetos
             .WithSummary("Obtiene un sujeto y los roles (cliente/proveedor) que desempeña.")
             .RequierePermiso(Permisos.ClienteLeer);
 
+        sujetos.MapGet("/{id:guid}/roles", async (Guid id, ListarRolesSujeto caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Fichas del sujeto: clientes, proveedores/acreedores y agricultores que comparten su NIF y su razón social.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        sujetos.MapGet("/identificar", IdentificarAsync)
+            .WithSummary("Valida un NIF (o NIF-IVA) con el país de la ficha y dice si ya pertenece a un sujeto y en qué fichas se usa. Para avisar antes de guardar.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
         sujetos.MapPost("", CrearAsync)
             .WithSummary("Crea un sujeto (controla que el identificador fiscal no esté duplicado).")
             .RequierePermiso(Permisos.ClienteGestionar);
@@ -139,6 +147,17 @@ public static class EndpointsSujetos
         }
 
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, texto, incluirInactivos ?? false, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> IdentificarAsync(IContextoEmpresa contexto, IdentidadTerceros identidad,
+        string? nif, string? nifIva, string? pais, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await identidad.IdentificarAsync(contexto.GrupoId.Value, nif, nifIva, pais, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerSujeto caso, CancellationToken ct) =>

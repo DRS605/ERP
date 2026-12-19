@@ -52,7 +52,7 @@ public sealed class BloqueoPeriodoTests : IClassFixture<FabricaApiPruebas>
     public async Task Eliminar_el_bloqueo_con_fecha_nula_vuelve_a_permitir_la_fecha()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente blq2", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente blq2", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         await cli.PutAsJsonAsync("/parametros/bloqueos", new[] { new { Tipo = "Factura", Fecha = "2025-06-30" } });
         (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, FechaEmision = "2025-06-15", Lineas = new[] { LineaCien } }))

@@ -29,7 +29,7 @@ public sealed class FacturaeEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Genera_facturae_322_con_totales_y_partes()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = await CrearClienteAsync(cli, new { Nombre = "Empresa Privada SL", NifFiscal = "B12345678" });
+        var clienteId = await CrearClienteAsync(cli, new { Nombre = "Empresa Privada SL", NifFiscal = "B12345617" });
         var factura = await EmitirAsync(cli, clienteId);
 
         var resp = await cli.GetAsync(new Uri($"/facturas/{factura.Id}/facturae.xml", UriKind.Relative));
@@ -40,7 +40,7 @@ public sealed class FacturaeEndpointsTests : IClassFixture<FabricaApiPruebas>
         xml.Should().Contain("<SchemaVersion>3.2.2</SchemaVersion>");
         xml.Should().Contain("<InvoiceNumber>" + factura.NumeroCompleto + "</InvoiceNumber>");
         xml.Should().Contain("<CorporateName>Empresa Privada SL</CorporateName>");
-        xml.Should().Contain("<TaxIdentificationNumber>B12345678</TaxIdentificationNumber>");
+        xml.Should().Contain("<TaxIdentificationNumber>B12345617</TaxIdentificationNumber>");
         // 100 base + 21 % IVA = 121 total ejecutable.
         xml.Should().Contain("<InvoiceTotal>121.00</InvoiceTotal>");
         xml.Should().Contain("<TotalExecutableAmount>121.00</TotalExecutableAmount>");

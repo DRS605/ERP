@@ -97,8 +97,8 @@ $clientesDef = @(
     @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0 },
     @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15 },
     @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0 },
-    @{ nombre = "Bar La Plaza"; nif = "77889900X"; email = "laplaza@example.com"; irpf = 0 },
-    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900J"; email = "registro@alcaniz.example"; irpf = 0 }
+    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0 },
+    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0 }
 )
 $clientes = @()
 foreach ($c in $clientesDef) {

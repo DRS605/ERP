@@ -51,7 +51,7 @@ public sealed class PersonalizacionEndpointsTests : IClassFixture<FabricaApiPrue
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await cli.PostAsJsonAsync("/personalizacion/campos", Campo("cliente", "DNI responsable", "Texto", obligatorio: true));
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345683" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345682" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var guardar = await cli.PutAsJsonAsync($"/personalizacion/valores/cliente/{clienteId}", new { Valores = new Dictionary<string, string?>() });
 
@@ -104,7 +104,7 @@ public sealed class PersonalizacionEndpointsTests : IClassFixture<FabricaApiPrue
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var campo = await (await cli.PostAsJsonAsync("/personalizacion/campos", Campo("cliente", "Zona", "Texto"))).Content.ReadFromJsonAsync<CampoResp>();
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345692" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cli", NifFiscal = "B12345690" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         await cli.PutAsJsonAsync($"/personalizacion/valores/cliente/{clienteId}", new { Valores = new Dictionary<string, string?> { ["zona"] = "Norte" } });
 
         var borrar = await cli.DeleteAsync(new Uri($"/personalizacion/campos/{campo!.Id}", UriKind.Relative));

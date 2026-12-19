@@ -11,13 +11,13 @@ public sealed record ProveedorDto(
     Guid Id, string Nombre, string? Codigo, string? NifFiscal, string? Email,
     string Calle, string CodigoPostal, string Poblacion, string Provincia, string Pais,
     decimal PorcentajeIrpfDefecto, bool Activo, FormaPago FormaPago, string? NifIva, string? Tipo, Guid? FormaPagoDefectoId, decimal? LimiteRiesgo, string? Iban, Guid? ActividadNegocioId = null, bool EsAcreedor = false, Guid? SujetoId = null,
-    string? ClaveRetencion = null)
+    string? ClaveRetencion = null, string? NombreComercial = null, DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null)
 {
     public static ProveedorDto Desde(Proveedor p) => new(
         p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
         p.Direccion.Calle, p.Direccion.CodigoPostal, p.Direccion.Poblacion, p.Direccion.Provincia, p.Direccion.Pais,
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, p.Iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
-        p.ClaveRetencion);
+        p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -65,20 +65,23 @@ public sealed record DatosProveedor(
     Guid? ActividadNegocioId = null,
     string? Codigo = null,
     bool EsAcreedor = false,
-    string? ClaveRetencion = null);
+    string? ClaveRetencion = null,
+    string? NombreComercial = null);
 
 /// <summary>Caso de uso: crear un proveedor.</summary>
 public sealed class CrearProveedor
 {
     private readonly IRepositorioProveedores _proveedores;
     private readonly IRepositorioCategoriasTercero _categorias;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
         _categorias = categorias;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -112,6 +115,13 @@ public sealed class CrearProveedor
             return Resultado.Fallo<ProveedorDto>(clave.Error);
         }
 
+        proveedor.Valor.EstablecerNombreComercial(datos.NombreComercial);
+        var identidad = await _identidad.AsignarAsync(proveedor.Valor, esAlta: true, null, proveedor.Valor.NifIva, proveedor.Valor.Direccion.Pais, ct).ConfigureAwait(false);
+        if (identidad.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(identidad.Error);
+        }
+
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _proveedores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _proveedores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
         {
@@ -130,13 +140,15 @@ public sealed class ActualizarProveedor
 {
     private readonly IRepositorioProveedores _proveedores;
     private readonly IRepositorioCategoriasTercero _categorias;
+    private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
         _categorias = categorias;
+        _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -157,6 +169,7 @@ public sealed class ActualizarProveedor
             return Resultado.Fallo<ProveedorDto>(tipoValido.Error);
         }
 
+        var nifAnterior = proveedor.NifFiscal;
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
         var r = proveedor.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, datos.FormaPago, _reloj, datos.NifIva);
         if (r.EsFallo)
@@ -174,6 +187,13 @@ public sealed class ActualizarProveedor
         if (clave.EsFallo)
         {
             return Resultado.Fallo<ProveedorDto>(clave.Error);
+        }
+
+        proveedor.EstablecerNombreComercial(datos.NombreComercial);
+        var identidad = await _identidad.AsignarAsync(proveedor, esAlta: false, nifAnterior, proveedor.NifIva, proveedor.Direccion.Pais, ct).ConfigureAwait(false);
+        if (identidad.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(identidad.Error);
         }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? proveedor.Codigo ?? await _proveedores.SiguienteCodigoAsync(proveedor.GrupoId, ct).ConfigureAwait(false);

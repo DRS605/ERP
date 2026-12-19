@@ -40,9 +40,10 @@ public enum FormaPago
 /// Proveedor de una empresa: a quién se le compra o de quién se reciben gastos. Guarda sus datos
 /// fiscales, incluida la retención de IRPF por defecto (habitual en proveedores autónomos).
 /// </summary>
-public sealed class Proveedor : RaizAgregadoGrupo<Guid>
+public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 {
     public const int LongitudMaximaNombre = 200;
+    public const int LongitudMaximaNombreComercial = 200;
     public const int LongitudMaximaTipo = 80;
     public const int LongitudMaximaCodigo = 12;
     public const decimal IrpfMaximo = 60m;
@@ -70,6 +71,13 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     }
 
     public string Nombre { get; private set; }
+
+    /// <summary>
+    /// Nombre comercial o alias propio de esta ficha (p. ej. «Mercadona · Plataforma Riba-roja»). La razón
+    /// social (<see cref="Nombre"/>) es de la identidad y la comparten todos los roles del mismo NIF; el
+    /// nombre comercial distingue fichas que comparten NIF. Null = se usa la razón social.
+    /// </summary>
+    public string? NombreComercial { get; private set; }
 
     /// <summary>
     /// Código de proveedor (único por grupo). Es la parte significativa de la cuenta contable: con raíz
@@ -192,6 +200,28 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     /// <summary>Fija el IBAN del proveedor (se normaliza; vacío = sin IBAN).</summary>
     public void EstablecerIban(string? iban) =>
         Iban = string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+
+    /// <summary>Fija el nombre comercial (vacío = sin nombre comercial).</summary>
+    public void EstablecerNombreComercial(string? nombreComercial)
+    {
+        var limpio = string.IsNullOrWhiteSpace(nombreComercial) ? null : nombreComercial.Trim();
+        NombreComercial = limpio is not null && limpio.Length > LongitudMaximaNombreComercial ? limpio[..LongitudMaximaNombreComercial] : limpio;
+    }
+
+    /// <summary>Copia la razón social y el NIF de su identidad (cambiados desde otro rol o desde el sujeto).</summary>
+    public void CambiarIdentidad(string nombre, string? nifFiscal, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (string.IsNullOrWhiteSpace(nombre))
+        {
+            return;
+        }
+
+        var limpio = nombre.Trim();
+        Nombre = limpio.Length > LongitudMaximaNombre ? limpio[..LongitudMaximaNombre] : limpio;
+        NifFiscal = string.IsNullOrWhiteSpace(nifFiscal) ? null : nifFiscal.Trim();
+        ActualizadoEn = reloj.AhoraUtc;
+    }
 
     /// <summary>Vincula el proveedor a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
     public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;

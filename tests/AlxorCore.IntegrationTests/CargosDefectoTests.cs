@@ -54,7 +54,7 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Descuento comercial", Valor = 10m, CodigoIva = "IVA21", Porcentaje = true, EsAbono = true, Orden = 1 });
-        var clienteId = await ClienteAsync(cli, "B12345675");
+        var clienteId = await ClienteAsync(cli, "B12345609");
 
         var f = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
@@ -110,7 +110,7 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
         await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Recargo minorista", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "TipoCliente", TipoClienteDestino = "Minorista" });
 
         var minorista = await ClienteTipoAsync(cli, "B12345674", "Minorista");
-        var mayorista = await ClienteTipoAsync(cli, "B12345675", "Mayorista");
+        var mayorista = await ClienteTipoAsync(cli, "B12345609", "Mayorista");
 
         var fMin = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = minorista, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
         var fMay = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = mayorista, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
@@ -124,7 +124,7 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteA = await ClienteAsync(cli, "B12345674");
-        var clienteB = await ClienteAsync(cli, "B12345675");
+        var clienteB = await ClienteAsync(cli, "B12345609");
         await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Cargo pactado", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "Cliente", ClienteDestinoId = clienteA });
 
         var fA = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteA, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;

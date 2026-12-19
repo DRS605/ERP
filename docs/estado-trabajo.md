@@ -373,6 +373,30 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     Bloque 0; ahora lleva los arreglos de React de B0-1, B0-11, B0-12, B0-13 y B0-17.
   - *Tests:* `MarcaVisibleTests` (8 casos) y nombre del fichero en `TercerosEndpointsTests`.
 
+- **T1 · Ficha React con pestañas y Sujeto como identidad.**
+  - *Antes:* el sujeto (identidad fiscal) existía pero había que vincularlo a mano; cliente,
+    proveedor y agricultor del mismo NIF eran fichas sueltas con su propia razón social; el NIF no se
+    validaba; las fichas React eran formularios planos con 8 campos de 28 (cliente) y 7 de 20
+    (proveedor).
+  - *Ahora:*
+    - alta, edición e importación asignan el sujeto solas: un NIF ⇒ un sujeto por grupo, razón social
+      y NIF compartidos entre sus fichas, **nombre comercial** propio de cada ficha;
+    - NIF validado (DNI, NIE, CIF, K/L/M; NIF-IVA y extranjeros según el país) al darlo de alta o
+      cambiarlo: 400 `tercero.nif_invalido` con un mensaje claro; las fichas antiguas con NIF mal se
+      siguen pudiendo editar;
+    - `GET /sujetos/identificar` (aviso antes de guardar) y `GET /sujetos/{id}/roles`;
+    - importación CSV con columnas código, nombre comercial, NIF-IVA y país;
+    - migración `SujetoPorTercero` con relleno idempotente de las bases en uso (sujeto por NIF,
+      nombre distinto → nombre comercial);
+    - ficha React común (`Ficha.tsx`) con pestañas Datos · Contacto · Comercial/Compra y pago ·
+      Fiscal · Bancos, todos los campos, buscador en la lista, aviso de NIF compartido y salto a la
+      pestaña del error; agricultor con nombre comercial.
+  - *Tests y datos que se han corregido:* los tests y la demo usaban NIF con la letra o el dígito de
+    control mal (p. ej. `B12345675`, `P4400900J`, `77889900X`); se han puesto los correctos. Los
+    tests que daban de alta clientes distintos con el mismo NIF ahora les dan NIF distintos.
+  - *Sigue en T2…T7:* teléfonos, emails y personas de contacto del sujeto (T2), riesgo y bloqueos
+    (T3, T6), bancos y mandatos SEPA del sujeto (T4), retirada de las fichas clásicas (T5).
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

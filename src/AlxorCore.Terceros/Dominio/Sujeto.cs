@@ -166,6 +166,31 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
         return Resultado.Ok();
     }
 
+    /// <summary>
+    /// Crea el sujeto de un tercero a partir de su identificación fiscal y su razón social (alta de un
+    /// cliente, proveedor o agricultor que aún no tiene identidad).
+    /// </summary>
+    public static Resultado<Sujeto> CrearDesde(Guid grupoId, IdentificacionFiscal identificacion, string? nombre, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(identificacion);
+        return Crear(grupoId, identificacion.Tipo, identificacion.TipoIdentificador, identificacion.Identificador, nombre, null, null, reloj, identificacion.PaisEmisor);
+    }
+
+    /// <summary>
+    /// Fija la identificación fiscal y la razón social que llegan desde uno de sus roles. El tipo de
+    /// persona solo cambia cuando lo dice el NIF; si la razón social es la que ya se mostraba, se
+    /// conservan nombre y apellidos tal como estaban.
+    /// </summary>
+    public Resultado Identificar(IdentificacionFiscal identificacion, string? nombre, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(identificacion);
+        var tipo = identificacion.Concluyente ? identificacion.Tipo : Tipo;
+        var mismoNombre = string.Equals(nombre?.Trim(), NombreCompleto, StringComparison.Ordinal);
+        return mismoNombre
+            ? Actualizar(tipo, identificacion.TipoIdentificador, identificacion.Identificador, Nombre, PrimerApellido, SegundoApellido, reloj, identificacion.PaisEmisor)
+            : Actualizar(tipo, identificacion.TipoIdentificador, identificacion.Identificador, nombre, null, null, reloj, identificacion.PaisEmisor);
+    }
+
     public void Desactivar(IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);

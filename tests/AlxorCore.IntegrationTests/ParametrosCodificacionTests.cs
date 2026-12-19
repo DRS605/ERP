@@ -44,7 +44,7 @@ public sealed class ParametrosCodificacionTests : IClassFixture<FabricaApiPrueba
         var siguiente = await cli.GetFromJsonAsync<CodigoResp>("/clientes/siguiente-codigo");
         siguiente!.Codigo.Should().Be("0000001");
 
-        var id = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente relleno", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var id = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente relleno", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var leido = await cli.GetFromJsonAsync<ClienteResp>($"/clientes/{id}");
         leido!.Codigo.Should().Be("0000001");
 
@@ -66,7 +66,7 @@ public sealed class ParametrosCodificacionTests : IClassFixture<FabricaApiPrueba
         var idC = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "C", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         (await cli.GetFromJsonAsync<ClienteResp>($"/clientes/{idC}"))!.Codigo.Should().Be("0001");
 
-        var idP = (await (await cli.PostAsJsonAsync("/proveedores", new { Nombre = "P", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var idP = (await (await cli.PostAsJsonAsync("/proveedores", new { Nombre = "P", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         (await cli.GetFromJsonAsync<ProveedorResp>($"/proveedores/{idP}"))!.Codigo.Should().Be("000001");
     }
 

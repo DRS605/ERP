@@ -46,7 +46,7 @@ public sealed class IvaDefectoFacturaTests : IClassFixture<FabricaApiPruebas>
         {
             new { Clave = "ventas.iva_defecto", Ambito = "empresa", Valor = "IVA10" },
         })).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var clienteId = await CrearClienteAsync(cli, "B12345675");
+        var clienteId = await CrearClienteAsync(cli, "B12345609");
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new
         {

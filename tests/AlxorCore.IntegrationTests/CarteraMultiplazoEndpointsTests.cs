@@ -66,7 +66,7 @@ public sealed class CarteraMultiplazoEndpointsTests : IClassFixture<FabricaApiPr
     public async Task Una_factura_al_contado_aparece_como_un_unico_vencimiento()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente contado", NifFiscal = "B12345675" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente contado", NifFiscal = "B12345609" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         var emitir = await cli.PostAsJsonAsync("/facturas", new
         {

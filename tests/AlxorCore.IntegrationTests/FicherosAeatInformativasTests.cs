@@ -46,8 +46,8 @@ public sealed class FicherosAeatInformativasTests : IClassFixture<FabricaApiPrue
     private async Task<HttpClient> EmpresaConVentasAsync()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var nacional = await ClienteAsync(c, new { Nombre = "Gran Cliente SL", NifFiscal = "A11111111", CodigoPostal = "46001", Provincia = "Valencia" });
-        var retenedor = await ClienteAsync(c, new { Nombre = "Pagadora SL", NifFiscal = "B22222222", PorcentajeIrpfDefecto = 15m });
+        var nacional = await ClienteAsync(c, new { Nombre = "Gran Cliente SL", NifFiscal = "A11111119", CodigoPostal = "46001", Provincia = "Valencia" });
+        var retenedor = await ClienteAsync(c, new { Nombre = "Pagadora SL", NifFiscal = "B22222228", PorcentajeIrpfDefecto = 15m });
         var aleman = await ClienteAsync(c, new { Nombre = "Kunde GmbH", NifFiscal = "X1234567L", NifIva = "DE123456789", Pais = "DE" });
 
         (await FacturarAsync(c, nacional, 5000m, "IVA21")).StatusCode.Should().Be(HttpStatusCode.Created);
@@ -85,7 +85,7 @@ public sealed class FicherosAeatInformativasTests : IClassFixture<FabricaApiPrue
         Campo(cab, 145, 160).Should().Be(" 000000000605000");
 
         var declarado = registros[1];
-        Campo(declarado, 18, 26).Should().Be("A11111111");
+        Campo(declarado, 18, 26).Should().Be("A11111119");
         Campo(declarado, 76, 78).Should().Be("D46");
         Campo(declarado, 82, 82).Should().Be("B");
         Campo(declarado, 83, 98).Should().Be(" 000000000605000");
@@ -125,7 +125,7 @@ public sealed class FicherosAeatInformativasTests : IClassFixture<FabricaApiPrue
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var frances = await ClienteAsync(c, new { Nombre = "Client SARL", NifFiscal = "X7654321F", NifIva = "12345678901", Pais = "FR" });
-        var conNifIvaEspanol = await ClienteAsync(c, new { Nombre = "Nacional SL", NifFiscal = "B33333333", NifIva = "ESB33333333" });
+        var conNifIvaEspanol = await ClienteAsync(c, new { Nombre = "Nacional SL", NifFiscal = "B33333337", NifIva = "ESB33333337" });
         await FacturarAsync(c, frances, 1200m, "IVA0");
         await FacturarAsync(c, conNifIvaEspanol, 800m, "IVA21");
 

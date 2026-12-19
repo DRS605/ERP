@@ -70,7 +70,7 @@ public sealed class TipoTerceroValidacionTests : IClassFixture<FabricaApiPruebas
         var ok = await cli.PostAsJsonAsync("/proveedores", new { Nombre = "Transportes SL", NifFiscal = "B12345674", Tipo = "Transporte" });
         ok.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var mal = await cli.PostAsJsonAsync("/proveedores", new { Nombre = "Otro", NifFiscal = "B12345675", Tipo = "Inexistente" });
+        var mal = await cli.PostAsJsonAsync("/proveedores", new { Nombre = "Otro", NifFiscal = "B12345609", Tipo = "Inexistente" });
         mal.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

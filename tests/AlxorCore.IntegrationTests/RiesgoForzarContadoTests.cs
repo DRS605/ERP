@@ -47,7 +47,7 @@ public sealed class RiesgoForzarContadoTests : IClassFixture<FabricaApiPruebas>
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await cli.PutAsJsonAsync("/empresas/actual/control-riesgo", new { ControlRiesgo = "ForzarContado" });
-        var clienteId = await ClienteConLimiteAsync(cli, 1000m, "B12345675");
+        var clienteId = await ClienteConLimiteAsync(cli, 1000m, "B12345609");
 
         var resp = await cli.PostAsJsonAsync("/facturas", FacturaDe(clienteId, 150m));
         resp.StatusCode.Should().Be(HttpStatusCode.Created);
