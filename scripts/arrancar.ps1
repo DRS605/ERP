@@ -61,4 +61,4 @@ $env:ConnectionStrings__AlxorCore = "Host=localhost;Port=5432;Database=alxor;Use
 $env:Jwt__ClaveSecreta = "clave-de-desarrollo-cambiar-en-produccion-32+"
 
 Write-Host "`nArrancando el ERP en http://localhost:$Puerto  (Ctrl+C para parar)`n" -ForegroundColor Green
-dotnet run --project src/AlxorCore.Api --no-launch-profile
+dotnet run --project src/AlxorCore.Api --no-launch-profile -p:EnforceCodeStyleInBuild=false

@@ -11,9 +11,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <!-- Calidad: los avisos son errores en compilación de release/CI. -->
+    <!-- Calidad: los avisos (compilador + analizadores Roslyn) son errores en compilación. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!--
+      Las reglas de ESTILO del IDE (IDE00xx: llaves, usings, this., etc.) NO se exigen en
+      compilación. Su severidad cambia entre parches del SDK de .NET: lo que un SDK ignora,
+      otro lo marca como error bajo TreatWarningsAsErrors, de modo que el mismo código compila
+      en una máquina y falla en otra. Para que la solución compile de forma reproducible en
+      cualquier SDK 8.x del cliente, el estilo se mantiene como guía del editor (.editorconfig)
+      y se puede verificar con `dotnet format`, pero no rompe el build. La corrección real
+      (warnings del compilador y analizadores) sigue siendo error.
+    -->
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
 
     <!-- Metadatos del producto. -->

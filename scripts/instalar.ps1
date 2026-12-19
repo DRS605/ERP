@@ -97,7 +97,7 @@ Write-Host "   Usuario demo:  demo@alxorcore.es    Contrasena:  Demo1234!" -Fore
 Write-Host "   (La primera vez compila: 1-2 min antes de abrir el navegador.) Ctrl+C para parar.`n" -ForegroundColor DarkGray
 
 try {
-    dotnet run --project src/AlxorCore.Api --no-launch-profile
+    dotnet run --project src/AlxorCore.Api --no-launch-profile -p:EnforceCodeStyleInBuild=false
 } finally {
     Stop-Job $watcher -ErrorAction SilentlyContinue | Out-Null
     Remove-Job $watcher -ErrorAction SilentlyContinue | Out-Null
