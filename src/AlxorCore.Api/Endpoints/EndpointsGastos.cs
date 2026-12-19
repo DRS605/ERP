@@ -1,3 +1,7 @@
+using System.Text.Json;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using AlxorCore.Api.Comun;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
@@ -33,7 +37,8 @@ public static class EndpointsGastos
             .RequierePermiso(Permisos.GastoGestionar);
 
         gastos.MapPut("/{id:guid}", ModificarAsync)
-            .WithSummary("Modifica los datos no contables de un gasto (concepto, fecha, proveedor).")
+            .WithSummary("Modifica los datos no contables de un gasto (concepto, fecha, proveedor, nº y NIF de su factura, clave de retención). Actualización parcial: lo que no se envía se conserva.")
+            .Accepts<ModificarGastoComando>("application/json")
             .RequierePermiso(Permisos.GastoGestionar);
 
         gastos.MapPost("/{id:guid}/anular", AnularAsync)
@@ -47,14 +52,21 @@ public static class EndpointsGastos
         return rutas;
     }
 
-    private static async Task<IResult> ModificarAsync(Guid id, ModificarGastoComando comando, IContextoEmpresa contexto, ModificarGasto caso, CancellationToken ct)
+    private static async Task<IResult> ModificarAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerGasto obtener, IOptions<JsonOptions> json, IContextoEmpresa contexto, ModificarGasto caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
+        // Actualización parcial: una pantalla que no envía el nº de factura o la clave no los borra.
+        var fusion = await ActualizacionParcial.FusionarAsync<GastoDto, ModificarGastoComando>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> AnularAsync(Guid id, IContextoEmpresa contexto, AnularGasto caso, CancellationToken ct)

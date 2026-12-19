@@ -19,7 +19,9 @@ Recibida → Validada → Contabilizada
 - **Validada**: una persona confirmó/corrigió proveedor, fecha, base imponible, IVA e IRPF. Se puede
   re-validar (editar) mientras no esté contabilizada.
 - **Contabilizada**: generó un **gasto** (con IVA soportado). Queda enlazada por `gasto_id`. Ya no se
-  edita ni se rechaza.
+  edita ni se rechaza. El gasto lleva el **nº de la factura** validado en su campo
+  `NumeroFacturaProveedor` (y el NIF de la ficha del proveedor); su concepto es «Factura de
+  {proveedor}».
 - **Rechazada**: descartada (duplicada, ilegible, no es una factura…).
 
 ## Contabilización: el puerto `IContabilizador` (preparado para partida doble)

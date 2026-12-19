@@ -131,6 +131,98 @@ public class RetencionesIrpfTests
         p.Substring(94, 13).Should().Be("0000000015000"); // retenciones 95-107: 150,00 → 15000
     }
 
+    private static GastoDto GastoClave(Guid? proveedorId, DateOnly fecha, decimal baseImp, decimal porcentaje, string? clave,
+        string? texto = null, string? nif = null) =>
+        new(Guid.NewGuid(), proveedorId, texto, "Servicio", fecha, baseImp, "IVA21", 21m, baseImp * 0.21m, porcentaje,
+            Math.Round(baseImp * porcentaje / 100m, 2), baseImp, "Registrado", ProveedorNif: nif, ClaveRetencion: clave);
+
+    [Fact]
+    public async Task El_alquiler_va_al_115_y_no_al_111_ni_al_190()
+    {
+        var caso = Caso(
+            [
+                GastoClave(ProvA, new DateOnly(2026, 2, 1), 1000m, 19m, "ARR"),   // alquiler del local
+                GastoClave(ProvB, new DateOnly(2026, 2, 10), 500m, 15m, "G01"),   // abogado
+            ],
+            [Prov(ProvA, "Inmuebles Centro SL", "B11111111"), Prov(ProvB, "Bea Abogada", "22222222J")]);
+
+        var m115 = await caso.Modelo115Async(Empresa, 2026, 1);
+        var m111 = await caso.Modelo111Async(Empresa, 2026, 1);
+        var m190 = await caso.Modelo190Async(Empresa, 2026);
+
+        m115.NumeroPerceptores.Should().Be(1);
+        m115.BaseRetenciones.Should().Be(1000m);
+        m115.Retenciones.Should().Be(190m);
+        m115.TotalAIngresar.Should().Be(190m);
+        m115.Perceptores.Should().ContainSingle(p => p.Nombre == "Inmuebles Centro SL" && p.Clave == "ARR");
+
+        m111.NumeroPerceptores.Should().Be(1);
+        m111.Retenciones.Should().Be(75m);
+        m190.Perceptores.Should().ContainSingle(p => p.Nombre == "Bea Abogada");
+        m190.TotalRetenciones.Should().Be(75m);
+    }
+
+    [Fact]
+    public async Task Sin_clave_en_el_gasto_se_toma_la_de_la_ficha_del_proveedor()
+    {
+        var fichaArrendador = Prov(ProvA, "Inmuebles Centro SL", "B11111111") with { ClaveRetencion = "ARR" };
+        var caso = Caso([GastoClave(ProvA, new DateOnly(2026, 2, 1), 1000m, 19m, null)], [fichaArrendador]);
+
+        (await caso.Modelo115Async(Empresa, 2026, 1)).Retenciones.Should().Be(190m);
+        (await caso.Modelo111Async(Empresa, 2026, 1)).Retenciones.Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task El_190_separa_las_claves_de_un_mismo_perceptor_y_cuenta_una_vez_en_el_111()
+    {
+        var caso = Caso(
+            [
+                GastoClave(ProvA, new DateOnly(2026, 2, 1), 1000m, 15m, "G01"),
+                GastoClave(ProvA, new DateOnly(2026, 3, 1), 2000m, 2m, "H02"),
+            ],
+            [Prov(ProvA, "Agrícola Pérez", "11111111H")]);
+
+        var m190 = await caso.Modelo190Async(Empresa, 2026);
+        var m111 = await caso.Modelo111Async(Empresa, 2026, 1);
+
+        m190.Perceptores.Should().HaveCount(2);
+        m190.Perceptores.Should().Contain(p => p.Clave == "G" && p.Subclave == "01" && p.Retenciones == 150m);
+        m190.Perceptores.Should().Contain(p => p.Clave == "H" && p.Subclave == "02" && p.Retenciones == 40m);
+        m111.NumeroPerceptores.Should().Be(1);
+        m111.Retenciones.Should().Be(190m);
+    }
+
+    [Fact]
+    public async Task El_fichero_190_escribe_la_clave_y_subclave_de_cada_gasto()
+    {
+        var caso = Caso(
+            [GastoClave(ProvA, new DateOnly(2026, 2, 1), 2000m, 2m, "H02")],
+            [Prov(ProvA, "Agrícola Pérez", "11111111H")],
+            EmpresaDeclarante());
+
+        var texto = Encoding.Latin1.GetString((await caso.FicheroModelo190Async(Empresa, 2026))!);
+        var p = texto.Split("\r\n")[1];
+
+        p[77].Should().Be('H');
+        p.Substring(78, 2).Should().Be("02");
+    }
+
+    [Fact]
+    public async Task Un_perceptor_de_texto_libre_usa_el_nif_guardado_en_el_gasto()
+    {
+        var caso = Caso(
+            [
+                GastoClave(null, new DateOnly(2026, 2, 1), 300m, 15m, null, texto: "Fontanero López", nif: "33333333P"),
+                GastoClave(null, new DateOnly(2026, 5, 1), 200m, 15m, null, texto: "Fontanero López", nif: "33333333P"),
+            ],
+            []);
+
+        var m190 = await caso.Modelo190Async(Empresa, 2026);
+
+        m190.PerceptoresSinNif.Should().BeEmpty();
+        m190.Perceptores.Should().ContainSingle(p => p.Nif == "33333333P" && p.Retenciones == 75m && p.Clave == "G" && p.Subclave == "01");
+    }
+
     [Fact]
     public void El_importe_negativo_lleva_el_signo_en_su_campo()
     {

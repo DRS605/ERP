@@ -96,6 +96,13 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
     public FormaPago FormaPago { get; private set; }
 
     /// <summary>
+    /// Clave de retención de IRPF del proveedor (<see cref="Nucleo.Comun.ClaveRetencion"/>: G01…G03,
+    /// H01…H04, ARR). Decide si su retención va al 111/190 o al 115 y con qué clave se declara. Se copia
+    /// en cada gasto con retención. Null = la de por defecto (G01, actividad profesional).
+    /// </summary>
+    public string? ClaveRetencion { get; private set; }
+
+    /// <summary>
     /// NIF-IVA intracomunitario (VIES) del proveedor: país (2 letras) + número. Su presencia marca al
     /// proveedor como operador intracomunitario (modelo 349).
     /// </summary>
@@ -161,6 +168,19 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>
 
     /// <summary>Fija la forma de pago habitual del proveedor (null = sin defecto).</summary>
     public void EstablecerFormaPagoDefecto(Guid? formaPagoId) => FormaPagoDefectoId = formaPagoId;
+
+    /// <summary>Fija la clave de retención (vacía = la de por defecto). Rechaza una clave que no existe.</summary>
+    public Resultado EstablecerClaveRetencion(string? clave)
+    {
+        var normalizada = Nucleo.Comun.ClaveRetencion.Normalizar(clave);
+        if (normalizada.EsFallo)
+        {
+            return Resultado.Fallo(normalizada.Error);
+        }
+
+        ClaveRetencion = normalizada.Valor;
+        return Resultado.Ok();
+    }
 
     /// <summary>Clasifica el proveedor en una actividad de negocio (null o vacío = sin actividad).</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>

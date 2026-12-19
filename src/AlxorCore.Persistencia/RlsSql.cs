@@ -72,6 +72,42 @@ public static class RlsSql
             """;
     }
 
+    /// <summary>
+    /// Bloque <c>DO</c> para que una migración rellene datos de <b>todas</b> las empresas. Con
+    /// <c>FORCE ROW LEVEL SECURITY</c> la política obliga también al propietario y, como al migrar no hay
+    /// empresa ni grupo activos, un <c>UPDATE</c> no vería ninguna fila y no haría nada sin avisar (solo
+    /// un superusuario se la salta). El bloque quita el FORCE de las <paramref name="tablas"/> que lo
+    /// tengan (las que no existan se ignoran), ejecuta <paramref name="sentencias"/> (PL/pgSQL) y lo
+    /// vuelve a poner; todo en la transacción de la migración.
+    /// </summary>
+    public static string ConTodasLasEmpresas(IReadOnlyCollection<string> tablas, string sentencias)
+    {
+        ArgumentNullException.ThrowIfNull(tablas);
+        var lista = string.Join(", ", tablas.Select(t => $"'{t}'"));
+        return $"""
+            DO $rls$
+            DECLARE
+              forzadas regclass[] := ARRAY[]::regclass[];
+              t text;
+              r regclass;
+            BEGIN
+              FOREACH t IN ARRAY ARRAY[{lista}]::text[] LOOP
+                r := to_regclass(t);
+                IF r IS NOT NULL AND (SELECT relforcerowsecurity FROM pg_class WHERE oid = r) THEN
+                  EXECUTE format('ALTER TABLE %s NO FORCE ROW LEVEL SECURITY', r);
+                  forzadas := forzadas || r;
+                END IF;
+              END LOOP;
+
+            {sentencias}
+
+              FOREACH r IN ARRAY forzadas LOOP
+                EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', r);
+              END LOOP;
+            END $rls$;
+            """;
+    }
+
     /// <summary>SQL que desactiva la RLS de la tabla (para revertir la migración).</summary>
     public static string Desactivar(string esquema, string tabla)
     {

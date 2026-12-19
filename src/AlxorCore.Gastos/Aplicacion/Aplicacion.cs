@@ -15,11 +15,20 @@ public sealed record GastoDto(
     Guid Id, Guid? ProveedorId, string? ProveedorTexto, string Concepto, DateOnly Fecha,
     decimal BaseImponible, string CodigoIva, decimal PorcentajeIva, decimal CuotaIva,
     decimal PorcentajeIrpf, decimal RetencionIrpf, decimal Total, string Estado, string? AvisoRiesgo = null,
-    Guid? ActividadNegocioId = null, Guid? CentroCosteId = null)
+    Guid? ActividadNegocioId = null, Guid? CentroCosteId = null,
+    string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null)
 {
     public static GastoDto Desde(Gasto g) => new(
         g.Id, g.ProveedorId, g.ProveedorTexto, g.Concepto, g.Fecha, g.BaseImponible, g.CodigoIva, g.PorcentajeIva, g.CuotaIva,
-        g.PorcentajeIrpf, g.RetencionIrpf, g.Total, g.Estado.ToString(), ActividadNegocioId: g.ActividadNegocioId, CentroCosteId: g.CentroCosteId);
+        g.PorcentajeIrpf, g.RetencionIrpf, g.Total, g.Estado.ToString(), ActividadNegocioId: g.ActividadNegocioId, CentroCosteId: g.CentroCosteId,
+        NumeroFacturaProveedor: g.NumeroFacturaProveedor, ProveedorNif: g.ProveedorNif, ClaveRetencion: g.ClaveRetencion);
+
+    /// <summary>
+    /// Referencia del gasto en la contabilidad: «Fra. {nº del proveedor} · {concepto}» si tiene factura;
+    /// si no, el concepto.
+    /// </summary>
+    public static string Referencia(string? numeroFacturaProveedor, string concepto) =>
+        string.IsNullOrWhiteSpace(numeroFacturaProveedor) ? concepto : $"Fra. {numeroFacturaProveedor} · {concepto}";
 }
 
 /// <summary>Repositorio de gastos (escritura).</summary>
@@ -35,7 +44,7 @@ public interface IRepositorioGastos
 
 /// <summary>
 /// Filtros de búsqueda de gastos en servidor (todos opcionales). <paramref name="Texto"/> busca en el
-/// concepto y en el texto libre del proveedor.
+/// concepto, en el nombre del proveedor, en el nº de su factura y en su NIF.
 /// </summary>
 public sealed record FiltroGastos(
     string? Texto = null,
@@ -90,9 +99,15 @@ public sealed record RegistrarGastoComando(
     Guid? FormaPagoId = null,
     Guid? ActividadNegocioId = null,
     Guid? CentroCosteId = null,
-    decimal BaseReconocidaPendiente = 0m);
+    decimal BaseReconocidaPendiente = 0m,
+    string? NumeroFacturaProveedor = null,
+    string? ProveedorNif = null,
+    string? ClaveRetencion = null);
 
-/// <summary>Caso de uso: registrar un gasto. Si se indica un proveedor, se copia su nombre.</summary>
+/// <summary>
+/// Caso de uso: registrar un gasto. Si se indica un proveedor de la ficha, se copian su nombre, su NIF y
+/// su clave de retención (la del comando, si viene, prevalece sobre la de la ficha).
+/// </summary>
 public sealed class RegistrarGasto
 {
     private readonly IRepositorioGastos _gastos;
@@ -159,6 +174,8 @@ public sealed class RegistrarGasto
         decimal? limiteRiesgo = null;
         Guid? proveedorRiesgoId = null;
         Guid? actividadNegocioId = null;
+        var proveedorNif = comando.ProveedorNif;
+        var claveRetencion = comando.ClaveRetencion;
         if (comando.ProveedorId is { } provId)
         {
             var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
@@ -168,6 +185,8 @@ public sealed class RegistrarGasto
             }
 
             proveedorTexto = proveedor.Nombre;
+            proveedorNif = NifDeFicha(proveedor) ?? proveedorNif;
+            claveRetencion = string.IsNullOrWhiteSpace(claveRetencion) ? proveedor.ClaveRetencion : claveRetencion;
             tipoTercero = proveedor.Tipo;
             formaPagoDefectoId = proveedor.FormaPagoDefectoId;
             limiteRiesgo = proveedor.LimiteRiesgo;
@@ -193,6 +212,18 @@ public sealed class RegistrarGasto
         if (gasto.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(gasto.Error);
+        }
+
+        var factura = gasto.Valor.EstablecerFacturaProveedor(comando.NumeroFacturaProveedor, proveedorNif);
+        if (factura.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(factura.Error);
+        }
+
+        var clave = gasto.Valor.EstablecerClaveRetencion(claveRetencion);
+        if (clave.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(clave.Error);
         }
 
         // La actividad se hereda del proveedor, salvo que se indique una en el comando (el acceso del
@@ -237,7 +268,7 @@ public sealed class RegistrarGasto
         }
 
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, g.Concepto, g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
             g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
             BaseReconocidaPendiente: comando.BaseReconocidaPendiente));
 
@@ -253,6 +284,12 @@ public sealed class RegistrarGasto
 
         return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = avisoRiesgo });
     }
+
+    /// <summary>NIF del proveedor de la ficha: el fiscal o, si no tiene, el NIF-IVA (proveedor extranjero).</summary>
+    internal static string? NifDeFicha(ProveedorDto proveedor) =>
+        !string.IsNullOrWhiteSpace(proveedor.NifFiscal) ? proveedor.NifFiscal
+        : !string.IsNullOrWhiteSpace(proveedor.NifIva) ? proveedor.NifIva
+        : null;
 }
 
 /// <summary>Caso de uso: listar los gastos de la empresa activa.</summary>
@@ -359,7 +396,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         }
 
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, "Gasto", gasto.Id, gasto.Concepto, gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, gasto.Id, GastoDto.Referencia(gasto.NumeroFacturaProveedor, gasto.Concepto), gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
             gasto.Fecha, gasto.BaseImponible, gasto.CodigoIva, gasto.CuotaIva, gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.Total, TipoTercero: tipoTercero));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -367,8 +404,13 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
     }
 }
 
-/// <summary>Datos para modificar un gasto (solo campos no contables).</summary>
-public sealed record ModificarGastoComando(string Concepto, DateOnly Fecha, Guid? ProveedorId = null, string? ProveedorTexto = null);
+/// <summary>
+/// Datos no contables de un gasto. La API los recibe como actualización parcial: lo que no llega en el
+/// cuerpo conserva su valor actual.
+/// </summary>
+public sealed record ModificarGastoComando(
+    string Concepto, DateOnly Fecha, Guid? ProveedorId = null, string? ProveedorTexto = null,
+    string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null);
 
 /// <summary>
 /// Caso de uso: <b>anular</b> un gasto. Bloquea si el gasto ya tiene pagos registrados (hay que
@@ -495,6 +537,7 @@ public sealed class ModificarGasto
         }
 
         var proveedorTexto = comando.ProveedorTexto;
+        var proveedorNif = comando.ProveedorNif;
         if (comando.ProveedorId is { } provId)
         {
             var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
@@ -504,12 +547,25 @@ public sealed class ModificarGasto
             }
 
             proveedorTexto = proveedor.Nombre;
+            proveedorNif = RegistrarGasto.NifDeFicha(proveedor) ?? proveedorNif;
         }
 
         var r = gasto.Modificar(comando.Concepto, comando.Fecha, comando.ProveedorId, proveedorTexto, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(r.Error);
+        }
+
+        var factura = gasto.EstablecerFacturaProveedor(comando.NumeroFacturaProveedor, proveedorNif);
+        if (factura.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(factura.Error);
+        }
+
+        var clave = gasto.EstablecerClaveRetencion(comando.ClaveRetencion);
+        if (clave.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(clave.Error);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

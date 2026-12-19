@@ -46,6 +46,11 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("centro_coste_id");
 
+                    b.Property<string>("ClaveRetencion")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("clave_retencion");
+
                     b.Property<string>("CodigoIva")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -80,6 +85,11 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 
+                    b.Property<string>("NumeroFacturaProveedor")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("numero_factura_proveedor");
+
                     b.Property<decimal>("PorcentajeIrpf")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("porcentaje_irpf");
@@ -91,6 +101,11 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("ProveedorId")
                         .HasColumnType("uuid")
                         .HasColumnName("proveedor_id");
+
+                    b.Property<string>("ProveedorNif")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("proveedor_nif");
 
                     b.Property<string>("ProveedorTexto")
                         .HasMaxLength(200)

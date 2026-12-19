@@ -45,6 +45,17 @@ public static class ExportadorModelosCsv
         return sb.ToString();
     }
 
+    public static string Modelo115(Modelo115Dto m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        var sb = Cabecera($"Modelo 115 · Retenciones sobre arrendamientos · {m.Anio} · {m.Trimestre}T");
+        sb.Append("Nº de perceptores;").Append(m.NumeroPerceptores.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        Fila(sb, "Base de las retenciones", m.BaseRetenciones);
+        Fila(sb, "Retenciones", m.Retenciones);
+        Fila(sb, "Resultado a ingresar", m.TotalAIngresar);
+        return sb.ToString();
+    }
+
     private static StringBuilder Cabecera(string titulo)
     {
         var sb = new StringBuilder();

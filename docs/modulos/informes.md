@@ -109,7 +109,7 @@ permiso `informe.leer`.
 
 **Un solo criterio en todos los informes.** Qué venta cuenta lo decide `EstadosVentaFactura.Cuenta`
 (Facturación) y qué gasto cuenta, `EstadosGasto.Computa` (Gastos). Lo aplican el 303 y el 130, el 390
-y el 347, el 349, el 111 y el 190, los libros de IVA (repercutido y soportado), el SII de recibidas,
+y el 347, el 349, el 111, el 115 y el 190, los libros de IVA (repercutido y soportado), el SII de recibidas,
 el beneficio, el panel, la cartera (extracto y periodo medio de pago), los informes de compras y el
 analítico por centro. Así el libro de IVA cuadra con el 303.
 
@@ -139,6 +139,25 @@ facturas/gastos y el NIF de la empresa (titular). El **envío en vivo** (SOAP + 
 electrónico) es el paso posterior —igual que en VeriFactu— y solo requiere conectar el certificado
 sin rehacer esta generación. Descarga el fichero `application/xml`; requiere el permiso
 `datos.exportar`.
+
+### Libro de facturas recibidas
+
+Cada registro identifica la **factura del proveedor**, no el gasto:
+
+- `IDEmisorFactura` y `Contraparte`: el NIF guardado en el gasto (`ProveedorNif`). Un NIF español
+  (también con el prefijo `ES`) va en `NIF`; si empieza por el código de otro país va en `IDOtro`
+  (`CodigoPais`, `IDType` 02 = NIF-IVA, `ID`).
+- `NumSerieFacturaEmisor`: el nº con que la expidió el proveedor (`NumeroFacturaProveedor`) y
+  `FechaExpedicionFacturaEmisor`, la fecha del gasto.
+- Los gastos con el mismo NIF, nº y fecha son **una factura** (`FacturasRecibidas.Agrupar`): un
+  `DetalleIVA` por tipo, `ImporteTotal` = Σ(base + cuota) y `CuotaDeducible` = Σ cuotas.
+- Solo cuentan los gastos registrados. Si alguno del mes no tiene nº o NIF, **no se genera nada**:
+  400 `sii.recibidas_incompletas` con los gastos a completar («dd/MM/aaaa proveedor · concepto (sin
+  nº / sin NIF / sin nº ni NIF)», hasta 10 y el resto contado). Antes se inventaba el nº
+  (`G{año}-{n}`) y el NIF iba vacío, y la AEAT lo habría rechazado.
+
+El **libro de IVA soportado** usa los mismos datos: `Documento` es el nº de la factura del proveedor
+(o el concepto si el gasto no lo tiene) y `Nif`, el NIF guardado en el gasto.
 
 ## Beneficio (margen bruto y neto)
 
@@ -241,6 +260,8 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/resumen-trimestral` | permiso `informe.leer` | Resúmenes 303 (IVA) y 130 (IRPF) del trimestre. |
 | `GET` | `/informes/declaracion-anual` | permiso `informe.leer` | Declaraciones anuales 390 (IVA) y 347 (terceros). |
 | `GET` | `/informes/sii` | permiso `datos.exportar` | XML del SII (libro de facturas emitidas o recibidas de un mes). |
+| `GET` | `/informes/modelo-111` · `/modelo-115` | permiso `informe.leer` | Retenciones del trimestre: profesionales y agrarias (111) y alquileres (115). Ver [modelos de retenciones](modelos-retenciones-irpf.md). |
+| `GET` | `/informes/modelo-190` · `/modelo-190/fichero` | `informe.leer` · `datos.exportar` | Resumen anual de retenciones y fichero de la AEAT. |
 | `GET` | `/informes/ventas-cliente` | permiso `informe.leer` | Ventas por cliente del periodo. |
 | `GET` | `/informes/ventas-articulo` | permiso `informe.leer` | Ventas por artículo (con margen). |
 | `GET` | `/informes/margen-cliente` | permiso `informe.leer` | Rentabilidad por cliente (ingresos, coste, margen y %). |

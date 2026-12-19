@@ -2513,16 +2513,21 @@
     }
     async function modalEditarGasto(id){
       const g=await api("/gastos/"+id).catch(()=>null); if(!g){ toast("No se pudo cargar el gasto.","err"); return; }
-      const provs=await api("/proveedores").catch(()=>[]);
+      const [provs,claves]=await Promise.all([api("/proveedores").catch(()=>[]),clavesRetencion()]);
       const opts=`<option value="">— Texto libre —</option>`+provs.map(p=>`<option value="${p.id}"${p.id===g.proveedorId?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
       abrir("Editar gasto · "+cpEscapar(g.concepto),
         `<label>Concepto</label><input id="eg_concepto" value="${(g.concepto||'').replace(/"/g,'&quot;')}"/>
          <div class="grid2"><div><label>Fecha</label><input id="eg_fecha" type="date" value="${(g.fecha||'').slice(0,10)}"/></div>
            <div><label>Proveedor (lista)</label><select id="eg_provid">${opts}</select></div></div>
-         <label>o nombre del proveedor</label><input id="eg_provtxt" value="${(g.proveedorTexto||'').replace(/"/g,'&quot;')}"/>
+         <label>o nombre del proveedor</label><input id="eg_provtxt" value="${cpEscapar(g.proveedorTexto||'')}"/>
+         <div class="grid2"><div><label>Nº de la factura del proveedor</label><input id="eg_num" maxlength="60" value="${cpEscapar(g.numeroFacturaProveedor||'')}"/></div>
+           <div><label>NIF del proveedor</label><input id="eg_nif" maxlength="20" value="${cpEscapar(g.proveedorNif||'')}"/></div></div>
+         ${g.porcentajeIrpf>0?`<label>Clave de retención (retención del ${g.porcentajeIrpf}%)</label><select id="eg_clave">${claveRetOpts(claves,g.claveRetencion||"G01")}</select>`:''}
          <p class="muted" style="font-size:12px;margin-top:10px">Los importes (base, IVA, IRPF) no se editan aquí: para cambiarlos, anula el gasto y vuelve a registrarlo.</p>`,
         async()=>{ const provId=val("eg_provid")||null;
-          await api("/gastos/"+id,{method:"PUT",body:JSON.stringify({concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null)})});
+          const cuerpo={concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null),numeroFacturaProveedor:val("eg_num")||null,proveedorNif:val("eg_nif")||null};
+          if(document.getElementById("eg_clave")) cuerpo.claveRetencion=val("eg_clave");
+          await api("/gastos/"+id,{method:"PUT",body:JSON.stringify(cuerpo)});
           toast("Gasto actualizado.","ok"); if(vista==="pagos") vPagos(); else if(vista==="gastos") vGastos(); });
     }
     // ---- Producción: órdenes de fabricación sobre la lista de materiales ----
@@ -3116,9 +3121,11 @@
     }
     function modalFacturarPedido(id){
       const iva=["IVA21","IVA10","IVA4","IVA0"].map(c=>`<option value="${c}"${c==="IVA21"?" selected":""}>${c.replace("IVA","")+" %"}</option>`).join("");
+      const hoy=new Date().toISOString().slice(0,10);
       abrir("Facturar pedido",`
+        <div class="grid2"><div><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="fac_num" maxlength="60"/></div><div><label>Fecha de la factura</label><input id="fac_fecha" type="date" value="${hoy}"/></div></div>
         <div class="grid2"><div><label>IVA</label><select id="fac_iva">${iva}</select></div><div><label>Retención IRPF (%)</label><input id="fac_irpf" type="number" step="0.01" value="0"/></div></div>`,
-        async()=>{ await api(`/compras/pedidos/${id}/facturar`,{method:"POST",body:JSON.stringify({codigoIva:val("fac_iva"),porcentajeIrpf:Number(val("fac_irpf")||0)})});
+        async()=>{ await api(`/compras/pedidos/${id}/facturar`,{method:"POST",body:JSON.stringify({codigoIva:val("fac_iva"),porcentajeIrpf:Number(val("fac_irpf")||0),numeroFacturaProveedor:val("fac_num")||null,fechaFactura:val("fac_fecha")||null})});
           toast("Pedido facturado y contabilizado.","ok"); vPedidos(); });
     }
 
@@ -3964,10 +3971,10 @@
         resumen: async ()=>{
           const gs=await api("/gastos").catch(()=>[]);
           const anio=new Date().getFullYear(), mes=new Date().getMonth();
-          const reg=(gs||[]).filter(g=>g.estado!=="Anulado");
+          const reg=(gs||[]).filter(g=>g.estado==="Registrado");
           const anioG=reg.filter(g=>(g.fecha||"").slice(0,4)==String(anio));
           const total=anioG.reduce((a,g)=>a+(Number(g.total)||0),0);
-          const iva=anioG.reduce((a,g)=>a+((Number(g.total)||0)-(Number(g.baseImponible)||0)),0);
+          const iva=anioG.reduce((a,g)=>a+(Number(g.cuotaIva)||0),0);
           const mesG=anioG.filter(g=>Number((g.fecha||"").slice(5,7))-1===mes).reduce((a,g)=>a+(Number(g.total)||0),0);
           return `<div class="kpis">
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastado ${anio}</div><div class="val">${eur(total)}</div></div>
@@ -3977,8 +3984,8 @@
           </div>`;
         },
         filtros:[
-          {id:"g_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"200px",ph:"Concepto o proveedor…"},
-          {id:"g_est",param:"estado",tipo:"select",label:"Estado",opciones:[["","Todos"],["Registrado","Registrado"],["Anulado","Anulado"]]},
+          {id:"g_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"220px",ph:"Concepto, proveedor, nº de factura o NIF…"},
+          {id:"g_est",param:"estado",tipo:"select",label:"Estado",opciones:[["","Todos"],["Registrado","Registrado"],["PendienteAprobacion","Pendiente de aprobación"],["Anulado","Anulado"]]},
           {id:"g_des",param:"desde",tipo:"fecha",label:"Desde"},
           {id:"g_has",param:"hasta",tipo:"fecha",label:"Hasta"},
           {id:"g_min",param:"importeMin",tipo:"numero",label:"Importe ≥",ancho:"110px",ph:"€"},
@@ -3986,10 +3993,10 @@
         ],
         cabecera:`<tr><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th class="num">Base</th><th class="num">Total</th><th class="right">Estado</th></tr>`,
         fila:g=>`<tr>`
-          +`<td><strong>${cpEscapar(g.concepto)}</strong></td>`
-          +`<td>${g.proveedorTexto?_cliCell(g.proveedorTexto,''):'<span class="muted">—</span>'}</td>`
+          +`<td><strong>${cpEscapar(g.concepto)}</strong>${g.numeroFacturaProveedor?`<div class="sub" style="font-size:12px">Fra. ${cpEscapar(g.numeroFacturaProveedor)}</div>`:''}</td>`
+          +`<td>${g.proveedorTexto?_cliCell(g.proveedorTexto,g.proveedorNif||''):'<span class="muted">—</span>'}</td>`
           +`<td class="muted">${fdate(g.fecha)}</td>`
-          +`<td class="num">${eur(g.baseImponible)}<div class="sub muted" style="font-size:11px">IVA ${eur((Number(g.total)||0)-(Number(g.baseImponible)||0))}</div></td>`
+          +`<td class="num">${eur(g.baseImponible)}<div class="sub muted" style="font-size:11px">IVA ${eur(g.cuotaIva)}${Number(g.retencionIrpf)>0?` · IRPF −${eur(g.retencionIrpf)}`:''}</div></td>`
           +`<td class="num"><span class="imp-total">${eur(g.total)}</span></td>`
           +`<td class="right">${estadoPill(g)}</td></tr>`,
         vacio:["gastos","Sin gastos todavía","Registra tus gastos y asígnalos a un proveedor.",`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`],
@@ -4266,12 +4273,13 @@
         api("/gastos").catch(()=>[]),
       ]);
       const m349=await api(`/informes/modelo-349?anio=${anio}&trimestre=${trimSel}`).catch(()=>null);
+      const m115=await api(`/informes/modelo-115?anio=${anio}&trimestre=${trimSel}`).catch(()=>null);
       const panelGraficos=graficosHtml(facturas,gastos,anio);
       const filas=libro.asientos.map(a=>`<tr><td class="muted">${fdate(a.fecha)}</td><td><strong>${a.documento}</strong></td><td>${a.tercero}</td><td class="num">${eur(a.base)}</td><td class="num">${eur(a.cuota)}</td></tr>`).join("");
       const total=`<tr><td colspan="3" class="right"><strong>Totales</strong></td><td class="num"><strong>${eur(libro.totalBase)}</strong></td><td class="num"><strong>${eur(libro.totalCuota)}</strong></td></tr>`;
       const cuerpo=libro.asientos.length?`<table><thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th class="num">Base</th><th class="num">Cuota IVA</th></tr></thead><tbody>${filas}${total}</tbody></table>`:vacio("informes","Sin movimientos en el periodo","Emite facturas para ver aquí tu libro de IVA repercutido.");
       const panelLibro=panel(`Libro de IVA repercutido · ${anio}`,cuerpo,`<button class="btn small ghost" onclick="descargarCsv()">↓ Exportar CSV (gestoría)</button>`);
-      view(panelGraficos+(benef?panelBeneficio(benef,anio):"")+(benef&&benef.porProducto.length?panelRanking(benef,anio):"")+(resumen?panelResumen(resumen,anio):"")+((m111||m190)?panelRetenciones(m111,m190,anio):"")+(m349?panelIntracomunitarias(m349,anio):"")+(anual?panelAnual(anual,anio):"")+panelLibro);
+      view(panelGraficos+(benef?panelBeneficio(benef,anio):"")+(benef&&benef.porProducto.length?panelRanking(benef,anio):"")+(resumen?panelResumen(resumen,anio):"")+((m111||m190||m115)?panelRetenciones(m111,m190,anio,m115):"")+(m349?panelIntracomunitarias(m349,anio):"")+(anual?panelAnual(anual,anio):"")+panelLibro);
     }
     /* ---------- Divisas y tipos de cambio ---------- */
     let _divisasCat=[], _difLineas=[];
@@ -4770,21 +4778,26 @@
         if(!r.ok){ toast("No hay operaciones intracomunitarias en el periodo.","err"); return; }
         const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=`modelo-349-${anio}-${trimestre}T.txt`; a.click(); URL.revokeObjectURL(u);
       }catch(e){ toast(e.message,"err"); } }
-    function panelRetenciones(m111,m190,anio){
+    function panelRetenciones(m111,m190,anio,m115){
       const fila=(l,v,fuerte)=>`<tr><td class="${fuerte?'':'muted'}">${l}</td><td class="num">${fuerte?'<strong>':''}${eur(v)}${fuerte?'</strong>':''}</td></tr>`;
-      const t111=m111?`<table><tbody>
-        ${fila('Nº de perceptores',m111.numeroPerceptores)}
-        ${fila('Base de las percepciones',m111.basePercepciones)}
-        <tr><td><strong>Retenciones a ingresar</strong> <span class="pill ${m111.totalAIngresar>0.005?'neg':'part'}">${m111.totalAIngresar>0.005?'A ingresar':'Sin retenciones'}</span></td><td class="num"><strong>${eur(m111.totalAIngresar)}</strong></td></tr>
+      const filaN=(l,n)=>`<tr><td class="muted">${l}</td><td class="num">${ent(n)}</td></tr>`;
+      const tTrim=(m,base)=>m?`<table><tbody>
+        ${filaN('Nº de perceptores',m.numeroPerceptores)}
+        ${fila(base,m.basePercepciones??m.baseRetenciones)}
+        <tr><td><strong>Retenciones a ingresar</strong> <span class="pill ${m.totalAIngresar>0.005?'neg':'part'}">${m.totalAIngresar>0.005?'A ingresar':'Sin retenciones'}</span></td><td class="num"><strong>${eur(m.totalAIngresar)}</strong></td></tr>
         </tbody></table>`:'<p class="muted">Sin datos.</p>';
-      const perc=m190?m190.perceptores.map(p=>`<tr><td><strong>${p.nombre}</strong>${p.nif?` <span class="muted">${p.nif}</span>`:''} <span class="pill" style="font-size:11px">Clave ${p.clave}</span></td><td class="num">${eur(p.basePercepciones)}</td><td class="num"><strong>${eur(p.retenciones)}</strong></td></tr>`).join(""):"";
-      const avisos=(m190&&m190.perceptoresSinNif.length)?`<p class="muted" style="font-size:12px;margin:8px 0 0">${m190.perceptoresSinNif.length} perceptor(es) con retención pero <strong>sin NIF</strong> (gasto sin proveedor en la ficha): no pueden incluirse en el fichero oficial. Añádeles la ficha de proveedor con su NIF.</p>`:"";
+      const t111=tTrim(m111,'Base de las percepciones');
+      const t115=tTrim(m115,'Base de las retenciones');
+      const clave=p=>p.clave+(p.subclave||'');
+      const perc=m190?m190.perceptores.map(p=>`<tr><td><strong>${cpEscapar(p.nombre)}</strong>${p.nif?` <span class="muted">${cpEscapar(p.nif)}</span>`:''} <span class="pill" style="font-size:11px">Clave ${cpEscapar(clave(p))}</span></td><td class="num">${eur(p.basePercepciones)}</td><td class="num"><strong>${eur(p.retenciones)}</strong></td></tr>`).join(""):"";
+      const avisos=(m190&&m190.perceptoresSinNif.length)?`<p class="muted" style="font-size:12px;margin:8px 0 0">${m190.perceptoresSinNif.length} perceptor(es) con retención pero <strong>sin NIF</strong>: no pueden incluirse en el fichero oficial. Pon el NIF en la ficha del proveedor o en el gasto.</p>`:"";
       const t190=m190?(m190.perceptores.length?`<table><thead><tr><th>Perceptor</th><th class="num">Percepciones</th><th class="num">Retenciones</th></tr></thead><tbody>${perc}<tr><td class="right"><strong>Total</strong></td><td class="num"><strong>${eur(m190.totalPercepciones)}</strong></td><td class="num"><strong>${eur(m190.totalRetenciones)}</strong></td></tr></tbody></table>${avisos}`:`<p class="muted">Sin retenciones practicadas en ${anio}.</p>${avisos}`):'<p class="muted">Sin datos.</p>';
-      const botonFichero=`<button class="btn small ghost" onclick="descargarCasillas('111',${anio},${trimSel})">↓ CSV 111</button>`+((m190&&m190.perceptores.length)?` <button class="btn small ghost" onclick="descargarModelo190(${anio})">↓ Fichero oficial 190</button>`:"");
+      const botonFichero=`<button class="btn small ghost" onclick="descargarCasillas('111',${anio},${trimSel})">↓ CSV 111</button> <button class="btn small ghost" onclick="descargarCasillas('115',${anio},${trimSel})">↓ CSV 115</button>`+((m190&&m190.perceptores.length)?` <button class="btn small ghost" onclick="descargarModelo190(${anio})">↓ Fichero oficial 190</button>`:"");
       const cuerpo=`<div class="grid2">
-        <div><h4 style="margin:0 0 8px">Modelo 111 · Retenciones IRPF <span class="muted" style="font-weight:400;font-size:12.5px">(trimestral)</span></h4>${t111}</div>
+        <div><h4 style="margin:0 0 8px">Modelo 111 · Profesionales y actividades agrarias <span class="muted" style="font-weight:400;font-size:12.5px">(trimestral)</span></h4>${t111}
+          <h4 style="margin:16px 0 8px">Modelo 115 · Alquileres <span class="muted" style="font-weight:400;font-size:12.5px">(trimestral)</span></h4>${t115}</div>
         <div><h4 style="margin:0 0 8px">Modelo 190 · Resumen anual de retenciones</h4>${t190}</div></div>
-        <p class="muted" style="font-size:12px;margin:14px 0 0">Recoge las retenciones de IRPF practicadas a profesionales/proveedores (gastos con retención). El fichero del 190 sigue el diseño de la AEAT; <strong>valídalo con el servicio de predeclaración de la AEAT</strong> antes de presentarlo. Ayuda informativa, no es un envío oficial.</p>`;
+        <p style="font-size:12.5px;margin:14px 0 0">Antes de presentar el fichero del 190, <strong>valídalo con el servicio de predeclaración de la AEAT</strong>.</p>`;
       return panel(`Retenciones de IRPF · ${anio}`,cuerpo,selTrim(anio)+" "+botonFichero);
     }
     async function descargarModelo190(anio){
@@ -6305,11 +6318,12 @@
       if(c){ rellenar({c_codigo:c.codigo,c_nombre:c.nombre,c_nif:c.nifFiscal,c_email:c.email,c_irpf:c.porcentajeIrpfDefecto,c_iban:c.iban,c_mref:c.mandatoReferencia,c_mfecha:c.mandatoFecha,c_iva:c.nifIva,c_tipo:c.tipo,c_riesgo:c.limiteRiesgo,c_oc:c.dir3OficinaContable,c_og:c.dir3OrganoGestor,c_ut:c.dir3UnidadTramitadora}); document.getElementById("c_recargo").checked=!!c.recargoEquivalencia; document.getElementById("c_aapp").checked=!!c.esAdministracionPublica; document.getElementById("c_dir3").style.display=c.esAdministracionPublica?"block":"none"; }
       ctaDesdeCodigo("c_codigo","c_codigo_cta","430");
       cargarSubcuentaCampo("Cliente", c?c.id:null, "c_cuenta"); cpCargar("cliente", c?c.id:null, "c_cp", "cpc"); cpEstandarMarcar("cliente"); }
-    async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _tiposProv=await api("/tipos-tercero?ambito=Proveedor&soloActivos=true").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
+    async function modalProveedor(pr){ _modalAncho=true; _cacheFormasPago=await api("/formas-pago").catch(()=>[]); const _claves=await clavesRetencion(); const _tiposProv=await api("/tipos-tercero?ambito=Proveedor&soloActivos=true").catch(()=>[]); const fp=[["NoIndicada","Sin especificar"],["Transferencia","Transferencia"],["Domiciliacion","Domiciliación"],["Efectivo","Efectivo"],["Tarjeta","Tarjeta"],["Pagare","Pagaré"],["Confirming","Confirming"],["Otro","Otro"]].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("");
       abrir(pr?"Editar proveedor":"Nuevo proveedor",tabs([
       {id:"prov_datos",label:"Datos",html:`<div class="grid2"><div><label>Código <span class="muted" style="font-weight:400">(se autonumera)</span></label><div style="display:flex;gap:8px;align-items:flex-start"><input id="pr_codigo" class="mono" style="flex:1" placeholder="(automático)" oninput="prActualizarCta()"/><button type="button" class="btn small secondary" onclick="codigoSiguiente('proveedores','pr_codigo','pr_codigo_cta',raizProveedor())">Siguiente</button></div><div id="pr_codigo_cta" class="muted" style="font-size:12px;margin-top:4px"></div></div><div></div></div>
         <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-weight:500;cursor:pointer"><input id="pr_acreedor" type="checkbox" style="width:auto" onchange="prActualizarCta()"/> Es <strong>acreedor</strong> (cuenta 410 · servicios ajenos a la actividad, no proveedor de 400)</label>
-        <label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF</label><input id="pr_nif"/></div><div><label>IRPF</label><input id="pr_irpf" type="number" value="0"/></div></div>
+        <label>Nombre</label><input id="pr_nombre" placeholder="Nombre o razón social"/><div class="grid2"><div><label>NIF</label><input id="pr_nif"/></div><div><label>Retención IRPF (%)</label><input id="pr_irpf" type="number" value="0"/></div></div>
+        <div class="grid2"><div><label>Clave de retención <span class="tip" data-tip="Modelo en el que se declara lo que se le retiene: 111 y 190 (G profesionales, H agrícolas y ganaderos) o 115 (arrendador de un local).">i</span></label><select id="pr_clave">${claveRetOpts(_claves,(pr&&pr.claveRetencion)||"G01")}</select></div><div></div></div>
         <div class="grid2"><div><label>Forma de pago</label><select id="pr_pago">${fp}</select></div><div><label>Email</label><input id="pr_email"/></div></div>
         <label style="margin-top:14px">NIF-IVA intracomunitario (para el modelo 349)</label>
         <input id="pr_iva" placeholder="Ej. IT12345678901"/>
@@ -6320,7 +6334,7 @@
         <label style="margin-top:14px">Límite de riesgo (€)</label><input id="pr_riesgo" type="number" step="0.01" placeholder="Sin límite"/>
         <label style="margin-top:14px">IBAN (para pagarle por transferencia/confirming)</label><input id="pr_iban" placeholder="ES.."/><div id="pr_cp"></div>`}
       ]),
-      async()=>{ const r=val("pr_riesgo"); const b=JSON.stringify({codigo:val("pr_codigo")||null,nombre:val("pr_nombre"),nifFiscal:val("pr_nif")||null,email:val("pr_email")||null,porcentajeIrpfDefecto:Number(val("pr_irpf")),formaPago:val("pr_pago"),nifIva:val("pr_iva")||null,tipo:val("pr_tipo")||null,formaPagoDefectoId:val("pr_forma")||null,limiteRiesgo:r?Number(r):null,iban:val("pr_iban")||null,esAcreedor:document.getElementById("pr_acreedor").checked}); const resp=await api("/proveedores"+(pr?"/"+pr.id:""),{method:pr?"PUT":"POST",body:b}); const pid=pr?pr.id:(resp&&resp.id); await guardarSubcuentaCampo(document.getElementById("pr_acreedor").checked?"Acreedor":"Proveedor", pid, val("pr_nombre"), "pr_cuenta"); await cpGuardar("proveedor", pid, "cpp"); vProveedores(); });
+      async()=>{ const r=val("pr_riesgo"); const b=JSON.stringify({codigo:val("pr_codigo")||null,nombre:val("pr_nombre"),nifFiscal:val("pr_nif")||null,email:val("pr_email")||null,porcentajeIrpfDefecto:Number(val("pr_irpf")),formaPago:val("pr_pago"),nifIva:val("pr_iva")||null,tipo:val("pr_tipo")||null,formaPagoDefectoId:val("pr_forma")||null,limiteRiesgo:r?Number(r):null,iban:val("pr_iban")||null,esAcreedor:document.getElementById("pr_acreedor").checked,claveRetencion:val("pr_clave")||null}); const resp=await api("/proveedores"+(pr?"/"+pr.id:""),{method:pr?"PUT":"POST",body:b}); const pid=pr?pr.id:(resp&&resp.id); await guardarSubcuentaCampo(document.getElementById("pr_acreedor").checked?"Acreedor":"Proveedor", pid, val("pr_nombre"), "pr_cuenta"); await cpGuardar("proveedor", pid, "cpp"); vProveedores(); });
       if(pr){ rellenar({pr_codigo:pr.codigo,pr_nombre:pr.nombre,pr_nif:pr.nifFiscal,pr_email:pr.email,pr_irpf:pr.porcentajeIrpfDefecto,pr_pago:pr.formaPago,pr_iva:pr.nifIva,pr_tipo:pr.tipo,pr_riesgo:pr.limiteRiesgo,pr_iban:pr.iban}); document.getElementById("pr_acreedor").checked=!!pr.esAcreedor; }
       ctaDesdeCodigo("pr_codigo","pr_codigo_cta","400");
       cargarSubcuentaCampo((pr&&pr.esAcreedor)?"Acreedor":"Proveedor", pr?pr.id:null, "pr_cuenta"); cpCargar("proveedor", pr?pr.id:null, "pr_cp", "cpp"); cpEstandarMarcar("proveedor"); prActualizarCta(); }
@@ -6459,16 +6473,17 @@
     function _impMsgs(id,r){ document.getElementById(id).innerHTML=(r.mensajes||[]).map(m=>`<div style="font-size:12.5px;margin-bottom:2px">${m}</div>`).join("")+`<p class="muted" style="margin-top:10px;font-size:12.5px">Pulsa <strong>Guardar</strong> para aplicar.</p>`; }
     function modalImportarFactura(){ _impB64=null;
       abrir("Importar factura de proveedor",`<p class="muted" style="margin:0 0 6px">Sube el Excel/CSV de la factura. Columnas: <strong>ean, descripción, cantidad, coste, iva</strong>. Crea los artículos que no existan (con su IVA y coste), da entrada de stock y registra el gasto.</p>
-        <div class="grid2"><div><label>Proveedor (texto)</label><input id="imf_prov" placeholder="Nombre del proveedor"/></div><div><label>Fecha de la factura</label><input id="imf_fecha" type="date"/></div></div>
+        <div class="grid2"><div><label>Proveedor (texto)</label><input id="imf_prov" placeholder="Nombre del proveedor"/></div><div><label>NIF del proveedor</label><input id="imf_nif" maxlength="20"/></div></div>
+        <div class="grid2"><div><label>Nº de la factura del proveedor</label><input id="imf_num" maxlength="60"/></div><div><label>Fecha de la factura</label><input id="imf_fecha" type="date"/></div></div>
         <label style="display:flex;align-items:center;gap:8px;margin:8px 0 2px"><input type="checkbox" id="imf_solo" style="width:auto"/> <strong>Solo crear artículos</strong> (sin sumar stock ni registrar gasto) — ideal para dar de alta EANs de facturas antiguas</label>
         <label style="display:flex;align-items:center;gap:8px;margin:2px 0"><input type="checkbox" id="imf_coniva" checked style="width:auto"/> Si el archivo trae columna <strong>pvp</strong> (precio de venta), viene <strong>con IVA</strong></label>
         <label class="btn small" style="cursor:pointer;width:auto;margin:10px 0 0">Elegir archivo…<input type="file" accept=".xlsx,.csv,text/csv,text/plain" style="display:none" onchange="_leerB64(this,n=>imfPrever(n))"/></label> <span id="imf_fname" class="muted" style="font-size:12.5px;margin-left:8px"></span>
         <div id="imf_res" style="margin-top:14px"></div>`, imfConfirmar); }
     async function imfPrever(nombre){ document.getElementById("imf_fname").textContent=nombre;
-      try{ const r=await api("/importar/factura-proveedor",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:true,proveedorTexto:val("imf_prov")||null,fecha:val("imf_fecha")||null,soloArticulos:document.getElementById("imf_solo").checked,preciosConIva:document.getElementById("imf_coniva").checked})}); _impMsgs("imf_res",r); }
+      try{ const r=await api("/importar/factura-proveedor",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:true,proveedorTexto:val("imf_prov")||null,proveedorNif:val("imf_nif")||null,numeroFactura:val("imf_num")||null,fecha:val("imf_fecha")||null,soloArticulos:document.getElementById("imf_solo").checked,preciosConIva:document.getElementById("imf_coniva").checked})}); _impMsgs("imf_res",r); }
       catch(e){ document.getElementById("imf_res").innerHTML=`<div class="muted">${e.message}</div>`; } }
     async function imfConfirmar(){ if(!_impB64) throw new Error("Elige un archivo primero.");
-      const r=await api("/importar/factura-proveedor",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:false,proveedorTexto:val("imf_prov")||null,fecha:val("imf_fecha")||null,soloArticulos:document.getElementById("imf_solo").checked,preciosConIva:document.getElementById("imf_coniva").checked})});
+      const r=await api("/importar/factura-proveedor",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:false,proveedorTexto:val("imf_prov")||null,proveedorNif:val("imf_nif")||null,numeroFactura:val("imf_num")||null,fecha:val("imf_fecha")||null,soloArticulos:document.getElementById("imf_solo").checked,preciosConIva:document.getElementById("imf_coniva").checked})});
       toast((r.mensajes&&r.mensajes[0])||"Factura importada","ok"); vProductos(); }
     function modalImportarPrecios(){ _impB64=null;
       abrir("Importar precios de venta",`<p class="muted" style="margin:0 0 6px">Sube el Excel/CSV con columnas <strong>ean, precio</strong>. Actualiza el precio de venta de los artículos por su EAN.</p>
@@ -6481,21 +6496,29 @@
     async function impvConfirmar(){ if(!_impB64) throw new Error("Elige un archivo primero.");
       const r=await api("/importar/precios-venta",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:false,preciosConIva:document.getElementById("imp_coniva").checked})});
       toast((r.mensajes&&r.mensajes[0])||"Precios actualizados","ok"); vProductos(); }
-    async function modalGasto(){ const [provs,formas,,acts]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[])]); _cacheFormasPago=formas;
+    // Claves de retención de IRPF (catálogo legal): deciden si la retención va al 111/190 o al 115.
+    let _clavesRet=null;
+    async function clavesRetencion(){ if(!_clavesRet) _clavesRet=await api("/impuestos/claves-retencion").catch(()=>[]); return _clavesRet; }
+    function claveRetOpts(claves,sel,vacia){ return (vacia?`<option value="">${vacia}</option>`:"")+(claves||[]).map(c=>`<option value="${c.codigo}"${c.codigo===sel?" selected":""}>${c.codigo} · ${cpEscapar(c.nombre)}</option>`).join(""); }
+    async function modalGasto(){ const [provs,formas,,acts,claves]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[]),clavesRetencion()]); _cacheFormasPago=formas;
       window._cacheProvGasto=provs;
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo gasto",`<label>Concepto</label><input id="g_conc" placeholder="Ej. Alquiler, suministros…"/>
-        <div class="grid2"><div><label>Proveedor</label><select id="g_prov" onchange="gIrpfProveedor()">${opts}</select></div><div><label>Fecha</label><input id="g_fecha" type="date" value="${hoy}"/></div></div>
+        <div class="grid2"><div><label>Proveedor</label><select id="g_prov" onchange="gIrpfProveedor()">${opts}</select></div><div><label>Fecha de la factura</label><input id="g_fecha" type="date" value="${hoy}"/></div></div>
+        <div class="grid2"><div><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="g_num" maxlength="60"/></div><div><label>NIF del proveedor <span class="tip" data-tip="Se toma de la ficha del proveedor; escríbelo si el proveedor no está dado de alta o su ficha no lo tiene.">i</span></label><input id="g_nif" maxlength="20"/></div></div>
         <div class="grid2"><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div><div><label>IVA</label>${ivaSel("g_iva")}</div></div>
         <div class="grid2"><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF del gasto (p. ej. alquileres 19%, servicios profesionales 15%). Se descuenta del pago al proveedor.">i</span></label><input id="g_irpf" type="number" min="0" max="100" step="0.01" value="0"/></div></div>
+        <div class="grid2"><div><label>Clave de retención <span class="tip" data-tip="Decide en qué modelo se declara la retención: 111 y 190 (G profesionales, H agrícolas) o 115 (alquiler). Solo cuenta si hay retención.">i</span></label><select id="g_clave">${claveRetOpts(claves,"G01")}</select></div><div></div></div>
         <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa el gasto (análisis por actividad y libros de IVA soportado por actividad).">i</span></label><select id="g_actividad">${actOpts}</select></div><div></div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
-        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),fecha:val("g_fecha")||null,porcentajeIrpf:Number(val("g_irpf"))||0,actividadNegocioId:val("g_actividad")||null,formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
+        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,numeroFacturaProveedor:val("g_num")||null,proveedorNif:val("g_nif")||null,claveRetencion:val("g_clave")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),fecha:val("g_fecha")||null,porcentajeIrpf:Number(val("g_irpf"))||0,actividadNegocioId:val("g_actividad")||null,formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
       cpCargar("gasto", null, "g_cp", "cpg"); }
-    // Precarga la retención de IRPF por defecto del proveedor; se puede cambiar o quitar en este gasto.
+    // Precarga del proveedor su retención de IRPF, su clave y su NIF; se pueden cambiar en este gasto.
     function gIrpfProveedor(){ const sel=document.getElementById("g_prov"), inp=document.getElementById("g_irpf"); if(!sel||!inp) return;
-      const p=(window._cacheProvGasto||[]).find(x=>x.id===sel.value); inp.value=(p&&p.porcentajeIrpfDefecto)||0; }
+      const p=(window._cacheProvGasto||[]).find(x=>x.id===sel.value); inp.value=(p&&p.porcentajeIrpfDefecto)||0;
+      const clave=document.getElementById("g_clave"); if(clave) clave.value=(p&&p.claveRetencion)||"G01";
+      const nif=document.getElementById("g_nif"); if(nif) nif.value=p?(p.nifFiscal||p.nifIva||""):""; }
     async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");

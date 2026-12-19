@@ -10,7 +10,9 @@ using AlxorCore.Nucleo.Resultados;
 namespace AlxorCore.Api.Endpoints;
 
 /// <summary>Petición de importación de factura de proveedor (Excel/CSV en base64).</summary>
-public sealed record ImportarFacturaPeticion(string ContenidoBase64, bool Previsualizar = true, string? ProveedorTexto = null, string? Fecha = null, bool SoloArticulos = false, bool PreciosConIva = true);
+public sealed record ImportarFacturaPeticion(
+    string ContenidoBase64, bool Previsualizar = true, string? ProveedorTexto = null, string? Fecha = null, bool SoloArticulos = false, bool PreciosConIva = true,
+    string? NumeroFactura = null, string? ProveedorNif = null);
 
 /// <summary>Petición de importación de precios de venta por EAN.</summary>
 public sealed record ImportarPreciosPeticion(string ContenidoBase64, bool Previsualizar = true, bool PreciosConIva = true);
@@ -219,8 +221,10 @@ public static class EndpointsImportacionCompras
             : $"Factura de {peticion.ProveedorTexto!.Trim()}";
         foreach (var (iva, baseImp) in baseporIva.Where(x => x.Value > 0m))
         {
+            // Un gasto por tipo de IVA, todos con el nº de la misma factura (el SII los agrupa en un registro).
             await gasto.EjecutarAsync(empresaId, new RegistrarGastoComando(
-                Concepto: concepto, BaseImponible: baseImp, ProveedorTexto: peticion.ProveedorTexto, CodigoIva: iva, Fecha: fecha), ct).ConfigureAwait(false);
+                Concepto: concepto, BaseImponible: baseImp, ProveedorTexto: peticion.ProveedorTexto, CodigoIva: iva, Fecha: fecha,
+                NumeroFacturaProveedor: peticion.NumeroFactura, ProveedorNif: peticion.ProveedorNif), ct).ConfigureAwait(false);
         }
 
         mensajes.Add($"Creados {creados} artículo(s). Gasto registrado en {baseporIva.Count(x => x.Value > 0m)} tipo(s) de IVA.");

@@ -23,6 +23,9 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.GetEnvironmentVariable("ALXOR_TEST_CONEXION")
         ?? "Host=localhost;Port=5432;Database=alxor_test;Username=postgres;Password=postgres";
 
+    /// <summary>Cadena de conexión de la base de pruebas (rol propietario).</summary>
+    internal static string Conexion => CadenaConexion;
+
     static FabricaApiPruebas()
     {
         // El host lee la cadena de conexión de forma anticipada al registrar los módulos

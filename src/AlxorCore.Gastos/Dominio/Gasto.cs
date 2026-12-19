@@ -27,6 +27,12 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public const int LongitudMaximaConcepto = 200;
     public const decimal IrpfMaximo = 60m;
 
+    /// <summary>Longitud máxima del nº de la factura del proveedor (la del SII, NumSerieFacturaEmisor).</summary>
+    public const int LongitudMaximaNumeroFactura = 60;
+
+    /// <summary>Longitud máxima del NIF del proveedor (NIF español o NIF-IVA extranjero).</summary>
+    public const int LongitudMaximaNif = 20;
+
     private Gasto(Guid id)
         : base(id, Guid.Empty)
     {
@@ -83,6 +89,25 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public decimal PorcentajeIrpf { get; private set; }
 
     public decimal RetencionIrpf { get; private set; }
+
+    /// <summary>
+    /// Número de la factura tal como la expidió el proveedor (su serie y número). Es el que identifica la
+    /// factura en el libro registro de recibidas y en el SII. Null si el gasto no tiene factura (tique).
+    /// </summary>
+    public string? NumeroFacturaProveedor { get; private set; }
+
+    /// <summary>
+    /// NIF del proveedor en el momento del gasto (copia de la ficha, o el tecleado si el proveedor es texto
+    /// libre). Puede ser un NIF-IVA extranjero (prefijo de país). Lo usan el libro de recibidas, el SII y
+    /// los modelos de retenciones.
+    /// </summary>
+    public string? ProveedorNif { get; private set; }
+
+    /// <summary>
+    /// Clave de retención (<see cref="ClaveRetencion"/>) con la que se declara la retención de este gasto:
+    /// decide si va al 111/190 o al 115 y con qué clave y subclave. Null si el gasto no tiene retención.
+    /// </summary>
+    public string? ClaveRetencion { get; private set; }
 
     public decimal Total { get; private set; }
 
@@ -141,6 +166,58 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
             codigoIva, porcentajeIva, porcentajeIrpf, reloj.AhoraUtc);
         gasto.RegistrarEvento(new GastoRegistrado(gasto.Id, empresaId, gasto.Total, reloj.AhoraUtc));
         return Resultado.Ok(gasto);
+    }
+
+    /// <summary>
+    /// Fija los datos de la factura del proveedor: su número y el NIF del proveedor. El NIF se guarda en
+    /// mayúsculas y sin espacios, guiones ni puntos. Vacío = sin dato.
+    /// </summary>
+    public Resultado EstablecerFacturaProveedor(string? numeroFactura, string? nif)
+    {
+        var numero = Normalizar(numeroFactura);
+        if (numero is not null && numero.Length > LongitudMaximaNumeroFactura)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.numero_factura_largo",
+                $"El nº de la factura del proveedor admite hasta {LongitudMaximaNumeroFactura} caracteres."));
+        }
+
+        var nifLimpio = NormalizarNif(nif);
+        if (nifLimpio is not null && nifLimpio.Length > LongitudMaximaNif)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.nif_largo", $"El NIF del proveedor admite hasta {LongitudMaximaNif} caracteres."));
+        }
+
+        NumeroFacturaProveedor = numero;
+        ProveedorNif = nifLimpio;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Fija la clave de retención. Sin retención no hay clave; con retención y sin clave indicada se
+    /// aplica la de por defecto (G01). Rechaza una clave que no existe.
+    /// </summary>
+    public Resultado EstablecerClaveRetencion(string? clave)
+    {
+        var normalizada = Nucleo.Comun.ClaveRetencion.Normalizar(clave);
+        if (normalizada.EsFallo)
+        {
+            return Resultado.Fallo(normalizada.Error);
+        }
+
+        ClaveRetencion = PorcentajeIrpf > 0m ? normalizada.Valor ?? Nucleo.Comun.ClaveRetencion.PorDefecto.Codigo : null;
+        return Resultado.Ok();
+    }
+
+    /// <summary>NIF en mayúsculas, sin espacios, guiones ni puntos (null si queda vacío).</summary>
+    public static string? NormalizarNif(string? nif)
+    {
+        if (string.IsNullOrWhiteSpace(nif))
+        {
+            return null;
+        }
+
+        var limpio = new string(nif.Where(c => !char.IsWhiteSpace(c) && c is not '-' and not '.').ToArray()).ToUpperInvariant();
+        return limpio.Length == 0 ? null : limpio;
     }
 
     /// <summary>Clasifica el gasto en una actividad de negocio (snapshot del proveedor). Null/vacío = sin actividad.</summary>

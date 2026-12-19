@@ -37,6 +37,11 @@ contabilizar* en vez de asentarse al instante. El contable dispone de un **panel
 - ve **por qué** no se contabilizó un documento: el pendiente guarda su `ultimoError` (también cuando
   falla la contabilización automática) y lo limpia al contabilizarlo.
 
+La referencia del pendiente de un gasto es `Fra. {nº de la factura del proveedor} · {concepto}`.
+Referencia y clasificación se recortan a 80 caracteres y el tercero a 200 al crear el pendiente
+(`DocumentoPendiente.LongitudMaxima*`): antes un concepto de más de 80 hacía fallar el encolado y el
+gasto nunca llegaba al panel.
+
 El puerto compartido `IColaContabilizacion` (en `AlxorCore.Nucleo`) recibe los documentos desde
 Facturación, Gastos, Recepción y Compras sin que esos módulos conozcan Contabilidad. Su
 implementación (`EncolarDocumento`) crea el pendiente y —solo si la empresa activó la

@@ -33,6 +33,8 @@ internal sealed class ContabilizadorSegunModo : IContabilizador
             CodigoIva: datos.CodigoIva,
             PorcentajeIrpf: datos.PorcentajeIrpf,
             Fecha: datos.Fecha,
+            NumeroFacturaProveedor: datos.NumeroFactura,
+            ProveedorNif: datos.ProveedorNif,
             BaseReconocidaPendiente: datos.BaseReconocidaPendiente);
 
         var gasto = await _registrarGasto.EjecutarAsync(empresaId, comando, solicitanteUsuarioId, ct).ConfigureAwait(false);

@@ -13,7 +13,7 @@ public sealed class RecepcionEndpointsTests : IClassFixture<FabricaApiPruebas>
     public RecepcionEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record FacturaRecibidaResp(Guid Id, string Estado, string NombreArchivo, long TamanoBytes, string? ProveedorTexto, decimal? BaseImponible, Guid? GastoId);
-    private sealed record GastoResp(Guid Id, string Concepto, decimal BaseImponible, decimal CuotaIva, decimal Total);
+    private sealed record GastoResp(Guid Id, string Concepto, decimal BaseImponible, decimal CuotaIva, decimal Total, string? NumeroFacturaProveedor);
 
     private static string PdfDemo() => Convert.ToBase64String(new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34 }); // "%PDF-1.4"
 
@@ -72,7 +72,9 @@ public sealed class RecepcionEndpointsTests : IClassFixture<FabricaApiPruebas>
         gasto.BaseImponible.Should().Be(300m);
         gasto.CuotaIva.Should().Be(63m);
         gasto.Total.Should().Be(363m);
-        gasto.Concepto.Should().Contain("P-2026-88");
+        // El nº de la factura del proveedor va en su propio campo (SII, libro de IVA), no en el concepto.
+        gasto.NumeroFacturaProveedor.Should().Be("P-2026-88");
+        gasto.Concepto.Should().Be("Factura de Suministros Ebro SL");
     }
 
     [Fact]

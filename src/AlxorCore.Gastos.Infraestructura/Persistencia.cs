@@ -53,6 +53,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.PorcentajeIrpf).HasColumnName("porcentaje_irpf").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(g => g.RetencionIrpf).HasColumnName("retencion_irpf").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(g => g.NumeroFacturaProveedor).HasColumnName("numero_factura_proveedor").HasMaxLength(Gasto.LongitudMaximaNumeroFactura);
+        builder.Property(g => g.ProveedorNif).HasColumnName("proveedor_nif").HasMaxLength(Gasto.LongitudMaximaNif);
+        builder.Property(g => g.ClaveRetencion).HasColumnName("clave_retencion").HasMaxLength(3);
         builder.Property(g => g.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(g => g.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -124,7 +127,9 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(g =>
                 EF.Functions.ILike(g.Concepto, patron) ||
-                (g.ProveedorTexto != null && EF.Functions.ILike(g.ProveedorTexto, patron)));
+                (g.ProveedorTexto != null && EF.Functions.ILike(g.ProveedorTexto, patron)) ||
+                (g.NumeroFacturaProveedor != null && EF.Functions.ILike(g.NumeroFacturaProveedor, patron)) ||
+                (g.ProveedorNif != null && EF.Functions.ILike(g.ProveedorNif, patron)));
         }
 
         if (!string.IsNullOrWhiteSpace(filtro.Estado) && Enum.TryParse<EstadoGasto>(filtro.Estado, ignoreCase: true, out var estado))

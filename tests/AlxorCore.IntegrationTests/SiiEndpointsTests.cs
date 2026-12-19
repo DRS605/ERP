@@ -43,13 +43,18 @@ public sealed class SiiEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task El_sii_de_recibidas_incluye_el_gasto_del_periodo()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PostAsJsonAsync("/gastos", new { Concepto = "Suministros marzo", BaseImponible = 200m, CodigoIva = "IVA21", Fecha = "2026-03-10" });
+        await cliente.PostAsJsonAsync("/gastos", new
+        {
+            Concepto = "Suministros marzo", BaseImponible = 200m, CodigoIva = "IVA21", Fecha = "2026-03-10",
+            ProveedorTexto = "Suministros Turia SL", ProveedorNif = "B12345674", NumeroFacturaProveedor = "ST-301",
+        });
 
         var r = await cliente.GetAsync("/informes/sii?tipo=Recibidas&ejercicio=2026&periodo=3");
         r.StatusCode.Should().Be(HttpStatusCode.OK);
         var xml = await r.Content.ReadAsStringAsync();
         xml.Should().Contain("SuministroLRFacturasRecibidas");
         xml.Should().Contain("Suministros marzo");
+        xml.Should().Contain("ST-301");
         xml.Should().Contain("CuotaDeducible");
     }
 

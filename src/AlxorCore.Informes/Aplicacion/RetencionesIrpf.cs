@@ -6,8 +6,10 @@ using AlxorCore.Terceros.Aplicacion;
 namespace AlxorCore.Informes.Aplicacion;
 
 /// <summary>
-/// Un perceptor de rendimientos con retención de IRPF practicada por la empresa (normalmente un
-/// proveedor autónomo/profesional), con el total de percepciones y de retenciones del periodo.
+/// Un perceptor de rendimientos con retención de IRPF practicada por la empresa (un profesional, un
+/// agricultor, un arrendador…), con el total de percepciones y de retenciones del periodo para una clave.
+/// <paramref name="Clave"/> y <paramref name="Subclave"/> son las del modelo 190 (G/H y 01…04); para el
+/// arrendamiento, la clave es <c>ARR</c> y la subclave va vacía.
 /// </summary>
 public sealed record PerceptorRetencionDto(
     string Clave,
@@ -16,7 +18,8 @@ public sealed record PerceptorRetencionDto(
     string? Nif,
     string? Provincia,
     decimal BasePercepciones,
-    decimal Retenciones);
+    decimal Retenciones,
+    string Subclave = "01");
 
 /// <summary>
 /// Resumen del <b>modelo 111</b> (retenciones e ingresos a cuenta del IRPF, autoliquidación
@@ -34,6 +37,20 @@ public sealed record Modelo111Dto(
     decimal TotalAIngresar);
 
 /// <summary>
+/// Resumen del <b>modelo 115</b> (retenciones sobre arrendamientos de inmuebles urbanos, trimestral): las
+/// retenciones practicadas a los arrendadores (gastos con clave ARR). Lista los arrendadores para
+/// preparar el resumen anual (modelo 180), que pide además los datos del inmueble.
+/// </summary>
+public sealed record Modelo115Dto(
+    int Anio,
+    int Trimestre,
+    int NumeroPerceptores,
+    decimal BaseRetenciones,
+    decimal Retenciones,
+    decimal TotalAIngresar,
+    IReadOnlyList<PerceptorRetencionDto> Perceptores);
+
+/// <summary>
 /// Resumen del <b>modelo 190</b> (resumen anual de retenciones e ingresos a cuenta del IRPF): el
 /// detalle, perceptor a perceptor, de las retenciones practicadas durante el ejercicio (la suma de
 /// los cuatro modelos 111). Los perceptores sin NIF (gastos sin proveedor en la ficha) se listan en
@@ -48,18 +65,14 @@ public sealed record Modelo190Dto(
     IReadOnlyList<PerceptorRetencionDto> PerceptoresSinNif);
 
 /// <summary>
-/// Caso de uso: calcula los modelos 111 (trimestral) y 190 (anual) de retenciones de IRPF a partir
-/// de los gastos con retención y del maestro de proveedores. Es una <b>ayuda</b> para preparar la
-/// declaración con la gestoría.
+/// Caso de uso: calcula los modelos 111 (trimestral), 190 (anual) y 115 (trimestral, arrendamientos) de
+/// retenciones de IRPF a partir de los gastos con retención y del maestro de proveedores. Cada gasto se
+/// declara con su clave de retención (la suya o, si no la tiene, la de la ficha del proveedor; G01 por
+/// defecto): las claves G y H van al 111 y al 190; la de arrendamiento, al 115. Es una <b>ayuda</b>
+/// para preparar la declaración con la gestoría.
 /// </summary>
 public sealed class GenerarRetencionesIrpf
 {
-    /// <summary>
-    /// Clave del modelo 190 para rendimientos de actividades económicas (actividades profesionales):
-    /// es la que corresponde a las retenciones que un autónomo/pyme practica a otros profesionales.
-    /// </summary>
-    public const string ClaveActividadesProfesionales = "G";
-
     private readonly IConsultaGastos _gastos;
     private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
@@ -74,23 +87,34 @@ public sealed class GenerarRetencionesIrpf
     public async Task<Modelo111Dto> Modelo111Async(Guid empresaId, int anio, int trimestre, CancellationToken ct = default)
     {
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
-        var perceptores = await PerceptoresAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+        var perceptores = await PerceptoresAsync(empresaId, desde, hasta, ModeloRetencion.Modelo111, ct).ConfigureAwait(false);
         var todos = perceptores.ConNif.Concat(perceptores.SinNif).ToList();
 
         var basePercepciones = Redondeo.Dos(todos.Sum(p => p.BasePercepciones));
         var retenciones = Redondeo.Dos(todos.Sum(p => p.Retenciones));
-        return new Modelo111Dto(anio, trimestre, todos.Count, basePercepciones, retenciones, retenciones);
+        return new Modelo111Dto(anio, trimestre, ContarPerceptores(todos), basePercepciones, retenciones, retenciones);
+    }
+
+    public async Task<Modelo115Dto> Modelo115Async(Guid empresaId, int anio, int trimestre, CancellationToken ct = default)
+    {
+        var (desde, hasta) = RangoTrimestre(anio, trimestre);
+        var perceptores = await PerceptoresAsync(empresaId, desde, hasta, ModeloRetencion.Modelo115, ct).ConfigureAwait(false);
+        var todos = perceptores.ConNif.Concat(perceptores.SinNif).ToList();
+
+        var baseRetenciones = Redondeo.Dos(todos.Sum(p => p.BasePercepciones));
+        var retenciones = Redondeo.Dos(todos.Sum(p => p.Retenciones));
+        return new Modelo115Dto(anio, trimestre, ContarPerceptores(todos), baseRetenciones, retenciones, retenciones, todos);
     }
 
     public async Task<Modelo190Dto> Modelo190Async(Guid empresaId, int anio, CancellationToken ct = default)
     {
         var desde = new DateOnly(anio, 1, 1);
         var hasta = new DateOnly(anio, 12, 31);
-        var perceptores = await PerceptoresAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+        var perceptores = await PerceptoresAsync(empresaId, desde, hasta, ModeloRetencion.Modelo111, ct).ConfigureAwait(false);
 
         var totalPercepciones = Redondeo.Dos(perceptores.ConNif.Concat(perceptores.SinNif).Sum(p => p.BasePercepciones));
         var totalRetenciones = Redondeo.Dos(perceptores.ConNif.Concat(perceptores.SinNif).Sum(p => p.Retenciones));
-        var numero = perceptores.ConNif.Count + perceptores.SinNif.Count;
+        var numero = ContarPerceptores(perceptores.ConNif.Concat(perceptores.SinNif));
         return new Modelo190Dto(anio, numero, totalPercepciones, totalRetenciones, perceptores.ConNif, perceptores.SinNif);
     }
 
@@ -116,46 +140,59 @@ public sealed class GenerarRetencionesIrpf
         return FicheroModelo190.Generar(declarante, modelo);
     }
 
-    /// <summary>Agrupa los gastos con retención del periodo por perceptor, resolviendo NIF y datos del maestro.</summary>
+    /// <summary>
+    /// Agrupa los gastos con retención del periodo que van al <paramref name="modelo"/> por perceptor y
+    /// clave, con el NIF y la provincia de la ficha (o el NIF guardado en el gasto si el proveedor es texto
+    /// libre).
+    /// </summary>
     private async Task<(List<PerceptorRetencionDto> ConNif, List<PerceptorRetencionDto> SinNif)> PerceptoresAsync(
-        Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
+        Guid empresaId, DateOnly desde, DateOnly hasta, ModeloRetencion modelo, CancellationToken ct)
     {
         var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
         var proveedores = await _proveedores.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
         var mapa = proveedores.ToDictionary(p => p.Id);
 
+        ClaveRetencion ClaveDe(GastoDto g) => ClaveRetencion.DeCodigoOPorDefecto(
+            !string.IsNullOrWhiteSpace(g.ClaveRetencion) ? g.ClaveRetencion
+            : g.ProveedorId is { } id && mapa.TryGetValue(id, out var prov) ? prov.ClaveRetencion
+            : null);
+
         var conRetencion = gastos
             .Where(g => EstadosGasto.Computa(g.Estado) && g.RetencionIrpf > 0m && g.Fecha >= desde && g.Fecha <= hasta)
+            .Select(g => (Gasto: g, Clave: ClaveDe(g)))
+            .Where(x => x.Clave.Modelo == modelo)
             .ToList();
 
         var lineas = conRetencion
-            .GroupBy(g => g.ProveedorId is { } id ? "id:" + id : "txt:" + (g.ProveedorTexto ?? "Sin proveedor"))
+            .GroupBy(x => (Perceptor: ClavePerceptor(x.Gasto), x.Clave.Codigo))
             .Select(grupo =>
             {
-                var primero = grupo.First();
+                var primero = grupo.First().Gasto;
+                var clave = grupo.First().Clave;
                 string nombre;
                 string? nif;
                 string? provincia = null;
                 if (primero.ProveedorId is { } id && mapa.TryGetValue(id, out var prov))
                 {
                     nombre = prov.Nombre;
-                    nif = string.IsNullOrWhiteSpace(prov.NifFiscal) ? null : prov.NifFiscal;
+                    nif = !string.IsNullOrWhiteSpace(prov.NifFiscal) ? prov.NifFiscal : primero.ProveedorNif;
                     provincia = string.IsNullOrWhiteSpace(prov.Provincia) ? null : prov.Provincia;
                 }
                 else
                 {
                     nombre = primero.ProveedorTexto ?? "Sin proveedor";
-                    nif = null;
+                    nif = grupo.Select(x => x.Gasto.ProveedorNif).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
                 }
 
                 return new PerceptorRetencionDto(
-                    ClaveActividadesProfesionales,
+                    clave.Clave,
                     primero.ProveedorId,
                     nombre,
-                    nif,
+                    string.IsNullOrWhiteSpace(nif) ? null : nif,
                     provincia,
-                    Redondeo.Dos(grupo.Sum(x => x.BaseImponible)),
-                    Redondeo.Dos(grupo.Sum(x => x.RetencionIrpf)));
+                    Redondeo.Dos(grupo.Sum(x => x.Gasto.BaseImponible)),
+                    Redondeo.Dos(grupo.Sum(x => x.Gasto.RetencionIrpf)),
+                    clave.Subclave);
             })
             .OrderByDescending(p => p.Retenciones)
             .ToList();
@@ -164,6 +201,16 @@ public sealed class GenerarRetencionesIrpf
         var sinNif = lineas.Where(l => l.Nif is not { Length: > 0 }).ToList();
         return (conNif, sinNif);
     }
+
+    /// <summary>Un perceptor es el proveedor de la ficha, o el NIF (o el nombre) si es texto libre.</summary>
+    private static string ClavePerceptor(GastoDto g) =>
+        g.ProveedorId is { } id ? "id:" + id
+        : !string.IsNullOrWhiteSpace(g.ProveedorNif) ? "nif:" + g.ProveedorNif.Trim().ToUpperInvariant()
+        : "txt:" + (g.ProveedorTexto ?? "Sin proveedor");
+
+    /// <summary>Nº de perceptores distintos (uno con dos claves cuenta una vez).</summary>
+    private static int ContarPerceptores(IEnumerable<PerceptorRetencionDto> perceptores) =>
+        perceptores.Select(p => p.ProveedorId is { } id ? "id:" + id : "nif:" + (p.Nif ?? p.Nombre)).Distinct().Count();
 
     private static (DateOnly Desde, DateOnly Hasta) RangoTrimestre(int anio, int trimestre)
     {

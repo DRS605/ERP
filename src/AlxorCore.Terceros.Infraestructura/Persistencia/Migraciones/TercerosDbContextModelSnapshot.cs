@@ -628,6 +628,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("ClaveRetencion")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("clave_retencion");
+
                     b.Property<string>("Codigo")
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")

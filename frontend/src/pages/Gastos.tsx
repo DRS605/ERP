@@ -19,9 +19,27 @@ interface Gasto {
   retencionIrpf: number;
   total: number;
   estado: string;
+  numeroFacturaProveedor: string | null;
+  proveedorNif: string | null;
+  claveRetencion: string | null;
 }
-interface Proveedor { id: string; nombre: string; }
+interface Proveedor {
+  id: string;
+  nombre: string;
+  nifFiscal?: string | null;
+  nifIva?: string | null;
+  porcentajeIrpfDefecto?: number;
+  claveRetencion?: string | null;
+}
 interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
+interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
+
+const ESTADOS: Record<string, { texto: string; clase: string }> = {
+  Registrado: { texto: "Registrado", clase: "ok" },
+  PendienteAprobacion: { texto: "Pendiente de aprobación", clase: "warn" },
+  Anulado: { texto: "Anulado", clase: "err" },
+};
+const nifDe = (p?: Proveedor) => (p?.nifFiscal || p?.nifIva || "").trim();
 
 const IVA_FALLBACK: Impuesto[] = [
   { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
@@ -34,19 +52,31 @@ interface Form {
   concepto: string;
   proveedorId: string;
   proveedorTexto: string;
+  proveedorNif: string;
+  numeroFacturaProveedor: string;
   baseImponible: string;
   codigoIva: string;
   porcentajeIrpf: string;
+  claveRetencion: string;
   fecha: string;
 }
+interface FormEdicion {
+  concepto: string;
+  fecha: string;
+  numeroFacturaProveedor: string;
+  proveedorNif: string;
+  claveRetencion: string;
+}
 const hoy = () => new Date().toISOString().slice(0, 10);
-const vacio = (): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", baseImponible: "", codigoIva: "IVA21", porcentajeIrpf: "0", fecha: hoy() });
+const vacio = (): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva: "IVA21", porcentajeIrpf: "0", claveRetencion: "", fecha: hoy() });
 
 export function Gastos() {
   const toast = useToast();
   const [gastos, setGastos] = useState<Gasto[] | null>(null);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [impuestos, setImpuestos] = useState<Impuesto[]>(IVA_FALLBACK);
+  const [claves, setClaves] = useState<ClaveRetencion[]>([]);
+  const [edicion, setEdicion] = useState<FormEdicion | null>(null);
   const [error, setError] = useState("");
   const [creando, setCreando] = useState(false);
   const [detalle, setDetalle] = useState<Gasto | null>(null);
@@ -59,27 +89,69 @@ export function Gastos() {
   useEffect(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
     api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
+    api.get<ClaveRetencion[]>("/impuestos/claves-retencion").then(setClaves).catch(() => setClaves([]));
   }, []);
 
-  const nombreProveedor = useMemo(() => new Map(proveedores.map((p) => [p.id, p.nombre])), [proveedores]);
-  const quienEs = (g: Gasto) => g.proveedorTexto || (g.proveedorId ? nombreProveedor.get(g.proveedorId) ?? "Proveedor" : "—");
+  const porId = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);
+  const quienEs = (g: Gasto) => g.proveedorTexto || (g.proveedorId ? porId.get(g.proveedorId)?.nombre ?? "Proveedor" : "—");
+  const nifFicha = nifDe(porId.get(form.proveedorId));
+  const nombreClave = (codigo: string | null) => (codigo ? claves.find((c) => c.codigo === codigo)?.nombre ?? codigo : "");
 
   function abrirNuevo() {
     setForm(vacio());
     setCreando(true);
   }
+  function elegirProveedor(id: string) {
+    const p = porId.get(id);
+    setForm({
+      ...form,
+      proveedorId: id,
+      proveedorNif: p ? nifDe(p) : form.proveedorNif,
+      porcentajeIrpf: p && p.porcentajeIrpfDefecto ? String(p.porcentajeIrpfDefecto) : form.porcentajeIrpf,
+      claveRetencion: p?.claveRetencion ?? form.claveRetencion,
+    });
+  }
   async function guardar() {
+    const irpf = Number(form.porcentajeIrpf) || 0;
     await api.post("/gastos", {
       concepto: form.concepto.trim(),
       baseImponible: Number(form.baseImponible) || 0,
       proveedorId: form.proveedorId || null,
       proveedorTexto: form.proveedorId ? null : form.proveedorTexto.trim() || null,
+      proveedorNif: form.proveedorNif.trim() || null,
+      numeroFacturaProveedor: form.numeroFacturaProveedor.trim() || null,
       codigoIva: form.codigoIva,
-      porcentajeIrpf: Number(form.porcentajeIrpf) || 0,
+      porcentajeIrpf: irpf,
+      claveRetencion: irpf > 0 ? form.claveRetencion || null : null,
       fecha: form.fecha || null,
     });
     setCreando(false);
     toast("Gasto registrado.", "ok");
+    cargar();
+  }
+  function abrirEdicion(g: Gasto) {
+    setEdicion({
+      concepto: g.concepto,
+      fecha: g.fecha,
+      numeroFacturaProveedor: g.numeroFacturaProveedor ?? "",
+      proveedorNif: g.proveedorNif ?? "",
+      claveRetencion: g.claveRetencion ?? "",
+    });
+  }
+  async function guardarEdicion() {
+    if (!detalle || !edicion) return;
+    // PUT parcial: solo viajan los campos de esta pantalla; el proveedor y los importes se conservan.
+    const cuerpo: Record<string, unknown> = {
+      concepto: edicion.concepto.trim(),
+      fecha: edicion.fecha,
+      numeroFacturaProveedor: edicion.numeroFacturaProveedor.trim() || null,
+      proveedorNif: edicion.proveedorNif.trim() || null,
+    };
+    if (detalle.porcentajeIrpf > 0) cuerpo.claveRetencion = edicion.claveRetencion || null;
+    const g = await api.put<Gasto>(`/gastos/${detalle.id}`, cuerpo);
+    setDetalle(g);
+    setEdicion(null);
+    toast("Gasto actualizado.", "ok");
     cargar();
   }
   async function anular() {
@@ -96,12 +168,26 @@ export function Gastos() {
 
   const columnas: Columna<Gasto>[] = [
     { clave: "fecha", titulo: "Fecha", render: (g) => fecha(g.fecha) },
-    { clave: "prov", titulo: "Proveedor", render: (g) => quienEs(g) },
-    { clave: "concepto", titulo: "Concepto", render: (g) => g.concepto },
+    {
+      clave: "prov", titulo: "Proveedor", render: (g) => (
+        <div>
+          <div>{quienEs(g)}</div>
+          {g.proveedorNif && <div className="mono muted" style={{ fontSize: 12 }}>{g.proveedorNif}</div>}
+        </div>
+      ),
+    },
+    {
+      clave: "concepto", titulo: "Concepto", render: (g) => (
+        <div>
+          <div>{g.concepto}</div>
+          {g.numeroFacturaProveedor && <div className="muted" style={{ fontSize: 12 }}>Fra. {g.numeroFacturaProveedor}</div>}
+        </div>
+      ),
+    },
     { clave: "base", titulo: "Base", numerica: true, render: (g) => eur(g.baseImponible) },
     { clave: "iva", titulo: "IVA", numerica: true, render: (g) => `${g.porcentajeIva}%` },
     { clave: "total", titulo: "Total", numerica: true, render: (g) => <strong>{eur(g.total)}</strong> },
-    { clave: "estado", titulo: "Estado", render: (g) => (g.estado === "Anulado" ? <span className="pill err">Anulado</span> : <span className="pill ok">{g.estado}</span>) },
+    { clave: "estado", titulo: "Estado", render: (g) => <span className={`pill ${ESTADOS[g.estado]?.clase ?? "ok"}`}>{ESTADOS[g.estado]?.texto ?? g.estado}</span> },
   ];
 
   return (
@@ -118,13 +204,22 @@ export function Gastos() {
         </div>
       )}
 
-      {detalle && (
+      {detalle && !edicion && (
         <Modal titulo="Gasto" onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <div><div className="muted" style={{ fontSize: 12 }}>Proveedor</div><strong>{quienEs(detalle)}</strong></div>
-            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Fecha</div><strong>{fecha(detalle.fecha)}</strong></div>
+            <div>
+              <div className="muted" style={{ fontSize: 12 }}>Proveedor</div>
+              <strong>{quienEs(detalle)}</strong>
+              <div className="mono" style={{ fontSize: 12.5 }}>{detalle.proveedorNif ?? <span style={{ color: "var(--neg)" }}>Sin NIF</span>}</div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div className="muted" style={{ fontSize: 12 }}>Factura del proveedor</div>
+              <strong>{detalle.numeroFacturaProveedor ?? <span style={{ color: "var(--neg)" }}>Sin número</span>}</strong>
+              <div style={{ fontSize: 12.5 }}>{fecha(detalle.fecha)}</div>
+            </div>
           </div>
           <p style={{ marginTop: 10 }}>{detalle.concepto}</p>
+          {detalle.claveRetencion && <p style={{ fontSize: 12.5 }}>Clave de retención: <strong>{detalle.claveRetencion}</strong> · {nombreClave(detalle.claveRetencion)}</p>}
           <div style={{ maxWidth: 280, marginLeft: "auto", marginTop: 8 }}>
             <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
             <Tot etiqueta={`IVA (${detalle.porcentajeIva}%)`} valor={eur(detalle.cuotaIva)} />
@@ -132,9 +227,38 @@ export function Gastos() {
             <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {detalle.estado !== "Anulado" && (
-            <div style={{ marginTop: 18, textAlign: "right" }}>
+            <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button className="btn small secondary" onClick={anular} style={{ color: "var(--neg)" }}>Anular gasto</button>
+              <button className="btn small" onClick={() => abrirEdicion(detalle)}>Editar</button>
             </div>
+          )}
+        </Modal>
+      )}
+
+      {detalle && edicion && (
+        <Modal titulo="Editar gasto" onGuardar={guardarEdicion} onCerrar={() => setEdicion(null)}>
+          <label htmlFor="eg_concepto">Concepto</label>
+          <input id="eg_concepto" value={edicion.concepto} onChange={(e) => setEdicion({ ...edicion, concepto: e.target.value })} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="eg_num">Nº factura del proveedor</label>
+              <input id="eg_num" maxLength={60} value={edicion.numeroFacturaProveedor} onChange={(e) => setEdicion({ ...edicion, numeroFacturaProveedor: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="eg_fecha">Fecha de la factura</label>
+              <input id="eg_fecha" type="date" value={edicion.fecha} onChange={(e) => setEdicion({ ...edicion, fecha: e.target.value })} />
+            </div>
+          </div>
+          <label htmlFor="eg_nif">NIF del proveedor</label>
+          <input id="eg_nif" maxLength={20} value={edicion.proveedorNif} onChange={(e) => setEdicion({ ...edicion, proveedorNif: e.target.value })} disabled={!!nifDe(porId.get(detalle.proveedorId ?? ""))} />
+          {detalle.porcentajeIrpf > 0 && (
+            <>
+              <label htmlFor="eg_clave">Clave de retención</label>
+              <select id="eg_clave" value={edicion.claveRetencion} onChange={(e) => setEdicion({ ...edicion, claveRetencion: e.target.value })}>
+                <option value="">G01 (por defecto)</option>
+                {claves.map((c) => (<option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre}</option>))}
+              </select>
+            </>
           )}
         </Modal>
       )}
@@ -144,13 +268,23 @@ export function Gastos() {
           <label htmlFor="g_concepto">Concepto</label>
           <input id="g_concepto" value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} placeholder="p. ej. Suministro eléctrico" />
           <label htmlFor="g_prov">Proveedor</label>
-          <select id="g_prov" value={form.proveedorId} onChange={(e) => setForm({ ...form, proveedorId: e.target.value })}>
+          <select id="g_prov" value={form.proveedorId} onChange={(e) => elegirProveedor(e.target.value)}>
             <option value="">— Escribir proveedor —</option>
             {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
           </select>
           {!form.proveedorId && (
-            <input style={{ marginTop: 6 }} value={form.proveedorTexto} onChange={(e) => setForm({ ...form, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor (texto libre)" />
+            <input style={{ marginTop: 6 }} value={form.proveedorTexto} onChange={(e) => setForm({ ...form, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor (texto libre)" aria-label="Nombre del proveedor" />
           )}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="g_num">Nº factura del proveedor</label>
+              <input id="g_num" maxLength={60} value={form.numeroFacturaProveedor} onChange={(e) => setForm({ ...form, numeroFacturaProveedor: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="g_nif">NIF del proveedor</label>
+              <input id="g_nif" maxLength={20} value={nifFicha || form.proveedorNif} disabled={!!nifFicha} onChange={(e) => setForm({ ...form, proveedorNif: e.target.value })} />
+            </div>
+          </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="g_base">Base (€)</label>
@@ -167,7 +301,16 @@ export function Gastos() {
               <input id="g_irpf" type="number" value={form.porcentajeIrpf} onChange={(e) => setForm({ ...form, porcentajeIrpf: e.target.value })} />
             </div>
           </div>
-          <label htmlFor="g_fecha">Fecha</label>
+          {Number(form.porcentajeIrpf) > 0 && (
+            <>
+              <label htmlFor="g_clave">Clave de retención</label>
+              <select id="g_clave" value={form.claveRetencion} onChange={(e) => setForm({ ...form, claveRetencion: e.target.value })}>
+                <option value="">G01 (por defecto)</option>
+                {claves.map((c) => (<option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre}</option>))}
+              </select>
+            </>
+          )}
+          <label htmlFor="g_fecha">Fecha de la factura</label>
           <input id="g_fecha" type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
         </Modal>
       )}

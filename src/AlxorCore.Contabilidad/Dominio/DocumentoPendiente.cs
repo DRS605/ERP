@@ -38,9 +38,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         Sentido = d.Sentido;
         OrigenTipo = d.OrigenTipo;
         OrigenId = d.OrigenId;
-        Referencia = d.Referencia;
+        Referencia = Recortar(d.Referencia, LongitudMaximaReferencia);
         TerceroId = d.TerceroId;
-        TerceroNombre = d.TerceroNombre;
+        TerceroNombre = Recortar(d.TerceroNombre, LongitudMaximaTercero);
         FechaDocumento = d.FechaDocumento;
         FechaRegistro = d.FechaDocumento;
         BaseImponible = d.BaseImponible;
@@ -52,8 +52,8 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         Total = d.Total;
         BaseReconocidaPendiente = d.BaseReconocidaPendiente;
         ProductoId = d.ProductoId;
-        Familia = d.Familia;
-        TipoTercero = d.TipoTercero;
+        Familia = d.Familia is null ? null : Recortar(d.Familia, LongitudMaximaClasificacion);
+        TipoTercero = d.TipoTercero is null ? null : Recortar(d.TipoTercero, LongitudMaximaClasificacion);
         Estado = EstadoContabilizacion.Pendiente;
         CreadoEn = ahora;
     }
@@ -119,6 +119,13 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     /// <summary>Longitud máxima del motivo guardado.</summary>
     public const int LongitudMaximaError = 500;
 
+    /// <summary>Longitudes de las columnas de texto: lo que las supera se recorta para no perder el documento.</summary>
+    public const int LongitudMaximaReferencia = 80;
+
+    public const int LongitudMaximaTercero = 200;
+
+    public const int LongitudMaximaClasificacion = 80;
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public static DocumentoPendiente Crear(Guid empresaId, DocumentoContabilizable d, DateTimeOffset ahora)
@@ -170,5 +177,11 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         }
 
         Estado = EstadoContabilizacion.Anulado;
+    }
+
+    private static string Recortar(string? texto, int maximo)
+    {
+        var limpio = (texto ?? string.Empty).Trim();
+        return limpio.Length > maximo ? limpio[..maximo] : limpio;
     }
 }

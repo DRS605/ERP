@@ -53,7 +53,11 @@ public sealed class GenerarLibroIva
             asientos = gastos
                 .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
                 .OrderBy(g => g.Fecha)
-                .Select(g => new AsientoIva(g.Fecha, g.Concepto, g.ProveedorTexto ?? string.Empty, null, g.BaseImponible, g.CuotaIva))
+                // Libro de recibidas: el nº con el que el proveedor expidió la factura y su NIF (el concepto
+                // solo si el gasto no tiene factura, p. ej. un tique).
+                .Select(g => new AsientoIva(
+                    g.Fecha, string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor) ? g.Concepto : g.NumeroFacturaProveedor,
+                    g.ProveedorTexto ?? string.Empty, g.ProveedorNif, g.BaseImponible, g.CuotaIva))
                 .ToList();
         }
 

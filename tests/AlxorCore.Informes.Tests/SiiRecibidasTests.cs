@@ -1,0 +1,185 @@
+using System.Xml.Linq;
+using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Informes.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Consultas;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
+using FluentAssertions;
+using Xunit;
+
+namespace AlxorCore.Informes.Tests;
+
+/// <summary>
+/// El libro de facturas recibidas del SII identifica cada factura por el NIF del proveedor, su nº y su
+/// fecha: nada de números inventados ni NIF vacíos. Una factura con varios tipos de IVA (varios gastos)
+/// es un único registro con un DetalleIVA por tipo.
+/// </summary>
+public class SiiRecibidasTests
+{
+    private static readonly Guid Empresa = Guid.NewGuid();
+    private static readonly XNamespace Lr = "https://www2.agenciatributaria.gob.es/static_files/common/internet/dep/aplicaciones/es/aeat/ssii/fact/ws/SuministroLR.xsd";
+
+    private static GastoDto Gasto(string? numero, string? nif, decimal baseImp, decimal porcentajeIva, DateOnly? fecha = null,
+        string proveedor = "Suministros Turia SL", string concepto = "Material", string estado = "Registrado") =>
+        new(Guid.NewGuid(), null, proveedor, concepto, fecha ?? new DateOnly(2026, 3, 10), baseImp, $"IVA{porcentajeIva:0}", porcentajeIva,
+            Math.Round(baseImp * porcentajeIva / 100m, 2), 0m, 0m, baseImp * (1 + (porcentajeIva / 100m)), estado,
+            NumeroFacturaProveedor: numero, ProveedorNif: nif);
+
+    private sealed class FakeFacturas : IConsultaFacturas
+    {
+        public Task<FacturaDto?> ObtenerAsync(Guid facturaId, CancellationToken ct = default) => Task.FromResult<FacturaDto?>(null);
+        public Task<IReadOnlyList<FacturaResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FacturaResumen>>([]);
+        public Task<PaginaResultado<FacturaResumen>> BuscarAsync(Guid e, FiltroFacturas f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<LineaMargenDto>>([]);
+        public Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TotalCentroFactura>>([]);
+        public Task<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>> VencimientosPorFacturaAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>>(new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>());
+    }
+
+    private sealed class FakeGastos(IReadOnlyList<GastoDto> lista) : IConsultaGastos
+    {
+        public Task<GastoDto?> ObtenerAsync(Guid gastoId, CancellationToken ct = default) => Task.FromResult<GastoDto?>(null);
+        public Task<IReadOnlyList<GastoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) => Task.FromResult(lista);
+        public Task<PaginaResultado<GastoDto>> BuscarAsync(Guid e, FiltroGastos f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid e, DateOnly? d, DateOnly? h, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TotalCentroGasto>>([]);
+    }
+
+    private sealed class FakeEmpresas : IConsultaEmpresas
+    {
+        public Task<EmpresaDto?> ObtenerAsync(Guid empresaId, CancellationToken ct = default) => Task.FromResult<EmpresaDto?>(
+            new(Empresa, "B12345674", "Mi Empresa SL", default(RegimenIva), "EUR", "ES", null, null, MetodoValoracion.Estandar, ControlRiesgo.Aviso, "", "", "", "", null, null, null, null, null, null));
+    }
+
+    private static Task<Nucleo.Resultados.Resultado<string>> Generar(params GastoDto[] gastos) =>
+        new GenerarSii(new FakeFacturas(), new FakeGastos(gastos), new FakeEmpresas()).EjecutarAsync(Empresa, TipoLibroSii.Recibidas, 2026, 3);
+
+    [Fact]
+    public async Task Cada_registro_lleva_el_nif_y_el_numero_reales_de_la_factura_del_proveedor()
+    {
+        var r = await Generar(Gasto("FV-2026/0457", "B98765432", 200m, 21m));
+
+        r.EsCorrecto.Should().BeTrue(r.EsFallo ? r.Error.Mensaje : null);
+        var registro = XDocument.Parse(r.Valor).Descendants(Lr + "RegistroLRFacturasRecibidas").Single();
+        var id = registro.Element(Lr + "IDFactura")!;
+        id.Element(Lr + "IDEmisorFactura")!.Element(Lr + "NIF")!.Value.Should().Be("B98765432");
+        id.Element(Lr + "NumSerieFacturaEmisor")!.Value.Should().Be("FV-2026/0457");
+        id.Element(Lr + "FechaExpedicionFacturaEmisor")!.Value.Should().Be("10-03-2026");
+
+        var factura = registro.Element(Lr + "FacturaRecibida")!;
+        var contraparte = factura.Element(Lr + "Contraparte")!;
+        contraparte.Element(Lr + "NombreRazon")!.Value.Should().Be("Suministros Turia SL");
+        contraparte.Element(Lr + "NIF")!.Value.Should().Be("B98765432");
+        factura.Element(Lr + "ImporteTotal")!.Value.Should().Be("242.00");
+        factura.Element(Lr + "CuotaDeducible")!.Value.Should().Be("42.00");
+        r.Valor.Should().NotContain("G2026-");
+    }
+
+    [Fact]
+    public async Task Una_factura_con_dos_tipos_de_iva_es_un_solo_registro_con_dos_detalles()
+    {
+        var r = await Generar(
+            Gasto("A-15", "B98765432", 100m, 21m, concepto: "Herramienta"),
+            Gasto("A-15", "B98765432", 50m, 10m, concepto: "Alimentos"),
+            Gasto("A-16", "B98765432", 10m, 21m));
+
+        r.EsCorrecto.Should().BeTrue();
+        var registros = XDocument.Parse(r.Valor).Descendants(Lr + "RegistroLRFacturasRecibidas").ToList();
+        registros.Should().HaveCount(2);
+
+        var a15 = registros.Single(x => x.Descendants(Lr + "NumSerieFacturaEmisor").Single().Value == "A-15");
+        var detalles = a15.Descendants(Lr + "DetalleIVA").ToList();
+        detalles.Should().HaveCount(2);
+        detalles.Select(d => d.Element(Lr + "TipoImpositivo")!.Value).Should().Equal("21", "10");
+        detalles.Select(d => d.Element(Lr + "CuotaSoportada")!.Value).Should().Equal("21.00", "5.00");
+        a15.Descendants(Lr + "ImporteTotal").Single().Value.Should().Be("176.00"); // 100+21 + 50+5
+        a15.Descendants(Lr + "CuotaDeducible").Single().Value.Should().Be("26.00");
+        a15.Descendants(Lr + "DescripcionOperacion").Single().Value.Should().Be("Herramienta · Alimentos");
+    }
+
+    [Fact]
+    public async Task Un_proveedor_extranjero_se_identifica_con_IDOtro()
+    {
+        var r = await Generar(Gasto("INV-88", "FR12345678901", 100m, 21m, proveedor: "Fournisseur SARL"));
+
+        r.EsCorrecto.Should().BeTrue();
+        var emisor = XDocument.Parse(r.Valor).Descendants(Lr + "IDEmisorFactura").Single();
+        emisor.Element(Lr + "NIF").Should().BeNull();
+        var otro = emisor.Element(Lr + "IDOtro")!;
+        otro.Element(Lr + "CodigoPais")!.Value.Should().Be("FR");
+        otro.Element(Lr + "IDType")!.Value.Should().Be("02");
+        otro.Element(Lr + "ID")!.Value.Should().Be("FR12345678901");
+    }
+
+    [Fact]
+    public async Task Sin_numero_o_sin_nif_no_se_genera_y_se_dice_que_gastos_completar()
+    {
+        var r = await Generar(
+            Gasto(null, "B98765432", 100m, 21m, proveedor: "Luz SA", concepto: "Factura luz"),
+            Gasto("X-1", null, 100m, 21m, proveedor: "Agua SA", concepto: "Factura agua"),
+            Gasto(null, null, 100m, 21m, proveedor: "Gas SA", concepto: "Factura gas"),
+            Gasto("OK-1", "B98765432", 100m, 21m));
+
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be("sii.recibidas_incompletas");
+        r.Error.Mensaje.Should().Contain("3 gasto(s)")
+            .And.Contain("10/03/2026 Luz SA · Factura luz (sin nº)")
+            .And.Contain("Agua SA · Factura agua (sin NIF)")
+            .And.Contain("Gas SA · Factura gas (sin nº ni NIF)")
+            .And.NotContain("OK-1");
+    }
+
+    [Fact]
+    public async Task Un_gasto_anulado_incompleto_no_bloquea_el_libro()
+    {
+        var r = await Generar(
+            Gasto(null, null, 100m, 21m, estado: "Anulado"),
+            Gasto("OK-1", "B98765432", 100m, 21m));
+
+        r.EsCorrecto.Should().BeTrue();
+        XDocument.Parse(r.Valor).Descendants(Lr + "RegistroLRFacturasRecibidas").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task El_error_nombra_diez_gastos_y_cuenta_el_resto()
+    {
+        var gastos = Enumerable.Range(1, 13).Select(i => Gasto(null, "B98765432", 10m, 21m, concepto: $"Gasto {i:00}")).ToArray();
+
+        var r = await Generar(gastos);
+
+        r.Error.Mensaje.Should().Contain("13 gasto(s)").And.Contain("Gasto 10").And.NotContain("Gasto 11").And.Contain("y 3 más");
+    }
+
+    [Theory]
+    [InlineData("B98765432", null, "B98765432")]
+    [InlineData("es b98765432", null, "B98765432")]
+    [InlineData("ESB98765432", null, "B98765432")]
+    [InlineData("X1234567L", null, "X1234567L")]
+    [InlineData("FR12345678901", "FR", "FR12345678901")]
+    [InlineData("pt123456789", "PT", "PT123456789")]
+    public void La_identificacion_distingue_nif_espanol_y_nif_iva_extranjero(string nif, string? pais, string numero)
+    {
+        var id = IdentificacionSii.De(nif.Replace(" ", string.Empty, StringComparison.Ordinal));
+
+        id.CodigoPais.Should().Be(pais);
+        id.Numero.Should().Be(numero);
+    }
+
+    [Fact]
+    public void Agrupar_distingue_la_misma_numeracion_de_dos_proveedores()
+    {
+        var facturas = FacturasRecibidas.Agrupar(
+        [
+            Gasto("1", "B11111111", 100m, 21m),
+            Gasto("1", "b11111111", 100m, 21m),
+            Gasto("1", "B22222222", 100m, 21m),
+        ]);
+
+        facturas.Should().HaveCount(2);
+        facturas.Single(f => f.Nif == "B11111111").Tipos.Single().Base.Should().Be(200m);
+    }
+}

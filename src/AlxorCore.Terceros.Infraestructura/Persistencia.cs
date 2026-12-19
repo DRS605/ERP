@@ -233,6 +233,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(p => p.LimiteRiesgo).HasColumnName("limite_riesgo").HasColumnType("numeric(14,2)");
         builder.Property(p => p.Iban).HasColumnName("iban").HasMaxLength(34);
+        builder.Property(p => p.ClaveRetencion).HasColumnName("clave_retencion").HasMaxLength(3);
         builder.Property(p => p.SujetoId).HasColumnName("sujeto_id");
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();

@@ -13,9 +13,11 @@ interface Proveedor {
   poblacion: string;
   provincia: string;
   porcentajeIrpfDefecto: number;
+  claveRetencion: string | null;
   activo: boolean;
   esAcreedor: boolean;
 }
+interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
 
 interface Form {
   nombre: string;
@@ -24,8 +26,9 @@ interface Form {
   poblacion: string;
   provincia: string;
   porcentajeIrpfDefecto: number;
+  claveRetencion: string;
 }
-const vacio: Form = { nombre: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0 };
+const vacio: Form = { nombre: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0, claveRetencion: "" };
 
 export function Proveedores() {
   const toast = useToast();
@@ -34,11 +37,15 @@ export function Proveedores() {
   const [editando, setEditando] = useState<Proveedor | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [form, setForm] = useState<Form>(vacio);
+  const [claves, setClaves] = useState<ClaveRetencion[]>([]);
 
   const cargar = useCallback(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(cargar, [cargar]);
+  useEffect(() => {
+    api.get<ClaveRetencion[]>("/impuestos/claves-retencion").then(setClaves).catch(() => setClaves([]));
+  }, []);
 
   function abrirNuevo() {
     setForm(vacio);
@@ -53,6 +60,7 @@ export function Proveedores() {
       poblacion: p.poblacion ?? "",
       provincia: p.provincia ?? "",
       porcentajeIrpfDefecto: p.porcentajeIrpfDefecto,
+      claveRetencion: p.claveRetencion ?? "",
     });
     setEditando(p);
     setAbierto(true);
@@ -65,6 +73,7 @@ export function Proveedores() {
       poblacion: form.poblacion.trim() || null,
       provincia: form.provincia.trim() || null,
       porcentajeIrpfDefecto: Number(form.porcentajeIrpfDefecto) || 0,
+      claveRetencion: form.claveRetencion || null,
     };
     if (editando) await api.put(`/proveedores/${editando.id}`, cuerpo);
     else await api.post("/proveedores", cuerpo);
@@ -78,7 +87,7 @@ export function Proveedores() {
     { clave: "nombre", titulo: "Nombre", render: (p) => <strong>{p.nombre}</strong> },
     { clave: "nif", titulo: "NIF", render: (p) => <span className="mono muted">{p.nifFiscal ?? "—"}</span> },
     { clave: "pob", titulo: "Población", render: (p) => p.poblacion || <span className="muted">—</span> },
-    { clave: "irpf", titulo: "IRPF", numerica: true, render: (p) => (p.porcentajeIrpfDefecto ? `${p.porcentajeIrpfDefecto}%` : <span className="muted">—</span>) },
+    { clave: "irpf", titulo: "IRPF", numerica: true, render: (p) => (p.porcentajeIrpfDefecto ? `${p.porcentajeIrpfDefecto}% · ${p.claveRetencion ?? "G01"}` : <span className="muted">—</span>) },
   ];
 
   return (
@@ -121,8 +130,19 @@ export function Proveedores() {
               <input id="pr_prov" value={form.provincia} onChange={(e) => setForm({ ...form, provincia: e.target.value })} />
             </div>
           </div>
-          <label htmlFor="pr_irpf">IRPF por defecto (%)</label>
-          <input id="pr_irpf" type="number" value={form.porcentajeIrpfDefecto} onChange={(e) => setForm({ ...form, porcentajeIrpfDefecto: Number(e.target.value) })} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 12 }}>
+            <div>
+              <label htmlFor="pr_irpf">IRPF por defecto (%)</label>
+              <input id="pr_irpf" type="number" value={form.porcentajeIrpfDefecto} onChange={(e) => setForm({ ...form, porcentajeIrpfDefecto: Number(e.target.value) })} />
+            </div>
+            <div>
+              <label htmlFor="pr_clave">Clave de retención</label>
+              <select id="pr_clave" value={form.claveRetencion} onChange={(e) => setForm({ ...form, claveRetencion: e.target.value })}>
+                <option value="">G01 (por defecto)</option>
+                {claves.map((c) => (<option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre} (mod. {c.modelo})</option>))}
+              </select>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

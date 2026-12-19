@@ -35,7 +35,10 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    `AlbaranCompra.EstablecerAlmacen` / `EstablecerExpedicion` / `EstablecerTransporte` /
    `EstablecerCentroCoste` / `EstablecerObservaciones`.
 4. **Factura** — facturar el pedido lo marca `Facturado` y lo **contabiliza**: crea el gasto con
-   IVA soportado (modo Simple) y, en modo Completo, además el asiento de partida doble.
+   IVA soportado (modo Simple) y, en modo Completo, además el asiento de partida doble. La petición
+   lleva `codigoIva`, `porcentajeIrpf`, el **nº de la factura del proveedor**
+   (`numeroFacturaProveedor`) y su **fecha** (`fechaFactura`, hoy si no se indica): el gasto los
+   guarda para el libro de IVA soportado y el SII, y el NIF sale de la ficha del proveedor.
 
 ## Reglas (invariantes)
 

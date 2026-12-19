@@ -64,6 +64,14 @@ public static class EndpointsInformes
             .WithSummary("Modelo 111 (retenciones de IRPF del trimestre) a partir de los gastos con retención.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/modelo-115", Modelo115Async)
+            .WithSummary("Modelo 115 (retenciones sobre arrendamientos de inmuebles urbanos del trimestre): gastos con clave ARR.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/modelo-115/csv", Modelo115CsvAsync)
+            .WithSummary("Exporta las casillas del modelo 115 a CSV (gestoría).")
+            .RequierePermiso(Permisos.DatosExportar);
+
         informes.MapGet("/modelo-190", Modelo190Async)
             .WithSummary("Modelo 190 (resumen anual de retenciones de IRPF): detalle por perceptor.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -414,6 +422,41 @@ public static class EndpointsInformes
         }
 
         return Results.File(bytes, "text/plain", $"modelo-347-{ejercicio}.txt");
+    }
+
+    private static async Task<IResult> Modelo115Async(
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        return Results.Ok(await caso.Modelo115Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> Modelo115CsvAsync(
+        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (trimestre is < 1 or > 4)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var m = await caso.Modelo115Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
+        return CsvFile(ExportadorModelosCsv.Modelo115(m), $"modelo-115-{ejercicio}-{trimestre}T.csv");
     }
 
     private static async Task<IResult> Modelo111Async(

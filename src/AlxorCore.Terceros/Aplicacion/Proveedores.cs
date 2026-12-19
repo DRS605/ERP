@@ -10,12 +10,14 @@ namespace AlxorCore.Terceros.Aplicacion;
 public sealed record ProveedorDto(
     Guid Id, string Nombre, string? Codigo, string? NifFiscal, string? Email,
     string Calle, string CodigoPostal, string Poblacion, string Provincia, string Pais,
-    decimal PorcentajeIrpfDefecto, bool Activo, FormaPago FormaPago, string? NifIva, string? Tipo, Guid? FormaPagoDefectoId, decimal? LimiteRiesgo, string? Iban, Guid? ActividadNegocioId = null, bool EsAcreedor = false, Guid? SujetoId = null)
+    decimal PorcentajeIrpfDefecto, bool Activo, FormaPago FormaPago, string? NifIva, string? Tipo, Guid? FormaPagoDefectoId, decimal? LimiteRiesgo, string? Iban, Guid? ActividadNegocioId = null, bool EsAcreedor = false, Guid? SujetoId = null,
+    string? ClaveRetencion = null)
 {
     public static ProveedorDto Desde(Proveedor p) => new(
         p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
         p.Direccion.Calle, p.Direccion.CodigoPostal, p.Direccion.Poblacion, p.Direccion.Provincia, p.Direccion.Pais,
-        p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, p.Iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId);
+        p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, p.Iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
+        p.ClaveRetencion);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -62,7 +64,8 @@ public sealed record DatosProveedor(
     string? Iban = null,
     Guid? ActividadNegocioId = null,
     string? Codigo = null,
-    bool EsAcreedor = false);
+    bool EsAcreedor = false,
+    string? ClaveRetencion = null);
 
 /// <summary>Caso de uso: crear un proveedor.</summary>
 public sealed class CrearProveedor
@@ -103,6 +106,11 @@ public sealed class CrearProveedor
         proveedor.Valor.EstablecerIban(datos.Iban);
         proveedor.Valor.EstablecerActividad(datos.ActividadNegocioId);
         proveedor.Valor.EstablecerEsAcreedor(datos.EsAcreedor);
+        var clave = proveedor.Valor.EstablecerClaveRetencion(datos.ClaveRetencion);
+        if (clave.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(clave.Error);
+        }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _proveedores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _proveedores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
@@ -162,6 +170,11 @@ public sealed class ActualizarProveedor
         proveedor.EstablecerIban(datos.Iban);
         proveedor.EstablecerActividad(datos.ActividadNegocioId);
         proveedor.EstablecerEsAcreedor(datos.EsAcreedor);
+        var clave = proveedor.EstablecerClaveRetencion(datos.ClaveRetencion);
+        if (clave.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(clave.Error);
+        }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? proveedor.Codigo ?? await _proveedores.SiguienteCodigoAsync(proveedor.GrupoId, ct).ConfigureAwait(false);
         if (codigo != proveedor.Codigo && await _proveedores.ExisteCodigoAsync(proveedor.GrupoId, codigo, proveedorId, ct).ConfigureAwait(false))

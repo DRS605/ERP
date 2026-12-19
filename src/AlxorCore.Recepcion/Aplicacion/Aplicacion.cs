@@ -48,11 +48,17 @@ public interface IUnidadDeTrabajoRecepcion : IUnidadDeTrabajo;
 //  Puerto de contabilización (la costura que permite crecer a partida doble sin rehacer nada)
 // --------------------------------------------------------------------------------------------
 
-/// <summary>Datos con los que se contabiliza una factura de proveedor.</summary>
+/// <summary>
+/// Datos con los que se contabiliza una factura de proveedor. <paramref name="NumeroFactura"/> es el nº
+/// con el que la expidió el proveedor (va al gasto, al libro de recibidas y al SII); el NIF, si el
+/// proveedor es de la ficha, se toma de ella.
+/// </summary>
 public sealed record DatosContabilizacion(
     Guid? ProveedorId, string? ProveedorTexto, string Concepto, DateOnly Fecha,
     decimal BaseImponible, string CodigoIva, decimal PorcentajeIrpf,
-    decimal BaseReconocidaPendiente = 0m);
+    decimal BaseReconocidaPendiente = 0m,
+    string? NumeroFactura = null,
+    string? ProveedorNif = null);
 
 /// <summary>Resultado de contabilizar: el gasto generado (y, en el futuro, el asiento).</summary>
 public sealed record ResultadoContabilizacion(Guid GastoId, Guid? AsientoId = null);
@@ -255,7 +261,8 @@ public sealed class ContabilizarFactura
 
         var concepto = ComponerConcepto(factura);
         var datos = new DatosContabilizacion(factura.ProveedorId, factura.ProveedorTexto, concepto,
-            factura.FechaFactura!.Value, factura.BaseImponible!.Value, factura.CodigoIva!, factura.PorcentajeIrpf ?? 0m);
+            factura.FechaFactura!.Value, factura.BaseImponible!.Value, factura.CodigoIva!, factura.PorcentajeIrpf ?? 0m,
+            NumeroFactura: factura.NumeroFactura);
 
         var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, solicitanteUsuarioId, ct).ConfigureAwait(false);
         if (contabilizado.EsFallo)
@@ -273,12 +280,11 @@ public sealed class ContabilizarFactura
         return Resultado.Ok(FacturaRecibidaDto.Desde(factura));
     }
 
+    /// <summary>Concepto del gasto. El nº de la factura va en su propio campo (y en la referencia contable).</summary>
     private static string ComponerConcepto(FacturaRecibida f)
     {
         var proveedor = string.IsNullOrWhiteSpace(f.ProveedorTexto) ? "proveedor" : f.ProveedorTexto;
-        return string.IsNullOrWhiteSpace(f.NumeroFactura)
-            ? $"Factura de {proveedor}"
-            : $"Factura {f.NumeroFactura} · {proveedor}";
+        return $"Factura de {proveedor}";
     }
 }
 

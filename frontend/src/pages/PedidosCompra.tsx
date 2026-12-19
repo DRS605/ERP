@@ -17,6 +17,8 @@ interface Pedido {
 interface Proveedor { id: string; nombre: string; }
 interface Producto { id: string; referencia: string; nombre: string; precioCompra?: number; }
 interface Almacen { id: string; nombre: string; }
+interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
+interface FacturaForm { numeroFacturaProveedor: string; fechaFactura: string; codigoIva: string; porcentajeIrpf: string; }
 interface LineaForm { productoId: string; descripcion: string; cantidad: string; precioUnitario: string; }
 
 const hoy = () => new Date().toISOString().slice(0, 10);
@@ -42,6 +44,9 @@ export function PedidosCompra() {
 
   const [detalle, setDetalle] = useState<Pedido | null>(null);
   const [recibir, setRecibir] = useState<Pedido | null>(null);
+  const [facturando, setFacturando] = useState<Pedido | null>(null);
+  const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "IVA21", porcentajeIrpf: "0" });
+  const [impuestos, setImpuestos] = useState<Impuesto[]>([]);
   const [recForm, setRecForm] = useState<{ almacenId: string; referencia: string; lineas: Record<string, { cantidad: string; lote: string }> }>({ almacenId: "", referencia: "", lineas: {} });
 
   const cargar = useCallback(() => {
@@ -52,6 +57,7 @@ export function PedidosCompra() {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
     api.get<Almacen[]>("/inventario/almacenes").then(setAlmacenes).catch(() => setAlmacenes([]));
+    api.get<Impuesto[]>("/impuestos").then(setImpuestos).catch(() => setImpuestos([]));
   }, [cargar]);
 
   const nombreProv = useMemo(() => new Map(proveedores.map((p) => [p.id, p.nombre])), [proveedores]);
@@ -91,10 +97,20 @@ export function PedidosCompra() {
     toast(verbo === "confirmar" ? "Pedido confirmado." : "Pedido cancelado.", "ok");
     setDetalle(null); cargar();
   }
-  async function facturar(p: Pedido) {
-    const r = await api.post<Pedido>(`/compras/pedidos/${p.id}/facturar`, { codigoIva: "IVA21", porcentajeIrpf: 0 }).catch((e: Error) => { toast(e.message, "err"); return null; });
-    if (!r) return;
-    toast("Pedido facturado.", "ok"); setDetalle(null); cargar();
+  function abrirFacturar(p: Pedido) {
+    setFacForm({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "IVA21", porcentajeIrpf: "0" });
+    setFacturando(p); setDetalle(null);
+  }
+  async function facturar() {
+    if (!facturando) return;
+    // El error lo muestra el propio diálogo (Modal) y lo deja abierto para corregir.
+    await api.post<Pedido>(`/compras/pedidos/${facturando.id}/facturar`, {
+      codigoIva: facForm.codigoIva,
+      porcentajeIrpf: Number(facForm.porcentajeIrpf) || 0,
+      numeroFacturaProveedor: facForm.numeroFacturaProveedor.trim() || null,
+      fechaFactura: facForm.fechaFactura || null,
+    });
+    toast("Pedido facturado.", "ok"); setFacturando(null); cargar();
   }
   function abrirRecibir(p: Pedido) {
     const l: Record<string, { cantidad: string; lote: string }> = {};
@@ -186,7 +202,7 @@ export function PedidosCompra() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {detalle.estado === "Borrador" && <button className="btn small" onClick={() => accion(detalle, "confirmar")}>Confirmar</button>}
               {(detalle.estado === "Confirmado" || detalle.estado === "Recibido") && !detalle.recibidoCompleto && <button className="btn small" onClick={() => abrirRecibir(detalle)}>Recibir</button>}
-              {(detalle.estado === "Confirmado" || detalle.estado === "Recibido") && <button className="btn small secondary" onClick={() => facturar(detalle)}>Facturar</button>}
+              {(detalle.estado === "Confirmado" || detalle.estado === "Recibido") && <button className="btn small secondary" onClick={() => abrirFacturar(detalle)}>Facturar</button>}
               {detalle.estado !== "Cancelado" && detalle.estado !== "Facturado" && <button className="btn small ghost" onClick={() => accion(detalle, "cancelar")}>Cancelar</button>}
             </div>
           </div>
@@ -213,6 +229,31 @@ export function PedidosCompra() {
             </tbody>
           </table>
           <div style={{ textAlign: "right", fontWeight: 700, marginTop: 10 }}>Total: {eur(detalle.total)}</div>
+        </Modal>
+      )}
+
+      {facturando && (
+        <Modal titulo={`Facturar · ${facturando.numeroCompleto}`} onGuardar={facturar} onCerrar={() => setFacturando(null)} textoGuardar="Registrar factura">
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="fac_num">Nº factura del proveedor</label>
+              <input id="fac_num" maxLength={60} value={facForm.numeroFacturaProveedor} onChange={(e) => setFacForm({ ...facForm, numeroFacturaProveedor: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="fac_fecha">Fecha de la factura</label>
+              <input id="fac_fecha" type="date" value={facForm.fechaFactura} onChange={(e) => setFacForm({ ...facForm, fechaFactura: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="fac_iva">IVA</label>
+              <select id="fac_iva" value={facForm.codigoIva} onChange={(e) => setFacForm({ ...facForm, codigoIva: e.target.value })}>
+                {(impuestos.length ? impuestos : [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }]).map((im) => (<option key={im.codigo} value={im.codigo}>{im.nombre} ({im.porcentaje}%)</option>))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="fac_irpf">IRPF (%)</label>
+              <input id="fac_irpf" type="number" value={facForm.porcentajeIrpf} onChange={(e) => setFacForm({ ...facForm, porcentajeIrpf: e.target.value })} />
+            </div>
+          </div>
         </Modal>
       )}
 

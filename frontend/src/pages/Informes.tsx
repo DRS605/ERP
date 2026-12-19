@@ -87,9 +87,14 @@ const CATALOGO: DefInforme[] = [
     columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
     extraer: (d) => [{ concepto: "Base de las percepciones", importe: d.basePercepciones }, { concepto: "Retenciones", importe: d.retenciones }, { concepto: "Total a ingresar", importe: d.totalAIngresar }],
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-111/csv", nombre: (f) => `modelo-111-${f.anio}-${f.trimestre}T.csv` } },
+  { clave: "modelo-115", etiqueta: "Modelo 115 · Retenciones de alquileres", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-115", filtro: "trimestre", totales: false,
+    ayuda: "Retenciones practicadas a los arrendadores de inmuebles urbanos (gastos con clave de retención ARR).",
+    columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
+    extraer: (d) => [{ concepto: "Base de las retenciones", importe: d.baseRetenciones }, { concepto: "Retenciones", importe: d.retenciones }, { concepto: "Total a ingresar", importe: d.totalAIngresar }],
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-115/csv", nombre: (f) => `modelo-115-${f.anio}-${f.trimestre}T.csv` } },
   { clave: "modelo-190", etiqueta: "Modelo 190 · IRPF anual", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-190", filtro: "anio-solo",
-    columnas: [col("nombre", "Perceptor"), col("nif", "NIF"), col("provincia", "Provincia"), col("basePercepciones", "Base", "moneda"), col("retenciones", "Retenciones", "moneda")],
-    extraer: (d) => lista(d, "perceptores"),
+    columnas: [col("nombre", "Perceptor"), col("nif", "NIF"), col("provincia", "Provincia"), col("claveSubclave", "Clave"), col("basePercepciones", "Base", "moneda"), col("retenciones", "Retenciones", "moneda")],
+    extraer: (d) => lista(d, "perceptores").map((p) => ({ ...p, claveSubclave: `${String(p.clave ?? "")}${String(p.subclave ?? "")}` })),
     fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-190/fichero", nombre: (f) => `modelo-190-${f.anio}.txt` } },
   { clave: "modelo-349", etiqueta: "Modelo 349 · Intracomunitarias", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-349", filtro: "trimestre",
     columnas: [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")],
@@ -131,7 +136,17 @@ async function descargarPdf(body: unknown, nombre: string) {
 }
 async function descargarFichero(ruta: string, nombre: string) {
   const resp = await fetch(ruta, { headers: { ...cabeceraAuth() } });
-  if (!resp.ok) throw new Error(`No se pudo generar el fichero (HTTP ${resp.status}).`);
+  if (!resp.ok) {
+    // El servidor explica por qué no puede generarlo (p. ej. gastos sin nº de factura para el SII).
+    let mensaje = `No se pudo generar el fichero (HTTP ${resp.status}).`;
+    try {
+      const problema = (await resp.json()) as { title?: string };
+      if (problema?.title) mensaje = problema.title;
+    } catch {
+      /* respuesta sin cuerpo JSON */
+    }
+    throw new Error(mensaje);
+  }
   descargarBlob(await resp.blob(), nombre);
 }
 

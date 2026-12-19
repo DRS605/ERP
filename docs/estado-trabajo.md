@@ -55,6 +55,28 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   de un préstamo, «Borrar» de un campo personalizado y «Editar» de una regla de contabilización.
   Tests: `frontend/src/clasica/interfazClasica.test.ts` (13), con un banco que carga el `index.html`
   real; 10 fallan con el código anterior.
+- **B0-6 · SII de recibidas con la factura real y claves de retención.** El gasto guarda el nº de la
+  factura del proveedor y su NIF (el de la ficha manda; normalizado) y la clave de retención. El SII
+  de recibidas declaraba un nº inventado (`G{año}-{n}`) y el NIF vacío: ahora usa los reales, agrupa
+  en un registro los gastos de una misma factura (un `DetalleIVA` por tipo), identifica con `IDOtro`
+  al proveedor extranjero y, si a algún gasto del mes le falta el nº o el NIF, responde 400 con la
+  lista a completar. El libro de IVA soportado enseña nº y NIF. Todas las retenciones se declaraban
+  con clave G: ahora cada gasto lleva la suya (`G01`…`H04` al 111/190 con su subclave; `ARR` al
+  **nuevo modelo 115**), heredada de la ficha del proveedor. Recepción, pedido de compra (que pide
+  además la fecha de la factura) e importación de facturas llevan el nº al gasto; el concepto ya no
+  lo incluye. `PUT /gastos/{id}` pasa a parcial. Arreglado de paso: un concepto de más de 80
+  caracteres impedía encolar el gasto para contabilizar. `GET /impuestos/claves-retencion`. UI
+  clásica y React (gastos, proveedor, facturar pedido, Informes); en la clásica, el IVA del resumen
+  y de la lista de gastos ya no resta la retención. Migraciones `ClaveRetencionProveedor` y
+  `FacturaProveedorEnGasto` (rellena la clave G01, el NIF de la ficha y el nº de la factura recibida,
+  de todas las empresas aunque el propietario no sea superusuario: `RlsSql.ConTodasLasEmpresas`).
+  Tests: `SiiRecibidasTests` (13), `GastoFacturaProveedorTests` (8), `ClaveRetencionTests` (7),
+  `RetencionesIrpfTests` (+5), `DocumentoPendienteTests` (+1), `FacturaProveedorEnGastoTests` (15),
+  `RellenoMigracionConRlsTests` (1), React `factura-proveedor.test.tsx` (6) y clásica
+  `facturaProveedor.test.ts` (5).
+  Pendiente: el modelo 180 (pide datos del inmueble), la fecha de registro contable propia en el SII,
+  el NIF del emisor en la validación de una factura recibida de proveedor sin ficha (hoy se completa
+  en el gasto) y, para Impuestos, la prorrata en la cuota deducible.
 
 ## Hecho y pusheado (últimos incrementos)
 

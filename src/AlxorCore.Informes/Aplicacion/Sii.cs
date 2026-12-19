@@ -77,7 +77,16 @@ public sealed class GenerarSii
             var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
                 .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
                 .OrderBy(g => g.Fecha).ToList();
-            EscribirRecibidas(w, empresa, ejercicio, periodoTexto, gastos);
+
+            // Cada registro identifica la factura del proveedor (su NIF, su nº y su fecha): sin esos datos
+            // no se inventan, se pide completarlos.
+            var incompletos = gastos.Where(g => string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor) || string.IsNullOrWhiteSpace(g.ProveedorNif)).ToList();
+            if (incompletos.Count > 0)
+            {
+                return Resultado.Fallo<string>(ErrorRecibidasIncompletas(incompletos));
+            }
+
+            EscribirRecibidas(w, empresa, ejercicio, periodoTexto, FacturasRecibidas.Agrupar(gastos));
         }
 
         w.WriteEndDocument();
@@ -141,42 +150,97 @@ public sealed class GenerarSii
         w.WriteEndElement();
     }
 
-    private static void EscribirRecibidas(XmlWriter w, EmpresaDto empresa, int ejercicio, string periodo, IReadOnlyList<GastoDto> gastos)
+    /// <summary>Máximo de gastos incompletos que se nombran en el error (el resto se cuenta).</summary>
+    public const int MaximoIncompletosEnError = 10;
+
+    private static Error ErrorRecibidasIncompletas(IReadOnlyList<GastoDto> incompletos)
+    {
+        static string Falta(GastoDto g) =>
+            (string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor), string.IsNullOrWhiteSpace(g.ProveedorNif)) switch
+            {
+                (true, true) => "sin nº ni NIF",
+                (true, false) => "sin nº",
+                _ => "sin NIF",
+            };
+
+        var nombrados = incompletos.Take(MaximoIncompletosEnError)
+            .Select(g => $"{g.Fecha.ToString("dd/MM/yyyy", Inv)} {g.ProveedorTexto ?? "sin proveedor"} · {g.Concepto} ({Falta(g)})");
+        var resto = incompletos.Count > MaximoIncompletosEnError ? $" y {incompletos.Count - MaximoIncompletosEnError} más" : string.Empty;
+        return Error.Validacion("sii.recibidas_incompletas",
+            $"No se puede generar el libro de recibidas: {incompletos.Count} gasto(s) del periodo no tienen el nº de la factura del proveedor o su NIF. " +
+            $"Complétalos en Gastos: {string.Join("; ", nombrados)}{resto}.");
+    }
+
+    private static void EscribirRecibidas(XmlWriter w, EmpresaDto empresa, int ejercicio, string periodo, IReadOnlyList<FacturaRecibidaSii> facturas)
     {
         w.WriteStartElement("siiLR", "SuministroLRFacturasRecibidas", NsLr);
         EscribirCabecera(w, empresa);
 
-        var n = 0;
-        foreach (var g in gastos)
+        foreach (var f in facturas)
         {
-            n++;
             w.WriteStartElement("RegistroLRFacturasRecibidas", NsLr);
 
             EscribirPeriodo(w, ejercicio, periodo);
 
             w.WriteStartElement("IDFactura", NsLr);
             w.WriteStartElement("IDEmisorFactura", NsLr);
-            // NIF del proveedor si se conoce; si no, se deja el nombre como contraparte (a completar).
-            w.WriteElementString("NombreRazon", NsLr, g.ProveedorTexto ?? "Proveedor");
+            EscribirIdentificacion(w, f.Nif);
             w.WriteEndElement();
-            w.WriteElementString("NumSerieFacturaEmisor", NsLr, $"G{ejercicio}-{n:D4}");
-            w.WriteElementString("FechaExpedicionFacturaEmisor", NsLr, g.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteElementString("NumSerieFacturaEmisor", NsLr, f.Numero);
+            w.WriteElementString("FechaExpedicionFacturaEmisor", NsLr, f.Fecha.ToString("dd-MM-yyyy", Inv));
             w.WriteEndElement();
 
             w.WriteStartElement("FacturaRecibida", NsLr);
             w.WriteElementString("TipoFactura", NsLr, "F1");
             w.WriteElementString("ClaveRegimenEspecialOTrascendencia", NsLr, "01");
-            w.WriteElementString("ImporteTotal", NsLr, Importe(g.Total));
-            w.WriteElementString("DescripcionOperacion", NsLr, string.IsNullOrWhiteSpace(g.Concepto) ? "Gasto" : g.Concepto);
+            w.WriteElementString("ImporteTotal", NsLr, Importe(f.ImporteTotal));
+            w.WriteElementString("DescripcionOperacion", NsLr, f.Descripcion);
 
-            EscribirDesgloseIva(w, "CuotaSoportada", g.BaseImponible, g.CuotaIva);
+            w.WriteStartElement("DesgloseFactura", NsLr);
+            w.WriteStartElement("DesgloseIVA", NsLr);
+            foreach (var tipo in f.Tipos)
+            {
+                w.WriteStartElement("DetalleIVA", NsLr);
+                w.WriteElementString("TipoImpositivo", NsLr, tipo.Porcentaje.ToString("0.##", Inv));
+                w.WriteElementString("BaseImponible", NsLr, Importe(tipo.Base));
+                w.WriteElementString("CuotaSoportada", NsLr, Importe(tipo.Cuota));
+                w.WriteEndElement();
+            }
 
-            w.WriteElementString("CuotaDeducible", NsLr, Importe(g.CuotaIva));
-            w.WriteElementString("FechaRegContable", NsLr, g.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteEndElement(); // DesgloseIVA
+            w.WriteEndElement(); // DesgloseFactura
+
+            w.WriteStartElement("Contraparte", NsLr);
+            w.WriteElementString("NombreRazon", NsLr, f.Proveedor);
+            EscribirIdentificacion(w, f.Nif);
+            w.WriteEndElement();
+
+            w.WriteElementString("FechaRegContable", NsLr, f.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteElementString("CuotaDeducible", NsLr, Importe(f.CuotaDeducible));
             w.WriteEndElement(); // FacturaRecibida
             w.WriteEndElement(); // RegistroLRFacturasRecibidas
         }
 
+        w.WriteEndElement();
+    }
+
+    /// <summary>
+    /// Identifica a un proveedor: NIF español (también con prefijo ES) o, si el identificador empieza por
+    /// el código de otro país, IDOtro con ese país y tipo 02 (NIF-IVA).
+    /// </summary>
+    private static void EscribirIdentificacion(XmlWriter w, string nif)
+    {
+        var id = IdentificacionSii.De(nif);
+        if (id.CodigoPais is null)
+        {
+            w.WriteElementString("NIF", NsLr, id.Numero);
+            return;
+        }
+
+        w.WriteStartElement("IDOtro", NsLr);
+        w.WriteElementString("CodigoPais", NsLr, id.CodigoPais);
+        w.WriteElementString("IDType", NsLr, "02");
+        w.WriteElementString("ID", NsLr, id.Numero);
         w.WriteEndElement();
     }
 
@@ -202,13 +266,6 @@ public sealed class GenerarSii
         w.WriteEndElement();
     }
 
-    private static void EscribirDesgloseIva(XmlWriter w, string nombreCuota, decimal baseImponible, decimal cuota)
-    {
-        w.WriteStartElement("DesgloseFactura", NsLr);
-        EscribirDetalleIva(w, nombreCuota, baseImponible, cuota);
-        w.WriteEndElement();
-    }
-
     private static void EscribirDetalleIva(XmlWriter w, string nombreCuota, decimal baseImponible, decimal cuota)
     {
         var tipo = baseImponible > 0m ? Redondeo.Dos(cuota / baseImponible * 100m) : 0m;
@@ -222,4 +279,75 @@ public sealed class GenerarSii
     }
 
     private static string Importe(decimal valor) => Redondeo.Dos(valor).ToString("0.00", Inv);
+}
+
+/// <summary>Un tipo de IVA de una factura recibida: porcentaje, base y cuota.</summary>
+public sealed record TipoIvaRecibida(decimal Porcentaje, decimal Base, decimal Cuota);
+
+/// <summary>
+/// Una factura recibida tal como va al SII: la identifican el NIF del proveedor, su nº y su fecha, y
+/// agrupa los gastos registrados con esos datos (uno por tipo de IVA, como los de una importación).
+/// </summary>
+public sealed record FacturaRecibidaSii(
+    string Nif, string Numero, DateOnly Fecha, string Proveedor, string Descripcion,
+    IReadOnlyList<TipoIvaRecibida> Tipos, decimal ImporteTotal, decimal CuotaDeducible);
+
+/// <summary>Agrupa los gastos en facturas recibidas para el SII.</summary>
+public static class FacturasRecibidas
+{
+    /// <summary>Longitud máxima de NombreRazon en el SII.</summary>
+    public const int LongitudMaximaNombre = 120;
+
+    /// <summary>Longitud máxima de DescripcionOperacion en el SII.</summary>
+    public const int LongitudMaximaDescripcion = 500;
+
+    /// <summary>
+    /// Agrupa por (NIF, nº, fecha). Los gastos deben traer nº y NIF. El importe total es la suma de bases
+    /// y cuotas (la retención de IRPF no forma parte del IVA de la factura).
+    /// </summary>
+    public static IReadOnlyList<FacturaRecibidaSii> Agrupar(IEnumerable<GastoDto> gastos)
+    {
+        ArgumentNullException.ThrowIfNull(gastos);
+        return gastos
+            .GroupBy(g => (Nif: g.ProveedorNif!.Trim().ToUpperInvariant(), Numero: g.NumeroFacturaProveedor!.Trim(), g.Fecha))
+            .Select(grupo =>
+            {
+                var primero = grupo.First();
+                var tipos = grupo
+                    .GroupBy(g => g.PorcentajeIva)
+                    .OrderByDescending(t => t.Key)
+                    .Select(t => new TipoIvaRecibida(t.Key, Redondeo.Dos(t.Sum(x => x.BaseImponible)), Redondeo.Dos(t.Sum(x => x.CuotaIva))))
+                    .ToList();
+                var proveedor = Recortar(string.IsNullOrWhiteSpace(primero.ProveedorTexto) ? grupo.Key.Nif : primero.ProveedorTexto!, LongitudMaximaNombre);
+                var descripcion = Recortar(string.Join(" · ", grupo.Select(g => g.Concepto).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct()), LongitudMaximaDescripcion);
+                return new FacturaRecibidaSii(
+                    grupo.Key.Nif, grupo.Key.Numero, grupo.Key.Fecha, proveedor, descripcion.Length == 0 ? "Gasto" : descripcion, tipos,
+                    Redondeo.Dos(tipos.Sum(t => t.Base + t.Cuota)), Redondeo.Dos(tipos.Sum(t => t.Cuota)));
+            })
+            .OrderBy(f => f.Fecha).ThenBy(f => f.Nif, StringComparer.Ordinal).ThenBy(f => f.Numero, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static string Recortar(string texto, int maximo) => texto.Length > maximo ? texto[..maximo] : texto;
+}
+
+/// <summary>Identificador fiscal de un tercero en el SII: NIF español o NIF-IVA de otro país.</summary>
+public sealed record IdentificacionSii(string? CodigoPais, string Numero)
+{
+    /// <summary>
+    /// Un NIF español nunca empieza por dos letras; un NIF-IVA sí (el código del país). «ES» + NIF se
+    /// trata como NIF español sin el prefijo.
+    /// </summary>
+    public static IdentificacionSii De(string nif)
+    {
+        ArgumentNullException.ThrowIfNull(nif);
+        var limpio = nif.Trim().ToUpperInvariant();
+        if (limpio.Length > 2 && char.IsAsciiLetter(limpio[0]) && char.IsAsciiLetter(limpio[1]))
+        {
+            var pais = limpio[..2];
+            return pais == "ES" ? new IdentificacionSii(null, limpio[2..]) : new IdentificacionSii(pais, limpio);
+        }
+
+        return new IdentificacionSii(null, limpio);
+    }
 }

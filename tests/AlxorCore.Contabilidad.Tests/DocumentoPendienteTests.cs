@@ -15,6 +15,19 @@ public sealed class DocumentoPendienteTests
         fecha, 300m, "IVA21", 63m, 0m, 0m, 363m);
 
     [Fact]
+    public void Una_referencia_o_un_tercero_largos_se_recortan_para_no_perder_el_documento()
+    {
+        // Un gasto con un concepto de 200 caracteres hacía fallar la cola (la columna admite 80) y el
+        // gasto nunca llegaba a contabilizarse.
+        var referencia = "Fra. FV-1 · " + new string('c', 200);
+        var tercero = new string('t', 260);
+        var doc = DocumentoPendiente.Crear(Empresa, Compra(new DateOnly(2026, 8, 1)) with { Referencia = referencia, TerceroNombre = tercero }, Ahora);
+
+        doc.Referencia.Should().HaveLength(DocumentoPendiente.LongitudMaximaReferencia).And.StartWith("Fra. FV-1 · ccc");
+        doc.TerceroNombre.Should().HaveLength(DocumentoPendiente.LongitudMaximaTercero);
+    }
+
+    [Fact]
     public void La_fecha_de_registro_arranca_igual_a_la_del_documento()
     {
         var doc = DocumentoPendiente.Crear(Empresa, Compra(new DateOnly(2026, 8, 1)), Ahora);

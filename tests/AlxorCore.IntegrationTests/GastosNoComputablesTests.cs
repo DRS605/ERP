@@ -31,7 +31,11 @@ public sealed class GastosNoComputablesTests : IClassFixture<FabricaApiPruebas>
 
     private static async Task<Guid> GastoAsync(HttpClient c, string concepto, string proveedor, decimal baseImponible, string fecha)
     {
-        var resp = await c.PostAsJsonAsync("/gastos", new { Concepto = concepto, ProveedorTexto = proveedor, BaseImponible = baseImponible, CodigoIva = "IVA21", Fecha = fecha });
+        var resp = await c.PostAsJsonAsync("/gastos", new
+        {
+            Concepto = concepto, ProveedorTexto = proveedor, BaseImponible = baseImponible, CodigoIva = "IVA21", Fecha = fecha,
+            ProveedorNif = Ayudas.GenerarNif(), NumeroFacturaProveedor = $"F-{concepto}",
+        });
         resp.StatusCode.Should().Be(HttpStatusCode.Created, await resp.Content.ReadAsStringAsync());
         return (await resp.Content.ReadFromJsonAsync<IdResp>())!.Id;
     }

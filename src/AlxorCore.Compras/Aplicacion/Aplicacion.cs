@@ -127,7 +127,12 @@ public sealed record RecibirMercanciaComando(IReadOnlyList<RecepcionLineaComando
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
     Guid? CentroCosteId = null, string? Observaciones = null);
 
-public sealed record FacturarPedidoComando(string? CodigoIva = "IVA21", decimal PorcentajeIrpf = 0m);
+/// <summary>
+/// Datos de la factura del proveedor que factura el pedido: su nº (va al gasto, al libro de recibidas
+/// y al SII) y su fecha de expedición (hoy si no se indica).
+/// </summary>
+public sealed record FacturarPedidoComando(
+    string? CodigoIva = "IVA21", decimal PorcentajeIrpf = 0m, string? NumeroFacturaProveedor = null, DateOnly? FechaFactura = null);
 
 // ---------------------------------------------------------------------------- Solicitudes
 public sealed class CrearSolicitud
@@ -563,14 +568,15 @@ public sealed class FacturarPedido
             return Resultado.Fallo<PedidoDto>(facturado.Error);
         }
 
+        // El nº de la factura va en su propio campo del gasto (y en la referencia contable), no en el concepto.
         var concepto = $"Compra a {pedido.ProveedorTexto}";
         // Base ya recibida en albaranes. Si la empresa contabiliza albaranes, ese importe ya se reconoció
         // contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto (si no, se ignora).
         var baseRecibida = pedido.Lineas.Sum(l => l.CantidadRecibida * l.PrecioUnitario);
         var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto,
-            DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), facturado.Valor,
+            comando.FechaFactura ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), facturado.Valor,
             string.IsNullOrWhiteSpace(comando.CodigoIva) ? "IVA21" : comando.CodigoIva!, comando.PorcentajeIrpf,
-            baseRecibida);
+            baseRecibida, NumeroFactura: comando.NumeroFacturaProveedor);
 
         var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
         if (contabilizado.EsFallo)

@@ -130,9 +130,9 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.Sentido).HasColumnName("sentido").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(d => d.OrigenTipo).HasColumnName("origen_tipo").HasMaxLength(40).IsRequired();
         builder.Property(d => d.OrigenId).HasColumnName("origen_id").IsRequired();
-        builder.Property(d => d.Referencia).HasColumnName("referencia").HasMaxLength(80).IsRequired();
+        builder.Property(d => d.Referencia).HasColumnName("referencia").HasMaxLength(DocumentoPendiente.LongitudMaximaReferencia).IsRequired();
         builder.Property(d => d.TerceroId).HasColumnName("tercero_id");
-        builder.Property(d => d.TerceroNombre).HasColumnName("tercero_nombre").HasMaxLength(200).IsRequired();
+        builder.Property(d => d.TerceroNombre).HasColumnName("tercero_nombre").HasMaxLength(DocumentoPendiente.LongitudMaximaTercero).IsRequired();
         builder.Property(d => d.FechaDocumento).HasColumnName("fecha_documento").IsRequired();
         builder.Property(d => d.FechaRegistro).HasColumnName("fecha_registro").IsRequired();
         builder.Property(d => d.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();

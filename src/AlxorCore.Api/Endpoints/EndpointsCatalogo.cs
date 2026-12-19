@@ -95,6 +95,13 @@ public static class EndpointsCatalogo
             .WithSummary("Lista los tipos de IVA disponibles.")
             .RequierePermiso(Permisos.ProductoLeer);
 
+        // Catálogo legal fijo (sin datos de la empresa): lo usan la ficha del proveedor y el gasto.
+        rutas.MapGet("/impuestos/claves-retencion", () => Results.Ok(
+                AlxorCore.Nucleo.Comun.ClaveRetencion.Todas.Select(c => new ClaveRetencionDto(c.Codigo, c.Clave, c.Subclave, (int)c.Modelo, c.Nombre))))
+            .WithTags("Impuestos")
+            .WithSummary("Claves de retención de IRPF (G01…G03, H01…H04, ARR): modelo al que van (111 o 115), clave y subclave del 190.")
+            .RequireAuthorization();
+
         var familias = rutas.MapGroup("/familias").WithTags("Familias");
 
         familias.MapGet("", ListarFamiliasAsync)
@@ -506,3 +513,6 @@ public static class EndpointsCatalogo
         return Results.Ok(resultado);
     }
 }
+
+/// <summary>Una clave de retención de IRPF del catálogo legal.</summary>
+public sealed record ClaveRetencionDto(string Codigo, string Clave, string Subclave, int Modelo, string Nombre);
