@@ -45,6 +45,21 @@ indique** (`comando.X ?? pedido.X`); la factura hereda del pedido la cabecera de
 al `EmitirFacturaComando`, que resuelve los nombres a partir de los IDs). Así el dato se captura una vez en
 el pedido y fluye al resto de documentos, sin volver a teclearlo.
 
+### Cargos/abonos de documento en el pedido de venta (Inc DOC1)
+
+El pedido de venta admite **cargos y abonos de documento** (portes, suplidos, comisiones, descuentos
+globales): cada uno con **concepto**, **valor** (importe fijo o **%** sobre el neto de las líneas), **código
+de IVA**, y las marcas **porcentaje** y **abono** (resta). Se fijan al crear el pedido (`POST /pedidos-venta`,
+campo `Cargos`) con `PedidoVenta.EstablecerCargos` (valida concepto, valor ≥ 0 y % ≤ 100). Entran en el
+**total del pedido** (`TotalCargos` + neto de líneas = `Total`).
+
+**Herencia al facturar.** `FacturarPedidoVenta` traslada los cargos del pedido a `EmitirFacturaComando.Cargos`,
+y la factura **los expande a líneas con su IVA** usando la misma maquinaria que los cargos de factura y los
+**cargos/abonos por defecto** de la empresa (Inc P7/P13), que se suman. Así los portes/descuentos pactados en
+el pedido entran en base, IVA, total y contabilización de la factura, sin volver a teclearlos. (El albarán no
+lleva cargos: es una nota de entrega sin importes. En compras la factura es un gasto vía `IContabilizador`, por
+lo que sus cargos de documento quedan como mejora de esa vía.)
+
 ### Cabecera de gestión y logística del albarán de venta (Inc ALB1)
 
 El albarán de entrega lleva su propia **cabecera de gestión y logística**, que la factura hereda al

@@ -66,6 +66,55 @@ public sealed class LineaPedidoVenta
 }
 
 /// <summary>
+/// Cargo o abono de documento de un pedido (portes, suplidos, comisión, descuento global…). Si
+/// <see cref="Porcentaje"/> es true, <see cref="Valor"/> es un % sobre el neto de las líneas; si no, es
+/// un importe fijo. Un abono (<see cref="EsAbono"/>) resta. Al facturar el pedido se traslada a la
+/// factura, que lo expande a una línea con su propio IVA (misma maquinaria que los cargos de factura).
+/// </summary>
+public sealed class LineaCargoVenta
+{
+    private LineaCargoVenta()
+    {
+        Concepto = null!;
+        CodigoIva = null!;
+    }
+
+    internal LineaCargoVenta(Guid id, string concepto, decimal valor, string codigoIva, bool porcentaje, bool esAbono)
+    {
+        Id = id;
+        Concepto = concepto;
+        Valor = valor;
+        CodigoIva = codigoIva;
+        Porcentaje = porcentaje;
+        EsAbono = esAbono;
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Descripción del cargo/abono (p. ej. «Portes», «Descuento campaña»).</summary>
+    public string Concepto { get; private set; }
+
+    /// <summary>Importe fijo o porcentaje según <see cref="Porcentaje"/>. Siempre ≥ 0; el signo lo da <see cref="EsAbono"/>.</summary>
+    public decimal Valor { get; private set; }
+
+    /// <summary>Código de IVA que se aplicará al cargo en la factura.</summary>
+    public string CodigoIva { get; private set; }
+
+    /// <summary>Si <see cref="Valor"/> es un porcentaje sobre el neto de las líneas de producto.</summary>
+    public bool Porcentaje { get; private set; }
+
+    /// <summary>Si resta (abono) en vez de sumar (cargo).</summary>
+    public bool EsAbono { get; private set; }
+
+    /// <summary>Importe neto (con signo) del cargo/abono dado el neto de las líneas de producto.</summary>
+    public decimal Importe(decimal netoLineas)
+    {
+        var bruto = Porcentaje ? Redondeo.Dos(Valor / 100m * netoLineas) : Valor;
+        return EsAbono ? -bruto : bruto;
+    }
+}
+
+/// <summary>
 /// Pedido de venta a un cliente. Se confirma, se va sirviendo (albaranes de entrega) y finalmente se
 /// factura (generando una factura real con toda su maquinaria fiscal). Congela el nombre del cliente.
 /// Segundo eslabón de la cadena de ventas (presupuesto → pedido → albarán → factura).
@@ -73,7 +122,9 @@ public sealed class LineaPedidoVenta
 public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaTexto = 200;
+    public const int MaximoCargos = 50;
     private readonly List<LineaPedidoVenta> _lineas = new();
+    private readonly List<LineaCargoVenta> _cargos = new();
 
     private PedidoVenta(Guid id)
         : base(id, Guid.Empty)
@@ -230,9 +281,58 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     public IReadOnlyList<LineaPedidoVenta> Lineas => _lineas;
 
-    public decimal Total => Redondeo.Dos(_lineas.Sum(l => l.Base));
+    /// <summary>Cargos y abonos de documento del pedido (portes, suplidos, descuentos globales…).</summary>
+    public IReadOnlyList<LineaCargoVenta> Cargos => _cargos;
+
+    /// <summary>Neto de las líneas de producto (base de los cargos porcentuales).</summary>
+    public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Base));
+
+    /// <summary>Importe neto (con signo) de todos los cargos/abonos del documento.</summary>
+    public decimal TotalCargos => Redondeo.Dos(_cargos.Sum(c => c.Importe(NetoLineas)));
+
+    /// <summary>Total (base) del pedido: neto de líneas más el neto de los cargos/abonos de documento.</summary>
+    public decimal Total => Redondeo.Dos(NetoLineas + TotalCargos);
 
     public bool ServidoCompleto => _lineas.Count > 0 && _lineas.All(l => l.CantidadServida >= l.Cantidad);
+
+    /// <summary>
+    /// Reemplaza los cargos/abonos de documento del pedido. Cada cargo lleva concepto, valor (importe o %),
+    /// código de IVA, y las marcas porcentaje/abono. Valida concepto, valor ≥ 0 y % ≤ 100.
+    /// </summary>
+    public Resultado EstablecerCargos(IReadOnlyList<(string Concepto, decimal Valor, string? CodigoIva, bool Porcentaje, bool EsAbono)> cargos)
+    {
+        ArgumentNullException.ThrowIfNull(cargos);
+        if (cargos.Count > MaximoCargos)
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.cargos_exceso", $"No se admiten más de {MaximoCargos} cargos/abonos."));
+        }
+
+        var nuevos = new List<LineaCargoVenta>(cargos.Count);
+        foreach (var c in cargos)
+        {
+            if (string.IsNullOrWhiteSpace(c.Concepto))
+            {
+                return Resultado.Fallo(Error.Validacion("pedidoventa.cargo_sin_concepto", "Cada cargo/abono necesita un concepto."));
+            }
+
+            if (c.Valor < 0m)
+            {
+                return Resultado.Fallo(Error.Validacion("pedidoventa.cargo_valor", "El valor del cargo/abono no puede ser negativo (usa «abono» para restar)."));
+            }
+
+            if (c.Porcentaje && c.Valor > 100m)
+            {
+                return Resultado.Fallo(Error.Validacion("pedidoventa.cargo_porcentaje", "Un cargo porcentual no puede superar el 100%."));
+            }
+
+            var codigoIva = string.IsNullOrWhiteSpace(c.CodigoIva) ? "IVA21" : c.CodigoIva.Trim();
+            nuevos.Add(new LineaCargoVenta(Guid.NewGuid(), c.Concepto.Trim(), c.Valor, codigoIva, c.Porcentaje, c.EsAbono));
+        }
+
+        _cargos.Clear();
+        _cargos.AddRange(nuevos);
+        return Resultado.Ok();
+    }
 
     public static Resultado<PedidoVenta> Crear(Guid empresaId, Guid clienteId, string? clienteNombre, DateOnly fecha,
         int numero, Guid? presupuestoOrigenId,

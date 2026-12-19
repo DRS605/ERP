@@ -1230,6 +1230,49 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.PedidoVenta", b =>
                 {
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaCargoVenta", "Cargos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("CodigoIva")
+                                .IsRequired()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("codigo_iva");
+
+                            b1.Property<string>("Concepto")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("concepto");
+
+                            b1.Property<bool>("EsAbono")
+                                .HasColumnType("boolean")
+                                .HasColumnName("es_abono");
+
+                            b1.Property<bool>("Porcentaje")
+                                .HasColumnType("boolean")
+                                .HasColumnName("porcentaje");
+
+                            b1.Property<decimal>("Valor")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("valor");
+
+                            b1.Property<Guid>("pedido_venta_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("pedido_venta_id");
+
+                            b1.ToTable("linea_cargo_pedido_venta", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("pedido_venta_id");
+                        });
+
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaPedidoVenta", "Lineas", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1284,6 +1327,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("pedido_venta_id");
                         });
+
+                    b.Navigation("Cargos");
 
                     b.Navigation("Lineas");
                 });

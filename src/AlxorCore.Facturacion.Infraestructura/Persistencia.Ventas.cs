@@ -54,6 +54,19 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             linea.Property(l => l.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
         });
 
+        builder.OwnsMany(p => p.Cargos, cargo =>
+        {
+            cargo.ToTable("linea_cargo_pedido_venta");
+            cargo.WithOwner().HasForeignKey("pedido_venta_id");
+            cargo.HasKey(c => c.Id);
+            cargo.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+            cargo.Property(c => c.Concepto).HasColumnName("concepto").HasMaxLength(200).IsRequired();
+            cargo.Property(c => c.Valor).HasColumnName("valor").HasColumnType("numeric(14,4)").IsRequired();
+            cargo.Property(c => c.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+            cargo.Property(c => c.Porcentaje).HasColumnName("porcentaje").IsRequired();
+            cargo.Property(c => c.EsAbono).HasColumnName("es_abono").IsRequired();
+        });
+
         builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.Numero }).IsUnique().HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
         builder.Ignore(p => p.EventosDominio);
     }

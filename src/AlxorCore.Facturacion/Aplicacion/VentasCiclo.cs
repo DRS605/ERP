@@ -13,17 +13,20 @@ namespace AlxorCore.Facturacion.Aplicacion;
 public sealed record LineaPedidoVentaDto(Guid Id, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal PrecioUnitario,
     decimal PorcentajeDescuento, string CodigoIva, decimal Base, decimal CantidadServida, decimal CantidadFacturada, decimal PendienteServir);
 
+public sealed record LineaCargoVentaDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono);
+
 public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid ClienteId, string ClienteNombre,
     DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
-    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaPedidoVentaDto> Lineas)
+    Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<LineaCargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas)
 {
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
         p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
-        p.CentroCosteId, p.Observaciones,
+        p.CentroCosteId, p.Observaciones, p.TotalCargos,
+        p.Cargos.Select(c => new LineaCargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList(),
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
             l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir)).ToList());
 }
@@ -77,11 +80,13 @@ public interface IConsultaAlbaranesVenta
 public sealed record LineaPedidoVentaComando(string Descripcion, decimal Cantidad, decimal PrecioUnitario,
     string? CodigoIva = "IVA21", decimal PorcentajeDescuento = 0m, Guid? ProductoId = null);
 
+public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? CodigoIva = "IVA21", bool Porcentaje = false, bool EsAbono = false);
+
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
     Guid? ComercialId = null, string? ComercialNombre = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura Portes = PortesFactura.NoAplica,
-    Guid? CentroCosteId = null, string? Observaciones = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null);
 
 public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null);
 
@@ -156,6 +161,9 @@ public sealed class CrearPedidoVenta
             p.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
             p.EstablecerCentroCoste(comando.CentroCosteId);
             p.EstablecerObservaciones(comando.Observaciones);
+            var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
+                .Select(c => (c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList();
+            return p.EstablecerCargos(cargos);
         }).ConfigureAwait(false);
     }
 
@@ -180,7 +188,7 @@ public sealed class CrearPedidoVenta
     }
 
     private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
-        List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct, Action<PedidoVenta>? aplicarCabecera = null)
+        List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct, Func<PedidoVenta, Resultado>? aplicarCabecera = null)
     {
         var fecha = fechaOpt ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
@@ -191,7 +199,11 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(pedido.Error);
         }
 
-        aplicarCabecera?.Invoke(pedido.Valor);
+        if (aplicarCabecera?.Invoke(pedido.Valor) is { EsFallo: true } fallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(fallo.Error);
+        }
+
         _pedidos.Agregar(pedido.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoVentaDto.Desde(pedido.Valor));
@@ -436,7 +448,12 @@ public sealed class FacturarPedidoVenta
         var baseReconocida = pedido.Lineas.Sum(l => l.CantidadServida * l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m));
 
         // La factura HEREDA la cabecera de gestión del pedido (comercial, almacén, envío, expedición,
-        // centro de coste, observaciones). EmitirFactura resuelve los nombres a partir de los IDs.
+        // centro de coste, observaciones) y sus cargos/abonos de documento (portes, suplidos, descuentos),
+        // que se suman a los cargos/abonos por defecto de la empresa. EmitirFactura resuelve nombres y
+        // expande cada cargo a una línea con su IVA.
+        var cargos = pedido.Cargos
+            .Select(c => new CargoComando(c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList();
+
         var comandoFactura = new EmitirFacturaComando(
             pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId,
             CentroCosteId: pedido.CentroCosteId,
@@ -447,6 +464,7 @@ public sealed class FacturarPedidoVenta
             Incoterm: pedido.Incoterm,
             TransportistaId: pedido.TransportistaId,
             Portes: pedido.Portes,
+            Cargos: cargos,
             BaseReconocidaPendiente: baseReconocida);
 
         var factura = await _emitir.EjecutarAsync(empresaId, comandoFactura, ct).ConfigureAwait(false);
