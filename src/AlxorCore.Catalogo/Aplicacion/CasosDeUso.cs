@@ -41,18 +41,16 @@ public sealed class CrearProducto
 {
     private readonly IRepositorioProductos _productos;
     private readonly IRepositorioHistoricoPrecios _historico;
-    private readonly IRepositorioExistenciasSimples _existencias;
-    private readonly IRepositorioMovimientosStock _movimientos;
+    private readonly ILibroExistencias _existencias;
     private readonly IConsultaFamilias _familias;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IRepositorioExistenciasSimples existencias, IRepositorioMovimientosStock movimientos, IConsultaFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, ILibroExistencias existencias, IConsultaFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _productos = productos;
         _historico = historico;
         _existencias = existencias;
-        _movimientos = movimientos;
         _familias = familias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
@@ -60,8 +58,8 @@ public sealed class CrearProducto
 
     /// <summary>
     /// Crea el artículo en el grupo (catálogo compartido). Si lleva control de stock y se indica un
-    /// stock inicial, se registra en la <b>empresa</b> activa (<paramref name="empresaId"/>), pues las
-    /// existencias son por empresa.
+    /// stock inicial, entra en el almacén por defecto de la <b>empresa</b> activa
+    /// (<paramref name="empresaId"/>), pues las existencias son por empresa.
     /// </summary>
     public async Task<Resultado<ProductoDto>> EjecutarAsync(Guid grupoId, Guid empresaId, DatosProducto datos, CancellationToken ct = default)
     {
@@ -84,20 +82,19 @@ public sealed class CrearProducto
         _productos.Agregar(producto.Valor);
         _historico.Agregar(HistoricoPrecio.Registrar(grupoId, producto.Valor.Id, producto.Valor.PrecioUnitario, producto.Valor.PrecioCompra, _reloj.AhoraUtc));
 
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+
+        // El stock inicial entra en el libro de existencias una vez guardado el artículo.
         var stock = 0m;
-        if (datos.ControlarStock && datos.StockInicial != 0m)
+        if (datos.ControlarStock && datos.StockInicial > 0m)
         {
-            var existencia = ExistenciaSimple.Crear(empresaId, producto.Valor.Id, _reloj);
-            var movimiento = existencia.Aplicar(TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial", _reloj);
-            if (movimiento.EsCorrecto)
+            var entrada = await _existencias.RegistrarAsync(empresaId, producto.Valor.Id, TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial", ct).ConfigureAwait(false);
+            if (entrada.EsCorrecto)
             {
-                _existencias.Agregar(existencia);
-                _movimientos.Agregar(movimiento.Valor);
-                stock = existencia.Cantidad;
+                stock = entrada.Valor;
             }
         }
 
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProductoDto.Desde(producto.Valor, stock));
     }
 }
@@ -397,22 +394,19 @@ public static class ListarImpuestos
 /// <summary>Datos de un movimiento de stock manual.</summary>
 public sealed record DatosMovimientoStock(TipoMovimientoStock Tipo, decimal Cantidad, string? Motivo = null);
 
-/// <summary>Caso de uso: registrar un movimiento de stock (entrada, salida o ajuste) de un producto en la empresa activa.</summary>
+/// <summary>
+/// Caso de uso: registrar un movimiento de stock (entrada, salida o ajuste) de un producto en la empresa
+/// activa, desde su ficha. Va al libro único de existencias (almacén por defecto).
+/// </summary>
 public sealed class RegistrarMovimientoStock
 {
     private readonly IRepositorioProductos _productos;
-    private readonly IRepositorioExistenciasSimples _existencias;
-    private readonly IRepositorioMovimientosStock _movimientos;
-    private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
-    private readonly IReloj _reloj;
+    private readonly ILibroExistencias _existencias;
 
-    public RegistrarMovimientoStock(IRepositorioProductos productos, IRepositorioExistenciasSimples existencias, IRepositorioMovimientosStock movimientos, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public RegistrarMovimientoStock(IRepositorioProductos productos, ILibroExistencias existencias)
     {
         _productos = productos;
         _existencias = existencias;
-        _movimientos = movimientos;
-        _unidadDeTrabajo = unidadDeTrabajo;
-        _reloj = reloj;
     }
 
     public async Task<Resultado<ProductoDto>> EjecutarAsync(Guid empresaId, Guid productoId, DatosMovimientoStock datos, CancellationToken ct = default)
@@ -430,101 +424,22 @@ public sealed class RegistrarMovimientoStock
             return Resultado.Fallo<ProductoDto>(Error.Conflicto("producto.sin_control_stock", "Este artículo no lleva control de stock."));
         }
 
-        var existencia = await _existencias.ObtenerPorProductoAsync(productoId, ct).ConfigureAwait(false);
-        var nueva = existencia is null;
-        existencia ??= ExistenciaSimple.Crear(empresaId, productoId, _reloj);
-
-        var movimiento = existencia.Aplicar(datos.Tipo, datos.Cantidad, datos.Motivo, _reloj);
-        if (movimiento.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(movimiento.Error);
-        }
-
-        if (nueva)
-        {
-            _existencias.Agregar(existencia);
-        }
-
-        _movimientos.Agregar(movimiento.Valor);
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ProductoDto.Desde(producto, existencia.Cantidad));
+        var total = await _existencias.RegistrarAsync(empresaId, productoId, datos.Tipo, datos.Cantidad, datos.Motivo, ct).ConfigureAwait(false);
+        return total.EsFallo
+            ? Resultado.Fallo<ProductoDto>(total.Error)
+            : Resultado.Ok(ProductoDto.Desde(producto, total.Valor));
     }
 }
 
-/// <summary>Caso de uso: listar los movimientos de stock de un producto (más reciente primero).</summary>
+/// <summary>Caso de uso: listar los movimientos de stock de un producto en la empresa activa (más reciente primero).</summary>
 public sealed class ListarMovimientosStock
 {
-    private readonly IConsultaMovimientosStock _consulta;
+    private readonly ILibroExistencias _existencias;
 
-    public ListarMovimientosStock(IConsultaMovimientosStock consulta) => _consulta = consulta;
+    public ListarMovimientosStock(ILibroExistencias existencias) => _existencias = existencias;
 
-    public Task<IReadOnlyList<MovimientoStockDto>> EjecutarAsync(Guid productoId, CancellationToken ct = default) =>
-        _consulta.ListarPorProductoAsync(productoId, ct);
-}
-
-/// <summary>
-/// Descuenta existencias al vender (puerto <see cref="IStockVentas"/>). Recorre las líneas con
-/// producto asociado y, para las que llevan control de stock, registra un movimiento de venta.
-/// Los productos sin control (servicios) se ignoran silenciosamente.
-/// </summary>
-public sealed class StockVentas : IStockVentas
-{
-    private readonly IRepositorioProductos _productos;
-    private readonly IRepositorioExistenciasSimples _existencias;
-    private readonly IRepositorioMovimientosStock _movimientos;
-    private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
-    private readonly IReloj _reloj;
-
-    public StockVentas(IRepositorioProductos productos, IRepositorioExistenciasSimples existencias, IRepositorioMovimientosStock movimientos, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
-    {
-        _productos = productos;
-        _existencias = existencias;
-        _movimientos = movimientos;
-        _unidadDeTrabajo = unidadDeTrabajo;
-        _reloj = reloj;
-    }
-
-    public Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default) =>
-        AplicarAsync(empresaId, lineas, TipoMovimientoStock.Venta, "Venta", ct);
-
-    public Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, CancellationToken ct = default) =>
-        AplicarAsync(empresaId, lineas, TipoMovimientoStock.DevolucionVenta, string.IsNullOrWhiteSpace(motivo) ? "Devolución de venta" : motivo, ct);
-
-    private async Task AplicarAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, TipoMovimientoStock tipo, string motivo, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(lineas);
-
-        var afectados = false;
-        foreach (var linea in lineas)
-        {
-            var producto = await _productos.ObtenerPorIdAsync(linea.ProductoId, ct).ConfigureAwait(false);
-            if (producto is null || !producto.ControlarStock)
-            {
-                continue;
-            }
-
-            var existencia = await _existencias.ObtenerPorProductoAsync(linea.ProductoId, ct).ConfigureAwait(false);
-            var nueva = existencia is null;
-            existencia ??= ExistenciaSimple.Crear(empresaId, linea.ProductoId, _reloj);
-
-            var movimiento = existencia.Aplicar(tipo, linea.Cantidad, motivo, _reloj);
-            if (movimiento.EsCorrecto)
-            {
-                if (nueva)
-                {
-                    _existencias.Agregar(existencia);
-                }
-
-                _movimientos.Agregar(movimiento.Valor);
-                afectados = true;
-            }
-        }
-
-        if (afectados)
-        {
-            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        }
-    }
+    public Task<IReadOnlyList<MovimientoStockDto>> EjecutarAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
+        _existencias.MovimientosAsync(empresaId, productoId, ct);
 }
 
 /// <summary>Caso de uso: fijar los niveles de reposición (stock mínimo y máximo) de un artículo.</summary>

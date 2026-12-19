@@ -87,9 +87,11 @@ El ciclo de venta lo usa con `origenTipo = "PedidoVenta"` y `origenId = pedido.I
 - **Confirmar** un pedido → reserva el pendiente de servir de las líneas **con artículo**
   (las líneas de servicio sin `productoId` se ignoran). La referencia de la reserva es el número
   completo del pedido.
-- **Entregar** (albarán) → **salida real** del stock multi-almacén de lo entregado y consumo de la
-  reserva proporcional. Es el punto logístico en que la mercancía deja el almacén. Entregar reservado
-  no cambia el disponible (baja físico y reservado a la vez); solo baja el físico.
+- **Entregar** (albarán) → **salida real** de lo entregado (movimiento `Venta`, motivo «Entrega
+  (albarán)», referencia el número del albarán) y consumo de la reserva. Primero sale de lo reservado
+  (su almacén, ubicación y lote si la reserva los fija; si no, FEFO entre todos los huecos del almacén);
+  lo que falte sale del almacén del albarán aunque deje la existencia en negativo. Entregar reservado no
+  cambia el disponible (baja físico y reservado a la vez).
 - **Cancelar** un pedido → libera sus reservas.
 - **Facturar** un pedido → libera cualquier reserva viva restante (p. ej. si se factura sin haber
   entregado todo). La salida de existencias ya la dio el albarán, así que no se descuenta dos veces.
@@ -102,9 +104,37 @@ reserva el nuevo disponible a la demanda pendiente sin cubrir, de pedido más an
 saber cuánto le falta a cada pedido usa `IReservasStock.ReservadoActivoPorOrigenAsync` (reservado activo
 por documento) frente a su pendiente de servir.
 
-> Nota: el descuento de existencias que hace `EmitirFactura` (puerto `IStockVentas`) actúa sobre el
-> stock **simple** del Catálogo (`ExistenciaSimple`, solo artículos con control de stock), que es
-> independiente del stock **multi-almacén** del Inventario donde viven reservas y albaranes.
+## Un solo libro de existencias
+
+Inventario es el **único** libro de stock de la empresa. Todo lo que mueve mercancía escribe aquí:
+
+| Origen | Movimiento | Cómo sale / entra |
+|---|---|---|
+| Ficha del artículo (`/productos/{id}/stock`, stock inicial) | `Entrada` / `Salida` / `Ajuste` | Almacén por defecto. |
+| Albarán de venta (entregar pedido) | `Venta` | Reserva y luego FEFO; puede dejar negativo. |
+| Factura o ticket | `Venta` | Solo la parte **no entregada** con albarán (`CantidadEntregada` de la línea), FEFO, puede dejar negativo. |
+| Anulación de factura / rectificativa a la baja | `DevolucionVenta` | Vuelve a la ubicación y el lote de donde salió (por la referencia del documento). |
+| Recepción de compra | `Entrada` | Almacén de la recepción o del pedido; si no hay, el almacén por defecto (solo artículos con control de stock). |
+| Movimientos de almacén (`/inventario/...`) | los suyos | Sin negativos: fallan si no hay existencias. |
+
+- **Almacén por defecto** (`AlmacenPorDefecto`): el primer almacén activo de la empresa por código (o
+  uno compartido del grupo); si no tiene ninguno se crea «Almacén general», código `GEN-XXXXXX`.
+- **FEFO** (`ReglaFefo`): primero lo que antes caduca (sin caducidad al final), luego el almacén pedido,
+  luego la ubicación por código y el lote. Lo usan las salidas de venta y el plan de picking.
+- **Negativos**: solo una venta o una entrega pueden dejar la existencia en negativo (el documento es la
+  verdad y el descuadre queda a la vista). El resto de salidas siguen negándose sin stock.
+- **Sin doble salida**: la línea de factura que nace de un pedido lleva `CantidadEntregada` (lo ya
+  servido con albarán); la factura solo saca `Cantidad − CantidadEntregada`, y al anularla solo devuelve
+  eso. Las líneas de abono (precio negativo) y sin artículo no mueven stock.
+- La ficha del artículo lee de aquí su `Stock` (suma de todos los almacenes de la empresa) y su
+  histórico (sin traspasos, con el stock resultante tras cada movimiento).
+
+**Migración `UnificarLibroExistencias`** (una vez, al arrancar): los artículos que solo tenían stock en
+la ficha (`catalogo.existencia_simple`) pasan al almacén por defecto con su histórico movimiento a
+movimiento y, si el histórico no suma la cifra de la ficha, un `Ajuste` de cuadre. Los que tenían stock
+en los dos libros conservan el del inventario por almacenes y reciben un `Ajuste` de cantidad 0 con la
+cifra que decía la ficha, para revisarlo con un recuento. Es idempotente. La migración de Facturación
+`LineaFacturaCantidadEntregada` rellena `CantidadEntregada` en las facturas ya emitidas desde pedidos.
 
 ## Recuento de inventario (inventario físico / cíclico)
 

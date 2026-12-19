@@ -16,11 +16,13 @@ public interface IReservasStock
 
     /// <summary>
     /// Da salida real de stock por las cantidades entregadas de un documento (al emitir el albarán):
-    /// consume las reservas activas de ese origen (desde los almacenes reservados) y, si se entrega más
-    /// de lo reservado, descuenta el resto del disponible del artículo. Best-effort, no falla la entrega.
+    /// consume las reservas activas de ese origen (desde los almacenes reservados) y el resto sale del
+    /// <paramref name="almacenId"/> del documento (o de cualquiera si no lo indica), repartido por FEFO
+    /// entre ubicaciones y lotes. No falla la entrega: si falta stock, la existencia queda en negativo.
+    /// Los movimientos llevan la <paramref name="referencia"/> del documento (p. ej. el nº de albarán).
     /// </summary>
     Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
-        IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default);
+        IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default);
 
     /// <summary>Reservado activo (por artículo) de un documento de origen, para saber cuánto le queda por reservar.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);

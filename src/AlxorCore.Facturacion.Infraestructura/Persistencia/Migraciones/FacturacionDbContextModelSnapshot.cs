@@ -1044,6 +1044,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad");
 
+                            b1.Property<decimal>("CantidadEntregada")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("numeric(14,3)")
+                                .HasDefaultValue(0m)
+                                .HasColumnName("cantidad_entregada");
+
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
                                 .HasMaxLength(10)

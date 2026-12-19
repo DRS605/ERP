@@ -94,14 +94,15 @@ public sealed class AnularFactura
         // Contabilidad: contrasiento si ya estaba contabilizada; si seguía pendiente, se cancela.
         await _reversion.RevertirAsync(empresaId, OrigenContable(factura), factura.Id, ct).ConfigureAwait(false);
 
-        // Existencias: vuelve lo que la venta descontó (mejor esfuerzo, como al emitir).
+        // Existencias: vuelve a donde salió lo que la factura sacó del almacén (mejor esfuerzo, como al
+        // emitir). Lo entregado antes con albarán no lo sacó la factura y sigue entregado.
         var lineas = factura.Lineas
-            .Where(l => l.ProductoId is not null && l.Cantidad > 0m)
-            .Select(l => new LineaVenta(l.ProductoId!.Value, l.Cantidad))
+            .Where(l => l.CantidadQueMueveStock > 0m)
+            .Select(l => new LineaVenta(l.ProductoId!.Value, l.CantidadQueMueveStock))
             .ToList();
         if (lineas.Count > 0)
         {
-            await _stock.ReponerVentaAsync(empresaId, lineas, $"Anulación de {factura.NumeroCompleto}", ct).ConfigureAwait(false);
+            await _stock.ReponerVentaAsync(empresaId, lineas, $"Anulación de {factura.NumeroCompleto}", factura.AlmacenId, factura.NumeroCompleto, ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(FacturaDto.Desde(factura));

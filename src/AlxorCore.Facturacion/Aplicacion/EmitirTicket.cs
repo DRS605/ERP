@@ -167,13 +167,14 @@ public sealed class EmitirTicket
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
+        // El ticket es entrega en mostrador: sale del almacén en el acto (del por defecto, por FEFO).
         var lineasVenta = t.Lineas
-            .Where(l => l.ProductoId is not null)
-            .Select(l => new LineaVenta(l.ProductoId!.Value, l.Cantidad))
+            .Where(l => l.CantidadQueMueveStock > 0m)
+            .Select(l => new LineaVenta(l.ProductoId!.Value, l.CantidadQueMueveStock))
             .ToList();
         if (lineasVenta.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, lineasVenta, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, lineasVenta, t.AlmacenId, t.NumeroCompleto, ct).ConfigureAwait(false);
         }
 
         if (formaPago?.RegistrarPagoAutomatico == true)

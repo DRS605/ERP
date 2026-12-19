@@ -28,8 +28,10 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<HistoricoPrecio> HistoricoPrecios => Set<HistoricoPrecio>();
 
+    /// <summary>Histórico del stock «simple» anterior al libro único de Inventario. Ya no se escribe; se conserva como archivo.</summary>
     public DbSet<MovimientoStock> MovimientosStock => Set<MovimientoStock>();
 
+    /// <summary>Stock «simple» anterior al libro único de Inventario, trasladado a él por la migración de unificación. Ya no se escribe.</summary>
     public DbSet<ExistenciaSimple> Existencias => Set<ExistenciaSimple>();
 
     public DbSet<TipoIva> TiposIva => Set<TipoIva>();
@@ -335,36 +337,6 @@ internal sealed class ConfiguracionExistenciaSimple : IEntityTypeConfiguration<E
     }
 }
 
-internal sealed class RepositorioExistenciasSimples : IRepositorioExistenciasSimples
-{
-    private readonly CatalogoDbContext _contexto;
-
-    public RepositorioExistenciasSimples(CatalogoDbContext contexto) => _contexto = contexto;
-
-    public Task<ExistenciaSimple?> ObtenerPorProductoAsync(Guid productoId, CancellationToken ct = default) =>
-        _contexto.Existencias.SingleOrDefaultAsync(e => e.ProductoId == productoId, ct);
-
-    public void Agregar(ExistenciaSimple existencia) => _contexto.Existencias.Add(existencia);
-}
-
-internal sealed class RepositorioMovimientosStock : IRepositorioMovimientosStock, IConsultaMovimientosStock
-{
-    private readonly CatalogoDbContext _contexto;
-
-    public RepositorioMovimientosStock(CatalogoDbContext contexto) => _contexto = contexto;
-
-    public void Agregar(MovimientoStock movimiento) => _contexto.MovimientosStock.Add(movimiento);
-
-    public async Task<IReadOnlyList<MovimientoStockDto>> ListarPorProductoAsync(Guid productoId, CancellationToken ct = default)
-    {
-        var filas = await _contexto.MovimientosStock
-            .Where(m => m.ProductoId == productoId)
-            .OrderByDescending(m => m.CreadoEn)
-            .ToListAsync(ct).ConfigureAwait(false);
-        return filas.Select(MovimientoStockDto.Desde).ToList();
-    }
-}
-
 internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios, IConsultaHistoricoPrecios
 {
     private readonly CatalogoDbContext _contexto;
@@ -386,8 +358,15 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
 internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos
 {
     private readonly CatalogoDbContext _contexto;
+    private readonly ILibroExistencias _existencias;
+    private readonly IContextoEmpresa _empresa;
 
-    public RepositorioProductos(CatalogoDbContext contexto) => _contexto = contexto;
+    public RepositorioProductos(CatalogoDbContext contexto, ILibroExistencias existencias, IContextoEmpresa empresa)
+    {
+        _contexto = contexto;
+        _existencias = existencias;
+        _empresa = empresa;
+    }
 
     public Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Productos.SingleOrDefaultAsync(p => p.Id == id, ct);
@@ -402,13 +381,12 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             return null;
         }
 
-        var stock = await _contexto.Existencias.Where(e => e.ProductoId == productoId)
-            .Select(e => (decimal?)e.Cantidad).SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? 0m;
-        return ProductoDto.Desde(producto, stock);
+        var stocks = await StocksAsync([productoId], ct).ConfigureAwait(false);
+        return ProductoDto.Desde(producto, stocks.GetValueOrDefault(productoId));
     }
 
-    // El catálogo se comparte por grupo (filtro global); las existencias son por empresa (filtro
-    // global de ExistenciaSimple). El tenant que llega es el grupo, pero la RLS/filtro ya lo aplica.
+    // El catálogo se comparte por grupo (filtro global); las existencias son por empresa y las lleva el
+    // libro único de Inventario: el stock de cada artículo es el de la empresa activa.
     public async Task<IReadOnlyList<ProductoDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)
     {
         var consulta = _contexto.Productos.AsQueryable();
@@ -485,11 +463,15 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             return Array.Empty<ProductoDto>();
         }
 
-        var ids = productos.Select(p => p.Id).ToList();
-        var stocks = await _contexto.Existencias.Where(e => ids.Contains(e.ProductoId))
-            .ToDictionaryAsync(e => e.ProductoId, e => e.Cantidad, ct).ConfigureAwait(false);
+        var stocks = await StocksAsync(productos.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
         return productos.Select(p => ProductoDto.Desde(p, stocks.GetValueOrDefault(p.Id))).ToList();
     }
+
+    // Sin empresa activa (petición solo de grupo) no hay existencias que mostrar.
+    private async Task<IReadOnlyDictionary<Guid, decimal>> StocksAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        _empresa.EmpresaId is { } empresaId
+            ? await _existencias.TotalesAsync(empresaId, ids, ct).ConfigureAwait(false)
+            : new Dictionary<Guid, decimal>();
 }
 
 internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamilias

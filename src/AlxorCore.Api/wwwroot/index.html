@@ -2071,6 +2071,9 @@
     function tpvSetCant(i,v){ const n=Number(String(v).replace(",",".")); tpvCart[i].cantidad=isNaN(n)||n<0?0:n; if(tpvCart[i].cantidad===0) tpvCart.splice(i,1); tpvPintarCarrito(); }
     function tpvCantidad(i){ const l=tpvCart[i]; if(!l)return; const v=prompt("Cantidad de "+l.descripcion+":",numCant(l.cantidad)); if(v===null)return; tpvSetCant(i,String(v)); }
     const numCant=n=>(Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:3});   // cantidad: siempre con separador de miles
+    // Nombre legible de un tipo de movimiento de stock (el libro único de existencias los guarda en inglés-técnico: «DevolucionVenta»).
+    const TIPOS_MOV_STOCK={Entrada:"Entrada",Salida:"Salida",Ajuste:"Ajuste",TraspasoSalida:"Traspaso (salida)",TraspasoEntrada:"Traspaso (entrada)",Consumo:"Consumo",Venta:"Venta",DevolucionVenta:"Devolución de venta"};
+    const tipoMov=t=>TIPOS_MOV_STOCK[t]||t;
     function tpvPintarCarrito(){ const el=document.getElementById("tpvCart"); if(!el)return;
       if(!tpvCart.length){ el.innerHTML=`<div class="empty" style="padding:28px 6px"><div class="big">${ICON.tpv}</div><h3>Ticket vacío</h3><p>Escanea o toca un artículo para añadirlo.</p></div>`; return; }
       // Precios de venta CON IVA incluido: el total es la suma de los precios de estantería (lo que paga
@@ -2751,7 +2754,7 @@
         const partida=d&&d.partidaId?_agroPartidas.find(x=>x.id===d.partidaId):null;
         const dato=(et,v)=>`<div><span class="muted" style="font-size:11px">${et}</span><br><strong>${v}</strong></div>`;
         const ficha=d?`<div class="row" style="gap:20px;flex-wrap:wrap;margin-bottom:12px">${dato("Caducidad",d.caducidad?fdate(d.caducidad):'—')}${dato("Origen",d.origen||'—')}${dato("Partida",partida?(partida.codigo+(partida.fincaNombre?' · '+partida.fincaNombre:'')):'—')}${dato("Alta",d.fechaAlta?fdate(d.fechaAlta):'—')}</div>`:'<p class="muted">Sin ficha de este lote (lote antiguo o sin datos de origen).</p>';
-        const movs=(t.movimientos||[]).map(m=>`<tr><td>${fdate(m.fecha)}</td><td>${m.tipo}</td><td class="num">${numCant(m.cantidad)}</td><td class="muted">${m.motivo||m.referencia||''}</td></tr>`).join("");
+        const movs=(t.movimientos||[]).map(m=>`<tr><td>${fdate(m.fecha)}</td><td>${tipoMov(m.tipo)}</td><td class="num">${numCant(m.cantidad)}</td><td class="muted">${m.motivo||m.referencia||''}</td></tr>`).join("");
         el.innerHTML=ficha+(movs?`<table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Cant.</th><th>Detalle</th></tr></thead><tbody>${movs}</tbody></table>`:'<p class="muted">Sin movimientos para ese lote.</p>');
       }catch(e){ el.innerHTML=`<p class="muted">${e.message}</p>`; } }
 
@@ -2804,7 +2807,7 @@
       box.innerHTML='<p class="muted">Cargando…</p>';
       try{
         const k=await api(`/inventario/kardex/${prod}?${qs.toString()}`);
-        const filas=k.lineas.map(l=>`<tr><td>${fdate(l.fecha)}</td><td>${l.tipo}</td><td class="num" style="color:var(--pos)">${l.cantidad>0?numCant(l.cantidad):''}</td><td class="num" style="color:var(--neg)">${l.cantidad<0?numCant(-l.cantidad):''}</td><td class="num"><strong>${numCant(l.saldo)}</strong></td><td class="muted">${cpEscapar(l.motivo||l.referencia||'')}${l.lote?` · lote ${cpEscapar(l.lote)}`:''}</td></tr>`).join("");
+        const filas=k.lineas.map(l=>`<tr><td>${fdate(l.fecha)}</td><td>${tipoMov(l.tipo)}</td><td class="num" style="color:var(--pos)">${l.cantidad>0?numCant(l.cantidad):''}</td><td class="num" style="color:var(--neg)">${l.cantidad<0?numCant(-l.cantidad):''}</td><td class="num"><strong>${numCant(l.saldo)}</strong></td><td class="muted">${cpEscapar(l.motivo||l.referencia||'')}${l.lote?` · lote ${cpEscapar(l.lote)}`:''}</td></tr>`).join("");
         const cab=`<tr style="background:var(--bg-soft,transparent)"><td colspan="4" class="muted">Saldo inicial</td><td class="num"><strong>${numCant(k.saldoInicial)}</strong></td><td></td></tr>`;
         const pie=`<tr style="border-top:2px solid var(--line)"><td colspan="4"><strong>Saldo final</strong></td><td class="num"><strong>${numCant(k.saldoFinal)}</strong></td><td></td></tr>`;
         box.innerHTML=k.lineas.length?`<table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo</th><th>Detalle</th></tr></thead><tbody>${cab}${filas}${pie}</tbody></table>`:vacio("productos","Sin movimientos","No hay movimientos para ese filtro.");
@@ -2958,7 +2961,7 @@
     async function modalTrazabilidad(productoId,lote){
       const t=await api(`/inventario/trazabilidad/${productoId}?lote=${encodeURIComponent(lote)}`);
       const ex=t.existencias.map(e=>`<tr><td>${e.almacenNombre}</td><td class="muted">${e.ubicacionCodigo||'—'}</td><td class="num"><strong>${e.cantidad}</strong></td></tr>`).join("");
-      const mv=t.movimientos.map(m=>`<tr><td class="muted">${fdate(m.fecha)}</td><td>${m.tipo}${m.referencia?` <span class="muted">· ${m.referencia}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td></tr>`).join("");
+      const mv=t.movimientos.map(m=>`<tr><td class="muted">${fdate(m.fecha)}</td><td>${tipoMov(m.tipo)}${m.referencia?` <span class="muted">· ${m.referencia}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td></tr>`).join("");
       abrir(`Trazabilidad · ${lote}`,`<div style="margin-bottom:6px;font-weight:600">${nombreProd(productoId)}</div>
         <h4 style="margin:12px 0 6px">Dónde está ahora</h4>${t.existencias.length?`<table><thead><tr><th>Almacén</th><th>Ubicación</th><th class="num">Cantidad</th></tr></thead><tbody>${ex}</tbody></table>`:'<p class="muted">Sin existencias activas de este lote.</p>'}
         <h4 style="margin:16px 0 6px">Historial de movimientos</h4>${t.movimientos.length?`<table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Cantidad</th></tr></thead><tbody>${mv}</tbody></table>`:'<p class="muted">Sin movimientos.</p>'}`,null);
@@ -6451,7 +6454,7 @@
       el.textContent=n?`Coste de materiales: ${eur(total)} (${n} componente${n===1?'':'s'})`:''; }
     function prevEnvase(){ const el=document.getElementById("p_env_prev"); if(!el)return; const base=val("p_unidad")||"ud"; const uc=val("p_ucompra"), fc=Number(val("p_fcompra")||1), uv=val("p_uventa"), fv=Number(val("p_fventa")||1); const t=[]; if(uc&&fc&&fc!==1) t.push(`1 ${uc} = ${numCant(fc)} ${base}`); if(uv&&fv&&fv!==1) t.push(`1 ${uv} = ${numCant(fv)} ${base}`); el.textContent=t.join(" · "); }
     async function modalStock(id){ const p=await api(`/productos/${id}`).catch(()=>null); const movs=await api(`/productos/${id}/stock`).catch(()=>[]);
-      const hist=movs.length?`<table><thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock</th></tr></thead><tbody>${movs.map(m=>`<tr><td class="muted">${new Date(m.fecha).toLocaleDateString("es-ES")}</td><td>${m.tipo}${m.motivo?` <span class="muted">· ${m.motivo}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td><td class="num">${numCant(m.stockResultante)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Sin movimientos todavía.</p>';
+      const hist=movs.length?`<table><thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock</th></tr></thead><tbody>${movs.map(m=>`<tr><td class="muted">${new Date(m.fecha).toLocaleDateString("es-ES")}</td><td>${tipoMov(m.tipo)}${m.motivo?` <span class="muted">· ${m.motivo}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td><td class="num">${numCant(m.stockResultante)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Sin movimientos todavía.</p>';
       abrir(`Stock · ${p?p.nombre:''}`,`<div style="margin-bottom:6px">Existencias actuales: <strong>${p?numCant(p.stock||0):'—'}</strong></div>
         <div class="grid2"><div><label>Tipo de movimiento</label><select id="st_tipo"><option value="Entrada">Entrada (compra)</option><option value="Salida">Salida (merma/rotura)</option><option value="Ajuste">Ajuste (recuento)</option></select></div><div><label>Cantidad</label><input id="st_cant" type="number" step="0.001" value="0"/></div></div>
         <label>Motivo</label><input id="st_motivo" placeholder="Ej. Compra a proveedor, recuento de inventario…"/>

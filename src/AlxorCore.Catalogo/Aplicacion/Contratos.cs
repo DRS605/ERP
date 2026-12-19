@@ -2,6 +2,7 @@ using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
+using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Catalogo.Aplicacion;
 
@@ -143,45 +144,51 @@ public interface IConsultaHistoricoPrecios
     Task<IReadOnlyList<HistoricoPrecioDto>> ListarPorProductoAsync(Guid productoId, CancellationToken ct = default);
 }
 
-/// <summary>Repositorio de movimientos de stock (solo escritura: se añaden filas).</summary>
-public interface IRepositorioMovimientosStock
-{
-    void Agregar(MovimientoStock movimiento);
-}
-
 /// <summary>
-/// Repositorio de existencias «simples» por empresa. El aislamiento por empresa lo garantiza el
-/// filtro global (la entidad es por empresa), así que se busca solo por artículo.
+/// Libro único de existencias, que lleva el módulo Inventario por almacén, ubicación y lote. Catálogo no
+/// guarda stock propio: los movimientos de la ficha del artículo (stock inicial, entradas, salidas y
+/// ajustes) se registran aquí, en el almacén por defecto de la empresa, y el stock del artículo es la
+/// suma de sus existencias en todos los almacenes de la empresa.
 /// </summary>
-public interface IRepositorioExistenciasSimples
+public interface ILibroExistencias
 {
-    Task<ExistenciaSimple?> ObtenerPorProductoAsync(Guid productoId, CancellationToken ct = default);
+    /// <summary>Stock total (todos los almacenes de la empresa) de cada artículo indicado.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> TotalesAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 
-    void Agregar(ExistenciaSimple existencia);
-}
+    /// <summary>
+    /// Registra un movimiento de la ficha del artículo y devuelve el stock total resultante. Entrada y
+    /// devolución entran en el almacén por defecto; salida y venta salen por FEFO (si falta stock, queda
+    /// en negativo, como siempre ha admitido la ficha); un ajuste fija el total contado.
+    /// </summary>
+    Task<Resultado<decimal>> RegistrarAsync(Guid empresaId, Guid productoId, TipoMovimientoStock tipo, decimal cantidad, string? motivo, CancellationToken ct = default);
 
-/// <summary>Consulta del histórico de movimientos de stock de un producto.</summary>
-public interface IConsultaMovimientosStock
-{
-    Task<IReadOnlyList<MovimientoStockDto>> ListarPorProductoAsync(Guid productoId, CancellationToken ct = default);
+    /// <summary>Movimientos del artículo en la empresa (más reciente primero) con el stock total tras cada uno. Sin traspasos entre almacenes, que no lo cambian.</summary>
+    Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
 }
 
 /// <summary>Una línea vendida que puede descontar existencias (producto + cantidad).</summary>
 public sealed record LineaVenta(Guid ProductoId, decimal Cantidad);
 
 /// <summary>
-/// Puerto que descuenta existencias al vender. Lo usa Facturación tras emitir una factura o ticket,
-/// sin conocer los detalles del módulo Catálogo. Es tolerante: ignora productos sin control de stock.
+/// Puerto que mueve existencias al vender. Lo usa Facturación al emitir, anular o rectificar facturas y
+/// tickets, sin conocer el módulo Inventario, que lo implementa sobre el libro único de existencias. Es
+/// tolerante: ignora los artículos sin control de stock y no falla por falta de stock (la venta ya es un
+/// hecho fiscal).
 /// </summary>
 public interface IStockVentas
 {
-    Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default);
+    /// <summary>
+    /// Saca lo vendido del <paramref name="almacenId"/> del documento o, si no lo indica, de cualquier
+    /// almacén por FEFO. Los movimientos llevan la <paramref name="referencia"/> (nº de factura o ticket).
+    /// </summary>
+    Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default);
 
     /// <summary>
     /// Devuelve a existencias lo que una venta descontó (anulación de la factura o rectificativa que
-    /// reduce cantidades). Mismo criterio que <see cref="DescontarVentaAsync"/>: ignora lo que no lleva stock.
+    /// reduce cantidades): a la ubicación y el lote de donde salió con la <paramref name="referencia"/>
+    /// de la venta original y, lo que no se encuentre, al <paramref name="almacenId"/> o al por defecto.
     /// </summary>
-    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, CancellationToken ct = default);
+    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Catálogo.</summary>

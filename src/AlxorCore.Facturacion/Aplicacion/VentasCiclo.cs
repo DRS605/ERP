@@ -380,7 +380,8 @@ public sealed class EntregarPedido
             .ToList();
         if (entregadas.Count > 0)
         {
-            await _reservas.ServirDeOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, entregadas, ct).ConfigureAwait(false);
+            await _reservas.ServirDeOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, entregadas,
+                albaran.Valor.AlmacenId, albaran.Valor.NumeroCompleto, ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(AlbaranVentaDto.Desde(albaran.Valor));
@@ -439,8 +440,11 @@ public sealed class FacturarPedidoVenta
             return Resultado.Fallo<FacturaDto>(Error.Conflicto("pedidoventa.cancelado", "El pedido está cancelado."));
         }
 
+        // Lo ya servido con albarán salió entonces del almacén: la factura no lo vuelve a sacar. Solo sale
+        // con la factura lo que no se había entregado.
         var lineas = pedido.Lineas.Select(l => new LineaComando(
-            l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId)).ToList();
+            l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId,
+            CantidadEntregada: l.CantidadServida)).ToList();
 
         // Base ya servida en albaranes (lo entregado). Si la empresa contabiliza albaranes, esa base ya
         // se reconoció como ingreso contra 4309; la factura la regulariza en lugar de volver a llevarla a
@@ -481,7 +485,7 @@ public sealed class FacturarPedidoVenta
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
-        // La factura ya ha dado salida real al stock: la reserva soft deja de tener sentido (si no, se restaría dos veces).
+        // La factura ya ha sacado del almacén lo que faltaba por entregar: la reserva soft deja de tener sentido (si no, se restaría dos veces).
         await _reservas.LiberarPorOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, ct).ConfigureAwait(false);
         return Resultado.Ok(factura.Valor);
     }

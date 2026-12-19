@@ -15,6 +15,12 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 
 const ETIQUETA: Record<TipoMov, string> = { entrada: "Entrada", salida: "Salida", ajuste: "Ajuste por recuento", traspaso: "Traspaso" };
 
+/** Nombre legible de cada tipo de movimiento del libro de existencias. */
+const TIPO_MOVIMIENTO: Record<string, string> = {
+  Entrada: "Entrada", Salida: "Salida", Ajuste: "Ajuste", TraspasoSalida: "Traspaso (salida)", TraspasoEntrada: "Traspaso (entrada)",
+  Consumo: "Consumo", Venta: "Venta", DevolucionVenta: "Devolución de venta",
+};
+
 export function Stock() {
   const toast = useToast();
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
@@ -178,7 +184,7 @@ export function Stock() {
                 ) : kardex.datos.lineas.map((l, i) => (
                   <tr key={i} style={{ borderTop: "1px solid var(--line)" }}>
                     <td style={{ padding: "8px" }}>{fecha(l.fecha)}</td>
-                    <td style={{ padding: "8px" }}>{l.tipo}</td>
+                    <td style={{ padding: "8px" }}>{TIPO_MOVIMIENTO[l.tipo] ?? l.tipo}</td>
                     <td style={{ padding: "8px" }}>{l.lote || "—"}</td>
                     <td style={{ padding: "8px", textAlign: "right", color: l.cantidad < 0 ? "var(--neg)" : undefined }}>{cantidad(l.cantidad)}</td>
                     <td style={{ padding: "8px", textAlign: "right", fontWeight: 600 }}>{cantidad(l.saldo)}</td>

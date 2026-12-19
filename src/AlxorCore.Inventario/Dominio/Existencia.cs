@@ -15,11 +15,20 @@ public enum TipoMovimientoInventario
 
     /// <summary>Consumo de material con destino analítico (centro de coste y/o proyecto).</summary>
     Consumo = 6,
+
+    /// <summary>Salida por una venta: factura, ticket o albarán de entrega al cliente.</summary>
+    Venta = 7,
+
+    /// <summary>Vuelta al almacén de lo vendido (anulación de la factura o rectificativa a la baja).</summary>
+    DevolucionVenta = 8,
 }
 
 /// <summary>
-/// Existencia (stock) de un artículo en un almacén y, opcionalmente, en una ubicación concreta.
-/// La cantidad no puede quedar negativa.
+/// Existencia (stock) de un artículo en un almacén y, opcionalmente, en una ubicación y un lote
+/// concretos. Es el <b>único libro de existencias</b> del ERP: Catálogo lee de aquí el stock del
+/// artículo. Los movimientos de almacén no la dejan en negativo (<see cref="Disminuir"/>); solo una
+/// venta o una entrega sin stock suficiente puede hacerlo (<see cref="Sacar"/>), para que el documento
+/// no se bloquee y el descuadre quede a la vista.
 /// </summary>
 public sealed class Existencia : RaizAgregadoEmpresa<Guid>
 {
@@ -60,6 +69,20 @@ public sealed class Existencia : RaizAgregadoEmpresa<Guid>
 
         Cantidad = Math.Round(Cantidad - cantidad, 3, MidpointRounding.AwayFromZero);
         return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Saca la cantidad aunque la existencia quede en negativo. Solo para ventas y entregas: la factura,
+    /// el ticket o el albarán ya son un hecho y no pueden fallar por falta de stock.
+    /// </summary>
+    public void Sacar(decimal cantidad)
+    {
+        if (cantidad < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cantidad), "La cantidad a sacar no puede ser negativa.");
+        }
+
+        Cantidad = Math.Round(Cantidad - cantidad, 3, MidpointRounding.AwayFromZero);
     }
 
     public void Fijar(decimal cantidad) => Cantidad = Math.Round(cantidad, 3, MidpointRounding.AwayFromZero);

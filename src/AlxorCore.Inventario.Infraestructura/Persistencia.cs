@@ -326,6 +326,13 @@ internal sealed class RepositorioAlmacenes : IRepositorioAlmacenes
     {
         return await _ctx.Ubicaciones.Where(u => u.AlmacenId == almacenId).ToListAsync(ct).ConfigureAwait(false);
     }
+
+    public Task<Almacen?> ObtenerPorDefectoAsync(Guid empresaId, CancellationToken ct = default) =>
+        // El filtro global ya deja solo los propios y los compartidos del grupo; primero los propios.
+        _ctx.Almacenes.Where(a => a.Activo)
+            .OrderByDescending(a => a.EmpresaId == empresaId)
+            .ThenBy(a => a.Codigo)
+            .FirstOrDefaultAsync(ct);
 }
 
 internal sealed class RepositorioExistencias : IRepositorioExistencias
@@ -333,10 +340,33 @@ internal sealed class RepositorioExistencias : IRepositorioExistencias
     private readonly InventarioDbContext _ctx;
     public RepositorioExistencias(InventarioDbContext ctx) => _ctx = ctx;
 
-    public Task<Existencia?> ObtenerAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, CancellationToken ct = default) =>
-        _ctx.Existencias.FirstOrDefaultAsync(e => e.EmpresaId == empresaId && e.ProductoId == productoId && e.AlmacenId == almacenId && e.UbicacionId == ubicacionId && e.Lote == lote, ct);
+    public async Task<Existencia?> ObtenerAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, CancellationToken ct = default)
+    {
+        // Primero la que ya lleva esta unidad de trabajo (p. ej. creada por un movimiento anterior sin guardar).
+        var local = _ctx.Existencias.Local.FirstOrDefault(e => e.EmpresaId == empresaId && e.ProductoId == productoId
+            && e.AlmacenId == almacenId && e.UbicacionId == ubicacionId && string.Equals(e.Lote, lote, StringComparison.Ordinal));
+        return local ?? await _ctx.Existencias.FirstOrDefaultAsync(e => e.EmpresaId == empresaId && e.ProductoId == productoId
+            && e.AlmacenId == almacenId && e.UbicacionId == ubicacionId && e.Lote == lote, ct).ConfigureAwait(false);
+    }
 
     public void Agregar(Existencia existencia) => _ctx.Existencias.Add(existencia);
+
+    public async Task<IReadOnlyList<Existencia>> CargarPorProductoAsync(Guid empresaId, Guid productoId, Guid? almacenId, CancellationToken ct = default)
+    {
+        var consulta = _ctx.Existencias.Where(e => e.EmpresaId == empresaId && e.ProductoId == productoId);
+        if (almacenId is { } aid)
+        {
+            consulta = consulta.Where(e => e.AlmacenId == aid);
+        }
+
+        // Las ya seguidas conservan sus valores en memoria; se suman las añadidas en esta unidad de trabajo.
+        var cargadas = await consulta.ToListAsync(ct).ConfigureAwait(false);
+        var vistas = new HashSet<Existencia>(cargadas, ReferenceEqualityComparer.Instance);
+        var nuevas = _ctx.Existencias.Local
+            .Where(e => e.EmpresaId == empresaId && e.ProductoId == productoId && (almacenId == null || e.AlmacenId == almacenId) && !vistas.Contains(e))
+            .ToList();
+        return [.. cargadas, .. nuevas];
+    }
 
     public Task<IReadOnlyList<ExistenciaDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
         ProyectarAsync(_ctx.Existencias.AsNoTracking().Where(e => e.EmpresaId == empresaId && e.ProductoId == productoId), ct);
@@ -473,6 +503,15 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
         return lista.Select(Proyectar).ToList();
     }
 
+    public async Task<IReadOnlyList<MovimientoDto>> ListarVentasPorReferenciaAsync(Guid empresaId, Guid productoId, string referencia, CancellationToken ct = default)
+    {
+        var lista = await _ctx.Movimientos.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId && m.Referencia == referencia
+                && (m.Tipo == TipoMovimientoInventario.Venta || m.Tipo == TipoMovimientoInventario.DevolucionVenta))
+            .OrderBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        return lista.Select(Proyectar).ToList();
+    }
+
     private static MovimientoDto Proyectar(MovimientoInventario m) =>
         new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote);
 }
@@ -507,6 +546,21 @@ internal sealed class RepositorioLotes : IRepositorioLotes
 
     public Task<Lote?> ObtenerAsync(Guid empresaId, Guid productoId, string codigo, CancellationToken ct = default) =>
         _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.ProductoId == productoId && l.Codigo == codigo, ct);
+
+    public async Task<IReadOnlyDictionary<string, DateOnly?>> CaducidadesAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    {
+        var fichas = await _ctx.Lotes.AsNoTracking()
+            .Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId)
+            .Select(l => new { l.Codigo, l.Caducidad })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var resultado = new Dictionary<string, DateOnly?>(StringComparer.Ordinal);
+        foreach (var f in fichas)
+        {
+            resultado[f.Codigo] = f.Caducidad;
+        }
+
+        return resultado;
+    }
 
     public async Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, CancellationToken ct = default)
     {

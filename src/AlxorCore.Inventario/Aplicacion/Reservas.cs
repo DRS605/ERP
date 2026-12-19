@@ -84,16 +84,16 @@ public sealed class GestionReservas
 {
     private readonly IRepositorioReservas _reservas;
     private readonly IRepositorioExistencias _existencias;
-    private readonly IRepositorioMovimientos _movimientos;
+    private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
     public GestionReservas(IRepositorioReservas reservas, IRepositorioExistencias existencias,
-        IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        SalidasStock salidas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _reservas = reservas;
         _existencias = existencias;
-        _movimientos = movimientos;
+        _salidas = salidas;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -150,7 +150,11 @@ public sealed class GestionReservas
         return Resultado.Ok();
     }
 
-    /// <summary>Sirve una reserva: marca la reserva como servida y genera la salida de stock (picking).</summary>
+    /// <summary>
+    /// Sirve una reserva: genera la salida de stock (picking) y la marca como servida. Sale del almacén
+    /// reservado (y de su ubicación o lote, si la reserva los fija) repartida por FEFO; si no hay bastante
+    /// no se toca nada.
+    /// </summary>
     public async Task<Resultado> ServirAsync(Guid empresaId, Guid reservaId, CancellationToken ct = default)
     {
         var reserva = await _reservas.ObtenerAsync(empresaId, reservaId, ct).ConfigureAwait(false);
@@ -159,16 +163,16 @@ public sealed class GestionReservas
             return Resultado.Fallo(Error.NoEncontrado("reserva.no_encontrada", "La reserva no existe."));
         }
 
-        var existencia = await _existencias.ObtenerAsync(empresaId, reserva.ProductoId, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote, ct).ConfigureAwait(false);
-        if (existencia is null)
+        if (reserva.Estado != EstadoReserva.Activa)
         {
-            return Resultado.Fallo(Error.Validacion("existencia.insuficiente", "No hay existencia de la que servir la reserva."));
+            return Resultado.Fallo(Error.Conflicto("reserva.no_activa", "La reserva ya no está activa."));
         }
 
-        var baja = existencia.Disminuir(reserva.Cantidad);
-        if (baja.EsFallo)
+        var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(reserva.ProductoId, reserva.Cantidad,
+            TipoMovimientoInventario.Salida, "Servir reserva", reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote), ct).ConfigureAwait(false);
+        if (salida.EsFallo)
         {
-            return baja;
+            return Resultado.Fallo(salida.Error);
         }
 
         var servir = reserva.Resolver(EstadoReserva.Servida, _reloj);
@@ -176,10 +180,6 @@ public sealed class GestionReservas
         {
             return servir;
         }
-
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, reserva.ProductoId, reserva.AlmacenId, reserva.UbicacionId,
-            TipoMovimientoInventario.Salida, -reserva.Cantidad, DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime),
-            "Servir reserva", reserva.Referencia, _reloj, reserva.Lote));
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();

@@ -33,10 +33,6 @@ public static class RegistroServicios
         servicios.AddScoped<RepositorioHistoricoPrecios>();
         servicios.AddScoped<IRepositorioHistoricoPrecios>(sp => sp.GetRequiredService<RepositorioHistoricoPrecios>());
         servicios.AddScoped<IConsultaHistoricoPrecios>(sp => sp.GetRequiredService<RepositorioHistoricoPrecios>());
-        servicios.AddScoped<RepositorioMovimientosStock>();
-        servicios.AddScoped<IRepositorioMovimientosStock>(sp => sp.GetRequiredService<RepositorioMovimientosStock>());
-        servicios.AddScoped<IConsultaMovimientosStock>(sp => sp.GetRequiredService<RepositorioMovimientosStock>());
-        servicios.AddScoped<IRepositorioExistenciasSimples, RepositorioExistenciasSimples>();
         servicios.AddScoped<RepositorioTiposIva>();
         servicios.AddScoped<IRepositorioTiposIva>(sp => sp.GetRequiredService<RepositorioTiposIva>());
         servicios.AddScoped<IResolverIvaEmpresa>(sp => sp.GetRequiredService<RepositorioTiposIva>());
@@ -74,7 +70,6 @@ public static class RegistroServicios
         servicios.AddScoped<ListarHistoricoPrecios>();
         servicios.AddScoped<RegistrarMovimientoStock>();
         servicios.AddScoped<ListarMovimientosStock>();
-        servicios.AddScoped<IStockVentas, StockVentas>();
         servicios.AddScoped<CrearFamilia>();
         servicios.AddScoped<ActualizarFamilia>();
         servicios.AddScoped<EliminarFamilia>();

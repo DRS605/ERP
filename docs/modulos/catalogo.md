@@ -114,16 +114,27 @@ solo-inserción). Permite ver la **evolución de precios** de un artículo en el
 ## Stock (existencias)
 
 Un producto puede llevar **control de stock** (`ControlarStock`). Los servicios normalmente no; una
-tienda sí. Cuando está activo, el artículo tiene existencias (`Stock`) y cada variación queda
-registrada en `movimiento_stock` { ProductoId, Tipo, Cantidad (con signo), StockResultante, Motivo,
-CreadoEn } (RLS por empresa, histórico inmutable).
+tienda sí. **Hay un solo libro de existencias: el del módulo Inventario** (por almacén, ubicación y
+lote). Catálogo no guarda stock propio: el `Stock` de la ficha es la suma de las existencias del
+artículo en todos los almacenes de la empresa, leída por el puerto `ILibroExistencias` (lo implementa
+Inventario).
 
-- **Movimientos manuales**: `Entrada` (compra/reposición), `Salida` (merma, rotura) y `Ajuste`
-  (fija el stock al valor contado en un recuento).
-- **Descuento automático por venta**: al emitir una **factura** o un **ticket**, Facturación llama al
-  puerto `IStockVentas` (implementado por Catálogo), que registra un movimiento de tipo `Venta` por
-  cada línea con producto que lleve control de stock. Es **mejor esfuerzo**: los servicios y los
-  artículos sin control se ignoran, y la factura —verdad fiscal— ya está emitida.
+- **Movimientos desde la ficha** (`POST /productos/{id}/stock`): `Entrada` (compra/reposición),
+  `Salida` (merma, rotura) y `Ajuste` (fija el total al valor contado). Se registran en el **almacén por
+  defecto** de la empresa: el primero activo por código; si la empresa no tiene ninguno se crea
+  «Almacén general» (código `GEN-` + 6 primeros caracteres del id de la empresa). La salida reparte por
+  FEFO entre ubicaciones y lotes.
+- **Stock inicial**: al crear el artículo con `StockInicial > 0` se registra una `Entrada` «Stock
+  inicial» en el almacén por defecto.
+- **Histórico** (`GET /productos/{id}/stock`): los movimientos del inventario (sin los traspasos, que no
+  cambian el total), más recientes primero, con el stock resultante tras cada uno.
+- **Venta**: al emitir una **factura** o un **ticket**, Facturación llama al puerto `IStockVentas`
+  (también lo implementa Inventario), que saca por FEFO del almacén del documento —o del almacén por
+  defecto— la parte de cada línea **no entregada ya con albarán**. La venta nunca se bloquea por falta
+  de stock: si no llega, la existencia queda en negativo y el descuadre se ve en el inventario.
+- Las tablas `catalogo.existencia_simple` y `catalogo.movimiento_stock` quedan como **archivo** del
+  libro anterior: ya no se escriben. La migración `UnificarLibroExistencias` (Inventario) trasladó su
+  contenido (ver [Inventario](inventario.md#un-solo-libro-de-existencias)).
 
 ## Reposición inteligente (punto de pedido)
 
@@ -182,11 +193,11 @@ La importación CSV admite una columna opcional de **precio de compra** (`precio
 
 ## Persistencia
 
-Esquema **`catalogo`**, tablas `producto`, `familia`, `historico_precio` y `movimiento_stock` (RLS por
-empresa). El repositorio ofrece escritura (`IRepositorioProductos`, `IRepositorioFamilias`,
-`IRepositorioHistoricoPrecios`, `IRepositorioMovimientosStock`) y consultas (`IConsultaProductos`,
-`IConsultaFamilias`, `IConsultaHistoricoPrecios`, `IConsultaMovimientosStock`), que consumirán
-**Facturación** e **Informes**.
+Esquema **`catalogo`**, tablas `producto`, `familia` e `historico_precio` (más `existencia_simple` y
+`movimiento_stock`, archivo de solo lectura). El repositorio ofrece escritura (`IRepositorioProductos`,
+`IRepositorioFamilias`, `IRepositorioHistoricoPrecios`) y consultas (`IConsultaProductos`,
+`IConsultaFamilias`, `IConsultaHistoricoPrecios`), que consumen **Facturación** e **Informes**. El stock
+se lee y se escribe por el puerto `ILibroExistencias`, que implementa Inventario.
 
 ## Tests
 

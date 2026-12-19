@@ -152,8 +152,11 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaRecargo).HasColumnName("cuota_recargo").HasColumnType("numeric(14,2)").IsRequired();
+            linea.Property(l => l.CantidadEntregada).HasColumnName("cantidad_entregada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Ignore(l => l.CosteTotal);
             linea.Ignore(l => l.Margen);
+            linea.Ignore(l => l.CantidadQueMueveStock);
+            linea.Ignore(l => l.EsVentaDeMercancia);
         });
 
         builder.OwnsMany(f => f.Vencimientos, venc =>

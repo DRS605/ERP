@@ -123,6 +123,24 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   Pendiente: anular una factura no libera el pedido o el proyecto de origen (siguen «Facturado»; va
   con B0-10); el stock que anulación y rectificativa reponen es el del catálogo, igual que el que
   descuenta la emisión (B0-9 lo unificará con el de almacén).
+- **B0-9 · Un solo libro de existencias.** Había dos stocks sin conexión: el «simple» de la ficha
+  (Catálogo, que movían la factura, el ticket, la anulación y la ficha) y el de almacén (Inventario, que
+  movían el albarán, las compras y los movimientos de almacén). Un artículo vendido con pedido + albarán
+  + factura salía dos veces (una en cada libro), el albarán no encontraba el stock guardado en una
+  ubicación o un lote (la reserva no los fija) y una compra recibida sin almacén no entraba en ninguno.
+  Ahora **Inventario es el único libro**: la ficha lee su total (`ILibroExistencias`) y sus movimientos
+  van al **almacén por defecto** (el primero activo o «Almacén general» `GEN-…`, creado si falta);
+  factura, ticket y albarán sacan por **FEFO** (`ReglaFefo`, compartida con el picking) entre todas las
+  ubicaciones y lotes y, si no hay stock, dejan la existencia en negativo en vez de fallar; la línea de
+  factura guarda `CantidadEntregada` (lo ya servido con albarán) y solo saca el resto; la anulación y la
+  rectificativa devuelven a la ubicación y el lote de donde salió (por la referencia del documento); la
+  recepción de compra sin almacén entra en el almacén por defecto. Las líneas de abono (precio negativo)
+  no mueven stock. Migraciones: `UnificarLibroExistencias` (traslada el stock y el histórico de la ficha;
+  en los artículos con stock en los dos libros conserva el de almacén y anota la cifra de la ficha con un
+  ajuste 0) y `LineaFacturaCantidadEntregada` (rellena lo entregado en las facturas ya emitidas desde
+  pedidos). Borrar la cuenta borra también el inventario de la empresa. UI: los tipos de movimiento
+  salen con nombre legible (clásica y React). Tests: `LibroUnicoExistenciasTests` (8), `ReglaFefoTests`
+  (5), `LineaEntregadaTests` (3), React `inventario.test.tsx` (+1).
 
 ## Hecho y pusheado (últimos incrementos)
 

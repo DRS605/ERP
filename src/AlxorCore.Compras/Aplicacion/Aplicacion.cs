@@ -99,7 +99,12 @@ public interface IUnidadDeTrabajoCompras : IUnidadDeTrabajo;
 /// </summary>
 public interface IEntradaInventarioCompras
 {
-    Task RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? proveedorId,
+    /// <summary>
+    /// Registra la entrada de lo recibido. Sin <paramref name="almacenId"/> (ni en la recepción ni en el
+    /// pedido) entra en el almacén por defecto, pero solo si el artículo lleva control de stock. Devuelve
+    /// si ha entrado algo.
+    /// </summary>
+    Task<bool> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenId, Guid? proveedorId,
         decimal cantidad, string? referencia, DateOnly fecha, string? lote, decimal costeUnitarioCompra, CancellationToken ct = default);
 }
 
@@ -117,9 +122,10 @@ public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<Li
 public sealed record RecepcionLineaComando(Guid LineaPedidoId, decimal Cantidad, string? Lote = null);
 
 /// <summary>
-/// Recepción de mercancía contra un pedido. Si se indica <see cref="AlmacenId"/>, las líneas con
-/// artículo del catálogo generan una entrada automática de inventario (ubicación por defecto por
-/// proveedor+almacén o solo almacén).
+/// Recepción de mercancía contra un pedido. Las líneas con artículo del catálogo generan una entrada
+/// automática de inventario en el almacén indicado o, si no se indica, en el del pedido (ubicación por
+/// defecto por proveedor+almacén o solo almacén). Sin almacén en ninguno de los dos, entran en el
+/// almacén por defecto de la empresa los artículos con control de stock.
 /// </summary>
 public sealed record RecibirMercanciaComando(IReadOnlyList<RecepcionLineaComando> Lineas, DateOnly? Fecha = null,
     string? Referencia = null, Guid? AlmacenId = null, string? AlmacenNombre = null,
@@ -474,8 +480,8 @@ public sealed class RecibirMercancia
         }
 
         // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
-        // El albarán HEREDA del pedido cada campo que la recepción no indique expresamente. La entrada
-        // automática de stock sigue atada al almacén que indique la propia recepción (comando.AlmacenId).
+        // El albarán HEREDA del pedido cada campo que la recepción no indique expresamente, almacén incluido:
+        // la mercancía entra en el almacén del albarán.
         albaran.Valor.EstablecerAlmacen(comando.AlmacenId ?? pedido.AlmacenId, comando.AlmacenNombre ?? pedido.AlmacenNombre);
         albaran.Valor.EstablecerExpedicion(comando.Incoterm ?? pedido.Incoterm, comando.TransportistaId ?? pedido.TransportistaId,
             comando.TransportistaNombre ?? pedido.TransportistaNombre, comando.Portes == PortesCompra.NoAplica ? pedido.Portes : comando.Portes);
@@ -499,9 +505,12 @@ public sealed class RecibirMercancia
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
-        // Entrada automática en inventario: solo si se indicó almacén y la línea tiene artículo del catálogo.
-        if (comando.AlmacenId is { } almacenId && _inventario is not null)
+        // Entrada automática en inventario de las líneas con artículo del catálogo, en el almacén del
+        // albarán (el de la recepción o, si no lo indica, el del pedido). Sin almacén, lo que lleva control
+        // de stock entra en el almacén por defecto: una recepción nunca deja el stock sin actualizar.
+        if (_inventario is not null)
         {
+            var almacenId = albaran.Valor.AlmacenId;
             var referencia = $"Albarán {numero}";
             var recibidos = new HashSet<Guid>();
             foreach (var r in recepciones)
@@ -513,9 +522,11 @@ public sealed class RecibirMercancia
                 }
 
                 var lote = comando.Lineas!.First(x => x.LineaPedidoId == r.LineaPedidoId).Lote;
-                await _inventario.RegistrarEntradaAsync(empresaId, productoId, almacenId, pedido.ProveedorId,
-                    r.Cantidad, referencia, fecha, lote, lp.PrecioUnitario, ct).ConfigureAwait(false);
-                recibidos.Add(productoId);
+                if (await _inventario.RegistrarEntradaAsync(empresaId, productoId, almacenId, pedido.ProveedorId,
+                    r.Cantidad, referencia, fecha, lote, lp.PrecioUnitario, ct).ConfigureAwait(false))
+                {
+                    recibidos.Add(productoId);
+                }
             }
 
             // El stock recién entrado se asigna (reserva) a los pedidos de venta que lo esperaban.

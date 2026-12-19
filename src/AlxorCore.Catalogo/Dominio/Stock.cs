@@ -24,8 +24,9 @@ public enum TipoMovimientoStock
 }
 
 /// <summary>
-/// Movimiento de existencias de un producto. Es un registro inmutable (histórico): guarda la
+/// Movimiento de existencias «simples» de un producto. Es un registro inmutable (histórico): guarda la
 /// variación aplicada (<see cref="Cantidad"/>, con signo) y el stock resultante tras aplicarla.
+/// Archivo anterior al libro único de existencias (módulo Inventario): ya no se escribe.
 /// </summary>
 public sealed class MovimientoStock : RaizAgregadoEmpresa<Guid>
 {
@@ -65,10 +66,10 @@ public sealed class MovimientoStock : RaizAgregadoEmpresa<Guid>
 }
 
 /// <summary>
-/// Existencias «simples» de un artículo <b>en una empresa</b>. Como el catálogo (artículo) se comparte
-/// por grupo pero el stock es propio de cada empresa, esta entidad lleva la cantidad por empresa +
-/// artículo. Es el modo de stock básico; el control por almacenes/ubicaciones vive en el módulo de
-/// Inventario. Una fila por empresa y artículo.
+/// Existencias «simples» de un artículo <b>en una empresa</b> (una fila por empresa y artículo). Era el
+/// modo de stock básico, paralelo al inventario por almacenes, y los dos libros no cuadraban. Hoy el
+/// único libro de existencias es el del módulo Inventario (por almacén, ubicación y lote): la migración
+/// de unificación trasladó estas cantidades y su histórico, y esta entidad ya no se escribe.
 /// </summary>
 public sealed class ExistenciaSimple : RaizAgregadoEmpresa<Guid>
 {

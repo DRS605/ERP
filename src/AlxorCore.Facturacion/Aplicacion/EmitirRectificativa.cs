@@ -210,9 +210,9 @@ public sealed class EmitirRectificativa
     /// <summary>Mueve el stock por la diferencia de cantidades de cada artículo entre la rectificativa y la original.</summary>
     private async Task AjustarStockAsync(Guid empresaId, Factura r, Factura original, CancellationToken ct)
     {
-        // Como al emitir: solo cuentan las líneas de venta (cantidad positiva) de artículos.
+        // Como al emitir: solo cuentan las líneas que venden mercancía de un artículo (no los abonos).
         static Dictionary<Guid, decimal> Cantidades(Factura f) => f.Lineas
-            .Where(l => l.ProductoId is not null && l.Cantidad > 0m)
+            .Where(l => l.EsVentaDeMercancia)
             .GroupBy(l => l.ProductoId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
 
@@ -233,14 +233,17 @@ public sealed class EmitirRectificativa
             }
         }
 
+        // Los movimientos llevan la referencia de la factura original: así una devolución vuelve al hueco
+        // (almacén, ubicación, lote) del que salió la venta.
         if (salida.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, salida, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, ct).ConfigureAwait(false);
         }
 
         if (devolucion.Count > 0)
         {
-            await _stock.ReponerVentaAsync(empresaId, devolucion, $"Rectificativa {r.NumeroCompleto} de {original.NumeroCompleto}", ct).ConfigureAwait(false);
+            await _stock.ReponerVentaAsync(empresaId, devolucion, $"Rectificativa {r.NumeroCompleto} de {original.NumeroCompleto}",
+                original.AlmacenId, original.NumeroCompleto, ct).ConfigureAwait(false);
         }
     }
 }

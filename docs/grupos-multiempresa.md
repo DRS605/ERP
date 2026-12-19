@@ -89,11 +89,10 @@ creado una vez —con su referencia, nombre, precio, IVA, familia, unidades, com
 **vale para todas las empresas del grupo**. Filtro global de EF Core por `grupo_id` y **RLS** por
 `app.grupo_actual`, igual que Terceros.
 
-Las **existencias son por empresa** (cada empresa lleva su stock): se extraen a
-`catalogo.existencia_simple` (una fila por empresa + artículo, aislada por empresa), y los
-`movimiento_stock` siguen siendo por empresa. El control de stock por almacenes/ubicaciones vive,
-como antes, en el módulo de **Inventario** (por empresa). Así, el mismo artículo puede tener stock 0
-en una empresa y 50 en otra del mismo grupo.
+Las **existencias son por empresa** (cada empresa lleva su stock). Desde B0-9 el único libro de stock
+es el del módulo de **Inventario** (por empresa, almacén, ubicación y lote); la ficha del artículo lo
+lee. Así, el mismo artículo puede tener stock 0 en una empresa y 50 en otra del mismo grupo. Las
+antiguas `catalogo.existencia_simple` y `movimiento_stock` quedan como archivo.
 
 Cada **artículo** admite una `actividad_negocio_id` opcional. Los listados/búsquedas de artículos
 aplican la **visibilidad por usuario** en el área `Articulos` (misma regla abierta-por-defecto que

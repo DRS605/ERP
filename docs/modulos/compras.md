@@ -25,8 +25,10 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 3. **Albarán de recepción** (`AlbaranCompra`) — registra qué y cuánto se recibe contra el pedido;
    al crearse **actualiza** las cantidades recibidas del pedido (casación por línea). Admite
    recepciones parciales; `RecibidoCompleto` indica si ya llegó todo. Numeración **por empresa ·
-   ejercicio**. Si se indica un **almacén** al recibir, cada línea con artículo genera una **entrada
-   automática de stock** en la ubicación por defecto (proveedor+almacén o, si no hay, la del almacén).
+   ejercicio**. Cada línea con artículo genera una **entrada automática de stock** en el almacén de la
+   recepción (o, si no se indica, el del pedido), en la ubicación por defecto (proveedor+almacén o, si
+   no hay, la del almacén). Sin almacén en ninguno de los dos, los artículos con control de stock entran
+   en el **almacén por defecto** de la empresa (ver [Inventario](inventario.md#un-solo-libro-de-existencias)).
    Lleva además una **cabecera de gestión y logística** (Inc ALB1b), análoga a la del albarán de venta:
    almacén de entrada (`AlmacenId` + `AlmacenNombre`), expedición (`Incoterm` 2020, `TransportistaId` +
    `TransportistaNombre`, `Portes` = `NoAplica`/`Pagados`/`Debidos`), transporte físico (`Matricula`,

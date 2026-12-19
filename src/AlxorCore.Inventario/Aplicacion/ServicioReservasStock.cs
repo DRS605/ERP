@@ -14,16 +14,16 @@ public sealed class ServicioReservasStock : IReservasStock
 {
     private readonly IRepositorioReservas _reservas;
     private readonly IRepositorioExistencias _existencias;
-    private readonly IRepositorioMovimientos _movimientos;
+    private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
     public ServicioReservasStock(IRepositorioReservas reservas, IRepositorioExistencias existencias,
-        IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        SalidasStock salidas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _reservas = reservas;
         _existencias = existencias;
-        _movimientos = movimientos;
+        _salidas = salidas;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -83,7 +83,7 @@ public sealed class ServicioReservasStock : IReservasStock
     }
 
     public async Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
-        IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default)
+        IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         if (string.IsNullOrWhiteSpace(origenTipo) || lineas.Count == 0)
@@ -92,7 +92,6 @@ public sealed class ServicioReservasStock : IReservasStock
         }
 
         var activas = await _reservas.ListarActivasPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var afectado = false;
 
         var porProducto = lineas
@@ -104,7 +103,8 @@ public sealed class ServicioReservasStock : IReservasStock
         {
             var pendiente = cantidadEntregada;
 
-            // 1) Consume primero las reservas vivas del documento, desde sus almacenes (FIFO por antigüedad).
+            // 1) Consume primero las reservas vivas del documento: la mercancía sale del almacén reservado
+            //    (y de su ubicación o lote, si la reserva los fija), repartida por FEFO entre lo que haya.
             foreach (var reserva in activas.Where(r => r.ProductoId == productoId && r.Estado == EstadoReserva.Activa).OrderBy(r => r.CreadoEn))
             {
                 if (pendiente <= 0m)
@@ -113,7 +113,11 @@ public sealed class ServicioReservasStock : IReservasStock
                 }
 
                 var t = Math.Min(pendiente, reserva.Cantidad);
-                if (await DarSalidaAsync(empresaId, productoId, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote, t, reserva.Referencia, hoy, ct).ConfigureAwait(false))
+                var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, t, TipoMovimientoInventario.Venta,
+                    "Entrega (albarán)", referencia ?? reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote,
+                    SiFaltaStock.SacarLoQueHaya), ct).ConfigureAwait(false);
+                var sinSacar = salida.EsCorrecto ? salida.Valor : t;
+                if (sinSacar < t)
                 {
                     afectado = true;
                 }
@@ -123,31 +127,18 @@ public sealed class ServicioReservasStock : IReservasStock
                     afectado = true;
                 }
 
-                pendiente = ConsultarDisponibilidad.Round(pendiente - t);
+                // Lo que el almacén reservado ya no tenía sale en el paso 2.
+                pendiente = ConsultarDisponibilidad.Round(pendiente - t + sinSacar);
             }
 
-            // 2) Si se entregó más de lo reservado, descuenta el resto del disponible físico del artículo.
+            // 2) Lo entregado de más (o lo que faltaba en el almacén reservado) sale del almacén del albarán
+            //    o, si no lo indica, de cualquiera por FEFO. La entrega ya es un hecho: si no hay stock, la
+            //    existencia general queda en negativo y el descuadre se ve, en vez de perderse.
             if (pendiente > 0m)
             {
-                var existencias = await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false);
-                foreach (var e in existencias.Where(x => x.Cantidad > 0m).OrderByDescending(x => x.Cantidad))
-                {
-                    if (pendiente <= 0m)
-                    {
-                        break;
-                    }
-
-                    var t = Math.Min(pendiente, e.Cantidad);
-                    if (await DarSalidaAsync(empresaId, productoId, e.AlmacenId, e.UbicacionId, e.Lote, t, null, hoy, ct).ConfigureAwait(false))
-                    {
-                        afectado = true;
-                        pendiente = ConsultarDisponibilidad.Round(pendiente - t);
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
+                var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, pendiente, TipoMovimientoInventario.Venta,
+                    "Entrega (albarán)", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo), ct).ConfigureAwait(false);
+                afectado |= salida.EsCorrecto;
             }
         }
 
@@ -155,32 +146,6 @@ public sealed class ServicioReservasStock : IReservasStock
         {
             await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>Da salida física de una existencia concreta y registra el movimiento. Devuelve si pudo descontar algo.</summary>
-    private async Task<bool> DarSalidaAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote,
-        decimal cantidad, string? referencia, DateOnly fecha, CancellationToken ct)
-    {
-        if (cantidad <= 0m)
-        {
-            return false;
-        }
-
-        var existencia = await _existencias.ObtenerAsync(empresaId, productoId, almacenId, ubicacionId, lote, ct).ConfigureAwait(false);
-        if (existencia is null)
-        {
-            return false;
-        }
-
-        var baja = Math.Min(cantidad, existencia.Cantidad);
-        if (baja <= 0m || existencia.Disminuir(baja).EsFallo)
-        {
-            return false;
-        }
-
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, productoId, almacenId, ubicacionId,
-            TipoMovimientoInventario.Salida, -baja, fecha, "Entrega (albarán)", referencia, _reloj, lote));
-        return true;
     }
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)

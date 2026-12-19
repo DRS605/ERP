@@ -122,7 +122,7 @@ Fuera de la factura, la rectificativa **sustituye** a la original en todo lo que
 |---|---|
 | Contabilidad | Encola un documento con la **diferencia** rectificativa − original (base, IVA, recargo, retención y total), con referencia «R… (rect. FA…)». Si rebaja la factura, los importes son negativos y el asiento lleva cada apunte en la columna contraria (Debe 705 y 477 / Haber 430): lo contabilizado de las dos queda igual que la rectificativa sola. Si solo cambia el texto, no hay asiento. |
 | Cartera | Sus **vencimientos** copian los plazos de la original repartiendo el nuevo total en la misma proporción (un plazo ya pasado vence el día de la rectificativa). Los **cobros** de la original pasan a la rectificativa, que queda con su pendiente real; la original ya no admite cobros ni entra en remesas. |
-| Existencias | Se mueve solo la **diferencia** de cantidades por artículo: si se rectifica a menos, vuelve al almacén (movimiento `DevolucionVenta`); si a más, se descuenta. |
+| Existencias | Se mueve solo la **diferencia** de cantidades por artículo: si se rectifica a menos, vuelve al almacén, a la ubicación y el lote de donde salió (movimiento `DevolucionVenta`); si a más, se descuenta. Las líneas de abono (precio negativo) no cuentan como mercancía. |
 
 Una rectificativa **no se anula** (409): se corrige con otra rectificativa.
 
@@ -133,7 +133,7 @@ de anulación VeriFactu encadenado. Además **deshace lo que hizo su emisión**:
 
 - **Contabilidad**: si ya estaba asentada, genera el **contrasiento** (origen `Anulacion`); si seguía
   pendiente de contabilizar, la saca de pendientes. Sirve igual para facturas y tickets.
-- **Existencias**: devuelve al almacén lo que la venta descontó (`DevolucionVenta`, motivo «Anulación de FA…»).
+- **Existencias**: devuelve lo que la factura sacó —no lo entregado antes con albarán— a la ubicación y el lote de donde salió (`DevolucionVenta`, motivo «Anulación de FA…»).
 - **Cartera**: una factura anulada no está en la cartera, ni en el riesgo del cliente, ni en la
   previsión; no admite cobros y las remesas SEPA y el Cuaderno 19 la omiten.
 

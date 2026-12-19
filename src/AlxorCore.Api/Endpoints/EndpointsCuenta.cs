@@ -11,6 +11,7 @@ using AlxorCore.Auditoria.Infraestructura;
 using AlxorCore.Catalogo.Infraestructura;
 using AlxorCore.Facturacion.Infraestructura;
 using AlxorCore.Gastos.Infraestructura;
+using AlxorCore.Inventario.Infraestructura;
 using AlxorCore.Organizacion.Infraestructura.Persistencia;
 using AlxorCore.Terceros.Infraestructura;
 using AlxorCore.Tesoreria.Infraestructura;
@@ -86,6 +87,7 @@ public static class EndpointsCuenta
         TesoreriaDbContext tesoreria,
         TercerosDbContext terceros,
         CatalogoDbContext catalogo,
+        InventarioDbContext inventario,
         AuditoriaDbContext auditoria,
         OrganizacionDbContext organizacion,
         CancellationToken ct)
@@ -108,7 +110,11 @@ public static class EndpointsCuenta
         await terceros.Proveedores.Where(p => p.GrupoId == grupo).ExecuteDeleteAsync(ct).ConfigureAwait(false);
 
         // El catálogo (artículos, familias, histórico de precios) es del grupo; las existencias y sus
-        // movimientos son por empresa.
+        // movimientos son por empresa: el libro de Inventario y el archivo del stock simple anterior.
+        await inventario.Reservas.Where(r => r.EmpresaId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        await inventario.Movimientos.Where(m => m.EmpresaId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        await inventario.Existencias.Where(e => e.EmpresaId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        await inventario.Lotes.Where(l => l.EmpresaId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
         await catalogo.Existencias.Where(e => e.EmpresaId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
         await catalogo.MovimientosStock.Where(m => m.EmpresaId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
         await catalogo.HistoricoPrecios.Where(h => h.GrupoId == grupo).ExecuteDeleteAsync(ct).ConfigureAwait(false);

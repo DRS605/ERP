@@ -35,12 +35,25 @@ public interface IRepositorioAlmacenes
 
     /// <summary>Carga (con seguimiento) las ubicaciones de un almacén para actualizarlas, p. ej. al alternar el compartido.</summary>
     Task<IReadOnlyList<Ubicacion>> CargarUbicacionesAsync(Guid almacenId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Almacén por defecto de la empresa: el primero (por código) de sus almacenes propios activos o, si
+    /// no tiene, de los compartidos del grupo que ve. Null si no hay ninguno activo.
+    /// </summary>
+    Task<Almacen?> ObtenerPorDefectoAsync(Guid empresaId, CancellationToken ct = default);
 }
 
 public interface IRepositorioExistencias
 {
+    /// <summary>Existencia exacta (almacén, ubicación y lote), incluida la recién añadida y aún sin guardar.</summary>
     Task<Existencia?> ObtenerAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, CancellationToken ct = default);
     void Agregar(Existencia existencia);
+
+    /// <summary>
+    /// Carga con seguimiento todas las existencias de un artículo (de un almacén, si se indica), incluidas
+    /// las añadidas en esta unidad de trabajo, para repartir una salida sobre sus valores actuales.
+    /// </summary>
+    Task<IReadOnlyList<Existencia>> CargarPorProductoAsync(Guid empresaId, Guid productoId, Guid? almacenId, CancellationToken ct = default);
     Task<IReadOnlyList<ExistenciaDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
     Task<IReadOnlyList<ExistenciaDto>> ListarPorAlmacenAsync(Guid empresaId, Guid almacenId, CancellationToken ct = default);
     Task<IReadOnlyList<ExistenciaDto>> ListarPorLoteAsync(Guid empresaId, Guid productoId, string lote, CancellationToken ct = default);
@@ -54,6 +67,12 @@ public interface IRepositorioMovimientos
 
     /// <summary>Movimientos de un artículo (opcional por almacén/lote) en orden cronológico ASC, para el kardex.</summary>
     Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ventas y devoluciones de venta de un artículo con una referencia de documento (p. ej. el número de
+    /// la factura), en orden cronológico ASC. Sirve para devolver la mercancía a donde salió.
+    /// </summary>
+    Task<IReadOnlyList<MovimientoDto>> ListarVentasPorReferenciaAsync(Guid empresaId, Guid productoId, string referencia, CancellationToken ct = default);
 }
 
 public interface IRepositorioUbicacionesDefecto
@@ -77,6 +96,9 @@ public interface IRepositorioLotes
     /// (en ese caso solo los que tienen caducidad y caducan en o antes de esa fecha).
     /// </summary>
     Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, CancellationToken ct = default);
+
+    /// <summary>Caducidad de cada lote de un artículo (por código de lote; null si el lote no caduca).</summary>
+    Task<IReadOnlyDictionary<string, DateOnly?>> CaducidadesAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
 }
 
 public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
@@ -1117,34 +1139,14 @@ public sealed class PlanificacionPicking
             .Where(e => e.AlmacenId == almacenId && e.Cantidad > 0m)
             .ToList();
 
-        // Caducidad por lote (para ordenar FEFO). Los lotes con stock traen su fecha de caducidad.
-        var caducidades = (await _lotes.ListarConStockAsync(empresaId, productoId, almacenId, null, ct).ConfigureAwait(false))
-            .Where(l => l.Caducidad is not null)
-            .GroupBy(l => l.Lote)
-            .ToDictionary(g => g.Key, g => g.First().Caducidad);
-
+        // Caducidad por lote (para ordenar FEFO), desde la ficha maestra del lote.
+        var caducidades = await _lotes.CaducidadesAsync(empresaId, productoId, ct).ConfigureAwait(false);
         DateOnly? CaducidadDe(string? lote) => lote is not null && caducidades.TryGetValue(lote, out var cad) ? cad : null;
 
-        // FEFO: antes lo que antes caduca; los sin caducidad al final; a igualdad, por ubicación.
-        var ordenadas = existencias
-            .Select(e => (e, cad: CaducidadDe(e.Lote)))
-            .OrderBy(x => x.cad ?? DateOnly.MaxValue)
-            .ThenBy(x => x.e.UbicacionCodigo ?? "￿")
+        var huecos = existencias.Select(e => new HuecoStock(e.AlmacenId, e.UbicacionId, e.UbicacionCodigo, e.Lote, CaducidadDe(e.Lote), e.Cantidad));
+        var lineas = ReglaFefo.Repartir(huecos, cantidad, almacenId)
+            .Select(t => new LineaPickingDto(t.Hueco.UbicacionId, t.Hueco.UbicacionCodigo, t.Hueco.Lote, t.Hueco.Caducidad, t.Cantidad))
             .ToList();
-
-        var lineas = new List<LineaPickingDto>();
-        var restante = cantidad;
-        foreach (var (e, cad) in ordenadas)
-        {
-            if (restante <= 0m)
-            {
-                break;
-            }
-
-            var coger = Math.Min(restante, e.Cantidad);
-            lineas.Add(new LineaPickingDto(e.UbicacionId, e.UbicacionCodigo, e.Lote, cad, Math.Round(coger, 3, MidpointRounding.AwayFromZero)));
-            restante = Math.Round(restante - coger, 3, MidpointRounding.AwayFromZero);
-        }
 
         return lineas;
     }

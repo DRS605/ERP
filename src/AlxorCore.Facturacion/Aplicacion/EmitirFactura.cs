@@ -15,7 +15,8 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// Línea de la factura a emitir. Si se indica <see cref="ProductoId"/>, se toman sus datos por defecto.
 /// <see cref="Servicio"/> marca una línea de texto libre como prestación de servicios: el recargo de
 /// equivalencia solo grava entregas de bienes, así que esas líneas (y las de artículos de tipo
-/// servicio) no lo llevan aunque el cliente esté en el régimen.
+/// servicio) no lo llevan aunque el cliente esté en el régimen. <see cref="CantidadEntregada"/> es la
+/// parte ya entregada con albarán (factura de un pedido servido): no vuelve a salir del almacén.
 /// </summary>
 public sealed record LineaComando(
     decimal Cantidad,
@@ -28,7 +29,8 @@ public sealed record LineaComando(
     string? UnidadPrecio = null,
     decimal? PrecioEnUnidadPrecio = null,
     decimal FactorPrecio = 1m,
-    bool Servicio = false);
+    bool Servicio = false,
+    decimal CantidadEntregada = 0m);
 
 /// <summary>Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).</summary>
 public sealed record EmitirFacturaComando(
@@ -473,15 +475,15 @@ public sealed class EmitirFactura
         // el mensaje queda pendiente y se reintenta; la factura ya está a salvo.
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
-        // Descuento de existencias de los artículos con control de stock (mejor esfuerzo; la factura ya
-        // está emitida y es la verdad fiscal).
+        // Salida del almacén de lo vendido que no se había entregado ya con albarán (mejor esfuerzo; la
+        // factura ya está emitida y es la verdad fiscal). Sale del almacén de la factura, si lo indica.
         var lineasVenta = f.Lineas
-            .Where(l => l.ProductoId is not null)
-            .Select(l => new LineaVenta(l.ProductoId!.Value, l.Cantidad))
+            .Where(l => l.CantidadQueMueveStock > 0m)
+            .Select(l => new LineaVenta(l.ProductoId!.Value, l.CantidadQueMueveStock))
             .ToList();
         if (lineasVenta.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, lineasVenta, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, lineasVenta, f.AlmacenId, f.NumeroCompleto, ct).ConfigureAwait(false);
         }
 
         // Si la forma de pago registra el pago automáticamente, se cobra el total en el acto (queda
@@ -608,7 +610,7 @@ internal static class ResolucionLineasFactura
 
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio ?? 0m, codigoResuelto, porcentaje, linea.PorcentajeDescuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
-                linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio));
+                linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada));
         }
 
         return Resultado.Ok(resueltas);

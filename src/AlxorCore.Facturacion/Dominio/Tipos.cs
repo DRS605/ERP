@@ -74,7 +74,8 @@ public sealed record NuevaLinea(
     string? UnidadPrecio = null,
     decimal? PrecioEnUnidadPrecio = null,
     decimal FactorPrecio = 1m,
-    bool PermiteImporteNegativo = false);
+    bool PermiteImporteNegativo = false,
+    decimal CantidadEntregada = 0m);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

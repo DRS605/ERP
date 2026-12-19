@@ -36,6 +36,8 @@ public sealed class LineaFactura : EntidadBase<Guid>
         CodigoIva = datos.CodigoIva;
         PorcentajeIva = datos.PorcentajeIva;
         PorcentajeRecargo = datos.PorcentajeRecargo;
+        // Solo una venta de mercancía puede venir ya entregada, y nunca más de lo que se factura.
+        CantidadEntregada = EsVentaDeMercancia ? Math.Clamp(datos.CantidadEntregada, 0m, datos.Cantidad) : 0m;
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -88,6 +90,21 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Porcentaje de recargo de equivalencia (0 si no aplica).</summary>
     public decimal PorcentajeRecargo { get; private set; }
+
+    /// <summary>
+    /// Parte de la cantidad que ya salió del almacén con un albarán antes de facturar (factura de un
+    /// pedido servido). No vuelve a salir al emitir la factura ni vuelve al almacén si se anula.
+    /// </summary>
+    public decimal CantidadEntregada { get; private set; }
+
+    /// <summary>
+    /// Cantidad que esta línea mueve en el almacén: la vendida que no se había entregado ya. Las líneas sin
+    /// artículo y los abonos (precio negativo) no mueven stock.
+    /// </summary>
+    public decimal CantidadQueMueveStock => EsVentaDeMercancia ? Cantidad - CantidadEntregada : 0m;
+
+    /// <summary>La línea vende mercancía de un artículo (no es texto libre ni un abono con precio negativo).</summary>
+    public bool EsVentaDeMercancia => ProductoId is not null && Cantidad > 0m && PrecioUnitario >= 0m;
 
     /// <summary>Base imponible de la línea (cantidad × precio − descuento).</summary>
     public decimal Base { get; private set; }

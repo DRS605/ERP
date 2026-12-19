@@ -423,8 +423,15 @@ public static class EndpointsCatalogo
     private static async Task<IResult> HistoricoAsync(Guid id, ListarHistoricoPrecios caso, CancellationToken ct) =>
         Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false));
 
-    private static async Task<IResult> MovimientosStockAsync(Guid id, ListarMovimientosStock caso, CancellationToken ct) =>
-        Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false));
+    private static async Task<IResult> MovimientosStockAsync(Guid id, IContextoEmpresa contexto, ListarMovimientosStock caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is not { } empresaId)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false));
+    }
 
     private static async Task<IResult> RegistrarStockAsync(Guid id, DatosMovimientoStock datos, IContextoEmpresa contexto, RegistrarMovimientoStock caso, CancellationToken ct)
     {
