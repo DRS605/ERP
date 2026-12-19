@@ -6546,7 +6546,7 @@
           <div class="grid2"><div><label>Referencia <span class="tip" data-tip="Referencia del cliente para esta factura: su nº de pedido, contrato o albarán. Sale en el PDF.">i</span></label><input id="f_ref" maxlength="60" placeholder="Nº de pedido del cliente…"/></div><div><label>Comercial <span class="tip" data-tip="Agente al que se atribuye la venta para liquidar comisiones. Por defecto, el comercial del cliente; queda congelado en la factura.">i</span></label><select id="f_comercial">${comOpts}</select></div></div>
           <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa la factura (análisis por actividad y libros de IVA por actividad).">i</span></label><select id="f_actividad">${actOpts}</select></div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF a practicar (p. ej. 15% en servicios profesionales). Se descuenta del total a cobrar.">i</span></label><input id="f_irpf" type="number" min="0" max="100" step="0.01" value="0" onchange="facTotal()"/></div></div>
           ${centroCosteSel("f_centro")}
-          <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto"/> Aplicar recargo de equivalencia (cliente minorista)</label>`},
+          <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto" onchange="facTotal()"/> Aplicar recargo de equivalencia (cliente minorista)</label>`},
         {id:'lin',label:'Líneas',html:`<div id="f_sug" style="margin-bottom:8px"></div>
           <div id="f_lineas">${facLineasHtml()}</div>
           <button class="btn small ghost" style="margin-top:6px" onclick="facAnadirLinea()">+ Añadir línea</button>
@@ -6580,6 +6580,7 @@
     let _facLineas=[];
     let _facProdMap={},_facProdOpts="";
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
+    const REPCT={IVA21:5.2,IVA10:1.4,IVA4:0.5,IVA0:0};
     function facLineasHtml(){ return _facLineas.map((l,i)=>`<div class="row" style="align-items:end">
       <div style="flex:1.2"><label>Artículo</label>${comboHtml('fprod_'+i,'prod',l.productoId||'','Buscar artículo…','facLineaProd',i)}</div>
       <div style="flex:2"><input placeholder="Descripción" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="_facLineas[${i}].descripcion=this.value"/></div>
@@ -6642,20 +6643,24 @@
     const MARGEN_MIN_PCT=15; // umbral de aviso: por debajo, el margen se pinta en ámbar; en pérdida, en rojo.
     function facColorMargen(margen,pct){ return margen<0?'var(--neg)':(pct!=null&&pct<MARGEN_MIN_PCT?'#c99700':'var(--pos)'); }
     function facTotal(){ const el=document.getElementById("f_total"); if(!el)return;
-      let base=0,iva=0,neto=0,coste=0; const buckets={};
+      let base=0,iva=0,neto=0,coste=0,rec=0; const buckets={};
+      // Recargo de equivalencia: solo entregas de bienes con IVA (ni servicios ni líneas exentas).
+      const conRec=!!(document.getElementById("f_recargo")||{}).checked;
       _facLineas.forEach((l,i)=>{ const ing=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=ing; base+=ing; const pIva=IVAPCT[l.iva]||0; const cuota=ing*pIva/100; iva+=cuota;
+        const prod=l.productoId?_facProdMap[l.productoId]:null; if(conRec&&pIva>0&&!(prod&&prod.tipo==="Servicio")) rec+=ing*(REPCT[l.iva]||0)/100;
         buckets[l.iva]=buckets[l.iva]||{base:0,cuota:0,pct:pIva}; buckets[l.iva].base+=ing; buckets[l.iva].cuota+=cuota;
         const pc=(l.productoId&&_facProdMap[l.productoId])?(_facProdMap[l.productoId].precioCompra||0):0;
         coste+=pc*(l.cantidad||0);
         const sp=document.getElementById("fac_m_"+i);
         if(sp){ if(l.productoId&&pc>0){ const m=ing-pc*(l.cantidad||0); const pct=ing>0?Math.round(m/ing*1000)/10:null; sp.innerHTML=`<span style="color:${facColorMargen(m,pct)}">${eur(m)}${pct!=null?` · ${numCant(pct)}%`:''}</span>`; } else sp.innerHTML='<span class="muted">—</span>'; } });
-      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; const pIva=IVAPCT[c.iva]||0; const cuota=imp*pIva/100; iva+=cuota; buckets[c.iva]=buckets[c.iva]||{base:0,cuota:0,pct:pIva}; buckets[c.iva].base+=imp; buckets[c.iva].cuota+=cuota; });
+      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; const pIva=IVAPCT[c.iva]||0; const cuota=imp*pIva/100; iva+=cuota; buckets[c.iva]=buckets[c.iva]||{base:0,cuota:0,pct:pIva}; buckets[c.iva].base+=imp; buckets[c.iva].cuota+=cuota; if(conRec&&pIva>0) rec+=imp*(REPCT[c.iva]||0)/100; });
       const irpf=Number((document.getElementById("f_irpf")||{}).value)||0;
       const ret=Math.round(base*irpf)/100;
-      const totalDoc=base+iva-ret;
+      rec=Math.round(rec*100)/100;
+      const totalDoc=base+iva+rec-ret;
       const margen=neto-coste, mpct=neto>0?Math.round(margen/neto*1000)/10:null;
       const mTxt=coste>0?` · <span style="color:${facColorMargen(margen,mpct)}">Margen ${eur(margen)}${mpct!=null?` (${numCant(mpct)}%)`:''}</span>`:'';
-      el.innerHTML=`Base ${eur(base)} · IVA ${eur(iva)}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}`;
+      el.innerHTML=`Base ${eur(base)} · IVA ${eur(iva)}${rec>0?` · Recargo ${eur(rec)}`:''}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}`;
       const tt=document.getElementById("f_totales");
       if(tt){ const filas=Object.keys(buckets).filter(k=>Math.abs(buckets[k].base)>0.0001).map(k=>`<tr><td>Base ${buckets[k].pct?buckets[k].pct+'%':'exenta'}</td><td class="num">${eur(buckets[k].base)}</td><td class="num muted">IVA ${eur(buckets[k].cuota)}</td></tr>`).join("");
         const fecha=(document.getElementById("f_fecha")||{}).value; const dias=Number((document.getElementById("f_venc")||{}).value)||0;
@@ -6664,13 +6669,17 @@
         tt.innerHTML=`<table style="width:100%"><tbody>${filas||'<tr><td class="muted">Añade líneas para ver el desglose.</td></tr>'}
           <tr style="border-top:1px solid var(--line)"><td>Base imponible</td><td class="num"><strong>${eur(base)}</strong></td><td></td></tr>
           <tr><td>Total IVA</td><td class="num">${eur(iva)}</td><td></td></tr>
+          ${rec>0?`<tr><td>Recargo de equivalencia</td><td class="num">${eur(rec)}</td><td></td></tr>`:''}
           ${ret>0?`<tr><td>Retención IRPF (${numCant(irpf)}%)</td><td class="num" style="color:var(--neg)">−${eur(ret)}</td><td></td></tr>`:''}
           <tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${eur(totalDoc)}</strong></td><td></td></tr>
           </tbody></table>${venc}`;
       } }
     async function duplicarFactura(id){ try{ const f=await api("/facturas/"+id); modalFactura(f); }catch(e){ toast(e.message,"err"); } }
+    // El recargo lo fija la ficha del cliente: si está en el régimen, la casilla queda marcada y fija
+    // (el servidor lo aplica igualmente); si no, se puede marcar a mano para esta factura.
     function ajustarRecargoCliente(){ const sel=document.getElementById("f_cli"), chk=document.getElementById("f_recargo"); if(!sel||!chk)return;
-      const c=_cacheCli.find(x=>x.id===sel.value); chk.checked=!!(c&&c.recargoEquivalencia); }
+      const c=_cacheCli.find(x=>x.id===sel.value); const fijo=!!(c&&c.recargoEquivalencia);
+      chk.checked=fijo; chk.disabled=fijo; chk.title=fijo?"El cliente está en recargo de equivalencia según su ficha":""; facTotal(); }
     async function modalRectificar(id){ const f=await api("/facturas/"+id);
       const l=f.lineas[0]||{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:"IVA21"};
       abrir(`Rectificar ${f.numeroCompleto}`,`<p class="muted" style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa (R1)</strong> para ${f.clienteNombre}, con su propia numeración y encadenada en VeriFactu. La original quedará marcada como <em>rectificada</em>.</p>

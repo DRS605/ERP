@@ -61,11 +61,13 @@ interface Producto {
   referencia: string | null;
   precioUnitario: number;
   codigoIva: string;
+  tipo?: string;
 }
 interface Impuesto {
   codigo: string;
   nombre: string;
   porcentaje: number;
+  recargoEquivalencia?: number;
 }
 interface Comercial { id: string; nombre: string; }
 interface FormaPago { id: string; nombre: string; }
@@ -76,10 +78,10 @@ function estadoPill(estado: string) {
 }
 
 const IVA_FALLBACK: Impuesto[] = [
-  { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
-  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 },
-  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
-  { codigo: "IVA0", nombre: "Exento", porcentaje: 0 },
+  { codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 },
+  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, recargoEquivalencia: 1.4 },
+  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4, recargoEquivalencia: 0.5 },
+  { codigo: "IVA0", nombre: "Exento", porcentaje: 0, recargoEquivalencia: 0 },
 ];
 
 export function Facturas() {
@@ -99,6 +101,7 @@ export function Facturas() {
   const [actividadId, setActividadId] = useState("");
   const [comercialId, setComercialId] = useState("");
   const [formaPagoId, setFormaPagoId] = useState("");
+  const [recargo, setRecargo] = useState(false);
   const [lineas, setLineas] = useState<LineaForm[]>([{ ...lineaVacia }]);
 
   const cargar = useCallback(() => {
@@ -107,29 +110,41 @@ export function Facturas() {
   useEffect(cargar, [cargar]);
 
   const ivaPorCodigo = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const i of impuestos) m.set(i.codigo, i.porcentaje);
+    const m = new Map<string, Impuesto>();
+    for (const i of impuestos) m.set(i.codigo, i);
     return m;
   }, [impuestos]);
 
-  // Totales en vivo de las líneas que se están tecleando.
+  // El recargo de equivalencia lo fija la ficha del cliente; sin él, se puede marcar a mano.
+  const recargoDeFicha = !!clientes.find((c) => c.id === clienteId)?.recargoEquivalencia;
+  const conRecargo = recargo || recargoDeFicha;
+
+  // Totales en vivo de las líneas que se están tecleando. El recargo solo grava entregas de bienes
+  // con IVA: ni servicios ni líneas exentas.
   const totales = useMemo(() => {
     let base = 0;
     let iva = 0;
+    let rec = 0;
     for (const l of lineas) {
       if (!l.descripcion.trim() && !l.productoId) continue;
       const b = (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0) * (1 - (Number(l.descuento) || 0) / 100);
+      const imp = ivaPorCodigo.get(l.codigoIva);
+      const pIva = imp?.porcentaje ?? 0;
       base += b;
-      iva += b * ((ivaPorCodigo.get(l.codigoIva) ?? 0) / 100);
+      iva += b * (pIva / 100);
+      const servicio = productos.find((p) => p.id === l.productoId)?.tipo === "Servicio";
+      if (conRecargo && pIva > 0 && !servicio) rec += b * ((imp?.recargoEquivalencia ?? 0) / 100);
     }
-    return { base, iva, total: base + iva };
-  }, [lineas, ivaPorCodigo]);
+    rec = Math.round(rec * 100) / 100;
+    return { base, iva, rec, total: base + iva + rec };
+  }, [lineas, ivaPorCodigo, conRecargo, productos]);
 
   function abrirNueva() {
     setClienteId("");
     setActividadId("");
     setComercialId("");
     setFormaPagoId("");
+    setRecargo(false);
     setLineas([{ ...lineaVacia }]);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<Actividad[]>("/actividades/visibles?area=Ventas").then(setActividades).catch(() => setActividades([]));
@@ -169,6 +184,7 @@ export function Facturas() {
         actividadNegocioId: actividadId || null,
         comercialId: comercialId || null,
         formaPagoId: formaPagoId || null,
+        recargoEquivalencia: conRecargo,
         lineas: utiles.map((l) => ({
           productoId: l.productoId || null,
           descripcion: l.descripcion,
@@ -334,6 +350,10 @@ export function Facturas() {
               </div>
             )}
           </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }} title={recargoDeFicha ? "El cliente está en recargo de equivalencia según su ficha" : undefined}>
+            <input id="f_recargo" type="checkbox" style={{ width: "auto" }} checked={conRecargo} disabled={recargoDeFicha} onChange={(e) => setRecargo(e.target.checked)} />
+            Recargo de equivalencia (cliente minorista)
+          </label>
 
           <div style={{ marginTop: 14 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1.4fr 54px 80px 56px 76px 26px", gap: 6, fontSize: 11.5, color: "var(--muted)", padding: "0 2px 4px" }}>
@@ -365,6 +385,7 @@ export function Facturas() {
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <Tot etiqueta="Base imponible" valor={eur(totales.base)} />
             <Tot etiqueta="IVA" valor={eur(totales.iva)} />
+            {totales.rec > 0 && <Tot etiqueta="Recargo de equivalencia" valor={eur(totales.rec)} />}
             <Tot etiqueta="Total" valor={eur(totales.total)} fuerte />
           </div>
         </Modal>

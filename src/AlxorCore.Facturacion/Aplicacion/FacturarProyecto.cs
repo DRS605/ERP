@@ -56,18 +56,20 @@ public sealed class FacturarProyecto
         var codigoIva = string.IsNullOrWhiteSpace(comando.CodigoIva) ? "IVA21" : comando.CodigoIva;
 
         var lineas = new List<LineaComando>();
-        void Agregar(string concepto, decimal coste)
+        void Agregar(string concepto, decimal coste, bool servicio)
         {
             var baseLinea = Math.Round(coste * factor, 2, MidpointRounding.AwayFromZero);
             if (baseLinea > 0m)
             {
-                lineas.Add(new LineaComando(1m, $"{concepto} — {proyecto.Nombre}", baseLinea, codigoIva));
+                lineas.Add(new LineaComando(1m, $"{concepto} — {proyecto.Nombre}", baseLinea, codigoIva, Servicio: servicio));
             }
         }
 
-        Agregar("Mano de obra", proyecto.CosteManoObra);
-        Agregar("Materiales", proyecto.CosteMateriales);
-        Agregar("Gastos", proyecto.CosteGastos);
+        // La mano de obra es prestación de servicios: no lleva recargo de equivalencia aunque el
+        // cliente esté en el régimen (solo grava entregas de bienes).
+        Agregar("Mano de obra", proyecto.CosteManoObra, servicio: true);
+        Agregar("Materiales", proyecto.CosteMateriales, servicio: false);
+        Agregar("Gastos", proyecto.CosteGastos, servicio: false);
 
         if (lineas.Count == 0)
         {

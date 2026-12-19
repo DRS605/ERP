@@ -88,6 +88,7 @@ public sealed class EmitirTicket
         var cliente = ClienteFacturado.Contado;
         string? tipoTercero = null;
         Guid? formaPagoDefectoId = null;
+        var recargoEquivalencia = false;
         if (comando.ClienteId is not null)
         {
             var datos = await _clientes.ObtenerAsync(comando.ClienteId.Value, ct).ConfigureAwait(false);
@@ -100,6 +101,7 @@ public sealed class EmitirTicket
                 datos.Id, datos.Nombre, datos.NifFiscal, datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais, datos.ActividadNegocioId);
             tipoTercero = datos.Tipo;
             formaPagoDefectoId = datos.FormaPagoDefectoId;
+            recargoEquivalencia = datos.RecargoEquivalencia;
         }
 
         var formaPagoId = comando.FormaPagoId ?? formaPagoDefectoId;
@@ -109,7 +111,9 @@ public sealed class EmitirTicket
 
         // En el TPV los precios de venta son CON IVA incluido (precio de estantería): el ticket se
         // calcula desglosando hacia atrás para que el total cuadre al céntimo con lo que paga el cliente.
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, false, empresaId, _resolverIva, preciosConIvaIncluido: true).ConfigureAwait(false);
+        // A un minorista en recargo de equivalencia se le repercute además el recargo (art. 154 LIVA),
+        // sobre la base desglosada: su ticket suma el recargo al precio de estantería.
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, preciosConIvaIncluido: true).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);

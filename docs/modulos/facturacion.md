@@ -27,12 +27,33 @@ cobro** de la interfaz cruza el vencimiento con el saldo de Tesorería para marc
 
 ### Recargo de equivalencia
 
-Cuando el cliente es un **minorista en régimen de recargo de equivalencia**, la emisión admite
-`RecargoEquivalencia = true`: cada línea añade su **recargo** según su tipo de IVA (21 % → 5,2 %;
-10 % → 1,4 %; 4 % → 0,5 %; el mapeo vive en `Impuesto.RecargoEquivalencia`). La línea congela
+Cuando el cliente es un **minorista en régimen de recargo de equivalencia**, cada línea añade su
+**recargo** según su tipo de IVA (21 % → 5,2 %; 10 % → 1,4 %; 4 % → 0,5 %; el mapeo vive en
+`Impuesto.RecargoEquivalencia`, o en el tipo de IVA de la empresa). La línea congela
 `porcentaje_recargo` y `cuota_recargo`; la factura guarda `recargo_equivalencia` y `recargo_total`, y
 el recargo suma al total. Aparece en el PDF y en el desglose del registro VeriFactu
 (`TipoRecargoEquivalencia` / `CuotaRecargoEquivalencia`).
+
+**Quién lo decide.** La ficha del cliente (`Cliente.RecargoEquivalencia`). `EmitirFactura` aplica
+`comando.RecargoEquivalencia || ficha`: el comando puede añadirlo a un cliente sin la marca, pero no
+quitárselo a uno que la tiene. Así lo heredan todos los caminos que facturan (pedido, presupuesto,
+recurrente, proyecto). El ticket (`EmitirTicket`) con cliente toma el de su ficha (sobre la base
+desglosada del precio con IVA: el recargo se suma al precio de estantería); el de contado no lo lleva.
+La rectificativa lleva el de la original o, si la original no lo llevaba, el de la ficha.
+
+**Qué líneas lo llevan.** Solo las entregas de bienes sujetas y no exentas (art. 156 LIVA):
+
+| Línea | Recargo |
+|---|---|
+| Artículo de tipo `Bien`, o línea libre | sí |
+| Artículo de tipo `Servicio` | no |
+| Línea libre con `Servicio = true` (p. ej. la mano de obra al facturar un proyecto) | no |
+| Línea con IVA 0 (exenta, ISP, no sujeta) | no |
+| Cargo de documento (portes…) | sí, si su IVA no es 0 |
+
+`GET /impuestos` publica `recargoEquivalencia` (el % de cada tipo) para que las pantallas calculen el
+total en vivo. Las fichas de cliente de las dos interfaces exponen el campo; en la factura, la casilla
+queda marcada y bloqueada si el cliente está en el régimen.
 
 ## Invariantes (probadas)
 

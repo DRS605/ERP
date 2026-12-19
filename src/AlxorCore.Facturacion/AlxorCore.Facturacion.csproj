@@ -17,4 +17,9 @@
     <ProjectReference Include="..\AlxorCore.Organizacion\AlxorCore.Organizacion.csproj" />
   </ItemGroup>
 
+  <!-- Las pruebas unitarias ejercitan la resolución de líneas (interna) sin pasar por la API. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Facturacion.Tests" />
+  </ItemGroup>
+
 </Project>

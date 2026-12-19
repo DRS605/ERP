@@ -79,6 +79,21 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   Pendiente: el modelo 180 (pide datos del inmueble), la fecha de registro contable propia en el SII,
   el NIF del emisor en la validación de una factura recibida de proveedor sin ficha (hoy se completa
   en el gasto) y, para Impuestos, la prorrata en la cuota deducible.
+- **B0-7 · Recargo de equivalencia desde la ficha del cliente.** El recargo lo fija la ficha
+  (`Cliente.RecargoEquivalencia`); el comando de emisión solo puede añadirlo. Antes se perdía al
+  facturar un pedido, un presupuesto, una recurrente, un proyecto, un ticket o una rectificativa, que
+  no lo pasaban. Ahora lo heredan todos: `EmitirFactura` usa `comando || ficha`, el ticket con cliente
+  toma el de su ficha y la rectificativa el de la original o, si no lo llevaba, el de la ficha. Además
+  se aplica línea a línea solo a entregas de bienes con IVA (art. 156 LIVA): ni artículos de tipo
+  servicio, ni líneas libres marcadas `Servicio` (la mano de obra al facturar un proyecto), ni líneas
+  sin cuota (exentas, ISP, no sujetas). Los cargos de documento (portes) lo llevan. `GET /impuestos`
+  publica el % de recargo de cada tipo. UI: la ficha React de cliente expone el campo (y la lista lo
+  marca); la factura, React y clásica, marca y bloquea la casilla si el cliente está en el régimen,
+  deja marcarla a mano si no, y el total en vivo suma el recargo. Tests: `RecargoEquivalenciaLineasTests`
+  (6), `RecargoEquivalenciaFichaClienteTests` (13), React `recargo-equivalencia.test.tsx` (6) y clásica
+  `recargoEquivalencia.test.ts` (3).
+  Pendiente para Ventas: presupuesto, pedido y albarán no calculan el recargo en sus totales (la
+  factura sí); el % de recargo de tipos de IVA propios de la empresa en el total en vivo de la clásica.
 
 ## Hecho y pusheado (últimos incrementos)
 

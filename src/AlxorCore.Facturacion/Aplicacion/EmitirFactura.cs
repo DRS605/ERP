@@ -11,7 +11,12 @@ using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
-/// <summary>Línea de la factura a emitir. Si se indica <see cref="ProductoId"/>, se toman sus datos por defecto.</summary>
+/// <summary>
+/// Línea de la factura a emitir. Si se indica <see cref="ProductoId"/>, se toman sus datos por defecto.
+/// <see cref="Servicio"/> marca una línea de texto libre como prestación de servicios: el recargo de
+/// equivalencia solo grava entregas de bienes, así que esas líneas (y las de artículos de tipo
+/// servicio) no lo llevan aunque el cliente esté en el régimen.
+/// </summary>
 public sealed record LineaComando(
     decimal Cantidad,
     string? Descripcion = null,
@@ -22,7 +27,8 @@ public sealed record LineaComando(
     decimal? CosteUnitario = null,
     string? UnidadPrecio = null,
     decimal? PrecioEnUnidadPrecio = null,
-    decimal FactorPrecio = 1m);
+    decimal FactorPrecio = 1m,
+    bool Servicio = false);
 
 /// <summary>Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).</summary>
 public sealed record EmitirFacturaComando(
@@ -212,7 +218,11 @@ public sealed class EmitirFactura
         var empresaIva = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         var ivaDefecto = await _ajustes.ObtenerTextoAsync(empresaIva?.GrupoId ?? Guid.Empty, empresaId, AlxorCore.Organizacion.Dominio.CatalogoAjustes.VentasIvaDefecto, ct).ConfigureAwait(false);
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto).ConfigureAwait(false);
+        // Recargo de equivalencia: lo fija la ficha del cliente (régimen del comerciante minorista), no
+        // quien emite. Así lo heredan todos los caminos que facturan (pedido, albarán, presupuesto,
+        // recurrente, proyecto) aunque no lo indiquen; el comando solo puede añadirlo.
+        var recargoEquivalencia = comando.RecargoEquivalencia || cliente.RecargoEquivalencia;
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
@@ -268,7 +278,7 @@ public sealed class EmitirFactura
 
             if (cargoComandos.Count > 0)
             {
-                var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, comando.RecargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
+                var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
                 if (resCargos.EsFallo)
                 {
                     return Resultado.Fallo<FacturaDto>(resCargos.Error);
@@ -526,6 +536,7 @@ internal static class ResolucionLineasFactura
             decimal? precio = linea.PrecioUnitario;
             string? codigoIva = linea.CodigoIva;
             decimal? coste = linea.CosteUnitario;
+            var esServicio = linea.Servicio;
 
             if (linea.ProductoId is not null)
             {
@@ -534,6 +545,8 @@ internal static class ResolucionLineasFactura
                 {
                     return Resultado.Fallo<List<NuevaLinea>>(Error.NoEncontrado("producto.no_encontrado", "El producto de una línea no existe."));
                 }
+
+                esServicio |= producto.Tipo == AlxorCore.Catalogo.Dominio.TipoProducto.Servicio;
 
                 descripcion ??= producto.Nombre;
                 if (precio is null)
@@ -566,6 +579,10 @@ internal static class ResolucionLineasFactura
             // Preferimos el catálogo de IVA de la empresa (con todas las casuísticas: exención, ISP, no
             // sujeto, importación, intracomunitario). Si no está configurado, se usa el catálogo estatal.
             var codigo = codigoIva ?? (string.IsNullOrWhiteSpace(ivaDefecto) ? Impuesto.IvaGeneral.Codigo : ivaDefecto!);
+
+            // El recargo solo grava entregas de bienes sujetas y no exentas (art. 156 LIVA): ni servicios
+            // ni líneas sin cuota de IVA (exentas, ISP, no sujetas) lo llevan.
+            var aplicaRecargo = recargoEquivalencia && !esServicio;
             string codigoResuelto;
             decimal porcentaje;
             decimal porcentajeRecargo;
@@ -574,7 +591,7 @@ internal static class ResolucionLineasFactura
             {
                 codigoResuelto = iva.Codigo;
                 porcentaje = iva.PorcentajeRepercutido; // 0 en clases sin repercusión (exento, ISP, no sujeto…)
-                porcentajeRecargo = recargoEquivalencia ? iva.RecargoEquivalencia : 0m;
+                porcentajeRecargo = aplicaRecargo && porcentaje > 0m ? iva.RecargoEquivalencia : 0m;
             }
             else
             {
@@ -586,7 +603,7 @@ internal static class ResolucionLineasFactura
 
                 codigoResuelto = impuesto.Valor.Codigo;
                 porcentaje = impuesto.Valor.Porcentaje;
-                porcentajeRecargo = recargoEquivalencia ? Impuesto.RecargoEquivalencia(impuesto.Valor.Porcentaje) : 0m;
+                porcentajeRecargo = aplicaRecargo && porcentaje > 0m ? Impuesto.RecargoEquivalencia(impuesto.Valor.Porcentaje) : 0m;
             }
 
             resueltas.Add(new NuevaLinea(

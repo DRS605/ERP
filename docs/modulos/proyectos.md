@@ -53,7 +53,8 @@ imputado **agrupado por tipo** (una línea por mano de obra, materiales y gastos
 aplicando el `PorcentajeMargen` indicado (recargo sobre el coste; 0 = a coste). Reutiliza `EmitirFactura`
 (numeración, VeriFactu, vencimientos, contabilización), enlaza la factura al proyecto (`FacturaId`) y
 registra el **ingreso** (`ImporteFacturado`, base facturada). Con eso, el **margen real** del proyecto es
-`ImporteFacturado − CosteReal` (expuesto en el DTO como `Margen`, null hasta facturar).
+`ImporteFacturado − CosteReal` (expuesto en el DTO como `Margen`, null hasta facturar). Si el cliente está en
+recargo de equivalencia, la línea de mano de obra (un servicio) no lo lleva; materiales y gastos sí.
 
 Requiere que el proyecto tenga **cliente** (`proyecto.sin_cliente`) y **coste imputado**
 (`proyecto.sin_coste`); no se factura dos veces (`proyecto.ya_facturado`) ni un proyecto cancelado.

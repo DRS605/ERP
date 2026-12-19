@@ -32,6 +32,8 @@ export interface Cliente {
   provincia: string;
   activo: boolean;
   porcentajeIrpfDefecto: number;
+  /** Comerciante minorista en recargo de equivalencia: sus facturas lo llevan siempre. */
+  recargoEquivalencia?: boolean;
   actividadNegocioId?: string | null;
 }
 

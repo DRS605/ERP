@@ -4,6 +4,7 @@ using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -32,6 +33,7 @@ public sealed class EmitirRectificativa
     private readonly IConsultaEmpresas _empresas;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly IConsultaClientes _clientes;
     private readonly IReloj _reloj;
 
     public EmitirRectificativa(
@@ -42,6 +44,7 @@ public sealed class EmitirRectificativa
         IConsultaEmpresas empresas,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IResolverIvaEmpresa resolverIva,
+        IConsultaClientes clientes,
         IReloj reloj)
     {
         _productos = productos;
@@ -51,6 +54,7 @@ public sealed class EmitirRectificativa
         _empresas = empresas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _resolverIva = resolverIva;
+        _clientes = clientes;
         _reloj = reloj;
     }
 
@@ -76,7 +80,16 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<FacturaDto>(marcado.Error);
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, false, empresaId, _resolverIva).ConfigureAwait(false);
+        // La rectificativa corrige la original en sus mismos términos fiscales: lleva recargo de
+        // equivalencia si lo llevaba la original o si el cliente está en el régimen según su ficha.
+        var recargoEquivalencia = original.RecargoEquivalencia;
+        if (!recargoEquivalencia && original.ClienteId is { } clienteId)
+        {
+            var ficha = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
+            recargoEquivalencia = ficha?.RecargoEquivalencia ?? false;
+        }
+
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);

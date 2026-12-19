@@ -12,10 +12,11 @@ interface Formulario {
   poblacion: string;
   provincia: string;
   porcentajeIrpfDefecto: number;
+  recargoEquivalencia: boolean;
   actividadNegocioId: string;
 }
 
-const vacio: Formulario = { nombre: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0, actividadNegocioId: "" };
+const vacio: Formulario = { nombre: "", nifFiscal: "", email: "", poblacion: "", provincia: "", porcentajeIrpfDefecto: 0, recargoEquivalencia: false, actividadNegocioId: "" };
 
 export function Clientes() {
   const toast = useToast();
@@ -50,6 +51,7 @@ export function Clientes() {
       poblacion: c.poblacion,
       provincia: c.provincia,
       porcentajeIrpfDefecto: c.porcentajeIrpfDefecto,
+      recargoEquivalencia: !!c.recargoEquivalencia,
       actividadNegocioId: c.actividadNegocioId ?? "",
     });
     setEditando(c);
@@ -64,6 +66,7 @@ export function Clientes() {
       poblacion: form.poblacion || null,
       provincia: form.provincia || null,
       porcentajeIrpfDefecto: Number(form.porcentajeIrpfDefecto) || 0,
+      recargoEquivalencia: form.recargoEquivalencia,
       actividadNegocioId: form.actividadNegocioId || null,
     };
     if (editando) await api.put(`/clientes/${editando.id}`, cuerpo);
@@ -78,6 +81,7 @@ export function Clientes() {
     { clave: "nif", titulo: "NIF", render: (c) => <span className="mono muted">{c.nifFiscal ?? "—"}</span> },
     { clave: "poblacion", titulo: "Población", render: (c) => c.poblacion || "—" },
     { clave: "irpf", titulo: "IRPF", numerica: true, render: (c) => (c.porcentajeIrpfDefecto ? `${c.porcentajeIrpfDefecto}%` : "—") },
+    { clave: "re", titulo: "Recargo eq.", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
   ];
 
   return (
@@ -116,6 +120,10 @@ export function Clientes() {
           </div>
           <label htmlFor="c_irpf">IRPF por defecto (%)</label>
           <input id="c_irpf" type="number" value={form.porcentajeIrpfDefecto} onChange={(e) => setForm({ ...form, porcentajeIrpfDefecto: Number(e.target.value) })} />
+          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+            <input id="c_recargo" type="checkbox" style={{ width: "auto" }} checked={form.recargoEquivalencia} onChange={(e) => setForm({ ...form, recargoEquivalencia: e.target.checked })} />
+            Recargo de equivalencia (comerciante minorista)
+          </label>
           {actividades.length > 0 && (
             <>
               <label htmlFor="c_act">Actividad de negocio (opcional)</label>

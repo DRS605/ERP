@@ -28,7 +28,8 @@ lo que el albarán es un documento de entrega. Numera por empresa · ejercicio
 `POST /pedidos-venta/{id}/facturar` genera una **factura real** reutilizando `EmitirFactura` (con su
 numeración fiscal, huella VeriFactu, salida de stock, vencimientos y contabilización), y enlaza la
 factura al pedido (`FacturaId`), dejándolo en estado `Facturado`. No se puede facturar un pedido en
-borrador ni facturarlo dos veces.
+borrador ni facturarlo dos veces. La factura lleva el recargo de equivalencia si el cliente está en
+el régimen según su ficha (ver `facturacion.md`), también sobre los cargos del pedido.
 
 ## API
 
@@ -62,4 +63,5 @@ borrador ni facturarlo dos veces.
 ## Futuro (documentado)
 
 Facturación parcial (facturar solo lo servido), PDF del pedido y del albarán, y salida de existencias
-en el momento de la entrega (hoy la realiza la factura).
+en el momento de la entrega (hoy la realiza la factura). Totales de presupuesto, pedido y albarán con el recargo de
+equivalencia del cliente (hoy solo lo calcula la factura).

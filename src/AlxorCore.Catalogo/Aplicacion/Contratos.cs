@@ -95,9 +95,9 @@ public sealed record HistoricoPrecioDto(DateTimeOffset RegistradoEn, decimal Pre
 }
 
 /// <summary>Vista de un tipo de impuesto del catálogo.</summary>
-public sealed record ImpuestoDto(string Codigo, string Nombre, TipoImpuesto Tipo, decimal Porcentaje)
+public sealed record ImpuestoDto(string Codigo, string Nombre, TipoImpuesto Tipo, decimal Porcentaje, decimal RecargoEquivalencia = 0m)
 {
-    public static ImpuestoDto Desde(Impuesto i) => new(i.Codigo, i.Nombre, i.Tipo, i.Porcentaje);
+    public static ImpuestoDto Desde(Impuesto i) => new(i.Codigo, i.Nombre, i.Tipo, i.Porcentaje, Impuesto.RecargoEquivalencia(i.Porcentaje));
 }
 
 /// <summary>Repositorio de productos (escritura).</summary>
