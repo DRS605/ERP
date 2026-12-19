@@ -4,7 +4,11 @@ import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-type Clase = "Ordinario" | "Exento" | "NoSujeto" | "InversionSujetoPasivo" | "Importacion" | "Intracomunitario";
+/** Las 14 clases de `ClaseIva` del servidor (Catálogo). */
+type Clase =
+  | "Ordinario" | "Exento" | "NoSujeto" | "InversionSujetoPasivo" | "Importacion" | "Intracomunitario"
+  | "Viajeros" | "BienesUsados" | "AgenciasViajes" | "OroInversion" | "CriterioCaja"
+  | "AgriculturaCompensacion" | "Exportacion" | "VentanillaUnicaOSS";
 
 const CLASES: { valor: Clase; etiqueta: string }[] = [
   { valor: "Ordinario", etiqueta: "Ordinario (repercute IVA)" },
@@ -13,7 +17,21 @@ const CLASES: { valor: Clase; etiqueta: string }[] = [
   { valor: "InversionSujetoPasivo", etiqueta: "Inversión del sujeto pasivo (art. 84)" },
   { valor: "Importacion", etiqueta: "Importación" },
   { valor: "Intracomunitario", etiqueta: "Intracomunitario (art. 25)" },
+  { valor: "Exportacion", etiqueta: "Exportación (art. 21, exenta)" },
+  { valor: "Viajeros", etiqueta: "Régimen de viajeros (DIVA)" },
+  { valor: "BienesUsados", etiqueta: "Bienes usados · REBU (art. 135)" },
+  { valor: "AgenciasViajes", etiqueta: "Agencias de viajes (art. 141)" },
+  { valor: "OroInversion", etiqueta: "Oro de inversión (art. 140 bis)" },
+  { valor: "CriterioCaja", etiqueta: "Criterio de caja (repercute IVA)" },
+  { valor: "AgriculturaCompensacion", etiqueta: "Agricultura · REAGP (compensación)" },
+  { valor: "VentanillaUnicaOSS", etiqueta: "Ventanilla única · OSS (IVA de destino)" },
 ];
+
+/** Las que NO llevan porcentaje desglosado (el servidor rechaza un % distinto de 0). */
+const SIN_PORCENTAJE = new Set<string>([
+  "Exento", "NoSujeto", "InversionSujetoPasivo", "Intracomunitario", "Exportacion",
+  "Viajeros", "BienesUsados", "AgenciasViajes", "OroInversion",
+]);
 
 interface TipoIva {
   id: string;
@@ -38,8 +56,18 @@ interface Form {
 }
 const vacio: Form = { codigo: "", nombre: "", porcentaje: 0, recargoEquivalencia: 0, clase: "Ordinario", mencionFactura: "", activo: true };
 
-function repercute(clase: Clase) {
-  return clase === "Ordinario" || clase === "Importacion";
+/**
+ * ¿Lleva porcentaje? Igual que `ClaseIva.Repercute()` del servidor: Ordinario, Importación, Criterio de
+ * caja, REAGP (compensación) y OSS. Una clase que esta pantalla no conozca conserva su porcentaje y
+ * decide el servidor, en vez de ponerlo a 0 sin avisar.
+ */
+function repercute(clase: string) {
+  return !SIN_PORCENTAJE.has(clase);
+}
+
+/** Todas piden mención legal en la factura salvo el IVA ordinario y el de importación. */
+function llevaMencion(clase: string) {
+  return clase !== "Ordinario" && clase !== "Importacion";
 }
 
 export function TiposIva() {
@@ -86,7 +114,8 @@ export function TiposIva() {
       porcentaje,
       recargoEquivalencia: recargo,
       clase: form.clase,
-      mencionFactura: form.mencionFactura || null,
+      // Se conserva aunque el campo no se vea (B0-1: editar no borra datos).
+      mencionFactura: form.mencionFactura.trim() || null,
       activo: form.activo,
     };
     try {
@@ -136,6 +165,7 @@ export function TiposIva() {
             {CLASES.map((c) => (
               <option key={c.valor} value={c.valor}>{c.etiqueta}</option>
             ))}
+            {!CLASES.some((c) => c.valor === form.clase) && <option value={form.clase}>{form.clase}</option>}
           </select>
           {repercute(form.clase) && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -149,7 +179,7 @@ export function TiposIva() {
               </div>
             </div>
           )}
-          {!repercute(form.clase) && (
+          {llevaMencion(form.clase) && (
             <>
               <label htmlFor="t_mencion">Mención legal en factura</label>
               <input id="t_mencion" value={form.mencionFactura} onChange={(e) => setForm({ ...form, mencionFactura: e.target.value })} placeholder="p. ej. Inversión del sujeto pasivo (art. 84…)" />

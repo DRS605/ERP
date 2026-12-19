@@ -185,6 +185,16 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   el importe en positivo; el tipo queda tipado (`"Cobro" | "Pago"`). La clásica ya lo hacía bien. Tests:
   React `tesoreria2.test.tsx`: el test de cobro estaba escrito con el tipo equivocado y ahora usa el
   del servidor; uno nuevo cubre el pago.
+- **B0-12 · Tipos de IVA en React con las 14 clases.** La pantalla React solo conocía 6 clases y
+  trataba como «sin porcentaje» todo lo que no fuera Ordinario o Importación. Al editar un tipo de
+  Criterio de caja, REAGP (compensación del 12 %) u OSS:
+  - el selector saltaba a otra clase;
+  - el porcentaje se ocultaba y se guardaba a **0**;
+  - la mención legal que esas clases exigen no se podía escribir.
+  
+  Ahora ofrece las 14 clases de `ClaseIva`, con la misma regla de porcentaje que el servidor y la
+  mención en todas salvo Ordinario e Importación. La mención se conserva al guardar y una clase
+  desconocida no se pierde. Tests: React `tipos-iva.test.tsx` (6), nuevo.
 
 ## Hecho y pusheado (últimos incrementos)
 

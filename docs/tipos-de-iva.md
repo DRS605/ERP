@@ -92,6 +92,18 @@ destino). No se duplica en consultas posteriores.
 El `Clase` se acepta como cadena (`"Exento"`, `"InversionSujetoPasivo"`, …). Un código
 duplicado devuelve `409`; una clase sin repercusión con porcentaje devuelve `400`.
 
+## Pantallas
+
+Las dos UI, la clásica (`CLASES_IVA`) y la React (`TiposIva.tsx`), ofrecen las **14 clases** y siguen
+la misma regla que el servidor:
+
+- **Porcentaje y recargo**: solo en las clases que repercuten (Ordinario, Importación, Criterio de caja,
+  REAGP y OSS).
+- **Mención legal**: en todas salvo Ordinario e Importación.
+
+Al editar se conserva la mención aunque el campo no se muestre. Si llega una clase que la pantalla no
+conoce, se muestra tal cual y se guarda con su porcentaje, y decide el servidor. No se pone a 0.
+
 ## Efecto en la emisión
 
 Al emitir una **factura**, un **ticket** (factura simplificada) o una **rectificativa**, la
