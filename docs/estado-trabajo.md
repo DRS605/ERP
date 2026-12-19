@@ -35,7 +35,9 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   descuadraba y la factura nunca se contabilizaba. `POST /contabilidad/pendientes/contabilizar` ya no
   se para en el primer fallo: contabiliza lo que puede y devuelve los `errores` con su motivo, que
   queda en `documento_pendiente.ultimo_error` (también si falla la automática). La clásica lo muestra.
-  Migración `RecargoYErrorEnPendientes` con reparación de las ventas con recargo ya encoladas. Tests:
+  Migración `RecargoYErrorEnPendientes` con reparación de las ventas con recargo ya encoladas (la repite
+  `RellenoRecargoTodasLasEmpresas`: con la RLS forzada y un propietario que no sea superusuario, la
+  primera no veía ninguna fila). Tests:
   `DocumentoPendienteTests` (+5) y `ContabilizacionRecargoYLoteTests` (5). Pendiente para Compras: el
   recargo soportado (hoy las compras no tienen recargo).
 - **B0-4 · Gastos anulados fuera de los impuestos.** Un único criterio, `EstadosGasto.Computa`

@@ -263,7 +263,7 @@ no haría nada sin avisar (solo se salva si la ejecuta un superusuario, como en 
 rellenos van dentro de `RlsSql.ConTodasLasEmpresas(tablas, sentencias)`, que quita el FORCE de esas
 tablas, ejecuta las sentencias y lo restaura en la misma transacción (test:
 `RellenoMigracionConRlsTests`). El relleno de `RecargoYErrorEnPendientes` (B0-3) es anterior a esta
-norma: en una instalación cuyo propietario no sea superusuario hay que repetirlo.
+norma; lo repite para todas las empresas `RellenoRecargoTodasLasEmpresas`.
 
 ---
 
