@@ -121,6 +121,12 @@ Inventario es el **único** libro de stock de la empresa. Todo lo que mueve merc
   uno compartido del grupo); si no tiene ninguno se crea «Almacén general», código `GEN-XXXXXX`.
 - **FEFO** (`ReglaFefo`): primero lo que antes caduca (sin caducidad al final), luego el almacén pedido,
   luego la ubicación por código y el lote. Lo usan las salidas de venta y el plan de picking.
+- **Lotes caducados**: lo que se sirve a un cliente (factura, ticket, albarán, reserva servida, picking)
+  **no sale** de un lote cuya caducidad es anterior a la fecha de salida (el que caduca ese mismo día aún
+  sale). Si solo queda stock caducado, la venta no se bloquea: lo que falta sale en negativo de la
+  existencia general del almacén y lo caducado sigue a la vista para darlo de baja. Una **merma** o un
+  **ajuste** (ficha del artículo) sí sacan primero lo caducado, que suele ser justo lo que se tira. Una
+  orden que pide un lote concreto lo saca aunque esté caducado (`OrdenSalida.ExcluirCaducados`).
 - **Negativos**: solo una venta o una entrega pueden dejar la existencia en negativo (el documento es la
   verdad y el descuadre queda a la vista). El resto de salidas siguen negándose sin stock.
 - **Sin doble salida**: la línea de factura que nace de un pedido lleva `CantidadEntregada` (lo ya
@@ -143,11 +149,13 @@ sobre un almacén con su ciclo de vida.
 
 1. **Abrir** toma una **foto** del stock teórico de cada existencia del almacén (artículo · ubicación ·
    lote). Mientras el recuento está abierto **no bloquea la operativa**: el stock sigue moviéndose y la
-   diferencia se mide siempre contra esa foto.
+   diferencia se mide siempre contra esa foto. La hoja muestra junto a la foto el **stock de ahora**
+   (`StockActual`) cuando ha cambiado, para que se vea lo movido mientras se cuenta.
 2. **Contar** anota la cantidad física de cada línea; la diferencia (contada − teórico) se calcula sola.
-3. **Aplicar** fija cada existencia contada a lo contado y registra un movimiento de **Ajuste** por la
-   diferencia (referencia `Recuento <fecha>`). Las líneas sin contar se dan por buenas. El recuento
-   queda **Aplicado** (inmutable).
+3. **Aplicar** suma a cada existencia contada su diferencia (contado − foto) sobre el stock **de ese
+   momento** y registra un movimiento de **Ajuste** por esa diferencia (referencia `Recuento <fecha>`).
+   Así lo que entró o salió después de abrir el recuento se respeta: foto 10, salen 3, se cuentan 9 →
+   queda 6, no 9. Las líneas sin contar se dan por buenas. El recuento queda **Aplicado** (inmutable).
 4. **Anular** descarta un recuento abierto sin tocar el stock.
 
 Estados: `Abierto` → `Aplicado` o `Anulado`. Solo un recuento abierto admite conteos, aplicación o
@@ -158,7 +166,9 @@ anulación.
 El **picking** dice de qué ubicación y lote coger cada unidad para servir una cantidad de un artículo en
 un almacén, siguiendo **FEFO** (*First Expired, First Out*): sale antes lo que antes caduca. El plan
 reparte la cantidad pedida entre las existencias con stock, ordenadas por **caducidad ascendente** (las
-sin caducidad al final) y luego por **ubicación**, y marca la **falta** si no hay bastante.
+sin caducidad al final) y luego por **ubicación**, y marca la **falta** si no hay bastante. Los lotes
+**caducados** hoy no entran en el plan: se informan aparte (`Caducado`, unidades en lotes caducados del
+almacén) y el error de ejecutar sin stock suficiente lo menciona.
 
 - `GET /inventario/picking/plan` calcula el plan sin tocar el stock (para imprimir la hoja de preparación).
 - `POST /inventario/picking` lo ejecuta: genera una **salida** por cada ubicación/lote del plan

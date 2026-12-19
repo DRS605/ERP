@@ -32,12 +32,18 @@ public sealed record TramoSalida(HuecoStock Hueco, decimal Cantidad);
 /// sale antes lo que antes caduca, y los lotes sin caducidad y el stock sin lote, al final. A igual
 /// caducidad sale primero el almacén preferente (el del documento o el por defecto) y después por
 /// código de ubicación y de lote. Es la misma regla para el picking, las entregas y las ventas.
+/// Con fecha de salida, los lotes <b>caducados</b> (caducidad anterior a esa fecha) no entran en el
+/// reparto: es lo que se usa en lo que se sirve a un cliente (ventas, albaranes, reservas, picking).
 /// </summary>
 public static class ReglaFefo
 {
     private const string AlFinal = "\uffff";
 
-    public static IReadOnlyList<TramoSalida> Repartir(IEnumerable<HuecoStock> huecos, decimal cantidad, Guid? almacenPreferente = null)
+    /// <summary>
+    /// Reparte la cantidad entre los huecos. <paramref name="fechaSalida"/>: si se indica, se saltan los
+    /// huecos con un lote ya caducado en esa fecha (un lote que caduca ese mismo día aún sale).
+    /// </summary>
+    public static IReadOnlyList<TramoSalida> Repartir(IEnumerable<HuecoStock> huecos, decimal cantidad, Guid? almacenPreferente = null, DateOnly? fechaSalida = null)
     {
         ArgumentNullException.ThrowIfNull(huecos);
         var tramos = new List<TramoSalida>();
@@ -48,7 +54,7 @@ public static class ReglaFefo
         }
 
         var ordenados = huecos
-            .Where(h => h.Cantidad > 0m)
+            .Where(h => h.Cantidad > 0m && !Caducado(h, fechaSalida))
             .OrderBy(h => h.Caducidad ?? DateOnly.MaxValue)
             .ThenBy(h => almacenPreferente is { } p && h.AlmacenId == p ? 0 : 1)
             .ThenBy(h => h.UbicacionCodigo ?? AlFinal, StringComparer.Ordinal)
@@ -67,6 +73,20 @@ public static class ReglaFefo
         }
 
         return tramos;
+    }
+
+    /// <summary>¿El hueco es de un lote caducado en la fecha indicada? Sin fecha, nunca.</summary>
+    public static bool Caducado(HuecoStock hueco, DateOnly? fecha)
+    {
+        ArgumentNullException.ThrowIfNull(hueco);
+        return fecha is { } f && hueco.Caducidad is { } c && c < f;
+    }
+
+    /// <summary>Cantidad en lotes caducados en la fecha indicada (la que el reparto deja fuera).</summary>
+    public static decimal CantidadCaducada(IEnumerable<HuecoStock> huecos, DateOnly fecha)
+    {
+        ArgumentNullException.ThrowIfNull(huecos);
+        return Redondear(huecos.Where(h => h.Cantidad > 0m && Caducado(h, fecha)).Sum(h => h.Cantidad));
     }
 
     public static decimal Redondear(decimal valor) => Math.Round(valor, 3, MidpointRounding.AwayFromZero);
@@ -123,6 +143,11 @@ public sealed class AlmacenPorDefecto
 /// <param name="AlmacenId">Almacén del que sale; null = de cualquiera, empezando por el por defecto.</param>
 /// <param name="UbicacionId">Si se indica, solo sale de esa ubicación.</param>
 /// <param name="Lote">Si se indica, solo sale de ese lote.</param>
+/// <param name="ExcluirCaducados">
+/// Si el reparto FEFO se salta los lotes caducados en la fecha de salida. Por defecto, sí en las ventas
+/// (lo que se sirve a un cliente) y no en mermas ni ajustes, que suelen ser justo lo caducado. Con un
+/// lote pedido expresamente no se excluye nada.
+/// </param>
 public sealed record OrdenSalida(
     Guid ProductoId,
     decimal Cantidad,
@@ -133,7 +158,8 @@ public sealed record OrdenSalida(
     Guid? UbicacionId = null,
     string? Lote = null,
     SiFaltaStock SiFalta = SiFaltaStock.Fallar,
-    DateOnly? Fecha = null);
+    DateOnly? Fecha = null,
+    bool? ExcluirCaducados = null);
 
 /// <summary>
 /// Salidas, devoluciones y entradas del libro de existencias que no eligen a mano ubicación ni lote:
@@ -190,14 +216,21 @@ public sealed class SalidasStock
         }
 
         var huecos = await HuecosAsync(empresaId, orden.ProductoId, candidatas, ct).ConfigureAwait(false);
-        var tramos = ReglaFefo.Repartir(huecos.Keys, cantidad, preferente);
+        var fecha = orden.Fecha ?? Hoy();
+
+        // Lo que se sirve a un cliente no sale de lotes caducados, salvo que se pida ese lote expresamente.
+        // Una merma o un ajuste sí los da de baja: suele ser justo lo caducado lo que se tira.
+        var excluir = orden.Lote is null && (orden.ExcluirCaducados ?? orden.Tipo == TipoMovimientoInventario.Venta);
+        DateOnly? excluirCaducadosA = excluir ? fecha : null;
+        var tramos = ReglaFefo.Repartir(huecos.Keys, cantidad, preferente, excluirCaducadosA);
         var asignado = ReglaFefo.Redondear(tramos.Sum(t => t.Cantidad));
         if (asignado < cantidad && orden.SiFalta == SiFaltaStock.Fallar)
         {
-            return Resultado.Fallo<decimal>(Error.Validacion("existencia.insuficiente", $"No hay stock suficiente (disponible {asignado})."));
+            var caducado = excluirCaducadosA is { } f ? ReglaFefo.CantidadCaducada(huecos.Keys, f) : 0m;
+            var nota = caducado > 0m ? $"; hay {caducado} en lotes caducados, que no se sirven" : "";
+            return Resultado.Fallo<decimal>(Error.Validacion("existencia.insuficiente", $"No hay stock suficiente (disponible {asignado}{nota})."));
         }
 
-        var fecha = orden.Fecha ?? Hoy();
         foreach (var tramo in tramos)
         {
             // Cada tramo cabe en su hueco: la existencia no queda en negativo.

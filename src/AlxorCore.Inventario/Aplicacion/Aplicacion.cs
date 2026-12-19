@@ -478,7 +478,8 @@ public sealed record TrazabilidadDto(string Lote, LoteDetalleDto? Detalle, IRead
 public sealed record CaducidadDto(Guid ProductoId, string Lote, DateOnly? Caducidad, int? DiasParaCaducar, bool Caducado, decimal Stock);
 
 /// <summary>Lote recomendado para servir según FEFO (First Expired, First Out).</summary>
-public sealed record FefoDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock);
+/// <param name="Caducado">El lote ya caducó: no se sirve y va al final de la lista.</param>
+public sealed record FefoDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock, bool Caducado = false);
 
 /// <summary>
 /// Gestión de lotes: avisos de caducidad y selección FEFO (antes sale lo que antes caduca). Reproduce,
@@ -511,11 +512,18 @@ public sealed class GestionLotes
             .ToList();
     }
 
-    /// <summary>Lotes con stock de un artículo ordenados por caducidad (FEFO). El primero es el que debe salir.</summary>
+    /// <summary>
+    /// Lotes con stock de un artículo ordenados por caducidad (FEFO). El primero es el que debe salir.
+    /// Los ya caducados van al final, marcados: no se sirven.
+    /// </summary>
     public async Task<IReadOnlyList<FefoDto>> FefoAsync(Guid empresaId, Guid productoId, Guid? almacenId, CancellationToken ct = default)
     {
+        var hoy = Hoy();
         var filas = await _lotes.ListarConStockAsync(empresaId, productoId, almacenId, null, ct).ConfigureAwait(false);
-        return filas.Select(f => new FefoDto(f.ProductoId, f.Lote, f.Caducidad, f.Stock)).ToList();
+        return filas
+            .Select(f => new FefoDto(f.ProductoId, f.Lote, f.Caducidad, f.Stock, f.Caducidad is { } c && c < hoy))
+            .OrderBy(f => f.Caducado) // estable: dentro de cada grupo se mantiene el orden por caducidad
+            .ToList();
     }
 }
 
@@ -872,11 +880,15 @@ public sealed class ClasificarPartida
 }
 
 // ============================================================================ Recuento de inventario
+/// <param name="StockTeorico">Stock del hueco en la foto, al abrir el recuento.</param>
+/// <param name="Diferencia">Contado − foto: es el ajuste que se aplicará.</param>
+/// <param name="StockActual">Stock del hueco ahora (solo con el recuento abierto). Si difiere de la foto, hubo
+/// movimientos después de abrirlo y el ajuste se suma a lo que haya al aplicar, sin pisarlos.</param>
 public sealed record LineaRecuentoDto(Guid Id, Guid ProductoId, Guid? UbicacionId, string? UbicacionCodigo, string? Lote,
-    decimal StockTeorico, decimal? CantidadContada, bool Contada, decimal Diferencia)
+    decimal StockTeorico, decimal? CantidadContada, bool Contada, decimal Diferencia, decimal? StockActual = null)
 {
-    public static LineaRecuentoDto Desde(LineaRecuento l, string? ubicacionCodigo) =>
-        new(l.Id, l.ProductoId, l.UbicacionId, ubicacionCodigo, l.Lote, l.StockTeorico, l.CantidadContada, l.Contada, l.Diferencia);
+    public static LineaRecuentoDto Desde(LineaRecuento l, string? ubicacionCodigo, decimal? stockActual = null) =>
+        new(l.Id, l.ProductoId, l.UbicacionId, ubicacionCodigo, l.Lote, l.StockTeorico, l.CantidadContada, l.Contada, l.Diferencia, stockActual);
 }
 
 public sealed record RecuentoDto(Guid Id, Guid AlmacenId, string AlmacenNombre, string? Descripcion, DateOnly Fecha,
@@ -974,6 +986,8 @@ public sealed class GestionRecuentos
             return Resultado.Fallo<RecuentoDto>(ajustes.Error);
         }
 
+        // El ajuste es lo contado menos la foto (lo que faltaba o sobraba al contar) y se suma al stock de
+        // ahora: las entradas y salidas registradas después de abrir el recuento se respetan, no se pisan.
         var referencia = $"Recuento {recuento.Fecha:yyyy-MM-dd}";
         foreach (var linea in ajustes.Valor)
         {
@@ -984,13 +998,10 @@ public sealed class GestionRecuentos
                 _existencias.Agregar(e);
             }
 
-            var diferencia = Math.Round(linea.CantidadContada!.Value - e.Cantidad, 3, MidpointRounding.AwayFromZero);
-            e.Fijar(linea.CantidadContada!.Value);
-            if (diferencia != 0m)
-            {
-                _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, linea.ProductoId, recuento.AlmacenId, linea.UbicacionId,
-                    TipoMovimientoInventario.Ajuste, diferencia, Hoy(), "Recuento", referencia, _reloj, linea.Lote));
-            }
+            var diferencia = linea.Diferencia;
+            e.Fijar(e.Cantidad + diferencia);
+            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, linea.ProductoId, recuento.AlmacenId, linea.UbicacionId,
+                TipoMovimientoInventario.Ajuste, diferencia, Hoy(), "Recuento", referencia, _reloj, linea.Lote));
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -1045,7 +1056,18 @@ public sealed class GestionRecuentos
         if (detalle)
         {
             var ubicaciones = (await _almacenes.ListarUbicacionesAsync(r.AlmacenId, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => u.Codigo);
-            lineas = r.Lineas.Select(l => LineaRecuentoDto.Desde(l, l.UbicacionId is { } uid ? ubicaciones.GetValueOrDefault(uid) : null)).ToList();
+
+            // Con el recuento abierto, el stock de ahora de cada hueco (para avisar de lo movido desde la foto).
+            Dictionary<(Guid, Guid?, string?), decimal>? actual = null;
+            if (r.Estado == EstadoRecuento.Abierto)
+            {
+                actual = (await _existencias.ListarPorAlmacenAsync(empresaId, r.AlmacenId, ct).ConfigureAwait(false))
+                    .GroupBy(e => (e.ProductoId, e.UbicacionId, e.Lote))
+                    .ToDictionary(g => g.Key, g => g.Sum(e => e.Cantidad));
+            }
+
+            lineas = r.Lineas.Select(l => LineaRecuentoDto.Desde(l, l.UbicacionId is { } uid ? ubicaciones.GetValueOrDefault(uid) : null,
+                actual is null ? null : actual.GetValueOrDefault((l.ProductoId, l.UbicacionId, l.Lote), 0m))).ToList();
         }
 
         return Componer(r, almacenNombre, lineas);
@@ -1059,8 +1081,9 @@ public sealed class GestionRecuentos
 // ============================================================================ Picking por ubicación (FEFO)
 public sealed record LineaPickingDto(Guid? UbicacionId, string? UbicacionCodigo, string? Lote, DateOnly? Caducidad, decimal Cantidad);
 
+/// <param name="Caducado">Stock del almacén en lotes caducados: el plan no lo usa.</param>
 public sealed record PickingPlanDto(Guid ProductoId, Guid AlmacenId, decimal Solicitado, decimal Asignado, decimal Falta,
-    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas);
+    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado = 0m);
 
 public sealed record PickingComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, string? Referencia = null);
 
@@ -1094,10 +1117,10 @@ public sealed class PlanificacionPicking
             return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.cantidad_invalida", "La cantidad a preparar debe ser mayor que cero."));
         }
 
-        var lineas = await ConstruirAsync(empresaId, productoId, almacenId, cantidad, ct).ConfigureAwait(false);
+        var (lineas, caducado) = await ConstruirAsync(empresaId, productoId, almacenId, cantidad, ct).ConfigureAwait(false);
         var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
         var falta = Math.Round(Math.Max(0m, cantidad - asignado), 3, MidpointRounding.AwayFromZero);
-        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas));
+        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas, caducado));
     }
 
     /// <summary>Ejecuta el picking: genera la salida de stock de cada ubicación/lote del plan.</summary>
@@ -1109,12 +1132,13 @@ public sealed class PlanificacionPicking
             return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.cantidad_invalida", "La cantidad a preparar debe ser mayor que cero."));
         }
 
-        var lineas = await ConstruirAsync(empresaId, c.ProductoId, c.AlmacenId, c.Cantidad, ct).ConfigureAwait(false);
+        var (lineas, caducado) = await ConstruirAsync(empresaId, c.ProductoId, c.AlmacenId, c.Cantidad, ct).ConfigureAwait(false);
         var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
         if (asignado < c.Cantidad)
         {
+            var nota = caducado > 0m ? $" (más {caducado} en lotes caducados, que no se sirven)" : "";
             return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.stock_insuficiente",
-                $"No hay stock suficiente: se piden {c.Cantidad} y solo hay {asignado} disponibles en el almacén."));
+                $"No hay stock suficiente: se piden {c.Cantidad} y solo hay {asignado} disponibles en el almacén{nota}."));
         }
 
         foreach (var l in lineas)
@@ -1130,10 +1154,10 @@ public sealed class PlanificacionPicking
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas));
+        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas, caducado));
     }
 
-    private async Task<IReadOnlyList<LineaPickingDto>> ConstruirAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct)
+    private async Task<(IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado)> ConstruirAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct)
     {
         var existencias = (await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false))
             .Where(e => e.AlmacenId == almacenId && e.Cantidad > 0m)
@@ -1143,11 +1167,13 @@ public sealed class PlanificacionPicking
         var caducidades = await _lotes.CaducidadesAsync(empresaId, productoId, ct).ConfigureAwait(false);
         DateOnly? CaducidadDe(string? lote) => lote is not null && caducidades.TryGetValue(lote, out var cad) ? cad : null;
 
-        var huecos = existencias.Select(e => new HuecoStock(e.AlmacenId, e.UbicacionId, e.UbicacionCodigo, e.Lote, CaducidadDe(e.Lote), e.Cantidad));
-        var lineas = ReglaFefo.Repartir(huecos, cantidad, almacenId)
+        // Los lotes caducados hoy no se preparan: se informan aparte.
+        var hoy = Hoy();
+        var huecos = existencias.Select(e => new HuecoStock(e.AlmacenId, e.UbicacionId, e.UbicacionCodigo, e.Lote, CaducidadDe(e.Lote), e.Cantidad)).ToList();
+        var lineas = ReglaFefo.Repartir(huecos, cantidad, almacenId, hoy)
             .Select(t => new LineaPickingDto(t.Hueco.UbicacionId, t.Hueco.UbicacionCodigo, t.Hueco.Lote, t.Hueco.Caducidad, t.Cantidad))
             .ToList();
 
-        return lineas;
+        return (lineas, ReglaFefo.CantidadCaducada(huecos, hoy));
     }
 }

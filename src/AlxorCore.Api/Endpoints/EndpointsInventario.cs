@@ -25,7 +25,7 @@ public static class EndpointsInventario
         g.MapGet("/movimientos/producto/{productoId:guid}", MovimientosAsync).WithSummary("Movimientos (trazabilidad) de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/trazabilidad/{productoId:guid}", TrazabilidadAsync).WithSummary("Trazabilidad de un lote o nº de serie: ficha (caducidad/origen), existencias e historial.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/caducidades", CaducidadesAsync).WithSummary("Lotes con stock que caducan en los próximos N días (incluye los ya caducados). Parámetro: dias (por defecto 30).").RequierePermiso(Permisos.InventarioLeer);
-        g.MapGet("/fefo/{productoId:guid}", FefoAsync).WithSummary("Lotes con stock de un artículo ordenados por caducidad (FEFO): el primero es el que debe salir.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/fefo/{productoId:guid}", FefoAsync).WithSummary("Lotes con stock de un artículo ordenados por caducidad (FEFO): el primero es el que debe salir. Los caducados van marcados y al final, porque no se sirven.").RequierePermiso(Permisos.InventarioLeer);
 
         g.MapGet("/disponibilidad/{productoId:guid}", DisponibilidadAsync).WithSummary("Disponibilidad de un artículo (físico − reservado) por almacén.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/reservas", ReservasAsync).WithSummary("Reservas de stock (filtros opcionales: estado, productoId).").RequierePermiso(Permisos.InventarioLeer);

@@ -7,7 +7,7 @@ import { Modal } from "../components/Modal";
 
 interface Almacen { id: string; nombre: string; }
 interface Producto { id: string; referencia: string; nombre: string; }
-interface Linea { id: string; productoId: string; ubicacionId: string | null; ubicacionCodigo: string | null; lote: string | null; stockTeorico: number; cantidadContada: number | null; contada: boolean; diferencia: number; }
+interface Linea { id: string; productoId: string; ubicacionId: string | null; ubicacionCodigo: string | null; lote: string | null; stockTeorico: number; stockActual?: number | null; cantidadContada: number | null; contada: boolean; diferencia: number; }
 interface Recuento {
   id: string; almacenId: string; almacenNombre: string; descripcion: string | null; fecha: string;
   estado: string; creadoEn: string; aplicadoEn: string | null; lineas: number; contadas: number; diferenciaNeta: number;
@@ -148,7 +148,12 @@ export function Recuentos() {
                       <td style={{ padding: "8px" }}>{p?.nombre ?? "Artículo"}</td>
                       <td style={{ padding: "8px" }}>{l.ubicacionCodigo || "—"}</td>
                       <td style={{ padding: "8px" }}>{l.lote || "—"}</td>
-                      <td style={{ padding: "8px", textAlign: "right" }}>{cantidad(l.stockTeorico)}</td>
+                      <td style={{ padding: "8px", textAlign: "right" }}>
+                        {cantidad(l.stockTeorico)}
+                        {detalle.estado === "Abierto" && l.stockActual != null && l.stockActual !== l.stockTeorico && (
+                          <div style={{ fontSize: 11 }} title="Stock movido después de abrir el recuento: al aplicar, la diferencia se suma a lo que haya entonces">ahora {cantidad(l.stockActual)}</div>
+                        )}
+                      </td>
                       <td style={{ padding: "8px", textAlign: "right" }}>
                         {detalle.estado === "Abierto" ? (
                           <input type="number" step="0.001" value={contado} onChange={(e) => setConteo({ ...conteo, [l.id]: e.target.value })}

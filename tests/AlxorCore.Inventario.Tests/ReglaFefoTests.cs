@@ -7,7 +7,7 @@ namespace AlxorCore.Inventario.Tests;
 
 /// <summary>
 /// B0-9: la regla FEFO con la que salen las ventas, las entregas por albarán y el picking, y la
-/// existencia que una venta puede dejar en negativo.
+/// existencia que una venta puede dejar en negativo. B0-14: los lotes caducados no salen solos.
 /// </summary>
 public class ReglaFefoTests
 {
@@ -53,6 +53,40 @@ public class ReglaFefoTests
 
         tramos.Should().ContainSingle().Which.Should().Be(new TramoSalida(bueno, 2m));
         ReglaFefo.Repartir([bueno], 0m).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Con_fecha_de_salida_salta_los_lotes_caducados_pero_no_el_que_caduca_ese_dia()
+    {
+        var hoy = new DateOnly(2027, 3, 10);
+        var caducado = Hueco(4m, "L-VIEJO", hoy.AddDays(-1));
+        var caducaHoy = Hueco(3m, "L-HOY", hoy);
+        var bueno = Hueco(5m, "L-BUENO", hoy.AddDays(30));
+
+        var tramos = ReglaFefo.Repartir([caducado, caducaHoy, bueno], 6m, fechaSalida: hoy);
+
+        tramos.Select(t => (t.Hueco, t.Cantidad)).Should().Equal((caducaHoy, 3m), (bueno, 3m));
+        ReglaFefo.CantidadCaducada([caducado, caducaHoy, bueno, Hueco(-2m, "L-NEG", hoy.AddDays(-5))], hoy).Should().Be(4m);
+    }
+
+    [Fact]
+    public void Sin_fecha_de_salida_reparte_tambien_los_caducados_para_quien_pide_un_lote_concreto()
+    {
+        var caducado = Hueco(4m, "L-VIEJO", new DateOnly(2020, 1, 1));
+
+        ReglaFefo.Repartir([caducado], 2m).Should().ContainSingle().Which.Cantidad.Should().Be(2m);
+        ReglaFefo.Caducado(caducado, null).Should().BeFalse();
+        ReglaFefo.Caducado(Hueco(1m), new DateOnly(2027, 1, 1)).Should().BeFalse("un hueco sin caducidad no caduca");
+    }
+
+    [Fact]
+    public void Si_solo_queda_stock_caducado_el_reparto_no_cubre_nada()
+    {
+        var hoy = new DateOnly(2027, 3, 10);
+        var caducado = Hueco(9m, "L-VIEJO", hoy.AddDays(-3));
+
+        ReglaFefo.Repartir([caducado], 5m, fechaSalida: hoy).Should().BeEmpty();
+        ReglaFefo.CantidadCaducada([caducado], hoy).Should().Be(9m);
     }
 
     [Fact]

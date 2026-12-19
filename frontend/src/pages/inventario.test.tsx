@@ -94,6 +94,21 @@ describe("Inventario: almacenes, stock, recuentos, caducidades", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/recuentos", expect.objectContaining({ almacenId: "a1" })));
   });
 
+  it("Recuentos avisa del stock movido después de abrir el recuento", async () => {
+    const linea = (id: string, teo: number, actual: number) => ({ id, productoId: "p1", ubicacionId: null, ubicacionCodigo: null, lote: id, stockTeorico: teo, stockActual: actual, cantidadContada: null, contada: false, diferencia: 0 });
+    get.mockImplementation((r: string) => {
+      if (r === "/inventario/recuentos") return Promise.resolve([{ id: "r1", almacenId: "a1", almacenNombre: "Central", descripcion: null, fecha: "2026-12-16", estado: "Abierto", creadoEn: "2026-12-16T10:00:00Z", aplicadoEn: null, lineas: 2, contadas: 0, diferenciaNeta: 0 }]);
+      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
+      if (r === "/productos") return Promise.resolve(PROD);
+      if (r === "/inventario/recuentos/r1") return Promise.resolve({ id: "r1", almacenId: "a1", almacenNombre: "Central", descripcion: null, fecha: "2026-12-16", estado: "Abierto", creadoEn: "2026-12-16T10:00:00Z", aplicadoEn: null, lineas: 2, contadas: 0, diferenciaNeta: 0, detalle: [linea("L1", 50, 47), linea("L2", 8, 8)] });
+      return Promise.resolve([]);
+    });
+    montar(Recuentos);
+    fireEvent.click(await screen.findByText("Central"));
+    expect(await screen.findByText("ahora 47")).toBeInTheDocument();
+    expect(screen.queryByText("ahora 8")).not.toBeInTheDocument();
+  });
+
   it("Caducidades muestra lotes en aviso y la valoración", async () => {
     get.mockImplementation((r: string) => {
       if (r.startsWith("/inventario/caducidades")) return Promise.resolve([{ productoId: "p1", lote: "L1", caducidad: "2026-12-20", diasParaCaducar: 4, caducado: false, stock: 10 }]);

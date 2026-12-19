@@ -169,7 +169,8 @@ public sealed class GestionReservas
         }
 
         var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(reserva.ProductoId, reserva.Cantidad,
-            TipoMovimientoInventario.Salida, "Servir reserva", reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote), ct).ConfigureAwait(false);
+            TipoMovimientoInventario.Salida, "Servir reserva", reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote,
+            ExcluirCaducados: true), ct).ConfigureAwait(false);
         if (salida.EsFallo)
         {
             return Resultado.Fallo(salida.Error);

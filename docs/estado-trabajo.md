@@ -218,6 +218,29 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
       `PrecioPedidoVentaTests` (1);
     - integración: `PreciosCuatroDecimalesTests` (3), ida y vuelta por la API y la base de datos;
     - React: `format.test.ts` (+1).
+- **B0-14 · FEFO sin lotes caducados y recuento que respeta lo movido.**
+  - *Antes:*
+    - FEFO sacaba primero el lote con la caducidad más antigua, aunque ya estuviera caducado: facturas,
+      albaranes y picking servían al cliente mercancía caducada;
+    - `/inventario/fefo` lo ponía el primero, como el que «debe salir»;
+    - aplicar un recuento fijaba la existencia a lo contado, así que lo que entró o salió después de
+      abrirlo (con la foto ya hecha) desaparecía del stock.
+  - *Ahora:*
+    - lo que se sirve a un cliente (factura, ticket, albarán, reserva servida, picking) se salta los lotes
+      con caducidad anterior a la fecha de salida;
+    - si solo queda stock caducado, la venta no se bloquea: sale en negativo de la existencia general y
+      lo caducado queda a la vista;
+    - mermas y ajustes de la ficha sí sacan primero lo caducado;
+    - un lote pedido expresamente sale aunque esté caducado;
+    - el plan de picking informa de las unidades caducadas (`Caducado`), y las dos UI lo muestran;
+    - `/inventario/fefo` marca los caducados y los deja al final;
+    - el recuento suma la diferencia (contado − foto) al stock del momento de aplicar;
+    - la hoja abierta muestra el stock de ahora cuando difiere de la foto («ahora X», en las dos UI).
+  - *Tests:*
+    - unitarios: `ReglaFefoTests` (+3);
+    - integración: `FefoCaducadosYRecuentoTests` (6) — factura, factura con solo caducado, merma,
+      picking, lista FEFO y recuento con movimiento tras la foto;
+    - React: `inventario.test.tsx` (+1).
 
 ## Hecho y pusheado (últimos incrementos)
 

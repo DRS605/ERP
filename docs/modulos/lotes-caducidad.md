@@ -26,6 +26,8 @@ y **origen**, y añade los servicios que un ERP agroalimentario necesita para cu
   - `GET /inventario/caducidades?dias=30`
 - **FEFO** (*First Expired, First Out*) (`GestionLotes.FefoAsync`): lotes con stock de un artículo
   ordenados por caducidad ascendente (los sin caducidad, al final). El **primero** es el que debe salir.
+  Los ya caducados van **marcados** (`Caducado`) y **al final**: no se sirven (las ventas y el picking
+  se los saltan; ver *Inventario › Libro único de existencias*).
   - `GET /inventario/fefo/{productoId}?almacenId=...`
 - **Trazabilidad enriquecida** (`TrazabilidadLote.ConsultarAsync`): además de existencias e historial,
   devuelve la **ficha del lote** (`Detalle`: caducidad, origen, fecha de alta). Con el historial de
@@ -35,7 +37,8 @@ y **origen**, y añade los servicios que un ERP agroalimentario necesita para cu
 ## Reglas
 
 - Solo cuentan para caducidades/FEFO los lotes con **stock > 0**.
-- El orden FEFO es estable: caducidad asc · sin caducidad al final · código de lote.
+- El orden FEFO es estable: caducidad asc · sin caducidad al final · código de lote; los caducados, después de todo.
+- Un lote está caducado cuando su caducidad es **anterior** a la fecha de salida (el que caduca hoy aún sale).
 - Permisos: lectura `inventario.leer`; alta por entrada `inventario.gestionar`.
 
 ## Persistencia

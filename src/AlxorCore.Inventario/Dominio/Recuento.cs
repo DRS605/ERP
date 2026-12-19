@@ -63,7 +63,8 @@ public sealed class LineaRecuento : EntidadBase<Guid>
 /// almacén en un momento dado, sobre la que se anotan las cantidades contadas. Al aplicarlo, las
 /// diferencias se ajustan al stock (movimientos de tipo Ajuste), dejando el sistema cuadrado con la
 /// realidad física. Mientras está abierto no bloquea la operativa: el stock sigue moviéndose y la
-/// diferencia se mide contra la foto inicial.
+/// diferencia se mide contra la foto inicial. Al aplicar, esa diferencia (contado − foto) se suma al
+/// stock de ese momento, así que lo movido después de abrir el recuento no se pierde.
 /// </summary>
 public sealed class Recuento : RaizAgregadoEmpresa<Guid>
 {
