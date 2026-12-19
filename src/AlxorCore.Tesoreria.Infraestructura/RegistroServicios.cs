@@ -66,6 +66,10 @@ public static class RegistroServicios
         servicios.AddScoped<EliminarPrevision>();
         servicios.AddScoped<ProyectarTesoreria>();
         servicios.AddScoped<ConciliarExtracto>();
+        servicios.AddScoped<IRepositorioRemesas, RepositorioRemesas>();
+        servicios.AddScoped<CarteraRemesable>();
+        servicios.AddScoped<GenerarRemesaAdeudos>();
+        servicios.AddScoped<GestionRemesas>();
         servicios.AddScoped<GenerarRemesaSepa>();
         servicios.AddScoped<GenerarTransferenciasSepa>();
         servicios.AddScoped<GenerarCuaderno19>();

@@ -14,7 +14,11 @@ del **saldo** de cada documento.
   la remesa SEPA ni en el Cuaderno 19 (se omiten con su motivo). Al rectificar, los cobros de la
   original **pasan a la rectificativa**.
 - **P4 — Un cobro o pago se puede deshacer**: `DELETE /tesoreria/movimientos/{id}` lo borra y el saldo
-  del documento se recalcula solo (P2). Es el paso previo para anular una factura cobrada.
+  del documento se recalcula solo (P2). Es el paso previo para anular una factura cobrada. El cobro de
+  una **remesa** no se borra así (409 `movimiento.de_remesa`): se devuelve el adeudo desde la remesa.
+- **P5 — Un vencimiento, una remesa viva**: un plazo de cobro solo puede ir en una remesa a la vez
+  (comprobado al generarla y, además, con un índice único parcial en la base de datos). Vuelve a quedar
+  libre si se anula la remesa o se devuelve su adeudo.
 
 ## API
 
@@ -26,7 +30,15 @@ del **saldo** de cada documento.
 | `GET` | `/facturas/{id}/saldo` | permiso `factura.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/gastos/{id}/saldo` | permiso `gasto.leer` | Total, liquidado, pendiente y estado. |
 | `POST` | `/tesoreria/conciliacion` | permiso `cobro.registrar` | Lee un extracto Norma 43 y propone casaciones. |
-| `POST` | `/tesoreria/remesa` | permiso `cobro.registrar` | Genera una remesa de adeudos SEPA (pain.008 / Norma 19). |
+| `POST` | `/tesoreria/remesa` | permiso `cobro.registrar` | Genera y guarda una remesa de adeudos SEPA (pain.008 / Norma 19), un adeudo por vencimiento. |
+| `POST` | `/tesoreria/cuaderno19` | permiso `cobro.registrar` | Igual, en Cuaderno 19 clásico (CSB). |
+| `GET` | `/tesoreria/remesas/vencimientos` | permiso `cobro.registrar` | Vencimientos de cobro pendientes (`?hasta=`, `?formato=SepaXml\|Cuaderno19`): si se pueden domiciliar y en qué remesa van. |
+| `GET` | `/tesoreria/remesas` | permiso `cobro.registrar` | Remesas generadas, de la más reciente a la más antigua. |
+| `GET` | `/tesoreria/remesas/{id}` | permiso `cobro.registrar` | Detalle con sus adeudos. |
+| `GET` | `/tesoreria/remesas/{id}/fichero` | permiso `cobro.registrar` | El fichero tal como se generó (para volver a descargarlo). |
+| `POST` | `/tesoreria/remesas/{id}/cobrar` | permiso `cobro.registrar` | Registra un cobro por adeudo (`{ fecha? }`; sin fecha, el de cargo de cada uno). |
+| `POST` | `/tesoreria/remesas/{id}/anular` | permiso `cobro.registrar` | Anula una remesa aún no cobrada y libera sus vencimientos (`{ motivo? }`). |
+| `POST` | `/tesoreria/remesas/{id}/lineas/{lineaId}/devolver` | permiso `cobro.registrar` | Devuelve un adeudo: deshace su cobro, si lo tenía, y libera su vencimiento (`{ motivo? }`). |
 | `GET` | `/tesoreria/previsiones` | permiso `factura.leer` | Lista los ingresos/gastos previstos. |
 | `POST` | `/tesoreria/previsiones` | permiso `cobro.registrar` | Añade un ingreso o gasto previsto. **201** |
 | `DELETE` | `/tesoreria/previsiones/{id}` | permiso `cobro.registrar` | Elimina una previsión. **204** |
@@ -93,20 +105,46 @@ El usuario la confirma registrando el cobro o el pago con los endpoints habitual
 `facturaId`, o `/pagos` con `gastoId`. En los dos casos el importe va en positivo. Las dos UI se guían
 por ese `tipo`. No se persiste el extracto: es una ayuda de conciliación, no un libro contable.
 
-## Remesas de adeudos SEPA (Norma 19)
+## Remesas de adeudos (SEPA Norma 19 y Cuaderno 19)
 
-`POST /tesoreria/remesa` recibe una lista de facturas y genera un fichero **pain.008.001.02** (el
-adeudo directo SEPA, equivalente a la Norma 19) para cobrarlas por **domiciliación**. Requiere:
+Una remesa cobra por **domiciliación** los **vencimientos** pendientes de facturas y de la cartera
+inicial. Requiere:
 
 - En la **empresa** (Organización): IBAN de ingreso e **identificador de acreedor** SEPA
   (Ajustes → Datos de cobro).
-- En cada **cliente** (Terceros): IBAN, **referencia de mandato** y fecha de firma del mandato.
+- En cada **cliente** (Terceros): IBAN y, para SEPA, **referencia de mandato** y fecha de firma.
 
-`GenerarRemesaSepa` cobra el **importe pendiente** de cada factura (consulta los movimientos), **omite
-informando** las que no se pueden domiciliar (cliente sin mandato o factura ya cobrada) y compone el
-XML con `System.Xml.Linq` (una `PmtInf` con secuencia `OOFF`). Devuelve el fichero, el número de
-adeudos, el total y la lista de omitidas; el usuario lo descarga y lo sube a su banco. No se registra
-el cobro automáticamente (se hará al confirmarse el adeudo en el banco).
+**Selección.** `POST /tesoreria/remesa` (o `/tesoreria/cuaderno19`) acepta:
+
+- `vencimientos: [{ tipo, documentoId, numero }]`: los plazos exactos (lo que envían las dos UI);
+- `facturaIds` / `carteraIds`: todos los plazos pendientes de esos documentos;
+- `vencimientoHasta`: solo los plazos que vencen hasta esa fecha;
+- `fechaCobro`: el cargo no se pide antes de esa fecha (por defecto, hoy + 3 días en SEPA y hoy en C19);
+- `esquema` (`CORE`/`B2B`) y `secuencia` (`OOFF`/`FRST`/`RCUR`/`FNAL`), solo SEPA.
+
+**Un adeudo por vencimiento.** Una factura a 30/60/90 da tres adeudos, cada uno por lo que queda de su
+plazo y cargado en `max(vencimiento, fechaCobro)`. El fichero lleva un bloque por fecha de cargo
+(`PmtInf` en SEPA; 5170/5670/5870 en C19) y el `EndToEndId` es «referencia-n» cuando hay varios plazos.
+Lo pendiente de cada plazo se calcula con `RepartoVencimientos`: lo cobrado por remesa se imputa a su
+propio plazo y el resto de cobros se reparte FIFO.
+
+**Fuera de la remesa** (con su motivo, en `omitidas`/`omitidos`): documento ya cobrado, plazo que ya va
+en otra remesa viva («ya está en la remesa nº N»), plazo que vence después del corte, plazo
+inexistente, o cliente sin IBAN/mandato. Si no queda ningún adeudo, 409.
+
+**Remesa guardada** (`RemesaAdeudos`, numerada por empresa). Guarda formato, esquema, secuencia, el
+fichero generado y una línea por adeudo (documento, plazo, cliente, vencimiento, cargo, importe,
+identificador). Su ciclo:
+
+| Estado | Cómo se llega | Qué hace |
+|---|---|---|
+| `Generada` | al generar el fichero | Bloquea sus vencimientos (P5) y la anulación de sus facturas (`factura.en_remesa`). |
+| `Cobrada` | `cobrar`, cuando el banco abona | Registra un cobro (`Movimiento`, «Remesa nº N») por cada adeudo vivo. Si algún documento ya no tiene ese pendiente (¿se cobró a mano?), 409 y no cobra nada. |
+| `Anulada` | `anular`, solo si está `Generada` | Libera todos sus vencimientos. Una remesa cobrada no se anula: se devuelven sus adeudos. |
+
+**Devolución** de un adeudo (`R-transaction` del banco), en una remesa generada o cobrada: la línea
+pasa a `Devuelta` con su motivo, se borra su cobro (si lo tenía) y el plazo vuelve a estar pendiente,
+listo para otra remesa. El total de la remesa deja de contar los devueltos.
 
 ## Composición
 
@@ -117,8 +155,13 @@ también lee **Terceros** (`IConsultaClientes`, para el IBAN y el mandato) y **O
 
 ## Persistencia
 
-Esquema **`tesoreria`**, tabla `movimiento` (RLS por empresa). Un movimiento referencia el documento
-por tipo (Factura/Gasto) e id.
+Esquema **`tesoreria`**:
+
+- `movimiento` (RLS por empresa): un movimiento referencia el documento por tipo (Factura/Gasto) e id.
+- `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
+  `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
+  `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración
+  `RemesasAdeudosPorVencimiento`.
 
 ## Tests
 

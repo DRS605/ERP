@@ -2,17 +2,34 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
+import { DataTable, type Columna } from "../components/DataTable";
 
-interface Vencimiento { facturaId: string; numeroCompleto: string; clienteNombre: string; fecha: string; pendiente: number; }
-interface Cartera { vencimientos: Vencimiento[]; }
+/** Un vencimiento de cobro que se puede remesar (o que ya va en una remesa). */
+interface Vencimiento {
+  tipo: string; documentoId: string; numero: number; totalPlazos: number; referencia: string; clienteNombre: string;
+  fechaVencimiento: string; pendiente: number; domiciliable: boolean; motivo: string | null; remesaId: string | null; remesaNumero: number | null;
+}
 interface Gasto { id: string; proveedorId: string | null; proveedorTexto: string | null; concepto: string; fecha: string; total: number; estado: string; }
 interface Proveedor { id: string; nombre: string; }
 interface Saldo { pendiente: number; }
 interface DocPago { id: string; etiqueta: string; sub: string; fecha: string; pendiente: number; }
+interface LineaRemesa {
+  id: string; descripcion: string; clienteNombre: string; fechaVencimiento: string; fechaCargo: string; importe: number;
+  identificadorAdeudo: string; estado: string; movimientoId: string | null; motivoDevolucion: string | null;
+}
+interface Remesa {
+  id: string; numero: number; formato: string; esquema: string; secuencia: string; estado: string; nombreArchivo: string; creadoEn: string;
+  fechaCargo: string | null; fechaCobro: string | null; numeroAdeudos: number; devueltos: number; total: number; motivoAnulacion: string | null;
+  lineas?: LineaRemesa[] | null;
+}
 
 interface Fichero { fichero: string; nombreArchivo: string; numero: number; total: number; omitidos: string[]; }
 
+type Pestana = "adeudos" | "remesas" | "pagos";
+
 const hoy = () => new Date().toISOString().slice(0, 10);
+const claveVenc = (v: Vencimiento) => `${v.tipo}:${v.documentoId}:${v.numero}`;
+const seleccionable = (v: Vencimiento) => v.domiciliable && v.remesaNumero == null;
 
 function descargar(nombre: string, contenido: string) {
   const blob = new Blob([contenido], { type: "application/octet-stream" });
@@ -26,13 +43,32 @@ function descargar(nombre: string, contenido: string) {
   URL.revokeObjectURL(url);
 }
 
+function estadoRemesa(e: string) {
+  if (e === "Cobrada") return <span className="pill ok">Cobrada</span>;
+  if (e === "Anulada") return <span className="pill err">Anulada</span>;
+  return <span className="pill wait">Generada</span>;
+}
+
+function estadoLinea(e: string) {
+  if (e === "Devuelta") return <span className="pill err">Devuelto</span>;
+  if (e === "Anulada") return <span className="pill">Anulado</span>;
+  return <span className="pill ok">Incluido</span>;
+}
+
 export function Remesas() {
   const toast = useToast();
-  const [pestana, setPestana] = useState<"adeudos" | "pagos">("adeudos");
+  const [pestana, setPestana] = useState<Pestana>("adeudos");
 
-  // Adeudos (facturas)
-  const [facturas, setFacturas] = useState<DocPago[] | null>(null);
-  // Pagos (gastos)
+  // Adeudos: vencimientos de cobro.
+  const [vencimientos, setVencimientos] = useState<Vencimiento[] | null>(null);
+  const [hasta, setHasta] = useState("");
+  // Remesas generadas.
+  const [remesas, setRemesas] = useState<Remesa[] | null>(null);
+  const [detalle, setDetalle] = useState<Remesa | null>(null);
+  const [devolviendo, setDevolviendo] = useState<string | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [fechaAbono, setFechaAbono] = useState("");
+  // Pagos (gastos).
   const [gastos, setGastos] = useState<DocPago[] | null>(null);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
 
@@ -42,18 +78,14 @@ export function Remesas() {
   const [resultado, setResultado] = useState<Fichero | null>(null);
   const [error, setError] = useState("");
 
-  const cargarAdeudos = useCallback(() => {
-    api.get<Cartera>("/informes/cartera-vencimientos")
-      .then((c) => {
-        const porFactura = new Map<string, DocPago>();
-        for (const v of c.vencimientos) {
-          const prev = porFactura.get(v.facturaId);
-          if (prev) { prev.pendiente += v.pendiente; }
-          else porFactura.set(v.facturaId, { id: v.facturaId, etiqueta: v.numeroCompleto, sub: v.clienteNombre, fecha: v.fecha, pendiente: v.pendiente });
-        }
-        setFacturas([...porFactura.values()]);
-      })
-      .catch((e: Error) => setError(e.message));
+  const cargarVencimientos = useCallback(() => {
+    const q = new URLSearchParams({ formato: formato === "cuaderno19" ? "Cuaderno19" : "SepaXml" });
+    if (hasta) q.set("hasta", hasta);
+    api.get<Vencimiento[]>(`/tesoreria/remesas/vencimientos?${q.toString()}`).then(setVencimientos).catch((e: Error) => setError(e.message));
+  }, [formato, hasta]);
+
+  const cargarRemesas = useCallback(() => {
+    api.get<Remesa[]>("/tesoreria/remesas").then(setRemesas).catch((e: Error) => setError(e.message));
   }, []);
 
   const cargarPagos = useCallback(async () => {
@@ -71,42 +103,49 @@ export function Remesas() {
   }, [proveedores]);
 
   useEffect(() => { api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([])); }, []);
-  useEffect(() => { cargarAdeudos(); }, [cargarAdeudos]);
+  useEffect(() => { cargarVencimientos(); }, [cargarVencimientos]);
+  useEffect(() => { cargarRemesas(); }, [cargarRemesas]);
   useEffect(() => { cargarPagos(); }, [cargarPagos]);
 
-  // Reset selección/formato al cambiar de pestaña
+  // Al cambiar de pestaña se limpia la selección y el formato vuelve al de esa pestaña.
   useEffect(() => {
     setSel(new Set());
     setResultado(null);
-    setFormato(pestana === "adeudos" ? "sepa" : "transferencia");
+    setError("");
+    if (pestana === "adeudos") setFormato("sepa");
+    if (pestana === "pagos") setFormato("transferencia");
   }, [pestana]);
 
-  const docs = pestana === "adeudos" ? facturas : gastos;
-  const seleccionados = useMemo(() => (docs ?? []).filter((d) => sel.has(d.id)), [docs, sel]);
-  const totalSel = useMemo(() => seleccionados.reduce((s, d) => s + d.pendiente, 0), [seleccionados]);
+  const elegibles = useMemo(() => (vencimientos ?? []).filter(seleccionable), [vencimientos]);
+  const totalSel = useMemo(() => (pestana === "adeudos"
+    ? (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).reduce((s, v) => s + v.pendiente, 0)
+    : (gastos ?? []).filter((g) => sel.has(g.id)).reduce((s, g) => s + g.pendiente, 0)), [pestana, vencimientos, gastos, sel]);
 
   function alternar(id: string) {
     setSel((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   }
   function todos() {
-    setSel((prev) => (prev.size === (docs?.length ?? 0) ? new Set() : new Set((docs ?? []).map((d) => d.id))));
+    const ids = pestana === "adeudos" ? elegibles.map(claveVenc) : (gastos ?? []).map((g) => g.id);
+    setSel((prev) => (prev.size === ids.length ? new Set() : new Set(ids)));
   }
 
   async function generar() {
     setError("");
-    const ids = [...sel];
-    if (ids.length === 0) return;
+    if (sel.size === 0) return;
     let r: Fichero | null = null;
     try {
       if (pestana === "adeudos") {
+        const elegidos = (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).map((v) => ({ tipo: v.tipo, documentoId: v.documentoId, numero: v.numero }));
+        const cuerpo = { vencimientos: elegidos, fechaCobro: fechaOp || null };
         if (formato === "sepa") {
-          const d = await api.post<{ ficheroXml: string; nombreArchivo: string; numeroAdeudos: number; total: number; omitidas: string[] }>("/tesoreria/remesa", { facturaIds: ids, fechaCobro: fechaOp || null });
+          const d = await api.post<{ ficheroXml: string; nombreArchivo: string; numeroAdeudos: number; total: number; omitidas: string[] }>("/tesoreria/remesa", cuerpo);
           r = { fichero: d.ficheroXml, nombreArchivo: d.nombreArchivo, numero: d.numeroAdeudos, total: d.total, omitidos: d.omitidas };
         } else {
-          const d = await api.post<{ fichero: string; nombreArchivo: string; numeroRegistros: number; total: number; omitidos: string[] }>("/tesoreria/cuaderno19", { facturaIds: ids, fechaCobro: fechaOp || null });
+          const d = await api.post<{ fichero: string; nombreArchivo: string; numeroRegistros: number; total: number; omitidos: string[] }>("/tesoreria/cuaderno19", cuerpo);
           r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroRegistros, total: d.total, omitidos: d.omitidos };
         }
       } else {
+        const ids = [...sel];
         if (formato === "transferencia") {
           const d = await api.post<{ fichero: string; nombreArchivo: string; numeroPagos: number; total: number; omitidos: string[] }>("/tesoreria/transferencias", { gastoIds: ids, fechaPago: fechaOp || null });
           r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroPagos, total: d.total, omitidos: d.omitidos };
@@ -121,82 +160,265 @@ export function Remesas() {
     }
     if (!r) return;
     setResultado(r);
+    setSel(new Set());
     if (r.numero > 0) {
       descargar(r.nombreArchivo, r.fichero);
       toast(`Fichero generado: ${r.numero} operaciones.`, "ok");
-    } else {
-      toast("Ninguna operación pudo incluirse en la remesa.", "err");
     }
+    if (pestana === "adeudos") { cargarVencimientos(); cargarRemesas(); }
   }
+
+  // --- Remesas generadas ---------------------------------------------------------------------
+  async function abrirRemesa(id: string) {
+    setDevolviendo(null); setMotivo(""); setFechaAbono("");
+    const r = await api.get<Remesa>(`/tesoreria/remesas/${id}`).catch((e: Error) => { toast(e.message, "err"); return null; });
+    if (r) setDetalle(r);
+  }
+  function tras(r: Remesa | null, aviso: string) {
+    if (!r) return;
+    setDetalle(r); setDevolviendo(null); setMotivo("");
+    toast(aviso, "ok");
+    cargarRemesas(); cargarVencimientos();
+  }
+  async function descargarRemesa(r: Remesa) {
+    const f = await api.get<{ nombreArchivo: string; contenido: string }>(`/tesoreria/remesas/${r.id}/fichero`).catch((e: Error) => { toast(e.message, "err"); return null; });
+    if (f) descargar(f.nombreArchivo, f.contenido);
+  }
+  async function cobrarRemesa(r: Remesa) {
+    if (!window.confirm(`¿Marcar la remesa nº ${r.numero} como cobrada? Se registrará el cobro de cada adeudo incluido.`)) return;
+    const res = await api.post<Remesa>(`/tesoreria/remesas/${r.id}/cobrar`, { fecha: fechaAbono || null }).catch((e: Error) => { toast(e.message, "err"); return null; });
+    tras(res, `Remesa nº ${r.numero} cobrada.`);
+  }
+  async function anularRemesa(r: Remesa) {
+    if (!window.confirm(`¿Anular la remesa nº ${r.numero}? Sus vencimientos volverán a poder remesarse.`)) return;
+    const res = await api.post<Remesa>(`/tesoreria/remesas/${r.id}/anular`, {}).catch((e: Error) => { toast(e.message, "err"); return null; });
+    tras(res, `Remesa nº ${r.numero} anulada.`);
+  }
+  async function devolverLinea(r: Remesa, l: LineaRemesa) {
+    const res = await api.post<Remesa>(`/tesoreria/remesas/${r.id}/lineas/${l.id}/devolver`, { motivo: motivo.trim() || null }).catch((e: Error) => { toast(e.message, "err"); return null; });
+    tras(res, `Adeudo de ${l.descripcion} devuelto.`);
+  }
+
+  const colsRemesas: Columna<Remesa>[] = [
+    { clave: "num", titulo: "Nº", render: (r) => <strong>{r.numero}</strong> },
+    { clave: "fecha", titulo: "Generada", render: (r) => fecha(r.creadoEn.slice(0, 10)) },
+    { clave: "cargo", titulo: "Primer cargo", render: (r) => (r.fechaCargo ? fecha(r.fechaCargo) : "—") },
+    { clave: "formato", titulo: "Formato", render: (r) => (r.formato === "SepaXml" ? `SEPA ${r.esquema}` : "Cuaderno 19") },
+    { clave: "adeudos", titulo: "Adeudos", numerica: true, render: (r) => (r.devueltos > 0 ? `${r.numeroAdeudos} (${r.devueltos} dev.)` : String(r.numeroAdeudos)) },
+    { clave: "total", titulo: "Total", numerica: true, render: (r) => eur(r.total) },
+    { clave: "estado", titulo: "Estado", render: (r) => estadoRemesa(r.estado) },
+  ];
 
   const formatos = pestana === "adeudos"
     ? [{ v: "sepa", t: "SEPA pain.008 (Norma 19.14)" }, { v: "cuaderno19", t: "Cuaderno 19 clásico (CSB)" }]
     : [{ v: "transferencia", t: "Transferencias SEPA pain.001 (Cuaderno 34)" }, { v: "confirming", t: "Confirming (Cuaderno 68)" }];
 
+  const pestanas: { id: Pestana; texto: string }[] = [
+    { id: "adeudos", texto: "Adeudos a clientes" },
+    { id: "remesas", texto: "Remesas generadas" },
+    { id: "pagos", texto: "Pagos a proveedores" },
+  ];
+
+  const celda = { padding: "8px 12px" } as const;
+  const cabecera = { padding: "10px 12px" } as const;
+
   return (
     <div>
       <h1 style={{ marginTop: 0 }}>Remesas</h1>
       <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
-        {(["adeudos", "pagos"] as const).map((p) => (
-          <button key={p} onClick={() => setPestana(p)}
-            className={pestana === p ? "btn small" : "btn small ghost"}
-            style={{ borderRadius: "var(--radius) var(--radius) 0 0", borderBottom: pestana === p ? "2px solid var(--brand1)" : "2px solid transparent" }}>
-            {p === "adeudos" ? "Adeudos a clientes" : "Pagos a proveedores"}
+        {pestanas.map((p) => (
+          <button key={p.id} onClick={() => setPestana(p.id)}
+            className={pestana === p.id ? "btn small" : "btn small ghost"}
+            style={{ borderRadius: "var(--radius) var(--radius) 0 0", borderBottom: pestana === p.id ? "2px solid var(--brand1)" : "2px solid transparent" }}>
+            {p.texto}
           </button>
         ))}
       </div>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
 
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-        <div>
-          <label htmlFor="re_formato">Formato</label>
-          <select id="re_formato" value={formato} onChange={(e) => setFormato(e.target.value)}>
-            {formatos.map((f) => (<option key={f.v} value={f.v}>{f.t}</option>))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="re_fecha">{pestana === "adeudos" ? "Fecha de cobro" : "Fecha de pago"}</label>
-          <input id="re_fecha" type="date" value={fechaOp} onChange={(e) => setFechaOp(e.target.value)} />
-        </div>
-        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
-          <span className="pill">{seleccionados.length} seleccionados · {eur(totalSel)}</span>
-          <button className="btn" onClick={generar} disabled={sel.size === 0}>Generar fichero</button>
-        </div>
-      </div>
-
-      {docs === null && !error && <p className="muted">Cargando…</p>}
-      {docs && docs.length === 0 && <p className="muted">{pestana === "adeudos" ? "No hay facturas pendientes de cobro." : "No hay gastos pendientes de pago."}</p>}
-      {docs && docs.length > 0 && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr style={{ color: "var(--muted)", textAlign: "left" }}>
-                <th style={{ padding: "10px 12px", width: 36 }}>
-                  <input type="checkbox" aria-label="Seleccionar todos" checked={sel.size === docs.length && docs.length > 0} onChange={todos} />
-                </th>
-                <th style={{ padding: "10px 12px" }}>{pestana === "adeudos" ? "Factura" : "Concepto"}</th>
-                <th style={{ padding: "10px 12px" }}>{pestana === "adeudos" ? "Cliente" : "Proveedor"}</th>
-                <th style={{ padding: "10px 12px" }}>Fecha</th>
-                <th style={{ padding: "10px 12px", textAlign: "right" }}>Pendiente</th>
-              </tr>
-            </thead>
-            <tbody>
-              {docs.map((d) => (
-                <tr key={d.id} style={{ borderTop: "1px solid var(--line)", cursor: "pointer", background: sel.has(d.id) ? "var(--surface-2, transparent)" : undefined }} onClick={() => alternar(d.id)}>
-                  <td style={{ padding: "8px 12px" }}><input type="checkbox" checked={sel.has(d.id)} onChange={() => alternar(d.id)} onClick={(e) => e.stopPropagation()} aria-label={`Seleccionar ${d.etiqueta}`} /></td>
-                  <td style={{ padding: "8px 12px" }}><strong>{d.etiqueta}</strong></td>
-                  <td style={{ padding: "8px 12px" }}>{d.sub}</td>
-                  <td style={{ padding: "8px 12px" }}>{fecha(d.fecha)}</td>
-                  <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{eur(d.pendiente)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {pestana !== "remesas" && (
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
+          <div>
+            <label htmlFor="re_formato">Formato</label>
+            <select id="re_formato" value={formato} onChange={(e) => { setFormato(e.target.value); setSel(new Set()); }}>
+              {formatos.map((f) => (<option key={f.v} value={f.v}>{f.t}</option>))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="re_fecha">{pestana === "adeudos" ? "Cargo no antes de" : "Fecha de pago"}</label>
+            <input id="re_fecha" type="date" value={fechaOp} onChange={(e) => setFechaOp(e.target.value)} />
+          </div>
+          {pestana === "adeudos" && (
+            <div>
+              <label htmlFor="re_hasta">Vencen hasta</label>
+              <input id="re_hasta" type="date" value={hasta} onChange={(e) => { setHasta(e.target.value); setSel(new Set()); }} />
+            </div>
+          )}
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+            <span className="pill">{sel.size} seleccionados · {eur(totalSel)}</span>
+            <button className="btn" onClick={generar} disabled={sel.size === 0}>Generar fichero</button>
+          </div>
         </div>
       )}
 
-      {resultado && (
+      {pestana === "adeudos" && (
+        <>
+          {vencimientos === null && !error && <p className="muted">Cargando…</p>}
+          {vencimientos && vencimientos.length === 0 && <p className="muted">No hay vencimientos pendientes de cobro.</p>}
+          {vencimientos && vencimientos.length > 0 && (
+            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "auto", maxHeight: 520 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ color: "var(--muted)", textAlign: "left" }}>
+                    <th style={{ ...cabecera, width: 36 }}>
+                      <input type="checkbox" aria-label="Seleccionar todos" checked={sel.size > 0 && sel.size === elegibles.length} onChange={todos} disabled={elegibles.length === 0} />
+                    </th>
+                    <th style={cabecera}>Documento</th>
+                    <th style={cabecera}>Cliente</th>
+                    <th style={cabecera}>Vence</th>
+                    <th style={{ ...cabecera, textAlign: "right" }}>Pendiente</th>
+                    <th style={cabecera}>Situación</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vencimientos.map((v) => {
+                    const k = claveVenc(v);
+                    const libre = seleccionable(v);
+                    return (
+                      <tr key={k} style={{ borderTop: "1px solid var(--line)", cursor: libre ? "pointer" : "default", opacity: libre ? 1 : 0.75 }} onClick={() => libre && alternar(k)}>
+                        <td style={celda}>
+                          <input type="checkbox" checked={sel.has(k)} disabled={!libre} onChange={() => alternar(k)} onClick={(e) => e.stopPropagation()}
+                            aria-label={`Seleccionar ${v.referencia} plazo ${v.numero}`} />
+                        </td>
+                        <td style={celda}><strong>{v.referencia}</strong>{v.totalPlazos > 1 && <span className="muted"> · plazo {v.numero}/{v.totalPlazos}</span>}</td>
+                        <td style={celda}>{v.clienteNombre}</td>
+                        <td style={celda}>{fecha(v.fechaVencimiento)}</td>
+                        <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(v.pendiente)}</td>
+                        <td style={celda}>
+                          {v.remesaNumero != null && <span className="pill wait">En remesa nº {v.remesaNumero}</span>}
+                          {v.remesaNumero == null && !v.domiciliable && <span className="pill err" title={v.motivo ?? undefined}>Sin domiciliación</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {pestana === "remesas" && (
+        <>
+          {remesas === null && !error && <p className="muted">Cargando…</p>}
+          {remesas && (
+            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}>
+              <DataTable columnas={colsRemesas} filas={remesas} claveFila={(r) => r.id} onFila={(r) => abrirRemesa(r.id)} vacio="Aún no se ha generado ninguna remesa de adeudos." />
+            </div>
+          )}
+          {detalle && (
+            <div style={{ marginTop: 16, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 17 }}>Remesa nº {detalle.numero} {estadoRemesa(detalle.estado)}</h2>
+                  <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+                    {detalle.nombreArchivo} · {detalle.numeroAdeudos} adeudos · {eur(detalle.total)}
+                    {detalle.fechaCobro && <> · cobrada el {fecha(detalle.fechaCobro)}</>}
+                    {detalle.motivoAnulacion && <> · {detalle.motivoAnulacion}</>}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+                  {detalle.estado === "Generada" && (
+                    <>
+                      <div>
+                        <label htmlFor="re_abono">Fecha de abono</label>
+                        <input id="re_abono" type="date" value={fechaAbono} onChange={(e) => setFechaAbono(e.target.value)} />
+                      </div>
+                      <button className="btn small ghost" onClick={() => anularRemesa(detalle)}>Anular</button>
+                    </>
+                  )}
+                  <button className="btn small secondary" onClick={() => descargarRemesa(detalle)}>Descargar fichero</button>
+                  {detalle.estado === "Generada" && <button className="btn small" onClick={() => cobrarRemesa(detalle)}>Marcar cobrada</button>}
+                  <button className="btn small ghost" onClick={() => setDetalle(null)} aria-label="Cerrar detalle">✕</button>
+                </div>
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ color: "var(--muted)", textAlign: "left" }}>
+                      <th style={cabecera}>Documento</th><th style={cabecera}>Cliente</th><th style={cabecera}>Vence</th><th style={cabecera}>Cargo</th>
+                      <th style={{ ...cabecera, textAlign: "right" }}>Importe</th><th style={cabecera}>Estado</th><th style={cabecera} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(detalle.lineas ?? []).map((l) => (
+                      <tr key={l.id} style={{ borderTop: "1px solid var(--line)" }}>
+                        <td style={celda}>{l.descripcion}</td>
+                        <td style={celda}>{l.clienteNombre}</td>
+                        <td style={celda}>{fecha(l.fechaVencimiento)}</td>
+                        <td style={celda}>{fecha(l.fechaCargo)}</td>
+                        <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(l.importe)}</td>
+                        <td style={celda}>{estadoLinea(l.estado)}{l.motivoDevolucion && <span className="muted"> · {l.motivoDevolucion}</span>}</td>
+                        <td style={{ ...celda, textAlign: "right", whiteSpace: "nowrap" }}>
+                          {l.estado === "Incluida" && detalle.estado !== "Anulada" && devolviendo !== l.id && (
+                            <button className="btn small ghost" onClick={() => { setDevolviendo(l.id); setMotivo(""); }}>Devolver</button>
+                          )}
+                          {devolviendo === l.id && (
+                            <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                              <label htmlFor={`re_mot_${l.id}`} style={{ margin: 0, fontSize: 12.5 }}>Motivo</label>
+                              <input id={`re_mot_${l.id}`} value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ width: 150 }} />
+                              <button className="btn small" onClick={() => devolverLinea(detalle, l)}>Confirmar</button>
+                              <button className="btn small ghost" onClick={() => setDevolviendo(null)}>Cancelar</button>
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {pestana === "pagos" && (
+        <>
+          {gastos === null && !error && <p className="muted">Cargando…</p>}
+          {gastos && gastos.length === 0 && <p className="muted">No hay gastos pendientes de pago.</p>}
+          {gastos && gastos.length > 0 && (
+            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ color: "var(--muted)", textAlign: "left" }}>
+                    <th style={{ ...cabecera, width: 36 }}>
+                      <input type="checkbox" aria-label="Seleccionar todos" checked={sel.size === gastos.length && gastos.length > 0} onChange={todos} />
+                    </th>
+                    <th style={cabecera}>Concepto</th>
+                    <th style={cabecera}>Proveedor</th>
+                    <th style={cabecera}>Fecha</th>
+                    <th style={{ ...cabecera, textAlign: "right" }}>Pendiente</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gastos.map((d) => (
+                    <tr key={d.id} style={{ borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => alternar(d.id)}>
+                      <td style={celda}><input type="checkbox" checked={sel.has(d.id)} onChange={() => alternar(d.id)} onClick={(e) => e.stopPropagation()} aria-label={`Seleccionar ${d.etiqueta}`} /></td>
+                      <td style={celda}><strong>{d.etiqueta}</strong></td>
+                      <td style={celda}>{d.sub}</td>
+                      <td style={celda}>{fecha(d.fecha)}</td>
+                      <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(d.pendiente)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {resultado && pestana !== "remesas" && (
         <div style={{ marginTop: 16, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 14 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div>
@@ -207,7 +429,7 @@ export function Remesas() {
           </div>
           {resultado.omitidos.length > 0 && (
             <div style={{ marginTop: 10 }}>
-              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Omitidos ({resultado.omitidos.length}):</div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Fuera de la remesa ({resultado.omitidos.length}):</div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
                 {resultado.omitidos.map((o, i) => (<li key={i}>{o}</li>))}
               </ul>

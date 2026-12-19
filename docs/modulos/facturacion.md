@@ -142,7 +142,9 @@ de anulación VeriFactu encadenado. Además **deshace lo que hizo su emisión**:
   pendiente de contabilizar, la saca de pendientes. Sirve igual para facturas y tickets.
 - **Existencias**: devuelve lo que la factura sacó —no lo entregado antes con albarán— a la ubicación y el lote de donde salió (`DevolucionVenta`, motivo «Anulación de FA…»).
 - **Cartera**: una factura anulada no está en la cartera, ni en el riesgo del cliente, ni en la
-  previsión; no admite cobros y las remesas SEPA y el Cuaderno 19 la omiten.
+  previsión; no admite cobros y las remesas SEPA y el Cuaderno 19 la omiten. Si algún plazo suyo va en
+  una remesa **generada** (que el banco aún puede cargar), no se anula (409 `factura.en_remesa`):
+  primero se anula la remesa o se devuelven sus adeudos.
 - **Pedido de venta**: lo que facturó vuelve a estar pendiente de facturar (ver `ventas.md`). Si era una
   venta directa, la mercancía que volvió al almacén se vuelve a reservar para el pedido.
 - **Presupuesto**: si la factura salió de un presupuesto, este vuelve a `Borrador`.

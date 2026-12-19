@@ -30,6 +30,8 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoT
 
     public DbSet<CuentaBancaria> CuentasBancarias => Set<CuentaBancaria>();
 
+    public DbSet<RemesaAdeudos> Remesas => Set<RemesaAdeudos>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -229,6 +231,113 @@ internal sealed class RepositorioFinanciacion : IRepositorioFinanciacion
             .Where(f => f.EmpresaId == empresaId)
             .OrderByDescending(f => f.CreadoEn)
             .ToListAsync(ct).ConfigureAwait(false);
+}
+
+internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeudos>
+{
+    public void Configure(EntityTypeBuilder<RemesaAdeudos> b)
+    {
+        b.ToTable("remesa_adeudos");
+        b.HasKey(r => r.Id);
+        b.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(r => r.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(r => r.Numero).HasColumnName("numero").IsRequired();
+        b.Property(r => r.Formato).HasColumnName("formato").HasMaxLength(20).HasConversion<string>().IsRequired();
+        b.Property(r => r.Esquema).HasColumnName("esquema").HasMaxLength(4).IsRequired();
+        b.Property(r => r.Secuencia).HasColumnName("secuencia").HasMaxLength(4).IsRequired();
+        b.Property(r => r.Estado).HasColumnName("estado").HasMaxLength(12).HasConversion<string>().IsRequired();
+        b.Property(r => r.NombreArchivo).HasColumnName("nombre_archivo").HasMaxLength(RemesaAdeudos.LongitudMaximaNombreArchivo).IsRequired();
+        b.Property(r => r.Fichero).HasColumnName("fichero").HasColumnType("text").IsRequired();
+        b.Property(r => r.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.Property(r => r.FechaCobro).HasColumnName("fecha_cobro");
+        b.Property(r => r.AnuladaEn).HasColumnName("anulada_en");
+        b.Property(r => r.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaMotivo);
+        b.HasIndex(r => new { r.EmpresaId, r.Numero }).IsUnique().HasDatabaseName("ux_remesa_adeudos_numero");
+        b.Ignore(r => r.Total);
+        b.Ignore(r => r.LineasIncluidas);
+        b.Ignore(r => r.EventosDominio);
+
+        b.OwnsMany(r => r.Lineas, l =>
+        {
+            l.ToTable("linea_remesa_adeudos");
+            l.WithOwner().HasForeignKey(x => x.RemesaId);
+            l.HasKey(x => x.Id);
+            l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.RemesaId).HasColumnName("remesa_id").IsRequired();
+            l.Property(x => x.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(20).HasConversion<string>().IsRequired();
+            l.Property(x => x.DocumentoId).HasColumnName("documento_id").IsRequired();
+            l.Property(x => x.NumeroVencimiento).HasColumnName("numero_vencimiento").IsRequired();
+            l.Property(x => x.TotalVencimientos).HasColumnName("total_vencimientos").IsRequired();
+            l.Property(x => x.Referencia).HasColumnName("referencia").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaReferencia).IsRequired();
+            l.Property(x => x.ClienteId).HasColumnName("cliente_id");
+            l.Property(x => x.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaCliente).IsRequired();
+            l.Property(x => x.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();
+            l.Property(x => x.FechaCargo).HasColumnName("fecha_cargo").IsRequired();
+            l.Property(x => x.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            l.Property(x => x.IdentificadorAdeudo).HasColumnName("identificador_adeudo").HasMaxLength(35).IsRequired();
+            l.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(12).HasConversion<string>().IsRequired();
+            l.Property(x => x.MovimientoId).HasColumnName("movimiento_id");
+            l.Property(x => x.MotivoDevolucion).HasColumnName("motivo_devolucion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaMotivo);
+            l.Property(x => x.DevueltaEn).HasColumnName("devuelta_en");
+            l.Ignore(x => x.Descripcion);
+
+            // Un vencimiento solo puede estar vivo en una remesa: la garantía última contra el cobro doble.
+            l.HasIndex(x => new { x.TipoDocumento, x.DocumentoId, x.NumeroVencimiento })
+                .IsUnique()
+                .HasFilter("estado = 'Incluida'")
+                .HasDatabaseName("ux_linea_remesa_vencimiento_vivo");
+            l.HasIndex(x => x.DocumentoId).HasDatabaseName("ix_linea_remesa_documento");
+            l.HasIndex(x => x.MovimientoId).HasDatabaseName("ix_linea_remesa_movimiento");
+        });
+    }
+}
+
+internal sealed class RepositorioRemesas : IRepositorioRemesas
+{
+    private readonly TesoreriaDbContext _contexto;
+
+    public RepositorioRemesas(TesoreriaDbContext contexto) => _contexto = contexto;
+
+    public void Agregar(RemesaAdeudos remesa) => _contexto.Remesas.Add(remesa);
+
+    public Task<RemesaAdeudos?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _contexto.Remesas.SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
+
+    public async Task<IReadOnlyList<RemesaAdeudos>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.Remesas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .OrderByDescending(r => r.Numero)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var ultimo = await _contexto.Remesas.Where(r => r.EmpresaId == empresaId).MaxAsync(r => (int?)r.Numero, ct).ConfigureAwait(false);
+        return (ultimo ?? 0) + 1;
+    }
+
+    public async Task<IReadOnlyList<LineaRemesaViva>> LineasVivasAsync(Guid empresaId, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documentoIds);
+        if (documentoIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await _contexto.Remesas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas
+                .Where(l => l.Estado == EstadoLineaRemesa.Incluida && documentoIds.Contains(l.DocumentoId))
+                .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado)))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<LineaRemesaViva?> LineaDelCobroAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default) =>
+        await _contexto.Remesas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId)
+            .SelectMany(r => r.Lineas
+                .Where(l => l.Estado == EstadoLineaRemesa.Incluida && l.MovimientoId == movimientoId)
+                .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado)))
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
 }
 
 internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsultaTesoreria

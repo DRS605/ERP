@@ -11,8 +11,11 @@ Generación de ficheros para el banco desde Tesorería. Estado actual:
 - **Secuencia**: `OOFF` (único), `FRST` (primero), `RCUR` (recurrente), `FNAL` (último).
 
 Requiere IBAN + identificador de acreedor de la empresa y, por cliente, IBAN + mandato + fecha de
-mandato. Cobra el pendiente de cada factura; omite (informando) las no domiciliables.
-`POST /tesoreria/remesa` con `{ facturaIds, fechaCobro?, esquema?, secuencia? }`.
+mandato. Va **por vencimiento**: un adeudo por plazo pendiente, cargado en su fecha (un `PmtInf` por
+fecha de cargo), y la remesa queda **guardada** para que un plazo no se remese dos veces. Omite
+(informando) lo no domiciliable o ya remesado.
+`POST /tesoreria/remesa` con `{ vencimientos? | facturaIds? | carteraIds?, vencimientoHasta?, fechaCobro?, esquema?, secuencia? }`.
+El ciclo de la remesa (cobrar, devolver un adeudo, anular, volver a descargar) está en `tesoreria.md`.
 
 ## Pagos a proveedores — Transferencias SEPA (pain.001 / Cuaderno 34.14)
 
@@ -25,13 +28,24 @@ El proveedor incorpora un campo **IBAN** (`terceros.proveedor.iban`, migración 
 
 ## UI
 
-En **Ventas → Remesas SEPA**: un panel de adeudos (cobros, con selector de esquema/secuencia) y un
-panel de transferencias (pagos a proveedores). El fichero se descarga para subirlo al banco.
+En **Tesorería → Remesas SEPA** (las dos UI):
+
+- **Adeudos a clientes**: un vencimiento por fila, con formato (SEPA XML o Cuaderno 19), corte «Vencen
+  hasta», «Cargo no antes de», esquema y secuencia. Los plazos que ya van en una remesa o cuyo cliente
+  no está domiciliado salen marcados y no se pueden elegir.
+- **Remesas generadas**: lista con estado; el detalle permite descargar de nuevo el fichero, marcarla
+  cobrada (con fecha de abono), anularla y devolver un adeudo con su motivo.
+- **Pagos a proveedores**: transferencias SEPA y confirming.
+
+El fichero se descarga para subirlo al banco. Las acciones en masa de *Facturas* y *Cobros* generan
+también remesas guardadas (con todos los plazos pendientes de las facturas elegidas).
 
 ## Cobros — Cuaderno 19 clásico (CSB, texto de 162 posiciones)
 
-`GenerarCuaderno19` produce el fichero heredado de ancho fijo (registros 5180 presentador, 5170
-ordenante, 5670 adeudos, 5870/5980 totales). `POST /tesoreria/cuaderno19` con `{ facturaIds }`.
+`GenerarCuaderno19` produce el fichero heredado de ancho fijo (registro 5180 presentador y, por cada
+fecha de cargo, 5170 ordenante, 5670 adeudos y 5870 total; 5980 total general, que cuenta todos los
+registros salvo él mismo). Usa la misma selección por vencimiento que SEPA y también se guarda como
+remesa. `POST /tesoreria/cuaderno19` con el mismo cuerpo (sin esquema ni secuencia).
 
 ## Pagos — Confirming (Cuaderno 68, texto de 100 posiciones)
 
@@ -50,6 +64,11 @@ derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
 
 ## Tests
 
+- **Unitarios**: `RemesaAdeudosTests` (validaciones al crear, cobrar, devolver, anular).
+- **Integración**: `RemesaPorVencimientoTests` (10) — tres plazos en tres `PmtInf`, sin re-remesar
+  por SEPA ni por C19, plazo suelto y después el resto, corte por fecha, anular libera, cobrar +
+  devolver, cobro de remesa no borrable a mano, cobrar tras un cobro manual (409), factura en remesa no
+  anulable, motivo sin mandato, C19 guardado por bloques.
 - **Integración**: la remesa de transferencias genera un `pain.001` con los proveedores con IBAN y
   omite los que no lo tienen; el Cuaderno 19 clásico produce registros de 162 posiciones (5180…5980);
   el Confirming produce cabecera 01 + detalle + totales 09 de 100 posiciones.

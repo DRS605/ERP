@@ -216,11 +216,13 @@ public sealed class ConsultarSaldo
 public sealed class DeshacerMovimiento
 {
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioRemesas _remesas;
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
 
-    public DeshacerMovimiento(IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo)
+    public DeshacerMovimiento(IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IUnidadDeTrabajoTesoreria unidadDeTrabajo)
     {
         _movimientos = movimientos;
+        _remesas = remesas;
         _unidadDeTrabajo = unidadDeTrabajo;
     }
 
@@ -230,6 +232,13 @@ public sealed class DeshacerMovimiento
         if (movimiento is null || movimiento.EmpresaId != empresaId)
         {
             return Resultado.Fallo(Error.NoEncontrado("movimiento.no_encontrado", "El cobro o pago no existe."));
+        }
+
+        // El cobro de un adeudo remesado se deshace devolviendo el adeudo, para que la remesa lo sepa.
+        if (await _remesas.LineaDelCobroAsync(empresaId, movimientoId, ct).ConfigureAwait(false) is { } linea)
+        {
+            return Resultado.Fallo(Error.Conflicto("movimiento.de_remesa",
+                $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
         }
 
         _movimientos.Eliminar(movimiento);

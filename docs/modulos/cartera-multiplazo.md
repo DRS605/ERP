@@ -26,6 +26,11 @@ por separado.
   una factura a 30/60/90 aparece como tres líneas que se van saldando por orden.
 - Ambas usan `CarteraMultiplazo.PendientePorVencimiento`, que imputa lo cobrado FIFO y cae con elegancia a
   un único vencimiento (la `FechaVencimiento` + total) para facturas antiguas sin vencimientos guardados.
+- **Remesas** (Tesorería): calculan el pendiente de cada plazo con `RepartoVencimientos`, que primero
+  imputa a su propio plazo lo cobrado por remesa (un adeudo cobra un plazo concreto) y reparte FIFO el
+  resto. Estos dos informes siguen repartiendo todo FIFO: si se cobra por remesa un plazo posterior
+  antes que uno anterior, el total pendiente de la factura coincide, pero el informe atribuye lo
+  pendiente al plazo más tardío. Pendiente de unificar cuando se aborde Tesorería.
 
 ## Pantalla
 

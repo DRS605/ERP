@@ -1666,13 +1666,13 @@
       const ids=lsSeleccion("facturas"); if(!ids.length){ toast("Selecciona facturas.","neg"); return; }
       try{ const r=await api("/tesoreria/remesa",{method:"POST",body:JSON.stringify({facturaIds:ids,esquema:"CORE",secuencia:"RCUR"})});
         descargarTexto(r.ficheroXml,r.nombreArchivo,"application/xml");
-        toast(`Remesa SEPA: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}`+(r.omitidas?.length?`; ${r.omitidas.length} omitida(s)`:"")+".","ok");
+        toast(`Remesa nº ${r.numero}: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}`+(r.omitidas?.length?`; ${r.omitidas.length} fuera (ya remesadas o sin domiciliar)`:"")+".","ok");
       }catch(e){ toast(e.message,"err"); } }
     async function facturasCuaderno19Sel(){
       const ids=lsSeleccion("facturas"); if(!ids.length){ toast("Selecciona facturas.","neg"); return; }
       try{ const r=await api("/tesoreria/cuaderno19",{method:"POST",body:JSON.stringify({facturaIds:ids})});
         descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
-        toast(`Cuaderno 19: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}.`,"ok");
+        toast(`Cuaderno 19 · remesa nº ${r.remesaNumero}: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}.`,"ok");
       }catch(e){ toast(e.message,"err"); } }
     // Acciones en masa de Gastos (sobre la selección de la lista servidor)
     function _gastosIdsPagables(){ return lsSeleccionElems("gastos").filter(g=>g.estado==="Registrado").map(g=>g.id); }
@@ -1932,44 +1932,97 @@
     async function albaranVentaPdf(id){ try{ await abrirPdfRuta(`/albaranes-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
     async function albaranVentaEmail(id){ const email=prompt("Email del cliente para enviarle el albarán:"); if(!email)return;
       try{ await api("/albaranes-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Albarán enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
-    /* ---------- Remesas SEPA (adeudos domiciliados, Norma 19) ---------- */
+    /* ---------- Remesas de adeudos (SEPA Norma 19 / Cuaderno 19), por vencimiento ---------- */
+    let _remFormato="SepaXml", _remHasta="", _remCargo="", _remSel=null;
+    const REM_ESTADO={Generada:'<span class="pill wait">Generada</span>',Cobrada:'<span class="pill ok">Cobrada</span>',Anulada:'<span class="pill neg">Anulada</span>'};
+    const REM_LINEA={Incluida:'<span class="pill part">Incluido</span>',Devuelta:'<span class="pill neg">Devuelto</span>',Anulada:'<span class="pill neg">Anulado</span>'};
+    function remFiltrar(){ _remFormato=val("rem_fmt"); _remHasta=val("rem_hasta"); _remCargo=val("rem_cargo"); vRemesa(); }
     async function vRemesa(){
       view('<div class="muted">Cargando…</div>');
-      const [facs,gastos,cartera]=await Promise.all([api("/facturas"),api("/gastos").catch(()=>[]),api("/cartera-inicial?soloVivas=true").catch(()=>[])]);
-      const fs=facs.filter(f=>f.estado==="Emitida");
-      const cartCobros=(cartera||[]).filter(p=>p.sentido==="Cobro"&&p.terceroId);
+      const q=`/tesoreria/remesas/vencimientos?formato=${_remFormato}`+(_remHasta?`&hasta=${_remHasta}`:"");
+      const [vencs,remesas,gastos,emp]=await Promise.all([api(q).catch(e=>{ toast(e.message,"err"); return []; }),api("/tesoreria/remesas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/empresas/actual").catch(()=>null)]);
+      if(emp){ empresa.iban=emp.iban; empresa.identificadorAcreedor=emp.identificadorAcreedor; }
+      const sepa=_remFormato==="SepaXml";
       const aviso=(!empresa.iban||!empresa.identificadorAcreedor)?`<div style="background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin-bottom:14px">Configura primero el <strong>IBAN e identificador de acreedor</strong> de la empresa en <a onclick="ir('ajustes')" style="cursor:pointer;text-decoration:underline">Ajustes → Datos de cobro</a>.</div>`:"";
-      const filas=fs.map(f=>`<tr><td><input type="checkbox" class="rem_chk" value="${f.id}" style="width:auto"/></td><td><strong>${f.numeroCompleto}</strong></td><td>${f.clienteNombre}</td><td class="muted">${fdate(f.fechaEmision)}</td><td class="num"><strong>${eur(f.total)}</strong></td></tr>`).join("");
-      const opciones=`<div class="grid2" style="margin:6px 0 12px">
-        <div><label>Esquema</label><select id="rem_esq"><option value="CORE">CORE (particulares)</option><option value="B2B">B2B (empresas)</option></select></div>
-        <div><label>Secuencia</label><select id="rem_seq"><option value="OOFF">Único (OOFF)</option><option value="FRST">Primero (FRST)</option><option value="RCUR">Recurrente (RCUR)</option><option value="FNAL">Último (FNAL)</option></select></div></div>`;
-      const cartFilas=cartCobros.map(p=>`<tr><td><input type="checkbox" class="rem_cart_chk" value="${p.id}" style="width:auto"/></td><td><strong>${p.referencia?cpEscapar(p.referencia):'Cartera inicial'}</strong></td><td>${cpEscapar(p.terceroNombre)}</td><td class="muted">${fdate(p.vencimiento)}</td><td class="num"><strong>${eur(p.pendiente)}</strong></td></tr>`).join("");
-      const bloqueCartera=cartCobros.length?`<p class="muted" style="font-size:12px;margin:16px 0 6px"><strong>Cartera inicial</strong> (cobros de apertura domiciliables):</p><table><thead><tr><th></th><th>Referencia</th><th>Cliente</th><th>Vencimiento</th><th class="num">Pendiente</th></tr></thead><tbody>${cartFilas}</tbody></table>`:"";
-      const cuerpoCobro=(fs.length||cartCobros.length)?`${aviso}${opciones}${fs.length?`<table><thead><tr><th></th><th>Número</th><th>Cliente</th><th>Fecha</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`:''}${bloqueCartera}
-        `
-        :vacio("facturas","No hay facturas emitidas","Emite facturas para poder domiciliarlas.");
+      const opciones=`<div class="grid3" style="margin:6px 0 12px">
+        <div><label>Formato</label><select id="rem_fmt" onchange="remFiltrar()"><option value="SepaXml"${sepa?" selected":""}>SEPA XML (pain.008)</option><option value="Cuaderno19"${sepa?"":" selected"}>Cuaderno 19 clásico (CSB)</option></select></div>
+        <div><label>Vencen hasta</label><input id="rem_hasta" type="date" value="${_remHasta}" onchange="remFiltrar()"/></div>
+        <div><label>Cargo no antes de</label><input id="rem_cargo" type="date" value="${_remCargo}" onchange="_remCargo=this.value"/></div>
+        ${sepa?`<div><label>Esquema</label><select id="rem_esq"><option value="CORE">CORE (particulares)</option><option value="B2B">B2B (empresas)</option></select></div>
+        <div><label>Secuencia</label><select id="rem_seq"><option value="OOFF">Único (OOFF)</option><option value="FRST">Primero (FRST)</option><option value="RCUR">Recurrente (RCUR)</option><option value="FNAL">Último (FNAL)</option></select></div>`:""}</div>`;
+      const filas=(vencs||[]).map(v=>{
+        const bloqueado=!v.domiciliable||v.remesaNumero!=null;
+        const estado=v.remesaNumero!=null?`<span class="pill part">En remesa nº ${v.remesaNumero}</span>`
+          :(!v.domiciliable?`<span class="pill wait" title="${cpEscapar(v.motivo||"")}">Sin domiciliación</span>`:`<span class="pill ok">Remesable</span>`);
+        const plazo=v.totalPlazos>1?` · plazo ${v.numero}/${v.totalPlazos}`:"";
+        return `<tr><td><input type="checkbox" class="rem_chk" value="${v.tipo}|${v.documentoId}|${v.numero}" style="width:auto"${bloqueado?" disabled":""}/></td><td><strong>${cpEscapar(v.referencia)}</strong>${plazo}</td><td>${cpEscapar(v.clienteNombre)}</td><td>${fdate(v.fechaVencimiento)}</td><td class="num">${eur(v.importe)}</td><td class="num"><strong>${eur(v.pendiente)}</strong></td><td>${estado}</td></tr>`; }).join("");
+      const cuerpoCobro=`${aviso}${opciones}`+((vencs&&vencs.length)
+        ?`<table><thead><tr><th></th><th>Documento</th><th>Cliente</th><th>Vence</th><th class="num">Importe</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("facturas","Sin vencimientos pendientes","No hay cobros pendientes que venzan en ese plazo."));
+      const accCobro=(vencs&&vencs.length)?`<button class="btn small" onclick="generarRemesa()">${sepa?"Generar remesa SEPA":"Generar Cuaderno 19"}</button>`:"";
+      const rfilas=(remesas||[]).map(r=>`<tr style="cursor:pointer" onclick="remVer('${r.id}')"><td><strong>nº ${r.numero}</strong></td><td>${fdate(r.creadoEn)}</td><td>${r.formato==="SepaXml"?"SEPA XML":"Cuaderno 19"}</td><td>${r.fechaCargo?fdate(r.fechaCargo):"—"}</td><td class="num">${r.numeroAdeudos}${r.devueltos?` · ${r.devueltos} devuelto(s)`:""}</td><td class="num"><strong>${eur(r.total)}</strong></td><td>${REM_ESTADO[r.estado]||r.estado}</td></tr>`).join("");
+      const cuerpoRemesas=(remesas&&remesas.length)
+        ?`<table><thead><tr><th>Remesa</th><th>Creada</th><th>Formato</th><th>Cargo</th><th class="num">Adeudos</th><th class="num">Total</th><th>Estado</th></tr></thead><tbody>${rfilas}</tbody></table><div id="rem_det"></div>`
+        :vacio("cobros","Aún no hay remesas","Cada remesa que generes queda aquí para descargarla de nuevo, marcarla cobrada o devolver adeudos.");
       // Pagos a proveedores (transferencias SEPA / Cuaderno 34).
       const gfilas=(gastos||[]).map(g=>`<tr><td><input type="checkbox" class="pag_chk" value="${g.id}" style="width:auto"/></td><td><strong>${g.concepto}</strong></td><td>${g.proveedorTexto||'—'}</td><td class="muted">${fdate(g.fecha)}</td><td class="num"><strong>${eur(g.total)}</strong></td></tr>`).join("");
       const cuerpoPago=(gastos&&gastos.length)?`<table><thead><tr><th></th><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th class="num">Total</th></tr></thead><tbody>${gfilas}</tbody></table>
         `
         :vacio("pagos","Sin gastos","Registra gastos de proveedores para poder pagarlos por transferencia.");
-      const accCobro=(fs.length||cartCobros.length)?`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="generarCuaderno19()" title="Formato clásico CSB, a validar con el banco">Cuaderno 19 clásico</button><button class="btn small" onclick="generarRemesa()">Generar remesa SEPA</button></div>`:"";
       const accPago=(gastos&&gastos.length)?`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="generarConfirming()" title="Confirming Cuaderno 68, a validar con el banco">Confirming (C68)</button><button class="btn small" onclick="generarTransferencias()">Generar transferencias SEPA</button></div>`:"";
-      view(panel("Remesas de adeudos SEPA (cobros)",cuerpoCobro,accCobro)
+      view(panel("Adeudos a clientes (cobros por vencimiento)",cuerpoCobro,accCobro)
+        +panel("Remesas generadas",cuerpoRemesas)
         +panel("Transferencias a proveedores (pagos)",cuerpoPago,accPago));
+      if(_remSel&&(remesas||[]).some(r=>r.id===_remSel)) remVer(_remSel);
     }
     async function generarRemesa(){
-      const ids=[...document.querySelectorAll(".rem_chk:checked")].map(c=>c.value);
-      const cartIds=[...document.querySelectorAll(".rem_cart_chk:checked")].map(c=>c.value);
-      if(!ids.length&&!cartIds.length){ toast("Marca al menos una factura o partida de cartera","err"); return; }
+      const vencimientos=[...document.querySelectorAll(".rem_chk:checked")].map(c=>{ const p=c.value.split("|"); return {tipo:p[0],documentoId:p[1],numero:Number(p[2])}; });
+      if(!vencimientos.length){ toast("Marca al menos un vencimiento","err"); return; }
+      const sepa=_remFormato==="SepaXml";
+      const cuerpo={vencimientos,fechaCobro:val("rem_cargo")||null};
+      if(sepa){ cuerpo.esquema=val("rem_esq"); cuerpo.secuencia=val("rem_seq"); }
       try{
-        const r=await api("/tesoreria/remesa",{method:"POST",body:JSON.stringify({facturaIds:ids,carteraIds:cartIds,esquema:val("rem_esq"),secuencia:val("rem_seq")})});
-        descargarTexto(r.ficheroXml,r.nombreArchivo,"application/xml");
-        let msg=`Remesa generada: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}.`;
-        if(r.omitidas&&r.omitidas.length) msg+=` ${r.omitidas.length} omitida(s).`;
-        toast(msg,"ok");
-        if(r.omitidas&&r.omitidas.length) alert("Facturas omitidas:\n\n"+r.omitidas.join("\n"));
+        const r=await api(sepa?"/tesoreria/remesa":"/tesoreria/cuaderno19",{method:"POST",body:JSON.stringify(cuerpo)});
+        const omitidas=(sepa?r.omitidas:r.omitidos)||[];
+        if(sepa) descargarTexto(r.ficheroXml,r.nombreArchivo,"application/xml"); else descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
+        const n=sepa?r.numeroAdeudos:r.numeroRegistros, num=sepa?r.numero:r.remesaNumero;
+        toast(`Remesa nº ${num}: ${n} adeudo(s), ${eur(r.total)}.`+(omitidas.length?` ${omitidas.length} fuera.`:"")+(sepa?"":" Valídala con tu banco."),"ok");
+        if(omitidas.length) alert("Fuera de la remesa:\n\n"+omitidas.join("\n"));
+        _remSel=r.remesaId; vRemesa();
       }catch(e){ toast(e.message,"err"); } }
+    async function remVer(id){
+      _remSel=id; const caja=document.getElementById("rem_det"); if(!caja) return;
+      let r; try{ r=await api("/tesoreria/remesas/"+id); }catch(e){ toast(e.message,"err"); return; }
+      const viva=r.estado==="Generada", cobrada=r.estado==="Cobrada";
+      const lfilas=(r.lineas||[]).map(l=>{
+        const devolver=(l.estado==="Incluida"&&r.estado!=="Anulada")?`<button class="btn small ghost" onclick="remDevolverForm('${r.id}','${l.id}')">Devolver</button>`:"";
+        const motivo=l.motivoDevolucion?`<div style="font-size:12px">${cpEscapar(l.motivoDevolucion)}</div>`:"";
+        return `<tr><td><strong>${cpEscapar(l.descripcion)}</strong></td><td>${cpEscapar(l.clienteNombre)}</td><td>${fdate(l.fechaVencimiento)}</td><td>${fdate(l.fechaCargo)}</td><td class="num"><strong>${eur(l.importe)}</strong></td><td>${REM_LINEA[l.estado]||l.estado}${motivo}</td><td style="text-align:right">${devolver}</td></tr>
+          <tr id="rem_dev_${l.id}" style="display:none"><td colspan="7"><div style="display:flex;gap:8px;align-items:flex-end"><div style="flex:1"><label for="rem_mot_${l.id}">Motivo de la devolución</label><input id="rem_mot_${l.id}"/></div><button class="btn small ghost" onclick="document.getElementById('rem_dev_${l.id}').style.display='none'">Cancelar</button><button class="btn small" onclick="remDevolver('${r.id}','${l.id}')">Confirmar devolución</button></div></td></tr>`; }).join("");
+      const anulada=r.estado==="Anulada"?`<p>Anulada el ${fdate(r.anuladaEn)}${r.motivoAnulacion?`: ${cpEscapar(r.motivoAnulacion)}`:""}.</p>`:"";
+      const cobro=viva?`<div style="display:flex;gap:8px;align-items:flex-end;margin-top:12px"><div><label for="rem_fcobro">Fecha de abono</label><input id="rem_fcobro" type="date" title="Vacía: cada adeudo se cobra en su fecha de cargo"/></div><button class="btn small" onclick="remCobrar('${r.id}')">Marcar cobrada</button></div>`:"";
+      const acciones=`<div style="display:flex;gap:8px">${viva?`<button class="btn small danger" onclick="remAnular('${r.id}',${r.numero})">Anular</button>`:""}<button class="btn small ghost" onclick="remDescargar('${r.id}')">Descargar fichero</button></div>`;
+      caja.innerHTML=`<div class="panel" style="margin-top:16px"><div class="panel-head"><h2>Remesa nº ${r.numero} · ${r.formato==="SepaXml"?"SEPA XML":"Cuaderno 19"} ${REM_ESTADO[r.estado]||r.estado}</h2>${acciones}</div>
+        <p>${r.numeroAdeudos} adeudo(s) por ${eur(r.total)}${r.esquema&&r.formato==="SepaXml"?` · esquema ${r.esquema}, secuencia ${r.secuencia}`:""}${cobrada&&r.fechaCobro?` · cobrada el ${fdate(r.fechaCobro)}`:""}.</p>${anulada}
+        <table><thead><tr><th>Adeudo</th><th>Cliente</th><th>Vence</th><th>Cargo</th><th class="num">Importe</th><th>Estado</th><th></th></tr></thead><tbody>${lfilas}</tbody></table>${cobro}</div>`;
+    }
+    function remDevolverForm(id,lineaId){ const f=document.getElementById("rem_dev_"+lineaId); if(f){ f.style.display=""; document.getElementById("rem_mot_"+lineaId).focus(); } }
+    async function remDevolver(id,lineaId){
+      try{ await api(`/tesoreria/remesas/${id}/lineas/${lineaId}/devolver`,{method:"POST",body:JSON.stringify({motivo:val("rem_mot_"+lineaId)||null})});
+        toast("Adeudo devuelto: su vencimiento vuelve a estar pendiente.","ok"); vRemesa();
+      }catch(e){ toast(e.message,"err"); } }
+    async function remCobrar(id){
+      if(!confirm("¿Marcar la remesa como cobrada? Se registra un cobro por cada adeudo.")) return;
+      try{ await api(`/tesoreria/remesas/${id}/cobrar`,{method:"POST",body:JSON.stringify({fecha:val("rem_fcobro")||null})});
+        toast("Remesa cobrada.","ok"); vRemesa();
+      }catch(e){ toast(e.message,"err"); } }
+    async function remAnular(id,numero){
+      const motivo=prompt(`Motivo para anular la remesa nº ${numero} (sus vencimientos vuelven a quedar libres):`); if(motivo===null) return;
+      try{ await api(`/tesoreria/remesas/${id}/anular`,{method:"POST",body:JSON.stringify({motivo:motivo||null})});
+        toast(`Remesa nº ${numero} anulada.`,"ok"); vRemesa();
+      }catch(e){ toast(e.message,"err"); } }
+    async function remDescargar(id){
+      try{ const f=await api(`/tesoreria/remesas/${id}/fichero`); descargarTexto(f.contenido,f.nombreArchivo,f.tipoContenido); }catch(e){ toast(e.message,"err"); } }
     async function generarTransferencias(){
       const ids=[...document.querySelectorAll(".pag_chk:checked")].map(c=>c.value);
       if(!ids.length){ toast("Marca al menos un gasto","err"); return; }
@@ -1979,15 +2032,6 @@
         let msg=`Transferencias generadas: ${r.numeroPagos} pago(s), ${eur(r.total)}.`;
         if(r.omitidos&&r.omitidos.length){ msg+=` ${r.omitidos.length} omitido(s).`; alert("Gastos omitidos:\n\n"+r.omitidos.join("\n")); }
         toast(msg,"ok");
-      }catch(e){ toast(e.message,"err"); } }
-    async function generarCuaderno19(){
-      const ids=[...document.querySelectorAll(".rem_chk:checked")].map(c=>c.value);
-      if(!ids.length){ toast("Marca al menos una factura","err"); return; }
-      try{
-        const r=await api("/tesoreria/cuaderno19",{method:"POST",body:JSON.stringify({facturaIds:ids})});
-        descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
-        toast(`Cuaderno 19 generado: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
-        if(r.omitidos&&r.omitidos.length) alert("Facturas omitidas:\n\n"+r.omitidos.join("\n"));
       }catch(e){ toast(e.message,"err"); } }
     async function generarConfirming(){
       const ids=[...document.querySelectorAll(".pag_chk:checked")].map(c=>c.value);
@@ -4284,13 +4328,13 @@
       const ids=_cobrosFacturaIdsSel(clave); if(!ids.length){ toast("Selecciona facturas pendientes de cobro.","neg"); return; }
       try{ const r=await api("/tesoreria/remesa",{method:"POST",body:JSON.stringify({facturaIds:ids,esquema:"CORE",secuencia:"RCUR"})});
         descargarTexto(r.ficheroXml,r.nombreArchivo,"application/xml");
-        toast(`Remesa SEPA: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}`+(r.omitidas?.length?`; ${r.omitidas.length} omitida(s)`:"")+". Valídalo con tu banco.","ok");
+        toast(`Remesa nº ${r.numero}: ${r.numeroAdeudos} adeudo(s), ${eur(r.total)}`+(r.omitidas?.length?`; ${r.omitidas.length} fuera (ya remesadas o sin domiciliar)`:"")+".","ok");
       }catch(e){ toast(e.message,"err"); } }
     async function cobrosCuaderno19Sel(clave){
       const ids=_cobrosFacturaIdsSel(clave); if(!ids.length){ toast("Selecciona facturas pendientes de cobro.","neg"); return; }
       try{ const r=await api("/tesoreria/cuaderno19",{method:"POST",body:JSON.stringify({facturaIds:ids})});
         descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
-        toast(`Cuaderno 19: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
+        toast(`Cuaderno 19 · remesa nº ${r.remesaNumero}: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
       }catch(e){ toast(e.message,"err"); } }
     function modalCobro(id,numero,pendiente){
       const hoy=new Date().toISOString().slice(0,10);

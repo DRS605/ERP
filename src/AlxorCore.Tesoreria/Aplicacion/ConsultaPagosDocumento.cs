@@ -11,14 +11,25 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 public sealed class ConsultaPagosDocumento : IConsultaPagosDocumento
 {
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioRemesas _remesas;
 
-    public ConsultaPagosDocumento(IRepositorioMovimientos movimientos) => _movimientos = movimientos;
+    public ConsultaPagosDocumento(IRepositorioMovimientos movimientos, IRepositorioRemesas remesas)
+    {
+        _movimientos = movimientos;
+        _remesas = remesas;
+    }
 
     public Task<decimal> TotalPagadoGastoAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default) =>
         _movimientos.SumaAsync(TipoDocumentoTesoreria.Gasto, gastoId, ct);
 
     public Task<decimal> TotalCobradoFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
         _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, facturaId, ct);
+
+    public async Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
+        (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false))
+            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa == EstadoRemesa.Generada)
+            .Select(l => (int?)l.RemesaNumero)
+            .FirstOrDefault();
 }
 
 /// <summary>

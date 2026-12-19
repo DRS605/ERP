@@ -241,6 +241,31 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
     - integración: `FefoCaducadosYRecuentoTests` (6) — factura, factura con solo caducado, merma,
       picking, lista FEFO y recuento con movimiento tras la foto;
     - React: `inventario.test.tsx` (+1).
+- **B0-15 · Remesa de adeudos por vencimiento, guardada y sin duplicados.**
+  - *Antes:*
+    - la remesa SEPA y el Cuaderno 19 cobraban el pendiente de la factura entera en un solo adeudo, en
+      la fecha de cobro elegida, aunque la factura fuera a 30/60/90;
+    - nada quedaba guardado: la misma factura se podía remesar dos veces y el banco la cargaría dos;
+    - una factura remesada se podía anular mientras el banco aún podía cargarla;
+    - no había forma de registrar el cobro de la remesa ni sus devoluciones.
+  - *Ahora:*
+    - un adeudo por vencimiento pendiente, cargado en su fecha (un bloque por fecha de cargo) y con
+      `EndToEndId` «referencia-n»; se eligen plazos sueltos, documentos enteros o un corte por fecha;
+    - la remesa se guarda numerada (`RemesaAdeudos`) con su fichero; un plazo solo va en una remesa viva
+      (comprobado en la aplicación y con índice único parcial en BD);
+    - ciclo Generada → Cobrada (un cobro por adeudo) / Anulada (libera), y devolución de un adeudo
+      (deshace su cobro y libera el plazo);
+    - no se anula una factura en remesa generada (`factura.en_remesa`) ni se borra a mano un cobro de
+      remesa (`movimiento.de_remesa`);
+    - el Cuaderno 19 usa la misma selección, se guarda igual y lleva bloques por fecha de cargo;
+    - las dos UI listan vencimientos (con «En remesa nº N» / «Sin domiciliación») y las remesas
+      generadas con descargar, cobrar, anular y devolver. En la clásica, el aviso de «configura el IBAN»
+      salía siempre tras entrar; ahora lee los datos de cobro reales.
+  - *Pendiente:* los informes de cartera siguen repartiendo lo cobrado FIFO (ver `cartera-multiplazo.md`).
+  - *Tests:*
+    - unitarios: `RemesaAdeudosTests` (6);
+    - integración: `RemesaPorVencimientoTests` (10);
+    - React: `tesoreria2.test.tsx` (selección por vencimiento; remesas generadas con devolver y cobrar).
 
 ## Hecho y pusheado (últimos incrementos)
 

@@ -99,20 +99,59 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
     expect(post).not.toHaveBeenCalledWith("/cobros", expect.anything());
   });
 
-  it("Remesas selecciona facturas y genera el fichero SEPA de adeudos", async () => {
+  it("Remesas selecciona vencimientos libres y genera el fichero SEPA de adeudos", async () => {
     const createURL = vi.fn(() => "blob:x");
     Object.defineProperty(URL, "createObjectURL", { value: createURL, configurable: true });
     Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+    const venc = (numero: number, extra: object = {}) => ({ tipo: "Factura", documentoId: "f1", numero, totalPlazos: 3, referencia: "FA2026/000001", clienteNombre: "ACME SL",
+      fechaVencimiento: `2026-1${numero}-01`, pendiente: 121, domiciliable: true, motivo: null, remesaId: null, remesaNumero: null, ...extra });
     get.mockImplementation((r: string) => {
-      if (r === "/informes/cartera-vencimientos") return Promise.resolve({ vencimientos: [{ facturaId: "f1", numeroCompleto: "FA2026/000001", clienteNombre: "ACME SL", fecha: "2026-11-30", pendiente: 1210 }] });
+      if (r.startsWith("/tesoreria/remesas/vencimientos")) return Promise.resolve([
+        venc(1, { remesaId: "r1", remesaNumero: 4 }), venc(2), venc(3),
+        { ...venc(1), documentoId: "f2", referencia: "FA2026/000002", totalPlazos: 1, domiciliable: false, motivo: "el cliente no tiene IBAN y mandato de domiciliación." },
+      ]);
       return Promise.resolve([]);
     });
-    post.mockResolvedValue({ ficheroXml: "<Document/>", nombreArchivo: "remesa.xml", numeroAdeudos: 1, total: 1210, omitidas: [] });
+    post.mockResolvedValue({ ficheroXml: "<Document/>", nombreArchivo: "remesa-0005.xml", numeroAdeudos: 2, total: 242, omitidas: [] });
     montar(Remesas);
-    expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
+    expect(await screen.findByText("En remesa nº 4")).toBeInTheDocument();
+    expect(screen.getByText("Sin domiciliación")).toHaveAttribute("title", "el cliente no tiene IBAN y mandato de domiciliación.");
+    expect(screen.getByLabelText("Seleccionar FA2026/000001 plazo 1")).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Seleccionar todos"));
+    expect(screen.getByText(/2 seleccionados/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Generar fichero"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/remesa", expect.objectContaining({ facturaIds: ["f1"] })));
-    expect(await screen.findByText("remesa.xml")).toBeInTheDocument();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/remesa", expect.objectContaining({
+      vencimientos: [{ tipo: "Factura", documentoId: "f1", numero: 2 }, { tipo: "Factura", documentoId: "f1", numero: 3 }],
+    })));
+    expect(await screen.findByText("remesa-0005.xml")).toBeInTheDocument();
+  });
+
+  it("Remesas generadas: abre una remesa, devuelve un adeudo con su motivo y la marca cobrada", async () => {
+    const linea = (id: string, estado = "Incluida") => ({ id, descripcion: `FA2026/000001 · plazo ${id}/3`, clienteNombre: "ACME SL", fechaVencimiento: "2027-01-01",
+      fechaCargo: "2027-01-01", importe: 121, identificadorAdeudo: `FA2026/000001-${id}`, estado, movimientoId: null, motivoDevolucion: estado === "Devuelta" ? "AM04" : null });
+    const remesa = { id: "r1", numero: 4, formato: "SepaXml", esquema: "CORE", secuencia: "OOFF", estado: "Generada", nombreArchivo: "remesa-0004.xml",
+      creadoEn: "2026-12-19T10:00:00Z", fechaCargo: "2027-01-01", fechaCobro: null, numeroAdeudos: 2, devueltos: 0, total: 242, motivoAnulacion: null };
+    get.mockImplementation((r: string) => {
+      if (r === "/tesoreria/remesas") return Promise.resolve([remesa]);
+      if (r === "/tesoreria/remesas/r1") return Promise.resolve({ ...remesa, lineas: [linea("1"), linea("2")] });
+      return Promise.resolve([]);
+    });
+    post.mockImplementation((r: string) => Promise.resolve(r.endsWith("/devolver")
+      ? { ...remesa, devueltos: 1, total: 121, lineas: [linea("1", "Devuelta"), linea("2")] }
+      : { ...remesa, estado: "Cobrada", fechaCobro: "2027-01-02", lineas: [linea("1", "Devuelta"), linea("2")] }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    montar(Remesas);
+    fireEvent.click(await screen.findByText("Remesas generadas"));
+    fireEvent.click(await screen.findByText("4"));
+    expect(await screen.findByText("FA2026/000001 · plazo 1/3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByText("Devolver")[0]);
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "AM04" } });
+    fireEvent.click(screen.getByText("Confirmar"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/remesas/r1/lineas/1/devolver", { motivo: "AM04" }));
+    expect(await screen.findByText("Devuelto")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Marcar cobrada"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/remesas/r1/cobrar", { fecha: null }));
   });
 });

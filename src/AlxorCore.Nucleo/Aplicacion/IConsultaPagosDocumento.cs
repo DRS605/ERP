@@ -13,4 +13,10 @@ public interface IConsultaPagosDocumento
 
     /// <summary>Importe total cobrado de una factura o ticket de venta (0 si no tiene cobros).</summary>
     Task<decimal> TotalCobradoFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Número de la remesa de adeudos aún sin cobrar en la que va algún vencimiento de la factura (null si
+    /// no va en ninguna): mientras el banco puede cargarla, la factura no se debe anular.
+    /// </summary>
+    Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 }

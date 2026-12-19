@@ -83,120 +83,82 @@ internal static class TextoAeat
 }
 
 /// <summary>Resultado de generar un fichero bancario de ancho fijo (CSB/AEB).</summary>
-public sealed record FicheroCsbDto(string Fichero, string NombreArchivo, int NumeroRegistros, decimal Total, IReadOnlyList<string> Omitidos);
+/// <param name="RemesaId">Remesa de adeudos guardada (solo en el Cuaderno 19).</param>
+public sealed record FicheroCsbDto(string Fichero, string NombreArchivo, int NumeroRegistros, decimal Total, IReadOnlyList<string> Omitidos, Guid? RemesaId = null, int? RemesaNumero = null);
 
 /// <summary>
-/// Genera el <b>Cuaderno 19 clásico</b> (adeudos por domiciliación, texto AEB de 162 posiciones) para
-/// las facturas indicadas. Es un formato heredado y sus offsets pueden variar por entidad: valídalo
-/// con el servicio de pruebas de tu banco antes de usarlo en producción (para la mayoría de bancos el
-/// formato vigente es el SEPA XML pain.008 / Norma 19.14, disponible en «Remesas SEPA»).
+/// Genera el <b>Cuaderno 19 clásico</b> (adeudos por domiciliación, texto AEB de 162 posiciones). Es un
+/// formato heredado y sus offsets pueden variar por entidad: valídalo con el servicio de pruebas de tu
+/// banco antes de usarlo en producción (para la mayoría de bancos el formato vigente es el SEPA XML
+/// pain.008 / Norma 19.14, disponible en «Remesas SEPA»). Comparte con la remesa SEPA la elección de
+/// vencimientos (un adeudo por vencimiento, sin repetir los que ya van en otra remesa) y queda guardado
+/// como remesa con su número; los adeudos se agrupan en un bloque de ordenante por fecha de cargo.
 /// </summary>
 public sealed class GenerarCuaderno19
 {
     private const int Longitud = 162;
 
-    private readonly IConsultaFacturas _facturas;
-    private readonly IConsultaClientes _clientes;
-    private readonly IConsultaEmpresas _empresas;
-    private readonly IRepositorioMovimientos _movimientos;
+    private readonly GenerarRemesaAdeudos _generar;
     private readonly IReloj _reloj;
 
-    public GenerarCuaderno19(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IReloj reloj)
+    public GenerarCuaderno19(GenerarRemesaAdeudos generar, IReloj reloj)
     {
-        _facturas = facturas;
-        _clientes = clientes;
-        _empresas = empresas;
-        _movimientos = movimientos;
+        _generar = generar;
         _reloj = reloj;
     }
 
     public async Task<Resultado<FicheroCsbDto>> EjecutarAsync(Guid empresaId, GenerarRemesaComando comando, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(comando);
-        if (comando.FacturaIds is null || comando.FacturaIds.Count == 0)
+        var preparada = await _generar.PrepararAsync(empresaId, comando, FormatoRemesa.Cuaderno19, ct).ConfigureAwait(false);
+        if (preparada.EsFallo)
         {
-            return Resultado.Fallo<FicheroCsbDto>(Error.Validacion("csb19.sin_facturas", "Selecciona al menos una factura."));
+            return Resultado.Fallo<FicheroCsbDto>(preparada.Error);
         }
 
-        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        if (empresa is null || string.IsNullOrWhiteSpace(empresa.Iban) || string.IsNullOrWhiteSpace(empresa.IdentificadorAcreedor))
-        {
-            return Resultado.Fallo<FicheroCsbDto>(Error.Validacion("csb19.empresa_sin_datos_cobro", "Configura el IBAN y el identificador de acreedor de la empresa (Ajustes → Datos de cobro)."));
-        }
-
-        var adeudos = new List<(string Nombre, string Iban, string Referencia, decimal Importe)>();
-        var omitidos = new List<string>();
-        foreach (var id in comando.FacturaIds)
-        {
-            var f = await _facturas.ObtenerAsync(id, ct).ConfigureAwait(false);
-            if (f is null || f.ClienteId is null)
-            {
-                omitidos.Add($"{id}: factura no encontrada o sin cliente.");
-                continue;
-            }
-
-            if (!string.Equals(f.Estado, "Emitida", StringComparison.OrdinalIgnoreCase))
-            {
-                omitidos.Add($"{f.NumeroCompleto}: está {f.Estado.ToLowerInvariant()}, no se cobra.");
-                continue;
-            }
-
-            var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, id, ct).ConfigureAwait(false);
-            var pendiente = Redondeo.Dos(f.Total - liquidado);
-            if (pendiente <= 0m)
-            {
-                omitidos.Add($"{f.NumeroCompleto}: ya está cobrada.");
-                continue;
-            }
-
-            var cliente = await _clientes.ObtenerAsync(f.ClienteId.Value, ct).ConfigureAwait(false);
-            if (cliente is null || string.IsNullOrWhiteSpace(cliente.Iban))
-            {
-                omitidos.Add($"{f.NumeroCompleto}: el cliente no tiene IBAN.");
-                continue;
-            }
-
-            adeudos.Add((cliente.Nombre, cliente.Iban!, f.NumeroCompleto, pendiente));
-        }
-
-        if (adeudos.Count == 0)
-        {
-            return Resultado.Fallo<FicheroCsbDto>(Error.Validacion("csb19.sin_adeudos", "Ninguna factura se puede domiciliar. " + string.Join(" ", omitidos)));
-        }
-
+        var p = preparada.Valor;
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-        var fecha = hoy.ToString("ddMMyy", CultureInfo.InvariantCulture);
-        var total = Redondeo.Dos(adeudos.Sum(a => a.Importe));
-        var nif = empresa.IdentificadorAcreedor!;
+        var confeccion = hoy.ToString("ddMMyy", CultureInfo.InvariantCulture);
+        var total = Redondeo.Dos(p.Adeudos.Sum(a => a.Adeudo.Importe));
+        var nif = p.Acreedor.IdentificadorAcreedor;
 
         var lineas = new List<string>
         {
-            // Cabecera de presentador (código 51 · dato 80).
-            new RegistroCsb().Alfa("5180", 4).Alfa(nif, 12).Espacios(6).Alfa(empresa.RazonSocial, 40).Espacios(20).Alfa(fecha, 6).Espacios(74).Construir(Longitud),
-            // Cabecera de ordenante (código 51 · dato 70).
-            new RegistroCsb().Alfa("5170", 4).Alfa(nif, 12).Espacios(6).Alfa(empresa.RazonSocial, 40).Alfa(fecha, 6).Espacios(4).Alfa(empresa.Iban, 34).Espacios(56).Construir(Longitud),
+            // Cabecera de presentador (código 51 · dato 80), con la fecha de confección.
+            new RegistroCsb().Alfa("5180", 4).Alfa(nif, 12).Espacios(6).Alfa(p.Acreedor.RazonSocial, 40).Espacios(20).Alfa(confeccion, 6).Espacios(74).Construir(Longitud),
         };
 
         var orden = 1;
-        foreach (var a in adeudos)
+        var bloques = p.Adeudos.GroupBy(a => a.Adeudo.FechaCargo).OrderBy(g => g.Key).ToList();
+        foreach (var bloque in bloques)
         {
-            // Registro individual de adeudo (código 56 · dato 70).
-            lineas.Add(new RegistroCsb()
-                .Alfa("5670", 4).Alfa(nif, 12)
-                .Alfa(orden.ToString("D12", CultureInfo.InvariantCulture), 12)
-                .Alfa(a.Nombre, 40).Alfa(a.Iban, 34)
-                .Importe(a.Importe, 10)
-                .Alfa(a.Referencia, 16)
-                .Espacios(34).Construir(Longitud));
-            orden++;
+            // Cabecera de ordenante (código 51 · dato 70), con la fecha de cargo del bloque.
+            var cargo = bloque.Key.ToString("ddMMyy", CultureInfo.InvariantCulture);
+            lineas.Add(new RegistroCsb().Alfa("5170", 4).Alfa(nif, 12).Espacios(6).Alfa(p.Acreedor.RazonSocial, 40).Alfa(cargo, 6).Espacios(4).Alfa(p.Acreedor.Iban, 34).Espacios(56).Construir(Longitud));
+            foreach (var a in bloque)
+            {
+                // Registro individual de adeudo (código 56 · dato 70).
+                lineas.Add(new RegistroCsb()
+                    .Alfa("5670", 4).Alfa(nif, 12)
+                    .Alfa(orden.ToString("D12", CultureInfo.InvariantCulture), 12)
+                    .Alfa(a.Adeudo.ClienteNombre, 40).Alfa(a.Iban, 34)
+                    .Importe(a.Adeudo.Importe, 10)
+                    .Alfa(a.Adeudo.IdentificadorAdeudo, 16)
+                    .Espacios(34).Construir(Longitud));
+                orden++;
+            }
+
+            // Total de ordenante (código 58).
+            var totalBloque = Redondeo.Dos(bloque.Sum(a => a.Adeudo.Importe));
+            lineas.Add(new RegistroCsb().Alfa("5870", 4).Alfa(nif, 12).Espacios(72).Importe(totalBloque, 10).Num(bloque.Count(), 10).Espacios(54).Construir(Longitud));
         }
 
-        // Total de ordenante (código 58) y total general (código 59).
-        lineas.Add(new RegistroCsb().Alfa("5870", 4).Alfa(nif, 12).Espacios(72).Importe(total, 10).Num(adeudos.Count, 10).Espacios(54).Construir(Longitud));
-        lineas.Add(new RegistroCsb().Alfa("5980", 4).Alfa(nif, 12).Espacios(72).Importe(total, 10).Num(adeudos.Count, 10).Num(adeudos.Count + 3, 10).Espacios(44).Construir(Longitud));
+        // Total general (código 59): registros sin contar este.
+        lineas.Add(new RegistroCsb().Alfa("5980", 4).Alfa(nif, 12).Espacios(72).Importe(total, 10).Num(p.Adeudos.Count, 10).Num(lineas.Count, 10).Espacios(44).Construir(Longitud));
 
         var fichero = string.Join("\r\n", lineas) + "\r\n";
-        return Resultado.Ok(new FicheroCsbDto(fichero, $"cuaderno19-{hoy:yyyyMMdd}.txt", adeudos.Count, total, omitidos));
+        var nombre = string.Create(CultureInfo.InvariantCulture, $"cuaderno19-{p.Remesa.Numero:D4}-{hoy:yyyyMMdd}.txt");
+        await _generar.GuardarAsync(p.Remesa, nombre, fichero, ct).ConfigureAwait(false);
+        return Resultado.Ok(new FicheroCsbDto(fichero, nombre, p.Adeudos.Count, p.Remesa.Total, p.Omitidas, p.Remesa.Id, p.Remesa.Numero));
     }
 }
 
