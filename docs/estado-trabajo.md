@@ -45,6 +45,16 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   IVA repercutido excluye también las facturas anuladas y las rectificadas, y cuadra con el 303; el
   panel no suma facturas anuladas. Tests: `GastosNoComputablesTests` (6), `EstadosGastoTests` (5) y
   uno más en `ResumenesFiscalesTests`.
+- **B0-5 · UI clásica: cada botón llama a su función.** Había cuatro funciones globales repetidas y la
+  segunda anulaba a la primera: «PDF» del pedido y del albarán de venta pedían
+  `/facturas//pedidos-venta/…`, «+ Nueva solicitud» de compras abría la de aprobación, la regla de
+  contabilización abría la de aprobación y el «Cuadro» del inmovilizado pedía el de un préstamo.
+  Ahora son `abrirPdfRuta`/`abrirPdfFactura`, `modalSolicitudCompra`/`modalSolicitudAprobacion`,
+  `modalReglaContable`/`modalReglaAprobacion` y `verCuadroInmovilizado`/`verCuadroFinanciacion`. El PDF
+  muestra el mensaje del servidor si falla. También fallaban con un apóstrofo en los datos el «Cuadro»
+  de un préstamo, «Borrar» de un campo personalizado y «Editar» de una regla de contabilización.
+  Tests: `frontend/src/clasica/interfazClasica.test.ts` (13), con un banco que carga el `index.html`
+  real; 10 fallan con el código anterior.
 
 ## Hecho y pusheado (últimos incrementos)
 

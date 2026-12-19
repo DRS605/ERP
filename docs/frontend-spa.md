@@ -61,6 +61,22 @@ En producción se sirve el build ya compilado; basta con `dotnet run` en la API.
   `status`, y no parsea en `204`.
 - **`DataTable`**: estado vacío, render de filas y clic de fila.
 
+### Pruebas de la interfaz clásica
+
+`src/test/interfazClasica.ts` carga el `index.html` clásico real (import `?raw`) en un iframe del jsdom
+de vitest, que ejecuta su script, y sustituye la red por respuestas preparadas en cada prueba. Las
+pruebas pulsan los botones de verdad: el `onclick` inline se compila y resuelve la función global como
+en el navegador, y se comprueba la ruta pedida y el modal abierto. Además analiza el script con el
+parser de TypeScript para exigir que:
+
+- no haya dos funciones (ni variables) globales con el mismo nombre: en un script clásico la última
+  sustituye a la primera sin ningún error;
+- cada manejador `on…="…"` llame a una función que existe.
+
+Al poner datos de la fila en un `onclick`, el valor se escribe como literal JSON escapado para HTML:
+`onclick="f(${cpEscapar(JSON.stringify(valor))})"`. Con `'${cpEscapar(valor)}'` un apóstrofo vuelve a
+ser `'` al leer el atributo y rompe el JavaScript.
+
 ## Plan de migración del resto
 
 Cada pantalla clásica se reimplementa como una página React que reutiliza el cliente API, el

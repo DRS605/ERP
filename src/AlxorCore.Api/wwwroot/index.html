@@ -1197,7 +1197,7 @@
           <div class="doc-tot grand"><span>Total</span><span>${eur(f.total)}</span></div>
         </div>${vf}${await cpDetalleHtml("factura", f.id)}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
-          <button class="btn small ghost" onclick="abrirPdf('${f.id}')">Ver PDF</button>
+          <button class="btn small ghost" onclick="abrirPdfFactura('${f.id}')">Ver PDF</button>
           <button class="btn small ghost" onclick="abrirXml('${f.id}')">Registro XML</button>
           ${(f.tipo!=="Simplificada"&&(f.clienteId||f.clienteNif))?`<button class="btn small ghost" onclick="abrirFacturae('${f.id}')" title="Factura electrónica Facturae 3.2.2 (para FACe)">Facturae (XML)</button>`:""}
           <button class="btn small ghost" onclick="cerrarModal();duplicarFactura('${f.id}')">Duplicar</button>
@@ -1771,7 +1771,7 @@
       // Solo se puede rectificar/anular una factura ordinaria emitida (no tickets, rectificativas ni ya rectificadas/anuladas).
       const editable=f=>f.estado==="Emitida"&&f.tipo==="Ordinaria";
       const acts=f=>`<div class="acts">`
-        +`<button class="actbtn" title="Descargar PDF" onclick="abrirPdf('${f.id}')">${_actIcon.pdf}</button>`
+        +`<button class="actbtn" title="Descargar PDF" onclick="abrirPdfFactura('${f.id}')">${_actIcon.pdf}</button>`
         +`<button class="actbtn" title="Duplicar" onclick="duplicarFactura('${f.id}')">${_actIcon.dup}</button>`
         +(editable(f)?`<button class="actbtn" title="Rectificar" onclick="modalRectificar('${f.id}')">${_actIcon.rect}</button>`:``)
         +(editable(f)?`<button class="actbtn danger" title="Anular (antifraude: no se borra)" onclick="modalAnular('${f.id}','${f.numeroCompleto}')">${_actIcon.ban}</button>`:``)
@@ -1896,12 +1896,17 @@
       }catch(e){ toast(e.message,"err"); } }
     async function enviarPresupuesto(id){ const email=prompt("Email del cliente para enviarle el presupuesto:"); if(!email)return;
       try{ await api("/presupuestos/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Presupuesto enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
-    async function abrirPdf(ruta){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
-      if(!r.ok) throw new Error("No se pudo generar el PDF"); const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank"); setTimeout(()=>URL.revokeObjectURL(u),60000); }
-    async function pedidoVentaPdf(id){ try{ await abrirPdf(`/pedidos-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
+    // Abre en una pestaña nueva el PDF de cualquier documento (ruta de la API). Con «imprimir» lanza
+    // además el diálogo de impresión. Lanza el error del servidor para que lo muestre quien llama.
+    async function abrirPdfRuta(ruta, imprimir){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
+      if(!r.ok){ let m="No se pudo generar el PDF"; try{m=(await r.json()).title||m}catch{}; throw new Error(m); }
+      const u=URL.createObjectURL(await r.blob()); const w=window.open(u,"_blank");
+      if(imprimir&&w){ w.addEventListener("load",()=>{ try{ w.focus(); w.print(); }catch{} }); }
+      setTimeout(()=>URL.revokeObjectURL(u),60000); }
+    async function pedidoVentaPdf(id){ try{ await abrirPdfRuta(`/pedidos-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
     async function pedidoVentaEmail(id){ const email=prompt("Email del cliente para enviarle el pedido:"); if(!email)return;
       try{ await api("/pedidos-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Pedido enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
-    async function albaranVentaPdf(id){ try{ await abrirPdf(`/albaranes-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
+    async function albaranVentaPdf(id){ try{ await abrirPdfRuta(`/albaranes-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
     async function albaranVentaEmail(id){ const email=prompt("Email del cliente para enviarle el albarán:"); if(!email)return;
       try{ await api("/albaranes-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Albarán enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
     /* ---------- Remesas SEPA (adeudos domiciliados, Norma 19) ---------- */
@@ -2103,13 +2108,8 @@
         if(!r.ok){ let m="No se pudo generar la Facturae"; try{m=(await r.json()).title||m}catch{}; throw new Error(m); }
         const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank"); setTimeout(()=>URL.revokeObjectURL(u),60000);
       }catch(e){ toast(e.message,"err"); } }
-    async function abrirPdf(id, imprimir){ try{
-        const r=await fetch(`/facturas/${id}/pdf`,{headers:{Authorization:"Bearer "+token}});
-        if(!r.ok) throw new Error("No se pudo generar el PDF");
-        const u=URL.createObjectURL(await r.blob()); const w=window.open(u,"_blank");
-        if(imprimir&&w){ w.addEventListener("load",()=>{ try{ w.focus(); w.print(); }catch{} }); }
-        setTimeout(()=>URL.revokeObjectURL(u),60000);
-      }catch(e){ toast(e.message,"err"); } }
+    async function abrirPdfFactura(id, imprimir){ try{ await abrirPdfRuta(`/facturas/${id}/pdf`, imprimir); }
+      catch(e){ toast(e.message,"err"); } }
     // Impresión DIRECTA del ticket: construye el ticket como HTML (80 mm, todo en negro, sin QR)
     // y lo manda a la impresora sin pasar por el visor de PDF (Adobe).
     const escTk=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2991,10 +2991,10 @@
       };
       const filas=ss.map(s=>`<tr><td><strong>${s.proveedorSugerido||'—'}</strong><div class="muted" style="font-size:12px">${s.lineas.length} línea(s)${s.notas?(' · '+s.notas):''}</div></td><td class="muted">${s.lineas.map(l=>l.descripcion+' ×'+l.cantidad).slice(0,2).join(', ')}${s.lineas.length>2?'…':''}</td><td class="right">${estadoPillCompra(s.estado)}</td><td class="right" style="white-space:nowrap">${acc(s)}</td></tr>`).join("");
       const tabla=ss.length?`<table><thead><tr><th>Proveedor sugerido</th><th>Artículos</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table>`
-        :vacio("compras","Sin solicitudes de compra","Crea una solicitud interna; al aprobarla podrás convertirla en pedido a proveedor.",`<button class="btn small" onclick="modalSolicitud()">+ Nueva solicitud</button>`);
-      view(panel("Solicitudes de compra",tabla,`<button class="btn small" onclick="modalSolicitud()">+ Nueva solicitud</button>`));
+        :vacio("compras","Sin solicitudes de compra","Crea una solicitud interna; al aprobarla podrás convertirla en pedido a proveedor.",`<button class="btn small" onclick="modalSolicitudCompra()">+ Nueva solicitud</button>`);
+      view(panel("Solicitudes de compra",tabla,`<button class="btn small" onclick="modalSolicitudCompra()">+ Nueva solicitud</button>`));
     }
-    function modalSolicitud(){
+    function modalSolicitudCompra(){
       abrir("Nueva solicitud de compra",`<div class="grid2"><div><label>Proveedor sugerido</label><input id="sol_prov"/></div><div><label>Notas</label><input id="sol_notas"/></div></div>
         <label style="margin-top:12px">Artículos solicitados</label><div id="sol_lineas">${lineaSolHtml()+lineaSolHtml()}</div>
         <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('sol_lineas').insertAdjacentHTML('beforeend',lineaSolHtml())">+ Añadir línea</button>`,
@@ -3192,14 +3192,14 @@
           <td>${critr(r)}</td>
           <td><strong>${r.cuentaCodigo}</strong></td>
           <td class="right" style="white-space:nowrap">
-            <button class="btn small ghost" onclick='modalRegla(${JSON.stringify(r)})'>Editar</button>
+            <button class="btn small ghost" onclick="modalReglaContable(${cpEscapar(JSON.stringify(r))})">Editar</button>
             <button class="btn small ghost" onclick="eliminarRegla('${r.id}')" title="Eliminar">✕</button></td></tr>`).join("");
         const tablaR=(reglas&&reglas.length)
           ? `<table><thead><tr><th>Operación</th><th>Cuando aplica</th><th>Cuenta</th><th></th></tr></thead><tbody>${filasR}</tbody></table>`
           : vacio("informes","Sin reglas","Sin reglas, las ventas usan la 705 y las compras la 629. Añade reglas para afinar la cuenta por familia o tipo de tercero.");
         panelReglas=panel("Reglas de contabilización",
           ``+tablaR,
-          `<button class="btn small" onclick="modalRegla()">+ Nueva regla</button>`);
+          `<button class="btn small" onclick="modalReglaContable()">+ Nueva regla</button>`);
       }
       // Raíces contables de tercero (solo modo Completo): personalizar 430/400/410/465 por empresa.
       let panelRaices="";
@@ -3572,7 +3572,7 @@
         toast("Ejercicio "+anio+" cerrado. Resultado: "+eur(r.resultado),"ok"); vContabilidad();
       }catch(e){ toast(e.message,"err"); }
     }
-    function modalRegla(r){
+    function modalReglaContable(r){
       const cuentas=window._ctaOpts||[];
       const ctaOpts=cuentas.map(c=>`<option value="${c.codigo}">${c.codigo} · ${c.nombre}</option>`).join("");
       abrir(r?"Editar regla":"Nueva regla de contabilización",`
@@ -3742,7 +3742,7 @@
       const anio=new Date().getFullYear();
       const lista=await api("/contabilidad/inmovilizado").catch(()=>[]);
       const acciones=i=>{
-        const b=[`<button class="btn small ghost" onclick="verCuadro('${i.id}')">Cuadro</button>`];
+        const b=[`<button class="btn small ghost" onclick="verCuadroInmovilizado('${i.id}')">Cuadro</button>`];
         if(i.estado==="Activo"){
           b.push(`<button class="btn small ghost" onclick="modalEnajenar('${i.id}','${i.codigo}')">Vender</button>`);
           b.push(`<button class="btn small ghost" onclick="modalBaja('${i.id}','${i.codigo}')" title="Dar de baja">Baja</button>`);
@@ -3824,7 +3824,7 @@
           toast("Inmovilizado dado de alta.","ok"); vInmovilizado();
         });
     }
-    async function verCuadro(id){
+    async function verCuadroInmovilizado(id){
       const c=await api("/contabilidad/inmovilizado/"+id+"/cuadro");
       const filas=c.filas.map(f=>`<tr><td><strong>${f.ejercicio}</strong></td><td class="num">${eur(f.contable)}</td><td class="num">${eur(f.fiscal)}</td><td class="num" style="color:${f.diferenciaTemporaria>=0?'var(--ok,#0a7d3b)':'#c0392b'}">${eur(f.diferenciaTemporaria)}</td><td class="num">${f.contabilizado>0?eur(f.contabilizado):'<span class="muted">—</span>'}</td></tr>`).join("");
       abrir("Cuadro de amortización · "+c.codigo,
@@ -4084,7 +4084,7 @@
         const estPill=f.estado==="Cancelada"?'<span class="pill">Cancelada</span>':(f.cuotasPagadas>=f.numeroCuotas?'<span class="pill ok">Liquidado</span>':'<span class="pill wait">Vigente</span>');
         const acc=(f.estado==="Vigente"&&f.cuotasPagadas<f.numeroCuotas)?`<button class="btn small secondary" onclick="finCuota('${f.id}',false)">Pagar cuota</button>`:"";
         const desh=(f.estado==="Vigente"&&f.cuotasPagadas>0)?`<button class="btn small ghost" onclick="finCuota('${f.id}',true)" title="Deshacer última cuota">↩</button>`:"";
-        return `<tr><td>${tipoPill}</td><td><strong>${cpEscapar(f.descripcion)}</strong>${f.entidad?`<div class="muted" style="font-size:12px">${cpEscapar(f.entidad)}</div>`:''}</td><td class="num">${eur(f.capital)}</td><td class="muted">${f.tipoInteresAnual}%</td><td class="num">${eur(f.cuotaPeriodica)}</td><td class="num"><strong>${eur(f.pendienteActual)}</strong></td><td class="muted">${f.cuotasPagadas}/${f.numeroCuotas}</td><td class="muted">${f.proximaCuota?fdate(f.proximaCuota):'—'}</td><td class="right">${estPill}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="verCuadro('${f.id}','${cpEscapar(f.descripcion).replace(/'/g,'')}')">Cuadro</button> ${acc} ${desh} <button class="btn small ghost" onclick="finCancelar('${f.id}')" title="Cancelar">✕</button></td></tr>`;
+        return `<tr><td>${tipoPill}</td><td><strong>${cpEscapar(f.descripcion)}</strong>${f.entidad?`<div class="muted" style="font-size:12px">${cpEscapar(f.entidad)}</div>`:''}</td><td class="num">${eur(f.capital)}</td><td class="muted">${f.tipoInteresAnual}%</td><td class="num">${eur(f.cuotaPeriodica)}</td><td class="num"><strong>${eur(f.pendienteActual)}</strong></td><td class="muted">${f.cuotasPagadas}/${f.numeroCuotas}</td><td class="muted">${f.proximaCuota?fdate(f.proximaCuota):'—'}</td><td class="right">${estPill}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="verCuadroFinanciacion('${f.id}',${cpEscapar(JSON.stringify(f.descripcion||''))})">Cuadro</button> ${acc} ${desh} <button class="btn small ghost" onclick="finCancelar('${f.id}')" title="Cancelar">✕</button></td></tr>`;
       }).join("");
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:320px"><div class="kpi"><div class="lbl">Capital pendiente total</div><div class="val">${eur(totalPend)}</div></div></div>`;
       const intro=``;
@@ -4103,7 +4103,7 @@
         <div class="grid2"><div><label>Fecha 1ª cuota</label><input id="fi_f" type="date" value="${hoy}"/></div><div id="fi_resbox" style="display:none"><label>Valor residual (€)</label><input id="fi_res" type="number" step="0.01" value="0"/></div></div>`,
        async()=>{ await api("/financiacion",{method:"POST",body:JSON.stringify({tipo:val("fi_tipo"),descripcion:val("fi_desc"),entidad:val("fi_ent")||null,capital:Number(val("fi_cap")||0),tipoInteresAnual:Number(val("fi_int")||0),numeroCuotas:Number(val("fi_n")||0),periodicidadMeses:Number(val("fi_per")||1),fechaPrimeraCuota:val("fi_f"),valorResidual:val("fi_tipo")==="Leasing"?Number(val("fi_res")||0):0})}); toast("Financiación creada.","ok"); vFinanciacion(); });
     }
-    async function verCuadro(id,desc){
+    async function verCuadroFinanciacion(id,desc){
       let cuadro=[]; try{ cuadro=await api("/financiacion/"+id+"/cuadro"); }catch(e){ toast(e.message,"err"); return; }
       const trs=cuadro.map(l=>`<tr${l.pagada?' style="opacity:.5"':''}><td class="num">${l.numero}</td><td class="muted">${fdate(l.fecha)}</td><td class="num">${eur(l.cuota)}</td><td class="num">${eur(l.interes)}</td><td class="num">${eur(l.amortizacion)}</td><td class="num">${eur(l.pendiente)}</td><td class="right">${l.pagada?'<span class="pill ok">Pagada</span>':''}</td></tr>`).join("");
       abrir("Cuadro de amortización · "+desc,`<div style="max-height:60vh;overflow:auto"><table><thead><tr><th class="num">#</th><th>Fecha</th><th class="num">Cuota</th><th class="num">Interés</th><th class="num">Amortización</th><th class="num">Pendiente</th><th></th></tr></thead><tbody>${trs}</tbody></table></div>`,null);
@@ -4345,12 +4345,12 @@
     async function vAprobaciones(){
       view('<div class="muted">Cargando…</div>');
       const [reglas,solis]=await Promise.all([api("/aprobaciones/reglas").catch(()=>[]),api("/aprobaciones/solicitudes").catch(()=>[])]);
-      const filasR=reglas.length?reglas.map(r=>`<tr><td><strong>${r.tipoDocumento}</strong></td><td class="num">${eur(r.umbralImporte)}</td><td>${r.activa?'<span class="pill ok">Activa</span>':'<span class="pill">Inactiva</span>'}</td><td class="num"><button class="btn small ghost" onclick="modalRegla(${JSON.stringify(r).replace(/"/g,'&quot;')})">Editar</button></td></tr>`).join("")
+      const filasR=reglas.length?reglas.map(r=>`<tr><td><strong>${r.tipoDocumento}</strong></td><td class="num">${eur(r.umbralImporte)}</td><td>${r.activa?'<span class="pill ok">Activa</span>':'<span class="pill">Inactiva</span>'}</td><td class="num"><button class="btn small ghost" onclick="modalReglaAprobacion(${cpEscapar(JSON.stringify(r))})">Editar</button></td></tr>`).join("")
         :`<tr><td colspan="4" class="muted">Sin reglas. Define un umbral por tipo de documento para exigir una segunda firma a partir de cierto importe.</td></tr>`;
       const panelR=panel("Reglas por umbral",
         `
          <table><thead><tr><th>Tipo de documento</th><th class="num">Umbral</th><th>Estado</th><th></th></tr></thead><tbody>${filasR}</tbody></table>`,
-        `<button class="btn small" onclick="modalRegla()">+ Regla</button>`);
+        `<button class="btn small" onclick="modalReglaAprobacion()">+ Regla</button>`);
 
       const pend=solis.filter(s=>s.estado==="Pendiente");
       const yo=usuario?.id;
@@ -4366,10 +4366,10 @@
         :`<tr><td colspan="5" class="muted">No hay solicitudes de aprobación.</td></tr>`;
       const panelS=panel(`Solicitudes${pend.length?` · ${pend.length} pendiente(s)`:''}`,
         `<table><thead><tr><th>Referencia</th><th class="num">Importe</th><th>Estado</th><th>Creada</th><th></th></tr></thead><tbody>${filasS}</tbody></table>`,
-        `<button class="btn small secondary" onclick="modalSolicitud()">+ Solicitud</button>`);
+        `<button class="btn small secondary" onclick="modalSolicitudAprobacion()">+ Solicitud</button>`);
       view(panelR+panelS);
     }
-    function modalRegla(r){
+    function modalReglaAprobacion(r){
       const opc=TIPOS_APROB.map(t=>`<option value="${t}"${r&&r.tipoDocumento===t?" selected":""}>${t}</option>`).join("");
       abrir(r?"Editar regla":"Nueva regla",
         `<label>Tipo de documento</label><select id="rg_tipo"${r?" disabled":""}>${opc}</select>
@@ -4377,7 +4377,7 @@
          <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input id="rg_activa" type="checkbox" ${!r||r.activa?"checked":""}/> Regla activa</label>`,
         async()=>{ await api("/aprobaciones/reglas",{method:"PUT",body:JSON.stringify({tipoDocumento:val("rg_tipo"),umbralImporte:Number(val("rg_umbral")||0),activa:document.getElementById("rg_activa").checked})}); toast("Regla guardada.","ok"); vAprobaciones(); });
     }
-    function modalSolicitud(){
+    function modalSolicitudAprobacion(){
       const opc=TIPOS_APROB.map(t=>`<option value="${t}">${t}</option>`).join("");
       abrir("Nueva solicitud de aprobación",
         `<label>Tipo de documento</label><select id="so_tipo">${opc}</select>
@@ -5929,7 +5929,7 @@
               <td class="right" style="white-space:nowrap">
                 <button class="btn small ghost" onclick='modalCampoPersonalizado(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Editar</button>
                 <button class="btn small ghost" onclick="cpEstado('${c.id}',${c.activo?'false':'true'})">${c.activo?'Desactivar':'Activar'}</button>
-                <button class="btn small ghost" style="color:var(--neg)" onclick="cpBorrar('${c.id}','${cpEscapar(c.etiqueta).replace(/'/g,'')}')">Borrar</button>
+                <button class="btn small ghost" style="color:var(--neg)" onclick="cpBorrar('${c.id}',${cpEscapar(JSON.stringify(c.etiqueta||''))})">Borrar</button>
               </td></tr>`;}).join("");
           return `<div style="margin-top:14px"><div style="font-weight:600;font-size:13px;margin-bottom:6px">${nombreEnt(ent)}</div><table><thead><tr><th>Campo</th><th>Tipo</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
         }).join("");
