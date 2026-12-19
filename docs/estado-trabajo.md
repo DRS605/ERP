@@ -178,6 +178,13 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
     - `LibroUnicoExistenciasTests` (2 adaptados a facturar solo lo entregado);
     - React: `ventas.test.tsx` (+3), `compras-pedidos.test.tsx` (+1), `factura-proveedor.test.tsx`
       (adaptado).
+- **B0-11 · Conciliación React casa los cobros como cobros.** La pantalla React de conciliación esperaba
+  `tipo: "Factura"`, pero el servidor manda `"Cobro"` o `"Pago"`. Por eso cada abono casado con una
+  factura se enviaba a `/pagos` como si fuera el pago de un gasto. Además, la columna decía «Pago de»
+  ante una factura. Ahora `Cobro` va a `/cobros` con `facturaId` y `Pago` a `/pagos` con `gastoId`, por
+  el importe en positivo; el tipo queda tipado (`"Cobro" | "Pago"`). La clásica ya lo hacía bien. Tests:
+  React `tesoreria2.test.tsx`: el test de cobro estaba escrito con el tipo equivocado y ahora usa el
+  del servidor; uno nuevo cubre el pago.
 
 ## Hecho y pusheado (últimos incrementos)
 

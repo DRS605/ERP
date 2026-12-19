@@ -84,8 +84,14 @@ fechas `AAMMDD`. Para cada apunte propone una **casación automática**:
 - **Cargo** (debe, importe negativo) → el **gasto** cuyo importe pendiente coincide.
 
 La casación es solo una sugerencia (por importe exacto, sin reutilizar un documento para dos
-apuntes); el usuario la confirma registrando el cobro o el pago con los endpoints habituales
-(`/cobros`, `/pagos`). No se persiste el extracto: es una ayuda de conciliación, no un libro contable.
+apuntes). Cada sugerencia lleva `tipo`:
+
+- `"Cobro"`: `documentoId` es una factura.
+- `"Pago"`: `documentoId` es un gasto.
+
+El usuario la confirma registrando el cobro o el pago con los endpoints habituales: `/cobros` con
+`facturaId`, o `/pagos` con `gastoId`. En los dos casos el importe va en positivo. Las dos UI se guían
+por ese `tipo`. No se persiste el extracto: es una ayuda de conciliación, no un libro contable.
 
 ## Remesas de adeudos SEPA (Norma 19)
 

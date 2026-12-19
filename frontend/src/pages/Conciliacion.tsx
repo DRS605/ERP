@@ -3,7 +3,8 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 
-interface Sugerencia { tipo: string; documentoId: string; documento: string; pendiente: number; }
+/** El servidor propone «Cobro» (abono que casa con una factura pendiente) o «Pago» (cargo que casa con un gasto). */
+interface Sugerencia { tipo: "Cobro" | "Pago"; documentoId: string; documento: string; pendiente: number; }
 interface Apunte { fecha: string; importe: number; concepto: string; sugerencia: Sugerencia | null; }
 interface Conciliacion {
   cuenta: string;
@@ -38,11 +39,12 @@ export function Conciliacion() {
     if (!s) return;
     const importe = Math.min(Math.abs(apunte.importe), s.pendiente);
     const cuerpo = { importe, fecha: apunte.fecha || null, metodo: "Transferencia" };
-    const ok = s.tipo === "Factura"
+    const esCobro = s.tipo === "Cobro";
+    const ok = esCobro
       ? await api.post("/cobros", { facturaId: s.documentoId, ...cuerpo }).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; })
       : await api.post("/pagos", { gastoId: s.documentoId, ...cuerpo }).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
     if (!ok) return;
-    toast(s.tipo === "Factura" ? "Cobro registrado." : "Pago registrado.", "ok");
+    toast(esCobro ? "Cobro registrado." : "Pago registrado.", "ok");
     setCasados((prev) => new Set(prev).add(idx));
   }
 
@@ -93,7 +95,7 @@ export function Conciliacion() {
                     <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600, color: a.importe < 0 ? "var(--neg)" : undefined }}>{eur(a.importe)}</td>
                     <td style={{ padding: "8px 12px" }}>
                       {a.sugerencia ? (
-                        <span>{a.sugerencia.tipo === "Factura" ? "Cobro de " : "Pago de "}<strong>{a.sugerencia.documento}</strong> · {eur(a.sugerencia.pendiente)}</span>
+                        <span>{a.sugerencia.tipo === "Cobro" ? "Cobro de " : "Pago de "}<strong>{a.sugerencia.documento}</strong> · {eur(a.sugerencia.pendiente)}</span>
                       ) : (
                         <span className="muted">Sin coincidencia</span>
                       )}

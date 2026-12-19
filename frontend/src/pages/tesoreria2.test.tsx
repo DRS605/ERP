@@ -70,16 +70,33 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
 
   it("Conciliación analiza el extracto y casa un apunte con su factura", async () => {
     post.mockImplementation((r: string) => {
-      if (r === "/tesoreria/conciliacion") return Promise.resolve({ cuenta: "ES12", desde: null, hasta: null, saldoInicial: null, saldoFinal: 1210, apuntes: [{ fecha: "2026-12-10", importe: 1210, concepto: "TRANSF ACME", sugerencia: { tipo: "Factura", documentoId: "f1", documento: "FA2026/000001", pendiente: 1210 } }] });
+      if (r === "/tesoreria/conciliacion") return Promise.resolve({ cuenta: "ES12", desde: null, hasta: null, saldoInicial: null, saldoFinal: 1210, apuntes: [{ fecha: "2026-12-10", importe: 1210, concepto: "TRANSF ACME", sugerencia: { tipo: "Cobro", documentoId: "f1", documento: "FA2026/000001", pendiente: 1210 } }] });
       return Promise.resolve({});
     });
     montar(Conciliacion);
     fireEvent.change(screen.getByLabelText(/Extracto bancario/), { target: { value: "contenido n43" } });
     fireEvent.click(screen.getByText("Analizar extracto"));
     expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
+    expect(screen.getByText(/Cobro de/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Casar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/cobros", expect.objectContaining({ facturaId: "f1", importe: 1210 })));
+    expect(post).not.toHaveBeenCalledWith("/pagos", expect.anything());
     expect(await screen.findByText("Casado")).toBeInTheDocument();
+  });
+
+  it("Conciliación casa un cargo con su gasto como pago, por el importe en positivo", async () => {
+    post.mockImplementation((r: string) => {
+      if (r === "/tesoreria/conciliacion") return Promise.resolve({ cuenta: "ES12", desde: null, hasta: null, saldoInicial: null, saldoFinal: 0, apuntes: [{ fecha: "2026-12-11", importe: -363, concepto: "RECIBO SUMINISTROS", sugerencia: { tipo: "Pago", documentoId: "g1", documento: "Suministros SA · F-88", pendiente: 363 } }] });
+      return Promise.resolve({});
+    });
+    montar(Conciliacion);
+    fireEvent.change(screen.getByLabelText(/Extracto bancario/), { target: { value: "contenido n43" } });
+    fireEvent.click(screen.getByText("Analizar extracto"));
+    expect(await screen.findByText("Suministros SA · F-88")).toBeInTheDocument();
+    expect(screen.getByText(/Pago de/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Casar"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", importe: 363 })));
+    expect(post).not.toHaveBeenCalledWith("/cobros", expect.anything());
   });
 
   it("Remesas selecciona facturas y genera el fichero SEPA de adeudos", async () => {
