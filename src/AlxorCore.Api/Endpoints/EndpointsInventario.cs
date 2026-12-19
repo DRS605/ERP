@@ -47,6 +47,7 @@ public static class EndpointsInventario
         g.MapPost("/salida", SalidaAsync).WithSummary("Registra una salida de stock.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/ajuste", AjusteAsync).WithSummary("Ajusta el stock por recuento.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/traspaso", TraspasoAsync).WithSummary("Traspasa stock entre almacenes/ubicaciones.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/consumo", ConsumoAsync).WithSummary("Consume material con destino analítico: descuenta stock e imputa el coste a un proyecto y/o centro de coste.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/montaje", MontajeAsync).WithSummary("Monta un artículo compuesto: consume componentes y produce el compuesto.").RequierePermiso(Permisos.InventarioGestionar);
 
         g.MapGet("/recuentos", ListarRecuentosAsync).WithSummary("Lista los recuentos de inventario (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);
@@ -160,6 +161,9 @@ public static class EndpointsInventario
 
     private static async Task<IResult> SalidaAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.SalidaAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> ConsumoAsync(ConsumoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.ConsumoAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> AjusteAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.AjustarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();

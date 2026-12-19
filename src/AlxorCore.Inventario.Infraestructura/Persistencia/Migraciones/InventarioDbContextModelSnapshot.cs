@@ -267,6 +267,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,3)")
                         .HasColumnName("cantidad");
 
+                    b.Property<Guid?>("CentroCosteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_coste_id");
+
                     b.Property<decimal?>("CosteUnitario")
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("coste_unitario");
@@ -296,6 +300,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("ProductoId")
                         .HasColumnType("uuid")
                         .HasColumnName("producto_id");
+
+                    b.Property<Guid?>("ProyectoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proyecto_id");
 
                     b.Property<string>("Referencia")
                         .HasMaxLength(120)

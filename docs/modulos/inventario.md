@@ -29,6 +29,13 @@ por recuento y traspaso), trazabilidad y **ubicación por defecto** del artícul
 - **Montaje**: fabrica un artículo compuesto — consume del almacén los componentes de su lista de
   materiales (Catálogo, vía el puerto `IConsultaComposicion`) y da entrada del compuesto, todo en una
   única unidad de trabajo. Es el germen del futuro módulo de producción.
+- **Consumo** (−) **con imputación analítica** (Inc INV-ANA1): salida de material que descuenta stock,
+  registra un movimiento de tipo `Consumo` con su **centro de coste** y/o **proyecto**, e **imputa el
+  coste al proyecto** (material = cantidad × coste unitario) cerrando el circuito **almacén → analítica**.
+  La imputación se delega al módulo Proyectos por el puerto `IImputacionesProyecto` (en Núcleo). Se valida
+  el stock y se imputa **antes** de descontar: si el proyecto no admite la imputación (cerrado/inexistente)
+  no se consume nada (sin imputaciones huérfanas). El coste unitario lo aporta el comando (el UI conoce el
+  coste del artículo). `POST /inventario/consumo`.
 
 ## Ubicación por defecto (resolución)
 

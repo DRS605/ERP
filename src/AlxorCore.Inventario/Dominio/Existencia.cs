@@ -12,6 +12,9 @@ public enum TipoMovimientoInventario
     Ajuste = 3,
     TraspasoSalida = 4,
     TraspasoEntrada = 5,
+
+    /// <summary>Consumo de material con destino analítico (centro de coste y/o proyecto).</summary>
+    Consumo = 6,
 }
 
 /// <summary>
@@ -68,7 +71,8 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     private MovimientoInventario(Guid id) : base(id, Guid.Empty) { }
 
     private MovimientoInventario(Guid id, Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
-        TipoMovimientoInventario tipo, decimal cantidad, DateOnly fecha, string? motivo, string? referencia, string? lote, decimal? costeUnitario, DateTimeOffset ahora)
+        TipoMovimientoInventario tipo, decimal cantidad, DateOnly fecha, string? motivo, string? referencia, string? lote, decimal? costeUnitario,
+        Guid? centroCosteId, Guid? proyectoId, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         ProductoId = productoId;
@@ -81,6 +85,8 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
         Referencia = referencia;
         Lote = lote;
         CosteUnitario = costeUnitario;
+        CentroCosteId = centroCosteId;
+        ProyectoId = proyectoId;
         CreadoEn = ahora;
     }
 
@@ -107,15 +113,25 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
 
     public string? Referencia { get; private set; }
 
+    /// <summary>Centro de coste al que se imputa el movimiento (dimensión analítica). Null = sin centro.</summary>
+    public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>Proyecto al que se imputa el movimiento (dimensión analítica). Null = sin proyecto.</summary>
+    public Guid? ProyectoId { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public static MovimientoInventario Registrar(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
-        TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string? motivo, string? referencia, IReloj reloj, string? lote = null, decimal? costeUnitario = null)
+        TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string? motivo, string? referencia, IReloj reloj,
+        string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         return new MovimientoInventario(Guid.NewGuid(), empresaId, productoId, almacenId, ubicacionId, tipo,
             cantidadConSigno, fecha, string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim(),
             string.IsNullOrWhiteSpace(referencia) ? null : referencia.Trim(),
-            string.IsNullOrWhiteSpace(lote) ? null : lote.Trim(), costeUnitario, reloj.AhoraUtc);
+            string.IsNullOrWhiteSpace(lote) ? null : lote.Trim(), costeUnitario,
+            centroCosteId is { } c && c != Guid.Empty ? c : null,
+            proyectoId is { } p && p != Guid.Empty ? p : null,
+            reloj.AhoraUtc);
     }
 }
