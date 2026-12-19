@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur, fecha, cantidad } from "../lib/format";
+import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { EditorLineasVenta, IVA_FALLBACK, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
@@ -173,7 +173,7 @@ export function Presupuestos() {
                 <tr key={i} style={{ borderBottom: "1px solid var(--line)" }}>
                   <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
-                  <td className="num" style={{ padding: "8px 6px" }}>{eur(l.precioUnitario)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeIva}%</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>

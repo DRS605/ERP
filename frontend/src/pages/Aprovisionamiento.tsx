@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur, cantidad } from "../lib/format";
+import { cantidad, eurPrecio } from "../lib/format";
 
 interface Necesidad {
   productoId: string; descripcion: string; demandaVenta: number; fisico: number; pendienteRecibir: number;
@@ -79,7 +79,7 @@ export function Aprovisionamiento() {
                     <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidad(n.fisico)}</td>
                     <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidad(n.pendienteRecibir)}</td>
                     <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{cantidad(n.aComprar)}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{eur(n.precioCompra)}</td>
+                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{eurPrecio(n.precioCompra)}</td>
                   </tr>
                 );
               })}

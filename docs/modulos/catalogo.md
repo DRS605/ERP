@@ -12,7 +12,7 @@ altere las facturas ya emitidas. `GET /impuestos` los expone.
 ## Productos
 
 `Producto` { Referencia (opcional), Nombre, Tipo (Bien/Servicio), **PrecioUnitario** (venta),
-**PrecioCompra** (coste, para el margen; 0 si no aplica), CodigoIva por defecto (validado contra el
+**PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, CodigoIva por defecto (validado contra el
 catálogo), Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; referencia opcional a
 Terceros), **FamiliaId** (familia/categoría opcional del artículo, ver más abajo; usada por las reglas
 de contabilización para elegir la cuenta de ingreso/gasto), Activo }. Multiempresa (RLS por empresa).

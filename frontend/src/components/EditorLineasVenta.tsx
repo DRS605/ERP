@@ -90,7 +90,7 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos }: Pro
             <input placeholder="Descripción" value={l.descripcion} onChange={(e) => setLinea(i, { descripcion: e.target.value })} />
           </div>
           <input type="number" value={l.cantidad} onChange={(e) => setLinea(i, { cantidad: Number(e.target.value) })} />
-          <input type="number" step="0.01" value={l.precioUnitario} onChange={(e) => setLinea(i, { precioUnitario: Number(e.target.value) })} />
+          <input type="number" step="0.0001" value={l.precioUnitario} onChange={(e) => setLinea(i, { precioUnitario: Number(e.target.value) })} />
           <input type="number" value={l.descuento} onChange={(e) => setLinea(i, { descuento: Number(e.target.value) })} />
           <select value={l.codigoIva} onChange={(e) => setLinea(i, { codigoIva: e.target.value })}>
             {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}

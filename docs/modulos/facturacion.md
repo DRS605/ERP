@@ -24,6 +24,13 @@ cobro** de la interfaz cruza el vencimiento con el saldo de Tesorería para marc
   `retención = redondeo(base_imponible × IRPF%)`,
   `total = base_imponible + cuota_iva + recargo_equivalencia − retención`.
 - Redondeo a 2 decimales, mitad hacia arriba (`AlxorCore.Nucleo.Comun.Redondeo`).
+- **Precios unitarios con 4 decimales.** Se guardan en `numeric(14,4)`:
+  - en el artículo, su histórico, sus proveedores y las tarifas;
+  - en las líneas de presupuesto, pedido de venta, factura, factura periódica y pedido de compra.
+
+  Un quinto decimal se redondea a 4 al crear el dato (`Redondeo.Precio`), así que lo calculado y lo
+  guardado coinciden. Los importes (base, cuota, total) siguen yendo a 2. Los PDF imprimen el precio
+  con sus decimales: 2 como mínimo y hasta 4 (`Redondeo.FormatearPrecio`).
 
 ### Recargo de equivalencia
 

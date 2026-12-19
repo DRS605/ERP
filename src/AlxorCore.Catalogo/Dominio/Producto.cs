@@ -159,8 +159,8 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         Referencia = referencia;
         Nombre = nombre;
         Tipo = tipo;
-        PrecioUnitario = precio;
-        PrecioCompra = precioCompra;
+        PrecioUnitario = Redondeo.Precio(precio);
+        PrecioCompra = Redondeo.Precio(precioCompra);
         CodigoIva = codigoIva;
         Unidad = unidad;
         UnidadCompra = unidadCompra;
@@ -228,11 +228,11 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Unidad de venta efectiva (la definida o, si no, la base).</summary>
     public string UnidadVentaEfectiva => string.IsNullOrWhiteSpace(UnidadVenta) ? Unidad : UnidadVenta!;
 
-    /// <summary>Precio de compra por unidad de compra (precio base × factor de compra), a 2 decimales.</summary>
-    public decimal PrecioCompraPorUnidadCompra => Redondeo.Dos(PrecioCompra * FactorCompra);
+    /// <summary>Precio de compra por unidad de compra (precio base × factor de compra), a 4 decimales.</summary>
+    public decimal PrecioCompraPorUnidadCompra => Redondeo.Precio(PrecioCompra * FactorCompra);
 
-    /// <summary>Precio de venta por unidad de venta (precio base × factor de venta), a 2 decimales.</summary>
-    public decimal PrecioVentaPorUnidadVenta => Redondeo.Dos(PrecioUnitario * FactorVenta);
+    /// <summary>Precio de venta por unidad de venta (precio base × factor de venta), a 4 decimales.</summary>
+    public decimal PrecioVentaPorUnidadVenta => Redondeo.Precio(PrecioUnitario * FactorVenta);
 
     /// <summary>Convierte una cantidad expresada en unidades de compra a unidades base.</summary>
     public decimal CompraABase(decimal cantidadCompra) => Math.Round(cantidadCompra * FactorCompra, 3, MidpointRounding.AwayFromZero);
@@ -350,7 +350,7 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         foreach (var p in proveedores)
         {
             _proveedores.Add(new ProveedorArticulo(Guid.NewGuid(), p.ProveedorId,
-                Redondeo.Dos(p.PrecioCompra), p.PlazoEntregaDias,
+                Redondeo.Precio(p.PrecioCompra), p.PlazoEntregaDias,
                 string.IsNullOrWhiteSpace(p.ReferenciaProveedor) ? null : p.ReferenciaProveedor.Trim(),
                 p.Preferente, Math.Round(p.CantidadMinima, 3, MidpointRounding.AwayFromZero)));
         }
@@ -570,8 +570,8 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         Referencia = Normalizar(referencia);
         Nombre = nombre!.Trim();
         Tipo = tipo;
-        PrecioUnitario = precioUnitario;
-        PrecioCompra = precioCompra;
+        PrecioUnitario = Redondeo.Precio(precioUnitario);
+        PrecioCompra = Redondeo.Precio(precioCompra);
         ProveedorHabitualId = proveedorHabitualId;
         ControlarStock = controlarStock;
         CodigoIva = codigoIva!;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur, fecha, cantidad } from "../lib/format";
+import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
@@ -398,7 +398,7 @@ export function Facturas() {
                 <tr key={i} style={{ borderBottom: "1px solid var(--line)" }}>
                   <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
-                  <td className="num" style={{ padding: "8px 6px" }}>{eur(l.precioUnitario)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario)}</td>
                   {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${l.porcentajeDescuento}%` : ""}</td>}
                   <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeIva}%</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>

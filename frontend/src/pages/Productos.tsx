@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur } from "../lib/format";
+import { eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -169,7 +169,7 @@ export function Productos() {
       ),
     },
     { clave: "familia", titulo: "Familia", render: (p) => p.familia ?? <span className="muted">—</span> },
-    { clave: "venta", titulo: "Venta", numerica: true, render: (p) => eur(p.precioUnitario) },
+    { clave: "venta", titulo: "Venta", numerica: true, render: (p) => eurPrecio(p.precioUnitario) },
     { clave: "iva", titulo: "IVA", numerica: true, render: (p) => `${p.porcentajeIva}%` },
     { clave: "stock", titulo: "Stock", numerica: true, render: (p) => (p.controlarStock ? p.stock : <span className="muted">—</span>) },
   ];
@@ -260,11 +260,11 @@ export function Productos() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="p_venta">Precio de venta (€)</label>
-              <input id="p_venta" type="number" step="0.01" value={form.precioUnitario} onChange={(e) => setForm({ ...form, precioUnitario: e.target.value })} />
+              <input id="p_venta" type="number" step="0.0001" value={form.precioUnitario} onChange={(e) => setForm({ ...form, precioUnitario: e.target.value })} />
             </div>
             <div>
               <label htmlFor="p_compra">Precio de compra (€)</label>
-              <input id="p_compra" type="number" step="0.01" value={form.precioCompra} onChange={(e) => setForm({ ...form, precioCompra: e.target.value })} placeholder="Opcional" />
+              <input id="p_compra" type="number" step="0.0001" value={form.precioCompra} onChange={(e) => setForm({ ...form, precioCompra: e.target.value })} placeholder="Opcional" />
             </div>
           </div>
 

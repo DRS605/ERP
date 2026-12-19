@@ -196,7 +196,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         {
                             tabla.Cell().PaddingVertical(2).Text(linea.Descripcion);
                             tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
-                            tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.PrecioUnitario));
+                            tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
                             if (hayDescuentos)
                             {
                                 tabla.Cell().PaddingVertical(2).AlignRight().Text(linea.PorcentajeDescuento != 0m ? ContenidoLegalFactura.Porcentaje(linea.PorcentajeDescuento) : string.Empty);

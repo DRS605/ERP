@@ -11,7 +11,9 @@ cliente, en lugar de con un único precio de venta. Es una pieza general de cual
   estado activo y la marca **por defecto**. Solo una tarifa puede ser la de por defecto: al marcar una,
   se desmarca la anterior.
 - **Precio de tarifa** (`PrecioTarifa`): el precio de un producto dentro de una tarifa, con un
-  **descuento** opcional (0–100 %). El **precio neto** es el precio tras aplicar el descuento. Un producto
+  **descuento** opcional (0–100 %). El **precio neto** es el precio tras aplicar el descuento. Precio y
+  neto llevan 4 decimales: es un precio unitario, y el importe de la línea del documento se redondea a 2.
+  Un producto
   aparece como mucho una vez por tarifa (índice único `tarifa_id` + `producto_id`); fijar dos veces el
   mismo producto actualiza la línea en lugar de duplicarla.
 - **Asignación al cliente**: la ficha de cliente guarda `TarifaId` (desplegable «Tarifa» con las tarifas

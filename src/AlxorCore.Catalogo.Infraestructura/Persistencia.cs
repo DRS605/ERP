@@ -63,8 +63,8 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Familia).HasColumnName("familia").HasMaxLength(Producto.LongitudMaximaFamilia);
         builder.Property(p => p.FamiliaId).HasColumnName("familia_id");
         builder.Property(p => p.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();
-        builder.Property(p => p.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(12,2)").IsRequired();
-        builder.Property(p => p.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(12,2)").IsRequired();
+        builder.Property(p => p.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
+        builder.Property(p => p.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(14,4)").IsRequired();
         builder.Property(p => p.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
         builder.Property(p => p.Unidad).HasColumnName("unidad").HasMaxLength(20).IsRequired();
         builder.Property(p => p.UnidadCompra).HasColumnName("unidad_compra").HasMaxLength(20);
@@ -176,8 +176,8 @@ internal sealed class ConfiguracionHistoricoPrecio : IEntityTypeConfiguration<Hi
         builder.Property(h => h.Id).HasColumnName("id");
         builder.Property(h => h.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(h => h.ProductoId).HasColumnName("producto_id").IsRequired();
-        builder.Property(h => h.PrecioVenta).HasColumnName("precio_venta").HasColumnType("numeric(12,2)").IsRequired();
-        builder.Property(h => h.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(12,2)").IsRequired();
+        builder.Property(h => h.PrecioVenta).HasColumnName("precio_venta").HasColumnType("numeric(14,4)").IsRequired();
+        builder.Property(h => h.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(14,4)").IsRequired();
         builder.Property(h => h.RegistradoEn).HasColumnName("registrado_en").IsRequired();
 
         builder.HasIndex(h => new { h.GrupoId, h.ProductoId, h.RegistradoEn }).HasDatabaseName("ix_historico_precio_producto");

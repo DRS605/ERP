@@ -179,11 +179,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("grupo_id");
 
                     b.Property<decimal>("PrecioCompra")
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric(14,4)")
                         .HasColumnName("precio_compra");
 
                     b.Property<decimal>("PrecioVenta")
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric(14,4)")
                         .HasColumnName("precio_venta");
 
                     b.Property<Guid>("ProductoId")
@@ -411,11 +411,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("plazo_entrega_dias");
 
                     b.Property<decimal>("PrecioCompra")
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric(14,4)")
                         .HasColumnName("precio_compra");
 
                     b.Property<decimal>("PrecioUnitario")
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric(14,4)")
                         .HasColumnName("precio_unitario");
 
                     b.Property<Guid?>("ProductoPadreId")

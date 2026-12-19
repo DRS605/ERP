@@ -129,3 +129,17 @@ public class FacturacionPedidoVentaTests
         presupuesto.PedidoVentaId.Should().BeNull();
     }
 }
+
+/// <summary>B0-13: el pedido de venta ya no redondea el precio de sus líneas a 2 decimales.</summary>
+public class PrecioPedidoVentaTests
+{
+    [Fact]
+    public void La_linea_conserva_cuatro_decimales()
+    {
+        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 10), 1, null,
+            new (Guid?, string, decimal, decimal, decimal, string)[] { (null, "Tornillo M4", 1000m, 0.1234m, 0m, "IVA21") }, new RelojFijo()).Valor;
+
+        p.Lineas.Single().PrecioUnitario.Should().Be(0.1234m); // antes 0,12
+        p.Lineas.Single().Base.Should().Be(123.40m);
+    }
+}

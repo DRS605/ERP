@@ -73,7 +73,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                         {
                             tabla.Cell().Text(linea.Descripcion);
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
-                            tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.PrecioUnitario));
+                            tabla.Cell().AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
                             tabla.Cell().AlignRight().Text($"{linea.PorcentajeIva:0}%");
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Base));
                         }

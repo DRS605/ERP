@@ -195,6 +195,29 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   Ahora ofrece las 14 clases de `ClaseIva`, con la misma regla de porcentaje que el servidor y la
   mención en todas salvo Ordinario e Importación. La mención se conserva al guardar y una clase
   desconocida no se pierde. Tests: React `tipos-iva.test.tsx` (6), nuevo.
+- **B0-13 · Precios con 4 decimales.**
+  - *Antes:* la UI admitía 4 decimales, pero se perdían 2 sin avisar en:
+    - las columnas del artículo (`precio_unitario`, `precio_compra`), su histórico y la línea del pedido
+      de compra, que eran `numeric(12,2)` o `(14,2)`;
+    - el dominio, que redondeaba a 2 el precio de cada proveedor, el de la línea del pedido de compra y el
+      de venta, el neto de la tarifa y el precio por unidad de compra o de venta;
+    - los PDF, que imprimían el precio unitario con 2.
+  - *Ahora:*
+    - todos los precios unitarios van en `numeric(14,4)`;
+    - `Redondeo.Precio` los fija a 4 al crearlos (también en factura, presupuesto y periódica, para que
+      memoria y base coincidan);
+    - los importes siguen a 2;
+    - los PDF imprimen de 2 a 4 decimales (`Redondeo.FormatearPrecio`);
+    - las dos UI muestran el precio unitario con sus decimales (`eurPrecio`) y sus campos de precio
+      aceptan 4 (`step 0.0001`).
+  - *Migraciones:* `PreciosCuatroDecimales` (Catálogo) y `PrecioPedidoCompraCuatroDecimales` (Compras);
+    solo amplían la columna, sin pérdida.
+  - *Fuera de alcance:* la tarifa por hora del personal sigue a 2 decimales.
+  - *Tests:*
+    - unitarios: `PreciosCuatroDecimalesTests` (9), `PrecioPedidoCompraTests` (1),
+      `PrecioPedidoVentaTests` (1);
+    - integración: `PreciosCuatroDecimalesTests` (3), ida y vuelta por la API y la base de datos;
+    - React: `format.test.ts` (+1).
 
 ## Hecho y pusheado (últimos incrementos)
 

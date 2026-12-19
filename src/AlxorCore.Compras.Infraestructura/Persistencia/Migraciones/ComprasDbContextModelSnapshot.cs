@@ -419,7 +419,7 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("descripcion");
 
                             b1.Property<decimal>("PrecioUnitario")
-                                .HasColumnType("numeric(14,2)")
+                                .HasColumnType("numeric(14,4)")
                                 .HasColumnName("precio_unitario");
 
                             b1.Property<Guid?>("ProductoId")

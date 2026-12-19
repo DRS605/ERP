@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur } from "../lib/format";
+import { eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -240,9 +240,9 @@ function Detalle({ tarifa, onVolver, onCambio }: { tarifa: Tarifa; onVolver: () 
   const columnas: Columna<Linea>[] = [
     { clave: "cod", titulo: "Código", render: (l) => (l.productoCodigo ? <strong className="mono">{l.productoCodigo}</strong> : <span className="muted">—</span>) },
     { clave: "art", titulo: "Artículo", render: (l) => l.productoNombre },
-    { clave: "precio", titulo: "Precio", numerica: true, render: (l) => eur(l.precio) },
+    { clave: "precio", titulo: "Precio", numerica: true, render: (l) => eurPrecio(l.precio) },
     { clave: "dto", titulo: "Dto.", numerica: true, render: (l) => (l.descuentoPorcentaje ? `${l.descuentoPorcentaje}%` : <span className="muted">—</span>) },
-    { clave: "neto", titulo: "Precio neto", numerica: true, render: (l) => <strong>{eur(l.precioNeto)}</strong> },
+    { clave: "neto", titulo: "Precio neto", numerica: true, render: (l) => <strong>{eurPrecio(l.precioNeto)}</strong> },
     { clave: "acc", titulo: "", render: (l) => <button className="btn small secondary" onClick={(e) => { e.stopPropagation(); quitar(l); }} style={{ color: "var(--neg)" }}>Quitar</button> },
   ];
 
@@ -278,7 +278,7 @@ function Detalle({ tarifa, onVolver, onCambio }: { tarifa: Tarifa; onVolver: () 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="l_precio">Precio (€)</label>
-              <input id="l_precio" type="number" step="0.01" value={precio} onChange={(e) => setPrecio(e.target.value)} />
+              <input id="l_precio" type="number" step="0.0001" value={precio} onChange={(e) => setPrecio(e.target.value)} />
             </div>
             <div>
               <label htmlFor="l_dto">Descuento (%)</label>

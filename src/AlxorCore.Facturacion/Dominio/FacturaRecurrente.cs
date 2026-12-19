@@ -271,7 +271,7 @@ public sealed class LineaRecurrente : EntidadBase<Guid>
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
-        PrecioUnitario = datos.PrecioUnitario;
+        PrecioUnitario = Redondeo.Precio(datos.PrecioUnitario);
         PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;
         PorcentajeIva = datos.PorcentajeIva;

@@ -170,3 +170,19 @@ public sealed class PedidoCompraTests
         p.RechazarAprobacion().EsFallo.Should().BeTrue();
     }
 }
+
+/// <summary>B0-13: el precio de la línea del pedido de compra conserva 4 decimales; el importe va a 2.</summary>
+public sealed class PrecioPedidoCompraTests
+{
+    [Fact]
+    public void La_linea_conserva_cuatro_decimales_y_el_importe_se_redondea_a_dos()
+    {
+        var p = PedidoCompra.Crear(Guid.NewGuid(), null, "Tornillería Ebro SL", new DateOnly(2026, 8, 1), 1, null,
+            new (Guid?, string, decimal, decimal)[] { (null, "Tornillo M4", 1000m, 0.1234m), (null, "Arandela", 333m, 0.0333m) }, new RelojFijo()).Valor;
+
+        p.Lineas[0].PrecioUnitario.Should().Be(0.1234m); // antes 0,12
+        p.Lineas[0].Importe.Should().Be(123.40m);
+        p.Lineas[1].Importe.Should().Be(11.09m);         // 333 × 0,0333 = 11,0889
+        p.Total.Should().Be(134.49m);
+    }
+}

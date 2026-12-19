@@ -172,15 +172,16 @@ public sealed class PrecioTarifa : RaizAgregadoGrupo<Guid>
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
-    /// <summary>Precio efectivo tras aplicar el descuento de la línea, redondeado a dos decimales.</summary>
+    /// <summary>Precio efectivo tras aplicar el descuento de la línea, a 4 decimales (precio unitario).</summary>
     public decimal PrecioNeto => CalcularNeto(Precio, DescuentoPorcentaje);
 
     /// <summary>
-    /// Fórmula única del precio neto de una línea de tarifa (precio menos descuento, a dos decimales).
+    /// Fórmula única del precio neto de una línea de tarifa (precio menos descuento, a 4 decimales: es un
+    /// precio unitario, no un importe; el importe de la línea del documento se redondea a 2).
     /// Expuesta para que las proyecciones de lectura la reutilicen sin duplicar el cálculo.
     /// </summary>
     public static decimal CalcularNeto(decimal precio, decimal descuentoPorcentaje) =>
-        Redondeo.Dos(precio * (1m - (descuentoPorcentaje / 100m)));
+        Redondeo.Precio(precio * (1m - (descuentoPorcentaje / 100m)));
 
     public static Resultado<PrecioTarifa> Crear(Guid grupoId, Guid tarifaId, Guid productoId, decimal precio, decimal descuentoPorcentaje, IReloj reloj)
     {
@@ -192,7 +193,7 @@ public sealed class PrecioTarifa : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo<PrecioTarifa>(error);
         }
 
-        return Resultado.Ok(new PrecioTarifa(Guid.NewGuid(), grupoId, tarifaId, productoId, precio, descuentoPorcentaje, reloj.AhoraUtc));
+        return Resultado.Ok(new PrecioTarifa(Guid.NewGuid(), grupoId, tarifaId, productoId, Redondeo.Precio(precio), descuentoPorcentaje, reloj.AhoraUtc));
     }
 
     public Resultado Actualizar(decimal precio, decimal descuentoPorcentaje, IReloj reloj)
@@ -205,7 +206,7 @@ public sealed class PrecioTarifa : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo(error);
         }
 
-        Precio = precio;
+        Precio = Redondeo.Precio(precio);
         DescuentoPorcentaje = descuentoPorcentaje;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();

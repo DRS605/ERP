@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur, fecha, cantidad } from "../lib/format";
+import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -195,7 +195,7 @@ export function PedidosCompra() {
               </div>
               <div>
                 {i === 0 && <label>Precio</label>}
-                <input type="number" step="0.01" value={l.precioUnitario} onChange={(e) => setLinea(i, "precioUnitario", e.target.value)} aria-label={`Precio línea ${i + 1}`} />
+                <input type="number" step="0.0001" value={l.precioUnitario} onChange={(e) => setLinea(i, "precioUnitario", e.target.value)} aria-label={`Precio línea ${i + 1}`} />
               </div>
               <button className="btn small ghost" onClick={() => setLineas(lineas.filter((_, j) => j !== i))} disabled={lineas.length === 1} aria-label={`Quitar línea ${i + 1}`}>✕</button>
             </div>
@@ -233,7 +233,7 @@ export function PedidosCompra() {
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidad)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidadRecibida)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidadFacturada)}</td>
-                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(l.precioUnitario)}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{eurPrecio(l.precioUnitario)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(l.importe)}</td>
                 </tr>
               ))}

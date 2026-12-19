@@ -14,6 +14,19 @@ export function eur(n: number | null | undefined): string {
   return `${negativo ? "−" : ""}${entera},${decimal} €`;
 }
 
+/**
+ * Formatea un precio unitario en euros con 2 decimales como mínimo y hasta 4 si los tiene
+ * (los precios se guardan con 4): 10.5 → "10,50 €", 0.1234 → "0,1234 €".
+ */
+export function eurPrecio(n: number | null | undefined): string {
+  const valor = Number(n) || 0;
+  const negativo = valor < 0;
+  const [enteraCruda, decimalCrudo] = Math.abs(valor).toFixed(4).split(".");
+  const decimal = decimalCrudo.replace(/0{1,2}$/, "");
+  const entera = enteraCruda.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${negativo ? "−" : ""}${entera},${decimal} €`;
+}
+
 /** Formatea una fecha ISO (YYYY-MM-DD o completa) como DD/MM/AAAA. Cadena vacía si no hay fecha. */
 export function fecha(iso: string | null | undefined): string {
   if (!iso) return "";
