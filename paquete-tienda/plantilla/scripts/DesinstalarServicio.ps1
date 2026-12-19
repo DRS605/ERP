@@ -1,4 +1,4 @@
-# DesinstalarServicio.ps1 — Quita los servicios de ALXOR Core (no borra los datos).
+# DesinstalarServicio.ps1 — Quita los servicios de Core Evolution (no borra los datos).
 # EJECUTAR COMO ADMINISTRADOR.
 #Requires -RunAsAdministrator
 $ErrorActionPreference = "SilentlyContinue"

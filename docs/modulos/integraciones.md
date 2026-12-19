@@ -54,8 +54,10 @@ Eventos disponibles (`GET /integraciones/eventos`): `factura.emitida`, `cobro.re
    `factura.emitida`) y, por cada suscripción activa, encola una `EntregaWebhook` con el cuerpo JSON.
    Así los módulos de negocio **no conocen** las integraciones.
 2. Un proceso en segundo plano (`ServicioWebhooks`) recorre las empresas con entregas pendientes y,
-   para cada una en su propio ámbito aislado, envía por HTTP POST con las cabeceras `X-Alxor-Firma`
-   (HMAC-SHA256 hex del cuerpo con el secreto de la suscripción), `X-Alxor-Evento` y `X-Alxor-Entrega`.
+   para cada una en su propio ámbito aislado, envía por HTTP POST con las cabeceras `X-CoreEvolution-Firma`
+   (HMAC-SHA256 hex del cuerpo con el secreto de la suscripción), `X-CoreEvolution-Evento` y
+   `X-CoreEvolution-Entrega`. Por compatibilidad con los receptores ya integrados se envían también,
+   con el mismo valor, `X-Alxor-Firma`, `X-Alxor-Evento` y `X-Alxor-Entrega`.
 3. Un `2xx` marca la entrega como **entregada**; cualquier otro resultado la reprograma con
    **backoff exponencial** (1, 2, 4, 8 min) hasta un máximo de 5 intentos, tras el cual queda
    **fallida**.

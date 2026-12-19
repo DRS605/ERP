@@ -26,7 +26,8 @@ Todos bajo `/sistema`, autenticados y restringidos al administrador (si no, `403
 ## Cómo funciona la copia
 
 Se usa `pg_dump` en **formato comprimido** (`-Fc`), que se restaura con `pg_restore`. El archivo se
-llama `alxor_AAAAMMDD_HHmmss.backup` y se guarda en la carpeta configurada. Tras cada copia se **podan**
+llama `core-evolution_AAAAMMDD_HHmmss.backup` (las hechas antes del cambio de nombre, `alxor_…`, se siguen
+listando, descargando y podando) y se guarda en la carpeta configurada. Tras cada copia se **podan**
 las antiguas según la retención.
 
 - `pg_dump` se localiza por configuración (`Backups:PgDump`), por rutas habituales

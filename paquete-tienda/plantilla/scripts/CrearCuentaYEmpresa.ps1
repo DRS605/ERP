@@ -1,4 +1,4 @@
-# CrearCuentaYEmpresa.ps1 — Crea la cuenta de acceso y la primera empresa en ALXOR Core.
+# CrearCuentaYEmpresa.ps1 — Crea la cuenta de acceso y la primera empresa en Core Evolution.
 # Ejecutar con el ERP ya arrancado (servicio o ArrancarTienda.bat), en http://localhost:8080.
 $ErrorActionPreference = "Stop"
 $BaseUrl = "http://localhost:8080"

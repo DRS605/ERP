@@ -1,5 +1,5 @@
 ===========================================================
-  ALXOR Core — ERP para la tienda  (version de prueba)
+  Core Evolution — ERP para la tienda  (version de prueba)
 ===========================================================
 
 Esto es un programa de gestion (facturas, clientes, articulos,
@@ -42,7 +42,7 @@ Todo se guarda aqui, en este mismo PC.
 - Si solo quieres PROBAR con datos de ejemplo, haz doble clic en
   "CargarDatosDeEjemplo.bat" (con el ERP ya arrancado) y luego
   entra con:
-        Usuario:    demo@alxorcore.es
+        Usuario:    demo@coreevolution.es
         Contrasena: Demo1234!
 
 

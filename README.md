@@ -1,4 +1,8 @@
-# ALXOR Core
+# Core Evolution
+
+ERP de **Map Technology**. En el código, la base de datos y los servicios de Windows todavía se
+llama «ALXOR Core» (`AlxorCore.*`, base `alxor`, servicio `ALXOR-Core`); el renombrado interno es
+un paso aparte (decisión D13 de la auditoría).
 
 El **ERP más sencillo del mercado** para autónomos y pequeñas empresas españolas. El objetivo no
 es tener más funcionalidades que SAP, Odoo o Ekon, sino que **cualquier persona pueda emitir una
@@ -95,7 +99,7 @@ python3 scripts/datos-demo.py http://localhost:8080 # otra URL base
 ```
 
 Ambos usan solo lo que ya trae el sistema (Invoke-RestMethod en Windows; la biblioteca estándar de
-Python en macOS/Linux). Crean la cuenta `demo@alxorcore.es` (contraseña `Demo1234!`) y **no vuelven a
+Python en macOS/Linux). Crean la cuenta `demo@coreevolution.es` (contraseña `Demo1234!`) y **no vuelven a
 sembrar** si la empresa ya tiene facturas. Pensados para bases de datos de desarrollo/demo, no para
 producción.
 

@@ -1,4 +1,4 @@
-# InstalarServicio.ps1 — Deja ALXOR Core como SERVICIO de Windows (siempre arrancado).
+# InstalarServicio.ps1 — Deja Core Evolution como SERVICIO de Windows (siempre arrancado).
 # Registra PostgreSQL como servicio nativo y el ERP como servicio (via NSSM), ambos con
 # arranque automatico al encender el PC. EJECUTAR COMO ADMINISTRADOR.
 #Requires -RunAsAdministrator
@@ -35,6 +35,7 @@ if (-not (Get-Service $SvcPg -ErrorAction SilentlyContinue)) {
     & (Join-Path $PgBin "pg_ctl.exe") register -N $SvcPg -D $DataDir -S auto -o "-p $PuertoPg -c listen_addresses=localhost"
 }
 Set-Service $SvcPg -StartupType Automatic
+Set-Service $SvcPg -DisplayName "Core Evolution - PostgreSQL"
 Start-Service $SvcPg
 for ($i = 0; $i -lt 30; $i++) {
     & (Join-Path $PgBin "pg_isready.exe") -h localhost -p $PuertoPg *> $null
@@ -72,6 +73,8 @@ if (Get-Service $SvcApi -ErrorAction SilentlyContinue) {
 Log "Instalando el servicio $SvcApi..." "Cyan"
 & $nssm install $SvcApi $AppExe | Out-Null
 & $nssm set $SvcApi AppDirectory $AppDir | Out-Null
+& $nssm set $SvcApi DisplayName "Core Evolution" | Out-Null
+& $nssm set $SvcApi Description "Core Evolution (Map Technology): ERP de gestion." | Out-Null
 & $nssm set $SvcApi AppEnvironmentExtra `
     "ASPNETCORE_ENVIRONMENT=Development" `
     "ASPNETCORE_URLS=http://localhost:$PuertoApi" `
@@ -94,7 +97,7 @@ for ($i = 0; $i -lt 90; $i++) {
 Log ""
 if ($ok) {
     Log "=============================================================" "Green"
-    Log "  Listo. ALXOR Core instalado como SERVICIO." "Green"
+    Log "  Listo. Core Evolution instalado como SERVICIO." "Green"
     Log "  Arranca solo con Windows, en segundo plano:" "Green"
     Log "      http://localhost:$PuertoApi" "Green"
     Log "  Servicios creados: $SvcPg y $SvcApi" "DarkGray"

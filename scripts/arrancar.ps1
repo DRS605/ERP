@@ -1,5 +1,5 @@
 <#
-    Arranca ALXOR Core SIN Docker en Windows.
+    Arranca Core Evolution SIN Docker en Windows.
 
     Requisitos (se instalan una sola vez, sin virtualizacion ni reiniciar):
       1) .NET 8 SDK       ->  winget install --id Microsoft.DotNet.SDK.8 -e
@@ -23,7 +23,7 @@ $ErrorActionPreference = "Stop"
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
 
-Write-Host "ALXOR Core - arranque sin Docker`n"
+Write-Host "Core Evolution - arranque sin Docker`n"
 
 # 1) .NET 8 (el proyecto usa net8.0; otras versiones pueden dar errores).
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {

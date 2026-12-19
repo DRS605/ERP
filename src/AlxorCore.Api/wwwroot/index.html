@@ -4530,12 +4530,12 @@
     async function modalWebhook(){
       const eventos=await api("/integraciones/eventos").catch(()=>[]);
       const chks=eventos.map(e=>`<label style="display:flex;align-items:center;gap:8px;margin:4px 0;cursor:pointer"><input type="checkbox" class="wh-ev" value="${e}" style="width:auto"/> <span class="mono">${e}</span></label>`).join("");
-      abrir("Nuevo webhook",`<label>URL de destino (https)</label><input id="wh_url" placeholder="https://tu-servicio.com/webhooks/alxor"/>
+      abrir("Nuevo webhook",`<label>URL de destino (https)</label><input id="wh_url" placeholder="https://tu-servicio.com/webhooks/core-evolution"/>
         <label style="margin-top:12px">Eventos a recibir</label>${chks}`,
         async()=>{ const ev=[...document.querySelectorAll(".wh-ev:checked")].map(c=>c.value);
           const r=await api("/integraciones/webhooks",{method:"POST",body:JSON.stringify({url:val("wh_url"),eventos:ev})});
           cerrarModal();
-          abrir("Webhook creado",`<p class="muted" style="margin:0 0 10px">Guarda el secreto de firma ahora: <strong>no volverá a mostrarse</strong>. Úsalo para verificar la cabecera <span class="mono">X-Alxor-Firma</span> (HMAC-SHA256 del cuerpo).</p>
+          abrir("Webhook creado",`<p class="muted" style="margin:0 0 10px">Guarda el secreto de firma ahora: <strong>no volverá a mostrarse</strong>. Úsalo para verificar la cabecera <span class="mono">X-CoreEvolution-Firma</span> (HMAC-SHA256 del cuerpo).</p>
             <label>Secreto de firma</label><input readonly value="${r.secreto}" onclick="this.select()" class="mono"/>`,()=>{});
           document.getElementById("modalOk").style.display="none"; vIntegraciones(); });
     }
@@ -5785,7 +5785,7 @@
       const r=await fetch("/cuenta/exportar",{headers:{Authorization:"Bearer "+token}});
       if(!r.ok) throw new Error("No se pudo exportar.");
       const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a");
-      a.href=u; a.download="alxor-datos.json"; a.click(); URL.revokeObjectURL(u);
+      a.href=u; a.download="core-evolution-datos.json"; a.click(); URL.revokeObjectURL(u);
       toast("Datos exportados.","ok"); }catch(e){ toast(e.message,"err"); } }
     function fmtBytes(n){ if(n==null) return "—"; const u=["B","KB","MB","GB","TB"]; let i=0,v=Number(n); while(v>=1024&&i<u.length-1){v/=1024;i++;} return (i?v.toFixed(1):v)+" "+u[i]; }
     async function panelSistemaHtml(){

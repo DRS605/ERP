@@ -1,6 +1,6 @@
 @echo off
-title ALXOR Core - Instalar servicio
-echo Esto instalara ALXOR Core como servicio de Windows (siempre arrancado).
+title Core Evolution - Instalar servicio
+echo Esto instalara Core Evolution como servicio de Windows (siempre arrancado).
 echo Pedira permisos de Administrador.
 echo.
 pause

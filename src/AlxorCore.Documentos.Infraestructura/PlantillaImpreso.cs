@@ -11,7 +11,7 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal static class PlantillaImpreso
 {
-    /// <summary>Cian de ALXOR usado cuando la empresa no ha fijado un color propio.</summary>
+    /// <summary>Cian de Core Evolution usado cuando la empresa no ha fijado un color propio.</summary>
     public const string ColorPorDefecto = "#0EA5B7";
 
     public static Color ColorMarca(EmpresaDto emisor) =>
@@ -62,7 +62,7 @@ internal static class PlantillaImpreso
         if (contacto is not null) col.Item().Text(contacto).FontSize(9).FontColor(Colors.Grey.Darken1);
     }
 
-    /// <summary>Pie de página: el texto configurado por la empresa, o el pie por defecto de ALXOR.</summary>
+    /// <summary>Pie de página: el texto configurado por la empresa, o el pie por defecto de Core Evolution.</summary>
     public static void EscribirPie(TextDescriptor texto, EmpresaDto e)
     {
         if (!string.IsNullOrWhiteSpace(e.TextoPie))

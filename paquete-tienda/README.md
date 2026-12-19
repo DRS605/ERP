@@ -1,6 +1,6 @@
 # Paquete "Tienda" — instalación local en Windows (sin Docker)
 
-Genera un **paquete autónomo para Windows 10/11** que instala ALXOR Core en el PC de
+Genera un **paquete autónomo para Windows 10/11** que instala Core Evolution en el PC de
 la tienda sin Docker y sin instalar .NET: la API se publica *self-contained* (lleva su
 propio runtime) y PostgreSQL se obtiene **portátil** (sin instalador ni servicio, dentro
 de la propia carpeta).

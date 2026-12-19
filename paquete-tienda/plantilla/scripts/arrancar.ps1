@@ -1,4 +1,4 @@
-# arrancar.ps1 — Arranca ALXOR Core (ERP) en este PC.
+# arrancar.ps1 — Arranca Core Evolution (ERP) en este PC.
 # Levanta un PostgreSQL portatil (dentro de esta misma carpeta), prepara la base de
 # datos, arranca el ERP y abre el navegador. No instala nada en el sistema.
 $ErrorActionPreference = "Stop"
@@ -93,7 +93,7 @@ $abrir = Start-Job -ArgumentList $PuertoApi -ScriptBlock {
 
 Log ""
 Log "=============================================================" "Green"
-Log "  ALXOR Core esta arrancando..." "Green"
+Log "  Core Evolution esta arrancando..." "Green"
 Log "  Se abrira solo en el navegador en cuanto este listo:" "Green"
 Log "      http://localhost:$PuertoApi" "Green"
 Log "  Para apagarlo: cierra esta ventana o usa DetenerTienda.bat" "DarkGray"

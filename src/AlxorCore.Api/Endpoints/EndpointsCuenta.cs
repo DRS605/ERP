@@ -76,7 +76,7 @@ public static class EndpointsCuenta
         };
 
         var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(datos, OpcionesExport);
-        var nombre = $"alxor-export-{DateTime.UtcNow:yyyyMMdd}.json";
+        var nombre = $"core-evolution-export-{DateTime.UtcNow:yyyyMMdd}.json";
         return Results.File(bytes, "application/json", nombre);
     }
 

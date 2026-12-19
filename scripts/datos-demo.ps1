@@ -1,5 +1,5 @@
 <#
-    Datos de demostracion para ALXOR Core (version PowerShell, para Windows).
+    Datos de demostracion para Core Evolution (version PowerShell, para Windows).
 
     Rellena una instancia recien arrancada con una empresa, clientes, articulos,
     facturas repartidas por el anio, cobros (alguno parcial), gastos y una factura
@@ -19,7 +19,7 @@ $BaseUrl = $BaseUrl.TrimEnd("/")
 $script:token = $null
 
 # Credenciales de la cuenta de demo (te serviran para entrar en la interfaz).
-$Email = "demo@alxorcore.es"
+$Email = "demo@coreevolution.es"
 $Nombre = "Dueno Demo"
 $Pass = "Demo1234!"
 
@@ -45,7 +45,7 @@ function Credenciales {
     Write-Host ("-" * 48)
 }
 
-Write-Host "ALXOR Core - sembrando datos de demo en $BaseUrl`n"
+Write-Host "Core Evolution - sembrando datos de demo en $BaseUrl`n"
 
 # Comprobacion de vida.
 try { Call GET "/salud" -Auth $false | Out-Null }
@@ -74,12 +74,12 @@ if ($empresas -and $empresas.Count -gt 0) {
     Paso "reutilizando la empresa existente"
 } else {
     Call POST "/empresas" @{
-        nif = "B44531218"; razonSocial = "Estudio Demo ALXOR SL"
+        nif = "B44531218"; razonSocial = "Estudio Demo Core Evolution SL"
         calle = "Calle Mayor 1"; codigoPostal = "44600"
         poblacion = "Alcaniz"; provincia = "Teruel"
     } | Out-Null
     $emp = (Call GET "/empresas")[0]
-    Paso "creada Estudio Demo ALXOR SL"
+    Paso "creada Estudio Demo Core Evolution SL"
 }
 $script:token = (Call POST "/empresas/$($emp.id)/seleccionar").token
 

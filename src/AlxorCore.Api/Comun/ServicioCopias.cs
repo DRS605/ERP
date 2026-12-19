@@ -39,8 +39,6 @@ public sealed record EstadoSistemaDto(
 /// </summary>
 public sealed class ServicioCopias
 {
-    private const string PrefijoArchivo = "alxor_";
-    private const string ExtensionArchivo = ".backup";
 
     private readonly IConfiguration _cfg;
     private readonly OpcionesCopias _opc;
@@ -69,7 +67,8 @@ public sealed class ServicioCopias
     {
         var carpeta = Carpeta();
         return new DirectoryInfo(carpeta)
-            .GetFiles(PrefijoArchivo + "*" + ExtensionArchivo)
+            .GetFiles("*" + NombresCopia.Extension)
+            .Where(f => NombresCopia.EsCopia(f.Name))
             .OrderByDescending(f => f.LastWriteTimeUtc)
             .Select(f => new CopiaDto(f.Name, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero), f.Length))
             .ToList();
@@ -94,7 +93,7 @@ public sealed class ServicioCopias
         var pgDump = LocalizarPgDump() ?? throw new InvalidOperationException(
             "No encuentro pg_dump. Instala PostgreSQL o indica la ruta en Backups:PgDump.");
 
-        var nombre = $"{PrefijoArchivo}{DateTime.UtcNow:yyyyMMdd_HHmmss}{ExtensionArchivo}";
+        var nombre = NombresCopia.Nuevo(DateTime.UtcNow);
         var destino = Path.Combine(Carpeta(), nombre);
 
         var psi = new ProcessStartInfo(pgDump)
@@ -241,4 +240,23 @@ public sealed class ServicioCopias
             // Da igual: se reintentará en la próxima poda.
         }
     }
+}
+
+/// <summary>
+/// Nombres de los ficheros de copia. Las nuevas se llaman <c>core-evolution_aaaammdd_hhmmss.backup</c>;
+/// las hechas antes del cambio de nombre (<c>alxor_…</c>) se siguen listando, descargando y podando.
+/// </summary>
+public static class NombresCopia
+{
+    public const string Prefijo = "core-evolution_";
+    public const string PrefijoAntiguo = "alxor_";
+    public const string Extension = ".backup";
+
+    public static string Nuevo(DateTime utc) =>
+        Prefijo + utc.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture) + Extension;
+
+    public static bool EsCopia(string nombre) =>
+        nombre.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)
+        && (nombre.StartsWith(Prefijo, StringComparison.OrdinalIgnoreCase)
+            || nombre.StartsWith(PrefijoAntiguo, StringComparison.OrdinalIgnoreCase));
 }

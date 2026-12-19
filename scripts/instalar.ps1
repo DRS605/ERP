@@ -1,5 +1,5 @@
 <#
-    ALXOR Core — instalar y arrancar TODO de una (Windows), desde el propio repo.
+    Core Evolution — instalar y arrancar TODO de una (Windows), desde el propio repo.
 
     Hace solo:
       1) Instala si falta: .NET 8 SDK y PostgreSQL 16 (via winget, desatendido).
@@ -42,7 +42,7 @@ if (-not $esAdmin -and -not $Elevado) {
 }
 
 Write-Host ""
-Info "========== ALXOR Core: instalar y arrancar =========="
+Info "========== Core Evolution: instalar y arrancar =========="
 Ok "Proyecto en $raiz"
 
 function Refrescar-Path {
@@ -149,7 +149,7 @@ $watcher = Start-Job -ArgumentList $url, $raiz, $Demo.IsPresent -ScriptBlock {
 
 Write-Host ""
 Ok "Arrancando el ERP en $url"
-Write-Host "   Usuario demo:  demo@alxorcore.es    Contrasena:  Demo1234!" -ForegroundColor Green
+Write-Host "   Usuario demo:  demo@coreevolution.es    Contrasena:  Demo1234!" -ForegroundColor Green
 Write-Host "   (La primera vez compila: 1-2 min antes de abrir el navegador.) Ctrl+C para parar.`n" -ForegroundColor DarkGray
 
 try {

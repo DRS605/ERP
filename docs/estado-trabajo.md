@@ -337,6 +337,42 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
     - integración: `FicherosAeatInformativasTests` (9);
     - React: `informes.test.tsx` (+3).
 
+## Módulos de la auditoría (después del Bloque 0)
+
+Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
+
+- **D2 · Rama de octubre:** se trae su código pieza a pieza dentro de cada módulo, sin fusionar
+  ramas.
+- **D3 · UI:** todo lo que se toque se hace en React, con una ficha común con pestañas; la pantalla
+  clásica equivalente se retira al dejar la de React completa.
+- **D4 · Tercero:** «Sujeto + rol». Contactos, direcciones, teléfonos, emails y bancos en el Sujeto;
+  los datos de cada empresa del grupo, aparte.
+- **D13 · Nombre:** el producto es **Core Evolution**, de **Map Technology**. Primero lo que ve el
+  cliente (a); el renombrado interno del código, la base y los servicios, más tarde (b).
+- **Orden:** Terceros → Artículos → Almacén → Ventas → Compras → Tesorería → Impuestos →
+  Contabilidad → Informes.
+
+- **D13(a) · Nombre visible Core Evolution.**
+  - *Antes:* la UI, el PDF y la API ya decían Core Evolution, pero el instalador, los scripts de
+    arranque y demo, el paquete de tienda, el usuario y la empresa de demo, la exportación de datos,
+    las copias, el remitente por defecto y las cabeceras de los webhooks seguían diciendo ALXOR.
+  - *Ahora:*
+    - instalador, `arrancar.ps1`, `datos-demo.ps1/.py` y paquete de tienda: «Core Evolution»; los
+      servicios de Windows se muestran como «Core Evolution» y «Core Evolution - PostgreSQL»;
+    - demo: usuario `demo@coreevolution.es` y empresa «Estudio Demo Core Evolution SL» (en una base
+      sembrada antes sigue existiendo el usuario antiguo);
+    - exportación `core-evolution-export-aaaammdd.json` (API) y `core-evolution-datos.json` (clásica);
+    - copias `core-evolution_…backup`; las antiguas `alxor_…` se siguen listando, descargando y podando;
+    - webhooks con `X-CoreEvolution-Firma/Evento/Entrega` y, con el mismo valor, las `X-Alxor-*`
+      para no romper receptores ya integrados;
+    - remitente por defecto `no-responder@coreevolution.local`.
+  - *Se queda para D13(b), porque cambiarlo rompe instalaciones existentes:* proyectos y espacios de
+    nombres `AlxorCore.*`, base `alxor`, rol `alxor_app`, servicios `ALXOR-Core`/`ALXOR-Postgres`,
+    emisor y audiencia del JWT y la clave `alxor.sesion` del navegador.
+  - *Interfaz React recompilada:* `wwwroot/app` no se había vuelto a generar desde antes del
+    Bloque 0; ahora lleva los arreglos de React de B0-1, B0-11, B0-12, B0-13 y B0-17.
+  - *Tests:* `MarcaVisibleTests` (8 casos) y nombre del fichero en `TercerosEndpointsTests`.
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin
@@ -455,5 +491,10 @@ Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
   tests unitarios · tests integración · documentación).
 - `Resultado`/`Error` (Validacion→400, NoEncontrado→404, Conflicto→409). Multiempresa.
 - Compilación estricta `TreatWarningsAsErrors`.
+- La interfaz React compilada (`src/AlxorCore.Api/wwwroot/app`) está en el repositorio y el
+  instalador de Windows no la compila: en cada incremento que toque `frontend/` se ejecuta
+  `npm run build` y se sube el resultado. (Hasta D13(a) estaba sin recompilar desde antes del
+  Bloque 0, así que los arreglos de React de B0-1, B0-11, B0-12, B0-13 y B0-17 no llegaban a quien
+  instalaba con `instalar.ps1`.)
 - Para no disparar compactaciones: ficheros grandes (esquemas, dumps) van a disco, no
   al chat; se leen desde el scratchpad.

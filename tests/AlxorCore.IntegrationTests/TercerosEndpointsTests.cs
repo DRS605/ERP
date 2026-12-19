@@ -23,6 +23,7 @@ public sealed class TercerosEndpointsTests : IClassFixture<FabricaApiPruebas>
         var resp = await cliente.GetAsync(new Uri("/cuenta/exportar", UriKind.Relative));
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         resp.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+        resp.Content.Headers.ContentDisposition!.ToString().Should().Contain("filename=core-evolution-export-");
 
         var json = await resp.Content.ReadAsStringAsync();
         json.Should().Contain("Cliente Exportable SL");

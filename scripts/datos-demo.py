@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Datos de demostración para ALXOR Core.
+Datos de demostración para Core Evolution.
 
 Rellena una instancia recién arrancada con una empresa, clientes, artículos,
 facturas repartidas por el año, cobros (algunos parciales), gastos y una factura
@@ -22,7 +22,7 @@ from datetime import date
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3400").rstrip("/")
 
 # Credenciales de la cuenta de demo (te servirán para entrar en la interfaz).
-EMAIL = "demo@alxorcore.es"
+EMAIL = "demo@coreevolution.es"
 NOMBRE = "Dueño Demo"
 PASS = "Demo1234!"
 
@@ -50,7 +50,7 @@ def paso(msg):
 
 def main():
     global _token
-    print(f"ALXOR Core · sembrando datos de demo en {BASE}\n")
+    print(f"Core Evolution · sembrando datos de demo en {BASE}\n")
 
     # Comprobación de vida.
     try:
@@ -78,7 +78,7 @@ def main():
         paso(f"reutilizando «{emp.get('razonSocial', emp['id'])}»")
     else:
         llamar("POST", "/empresas", {
-            "nif": "B44531218", "razonSocial": "Estudio Demo ALXOR SL",
+            "nif": "B44531218", "razonSocial": "Estudio Demo Core Evolution SL",
             "calle": "Calle Mayor 1", "codigoPostal": "44600",
             "poblacion": "Alcañiz", "provincia": "Teruel",
         })
