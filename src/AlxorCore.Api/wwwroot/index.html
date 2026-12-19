@@ -359,7 +359,7 @@
     .modal-body { padding: 20px 22px; max-height: 64vh; overflow:auto; }
     .modal.wide .modal-body { max-height: 82vh; padding: 24px 28px; }
     /* En modal ancho, las parejas de campos ocupan más y respiran mejor. */
-    .modal.wide .grid2 { gap: 16px 22px; }
+    .modal.wide .grid2, .modal.wide .grid3 { gap: 16px 22px; }
     .modal-foot { padding: 16px 22px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:10px; }
     /* Pestañas dentro de un modal ancho: evitan el scroll largo en fichas con muchos campos. */
     .mtabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:-6px -4px 18px; flex-wrap:wrap; }
@@ -377,6 +377,7 @@
     .combo-empty, .combo-more { padding:7px 10px; font-size:12px; color:var(--muted); }
     .row { display:grid; grid-template-columns: 1fr 88px 108px 104px; gap: 10px; align-items:end; }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; }
     /* ---------- Responsive (móvil / tablet) ---------- */
     .hamb { display:none; background:none; border:none; font-size:22px; line-height:1; color:var(--ink); padding:4px 9px; border-radius:9px; }
     .hamb:hover { background:#f0f5f8; }
@@ -395,7 +396,7 @@
       .content { padding: 16px 14px; }
       .hero { padding: 20px 18px; border-radius:18px; }
       .hero h1 { font-size: 21px; }
-      .grid2 { grid-template-columns: 1fr; }
+      .grid2, .grid3 { grid-template-columns: 1fr; }
       .login { grid-template-columns: 1fr; }
       .login .promo { display:none; }
       .panel-head { flex-wrap: wrap; gap: 10px; }
@@ -6351,7 +6352,7 @@
       if(editar&&p.esCompuesto){ try{ const c=await api(`/productos/${p.id}/composicion`); compIni=c.componentes.map(x=>({id:x.componenteId,cant:x.cantidad})); }catch(e){} }
       abrir(editar?"Editar artículo":(p?"Nuevo artículo (copia)":"Nuevo artículo"),tabs([
       {id:"art_general",label:"General",html:`<label>Nombre</label><input id="p_nombre" placeholder="Nombre del producto o servicio"/>
-        <div class="grid2"><div><label>Código / EAN</label><input id="p_ref" placeholder="Ej. 8412345678901"/></div><div><label>IVA</label>${ivaSel("p_iva")}</div></div>
+        <div class="grid3"><div><label>Código / EAN</label><input id="p_ref" placeholder="Ej. 8412345678901"/></div><div><label>Tipo</label><select id="p_tipo"><option value="Bien">Bien (mercancía)</option><option value="Servicio">Servicio</option></select></div><div><label>IVA</label>${ivaSel("p_iva")}</div></div>
         <div class="grid2" style="margin-top:4px">
           <fieldset style="border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin:0">
             <legend style="font-size:13px;font-weight:600;padding:0 6px">Precio de venta</legend>
@@ -6403,7 +6404,7 @@
         <div id="p_comp_coste" class="muted" style="font-size:12px;margin-top:8px"></div>`}]:[])
       ]),
       async()=>{ const fc=Number(val("p_fcompra")||1)||1, fv=Number(val("p_fventa")||1)||1;
-        const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:(p&&p.tipo)?p.tipo:"Servicio",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0),pesoNeto:Number(val("p_pneto"))||null,pesoBruto:Number(val("p_pbruto"))||null,alto:Number(val("p_alto"))||null,ancho:Number(val("p_ancho"))||null,fondo:Number(val("p_fondo"))||null,paisOrigen:val("p_pais")||null,codigoIntrastat:val("p_intra")||null,codigoBarras:val("p_ean")||null,marca:val("p_marca")||null,fabricante:val("p_fab")||null});
+        const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:val("p_tipo")||"Bien",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0),pesoNeto:Number(val("p_pneto"))||null,pesoBruto:Number(val("p_pbruto"))||null,alto:Number(val("p_alto"))||null,ancho:Number(val("p_ancho"))||null,fondo:Number(val("p_fondo"))||null,paisOrigen:val("p_pais")||null,codigoIntrastat:val("p_intra")||null,codigoBarras:val("p_ean")||null,marca:val("p_marca")||null,fabricante:val("p_fab")||null});
         const guardado=await api("/productos"+(editar?"/"+p.id:""),{method:editar?"PUT":"POST",body:b});
         // Niveles de reposición (stock mínimo/máximo) si se lleva control de stock.
         if(document.getElementById("p_stock_ctrl").checked){
@@ -6421,7 +6422,7 @@
         }
         await cpGuardar("articulo", guardado.id, "cpa");
         vProductos(); });
-      if(p){ rellenar({p_nombre:p.nombre,p_ref:p.referencia,p_precio:p.precioUnitario,p_compra:p.precioCompra,p_iva:p.codigoIva,p_prov:p.proveedorHabitualId,p_familiaId:p.familiaId,p_unidad:p.unidad||"ud",p_ucompra:p.unidadCompra,p_fcompra:p.factorCompra??1,p_uventa:p.unidadVenta,p_fventa:p.factorVenta??1,p_seguimiento:p.seguimiento||"Ninguno",p_ean:p.codigoBarras||"",p_pais:p.paisOrigen||"",p_marca:p.marca||"",p_fab:p.fabricante||"",p_pneto:p.pesoNeto??"",p_pbruto:p.pesoBruto??"",p_alto:p.alto??"",p_ancho:p.ancho??"",p_fondo:p.fondo??"",p_intra:p.codigoIntrastat||""});
+      if(p){ rellenar({p_nombre:p.nombre,p_tipo:p.tipo||"Bien",p_ref:p.referencia,p_precio:p.precioUnitario,p_compra:p.precioCompra,p_iva:p.codigoIva,p_prov:p.proveedorHabitualId,p_familiaId:p.familiaId,p_unidad:p.unidad||"ud",p_ucompra:p.unidadCompra,p_fcompra:p.factorCompra??1,p_uventa:p.unidadVenta,p_fventa:p.factorVenta??1,p_seguimiento:p.seguimiento||"Ninguno",p_ean:p.codigoBarras||"",p_pais:p.paisOrigen||"",p_marca:p.marca||"",p_fab:p.fabricante||"",p_pneto:p.pesoNeto??"",p_pbruto:p.pesoBruto??"",p_alto:p.alto??"",p_ancho:p.ancho??"",p_fondo:p.fondo??"",p_intra:p.codigoIntrastat||""});
         if(p.controlarStock){ document.getElementById("p_stock_ctrl").checked=true; document.getElementById("p_stock_box").style.display="block"; rellenar({p_stock_min:p.stockMinimo??0,p_stock_max:p.stockMaximo??0,p_plazo:p.plazoEntregaDias??0,p_stock_seg:p.stockSeguridad??0}); } }
       const ivaEl=document.getElementById("p_iva"); if(ivaEl) ivaEl.addEventListener("change",recalcPreciosFicha);
       recalcPreciosFicha();

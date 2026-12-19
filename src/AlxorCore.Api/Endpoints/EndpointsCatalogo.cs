@@ -497,7 +497,9 @@ public static class EndpointsCatalogo
         foreach (var fila in LectorCsv.Parsear(peticion.Contenido ?? string.Empty))
         {
             var tipoTexto = LectorCsv.Normalizar(fila.Campo("tipo") ?? string.Empty);
-            var tipo = tipoTexto is "bien" or "producto" or "articulo" ? TipoProducto.Bien : TipoProducto.Servicio;
+            // Sin columna «tipo», el artículo es un bien (mercancía): solo «servicio» lo marca como servicio,
+            // que no lleva recargo de equivalencia ni existencias.
+            var tipo = tipoTexto is "servicio" or "servicios" ? TipoProducto.Servicio : TipoProducto.Bien;
             var datos = new DatosProducto(
                 Nombre: fila.Campo("nombre", "producto", "articulo", "descripcion") ?? string.Empty,
                 PrecioUnitario: ImportacionCsv.Numero(fila.Campo("precio", "precio unitario", "importe", "pvp")),

@@ -85,4 +85,22 @@ public sealed class ImportacionCsvEndpointsTests : IClassFixture<FabricaApiPrueb
         var lista = await cliente.GetFromJsonAsync<List<ProductoResp>>("/productos");
         lista.Should().Contain(p => p.Referencia == "8412345000019");
     }
+
+    private sealed record ProductoTipoResp(string Nombre, string Tipo);
+
+    [Fact]
+    public async Task Sin_columna_tipo_el_articulo_importado_es_un_bien_y_servicio_solo_si_se_indica()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var sinTipo = "nombre;precio\nCaja de naranjas;12";
+        var conTipo = "nombre;precio;tipo\nTransporte;30;Servicio\nSaco de abono;20;bien";
+
+        (await cliente.PostAsJsonAsync("/productos/importar", new { Contenido = sinTipo, Previsualizar = false })).EnsureSuccessStatusCode();
+        (await cliente.PostAsJsonAsync("/productos/importar", new { Contenido = conTipo, Previsualizar = false })).EnsureSuccessStatusCode();
+
+        var lista = (await cliente.GetFromJsonAsync<List<ProductoTipoResp>>("/productos"))!;
+        lista.Should().Contain(p => p.Nombre == "Caja de naranjas" && p.Tipo == "Bien");
+        lista.Should().Contain(p => p.Nombre == "Saco de abono" && p.Tipo == "Bien");
+        lista.Should().Contain(p => p.Nombre == "Transporte" && p.Tipo == "Servicio");
+    }
 }

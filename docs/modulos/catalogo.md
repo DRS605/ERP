@@ -17,6 +17,12 @@ catálogo), Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; r
 Terceros), **FamiliaId** (familia/categoría opcional del artículo, ver más abajo; usada por las reglas
 de contabilización para elegir la cuenta de ingreso/gasto), Activo }. Multiempresa (RLS por empresa).
 
+El **Tipo** decide si una venta del artículo lleva recargo de equivalencia (solo los bienes; ver
+`facturacion.md`). Las dos interfaces lo muestran y proponen «Bien» al crear; la importación CSV toma
+«Bien» salvo que la columna `tipo` diga «servicio». La migración `ArticulosFisicosComoBien` reclasificó
+como bien los artículos que la interfaz clásica había guardado como servicio y tienen rasgos de
+mercancía (control de stock, lote o serie, peso, código Intrastat o de barras, movimientos de stock).
+
 Al añadir un producto a una factura se prerrellenan su precio de venta, su IVA y también su
 **precio de compra**, que la factura **congela por línea** (`coste_unitario`) para que el margen del
 informe de beneficio sea fiel aunque el coste cambie después.

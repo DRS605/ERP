@@ -92,6 +92,12 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   deja marcarla a mano si no, y el total en vivo suma el recargo. Tests: `RecargoEquivalenciaLineasTests`
   (6), `RecargoEquivalenciaFichaClienteTests` (13), React `recargo-equivalencia.test.tsx` (6) y clásica
   `recargoEquivalencia.test.ts` (3).
+  Corrección: la ficha clásica de artículo no ofrecía el tipo y guardaba todo como «Servicio», que ya
+  no lleva recargo. Ahora muestra el tipo (propone «Bien»), la importación CSV toma «Bien» por defecto
+  y la migración `ArticulosFisicosComoBien` reclasifica los artículos con rasgos de mercancía (stock,
+  lote, peso, Intrastat, código de barras o movimientos). Tests: `ArticulosFisicosComoBienTests` (1),
+  `ImportacionCsvEndpointsTests` (+1) y clásica (+2). Los artículos sin esos rasgos guardados desde la
+  clásica siguen como servicio: conviene revisarlos.
   Pendiente para Ventas: presupuesto, pedido y albarán no calculan el recargo en sus totales (la
   factura sí); el % de recargo de tipos de IVA propios de la empresa en el total en vivo de la clásica.
 
