@@ -32,6 +32,18 @@ public class AnulacionTests
         f.Total.Should().Be(total); // no se modifica el importe
     }
 
+    [Fact]
+    public void Anular_encadena_con_el_registro_anterior_segun_la_cadena_oficial()
+    {
+        var f = Emitida();
+        var ahora = Reloj.AhoraUtc;
+
+        f.Anular("Factura duplicada", "B12345674", "HUELLAPREVIA", ahora).EsCorrecto.Should().BeTrue();
+
+        f.HuellaAnteriorAnulacion.Should().Be("HUELLAPREVIA");
+        f.HuellaAnulacion.Should().Be(Verifactu.CalcularHuellaAnulacion("B12345674", f.NumeroCompleto, Fecha, "HUELLAPREVIA", ahora));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData(null)]

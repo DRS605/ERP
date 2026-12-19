@@ -266,6 +266,33 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
     - unitarios: `RemesaAdeudosTests` (6);
     - integración: `RemesaPorVencimientoTests` (10);
     - React: `tesoreria2.test.tsx` (selección por vencimiento; remesas generadas con devolver y cobrar).
+- **B0-16 · VERI*FACTU: QR y leyenda según la modalidad, huella de anulación oficial y cadena sin bifurcar.**
+  - *Antes:*
+    - toda factura llevaba QR y la leyenda «VERI*FACTU», aunque no se remitía nada a la AEAT y también
+      en empresas del SII (que están fuera del reglamento);
+    - la huella de anulación no seguía la cadena oficial (sin fecha de expedición y con un campo de
+      más) y no guardaba su registro anterior;
+    - dos emisiones o anulaciones simultáneas leían el mismo último registro y bifurcaban la cadena;
+      el último registro se decidía por reloj;
+    - el ticket de 80 mm no llevaba QR.
+  - *Ahora:*
+    - `Empresa.ModalidadFacturacion` (`NoVerifactu` por defecto, `Verifactu`, `Sii`), con
+      `PUT /empresas/actual/modalidad-facturacion` y selector en las dos UI (clásica: Datos maestros →
+      Empresa → Sistema de facturación; React: Empresa). Factura y ticket: QR no VERI*FACTU sin
+      leyenda / QR VERI*FACTU con leyenda / nada en el SII;
+    - huella de anulación con la cadena oficial (comprobada con los ejemplos de la AEAT) y
+      `huella_anterior_anulacion` guardada (migración `VerifactuCadenaAnulacion`);
+    - bloqueo `pg_advisory_xact_lock` por empresa desde que se lee el último registro hasta que se
+      guarda el nuevo (`DbContextBase.AbrirTransaccionAsync`); el último registro es el extremo de la
+      cadena, no el más reciente por reloj;
+    - el DTO de la factura expone el registro de anulación y la ficha clásica lo muestra.
+  - *Tests:*
+    - unitarios: `VerifactuTests` (+3, ejemplos oficiales de alta y anulación y URL no VERI*FACTU),
+      `AnulacionTests` (+1), `EmpresaModalidadFacturacionTests` (5);
+    - integración: `VerifactuCadenaYModalidadTests` (9) — 8 emisiones simultáneas y emisiones con
+      anulaciones simultáneas en una sola cadena (sin el bloqueo, fallan), encadenado de la anulación,
+      PDF por modalidad en factura y ticket, modalidad desconocida;
+    - React: `empresa.test.tsx` (+1).
 
 ## Hecho y pusheado (últimos incrementos)
 

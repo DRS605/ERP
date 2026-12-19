@@ -69,4 +69,38 @@ public class VerifactuTests
         url.Should().StartWith(Verifactu.BaseUrlCotejo);
         url.Should().Contain("nif=B44531218").And.Contain("numserie=FA2026").And.Contain("importe=121.00");
     }
+
+    // Ejemplos oficiales de la AEAT («Detalle de las especificaciones técnicas para generación de la huella
+    // o hash de los registros de facturación»): dos altas encadenadas y la anulación de la segunda.
+    private const string HuellaOficialAlta1 = "3C464DAF61ACB827C65FDA19F352A4E3BDC2C640E9E9FC4CC058073F38F12F60";
+    private const string HuellaOficialAlta2 = "F7B94CFD8924EDFF273501B01EE5153E4CE8F259766F88CF6ACB8935802A2B97";
+    private const string HuellaOficialAnulacion = "177547C0D57AC74748561D054A9CEC14B4C4EA23D1BEFD6F2E69E3A388F90C68";
+    private static readonly DateOnly FechaOficial = new(2024, 1, 1);
+    private static DateTimeOffset InstanteOficial(int segundo) => new(2024, 1, 1, 19, 20, segundo, TimeSpan.FromHours(1));
+
+    [Fact]
+    public void CalcularHuella_reproduce_los_ejemplos_oficiales_de_alta()
+    {
+        Verifactu.CalcularHuella("89890001K", "12345678/G33", FechaOficial, "F1", 12.35m, 123.45m, null, InstanteOficial(30))
+            .Should().Be(HuellaOficialAlta1);
+        Verifactu.CalcularHuella("89890001K", "12345679/G34", FechaOficial, "F1", 12.35m, 123.45m, HuellaOficialAlta1, InstanteOficial(35))
+            .Should().Be(HuellaOficialAlta2);
+    }
+
+    [Fact]
+    public void CalcularHuellaAnulacion_reproduce_el_ejemplo_oficial()
+    {
+        Verifactu.CalcularHuellaAnulacion("89890001K", "12345679/G34", FechaOficial, HuellaOficialAlta2, InstanteOficial(40))
+            .Should().Be(HuellaOficialAnulacion);
+    }
+
+    [Fact]
+    public void UrlCotejo_usa_el_servicio_no_verifactu_cuando_no_lo_es()
+    {
+        var url = Verifactu.UrlCotejo("B44531218", "FA2026/000001", Fecha, 121m, verifactu: false);
+
+        url.Should().StartWith(Verifactu.BaseUrlCotejoNoVerifactu + "?");
+        url.Should().Contain("nif=B44531218").And.Contain("fecha=15-01-2026").And.Contain("importe=121.00");
+        Verifactu.UrlCotejo("B44531218", "FA2026/000001", Fecha, 121m).Should().StartWith(Verifactu.BaseUrlCotejo + "?");
+    }
 }

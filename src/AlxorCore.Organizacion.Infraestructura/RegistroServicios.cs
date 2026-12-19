@@ -75,6 +75,7 @@ public static class RegistroServicios
         servicios.AddScoped<ActualizarPlantillaDocumento>();
         servicios.AddScoped<ActualizarMetodoValoracion>();
         servicios.AddScoped<ActualizarControlRiesgo>();
+        servicios.AddScoped<ActualizarModalidadFacturacion>();
         servicios.AddScoped<ActualizarExigirDobleFactor>();
         servicios.AddScoped<CambiarPlan>();
         servicios.AddScoped<IRepositorioModulos, RepositorioModulos>();

@@ -4,6 +4,7 @@ using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QRCoder;
+using ModalidadFacturacion = AlxorCore.Organizacion.Dominio.ModalidadFacturacion;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -24,15 +25,20 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
             : GenerarFacturaA4(factura, emisor);
     }
 
-    /// <summary>Genera el PNG del QR de cotejo VeriFactu, o null si la factura aún no tiene huella.</summary>
+    /// <summary>
+    /// Genera el PNG del QR de cotejo de la AEAT, o null si la factura aún no tiene registro (huella) o si la
+    /// empresa está en el SII (fuera del reglamento de sistemas de facturación). El servicio de cotejo
+    /// depende de la modalidad: VERI*FACTU o no VERI*FACTU.
+    /// </summary>
     private static byte[]? GenerarQr(FacturaDto factura, EmpresaDto emisor)
     {
-        if (string.IsNullOrEmpty(factura.Huella))
+        if (string.IsNullOrEmpty(factura.Huella) || emisor.ModalidadFacturacion == ModalidadFacturacion.Sii)
         {
             return null;
         }
 
-        var url = Verifactu.UrlCotejo(emisor.Nif, factura.NumeroCompleto, factura.FechaEmision, factura.Total);
+        var url = Verifactu.UrlCotejo(emisor.Nif, factura.NumeroCompleto, factura.FechaEmision, factura.Total,
+            verifactu: emisor.ModalidadFacturacion == ModalidadFacturacion.Verifactu);
         using var generador = new QRCodeGenerator();
         var datos = generador.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         return new PngByteQRCode(datos).GetGraphic(12);
@@ -295,8 +301,13 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             fila.ConstantItem(90).Image(qr);
                             fila.RelativeItem().PaddingLeft(12).AlignBottom().Column(vf =>
                             {
-                                vf.Item().Text("Factura verificable en la sede electrónica de la AEAT").FontSize(8).FontColor(Colors.Grey.Darken1);
-                                vf.Item().Text("VERI*FACTU").Bold().FontSize(9);
+                                // La leyenda solo la lleva un sistema VERI*FACTU (art. 20 de la Orden HAC/1177/2024).
+                                if (emisor.ModalidadFacturacion == ModalidadFacturacion.Verifactu)
+                                {
+                                    vf.Item().Text("Factura verificable en la sede electrónica de la AEAT").FontSize(8).FontColor(Colors.Grey.Darken1);
+                                    vf.Item().Text("VERI*FACTU").Bold().FontSize(9);
+                                }
+
                                 vf.Item().Text($"Huella: {factura.Huella![..16]}…").FontSize(7).FontColor(Colors.Grey.Medium);
                             });
                         });
@@ -372,6 +383,18 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     if (!string.IsNullOrWhiteSpace(factura.MencionFiscal))
                     {
                         col.Item().PaddingTop(3).AlignCenter().Text(factura.MencionFiscal).FontSize(7).Italic();
+                    }
+
+                    // QR de cotejo (no en el SII) y, solo en VERI*FACTU, la leyenda; 30 mm, el mínimo que fija la Orden.
+                    var qrTicket = GenerarQr(factura, emisor);
+                    if (qrTicket is not null)
+                    {
+                        col.Item().PaddingTop(6).AlignCenter().Width(30, Unit.Millimetre).Image(qrTicket);
+                        if (emisor.ModalidadFacturacion == ModalidadFacturacion.Verifactu)
+                        {
+                            col.Item().AlignCenter().Text("Factura verificable en la sede electrónica de la AEAT").FontSize(7);
+                            col.Item().AlignCenter().Text("VERI*FACTU").Bold().FontSize(8);
+                        }
                     }
 
                     col.Item().PaddingVertical(4).LineHorizontal(0.5f).LineColor(Colors.Black);

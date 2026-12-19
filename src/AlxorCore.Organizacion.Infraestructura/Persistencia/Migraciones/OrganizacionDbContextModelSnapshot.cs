@@ -355,6 +355,14 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("metodo_valoracion");
 
+                    b.Property<string>("ModalidadFacturacion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("NoVerifactu")
+                        .HasColumnName("modalidad_facturacion");
+
                     b.Property<string>("Moneda")
                         .IsRequired()
                         .HasMaxLength(3)

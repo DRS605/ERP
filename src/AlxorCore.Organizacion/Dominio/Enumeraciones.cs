@@ -10,6 +10,31 @@ public enum RegimenIva
     RecargoEquivalencia = 2,
 }
 
+/// <summary>
+/// Modalidad del sistema de facturación de la empresa frente al reglamento antifraude (RD 1007/2023 y
+/// Orden HAC/1177/2024). Decide qué se imprime en la factura: el QR de cotejo y la leyenda «VERI*FACTU».
+/// </summary>
+public enum ModalidadFacturacion
+{
+    /// <summary>
+    /// Sistema no VERI*FACTU: los registros de facturación (encadenados) se conservan en el propio sistema.
+    /// La factura lleva el QR del servicio de cotejo «no VERI*FACTU», sin la leyenda.
+    /// </summary>
+    NoVerifactu = 0,
+
+    /// <summary>
+    /// VERI*FACTU: los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda
+    /// «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU».
+    /// </summary>
+    Verifactu = 1,
+
+    /// <summary>
+    /// Empresa acogida al SII: queda fuera del reglamento de sistemas de facturación, así que la factura
+    /// no lleva QR ni leyenda.
+    /// </summary>
+    Sii = 2,
+}
+
 /// <summary>Plan de suscripción de la empresa. Determina qué módulos/pantallas se ofrecen.</summary>
 public enum PlanSuscripcion
 {

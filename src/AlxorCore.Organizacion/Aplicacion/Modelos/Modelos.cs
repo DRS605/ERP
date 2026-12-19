@@ -16,14 +16,15 @@ public sealed record EmpresaDto(
     string? Iban, string? IdentificadorAcreedor, MetodoValoracion MetodoValoracion, ControlRiesgo ControlRiesgo,
     string Calle, string CodigoPostal, string Poblacion, string Provincia,
     string? Telefono, string? Web, string? EmailContacto, string? ColorPrincipal, string? TextoPie, byte[]? LogoPng,
-    PlanSuscripcion Plan = PlanSuscripcion.Autonomo, bool ExigirDobleFactor = false, Guid GrupoId = default)
+    PlanSuscripcion Plan = PlanSuscripcion.Autonomo, bool ExigirDobleFactor = false, Guid GrupoId = default,
+    ModalidadFacturacion ModalidadFacturacion = ModalidadFacturacion.NoVerifactu)
 {
     public static EmpresaDto Desde(Empresa empresa) =>
         new(empresa.Id, empresa.Nif.Valor, empresa.RazonSocial, empresa.RegimenIva, empresa.Moneda, empresa.Pais,
             empresa.Iban, empresa.IdentificadorAcreedor, empresa.MetodoValoracion, empresa.ControlRiesgo,
             empresa.Direccion.Calle, empresa.Direccion.CodigoPostal, empresa.Direccion.Poblacion, empresa.Direccion.Provincia,
             empresa.Telefono, empresa.Web, empresa.EmailContacto, empresa.ColorPrincipal, empresa.TextoPie, empresa.LogoPng,
-            empresa.Plan, empresa.ExigirDobleFactor, empresa.GrupoId);
+            empresa.Plan, empresa.ExigirDobleFactor, empresa.GrupoId, empresa.ModalidadFacturacion);
 }
 
 /// <summary>Resumen de una empresa a la que pertenece un usuario, con su rol.</summary>

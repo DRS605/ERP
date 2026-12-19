@@ -503,9 +503,8 @@ public sealed class EmitirFactura
 /// emisión de facturas y de tickets.
 /// </summary>
 /// <remarks>
-/// La huella anterior se lee justo antes de calcular; se asume emisión secuencial por empresa (misma
-/// premisa que la numeración). Endurecer la cadena con un bloqueo por empresa ante emisión concurrente
-/// es una mejora futura documentada.
+/// Leer la huella anterior reserva la cadena de la empresa hasta que el caso de uso guarda: una emisión
+/// simultánea espera y se encadena con esta, sin bifurcar la cadena.
 /// </remarks>
 internal static class RegistroVerifactu
 {

@@ -17,7 +17,7 @@ const EMP = {
   iban: "ES00", identificadorAcreedor: null, metodoValoracion: "Pmp", controlRiesgo: "Aviso",
   calle: "Calle Mayor 1", codigoPostal: "28001", poblacion: "Madrid", provincia: "Madrid",
   telefono: null, web: null, emailContacto: null, colorPrincipal: "#34d399", textoPie: null, logoPng: null,
-  plan: "Pyme", exigirDobleFactor: false, grupoId: "g1",
+  plan: "Pyme", exigirDobleFactor: false, grupoId: "g1", modalidadFacturacion: "NoVerifactu",
 };
 
 describe("Configuración de empresa", () => {
@@ -41,6 +41,18 @@ describe("Configuración de empresa", () => {
     const sel = await screen.findByLabelText("Valoración de inventario");
     fireEvent.change(sel, { target: { value: "Fifo" } });
     await waitFor(() => expect(put).toHaveBeenCalledWith("/empresas/actual/metodo-valoracion", { metodoValoracion: "Fifo" }));
+  });
+
+  it("Empresa cambia la modalidad de facturación y explica qué se imprime", async () => {
+    get.mockResolvedValue(EMP);
+    put.mockResolvedValue({ ...EMP, modalidadFacturacion: "Sii" });
+    montar(Empresa);
+    const sel = await screen.findByLabelText("Modalidad") as HTMLSelectElement;
+    expect(sel.value).toBe("NoVerifactu");
+    expect(screen.getByText(/sin la leyenda VERI\*FACTU/)).toBeInTheDocument();
+    fireEvent.change(sel, { target: { value: "Sii" } });
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/empresas/actual/modalidad-facturacion", { modalidadFacturacion: "Sii" }));
+    expect(screen.getByText(/no lleva QR ni leyenda/)).toBeInTheDocument();
   });
 
   it("Parámetros guarda la codificación editada", async () => {

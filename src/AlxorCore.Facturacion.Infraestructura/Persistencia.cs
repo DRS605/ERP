@@ -73,6 +73,10 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         // consultas escalen por tenant, igual que presupuesto y gasto.
         builder.HasIndex(f => new { f.EmpresaId, f.FechaEmision }).HasDatabaseName("ix_factura_empresa_fecha");
 
+        // Para hallar el extremo de la cadena VeriFactu (registro cuya huella no sigue ningún otro).
+        builder.HasIndex(f => new { f.EmpresaId, f.HuellaAnterior }).HasDatabaseName("ix_factura_huella_anterior");
+        builder.HasIndex(f => new { f.EmpresaId, f.HuellaAnteriorAnulacion }).HasDatabaseName("ix_factura_huella_anterior_anulacion");
+
         builder.Property(f => f.FechaEmision).HasColumnName("fecha_emision").IsRequired();
         builder.Property(f => f.FechaOperacion).HasColumnName("fecha_operacion").IsRequired();
         builder.Property(f => f.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();
@@ -126,6 +130,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.FechaHoraGenRegistro).HasColumnName("fecha_hora_gen_registro");
         builder.Property(f => f.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(300);
         builder.Property(f => f.HuellaAnulacion).HasColumnName("huella_anulacion").HasMaxLength(128);
+        builder.Property(f => f.HuellaAnteriorAnulacion).HasColumnName("huella_anterior_anulacion").HasMaxLength(128);
         builder.Property(f => f.FechaHoraAnulacion).HasColumnName("fecha_hora_anulacion");
 
         builder.Ignore(f => f.EventosDominio);
@@ -299,18 +304,34 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
 
     public async Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default)
     {
-        // La cadena antifraude incluye los registros de alta y los de anulación de la empresa; se
-        // devuelve la huella del más reciente por su instante de generación.
-        var altas = await _contexto.Facturas
-            .Where(f => f.EmpresaId == empresaId && f.Huella != null)
-            .Select(f => new { Fecha = f.FechaHoraGenRegistro, f.Huella })
-            .ToListAsync(ct).ConfigureAwait(false);
-        var anulaciones = await _contexto.Facturas
-            .Where(f => f.EmpresaId == empresaId && f.HuellaAnulacion != null)
-            .Select(f => new { Fecha = f.FechaHoraAnulacion, Huella = f.HuellaAnulacion })
-            .ToListAsync(ct).ConfigureAwait(false);
+        // Cadena sin bifurcaciones: dos emisiones o anulaciones simultáneas de la misma empresa leerían el
+        // mismo «último registro» y encadenarían las dos con él. Se toma un bloqueo de transacción por
+        // empresa que dura hasta que se guarda el nuevo registro (GuardarCambiosAsync confirma la
+        // transacción); la otra petición espera y lee ya el registro nuevo.
+        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
+        var clave = "verifactu:" + empresaId.ToString("N");
+        await _contexto.Database
+            .ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct)
+            .ConfigureAwait(false);
 
-        return altas.Concat(anulaciones)
+        // El último registro es el extremo de la cadena: el alta o la anulación cuya huella no es la
+        // «anterior» de ningún otro registro. No depende de los relojes (varias instancias de la API pueden
+        // ir desfasadas). Solo si hubiera varios extremos (anulaciones previas a guardar su registro
+        // anterior, o una bifurcación antigua) decide el instante de generación.
+        var facturas = _contexto.Facturas.Where(f => f.EmpresaId == empresaId);
+        var altas = facturas
+            .Where(f => f.Huella != null
+                && !facturas.Any(g => g.HuellaAnterior == f.Huella)
+                && !facturas.Any(g => g.HuellaAnteriorAnulacion == f.Huella))
+            .Select(f => new { Fecha = f.FechaHoraGenRegistro, Huella = f.Huella });
+        var anulaciones = facturas
+            .Where(f => f.HuellaAnulacion != null
+                && !facturas.Any(g => g.HuellaAnterior == f.HuellaAnulacion)
+                && !facturas.Any(g => g.HuellaAnteriorAnulacion == f.HuellaAnulacion))
+            .Select(f => new { Fecha = f.FechaHoraAnulacion, Huella = f.HuellaAnulacion });
+
+        var extremos = await altas.Concat(anulaciones).ToListAsync(ct).ConfigureAwait(false);
+        return extremos
             .OrderByDescending(x => x.Fecha)
             .Select(x => x.Huella)
             .FirstOrDefault();

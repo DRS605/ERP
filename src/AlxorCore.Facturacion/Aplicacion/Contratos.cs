@@ -68,7 +68,10 @@ public sealed record FacturaDto(
     PortesFactura Portes = PortesFactura.NoAplica,
     decimal DescuentoProntoPago = 0m,
     string? RectificaNumero = null,
-    DateOnly? RectificaFecha = null)
+    DateOnly? RectificaFecha = null,
+    string? HuellaAnulacion = null,
+    string? HuellaAnteriorAnulacion = null,
+    DateTimeOffset? FechaHoraAnulacion = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -84,7 +87,8 @@ public sealed record FacturaDto(
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,
         Incoterm: f.Incoterm, TransportistaId: f.TransportistaId, TransportistaNombre: f.TransportistaNombre, Portes: f.Portes,
-        DescuentoProntoPago: f.DescuentoProntoPago);
+        DescuentoProntoPago: f.DescuentoProntoPago,
+        HuellaAnulacion: f.HuellaAnulacion, HuellaAnteriorAnulacion: f.HuellaAnteriorAnulacion, FechaHoraAnulacion: f.FechaHoraAnulacion);
 
     /// <summary>
     /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número
@@ -137,7 +141,11 @@ public interface IRepositorioFacturas
 
     void Agregar(Factura factura);
 
-    /// <summary>Huella del último registro VeriFactu de la empresa (para el encadenamiento), o null si es el primero.</summary>
+    /// <summary>
+    /// Huella del último registro VeriFactu de la empresa (para el encadenamiento), o null si es el primero.
+    /// Reserva la cadena de la empresa hasta el siguiente guardado, de modo que dos registros simultáneos no
+    /// se encadenen con el mismo anterior: llámalo justo antes de generar el registro y guarda después.
+    /// </summary>
     Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default);
 }
 

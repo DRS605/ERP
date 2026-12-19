@@ -82,13 +82,31 @@ Orden HAC/1177/2024):
   F2 simplificada / R1 rectificativa), `CuotaTotal`, `ImporteTotal`, `Huella` (la anterior) y
   `FechaHoraHusoGenRegistro`. El cálculo vive en `AlxorCore.Facturacion.Dominio.Verifactu`.
 - **Encadenamiento**: cada registro incluye la **huella del registro anterior** de la empresa
-  (`huella_anterior`), formando una cadena inalterable. La huella anterior se lee justo antes de
-  calcular (se asume emisión secuencial por empresa; el bloqueo por empresa ante concurrencia es una
-  mejora futura documentada, misma premisa que la numeración).
-- **QR de cotejo** en el PDF (A4 y ticket de 80 mm) con la URL de verificación de la AEAT y la
-  leyenda **VERI\*FACTU**.
+  (`huella_anterior`), formando una cadena inalterable con las altas **y** las anulaciones. El último
+  registro es el **extremo** de la cadena (el que ningún otro sigue), no el más reciente por reloj.
+- **Sin bifurcaciones**: leer la huella anterior (`UltimaHuellaAsync`) toma un bloqueo de transacción
+  por empresa (`pg_advisory_xact_lock`) que dura hasta que el caso de uso guarda el nuevo registro.
+  Dos emisiones o anulaciones simultáneas se encadenan una tras otra en lugar de colgar las dos del
+  mismo registro.
+- **Anulación**: su huella sigue la cadena oficial de la AEAT — `IDEmisorFacturaAnulada`,
+  `NumSerieFacturaAnulada`, `FechaExpedicionFacturaAnulada`, `Huella` (la anterior) y
+  `FechaHoraHusoGenRegistro` — y guarda la huella anterior en `huella_anterior_anulacion`. Los tests
+  reproducen los ejemplos oficiales de la AEAT (dos altas encadenadas y una anulación).
+- **QR y leyenda según la modalidad de la empresa** (`Empresa.ModalidadFacturacion`, ver
+  `organizacion.md`), en la factura A4 y en el ticket de 80 mm:
+
+  | Modalidad | QR de cotejo | Leyenda «VERI\*FACTU» |
+  |---|---|---|
+  | `NoVerifactu` (por defecto) | Sí, servicio `ValidarQRNoVerifactu` | No |
+  | `Verifactu` | Sí, servicio `ValidarQR` | Sí («Factura verificable en la sede electrónica de la AEAT · VERI\*FACTU») |
+  | `Sii` | No (fuera del reglamento de sistemas de facturación) | No |
+
+  El QR mide 30 mm en el ticket. Antes se imprimían QR y leyenda VERI\*FACTU siempre, también sin
+  enviar nada a la AEAT y en empresas del SII.
 - Campos en `factura`: `huella`, `huella_anterior`, `id_registro`, `fecha_hora_gen_registro`,
-  `estado_envio_aeat` (`Registrado` = generado y almacenado localmente).
+  `estado_envio_aeat` (`Registrado` = generado y almacenado localmente), `huella_anulacion`,
+  `huella_anterior_anulacion` y `fecha_hora_anulacion`. El DTO de la factura los expone y la ficha de
+  la UI clásica muestra también el registro de anulación.
 
 ### Registro de alta en XML
 

@@ -71,6 +71,12 @@ public sealed class Empresa : RaizAgregado<Guid>
     /// <summary>Cómo actúa ante el exceso de límite de riesgo de un tercero (avisar o bloquear).</summary>
     public ControlRiesgo ControlRiesgo { get; private set; } = ControlRiesgo.Aviso;
 
+    /// <summary>
+    /// Modalidad frente al reglamento de sistemas de facturación (no VERI*FACTU, VERI*FACTU o SII). Decide si
+    /// la factura lleva QR de cotejo y leyenda «VERI*FACTU». Por defecto, no VERI*FACTU.
+    /// </summary>
+    public ModalidadFacturacion ModalidadFacturacion { get; private set; } = ModalidadFacturacion.NoVerifactu;
+
     /// <summary>Plan de suscripción contratado. Determina los módulos/pantallas disponibles.</summary>
     public PlanSuscripcion Plan { get; private set; } = PlanSuscripcion.Pyme;
 
@@ -233,6 +239,20 @@ public sealed class Empresa : RaizAgregado<Guid>
         ArgumentNullException.ThrowIfNull(reloj);
         ControlRiesgo = control;
         ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>Fija la modalidad del sistema de facturación (no VERI*FACTU, VERI*FACTU o SII).</summary>
+    public Resultado EstablecerModalidadFacturacion(ModalidadFacturacion modalidad, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!Enum.IsDefined(modalidad))
+        {
+            return Resultado.Fallo(Error.Validacion("empresa.modalidad_facturacion", "La modalidad debe ser NoVerifactu, Verifactu o Sii."));
+        }
+
+        ModalidadFacturacion = modalidad;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
     }
 
     /// <summary>Exige (o no) la verificación en dos pasos a todos los usuarios al entrar en esta empresa.</summary>

@@ -703,7 +703,7 @@
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:false, items:[
         { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
-        { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
+        { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_antifraude","Sistema de facturación (VERI*FACTU)",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
       { t:"grupo", k:"admin", l:"Administración", cerrado:false, items:[
@@ -1173,7 +1173,7 @@
         const tipoPill=f.tipo==="Simplificada"?'<span class="pill part">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part">Rectificativa</span>':"");
         const estPill=`<span class="pill ${f.estado==="Rectificada"||f.estado==="Anulada"?"wait":"ok"}">${f.estado}</span>`;
         const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario)}</td><td class="num">${l.porcentajeDescuento?l.porcentajeDescuento+"%":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
-        const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${new Date(f.fechaHoraGenRegistro).toLocaleString("es-ES")}`:""}</div>`:"";
+        const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${new Date(f.fechaHoraGenRegistro).toLocaleString("es-ES")}`:""}${f.huellaAnulacion?`<br><strong>Registro de anulación</strong><br>Huella: ${f.huellaAnulacion}${f.huellaAnteriorAnulacion?`<br>Encadena: ${f.huellaAnteriorAnulacion}`:""}${f.fechaHoraAnulacion?`<br>Generado: ${new Date(f.fechaHoraAnulacion).toLocaleString("es-ES")}`:""}`:""}</div>`:"";
         let centroTxt="";
         if(f.centroCosteId){ try{ await cargarCentros(); const cc=_cacheCentros.find(x=>x.id===f.centroCosteId); if(cc) centroTxt=cc.codigo+" · "+cc.nombre; }catch(e){} }
         const body=`<div class="doc-grid">
@@ -5197,6 +5197,7 @@
       cfg_centros:{t:"Centros de coste",f:panelCentrosCosteHtml},
       cfg_valoracion:{t:"Método de valoración",f:panelValoracionHtml},
       cfg_riesgo:{t:"Control de riesgo",f:panelRiesgoHtml},
+      cfg_antifraude:{t:"Sistema de facturación (VERI*FACTU)",f:panelAntifraudeHtml},
       cfg_cobro:{t:"Datos de cobro (SEPA)",f:()=>panelCobroHtml()},
       cfg_saldos:{t:"Saldos iniciales",f:()=>panelSaldosInicialesHtml()},
       cfg_plantilla:{t:"Plantilla de documentos",f:panelPlantillaHtml},
@@ -5247,6 +5248,8 @@
       try{ panelFormas=await panelFormasPagoHtml(); }catch(e){ panelFormas=""; }
       let panelRiesgo="";
       try{ panelRiesgo=await panelRiesgoHtml(); }catch(e){ panelRiesgo=""; }
+      let panelAntifraude="";
+      try{ panelAntifraude=await panelAntifraudeHtml(); }catch(e){ panelAntifraude=""; }
       const panelImport=panelImportacionHtml();
       let panelUsuarios="";
       try{ panelUsuarios=await panelUsuariosHtml(); }catch(e){ panelUsuarios=""; }
@@ -5274,7 +5277,7 @@
       try{ panelImplantacion=panelImplantacionHtml(); }catch(e){ panelImplantacion=""; }
       let panelSaldos="";
       try{ panelSaldos=panelSaldosInicialesHtml(); }catch(e){ panelSaldos=""; }
-      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelSaldos+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelAntifraude+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelSaldos+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -5415,6 +5418,26 @@
           <option value="ForzarContado"${modo==="ForzarContado"?" selected":""}>Forzar cobro al contado (ventas)</option>
         </select>`;
       return panel("Control de riesgo",cuerpo);
+    }
+    const MODALIDADES_FACTURACION={
+      NoVerifactu:["No VERI*FACTU","Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU."],
+      Verifactu:["VERI*FACTU","Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El envío automático a la AEAT aún no está activo: elige esta modalidad cuando lo esté."],
+      Sii:["Acogida al SII","La empresa lleva sus libros en el SII y queda fuera del reglamento de sistemas de facturación: la factura no lleva QR ni leyenda."]};
+    async function panelAntifraudeHtml(){
+      const emp=await api("/empresas/actual");
+      const modo=emp.modalidadFacturacion||"NoVerifactu";
+      const opciones=Object.entries(MODALIDADES_FACTURACION).map(([k,v])=>`<option value="${k}"${modo===k?" selected":""}>${v[0]}</option>`).join("");
+      const cuerpo=`
+        <label for="af_modo">Modalidad</label>
+        <select id="af_modo" style="max-width:300px" onchange="cambiarModalidadFacturacion(this.value)">${opciones}</select>
+        <p id="af_desc" style="margin:10px 0 0;max-width:720px">${MODALIDADES_FACTURACION[modo][1]}</p>`;
+      return panel("Sistema de facturación (VERI*FACTU)",cuerpo);
+    }
+    async function cambiarModalidadFacturacion(modo){
+      try{ await api("/empresas/actual/modalidad-facturacion",{method:"PUT",body:JSON.stringify({modalidadFacturacion:modo})});
+        const d=document.getElementById("af_desc"); if(d) d.textContent=MODALIDADES_FACTURACION[modo][1];
+        toast("Modalidad de facturación: "+MODALIDADES_FACTURACION[modo][0],"ok"); }
+      catch(e){ toast(e.message,"err"); }
     }
     async function cambiarControlRiesgo(modo){
       const etq={Aviso:"avisar",Bloqueo:"bloquear",ForzarContado:"forzar contado"};

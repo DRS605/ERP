@@ -8,8 +8,14 @@ interface EmpresaDto {
   calle: string; codigoPostal: string; poblacion: string; provincia: string;
   telefono: string | null; web: string | null; emailContacto: string | null;
   colorPrincipal: string | null; textoPie: string | null; logoPng: string | null;
-  plan: string; exigirDobleFactor: boolean; grupoId: string;
+  plan: string; exigirDobleFactor: boolean; grupoId: string; modalidadFacturacion: string;
 }
+
+const MODALIDADES: Record<string, { nombre: string; texto: string }> = {
+  NoVerifactu: { nombre: "No VERI*FACTU", texto: "Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU." },
+  Verifactu: { nombre: "VERI*FACTU", texto: "Los registros se remiten a la AEAT. La factura lleva el QR de cotejo y la leyenda «Factura verificable en la sede electrónica de la AEAT · VERI*FACTU». El envío automático a la AEAT aún no está activo: elige esta modalidad cuando lo esté." },
+  Sii: { nombre: "Acogida al SII", texto: "La empresa lleva sus libros en el SII y queda fuera del reglamento de sistemas de facturación: la factura no lleva QR ni leyenda." },
+};
 
 const seccionEstilo = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 16, marginBottom: 16 } as const;
 
@@ -24,13 +30,14 @@ export function Empresa() {
   const [riesgo, setRiesgo] = useState("Aviso");
   const [plan, setPlan] = useState("Pyme");
   const [dosFactor, setDosFactor] = useState(false);
+  const [modalidad, setModalidad] = useState("NoVerifactu");
 
   const cargar = useCallback(() => {
     api.get<EmpresaDto>("/empresas/actual").then((e) => {
       setEmp(e);
       setPlantilla({ razonSocial: e.razonSocial, calle: e.calle, codigoPostal: e.codigoPostal, poblacion: e.poblacion, provincia: e.provincia, telefono: e.telefono ?? "", web: e.web ?? "", email: e.emailContacto ?? "", colorPrincipal: e.colorPrincipal ?? "", textoPie: e.textoPie ?? "" });
       setCobro({ iban: e.iban ?? "", identificadorAcreedor: e.identificadorAcreedor ?? "" });
-      setValoracion(e.metodoValoracion); setRiesgo(e.controlRiesgo); setPlan(e.plan); setDosFactor(e.exigirDobleFactor);
+      setValoracion(e.metodoValoracion); setRiesgo(e.controlRiesgo); setPlan(e.plan); setDosFactor(e.exigirDobleFactor); setModalidad(e.modalidadFacturacion ?? "NoVerifactu");
     }).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(cargar, [cargar]);
@@ -48,6 +55,7 @@ export function Empresa() {
   }
   async function guardarValoracion(v: string) { setValoracion(v); await api.put("/empresas/actual/metodo-valoracion", { metodoValoracion: v }).then(() => toast("Método de valoración actualizado.", "ok")).catch((e: Error) => toast(e.message, "err")); }
   async function guardarRiesgo(v: string) { setRiesgo(v); await api.put("/empresas/actual/control-riesgo", { controlRiesgo: v }).then(() => toast("Control de riesgo actualizado.", "ok")).catch((e: Error) => toast(e.message, "err")); }
+  async function guardarModalidad(v: string) { const antes = modalidad; setModalidad(v); await api.put("/empresas/actual/modalidad-facturacion", { modalidadFacturacion: v }).then(() => toast(`Modalidad de facturación: ${MODALIDADES[v]?.nombre ?? v}.`, "ok")).catch((e: Error) => { setModalidad(antes); toast(e.message, "err"); }); }
   async function guardarPlan(v: string) { setPlan(v); await api.put("/empresas/actual/plan", { plan: v }).then(() => toast("Plan actualizado.", "ok")).catch((e: Error) => toast(e.message, "err")); }
   async function guardar2FA(v: boolean) { setDosFactor(v); await api.put("/empresas/actual/exigir-2fa", { exigir: v }).then(() => toast("Seguridad actualizada.", "ok")).catch((e: Error) => toast(e.message, "err")); }
 
@@ -95,6 +103,15 @@ export function Empresa() {
           <div><label htmlFor="em_acr">Identificador de acreedor</label><input id="em_acr" value={cobro.identificadorAcreedor} onChange={(e) => setCobro({ ...cobro, identificadorAcreedor: e.target.value })} /></div>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn secondary" onClick={guardarCobro}>Guardar cobros</button></div>
+      </div>
+
+      <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Sistema de facturación (VERI*FACTU)</h2>
+      <div style={seccionEstilo}>
+        <label htmlFor="em_modalidad">Modalidad</label>
+        <select id="em_modalidad" value={modalidad} onChange={(e) => guardarModalidad(e.target.value)} style={{ maxWidth: 300 }}>
+          {Object.entries(MODALIDADES).map(([k, m]) => <option key={k} value={k}>{m.nombre}</option>)}
+        </select>
+        <p style={{ margin: "10px 0 0" }}>{MODALIDADES[modalidad]?.texto}</p>
       </div>
 
       <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Preferencias</h2>

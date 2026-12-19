@@ -17,8 +17,11 @@ namespace AlxorCore.Facturacion.Dominio;
 /// </remarks>
 public static class Verifactu
 {
-    /// <summary>URL base del servicio de cotejo de la AEAT que se codifica en el QR.</summary>
+    /// <summary>URL base del servicio de cotejo de la AEAT para facturas de un sistema VERI*FACTU.</summary>
     public const string BaseUrlCotejo = "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR";
+
+    /// <summary>URL base del servicio de cotejo de la AEAT para facturas de un sistema no VERI*FACTU.</summary>
+    public const string BaseUrlCotejoNoVerifactu = "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQRNoVerifactu";
 
     /// <summary>Código de tipo de factura VeriFactu (F1 ordinaria, F2 simplificada/ticket, R1 rectificativa).</summary>
     public static string TipoCodigo(TipoFactura tipo) => tipo switch
@@ -51,25 +54,32 @@ public static class Verifactu
     }
 
     /// <summary>
-    /// Calcula la huella del <b>registro de anulación</b> VeriFactu (SHA-256, hex), encadenada con la
-    /// huella anterior de la cadena. La anulación no borra la factura: genera un registro propio.
+    /// Calcula la huella del <b>registro de anulación</b> VeriFactu (SHA-256, hex en mayúsculas), encadenada
+    /// con la huella del registro anterior de la empresa. Sigue la cadena oficial de la AEAT para la
+    /// anulación: <c>IDEmisorFacturaAnulada</c>, <c>NumSerieFacturaAnulada</c>,
+    /// <c>FechaExpedicionFacturaAnulada</c>, <c>Huella</c> y <c>FechaHoraHusoGenRegistro</c>, en ese orden.
+    /// La anulación no borra la factura: genera un registro propio.
     /// </summary>
     public static string CalcularHuellaAnulacion(
-        string nifEmisor, string numSerie, string? huellaAnterior, DateTimeOffset generadoEn)
+        string nifEmisor, string numSerie, DateOnly fechaExpedicion, string? huellaAnterior, DateTimeOffset generadoEn)
     {
         var cadena = string.Join("&",
             $"IDEmisorFacturaAnulada={nifEmisor}",
             $"NumSerieFacturaAnulada={numSerie}",
-            "Operacion=Anulacion",
+            $"FechaExpedicionFacturaAnulada={fechaExpedicion.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}",
             $"Huella={huellaAnterior ?? string.Empty}",
             $"FechaHoraHusoGenRegistro={generadoEn.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture)}");
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cadena)));
     }
 
-    /// <summary>URL de cotejo de la AEAT que codifica el QR de una factura/ticket VeriFactu.</summary>
-    public static string UrlCotejo(string nifEmisor, string numSerie, DateOnly fecha, decimal importeTotal) =>
-        $"{BaseUrlCotejo}?nif={Uri.EscapeDataString(nifEmisor)}" +
+    /// <summary>
+    /// URL de cotejo de la AEAT que codifica el QR de una factura o ticket. El servicio es distinto según
+    /// la modalidad: <c>ValidarQR</c> para un sistema VERI*FACTU (registros remitidos a la AEAT) y
+    /// <c>ValidarQRNoVerifactu</c> para uno que los conserva él mismo.
+    /// </summary>
+    public static string UrlCotejo(string nifEmisor, string numSerie, DateOnly fecha, decimal importeTotal, bool verifactu = true) =>
+        $"{(verifactu ? BaseUrlCotejo : BaseUrlCotejoNoVerifactu)}?nif={Uri.EscapeDataString(nifEmisor)}" +
         $"&numserie={Uri.EscapeDataString(numSerie)}" +
         $"&fecha={fecha.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}" +
         $"&importe={importeTotal.ToString("F2", CultureInfo.InvariantCulture)}";

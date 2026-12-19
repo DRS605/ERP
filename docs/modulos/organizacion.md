@@ -57,6 +57,7 @@ su propio contador. Lo consume Facturación: al emitir una factura se puede eleg
 | `GET` | `/empresas` | JWT | Lista las empresas del usuario, con su rol. |
 | `POST` | `/empresas/{id}/seleccionar` | JWT | Devuelve un token con el alcance de la empresa. |
 | `GET` | `/empresas/actual` | JWT + empresa | Empresa activa. |
+| `PUT` | `/empresas/actual/modalidad-facturacion` | permiso `empresa.ajustes` | Modalidad del sistema de facturación: `NoVerifactu` (por defecto), `Verifactu` o `Sii`. Decide el QR de cotejo y la leyenda «VERI*FACTU» de facturas y tickets (ver `facturacion.md`). |
 | `GET` | `/series` | JWT + empresa | Series de la empresa activa. |
 | `POST` | `/series` | permiso `empresa.ajustes` | Crea una serie. |
 | `GET` | `/usuarios` | permiso `usuario.gestionar` | Miembros de la empresa (usuario + rol). |

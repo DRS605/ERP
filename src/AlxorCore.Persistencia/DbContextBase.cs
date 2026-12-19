@@ -1,6 +1,7 @@
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Dominio;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AlxorCore.Persistencia;
 
@@ -12,6 +13,10 @@ namespace AlxorCore.Persistencia;
 public abstract class DbContextBase : DbContext, IUnidadDeTrabajo
 {
     private readonly IPublicadorEventos _publicadorEventos;
+
+    // Transacción abierta por AbrirTransaccionAsync: la confirma el siguiente GuardarCambiosAsync. Si no se
+    // llega a guardar (el caso de uso falla antes), se deshace al liberar el contexto.
+    private IDbContextTransaction? _transaccionPropia;
 
     protected DbContextBase(DbContextOptions opciones, IPublicadorEventos publicadorEventos)
         : base(opciones)
@@ -31,6 +36,13 @@ public abstract class DbContextBase : DbContext, IUnidadDeTrabajo
 
         var filas = await SaveChangesAsync(ct).ConfigureAwait(false);
 
+        if (_transaccionPropia is not null)
+        {
+            await _transaccionPropia.CommitAsync(ct).ConfigureAwait(false);
+            await _transaccionPropia.DisposeAsync().ConfigureAwait(false);
+            _transaccionPropia = null;
+        }
+
         if (eventos.Count > 0)
         {
             await _publicadorEventos.PublicarAsync(eventos, ct).ConfigureAwait(false);
@@ -41,5 +53,21 @@ public abstract class DbContextBase : DbContext, IUnidadDeTrabajo
         }
 
         return filas;
+    }
+
+    /// <summary>
+    /// Abre una transacción, si no hay ya una, que confirmará el siguiente <see cref="GuardarCambiosAsync"/>.
+    /// Sirve para que un bloqueo de transacción (p. ej. <c>pg_advisory_xact_lock</c>) dure desde la lectura
+    /// hasta que se guarda lo que depende de ella. Si el caso de uso no llega a guardar, se deshace al
+    /// liberar el contexto.
+    /// </summary>
+    public async Task AbrirTransaccionAsync(CancellationToken ct = default)
+    {
+        if (Database.CurrentTransaction is not null)
+        {
+            return;
+        }
+
+        _transaccionPropia = await Database.BeginTransactionAsync(ct).ConfigureAwait(false);
     }
 }

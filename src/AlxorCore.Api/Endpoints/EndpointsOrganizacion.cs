@@ -62,6 +62,10 @@ public static class EndpointsOrganizacion
             .WithSummary("Fija el control de riesgo de la empresa (avisar o bloquear al superar el límite).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        empresas.MapPut("/actual/modalidad-facturacion", ModalidadFacturacionAsync)
+            .WithSummary("Fija la modalidad del sistema de facturación (NoVerifactu, Verifactu o Sii): decide el QR de cotejo y la leyenda VERI*FACTU de las facturas.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         empresas.MapPut("/actual/plan", PlanAsync)
             .WithSummary("Cambia el plan de suscripción de la empresa (Autónomo, Pyme o Empresa).")
             .RequierePermiso(Permisos.EmpresaAjustes);
@@ -268,6 +272,16 @@ public static class EndpointsOrganizacion
     }
 
     private static async Task<IResult> ControlRiesgoAsync(ControlRiesgoComando comando, IContextoEmpresa contexto, ActualizarControlRiesgo caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> ModalidadFacturacionAsync(ModalidadFacturacionComando comando, IContextoEmpresa contexto, ActualizarModalidadFacturacion caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {

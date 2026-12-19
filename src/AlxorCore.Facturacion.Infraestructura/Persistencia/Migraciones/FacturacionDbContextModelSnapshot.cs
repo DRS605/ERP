@@ -469,6 +469,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(128)")
                         .HasColumnName("huella_anterior");
 
+                    b.Property<string>("HuellaAnteriorAnulacion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("huella_anterior_anulacion");
+
                     b.Property<string>("HuellaAnulacion")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
@@ -585,6 +590,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("EmpresaId", "FechaEmision")
                         .HasDatabaseName("ix_factura_empresa_fecha");
+
+                    b.HasIndex("EmpresaId", "HuellaAnterior")
+                        .HasDatabaseName("ix_factura_huella_anterior");
+
+                    b.HasIndex("EmpresaId", "HuellaAnteriorAnulacion")
+                        .HasDatabaseName("ix_factura_huella_anterior_anulacion");
 
                     b.HasIndex("EmpresaId", "Prefijo", "Ejercicio", "Numero")
                         .IsUnique()

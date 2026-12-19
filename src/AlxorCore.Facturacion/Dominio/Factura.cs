@@ -286,6 +286,13 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     /// <summary>Huella del registro de anulación VeriFactu (encadenada). Nula si no se ha anulado.</summary>
     public string? HuellaAnulacion { get; private set; }
 
+    /// <summary>
+    /// Huella del registro que precede al de anulación en la cadena de la empresa (el «registro anterior»
+    /// del registro de anulación). Nula si no se ha anulado, si la anulación fue el primer registro o si se
+    /// anuló antes de guardarse este dato.
+    /// </summary>
+    public string? HuellaAnteriorAnulacion { get; private set; }
+
     /// <summary>Instante del registro de anulación (con huso).</summary>
     public DateTimeOffset? FechaHoraAnulacion { get; private set; }
 
@@ -584,7 +591,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         Estado = EstadoFactura.Anulada;
         MotivoAnulacion = motivo.Trim();
         FechaHoraAnulacion = generadoEn;
-        HuellaAnulacion = Verifactu.CalcularHuellaAnulacion(nifEmisor, NumeroCompleto, huellaAnterior, generadoEn);
+        HuellaAnteriorAnulacion = huellaAnterior;
+        HuellaAnulacion = Verifactu.CalcularHuellaAnulacion(nifEmisor, NumeroCompleto, FechaEmision, huellaAnterior, generadoEn);
         return Resultado.Ok();
     }
 
