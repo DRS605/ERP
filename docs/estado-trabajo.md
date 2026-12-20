@@ -744,6 +744,27 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
       baja); listas React con «Incluir bajas»; clásica con el filtro Estado y la marca.
   - *Tests:* unitarios Terceros (+2); integración `BajasTercerosTests` (7); React
     `bajas-terceros.test.tsx` (12); clásica `bajasTerceros.test.ts` (3).
+- **T6b · Bloqueos y avisos de tercero.**
+  - *Antes:*
+    - el bloqueo solo paraba el pedido de venta y el pedido de compra; facturas, albaranes, presupuestos,
+      tickets, recepciones, gastos, pagos y remesas no lo miraban;
+    - no había avisos, ni quién lo puso o lo levantó, ni forma de cambiarlo;
+    - no había ninguna pantalla, y cualquiera con `cliente.gestionar` podía bloquear.
+  - *Ahora:*
+    - nivel **Bloqueo** (impide, 409) o **Aviso** (deja hacer y devuelve el motivo en `X-Avisos`);
+    - procesos por grupo (ventas, compras, todo) u operación concreta (presupuestos, pedidos, albaranes,
+      facturas, cobros, pedidos de compra, recepciones, facturas de compra, pagos);
+    - los casos de uso de venta, compra, gastos y tesorería lo comprueban con `ControlBloqueosTercero`;
+      los procesos por lotes (recurrentes, remesas, transferencias, confirming) omiten al bloqueado y
+      dicen por qué;
+    - quién lo puso, quién lo levantó y cuándo; cambiar con `PUT`; permiso nuevo `tercero.bloquear`;
+    - pestaña Bloqueos en las fichas React y marca en su cabecera; marcas y filtro «Con bloqueo» en las
+      listas React; marcas en las listas clásicas; avisos que no se cierran solos en React y en la clásica.
+  - *Tests:*
+    - unitarios Terceros (+23: 15 más en `BloqueoTerceroTests` y 8 en `ControlBloqueosTerceroTests`);
+    - integración `BloqueoTerceroTests` (13, antes 3);
+    - React `bloqueos-terceros.test.tsx` (12) y `api.test.ts` (+2);
+    - clásica `bloqueosTerceros.test.ts` (5).
 
 ## Hecho y pusheado (últimos incrementos)
 

@@ -8,6 +8,7 @@ using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Gastos.Aplicacion;
 
@@ -125,6 +126,7 @@ public sealed class RegistrarGasto
     private readonly IResolverIvaBasico? _resolverIva;
     private readonly IIvaPorClase? _ivaPorClase;
     private readonly IResolverIvaEmpresa? _ivaEmpresa;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
@@ -141,11 +143,13 @@ public sealed class RegistrarGasto
         IConsultaRiesgo riesgo,
         IConsultaEmpresas empresas,
         IFlujoAprobaciones aprobaciones,
+        ControlBloqueosTercero bloqueos,
         IReloj reloj,
         IResolverIvaBasico? resolverIva = null,
         IIvaPorClase? ivaPorClase = null,
         IResolverIvaEmpresa? ivaEmpresa = null)
     {
+        _bloqueos = bloqueos;
         _ivaPorClase = ivaPorClase;
         _ivaEmpresa = ivaEmpresa;
         _gastos = gastos;
@@ -186,6 +190,7 @@ public sealed class RegistrarGasto
         var claveRetencion = comando.ClaveRetencion;
         var codigoIva = comando.CodigoIva;
         var porcentajeIrpf = comando.PorcentajeIrpf;
+        ProveedorDto? ficha = null;
         if (comando.ProveedorId is { } provId)
         {
             var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
@@ -198,6 +203,15 @@ public sealed class RegistrarGasto
             {
                 return Resultado.Fallo<GastoDto>(TerceroDeBaja.Proveedor(proveedor.Nombre));
             }
+
+            // Bloqueado para facturas de compra (o para compras): no se le registran facturas ni gastos,
+            // tampoco los que factura un pedido de compra o llegan por el buzón.
+            if (await _bloqueos.ProveedorAsync(proveedor, ProcesoBloqueado.FacturasCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+            {
+                return Resultado.Fallo<GastoDto>(bloqueo);
+            }
+
+            ficha = proveedor;
 
             if (string.IsNullOrWhiteSpace(codigoIva))
             {
@@ -304,10 +318,18 @@ public sealed class RegistrarGasto
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
-        // Forma de pago «ya pagada»: registra el pago total en el acto (no genera vencimiento abierto).
+        // Forma de pago «ya pagada»: registra el pago total en el acto (no genera vencimiento abierto). Si el
+        // proveedor tiene los pagos bloqueados, el gasto queda pendiente de pago y se dice por qué.
         if (formaPago?.RegistrarPagoAutomatico == true)
         {
-            await _pagos.RegistrarPagoTotalAsync(empresaId, g.Id, g.Total, g.Fecha, ct).ConfigureAwait(false);
+            if (ficha is not null && await _bloqueos.ProveedorAsync(ficha, ProcesoBloqueado.Pagos, g.Fecha, ct).ConfigureAwait(false) is { } vetoPago)
+            {
+                avisoRiesgo = string.Join(" ", new[] { avisoRiesgo, $"No se ha registrado el pago al contado: {vetoPago.Mensaje}" }.Where(t => !string.IsNullOrEmpty(t)));
+            }
+            else
+            {
+                await _pagos.RegistrarPagoTotalAsync(empresaId, g.Id, g.Total, g.Fecha, ct).ConfigureAwait(false);
+            }
         }
 
         return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = avisoRiesgo });
@@ -553,10 +575,12 @@ public sealed class ModificarGasto
     private readonly IRepositorioGastos _gastos;
     private readonly IConsultaProveedores _proveedores;
     private readonly IUnidadDeTrabajoGastos _unidad;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
-    public ModificarGasto(IRepositorioGastos gastos, IConsultaProveedores proveedores, IUnidadDeTrabajoGastos unidad, IReloj reloj)
+    public ModificarGasto(IRepositorioGastos gastos, IConsultaProveedores proveedores, IUnidadDeTrabajoGastos unidad, ControlBloqueosTercero bloqueos, IReloj reloj)
     {
+        _bloqueos = bloqueos;
         _gastos = gastos;
         _proveedores = proveedores;
         _unidad = unidad;
@@ -581,6 +605,20 @@ public sealed class ModificarGasto
             if (proveedor is null)
             {
                 return Resultado.Fallo<GastoDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+            }
+
+            // Pasar el gasto a otro proveedor es como registrarle una factura: ni de baja ni bloqueado.
+            if (provId != gasto.ProveedorId)
+            {
+                if (!proveedor.Activo)
+                {
+                    return Resultado.Fallo<GastoDto>(TerceroDeBaja.Proveedor(proveedor.Nombre));
+                }
+
+                if (await _bloqueos.ProveedorAsync(proveedor, ProcesoBloqueado.FacturasCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+                {
+                    return Resultado.Fallo<GastoDto>(bloqueo);
+                }
             }
 
             proveedorTexto = proveedor.Nombre;

@@ -114,10 +114,13 @@ public sealed class CarteraRemesable
     private readonly IRepositorioRemesas _remesas;
     private readonly IConsultaMandatosSepa? _mandatos;
     private readonly IReloj? _reloj;
+    private readonly ControlBloqueosTercero? _bloqueos;
 
     public CarteraRemesable(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaTesoreria movimientos,
-        IRepositorioCarteraInicial cartera, IRepositorioRemesas remesas, IConsultaMandatosSepa? mandatos = null, IReloj? reloj = null)
+        IRepositorioCarteraInicial cartera, IRepositorioRemesas remesas, IConsultaMandatosSepa? mandatos = null, IReloj? reloj = null,
+        ControlBloqueosTercero? bloqueos = null)
     {
+        _bloqueos = bloqueos;
         _facturas = facturas;
         _clientes = clientes;
         _movimientos = movimientos;
@@ -218,6 +221,18 @@ public sealed class CarteraRemesable
             }
         }
 
+        // Clientes bloqueados para cobros (o para todo): sus vencimientos no se giran; los avisos se anotan.
+        if (_bloqueos is not null)
+        {
+            var hoy = DateOnly.FromDateTime((_reloj?.AhoraUtc ?? DateTimeOffset.UtcNow).UtcDateTime);
+            var vetados = await _bloqueos.VetadosAsync(
+                resultado.Where(d => d.Cliente is not null).Select(d => TerceroControlado.De(d.Cliente!)), ProcesoBloqueado.Cobros, hoy, ct).ConfigureAwait(false);
+            if (vetados.Count > 0)
+            {
+                resultado = resultado.Select(d => d.Cliente?.SujetoId is { } s && vetados.TryGetValue(s, out var motivo) ? d with { Bloqueo = motivo } : d).ToList();
+            }
+        }
+
         if (formato != FormatoRemesa.SepaXml || _mandatos is null)
         {
             return resultado;
@@ -237,6 +252,9 @@ internal sealed record DocumentoRemesable(
 {
     /// <summary>Mandatos SEPA del cliente en la empresa (vacío en Cuaderno 19).</summary>
     public IReadOnlyList<MandatoSepaDto> Mandatos { get; init; } = [];
+
+    /// <summary>Bloqueo del cliente para cobros (su mensaje), si lo tiene: entonces no se domicilia.</summary>
+    public string? Bloqueo { get; init; }
 
     public static DocumentoRemesable Omitido(TipoDocumentoTesoreria tipo, Guid id, string referencia, string motivo) =>
         new(tipo, id, referencia, null, string.Empty, null, motivo, FormatoRemesa.SepaXml, [], []);
@@ -262,6 +280,11 @@ internal sealed record DocumentoRemesable(
     /// </summary>
     public EleccionMandato Domiciliacion(DateOnly cargo, EsquemaMandato? esquema)
     {
+        if (Bloqueo is not null)
+        {
+            return new EleccionMandato(null, Bloqueo);
+        }
+
         if (Formato == FormatoRemesa.SepaXml)
         {
             return Cliente is null

@@ -11,6 +11,7 @@ import { proponerAcreedor, textoPropuesta } from "../lib/acreedores";
 import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
+import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { dia } from "../lib/format";
 import type { CondicionPortes, DescripcionTipoAcreedor, Opcion, Proveedor, RegimenIvaProveedor, TipoAcreedor } from "../lib/tipos";
 
@@ -217,6 +218,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     onEliminado: (mensaje) => onGuardado(undefined, mensaje),
     onCambio,
   });
+  const bloqueos = useBloqueos(editando?.sujetoId);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   // Tipos de IVA que puede proponer su ficha: los de la clase de su régimen (en el general, los españoles).
@@ -354,6 +356,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
       {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
+      <MarcaBloqueo rol="proveedor" lista={bloqueos.lista} />
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>
@@ -589,6 +592,17 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     },
     ...(adicionales.campos.length > 0
       ? [{ id: "adicionales", titulo: "Datos adicionales", contenido: <PestanaCamposPersonalizados estado={adicionales} prefijo="pr" /> }]
+      : []),
+    ...(editando?.sujetoId
+      ? [
+          {
+            id: "bloqueos",
+            titulo: "Bloqueos",
+            contenido: (
+              <PestanaBloqueos estado={bloqueos} rol="proveedor" prefijo="pr" articulo={editando.esAcreedor ? "el acreedor" : "el proveedor"} onCambio={onCambio} />
+            ),
+          },
+        ]
       : []),
     {
       id: "notas",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { crearApi, ApiError } from "./api";
+import { crearApi, ApiError, escucharAvisos, leerAvisos } from "./api";
 
 function respuestaJson(datos: unknown, ok = true, status = 200): Response {
   return {
@@ -73,5 +73,37 @@ describe("cliente API", () => {
 
     fetchFn.mockResolvedValueOnce(respuestaJson({ title: "El mandato no existe.", codigo: "mandato.no_encontrado" }, false, 404));
     await expect(api.archivo("/sujetos/mandatos/x/pdf")).rejects.toMatchObject({ message: "El mandato no existe.", status: 404, codigo: "mandato.no_encontrado" });
+  });
+
+  it("avisa a quien escucha de los avisos de una operación hecha (X-Avisos) y no de los de un error", async () => {
+    const recibidos: string[][] = [];
+    const baja = escucharAvisos((a) => recibidos.push(a));
+    const cabecera = encodeURIComponent(JSON.stringify(["El proveedor X tiene un aviso en compras: portes.", ""]));
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 204, headers: new Headers({ "X-Avisos": cabecera }), json: async () => null } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: false, status: 409, headers: new Headers({ "content-type": "application/json", "X-Avisos": cabecera }),
+        json: async () => ({ title: "Bloqueado" }),
+      } as unknown as Response)
+      .mockResolvedValueOnce(respuestaJson({ id: 1 }));
+    const api = crearApi(fetchFn, () => "t");
+
+    await api.del("/x/1");
+    await expect(api.post("/x", {})).rejects.toBeInstanceOf(ApiError);
+    await api.get("/x");
+    expect(recibidos).toEqual([["El proveedor X tiene un aviso en compras: portes."]]);
+
+    baja();
+    fetchFn.mockResolvedValueOnce({ ok: true, status: 204, headers: new Headers({ "X-Avisos": cabecera }), json: async () => null } as unknown as Response);
+    await api.del("/x/2");
+    expect(recibidos).toHaveLength(1);
+  });
+
+  it("una cabecera de avisos mal formada se ignora", () => {
+    expect(leerAvisos(null)).toEqual([]);
+    expect(leerAvisos("%E0%A4%A")).toEqual([]);
+    expect(leerAvisos(encodeURIComponent("{\"a\":1}"))).toEqual([]);
+    expect(leerAvisos(encodeURIComponent(JSON.stringify(["uno", 2, "dos"])))).toEqual(["uno", "dos"]);
   });
 });

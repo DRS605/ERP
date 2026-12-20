@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
+import { MarcaBloqueo, tieneBloqueo, useBloqueosVigentes } from "../components/BloqueosTercero";
 import type { DescripcionTipoAcreedor, Proveedor, TipoAcreedor } from "../lib/tipos";
 import { FichaProveedor } from "./FichaProveedor";
 
@@ -31,11 +32,14 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
   const [busqueda, setBusqueda] = useState("");
   const [ficha, setFicha] = useState<FichaAbierta | null>(null);
   const [verBajas, setVerBajas] = useState(false);
+  const [soloBloqueados, setSoloBloqueados] = useState(false);
 
   const cargar = useCallback(() => {
     api.get<Proveedor[]>(verBajas ? "/proveedores?incluirInactivos=true" : "/proveedores").then(setProveedores).catch((e: Error) => setError(e.message));
   }, [verBajas]);
   useEffect(cargar, [cargar]);
+  // Las marcas de bloqueo se leen de nuevo cada vez que se recarga la lista (al guardar, bloquear o levantar).
+  const bloqueos = useBloqueosVigentes(proveedores);
   useEffect(() => {
     api.get<DescripcionTipoAcreedor[]>("/proveedores/tipos-acreedor").then((t) => setTiposAcreedor(t ?? [])).catch(() => setTiposAcreedor([]));
   }, []);
@@ -51,13 +55,15 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
       ),
     [proveedores, clase, filtroTipo],
   );
+  const conBloqueo = useMemo(() => deLaClase.filter((p) => tieneBloqueo("proveedor", bloqueos, p.sujetoId)), [deLaClase, bloqueos]);
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return deLaClase;
-    return deLaClase.filter((p) =>
+    const base = soloBloqueados ? conBloqueo : deLaClase;
+    if (!q) return base;
+    return base.filter((p) =>
       [p.codigo, p.nombre, p.nombreComercial, p.nifFiscal, p.nifIva, p.poblacion, p.email, nombreTipo(p.tipoAcreedor)].some((v) => (v ?? "").toLowerCase().includes(q)),
     );
-  }, [deLaClase, busqueda, nombreTipo]);
+  }, [deLaClase, conBloqueo, soloBloqueados, busqueda, nombreTipo]);
   const cuantos = (c: Clase) => (proveedores ?? []).filter((p) => (c === "todos" ? true : c === "acreedores" ? p.esAcreedor : !p.esAcreedor)).length;
 
   const columnas: Columna<Proveedor>[] = [
@@ -69,6 +75,7 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
         <>
           <strong>{p.nombre}</strong>
           {p.activo === false && <span className="pill err marca-baja">De baja</span>}
+          {p.sujetoId && <MarcaBloqueo rol="proveedor" lista={bloqueos.get(p.sujetoId) ?? []} clase="marca-baja" />}
         </>
       ),
     },
@@ -104,6 +111,11 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
             </select>
           )}
           <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          {(conBloqueo.length > 0 || soloBloqueados) && (
+            <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
+              Con bloqueo <span className="cuenta">{conBloqueo.length}</span>
+            </button>
+          )}
           <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
             {verBajas ? "Mostrando bajas" : "Incluir bajas"}
           </button>
@@ -124,6 +136,8 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
             vacio={
               busqueda || filtroTipo
                 ? "Ninguno coincide con la búsqueda."
+                : soloBloqueados
+                  ? "Ninguno tiene bloqueos ni avisos vigentes."
                 : clase === "acreedores"
                   ? "Aún no hay acreedores. Da de alta el primero."
                   : "Aún no hay proveedores. Crea el primero."

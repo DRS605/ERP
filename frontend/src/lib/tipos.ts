@@ -309,3 +309,43 @@ export interface RiesgosClientes {
   superados: number;
   clientes: RiesgoClienteResumen[];
 }
+
+/** Proceso que cubre un bloqueo de tercero: un grupo (ventas, compras, todo) o una operación concreta. */
+export type ProcesoBloqueado =
+  | "Ventas"
+  | "Compras"
+  | "Todo"
+  | "Presupuestos"
+  | "PedidosVenta"
+  | "AlbaranesVenta"
+  | "FacturasVenta"
+  | "Cobros"
+  | "PedidosCompra"
+  | "RecepcionesCompra"
+  | "FacturasCompra"
+  | "Pagos";
+
+/** Bloqueo impide la operación; Aviso la deja hacer y avisa de su motivo. */
+export type NivelBloqueo = "Bloqueo" | "Aviso";
+
+/** A qué lado del tercero toca: cliente (Venta), proveedor (Compra) o a los dos (Todo). */
+export type AmbitoBloqueo = "Venta" | "Compra" | "Todo";
+
+/** Bloqueo o aviso de un tercero en la empresa activa (GET /sujetos/{id}/bloqueos y /sujetos/bloqueos/vigentes). */
+export interface BloqueoTercero {
+  id: string;
+  sujetoId: string;
+  proceso: ProcesoBloqueado;
+  motivo: string;
+  fechaInicio?: string | null;
+  fechaFin?: string | null;
+  activo: boolean;
+  nivel: NivelBloqueo;
+  /** Activo y dentro de su vigencia hoy. */
+  vigente: boolean;
+  ambito: AmbitoBloqueo;
+  creadoPor?: string | null;
+  creadoEn?: string | null;
+  levantadoEn?: string | null;
+  levantadoPor?: string | null;
+}

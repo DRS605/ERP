@@ -77,6 +77,9 @@ builder.Services.AgregarModuloAnalitica(builder.Configuration);
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, AlxorCore.Api.Comun.PublicadorEventosIntegraciones>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCore.Api.Comun.ComprobadorUso>();
 
+// Avisos de la operación (p. ej. el aviso puesto en la ficha de un tercero): viajan en la cabecera X-Avisos.
+builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IAvisosPeticion, AlxorCore.Nucleo.Aplicacion.AvisosPeticion>();
+
 // Cerrojo distribuido para que cada proceso en segundo plano se ejecute en una sola instancia
 // cuando la aplicación esté escalada horizontalmente (varias réplicas).
 builder.Services.AddSingleton<AlxorCore.Api.Comun.CerrojoTareas>();
@@ -245,6 +248,7 @@ app.MapHealthChecks("/salud/listo", new Microsoft.AspNetCore.Diagnostics.HealthC
 
 // Auditoría: registra las operaciones que modifican datos (tras autenticar, para conocer al autor).
 app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareAuditoria>();
+app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareAvisos>();
 
 app.MapGet("/salud", () => Results.Ok(new { estado = "ok" }))
     .WithTags("Salud")

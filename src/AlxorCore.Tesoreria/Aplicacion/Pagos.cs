@@ -25,7 +25,8 @@ internal static class Pagos
 {
     public static async Task<Resultado<(EmpresaDto Empresa, List<PagoProveedor> Lista, List<string> Omitidos)>> RecopilarAsync(
         Guid empresaId, GenerarPagosComando comando, IConsultaGastos gastos, IConsultaProveedores proveedores,
-        IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IConsultaCuentasTerceros cuentas, bool exigeIban, CancellationToken ct)
+        IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IConsultaCuentasTerceros cuentas, bool exigeIban, CancellationToken ct,
+        ControlBloqueosTercero? bloqueos = null)
     {
         if (comando.GastoIds is null || comando.GastoIds.Count == 0)
         {
@@ -67,6 +68,14 @@ internal static class Pagos
                 ? (await cuentas.PredeterminadasAsync([sujetoId], UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false)).GetValueOrDefault(sujetoId)
                 : null;
             var nombre = proveedor?.Nombre ?? gasto.ProveedorTexto ?? gasto.Concepto;
+
+            // Proveedor con los pagos bloqueados (o bloqueado para todo): no entra en la remesa.
+            if (proveedor is not null && bloqueos is not null
+                && await bloqueos.ProveedorAsync(proveedor, ProcesoBloqueado.Pagos, comando.FechaPago, ct).ConfigureAwait(false) is { } bloqueo)
+            {
+                omitidos.Add($"{gasto.Concepto}: {bloqueo.Mensaje}");
+                continue;
+            }
             if (exigeIban)
             {
                 var motivo = cuenta is null ? "el proveedor no tiene cuenta para pagarle (pestaña Bancos)."

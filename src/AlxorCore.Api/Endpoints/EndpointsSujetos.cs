@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using AlxorCore.Api.Comun;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
@@ -164,13 +165,21 @@ public static class EndpointsSujetos
         sujetos.MapGet("/mandatos/{mid:guid}/pdf", MandatoPdfAsync)
             .WithSummary("Impreso del mandato (orden de domiciliación SEPA CORE o B2B) para que lo firme el deudor.").RequierePermiso(Permisos.ClienteLeer);
 
-        // --- Bloqueos de tercero por proceso (ventas/compras) en la empresa activa ---
+        // --- Bloqueos y avisos de tercero por proceso en la empresa activa ---
+        sujetos.MapGet("/bloqueos/vigentes", async (ListarBloqueosVigentes caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(ct).ConfigureAwait(false)))
+            .WithSummary("Bloqueos y avisos vigentes hoy en la empresa activa (para marcar las listas de clientes y proveedores).")
+            .RequierePermiso(Permisos.ClienteLeer);
         sujetos.MapGet("/{id:guid}/bloqueos", async (Guid id, ListarBloqueosTercero caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false)))
-            .WithSummary("Bloqueos de un tercero (por proceso) en la empresa activa.").RequierePermiso(Permisos.ClienteLeer);
-        sujetos.MapPost("/{id:guid}/bloqueos", (Guid id, DatosBloqueoTercero datos, IContextoEmpresa contexto, CrearBloqueoTercero caso, CancellationToken ct) => CrearBloqueoAsync(id, datos, contexto, caso, ct))
-            .WithSummary("Bloquea un tercero para ventas, compras o todo (con motivo y vigencia).").RequierePermiso(Permisos.ClienteGestionar);
-        sujetos.MapDelete("/bloqueos/{bid:guid}", async (Guid bid, LevantarBloqueoTercero caso, CancellationToken ct) => (await caso.EjecutarAsync(bid, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Levanta (desactiva) un bloqueo de tercero.").RequierePermiso(Permisos.ClienteGestionar);
+            .WithSummary("Bloqueos y avisos de un tercero en la empresa activa: los activos y el histórico de los levantados.").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/bloqueos", CrearBloqueoAsync)
+            .WithSummary("Bloquea un tercero o le pone un aviso en un proceso (ventas, compras, una operación concreta, cobros, pagos o todo), con motivo y vigencia.")
+            .RequierePermiso(Permisos.TerceroBloquear);
+        sujetos.MapPut("/bloqueos/{bid:guid}", async (Guid bid, DatosBloqueoTercero datos, ModificarBloqueoTercero caso, CancellationToken ct) =>
+                (await caso.EjecutarAsync(bid, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia un bloqueo activo: proceso, nivel (bloqueo o aviso), motivo o vigencia.").RequierePermiso(Permisos.TerceroBloquear);
+        sujetos.MapDelete("/bloqueos/{bid:guid}", async (Guid bid, ClaimsPrincipal usuario, LevantarBloqueoTercero caso, CancellationToken ct) =>
+                (await caso.EjecutarAsync(bid, usuario.NombreVisible(), ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Levanta un bloqueo: deja de aplicarse y queda en el histórico con quién y cuándo lo levantó.").RequierePermiso(Permisos.TerceroBloquear);
 
         return rutas;
     }
@@ -213,14 +222,15 @@ public static class EndpointsSujetos
         return r.EsCorrecto ? Results.File(r.Valor.Contenido, "application/pdf", r.Valor.NombreArchivo) : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> CrearBloqueoAsync(Guid sujetoId, DatosBloqueoTercero datos, IContextoEmpresa contexto, CrearBloqueoTercero caso, CancellationToken ct)
+    private static async Task<IResult> CrearBloqueoAsync(Guid id, DatosBloqueoTercero datos, ClaimsPrincipal usuario, IContextoEmpresa contexto,
+        CrearBloqueoTercero caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, sujetoId, datos, ct).ConfigureAwait(false)).AOk();
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, datos, usuario.NombreVisible(), ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> CondicionesAsync(TipoTercero tipo, Guid terceroId, ObtenerCondicionesTercero caso, CancellationToken ct) =>

@@ -32,11 +32,13 @@ public sealed class GenerarTransferenciasSepa
     private readonly IConsultaEmpresas _empresas;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IConsultaCuentasTerceros _cuentas;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public GenerarTransferenciasSepa(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
-        IConsultaCuentasTerceros cuentas, IReloj reloj)
+        IConsultaCuentasTerceros cuentas, ControlBloqueosTercero bloqueos, IReloj reloj)
     {
+        _bloqueos = bloqueos;
         _gastos = gastos;
         _proveedores = proveedores;
         _empresas = empresas;
@@ -48,7 +50,7 @@ public sealed class GenerarTransferenciasSepa
     public async Task<Resultado<RemesaPagoDto>> EjecutarAsync(Guid empresaId, GenerarPagosComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, _cuentas, exigeIban: true, ct).ConfigureAwait(false);
+        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, _cuentas, exigeIban: true, ct, _bloqueos).ConfigureAwait(false);
         if (recogida.EsFallo)
         {
             return Resultado.Fallo<RemesaPagoDto>(recogida.Error);

@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { ESTADOS_RIESGO } from "../components/RiesgoCliente";
+import { MarcaBloqueo, tieneBloqueo, useBloqueosVigentes } from "../components/BloqueosTercero";
 import { eur } from "../lib/format";
 import type { Cliente, RiesgoClienteResumen, RiesgosClientes } from "../lib/tipos";
 import { FichaCliente } from "./FichaCliente";
@@ -21,6 +22,7 @@ export function Clientes() {
   const [busqueda, setBusqueda] = useState("");
   const [ficha, setFicha] = useState<FichaAbierta | null>(null);
   const [verBajas, setVerBajas] = useState(false);
+  const [soloBloqueados, setSoloBloqueados] = useState(false);
 
   const cargar = useCallback(() => {
     api.get<Cliente[]>(verBajas ? "/clientes?incluirInactivos=true" : "/clientes").then(setClientes).catch((e: Error) => setError(e.message));
@@ -30,17 +32,21 @@ export function Clientes() {
       .catch(() => setRiesgos(new Map()));
   }, [verBajas]);
   useEffect(cargar, [cargar]);
+  // Las marcas de bloqueo se leen de nuevo cada vez que se recarga la lista (al guardar, bloquear o levantar).
+  const bloqueos = useBloqueosVigentes(clientes);
+  const conBloqueo = useMemo(() => (clientes ?? []).filter((c) => tieneBloqueo("cliente", bloqueos, c.sujetoId)), [clientes, bloqueos]);
 
   const abrirNuevo = () => setFicha((f) => ({ cliente: null, apertura: (f?.apertura ?? 0) + 1 }));
   const abrirEdicion = (c: Cliente) => setFicha((f) => ({ cliente: c, apertura: (f?.apertura ?? 0) + 1 }));
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!clientes || !q) return clientes ?? [];
-    return clientes.filter((c) =>
+    const base = soloBloqueados ? conBloqueo : clientes ?? [];
+    if (!q) return base;
+    return base.filter((c) =>
       [c.codigo, c.nombre, c.nombreComercial, c.nifFiscal, c.nifIva, c.poblacion, c.email].some((v) => (v ?? "").toLowerCase().includes(q)),
     );
-  }, [clientes, busqueda]);
+  }, [clientes, busqueda, soloBloqueados, conBloqueo]);
 
   const columnas: Columna<Cliente>[] = [
     { clave: "codigo", titulo: "Código", render: (c) => (c.codigo ? <span className="mono">{c.codigo}</span> : "—") },
@@ -68,8 +74,12 @@ export function Clientes() {
     {
       clave: "estado",
       titulo: "Estado",
-      render: (c) =>
-        c.activo === false ? <span className="pill err">De baja</span> : c.esPotencial ? <span className="pill warn">Potencial</span> : <span className="pill ok">Activo</span>,
+      render: (c) => (
+        <span className="marcas">
+          {c.activo === false ? <span className="pill err">De baja</span> : c.esPotencial ? <span className="pill warn">Potencial</span> : <span className="pill ok">Activo</span>}
+          {c.sujetoId && <MarcaBloqueo rol="cliente" lista={bloqueos.get(c.sujetoId) ?? []} />}
+        </span>
+      ),
     },
   ];
 
@@ -79,6 +89,11 @@ export function Clientes() {
         <h1>Clientes</h1>
         <div className="acciones-lista">
           <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          {(conBloqueo.length > 0 || soloBloqueados) && (
+            <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
+              Con bloqueo <span className="cuenta">{conBloqueo.length}</span>
+            </button>
+          )}
           <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
             {verBajas ? "Mostrando bajas" : "Incluir bajas"}
           </button>
@@ -96,7 +111,9 @@ export function Clientes() {
             filas={filtrados}
             claveFila={(c) => c.id}
             onFila={abrirEdicion}
-            vacio={busqueda ? "Ningún cliente coincide con la búsqueda." : "Aún no hay clientes. Crea el primero."}
+            vacio={
+              busqueda ? "Ningún cliente coincide con la búsqueda." : soloBloqueados ? "Ningún cliente tiene bloqueos ni avisos vigentes." : "Aún no hay clientes. Crea el primero."
+            }
           />
         </div>
       )}

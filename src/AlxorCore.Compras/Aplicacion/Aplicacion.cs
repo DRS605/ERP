@@ -221,14 +221,14 @@ public sealed class CrearPedido
     private readonly IRepositorioPedidos _pedidos;
     private readonly IRepositorioSolicitudes _solicitudes;
     private readonly IConsultaProveedores _proveedores;
-    private readonly IBloqueosTercero _bloqueos;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
     private readonly IRepositorioTransportistas? _transportistas;
 
-    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
+    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
         IRepositorioTransportistas? transportistas = null)
     {
         _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
@@ -256,15 +256,10 @@ public sealed class CrearPedido
             ficha = proveedor;
             proveedorTexto = proveedor.Nombre;
 
-            // Veta el pedido si el proveedor está bloqueado para compras en la empresa activa.
-            if (proveedor.SujetoId is { } sujetoId)
+            // Proveedor bloqueado para pedidos de compra (o para compras) en la empresa activa: no se le pide.
+            if (await _bloqueos.ProveedorAsync(proveedor, ProcesoBloqueado.PedidosCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
             {
-                var fechaBloqueo = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-                var motivo = await _bloqueos.MotivoBloqueoActivoAsync(sujetoId, ProcesoBloqueado.Compras, fechaBloqueo, ct).ConfigureAwait(false);
-                if (motivo is not null)
-                {
-                    return Resultado.Fallo<PedidoDto>(Error.Conflicto("proveedor.bloqueado", $"Proveedor bloqueado para compras: {motivo}"));
-                }
+                return Resultado.Fallo<PedidoDto>(bloqueo);
             }
         }
 
@@ -482,11 +477,13 @@ public sealed class RecibirMercancia
     private readonly IReloj _reloj;
     private readonly IEntradaInventarioCompras? _inventario;
     private readonly IAsignacionVentas? _asignacionVentas;
+    private readonly ControlBloqueosTercero _bloqueos;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
-        EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida,
+        EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos,
         IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null)
     {
+        _bloqueos = bloqueos;
         _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad;
         _encolarSalida = encolarSalida; _despacharSalida = despacharSalida;
         _reloj = reloj; _inventario = inventario; _asignacionVentas = asignacionVentas;
@@ -505,6 +502,13 @@ public sealed class RecibirMercancia
         if (recepciones.Count == 0)
         {
             return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.sin_lineas", "Indica qué se ha recibido."));
+        }
+
+        // Proveedor bloqueado para recepciones (o para compras): no se le admite mercancía.
+        if (pedido.ProveedorId is { } proveedorId
+            && await _bloqueos.ProveedorAsync(proveedorId, ProcesoBloqueado.RecepcionesCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<AlbaranDto>(bloqueo);
         }
 
         var registro = pedido.RegistrarRecepcion(recepciones);

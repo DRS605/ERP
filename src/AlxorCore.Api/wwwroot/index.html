@@ -346,6 +346,9 @@
     .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 20px; border-radius:12px; font-weight:600; font-size:14px; box-shadow:0 10px 30px rgba(0,0,0,.25); z-index:50; opacity:0; transition:opacity .2s, transform .2s; }
     .toast.show { opacity:1; transform:translateX(-50%) translateY(-4px); }
     .toast.ok { background:var(--pos); } .toast.err { background:var(--neg); }
+    .avisos-api { position:fixed; bottom:24px; right:24px; display:flex; flex-direction:column; gap:8px; z-index:60; max-width:380px; }
+    .aviso-api { display:flex; gap:12px; align-items:flex-start; background:var(--surface,#fff); border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:12px; padding:12px 14px; box-shadow:0 10px 30px rgba(0,0,0,.15); font-size:13.5px; }
+    .aviso-api > div { flex:1; }
     .avatar.mini { width:26px; height:26px; font-size:11px; border-radius: 8px; display:inline-grid; vertical-align:middle; margin-right:8px; }
     .empty { padding: 46px 20px; text-align:center; color: var(--muted); }
     .empty .big { width:52px; height:52px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); display:grid; place-items:center; margin: 0 auto 14px; }
@@ -749,7 +752,24 @@
       if (token) h["Authorization"]="Bearer "+token;
       const r = await fetch(API+path, Object.assign({}, opts, { headers:h }));
       if (!r.ok){ let m=""; try{m=(await r.json()).title||""}catch{}; throw new Error(m||("HTTP "+r.status)); }
+      mostrarAvisosApi(r.headers.get("X-Avisos"));
       const ct = r.headers.get("content-type")||""; return ct.includes("json") ? r.json() : r.text();
+    }
+    // Avisos de una operación hecha (cabecera X-Avisos, p. ej. un aviso puesto al cliente): se quedan hasta cerrarlos.
+    function leerAvisosApi(valor){
+      if(!valor) return [];
+      try{ const d=JSON.parse(decodeURIComponent(valor)); return Array.isArray(d)?d.filter(x=>typeof x==="string"&&x.trim()):[]; }catch{ return []; }
+    }
+    function mostrarAvisosApi(valor){
+      const avisos=leerAvisosApi(valor); if(!avisos.length) return;
+      let caja=document.getElementById("avisosApi");
+      if(!caja){ caja=document.createElement("div"); caja.id="avisosApi"; caja.className="avisos-api"; document.body.appendChild(caja); }
+      const yaEstan=[...caja.querySelectorAll(".aviso-api-texto")].map(e=>e.textContent);
+      avisos.filter(a=>!yaEstan.includes(a)).forEach(a=>{
+        const el=document.createElement("div"); el.className="aviso-api"; el.setAttribute("role","alert");
+        el.innerHTML=`<div><strong>Aviso</strong><div class="aviso-api-texto">${cpEscapar(a)}</div></div><button type="button" class="btn small ghost" aria-label="Cerrar aviso" onclick="this.parentElement.remove()">✕</button>`;
+        caja.appendChild(el);
+      });
     }
 
     async function entrar() {
@@ -1629,7 +1649,8 @@
       let activos = false;
       cfg.filtros.forEach(f => { const el = document.getElementById('lf_'+f.id); if (!el) return; const v = (el.value||'').trim(); if (v !== '') { qs.set(f.param, v); activos = true; } });
       res.innerHTML = '<div class="muted">Cargando…</div>';
-      let pg; try { pg = await api(`${cfg.endpoint}?${qs.toString()}`); } catch(e){ res.innerHTML = `<p class="muted">Error: ${e.message}</p>`; return; }
+      // cfg.antes: datos que la fila necesita frescos en cada carga (p. ej. las marcas de bloqueo), en paralelo con la página.
+      let pg; try { [pg] = await Promise.all([api(`${cfg.endpoint}?${qs.toString()}`), cfg.antes ? Promise.resolve().then(cfg.antes).catch(()=>{}) : null]); } catch(e){ res.innerHTML = `<p class="muted">Error: ${e.message}</p>`; return; }
       if (!pg.total){ res.innerHTML = activos ? '<div class="empty"><h3>Sin resultados</h3><p class="muted">No hay registros con esos filtros. Prueba a ampliar la búsqueda o pulsa Limpiar.</p></div>' : vacio(...cfg.vacio); return; }
       const sel=cfg.seleccion;
       let cab=cfg.cabecera, cuerpo;
@@ -2275,7 +2296,7 @@
         +`<button class="actbtn" title="Editar" onclick="editarCliente('${c.id}')">${_actIcon.edit}</button>`
         +`</div>`;};
       listaServidor({
-        clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc, claseTabla:"lista-limpia",
+        clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc, claseTabla:"lista-limpia", antes:cargarBloqueos,
         resumen: async ()=>{
           const cs=await api("/clientes?incluirInactivos=true").catch(()=>[]);
           const tot=cs.length, act=cs.filter(c=>c.activo!==false).length, conCom=cs.filter(c=>c.comercialId).length, conTar=cs.filter(c=>c.tarifaId).length;
@@ -2291,7 +2312,7 @@
         cabecera:`<tr><th>Código</th><th>Cliente</th><th>NIF</th><th class="num">IRPF</th><th>Cuenta</th><th class="right">Acciones</th></tr>`,
         fila:c=>`<tr>`
           +`<td class="mono"><strong>${c.codigo||"—"}</strong></td>`
-          +`<td>${_cliCell(c.nombre, c.email||'', marcaBaja(c))}</td>`
+          +`<td>${_cliCell(c.nombre, c.email||'', marcaBaja(c)+marcaBloqueo(c,"cliente"))}</td>`
           +`<td class="muted mono">${c.nifFiscal||"—"}</td>`
           +`<td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td>`
           +`<td class="muted mono">${_ctaTercero[c.id]||"—"}</td>`
@@ -2311,6 +2332,22 @@
     }
     // Marca de un cliente o proveedor dado de baja en su lista (solo aparece con el filtro Estado «De alta y de baja»).
     const marcaBaja=t=>t.activo===false?` <span class="pill neg" title="${t.fechaBaja?"De baja desde el "+new Date(t.fechaBaja).toLocaleDateString("es-ES"):"De baja"}">De baja</span>`:"";
+    // Bloqueos y avisos vigentes por sujeto, para marcar las listas de clientes (lo de ventas) y proveedores (lo de compras).
+    let _bloqueosVig={};
+    async function cargarBloqueos(){
+      const l=await api("/sujetos/bloqueos/vigentes").catch(()=>[]);
+      _bloqueosVig={}; (l||[]).forEach(b=>{ (_bloqueosVig[b.sujetoId]=_bloqueosVig[b.sujetoId]||[]).push(b); });
+    }
+    const _ambitosBloqueo={cliente:["Venta","Todo"],proveedor:["Compra","Todo"]};
+    const _procesoBloqueo={Todo:"Todo",Ventas:"Ventas",Presupuestos:"Presupuestos",PedidosVenta:"Pedidos de venta",AlbaranesVenta:"Albaranes de venta",FacturasVenta:"Facturas de venta",Cobros:"Cobros por remesa",Compras:"Compras",PedidosCompra:"Pedidos de compra",RecepcionesCompra:"Recepciones de compra",FacturasCompra:"Facturas de compra",Pagos:"Pagos"};
+    function marcaBloqueo(t,rol){
+      const vig=(_bloqueosVig[t.sujetoId]||[]).filter(b=>b.vigente&&_ambitosBloqueo[rol].includes(b.ambito));
+      const bl=vig.filter(b=>b.nivel==="Bloqueo"), av=vig.filter(b=>b.nivel==="Aviso");
+      const motivos=xs=>cpEscapar(xs.map(b=>(_procesoBloqueo[b.proceso]||b.proceso)+": "+b.motivo).join("\n"));
+      if(bl.length) return ` <span class="pill neg" title="${motivos(bl)}">Bloqueado</span>`;
+      if(av.length) return ` <span class="pill wait" title="${motivos(av)}">Con aviso</span>`;
+      return "";
+    }
     // Subcuenta de cada tercero (id → cuenta) para la columna «Cuenta» de las listas de clientes y proveedores.
     const _ctaTercero={};
     async function cargarCtasTercero(tipos){
@@ -2325,14 +2362,14 @@
       const ini = n => `<span class="avatar mini">${(n||'?').slice(0,1).toUpperCase()}</span>`;
       const pago=c=>({NoIndicada:"—",Transferencia:"Transferencia",Domiciliacion:"Domiciliación",Efectivo:"Efectivo",Tarjeta:"Tarjeta",Pagare:"Pagaré",Confirming:"Confirming",Otro:"Otro"}[c]||"—");
       listaServidor({
-        clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores", claseTabla:"lista-limpia",
+        clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores", claseTabla:"lista-limpia", antes:cargarBloqueos,
         acciones:`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('proveedores')">↥ Importar CSV</button><button class="btn small" onclick="nuevoProveedor()">+ Nuevo proveedor</button></div>`,
         filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"},
           {id:"pv_clase",param:"clase",tipo:"select",label:"Clase",opciones:[["","Proveedores y acreedores"],["proveedor","Proveedores"],["acreedor","Acreedores"]]},
           {id:"pv_tacr",param:"tipoAcreedor",tipo:"select",label:"Tipo de acreedor",opciones:[["","Todos los tipos"],...Object.entries(TIPOS_ACREEDOR)]},
           {id:"pv_est",param:"incluirInactivos",tipo:"select",label:"Estado",opciones:[["","De alta"],["true","De alta y de baja"]]}],
         cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Forma de pago</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${cpEscapar(p.nombre)}</strong>${marcaBaja(p)}</td><td>${p.esAcreedor?`<span class="pill wait">Acreedor${p.tipoAcreedor?" · "+(TIPOS_ACREEDOR[p.tipoAcreedor]||p.tipoAcreedor):""}</span>`:'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${_ctaTercero[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
+        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${cpEscapar(p.nombre)}</strong>${marcaBaja(p)}${marcaBloqueo(p,"proveedor")}</td><td>${p.esAcreedor?`<span class="pill wait">Acreedor${p.tipoAcreedor?" · "+(TIPOS_ACREEDOR[p.tipoAcreedor]||p.tipoAcreedor):""}</span>`:'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${_ctaTercero[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
         vacio:["proveedores","Sin proveedores todavía","Da de alta a tus proveedores para asociarlos a tus gastos.",`<button class="btn small" onclick="nuevoProveedor()">+ Nuevo proveedor</button>`],
       });
     }

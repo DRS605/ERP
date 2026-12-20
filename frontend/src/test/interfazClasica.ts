@@ -18,6 +18,8 @@ export interface RespuestaFalsa {
   estado?: number;
   cuerpo?: unknown;
   tipo?: string;
+  /** Cabeceras de la respuesta además de Content-Type (p. ej. X-Avisos). */
+  cabeceras?: Record<string, string>;
 }
 
 type Responder = RespuestaFalsa | ((p: Peticion) => RespuestaFalsa);
@@ -95,7 +97,10 @@ export function cargarInterfazClasica(): InterfazClasica {
     return {
       ok: estado >= 200 && estado < 300,
       status: estado,
-      headers: { get: (h: string) => (h.toLowerCase() === "content-type" ? tipo : null) },
+      headers: {
+        get: (h: string) =>
+          h.toLowerCase() === "content-type" ? tipo : (Object.entries(r.cabeceras ?? {}).find(([k]) => k.toLowerCase() === h.toLowerCase())?.[1] ?? null),
+      },
       json: async () => JSON.parse(texto),
       text: async () => texto,
       blob: async () => new win.Blob([texto], { type: tipo }),

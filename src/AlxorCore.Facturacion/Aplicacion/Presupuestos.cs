@@ -4,6 +4,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -67,11 +68,13 @@ public sealed class CrearPresupuesto
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly IIvaPorClase _ivaPorClase;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public CrearPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase, IReloj reloj)
+        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, IReloj reloj)
     {
+        _bloqueos = bloqueos;
         _resolverIva = resolverIva;
         _ivaPorClase = ivaPorClase;
         _clientes = clientes;
@@ -94,6 +97,11 @@ public sealed class CrearPresupuesto
         if (!cliente.Activo)
         {
             return Resultado.Fallo<PresupuestoDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
+        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.Presupuestos, null, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(bloqueo);
         }
 
         // Mismo IVA que tendrá la factura: catálogo de la empresa y régimen de IVA de la ficha del cliente.
@@ -135,10 +143,12 @@ public sealed class ActualizarPresupuesto
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly IIvaPorClase _ivaPorClase;
+    private readonly ControlBloqueosTercero _bloqueos;
 
     public ActualizarPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase)
+        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos)
     {
+        _bloqueos = bloqueos;
         _resolverIva = resolverIva;
         _ivaPorClase = ivaPorClase;
         _clientes = clientes;
@@ -161,6 +171,11 @@ public sealed class ActualizarPresupuesto
         if (cliente is null)
         {
             return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
+        }
+
+        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.Presupuestos, null, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(bloqueo);
         }
 
         var regimen = await RegimenIvaVenta.ResolverAsync(presupuesto.EmpresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);

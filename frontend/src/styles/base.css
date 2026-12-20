@@ -626,6 +626,19 @@ html.embebida body {
 .marca-baja {
   margin-left: 8px;
 }
+/* Varias marcas en una celda (estado y bloqueo). */
+.marcas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+/* Cuántos hay, dentro de un botón de filtro («Con bloqueo 2»). */
+.btn .cuenta {
+  font-weight: 500;
+  opacity: 0.75;
+  margin-left: 2px;
+}
 .tarjeta-lista {
   background: var(--surface);
   border: 1px solid var(--line);

@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -160,12 +161,14 @@ public sealed class CrearFacturaRecurrente
     private readonly IRepositorioFacturasRecurrentes _repositorio;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaBasico? _resolverIva;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public CrearFacturaRecurrente(
         IConsultaClientes clientes, IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio,
-        IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj, IResolverIvaBasico? resolverIva = null)
+        IUnidadDeTrabajoFacturacion unidadDeTrabajo, ControlBloqueosTercero bloqueos, IReloj reloj, IResolverIvaBasico? resolverIva = null)
     {
+        _bloqueos = bloqueos;
         _clientes = clientes;
         _productos = productos;
         _repositorio = repositorio;
@@ -197,6 +200,12 @@ public sealed class CrearFacturaRecurrente
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<FacturaRecurrenteDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+        }
+
+        // Una recurrente es una serie de facturas: no se programa a un cliente bloqueado para facturarle.
+        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.FacturasVenta, null, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<FacturaRecurrenteDto>(bloqueo);
         }
 
         var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas, _productos, empresaId, _resolverIva, ct).ConfigureAwait(false);
@@ -326,7 +335,8 @@ public sealed class ObtenerFacturaRecurrente
 }
 
 /// <summary>Resultado de un proceso de emisión automática.</summary>
-public sealed record ResultadoEmisionRecurrente(int Emitidas, IReadOnlyList<Guid> FacturasCreadas);
+/// <param name="Omitidas">Recurrencias vencidas que no se pudieron emitir y por qué (cliente bloqueado, de baja…); se reintentan la próxima vez.</param>
+public sealed record ResultadoEmisionRecurrente(int Emitidas, IReadOnlyList<Guid> FacturasCreadas, IReadOnlyList<string>? Omitidas = null);
 
 /// <summary>
 /// Caso de uso central de la facturación automática: emite todas las recurrencias vencidas de la
@@ -355,6 +365,7 @@ public sealed class EmitirFacturasRecurrentesVencidas
         var vencidas = await _repositorio.ListarVencidasAsync(hoy, ct).ConfigureAwait(false);
 
         var creadas = new List<Guid>();
+        var omitidas = new List<string>();
         foreach (var recurrente in vencidas)
         {
             var comando = new EmitirFacturaComando(
@@ -368,7 +379,9 @@ public sealed class EmitirFacturasRecurrentesVencidas
             var factura = await _emitir.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
             if (factura.EsFallo)
             {
-                // Una recurrencia mal configurada no debe frenar al resto; se omite y se sigue.
+                // Una recurrencia que no se puede emitir no frena al resto: se omite (queda vencida y se
+                // reintenta en la siguiente pasada) y se dice por qué.
+                omitidas.Add($"{recurrente.Nombre}: {factura.Error.Mensaje}");
                 continue;
             }
 
@@ -377,6 +390,6 @@ public sealed class EmitirFacturasRecurrentesVencidas
             creadas.Add(factura.Valor.Id);
         }
 
-        return Resultado.Ok(new ResultadoEmisionRecurrente(creadas.Count, creadas));
+        return Resultado.Ok(new ResultadoEmisionRecurrente(creadas.Count, creadas, omitidas));
     }
 }

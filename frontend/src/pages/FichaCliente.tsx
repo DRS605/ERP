@@ -9,6 +9,7 @@ import { guardarMandatoDeFicha, SeccionMandatos, useMandatosSepa } from "../comp
 import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
+import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
@@ -206,6 +207,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
     onEliminado: (mensaje) => onGuardado(undefined, mensaje),
     onCambio,
   });
+  const bloqueos = useBloqueos(editando?.sujetoId);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
@@ -315,6 +317,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
       {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
       {editando.esPotencial && <span className="pill warn">Potencial</span>}
+      <MarcaBloqueo rol="cliente" lista={bloqueos.lista} />
       {riesgo.datos && (riesgo.datos.estado === "Superado" || riesgo.datos.estado === "CercaDelLimite") && (
         <span className={`pill ${ESTADOS_RIESGO[riesgo.datos.estado].clase}`}>{ESTADOS_RIESGO[riesgo.datos.estado].nombre}</span>
       )}
@@ -544,6 +547,9 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
     },
     ...(adicionales.campos.length > 0
       ? [{ id: "adicionales", titulo: "Datos adicionales", contenido: <PestanaCamposPersonalizados estado={adicionales} prefijo="c" /> }]
+      : []),
+    ...(editando?.sujetoId
+      ? [{ id: "bloqueos", titulo: "Bloqueos", contenido: <PestanaBloqueos estado={bloqueos} rol="cliente" prefijo="c" articulo="el cliente" onCambio={onCambio} /> }]
       : []),
     {
       id: "notas",

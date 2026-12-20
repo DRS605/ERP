@@ -609,33 +609,120 @@ UI: botón **«Condiciones»** en cada cliente y proveedor.
 > 200, cierre) ya los proporciona el módulo **Contabilidad**; este overlay es la capa de terceros que
 > lo complementa y que alimenta la cartera de tesorería.
 
-## Bloqueo de tercero por proceso (Inc TER1)
+## Bloqueos y avisos de tercero (Inc TER1, completado en T6b)
 
-Equivale al `AcreedorBloqueos` de Hispatec: permite **vetar operar con un tercero** en ventas, compras o
-ambos, con **motivo obligatorio** y **vigencia** opcional. Es un control más fino que el límite de riesgo:
-no mira importes, impide la operación. `BloqueoTercero` es **por empresa** y apunta al `SujetoId` (la
-identidad fiscal compartida por los roles de cliente y proveedor), así que un bloqueo de «ventas» veta al
-cliente y uno de «compras» veta al proveedor del mismo sujeto.
+Equivale al `AcreedorBloqueos` de Hispatec: permite **parar o advertir** las operaciones con un tercero
+en un proceso concreto, con **motivo obligatorio**, **vigencia** opcional y **autoría**. Es un control más
+fino que el límite de riesgo: no mira importes. `BloqueoTercero` es **por empresa** y apunta al
+`SujetoId` (la identidad compartida por los roles de cliente y proveedor): un bloqueo de ventas afecta al
+cliente y uno de compras al proveedor del mismo sujeto.
 
-- `Proceso` — `Ventas`, `Compras` o `Todo`.
-- `Motivo` — obligatorio; se muestra al intentar operar.
-- `FechaInicio` / `FechaFin` — vigencia (ambas opcionales: sin fechas = indefinido).
-- `Activo` — se **levanta** desactivándolo (no se borra, para conservar el histórico).
+### Qué se guarda
 
-**Enforcement.** Al crear un **pedido de venta** se comprueba el bloqueo de `Ventas` del sujeto del cliente
-(`cliente.bloqueado`, 409); al crear un **pedido de compra**, el de `Compras` del sujeto del proveedor
-(`proveedor.bloqueado`, 409). El puerto de solo lectura `IBloqueosTercero.MotivoBloqueoActivoAsync` resuelve
-el motivo del primer bloqueo vigente que aplique; la empresa activa la aplica el filtro multiempresa.
+- `Nivel`:
+  - `Bloqueo` impide la operación (409 con el motivo);
+  - `Aviso` la deja hacer y devuelve el motivo para que quien opera lo lea.
+- `Proceso`: un grupo o una operación concreta.
+
+  | Proceso | Cubre |
+  |---|---|
+  | `Ventas` | presupuestos, pedidos, albaranes y facturas/tickets de venta (no los cobros) |
+  | `Compras` | pedidos de compra, recepciones y facturas de compra/gastos (no los pagos) |
+  | `Todo` | todo lo anterior, cobros y pagos incluidos |
+  | `Presupuestos`, `PedidosVenta`, `AlbaranesVenta`, `FacturasVenta` | solo esa operación de venta |
+  | `Cobros` | domiciliación de sus recibos en remesas SEPA |
+  | `PedidosCompra`, `RecepcionesCompra`, `FacturasCompra` | solo esa operación de compra |
+  | `Pagos` | pagos manuales, transferencias SEPA y confirming |
+
+- `Motivo` (obligatorio, hasta 400 caracteres) y `FechaInicio` / `FechaFin` (sin fechas: desde hoy y
+  hasta que se levante).
+- `CreadoPor` / `CreadoEn`, y al levantarlo `LevantadoPor` / `LevantadoEn`. No se borra: queda en el
+  histórico.
+- Errores de dominio: `bloqueo.motivo_requerido`, `bloqueo.fechas`, `bloqueo.proceso_invalido`,
+  `bloqueo.nivel_invalido`, `bloqueo.levantado` (cambiar uno levantado), `bloqueo.ya_levantado`.
+
+### Dónde se aplica
+
+`ControlBloqueosTercero` (Terceros/Aplicación) lo comprueban los casos de uso antes de crear nada:
+
+| Operación | Proceso que mira |
+|---|---|
+| Crear o cambiar un presupuesto | `Presupuestos` |
+| Crear un pedido de venta (también desde presupuesto) | `PedidosVenta` |
+| Entregar un pedido (albarán) | `AlbaranesVenta` |
+| Emitir una factura (desde pedido, presupuesto, proyecto o recurrente) o un ticket con cliente | `FacturasVenta` |
+| Crear una factura recurrente | `FacturasVenta` |
+| Remesa SEPA y lista de vencimientos domiciliables | `Cobros` |
+| Crear un pedido de compra | `PedidosCompra` |
+| Recibir mercancía de un pedido | `RecepcionesCompra` |
+| Registrar o cambiar de proveedor un gasto / factura de compra | `FacturasCompra` |
+| Pago manual, transferencias SEPA y confirming | `Pagos` |
+
+- Un **bloqueo** responde 409 `cliente.bloqueado` o `proveedor.bloqueado` con el texto
+  «El cliente X está bloqueado para facturas de venta: motivo.».
+- Un **aviso** deja hacer la operación y añade su texto a la respuesta en la cabecera `X-Avisos`. La
+  cabecera lleva un JSON con un array de textos, codificado para URL, y solo va en respuestas 2xx. La
+  ponen `IAvisosPeticion` (por petición) y `MiddlewareAvisos`.
+- En procesos por lotes el bloqueado se omite y se dice por qué, sin parar el resto:
+  - la emisión de recurrentes devuelve `Omitidas`;
+  - la remesa y las transferencias no incluyen sus recibos o pagos y explican el motivo.
+- Si el pago al contado de un gasto está bloqueado por `Pagos`, el gasto se registra, el pago no, y se
+  explica en el aviso de riesgo.
 
 ### API
 
-- `GET /sujetos/{id}/bloqueos` — bloqueos del tercero en la empresa activa (`cliente.leer`).
-- `POST /sujetos/{id}/bloqueos` — crea un bloqueo (proceso, motivo, vigencia) (`cliente.gestionar`).
-- `DELETE /sujetos/bloqueos/{bid}` — levanta un bloqueo (`cliente.gestionar`).
+- `GET /sujetos/{id}/bloqueos` — activos e histórico del tercero en la empresa activa (`cliente.leer`).
+- `GET /sujetos/bloqueos/vigentes` — los vigentes hoy de toda la empresa, para marcar las listas
+  (`cliente.leer`).
+- `POST /sujetos/{id}/bloqueos` — `{ proceso, nivel, motivo, fechaInicio, fechaFin }` (`tercero.bloquear`).
+- `PUT /sujetos/bloqueos/{bid}` — cambia proceso, nivel, motivo o vigencia de uno activo (`tercero.bloquear`).
+- `DELETE /sujetos/bloqueos/{bid}` — lo levanta y guarda quién y cuándo (`tercero.bloquear`).
 
-Persistencia: esquema `terceros`, tabla `bloqueo_tercero` (empresa-scoped vía filtro multiempresa),
-migración `BloqueoTercero`. **Tests**: unitarios de vigencia/proceso/levantar; integración del veto de
-pedidos de venta y compra y de la independencia ventas↔compras del mismo sujeto.
+El permiso nuevo `tercero.bloquear` («Bloquear clientes y proveedores») lo tienen Propietario y Usuario;
+Solo lectura no. Los roles personalizados lo añaden en Roles.
+
+### Pantallas
+
+- **Ficha React de cliente y de proveedor:**
+  - pestaña **Bloqueos** (no aparece en un alta). Muestra los activos con tipo, a qué afecta, motivo,
+    vigencia, estado (vigente, programado, caducado) y quién lo puso, y debajo el histórico con quién lo
+    levantó;
+  - con `tercero.bloquear` se puede bloquear, poner un aviso, cambiar y levantar (con confirmación).
+    Estas acciones se aplican al momento, sin pulsar «Guardar» en la ficha;
+  - el desplegable «Afecta a» ofrece lo del lado de la ficha y «Todo»;
+  - la cabecera lleva la marca «Bloqueado» (roja) o «Con aviso» (ámbar), con los motivos en el tooltip.
+- **Listas React:**
+  - la de clientes marca a quien tiene un bloqueo o aviso vigente de ventas en la columna Estado; la de
+    proveedores lo hace junto al nombre, con los de compras;
+  - el filtro «Con bloqueo N» aparece cuando hay alguno.
+- **Interfaz clásica:**
+  - las mismas marcas en sus listas de clientes y proveedores;
+  - los avisos de `X-Avisos` se muestran como avisos que no se cierran solos.
+- **Avisos en React:** `escucharAvisos` del cliente API los recoge y `ProveedorToast` los muestra con
+  borde ámbar y botón de cerrar, una sola vez aunque se repitan.
+
+### Persistencia
+
+Esquema `terceros`, tabla `bloqueo_tercero` (filtro multiempresa). Migraciones:
+
+- `BloqueoTercero`;
+- `NivelYProcesosBloqueo`:
+  - `proceso` pasa a 30 caracteres;
+  - añade `nivel` (por defecto `Bloqueo`), `creado_por`, `levantado_en` y `levantado_por`;
+  - rellena `levantado_en` de los ya levantados con su fecha de modificación.
+
+### Tests
+
+- Unitarios Terceros:
+  - `BloqueoTerceroTests`: qué cubre cada proceso, nivel, autoría, validaciones, cambiar y levantar;
+  - `ControlBloqueosTerceroTests` (8): bloqueo frente a aviso, mensajes y vetados por lote.
+- Integración `BloqueoTerceroTests` (13): todos los procesos de venta, compra, cobro y pago; el aviso en
+  `X-Avisos`; histórico, cambio y levantamiento; validaciones y permisos.
+- React:
+  - `bloqueos-terceros.test.tsx` (12);
+  - `api.test.ts` (+2);
+  - `fichas-terceros.test.tsx` (pestañas).
+- Clásica `bloqueosTerceros.test.ts` (5).
 
 ## Contacto del tercero: teléfonos, emails, personas y direcciones (T2, en el sujeto)
 

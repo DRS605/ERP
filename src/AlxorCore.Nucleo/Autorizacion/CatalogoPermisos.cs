@@ -18,6 +18,7 @@ public static class CatalogoPermisos
         new(Permisos.ClienteGestionar, "Gestionar clientes", "Ventas"),
         new(Permisos.RiesgoGestionar, "Cambiar límites de riesgo y avales", "Ventas"),
         new(Permisos.RiesgoForzar, "Vender por encima del límite de riesgo", "Ventas"),
+        new(Permisos.TerceroBloquear, "Bloquear clientes y proveedores", "Ventas"),
         new(Permisos.CobroRegistrar, "Registrar cobros", "Ventas"),
 
         new(Permisos.GastoLeer, "Ver gastos", "Compras y gastos"),

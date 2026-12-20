@@ -25,6 +25,34 @@ export interface OpcionesPeticion {
 
 export type ObtenerToken = () => string | null;
 
+/** Cabecera con los avisos de una operación que se ha hecho (p. ej. un aviso puesto al cliente): JSON con un array de textos, codificado. */
+export const CABECERA_AVISOS = "X-Avisos";
+
+type OyenteAvisos = (avisos: string[]) => void;
+const oyentesAvisos = new Set<OyenteAvisos>();
+
+/**
+ * Se suscribe a los avisos que devuelve la API en operaciones correctas (la cabecera X-Avisos): la operación se ha
+ * hecho, pero hay algo que quien la hace debe saber. Devuelve la función para darse de baja.
+ */
+export function escucharAvisos(oyente: OyenteAvisos): () => void {
+  oyentesAvisos.add(oyente);
+  return () => {
+    oyentesAvisos.delete(oyente);
+  };
+}
+
+/** Lee la cabecera de avisos; una cabecera mal formada no rompe la operación, se ignora. */
+export function leerAvisos(valor: string | null): string[] {
+  if (!valor) return [];
+  try {
+    const datos = JSON.parse(decodeURIComponent(valor)) as unknown;
+    return Array.isArray(datos) ? datos.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Crea un cliente API con una función `fetch` y un proveedor de token inyectables (para pruebas). */
 export function crearApi(fetchFn: typeof fetch, obtenerToken: ObtenerToken) {
   async function peticion<T>(ruta: string, opciones: OpcionesPeticion = {}): Promise<T> {
@@ -51,6 +79,9 @@ export function crearApi(fetchFn: typeof fetch, obtenerToken: ObtenerToken) {
       }
       throw new ApiError(mensaje, respuesta.status, codigo);
     }
+
+    const avisos = leerAvisos(respuesta.headers?.get(CABECERA_AVISOS) ?? null);
+    if (avisos.length > 0) oyentesAvisos.forEach((o) => o(avisos));
 
     if (respuesta.status === 204) return undefined as T;
     if (opciones.binario) return (await respuesta.blob()) as T;

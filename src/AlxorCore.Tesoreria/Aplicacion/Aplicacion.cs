@@ -4,6 +4,8 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -135,10 +137,12 @@ public sealed class RegistrarPago
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
-    public RegistrarPago(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, IReloj reloj)
+    public RegistrarPago(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IUnidadDeTrabajoTesoreria unidadDeTrabajo, ControlBloqueosTercero bloqueos, IReloj reloj)
     {
+        _bloqueos = bloqueos;
         _gastos = gastos;
         _movimientos = movimientos;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -153,6 +157,13 @@ public sealed class RegistrarPago
         if (gasto is null)
         {
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        // Pagos retenidos al proveedor (bloqueo de pagos o total): no se le paga hasta levantarlo.
+        if (gasto.ProveedorId is { } proveedorId
+            && await _bloqueos.ProveedorAsync(proveedorId, ProcesoBloqueado.Pagos, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<SaldoDto>(bloqueo);
         }
 
         return await RegistrarCobro.RegistrarAsync(empresaId, TipoDocumentoTesoreria.Gasto, comando.GastoId, SentidoMovimiento.Pago,

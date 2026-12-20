@@ -7,6 +7,7 @@ using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -41,6 +42,7 @@ public sealed class EmitirTicket
     private readonly IConsultaFormasPago _formasPago;
     private readonly IPagosAutomaticos _pagos;
     private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public EmitirTicket(
@@ -57,8 +59,10 @@ public sealed class EmitirTicket
         IConsultaFormasPago formasPago,
         IPagosAutomaticos pagos,
         IResolverIvaEmpresa resolverIva,
+        ControlBloqueosTercero bloqueos,
         IReloj reloj)
     {
+        _bloqueos = bloqueos;
         _clientes = clientes;
         _productos = productos;
         _numeracion = numeracion;
@@ -105,6 +109,11 @@ public sealed class EmitirTicket
             if (datos.EsPotencial)
             {
                 return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(datos));
+            }
+
+            if (await _bloqueos.ClienteAsync(datos, ProcesoBloqueado.FacturasVenta, null, ct).ConfigureAwait(false) is { } bloqueo)
+            {
+                return Resultado.Fallo<FacturaDto>(bloqueo);
             }
 
             cliente = new ClienteFacturado(

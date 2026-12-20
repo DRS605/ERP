@@ -122,7 +122,7 @@ public sealed class CrearPedidoVenta
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IConsultaClientes _clientes;
-    private readonly IBloqueosTercero _bloqueos;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReloj _reloj;
@@ -132,7 +132,7 @@ public sealed class CrearPedidoVenta
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
 
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
-        IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
+        ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas,
         AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva)
     {
@@ -212,19 +212,6 @@ public sealed class CrearPedidoVenta
         return Resultado.Ok(resultado);
     }
 
-    /// <summary>Veta el pedido si el cliente está bloqueado para ventas en la empresa activa; null si no lo está.</summary>
-    private async Task<Error?> BloqueoVentasAsync(Guid? sujetoId, DateOnly? fechaOpt, CancellationToken ct)
-    {
-        if (sujetoId is not { } s)
-        {
-            return null;
-        }
-
-        var fecha = fechaOpt ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-        var motivo = await _bloqueos.MotivoBloqueoActivoAsync(s, ProcesoBloqueado.Ventas, fecha, ct).ConfigureAwait(false);
-        return motivo is null ? null : Error.Conflicto("cliente.bloqueado", $"Cliente bloqueado para ventas: {motivo}");
-    }
-
     public async Task<Resultado<PedidoVentaDto>> EjecutarAsync(Guid empresaId, CrearPedidoVentaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
@@ -244,7 +231,7 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
         }
 
-        if (await BloqueoVentasAsync(cliente.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.PedidosVenta, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
@@ -310,7 +297,7 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
         }
 
-        if (await BloqueoVentasAsync(cliente?.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        if (cliente is not null && await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.PedidosVenta, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
@@ -503,11 +490,14 @@ public sealed class EntregarPedido
     private readonly IReservasStock _reservas;
     private readonly EncolarSalida _encolarSalida;
     private readonly DespacharSalida _despacharSalida;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
-        IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida, IReloj reloj)
+        IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida,
+        ControlBloqueosTercero bloqueos, IReloj reloj)
     {
+        _bloqueos = bloqueos;
         _pedidos = pedidos;
         _albaranes = albaranes;
         _resolverSerie = resolverSerie;
@@ -531,6 +521,12 @@ public sealed class EntregarPedido
         if (entregas.Count == 0)
         {
             return Resultado.Fallo<AlbaranVentaDto>(Error.Validacion("albaranventa.sin_lineas", "Indica qué se ha entregado."));
+        }
+
+        // Cliente bloqueado para albaranes (o para ventas): no se le sirve hasta que se levante.
+        if (await _bloqueos.ClienteAsync(pedido.ClienteId, ProcesoBloqueado.AlbaranesVenta, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<AlbaranVentaDto>(bloqueo);
         }
 
         var registro = pedido.RegistrarEntrega(entregas);

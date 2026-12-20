@@ -8,6 +8,7 @@ using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -103,6 +104,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones _aprobaciones;
     private readonly IRepositorioSolicitudFactura _solicitudesFactura;
     private readonly IIvaPorClase _ivaPorClase;
+    private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de facturas de venta.</summary>
@@ -134,9 +136,11 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones aprobaciones,
         IRepositorioSolicitudFactura solicitudesFactura,
         IIvaPorClase ivaPorClase,
+        ControlBloqueosTercero bloqueos,
         IReloj reloj)
     {
         _ivaPorClase = ivaPorClase;
+        _bloqueos = bloqueos;
         _control = control;
         _cargosDefecto = cargosDefecto;
         _ajustes = ajustes;
@@ -228,6 +232,12 @@ public sealed class EmitirFactura
         // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var fechaEmision = comando.FechaEmision ?? hoy;
+
+        // Cliente bloqueado para facturas (o para ventas) en esa fecha: también la de un pedido o recurrente.
+        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.FacturasVenta, fechaEmision, ct).ConfigureAwait(false) is { } bloqueo)
+        {
+            return Resultado.Fallo<FacturaDto>(bloqueo);
+        }
 
         // Cierre de periodo: no se emiten facturas con fecha dentro de un periodo bloqueado.
         if (!await _control.PermiteAsync(empresaId, TipoDocumento.Factura, fechaEmision, ct).ConfigureAwait(false))

@@ -987,8 +987,12 @@ internal sealed class ConfiguracionBloqueoTercero : IEntityTypeConfiguration<Blo
         builder.Property(b => b.Id).HasColumnName("id");
         builder.Property(b => b.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(b => b.SujetoId).HasColumnName("sujeto_id").IsRequired();
-        builder.Property(b => b.Proceso).HasColumnName("proceso").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(b => b.Proceso).HasColumnName("proceso").HasMaxLength(30).HasConversion<string>().IsRequired();
+        builder.Property(b => b.Nivel).HasColumnName("nivel").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(b => b.Motivo).HasColumnName("motivo").HasMaxLength(BloqueoTercero.LongitudMaximaMotivo).IsRequired();
+        builder.Property(b => b.CreadoPor).HasColumnName("creado_por").HasMaxLength(BloqueoTercero.LongitudMaximaUsuario);
+        builder.Property(b => b.LevantadoEn).HasColumnName("levantado_en");
+        builder.Property(b => b.LevantadoPor).HasColumnName("levantado_por").HasMaxLength(BloqueoTercero.LongitudMaximaUsuario);
         builder.Property(b => b.FechaInicio).HasColumnName("fecha_inicio");
         builder.Property(b => b.FechaFin).HasColumnName("fecha_fin");
         builder.Property(b => b.Activo).HasColumnName("activo").IsRequired();
@@ -1011,22 +1015,29 @@ internal sealed class RepositorioBloqueosTercero : IRepositorioBloqueosTercero, 
     public Task<BloqueoTercero?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.BloqueosTercero.SingleOrDefaultAsync(b => b.Id == id, ct);
 
-    public async Task<IReadOnlyList<BloqueoTerceroDto>> ListarPorSujetoAsync(Guid sujetoId, CancellationToken ct = default)
-    {
-        var bloqueos = await _contexto.BloqueosTercero.AsNoTracking()
+    public async Task<IReadOnlyList<BloqueoTercero>> ListarPorSujetoAsync(Guid sujetoId, CancellationToken ct = default) =>
+        await _contexto.BloqueosTercero.AsNoTracking()
             .Where(b => b.SujetoId == sujetoId)
             .OrderByDescending(b => b.Activo).ThenByDescending(b => b.CreadoEn)
             .ToListAsync(ct).ConfigureAwait(false);
-        return bloqueos.Select(BloqueoTerceroDto.Desde).ToList();
-    }
 
-    public async Task<string?> MotivoBloqueoActivoAsync(Guid sujetoId, ProcesoBloqueado proceso, DateOnly fecha, CancellationToken ct = default)
+    public async Task<IReadOnlyList<BloqueoTerceroDto>> VigentesAsync(IReadOnlyCollection<Guid>? sujetos, DateOnly fecha, CancellationToken ct = default)
     {
-        var candidatos = await _contexto.BloqueosTercero.AsNoTracking()
-            .Where(b => b.SujetoId == sujetoId && b.Activo
-                && (b.Proceso == ProcesoBloqueado.Todo || b.Proceso == proceso))
-            .ToListAsync(ct).ConfigureAwait(false);
-        return candidatos.FirstOrDefault(b => b.AplicaA(proceso, fecha))?.Motivo;
+        var consulta = _contexto.BloqueosTercero.AsNoTracking()
+            .Where(b => b.Activo && (b.FechaInicio == null || b.FechaInicio <= fecha) && (b.FechaFin == null || b.FechaFin >= fecha));
+        if (sujetos is not null)
+        {
+            if (sujetos.Count == 0)
+            {
+                return [];
+            }
+
+            var ids = sujetos.Distinct().ToList();
+            consulta = consulta.Where(b => ids.Contains(b.SujetoId));
+        }
+
+        var bloqueos = await consulta.OrderBy(b => b.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        return bloqueos.Select(b => BloqueoTerceroDto.Desde(b, fecha)).ToList();
     }
 }
 

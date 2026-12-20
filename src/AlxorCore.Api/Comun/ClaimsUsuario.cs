@@ -18,6 +18,14 @@ public static class ClaimsUsuario
         return Guid.TryParse(valor, out var id) ? id : null;
     }
 
+    /// <summary>Nombre visible del usuario (o su email) para dejar constancia de quién hizo algo.</summary>
+    public static string? NombreVisible(this ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        var nombre = principal.FindFirstValue("nombre");
+        return string.IsNullOrWhiteSpace(nombre) ? principal.FindFirstValue(JwtRegisteredClaimNames.Email) : nombre;
+    }
+
     /// <summary>Construye la identidad mínima del usuario a partir de sus claims.</summary>
     public static IdentidadUsuario? ObtenerIdentidad(this ClaimsPrincipal principal)
     {

@@ -59,6 +59,9 @@ public static class Permisos
 
     /// <summary>Confirmar un pedido o emitir una factura por encima del límite de riesgo cuando la empresa lo bloquea.</summary>
     public const string RiesgoForzar = "riesgo.forzar";
+
+    /// <summary>Poner, cambiar y levantar bloqueos y avisos de clientes y proveedores.</summary>
+    public const string TerceroBloquear = "tercero.bloquear";
     public const string ProductoLeer = "producto.leer";
     public const string ProductoGestionar = "producto.gestionar";
 
@@ -102,7 +105,7 @@ public static class Permisos
         PersonalLeer, PersonalGestionar,
         ProyectoLeer, ProyectoGestionar,
         ClienteLeer, ClienteGestionar, ProductoLeer, ProductoGestionar,
-        RiesgoGestionar, RiesgoForzar,
+        RiesgoGestionar, RiesgoForzar, TerceroBloquear,
         InformeLeer, DatosExportar,
         AprobacionConfigurar, AprobacionAprobar,
         IntegracionGestionar,
