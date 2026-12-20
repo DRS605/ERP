@@ -481,9 +481,14 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
-                    b.Property<string>("Email")
+                    b.Property<string>("Departamento")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
+                        .HasColumnName("departamento");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
                     b.Property<Guid>("GrupoId")
@@ -500,6 +505,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
 
                     b.Property<bool>("Principal")
                         .HasColumnType("boolean")
@@ -584,6 +594,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Contacto")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("contacto");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -597,9 +612,67 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(150)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
                     b.Property<bool>("Predeterminada")
                         .HasColumnType("boolean")
                         .HasColumnName("predeterminada");
+
+                    b.Property<Guid>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
+
+                    b.Property<string>("Uso")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("uso");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SujetoId")
+                        .HasDatabaseName("ix_direccion_sujeto_sujeto");
+
+                    b.ToTable("direccion_sujeto", "terceros");
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.EmailSujeto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
 
                     b.Property<Guid>("SujetoId")
                         .HasColumnType("uuid")
@@ -614,9 +687,9 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.HasKey("Id");
 
                     b.HasIndex("SujetoId")
-                        .HasDatabaseName("ix_direccion_sujeto_sujeto");
+                        .HasDatabaseName("ix_email_sujeto_sujeto");
 
-                    b.ToTable("direccion_sujeto", "terceros");
+                    b.ToTable("email_sujeto", "terceros");
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.Proveedor", b =>
@@ -749,6 +822,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("Fax")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("fax");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
@@ -757,6 +835,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(25)
                         .HasColumnType("character varying(25)")
                         .HasColumnName("identificador");
+
+                    b.Property<string>("Movil")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("movil");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -780,6 +863,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(100)")
                         .HasColumnName("segundo_apellido");
 
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
+
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -791,6 +879,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("tipo_identificador");
+
+                    b.Property<string>("Web")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("web");
 
                     b.HasKey("Id");
 

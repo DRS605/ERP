@@ -1917,8 +1917,14 @@
         const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank");
         setTimeout(()=>URL.revokeObjectURL(u),60000);
       }catch(e){ toast(e.message,"err"); } }
-    async function enviarPresupuesto(id){ const email=prompt("Email del cliente para enviarle el presupuesto:"); if(!email)return;
-      try{ await api("/presupuestos/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Presupuesto enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
+    // Envía un documento de venta por email: propone los emails del cliente para ese documento (los de su
+    // ficha según el documento, el de facturación o el de su persona de contacto principal); se pueden
+    // cambiar o poner varios separados por comas. El servidor los valida antes de enviar.
+    async function enviarDocumentoVenta(ruta, id, nombre){
+      let propuesto=""; try{ propuesto=((await api(`/${ruta}/${id}/destinatarios`))||[]).filter(d=>d.recomendado).map(d=>d.email).join(", "); }catch{}
+      const email=prompt(`Email del cliente para enviarle el ${nombre} (varios, separados por comas):`, propuesto); if(email===null||!email.trim())return;
+      try{ await api(`/${ruta}/${id}/enviar`,{method:"POST",body:JSON.stringify({email:email.trim()})}); toast(`${nombre.charAt(0).toUpperCase()+nombre.slice(1)} enviado a ${email.trim()}`,"ok"); }catch(e){ toast(e.message,"err"); } }
+    async function enviarPresupuesto(id){ await enviarDocumentoVenta("presupuestos", id, "presupuesto"); }
     // Abre en una pestaña nueva el PDF de cualquier documento (ruta de la API). Con «imprimir» lanza
     // además el diálogo de impresión. Lanza el error del servidor para que lo muestre quien llama.
     async function abrirPdfRuta(ruta, imprimir){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
@@ -1927,11 +1933,9 @@
       if(imprimir&&w){ w.addEventListener("load",()=>{ try{ w.focus(); w.print(); }catch{} }); }
       setTimeout(()=>URL.revokeObjectURL(u),60000); }
     async function pedidoVentaPdf(id){ try{ await abrirPdfRuta(`/pedidos-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
-    async function pedidoVentaEmail(id){ const email=prompt("Email del cliente para enviarle el pedido:"); if(!email)return;
-      try{ await api("/pedidos-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Pedido enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
+    async function pedidoVentaEmail(id){ await enviarDocumentoVenta("pedidos-venta", id, "pedido"); }
     async function albaranVentaPdf(id){ try{ await abrirPdfRuta(`/albaranes-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
-    async function albaranVentaEmail(id){ const email=prompt("Email del cliente para enviarle el albarán:"); if(!email)return;
-      try{ await api("/albaranes-venta/"+id+"/enviar",{method:"POST",body:JSON.stringify({email})}); toast("Albarán enviado a "+email,"ok"); }catch(e){ toast(e.message,"err"); } }
+    async function albaranVentaEmail(id){ await enviarDocumentoVenta("albaranes-venta", id, "albarán"); }
     /* ---------- Remesas de adeudos (SEPA Norma 19 / Cuaderno 19), por vencimiento ---------- */
     let _remFormato="SepaXml", _remHasta="", _remCargo="", _remSel=null;
     const REM_ESTADO={Generada:'<span class="pill wait">Generada</span>',Cobrada:'<span class="pill ok">Cobrada</span>',Anulada:'<span class="pill neg">Anulada</span>'};

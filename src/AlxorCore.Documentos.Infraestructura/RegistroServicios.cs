@@ -35,6 +35,7 @@ public static class RegistroServicios
         servicios.AddScoped<CompositorCorreo>();
         servicios.AddScoped<GenerarPdfCartaPorte>();
         servicios.AddScoped<GenerarPdfFactura>();
+        servicios.AddScoped<DestinatariosDocumento>();
         servicios.AddScoped<EnviarFacturaPorEmail>();
         servicios.AddScoped<GenerarPdfPresupuesto>();
         servicios.AddScoped<EnviarPresupuestoPorEmail>();

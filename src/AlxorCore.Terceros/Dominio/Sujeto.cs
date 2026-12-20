@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -98,6 +99,18 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
 
     public bool Activo { get; private set; }
 
+    /// <summary>Teléfono fijo principal (común a todas las fichas del sujeto).</summary>
+    public string? Telefono { get; private set; }
+
+    /// <summary>Teléfono móvil principal.</summary>
+    public string? Movil { get; private set; }
+
+    /// <summary>Fax.</summary>
+    public string? Fax { get; private set; }
+
+    /// <summary>Página web (con http/https).</summary>
+    public string? Web { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -189,6 +202,33 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
         return mismoNombre
             ? Actualizar(tipo, identificacion.TipoIdentificador, identificacion.Identificador, Nombre, PrimerApellido, SegundoApellido, reloj, identificacion.PaisEmisor)
             : Actualizar(tipo, identificacion.TipoIdentificador, identificacion.Identificador, nombre, null, null, reloj, identificacion.PaisEmisor);
+    }
+
+    /// <summary>
+    /// Fija los medios de contacto del sujeto (teléfono, móvil, fax y web), comunes a todas sus fichas.
+    /// Valida el formato de cada uno; si alguno es incorrecto no cambia nada.
+    /// </summary>
+    public Resultado EstablecerMediosContacto(string? telefono, string? movil, string? fax, string? web, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var tel = Nucleo.Comun.Telefono.Revisar(telefono, "El teléfono");
+        var mov = Nucleo.Comun.Telefono.Revisar(movil, "El móvil");
+        var fx = Nucleo.Comun.Telefono.Revisar(fax, "El fax");
+        var w = PaginaWeb.Revisar(web);
+        foreach (var r in new[] { tel, mov, fx, w })
+        {
+            if (r.EsFallo)
+            {
+                return Resultado.Fallo(r.Error);
+            }
+        }
+
+        Telefono = tel.Valor;
+        Movil = mov.Valor;
+        Fax = fx.Valor;
+        Web = w.Valor;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
     }
 
     public void Desactivar(IReloj reloj)

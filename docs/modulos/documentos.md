@@ -96,7 +96,14 @@ opcionales; una entrega sin cabecera deja las dimensiones vacías (`Portes = NoA
 
 ## Correo
 
-`POST /…/enviar` con `{ "email": "..." }` envía el documento con el PDF adjunto. El envío es **real por
+`POST /…/enviar` envía el documento con el PDF adjunto.
+
+- **Con `{ "email": "..." }`:** se envía a lo escrito, uno o varios separados por comas, después de
+  validarlos.
+- **Sin email (o sin cuerpo):** se envía a los emails que la ficha del cliente recomienda para ese
+  documento. `GET /…/destinatarios` los lista (ver *Contacto del tercero* en `terceros.md`).
+
+El envío es **real por
 SMTP** cuando hay configuración (sección `Correo`); si no la hay, se usa un **stub** que registra en el
 log. Ambos comparten el puerto `IServicioCorreo`, así que el resto del sistema no cambia.
 

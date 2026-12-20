@@ -238,8 +238,14 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             return Resultado.Fallo<Proveedor>(error);
         }
 
+        var contacto = ContactoFicha.Revisar(email, direccion, alta: true, null, null, "El email");
+        if (contacto.EsFallo)
+        {
+            return Resultado.Fallo<Proveedor>(contacto.Error);
+        }
+
         var proveedor = new Proveedor(
-            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), Normalizar(email), direccion, porcentajeIrpfDefecto, formaPago, nifIva, reloj.AhoraUtc);
+            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, formaPago, nifIva, reloj.AhoraUtc);
         proveedor.RegistrarEvento(new ProveedorCreado(proveedor.Id, grupoId, reloj.AhoraUtc));
         return Resultado.Ok(proveedor);
     }
@@ -255,10 +261,16 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             return Resultado.Fallo(error);
         }
 
+        var contacto = ContactoFicha.Revisar(email, direccion, alta: false, Email, Direccion, "El email");
+        if (contacto.EsFallo)
+        {
+            return Resultado.Fallo(contacto.Error);
+        }
+
         Nombre = nombre!.Trim();
         NifFiscal = Normalizar(nifFiscal);
-        Email = Normalizar(email);
-        Direccion = direccion;
+        Email = contacto.Valor.Email;
+        Direccion = contacto.Valor.Direccion;
         PorcentajeIrpfDefecto = porcentajeIrpfDefecto;
         FormaPago = formaPago;
         NifIva = NormalizarIva(nifIva);

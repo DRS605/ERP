@@ -1,5 +1,7 @@
 using AlxorCore.Api.Comun;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -75,6 +77,32 @@ public static class EndpointsSujetos
         rutas.MapPut("/proveedores/{id:guid}/condiciones", (Guid id, DatosCondicionesTercero datos, IContextoEmpresa contexto, GuardarCondicionesTercero caso, CancellationToken ct) => GuardarCondicionesAsync(TipoTercero.Proveedor, id, datos, contexto, caso, ct))
             .WithSummary("Fija las condiciones del proveedor en la empresa activa.")
             .RequierePermiso(Permisos.GastoGestionar);
+
+        // --- Bloque de contacto del sujeto (lo que comparten sus fichas): teléfonos, web, emails, personas, direcciones ---
+        sujetos.MapGet("/{id:guid}/contactabilidad", async (Guid id, ContactabilidadSujeto caso, CancellationToken ct) => (await caso.ObtenerAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Contacto completo del sujeto: teléfonos, web, emails por uso, personas de contacto, direcciones y las fichas que lo comparten.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPut("/{id:guid}/contactabilidad", async (Guid id, DatosContactabilidad datos, ContactabilidadSujeto caso, CancellationToken ct) => (await caso.GuardarAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Guarda de una vez el contacto del sujeto (todo o nada). Cada lista es el estado final: con id se modifica, sin id se crea, lo que falta se elimina; una lista nula no se toca.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        sujetos.MapGet("/{id:guid}/emails", async (Guid id, EmailsSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Emails de un sujeto con su uso (facturas, presupuestos, pedidos, albaranes, pagos o general).").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/emails", async (Guid id, DatosEmailSujeto datos, EmailsSujeto caso, CancellationToken ct) => (await caso.CrearAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Añade un email con su uso a un sujeto.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapPut("/emails/{eid:guid}", async (Guid eid, DatosEmailSujeto datos, EmailsSujeto caso, CancellationToken ct) => (await caso.ActualizarAsync(eid, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Actualiza un email de un sujeto.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapDelete("/emails/{eid:guid}", async (Guid eid, EmailsSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(eid, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un email de un sujeto.").RequierePermiso(Permisos.ClienteGestionar);
+
+        rutas.MapGet("/clientes/{id:guid}/destinatarios", async (Guid id, UsoCorreo? uso, IDestinatariosCorreo caso, CancellationToken ct) =>
+                Results.Ok(await caso.DeClienteAsync(id, uso ?? UsoCorreo.General, ct).ConfigureAwait(false)))
+            .WithSummary("Emails a los que enviar un documento del cliente según su uso (Facturas, Presupuestos, Pedidos, Albaranes, Pagos o General); los recomendados primero.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        rutas.MapGet("/proveedores/{id:guid}/destinatarios", async (Guid id, UsoCorreo? uso, IDestinatariosCorreo caso, CancellationToken ct) =>
+                Results.Ok(await caso.DeProveedorAsync(id, uso ?? UsoCorreo.General, ct).ConfigureAwait(false)))
+            .WithSummary("Emails a los que enviar un documento al proveedor según su uso (Pedidos, Pagos…); los recomendados primero.")
+            .RequierePermiso(Permisos.CompraLeer);
 
         // --- Colecciones 1:N del sujeto: direcciones, contactos, cuentas bancarias ---
         sujetos.MapGet("/{id:guid}/direcciones", async (Guid id, DireccionesSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))

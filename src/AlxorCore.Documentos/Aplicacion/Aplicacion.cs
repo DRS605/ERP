@@ -158,27 +158,30 @@ public sealed class GenerarPdfPresupuesto
 }
 
 /// <summary>Datos para enviar un presupuesto por correo.</summary>
-public sealed record EnviarPresupuestoComando(Guid PresupuestoId, string Email);
+public sealed record EnviarPresupuestoComando(Guid PresupuestoId, string? Email);
 
 /// <summary>Caso de uso: enviar un presupuesto por correo con su PDF adjunto.</summary>
 public sealed class EnviarPresupuestoPorEmail
 {
     private readonly GenerarPdfPresupuesto _generarPdf;
     private readonly CompositorCorreo _compositor;
+    private readonly DestinatariosDocumento _destinatarios;
 
-    public EnviarPresupuestoPorEmail(GenerarPdfPresupuesto generarPdf, CompositorCorreo compositor)
+    public EnviarPresupuestoPorEmail(GenerarPdfPresupuesto generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
     {
         _generarPdf = generarPdf;
         _compositor = compositor;
+        _destinatarios = destinatarios;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarPresupuestoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
 
-        if (string.IsNullOrWhiteSpace(comando.Email))
+        var para = await _destinatarios.ParaEnviarAsync(empresaId, DocumentoCorreo.Presupuesto, comando.PresupuestoId, comando.Email, ct).ConfigureAwait(false);
+        if (para.EsFallo)
         {
-            return Resultado.Fallo(Error.Validacion("correo.destinatario", "El correo del destinatario es obligatorio."));
+            return Resultado.Fallo(para.Error);
         }
 
         var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.PresupuestoId, ct).ConfigureAwait(false);
@@ -187,7 +190,7 @@ public sealed class EnviarPresupuestoPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, para.Valor,
             $"Presupuesto {pdf.Valor.NombreArchivo}",
             "Adjuntamos nuestro presupuesto. Quedamos a su disposición para cualquier duda.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
@@ -196,27 +199,30 @@ public sealed class EnviarPresupuestoPorEmail
 }
 
 /// <summary>Datos para enviar una factura por correo.</summary>
-public sealed record EnviarFacturaComando(Guid FacturaId, string Email);
+public sealed record EnviarFacturaComando(Guid FacturaId, string? Email);
 
 /// <summary>Caso de uso: enviar una factura por correo con su PDF adjunto.</summary>
 public sealed class EnviarFacturaPorEmail
 {
     private readonly GenerarPdfFactura _generarPdf;
     private readonly CompositorCorreo _compositor;
+    private readonly DestinatariosDocumento _destinatarios;
 
-    public EnviarFacturaPorEmail(GenerarPdfFactura generarPdf, CompositorCorreo compositor)
+    public EnviarFacturaPorEmail(GenerarPdfFactura generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
     {
         _generarPdf = generarPdf;
         _compositor = compositor;
+        _destinatarios = destinatarios;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarFacturaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
 
-        if (string.IsNullOrWhiteSpace(comando.Email))
+        var para = await _destinatarios.ParaEnviarAsync(empresaId, DocumentoCorreo.Factura, comando.FacturaId, comando.Email, ct).ConfigureAwait(false);
+        if (para.EsFallo)
         {
-            return Resultado.Fallo(Error.Validacion("correo.destinatario", "El correo del destinatario es obligatorio."));
+            return Resultado.Fallo(para.Error);
         }
 
         var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.FacturaId, ct).ConfigureAwait(false);
@@ -225,7 +231,7 @@ public sealed class EnviarFacturaPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, para.Valor,
             $"Factura {pdf.Valor.NombreArchivo}",
             "Adjuntamos su factura. Gracias por su confianza.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);

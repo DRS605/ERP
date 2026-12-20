@@ -90,26 +90,29 @@ public sealed class GenerarPdfAlbaranVenta
 }
 
 /// <summary>Datos para enviar un pedido de venta por correo.</summary>
-public sealed record EnviarPedidoVentaComando(Guid PedidoVentaId, string Email);
+public sealed record EnviarPedidoVentaComando(Guid PedidoVentaId, string? Email);
 
 /// <summary>Caso de uso: enviar un pedido de venta por correo con su PDF adjunto.</summary>
 public sealed class EnviarPedidoVentaPorEmail
 {
     private readonly GenerarPdfPedidoVenta _generarPdf;
     private readonly CompositorCorreo _compositor;
+    private readonly DestinatariosDocumento _destinatarios;
 
-    public EnviarPedidoVentaPorEmail(GenerarPdfPedidoVenta generarPdf, CompositorCorreo compositor)
+    public EnviarPedidoVentaPorEmail(GenerarPdfPedidoVenta generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
     {
         _generarPdf = generarPdf;
         _compositor = compositor;
+        _destinatarios = destinatarios;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarPedidoVentaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        if (string.IsNullOrWhiteSpace(comando.Email))
+        var para = await _destinatarios.ParaEnviarAsync(empresaId, DocumentoCorreo.PedidoVenta, comando.PedidoVentaId, comando.Email, ct).ConfigureAwait(false);
+        if (para.EsFallo)
         {
-            return Resultado.Fallo(Error.Validacion("correo.destinatario", "El correo del destinatario es obligatorio."));
+            return Resultado.Fallo(para.Error);
         }
 
         var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.PedidoVentaId, ct).ConfigureAwait(false);
@@ -118,7 +121,7 @@ public sealed class EnviarPedidoVentaPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, para.Valor,
             $"Confirmación de pedido {pdf.Valor.NombreArchivo}",
             "Adjuntamos la confirmación de su pedido. Quedamos a su disposición.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
@@ -127,26 +130,29 @@ public sealed class EnviarPedidoVentaPorEmail
 }
 
 /// <summary>Datos para enviar un albarán de venta por correo.</summary>
-public sealed record EnviarAlbaranVentaComando(Guid AlbaranId, string Email);
+public sealed record EnviarAlbaranVentaComando(Guid AlbaranId, string? Email);
 
 /// <summary>Caso de uso: enviar un albarán de venta por correo con su PDF adjunto.</summary>
 public sealed class EnviarAlbaranVentaPorEmail
 {
     private readonly GenerarPdfAlbaranVenta _generarPdf;
     private readonly CompositorCorreo _compositor;
+    private readonly DestinatariosDocumento _destinatarios;
 
-    public EnviarAlbaranVentaPorEmail(GenerarPdfAlbaranVenta generarPdf, CompositorCorreo compositor)
+    public EnviarAlbaranVentaPorEmail(GenerarPdfAlbaranVenta generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
     {
         _generarPdf = generarPdf;
         _compositor = compositor;
+        _destinatarios = destinatarios;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarAlbaranVentaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        if (string.IsNullOrWhiteSpace(comando.Email))
+        var para = await _destinatarios.ParaEnviarAsync(empresaId, DocumentoCorreo.AlbaranVenta, comando.AlbaranId, comando.Email, ct).ConfigureAwait(false);
+        if (para.EsFallo)
         {
-            return Resultado.Fallo(Error.Validacion("correo.destinatario", "El correo del destinatario es obligatorio."));
+            return Resultado.Fallo(para.Error);
         }
 
         var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.AlbaranId, ct).ConfigureAwait(false);
@@ -155,7 +161,7 @@ public sealed class EnviarAlbaranVentaPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
-        await _compositor.EnviarAsync(empresaId, comando.Email.Trim(),
+        await _compositor.EnviarAsync(empresaId, para.Valor,
             $"Albarán de entrega {pdf.Valor.NombreArchivo}",
             "Adjuntamos el albarán de entrega de su pedido.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);

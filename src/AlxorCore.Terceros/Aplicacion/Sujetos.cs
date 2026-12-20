@@ -19,11 +19,16 @@ public sealed record SujetoDto(
     bool EsIntracomunitario,
     bool Activo,
     bool EsCliente = false,
-    bool EsProveedor = false)
+    bool EsProveedor = false,
+    string? Telefono = null,
+    string? Movil = null,
+    string? Fax = null,
+    string? Web = null)
 {
     public static SujetoDto Desde(Sujeto s, bool esCliente = false, bool esProveedor = false) => new(
         s.Id, s.Tipo, s.TipoIdentificador, s.Identificador, s.Nombre, s.PrimerApellido, s.SegundoApellido,
-        s.PaisEmisor, s.NombreCompleto, s.EsIntracomunitario, s.Activo, esCliente, esProveedor);
+        s.PaisEmisor, s.NombreCompleto, s.EsIntracomunitario, s.Activo, esCliente, esProveedor,
+        s.Telefono, s.Movil, s.Fax, s.Web);
 }
 
 /// <summary>Datos de un sujeto para crear o actualizar.</summary>

@@ -78,6 +78,10 @@ public static class RegistroServicios
         servicios.AddScoped<DireccionesSujeto>();
         servicios.AddScoped<ContactosSujeto>();
         servicios.AddScoped<CuentasBancariasSujeto>();
+        servicios.AddScoped<EmailsSujeto>();
+        servicios.AddScoped<ContactabilidadSujeto>();
+        servicios.AddScoped<DestinatariosTercero>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IDestinatariosCorreo>(sp => sp.GetRequiredService<DestinatariosTercero>());
 
         servicios.AddScoped<IRepositorioCategoriasTercero, RepositorioCategoriasTercero>();
         servicios.AddScoped<ListarCategoriasTercero>();

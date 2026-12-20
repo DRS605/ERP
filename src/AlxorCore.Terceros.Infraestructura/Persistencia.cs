@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Multiempresa;
@@ -44,6 +45,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
     public DbSet<ContactoSujeto> ContactosSujeto => Set<ContactoSujeto>();
 
     public DbSet<CuentaBancariaSujeto> CuentasBancariasSujeto => Set<CuentaBancariaSujeto>();
+
+    public DbSet<EmailSujeto> EmailsSujeto => Set<EmailSujeto>();
 
     public DbSet<BloqueoTercero> BloqueosTercero => Set<BloqueoTercero>();
 
@@ -715,6 +718,10 @@ internal sealed class ConfiguracionSujeto : IEntityTypeConfiguration<Sujeto>
         builder.Property(s => s.SegundoApellido).HasColumnName("segundo_apellido").HasMaxLength(Sujeto.LongitudMaximaApellido);
         builder.Property(s => s.PaisEmisor).HasColumnName("pais_emisor").HasMaxLength(2).IsRequired();
         builder.Property(s => s.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(s => s.Telefono).HasColumnName("telefono").HasMaxLength(Telefono.LongitudMaxima);
+        builder.Property(s => s.Movil).HasColumnName("movil").HasMaxLength(Telefono.LongitudMaxima);
+        builder.Property(s => s.Fax).HasColumnName("fax").HasMaxLength(Telefono.LongitudMaxima);
+        builder.Property(s => s.Web).HasColumnName("web").HasMaxLength(PaginaWeb.LongitudMaxima);
         builder.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(s => s.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -941,6 +948,9 @@ internal sealed class ConfiguracionDireccionSujeto : IEntityTypeConfiguration<Di
             x.Property(p => p.Provincia).HasColumnName("provincia").HasMaxLength(120);
             x.Property(p => p.Pais).HasColumnName("pais").HasMaxLength(2);
         });
+        builder.Property(d => d.Contacto).HasColumnName("contacto").HasMaxLength(DireccionSujeto.LongitudMaximaContacto);
+        builder.Property(d => d.Telefono).HasColumnName("telefono").HasMaxLength(Telefono.LongitudMaxima);
+        builder.Property(d => d.Observaciones).HasColumnName("observaciones").HasMaxLength(DireccionSujeto.LongitudMaximaObservaciones);
         builder.Property(d => d.Predeterminada).HasColumnName("predeterminada").IsRequired();
         builder.Property(d => d.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(d => d.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -960,9 +970,11 @@ internal sealed class ConfiguracionContactoSujeto : IEntityTypeConfiguration<Con
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id").IsRequired();
         builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(ContactoSujeto.LongitudMaxima).IsRequired();
         builder.Property(c => c.Cargo).HasColumnName("cargo").HasMaxLength(ContactoSujeto.LongitudMaxima);
+        builder.Property(c => c.Departamento).HasColumnName("departamento").HasMaxLength(ContactoSujeto.LongitudMaxima);
         builder.Property(c => c.Telefono).HasColumnName("telefono").HasMaxLength(ContactoSujeto.LongitudMaxima);
         builder.Property(c => c.Movil).HasColumnName("movil").HasMaxLength(ContactoSujeto.LongitudMaxima);
-        builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(ContactoSujeto.LongitudMaxima);
+        builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(CorreoElectronico.LongitudMaxima);
+        builder.Property(c => c.Notas).HasColumnName("notas").HasMaxLength(ContactoSujeto.LongitudMaximaNotas);
         builder.Property(c => c.Principal).HasColumnName("principal").IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -991,6 +1003,25 @@ internal sealed class ConfiguracionCuentaBancariaSujeto : IEntityTypeConfigurati
     }
 }
 
+internal sealed class ConfiguracionEmailSujeto : IEntityTypeConfiguration<EmailSujeto>
+{
+    public void Configure(EntityTypeBuilder<EmailSujeto> builder)
+    {
+        builder.ToTable("email_sujeto");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id");
+        builder.Property(e => e.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(e => e.SujetoId).HasColumnName("sujeto_id").IsRequired();
+        builder.Property(e => e.Email).HasColumnName("email").HasMaxLength(CorreoElectronico.LongitudMaxima).IsRequired();
+        builder.Property(e => e.Uso).HasColumnName("uso").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(e => e.Descripcion).HasColumnName("descripcion").HasMaxLength(EmailSujeto.LongitudMaximaDescripcion);
+        builder.Property(e => e.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(e => e.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasIndex(e => e.SujetoId).HasDatabaseName("ix_email_sujeto_sujeto");
+        builder.Ignore(e => e.EventosDominio);
+    }
+}
+
 internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad
 {
     private readonly TercerosDbContext _c;
@@ -998,7 +1029,7 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad
     public RepositorioContactabilidad(TercerosDbContext c) => _c = c;
 
     public async Task<IReadOnlyList<DireccionSujeto>> DireccionesAsync(Guid sujetoId, CancellationToken ct = default) =>
-        await _c.DireccionesSujeto.Where(d => d.SujetoId == sujetoId).OrderByDescending(d => d.Predeterminada).ToListAsync(ct).ConfigureAwait(false);
+        await _c.DireccionesSujeto.Where(d => d.SujetoId == sujetoId).OrderBy(d => d.Uso).ThenByDescending(d => d.Predeterminada).ThenBy(d => d.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
     public Task<DireccionSujeto?> DireccionAsync(Guid id, CancellationToken ct = default) => _c.DireccionesSujeto.SingleOrDefaultAsync(d => d.Id == id, ct);
     public void AgregarDireccion(DireccionSujeto d) => _c.DireccionesSujeto.Add(d);
     public void EliminarDireccion(DireccionSujeto d) => _c.DireccionesSujeto.Remove(d);
@@ -1008,6 +1039,12 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad
     public Task<ContactoSujeto?> ContactoAsync(Guid id, CancellationToken ct = default) => _c.ContactosSujeto.SingleOrDefaultAsync(x => x.Id == id, ct);
     public void AgregarContacto(ContactoSujeto c) => _c.ContactosSujeto.Add(c);
     public void EliminarContacto(ContactoSujeto c) => _c.ContactosSujeto.Remove(c);
+
+    public async Task<IReadOnlyList<EmailSujeto>> EmailsAsync(Guid sujetoId, CancellationToken ct = default) =>
+        await _c.EmailsSujeto.Where(x => x.SujetoId == sujetoId).OrderBy(x => x.Uso).ThenBy(x => x.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+    public Task<EmailSujeto?> EmailAsync(Guid id, CancellationToken ct = default) => _c.EmailsSujeto.SingleOrDefaultAsync(x => x.Id == id, ct);
+    public void AgregarEmail(EmailSujeto e) => _c.EmailsSujeto.Add(e);
+    public void EliminarEmail(EmailSujeto e) => _c.EmailsSujeto.Remove(e);
 
     public async Task<IReadOnlyList<CuentaBancariaSujeto>> CuentasAsync(Guid sujetoId, CancellationToken ct = default) =>
         await _c.CuentasBancariasSujeto.Where(x => x.SujetoId == sujetoId).OrderByDescending(x => x.Predeterminada).ToListAsync(ct).ConfigureAwait(false);

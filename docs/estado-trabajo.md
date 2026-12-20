@@ -397,6 +397,36 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Sigue en T2…T7:* teléfonos, emails y personas de contacto del sujeto (T2), riesgo y bloqueos
     (T3, T6), bancos y mandatos SEPA del sujeto (T4), retirada de las fichas clásicas (T5).
 
+- **T2 · Contacto del tercero en su sujeto.**
+  - *Antes:*
+    - el proveedor no tenía teléfono, y ningún tercero tenía móvil, fax ni web;
+    - había un solo email por ficha, sin decir para qué documentos;
+    - las personas de contacto y las direcciones existían en la API pero ninguna ficha las mostraba, y
+      a las direcciones les faltaba quién recibe y el horario de entrega;
+    - emails, teléfonos y códigos postales no se validaban;
+    - para enviar un documento había que escribir el email cada vez.
+  - *Ahora:*
+    - teléfono, móvil, fax y web en el sujeto, comunes a todas las fichas del NIF;
+    - emails por documento (General, Facturas, Presupuestos, Pedidos, Albaranes, Pagos);
+    - personas con departamento y notas, y una sola principal;
+    - direcciones con uso, quién recibe, teléfono, horario e instrucciones, y una predeterminada por uso;
+    - email, teléfono, web y código postal validados, con la provincia sacada del CP;
+    - `PUT /sujetos/{id}/contactabilidad`, que lo guarda todo o nada;
+    - destinatarios recomendados para cada documento: factura, presupuesto, pedido y albarán se envían
+      sin escribir el email, o a varios emails escritos;
+    - fichas React con las pestañas Contacto, Personas y Direcciones, y el domicilio en Datos;
+    - la pantalla clásica propone el email al enviar un documento.
+  - *Fuera de T2, a propósito:*
+    - el idioma de los documentos va con la impresión multidioma de Ventas;
+    - elegir la dirección de envío en pedidos y albaranes es de Ventas;
+    - IBAN, BIC y mandatos SEPA del sujeto son T4;
+    - el envío de facturas por email aún no tiene botón en ninguna pantalla (solo la API); se añade
+      con Ventas.
+  - *Tests:*
+    - unitarios: `MediosContactoTests`, `ContactabilidadSujetoTests` y `ContactoTerceroTests`;
+    - integración: `ContactoTerceroEndpointsTests`;
+    - React: `fichas-terceros.test.tsx` y `ContactoSujeto.test.ts`.
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

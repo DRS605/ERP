@@ -4,6 +4,8 @@ import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
+import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
+import { provinciaAlCambiarCp } from "../lib/provincias";
 import type { Opcion, Proveedor } from "../lib/tipos";
 
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
@@ -118,6 +120,7 @@ export function Proveedores() {
   const [actividades, setActividades] = useState<Opcion[]>([]);
   const [formasPago, setFormasPago] = useState<Opcion[]>([]);
   const [tipos, setTipos] = useState<Opcion[]>([]);
+  const [apertura, setApertura] = useState(0);
 
   const cargar = useCallback(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch((e: Error) => setError(e.message));
@@ -133,20 +136,26 @@ export function Proveedores() {
 
   const identificacion = useIdentificacion(abierta ? form.nifFiscal : "", abierta ? form.nifIva : "", form.pais);
   const errorNif = identificacion && !identificacion.valido ? identificacion.mensaje : null;
+  // Teléfonos, emails, personas y direcciones son del sujeto: el de la ficha o, en un alta, el que ya tiene ese NIF.
+  const sujetoContacto = !abierta ? null : editando ? editando.sujetoId : identificacion?.valido ? identificacion.sujeto?.id : null;
+  const contacto = useContactoSujeto(sujetoContacto, apertura);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
+  const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
 
   function abrirNuevo() {
     setForm(vacio);
     setEditando(null);
     setSiguienteCodigo("");
     api.get<{ codigo: string }>("/proveedores/siguiente-codigo").then((r) => setSiguienteCodigo(r?.codigo ?? "")).catch(() => setSiguienteCodigo(""));
+    setApertura((a) => a + 1);
     setAbierta(true);
   }
 
   function abrirEdicion(p: Proveedor) {
     setForm(desde(p));
     setEditando(p);
+    setApertura((a) => a + 1);
     setAbierta(true);
   }
 
@@ -157,13 +166,25 @@ export function Proveedores() {
     if (Number.isNaN(irpf) || irpf < 0 || irpf > 60) throw new ErrorFicha("La retención de IRPF debe estar entre 0 y 60 %.", "fiscal");
     const riesgo = numero(form.limiteRiesgo);
     if (form.limiteRiesgo.trim() !== "" && (Number.isNaN(riesgo) || riesgo < 0)) throw new ErrorFicha("El límite de crédito debe ser un importe positivo.", "pago");
+    const fallo = contacto.revisar();
+    if (fallo) throw new ErrorFicha(fallo.mensaje, fallo.pestana);
+
+    let guardado: Proveedor | undefined;
     try {
-      if (editando) await api.put(`/proveedores/${editando.id}`, cuerpo(form));
-      else await api.post("/proveedores", cuerpo(form));
+      guardado = editando ? await api.put<Proveedor>(`/proveedores/${editando.id}`, cuerpo(form)) : await api.post<Proveedor>("/proveedores", cuerpo(form));
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
       const pestana = pestanaDeError(mensaje);
       throw new ErrorFicha(mensaje, pestana === "comercial" ? "pago" : pestana);
+    }
+    try {
+      await contacto.guardar(guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto);
+    } catch (e) {
+      // La ficha ya está guardada: queda abierta (ya como existente) para corregir el contacto y volver a guardar.
+      const mensaje = e instanceof Error ? e.message : "No se pudo guardar el contacto.";
+      if (!editando && guardado?.id) setEditando(guardado);
+      cargar();
+      throw new ErrorFicha(editando ? mensaje : `Proveedor dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
     }
     setAbierta(false);
     toast(editando ? "Proveedor guardado." : "Proveedor dado de alta.", "ok");
@@ -238,6 +259,18 @@ export function Proveedores() {
             <Campo etiqueta="Actividad de negocio" id="pr_act">
               <SelectorMaestro id="pr_act" valor={form.actividadNegocioId} opciones={actividades} onCambio={(v) => set("actividadNegocioId", v)} vacioTexto="Todas las actividades" />
             </Campo>
+            <Campo etiqueta="Domicilio" id="pr_calle" ancho={6}>
+              <input id="pr_calle" value={form.calle} onChange={(e) => set("calle", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Código postal" id="pr_cp" ancho={1}>
+              <input id="pr_cp" inputMode="numeric" value={form.codigoPostal} onChange={(e) => setCp(e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Población" id="pr_pob" ancho={3}>
+              <input id="pr_pob" value={form.poblacion} onChange={(e) => set("poblacion", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Provincia" id="pr_prov">
+              <input id="pr_prov" value={form.provincia} onChange={(e) => set("provincia", e.target.value)} />
+            </Campo>
             <div className="campo campo-casilla">
               <label className="casilla" htmlFor="pr_acreedor">
                 <input id="pr_acreedor" type="checkbox" checked={form.esAcreedor} onChange={(e) => set("esAcreedor", e.target.checked)} />
@@ -253,26 +286,27 @@ export function Proveedores() {
       id: "contacto",
       titulo: "Contacto",
       contenido: (
-        <div className="rejilla">
-          <Campo etiqueta="Dirección" id="pr_calle" ancho={6}>
-            <input id="pr_calle" value={form.calle} onChange={(e) => set("calle", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Código postal" id="pr_cp" ancho={1}>
-            <input id="pr_cp" inputMode="numeric" value={form.codigoPostal} onChange={(e) => set("codigoPostal", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Población" id="pr_pob">
-            <input id="pr_pob" value={form.poblacion} onChange={(e) => set("poblacion", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Provincia" id="pr_prov" ancho={1}>
-            <input id="pr_prov" value={form.provincia} onChange={(e) => set("provincia", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="País" id="pr_pais">
-            <SelectorPais id="pr_pais" valor={form.pais} onCambio={(v) => set("pais", v)} />
-          </Campo>
-          <Campo etiqueta="Email" id="pr_email" ancho={4}>
-            <input id="pr_email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
-          </Campo>
-        </div>
+        <PestanaContacto
+          contacto={contacto}
+          prefijo="pr"
+          idFicha={editando?.id}
+          emailFicha={form.email}
+          etiquetaEmailFicha="Email"
+          onEmailFicha={(v) => set("email", v)}
+          sinEmails="Sin emails por documento: pedidos y avisos de pago se envían al email de la ficha."
+        />
+      ),
+    },
+    {
+      id: "personas",
+      titulo: "Personas",
+      contenido: <PestanaPersonas contacto={contacto} prefijo="pr" idFicha={editando?.id} />,
+    },
+    {
+      id: "direcciones",
+      titulo: "Direcciones",
+      contenido: (
+        <PestanaDirecciones contacto={contacto} prefijo="pr" idFicha={editando?.id} sinDirecciones="Sin otras direcciones: se usa el domicilio de la ficha." />
       ),
     },
     {

@@ -164,7 +164,8 @@ El relleno no comprueba la letra de control: los NIF incorrectos antiguos se vin
 ### Ficha React
 
 `Clientes` y `Proveedores` usan la ficha común `components/Ficha.tsx`: diálogo de altura fija con
-pestañas (Datos · Contacto · Comercial o Compra y pago · Fiscal · Bancos), rejilla de campos y pie con
+pestañas (Datos · Contacto · Personas · Direcciones · Comercial o Compra y pago · Fiscal · Bancos; las
+de contacto, desde T2), rejilla de campos y pie con
 Cancelar y Guardar. Expone **todos** los campos de `DatosCliente` (28) y `DatosProveedor` (20), y los
 envía todos al guardar. Mientras se escribe el NIF consulta `/sujetos/identificar`: marca el NIF
 incorrecto en el campo y en la pestaña, y si el NIF ya está en otras fichas lo dice y ofrece su razón
@@ -242,27 +243,122 @@ Persistencia: esquema `terceros`, tabla `bloqueo_tercero` (empresa-scoped vía f
 migración `BloqueoTercero`. **Tests**: unitarios de vigencia/proceso/levantar; integración del veto de
 pedidos de venta y compra y de la independencia ventas↔compras del mismo sujeto.
 
-## Direcciones, contactos y cuentas bancarias (1:N por sujeto)
+## Contacto del tercero: teléfonos, emails, personas y direcciones (T2, en el sujeto)
 
-El `Sujeto` deja de tener una única dirección embebida: ahora cuelgan de él tres colecciones **1:N**
-(modelo Hispatec `Direcciones`/`PersonaContacto`/`CuentasBancariasSujeto`):
+Todo lo que sirve para localizar a un tercero cuelga de su `Sujeto` (decisión D4). Por eso un cliente y
+un proveedor con el mismo NIF ven y editan **el mismo** contacto. Cada ficha conserva solo dos datos
+propios: su email (de facturación en el cliente) y su domicilio.
 
-- **`DireccionSujeto`** — varias direcciones con su **uso** (fiscal, de envío/entrega, de facturación,
-  otra), etiqueta, dirección postal y marca de predeterminada.
-- **`ContactoSujeto`** — personas de contacto (nombre, cargo, teléfono, móvil, email, principal).
-- **`CuentaBancariaSujeto`** — cuentas (IBAN normalizado, BIC, titular, predeterminada) para domiciliar
-  cobros o pagar.
+| Dato | Dónde vive | Reglas |
+|---|---|---|
+| Teléfono, móvil, fax, web | columnas del `Sujeto` | teléfono: 6 a 15 cifras, `+` solo al principio, extensión opcional (`ext. 12`); web: http/https con dominio (se le añade `https://` si falta) |
+| Emails por documento | `EmailSujeto` (1:N) | email válido (`nombre@dominio.tld`, dominio en minúsculas, máx. 254); **uso** General · Facturas · Presupuestos · Pedidos · Albaranes · Pagos; «a quién corresponde»; sin repetir email+uso |
+| Personas de contacto | `ContactoSujeto` (1:N) | nombre obligatorio; cargo, **departamento**, teléfono, móvil, email (validados), **notas**; una sola **principal** |
+| Direcciones | `DireccionSujeto` (1:N) | uso Envío · Facturación · Fiscal · Otra; calle, CP, población, provincia, país; **persona que recibe**, **teléfono** y **horario/instrucciones de entrega**; una **predeterminada** por uso; no puede estar vacía |
+| Cuentas bancarias | `CuentaBancariaSujeto` (1:N) | sin cambios en T2 (se completa en T4) |
+| Email y domicilio de la ficha | `Cliente`/`Proveedor`/`Agricultor` | se validan **al darlos de alta o cambiarlos**; una ficha antigua con datos mal se puede seguir editando |
+
+**Código postal español.** Son 5 cifras y las dos primeras (01–52) son la provincia del INE. Al guardar
+una dirección o una ficha de España, el CP se compacta y, si la provincia está vacía, se rellena con su
+nombre oficial (p. ej. «Valencia/València»). Un CP que no existe se rechaza (`direccion.cp_invalido`).
+La ficha React hace lo mismo al escribirlo.
+
+Las reglas están en `Nucleo.Comun` (`CorreoElectronico`, `Telefono`, `PaginaWeb`, `CodigosPostales`,
+`Direccion.Completar`) para que cualquier módulo las use igual.
+
+### Guardar el contacto de una vez
+
+`PUT /sujetos/{id}/contactabilidad` recibe el bloque entero: teléfonos y web, y las listas `emails`,
+`contactos` y `direcciones`. Cada lista es su **estado final**:
+
+- un elemento con `id` que ya existe se modifica;
+- uno sin `id` se crea;
+- los que faltan se borran;
+- una lista `null` se deja como está.
+
+Se valida todo antes de tocar nada. Si algo falla, no se guarda nada y la respuesta dice qué está mal
+(«Persona de contacto «Ana»: el email «ana@» no es válido…», «Dirección «Almacén»: el código postal…»).
+También se rechaza que haya dos principales, dos predeterminadas del mismo uso o un email repetido
+con el mismo uso. `GET` devuelve el mismo bloque y además las fichas (roles) del sujeto.
+
+### A quién se envían los documentos
+
+`IDestinatariosCorreo` (puerto del núcleo, implementado en Terceros) propone los emails de un cliente
+o de un proveedor para un tipo de documento. Primero van los recomendados:
+
+1. **Facturas:** el email de facturación de la ficha y los emails con uso Facturas. Si no hay, los de
+   uso General. Si tampoco, el de la persona de contacto principal.
+2. **Presupuestos, pedidos, albaranes y pagos:** los emails con ese uso. Si no hay, los de uso General
+   y el de la ficha. Si tampoco, el de la persona principal.
+
+Después van los demás emails, sin repetir. `POST /…/enviar` (factura, presupuesto, pedido y albarán de
+venta) ya no necesita el email:
+
+- **sin email:** se envía a los recomendados, todos en el mismo correo;
+- **con email:** se envía a lo escrito, uno o varios separados por comas, después de validarlos;
+- **sin ninguno de los dos:** 400 `correo.destinatario`, que explica dónde añadirlo.
+
+La pantalla clásica propone los recomendados al pedir el email.
 
 ### API
 
-- `GET/POST /sujetos/{id}/direcciones`, `PUT/DELETE /sujetos/direcciones/{did}`.
-- `GET/POST /sujetos/{id}/contactos`, `PUT/DELETE /sujetos/contactos/{cid}`.
-- `GET/POST /sujetos/{id}/cuentas-bancarias`, `PUT/DELETE /sujetos/cuentas-bancarias/{bid}`.
+- `GET/PUT /sujetos/{id}/contactabilidad`: bloque completo.
+- `GET/POST /sujetos/{id}/emails` y `PUT/DELETE /sujetos/emails/{eid}`: emails por documento (409
+  `contacto.email_repetido`).
+- `GET/POST /sujetos/{id}/direcciones` y `PUT/DELETE /sujetos/direcciones/{did}`: al marcar una como
+  predeterminada se desmarca la otra del mismo uso.
+- `GET/POST /sujetos/{id}/contactos` y `PUT/DELETE /sujetos/contactos/{cid}`: al marcar uno como
+  principal se desmarca el otro.
+- `GET/POST /sujetos/{id}/cuentas-bancarias` y `PUT/DELETE /sujetos/cuentas-bancarias/{bid}`.
+- `GET /clientes/{id}/destinatarios?uso=Facturas` y `GET /proveedores/{id}/destinatarios?uso=Pagos`.
+- `GET /facturas|presupuestos|pedidos-venta|albaranes-venta/{id}/destinatarios`.
 
-Persistencia: esquema `terceros`, tablas `direccion_sujeto`, `contacto_sujeto`,
-`cuenta_bancaria_sujeto` (RLS por grupo; índice por sujeto), migración `ContactabilidadSujeto`.
-**Tests**: unitarios de validación/normalización (IBAN, contacto) e integración del CRUD de las tres
-colecciones. UI: botón **«Ficha»** en cada sujeto con las tres secciones.
+Cada destinatario lleva `email`, `nombre`, `origen` (p. ej. «Email de facturas», «Persona de contacto
+principal») y `recomendado`.
+
+### Ficha React
+
+Las fichas de cliente y proveedor tienen estas pestañas: Datos (con el domicilio), **Contacto**
+(teléfonos, web, email de la ficha y emails por documento), **Personas** y **Direcciones** (lista y
+editor debajo), luego Comercial o Compra y pago, Fiscal y Bancos.
+
+- **Cuándo se guarda el contacto:** al pulsar Guardar se guarda primero la ficha y después el contacto
+  en su sujeto. Solo se envía si se ha tocado.
+- **Alta con un NIF que ya existe:** la ficha carga el contacto que ya tiene ese sujeto. Lo nuevo se
+  añade y no se borra nada de lo que tenía.
+- **Aviso de contacto común:** si el NIF tiene otras fichas, un aviso lo dice en las tres pestañas.
+- **Errores:** llevan a su pestaña. Si la ficha se ha guardado pero el contacto no, la ficha queda
+  abierta para corregirlo.
+
+### Persistencia
+
+Esquema `terceros`:
+
+- `sujeto` gana `telefono`, `movil`, `fax` y `web`;
+- `direccion_sujeto` gana `contacto`, `telefono` y `observaciones`;
+- `contacto_sujeto` gana `departamento` y `notas`, y su email se amplía a 254;
+- tabla nueva `email_sujeto` (uso como texto, índice por sujeto).
+
+Todas se aíslan con el filtro de grupo. Migración `ContactoSujetoCompleto`.
+
+### Tests
+
+- **Unitarios:**
+  - `MediosContactoTests`: email, teléfono, web, CP y provincia, `Direccion.Completar`.
+  - `ContactabilidadSujetoTests` y `ContactoTerceroTests`: dirección, persona y email; medios del sujeto;
+    email y CP de la ficha; orden de destinatarios.
+- **Integración** (`ContactoTerceroEndpointsTests`):
+  - bloque completo compartido por cliente y proveedor del mismo NIF;
+  - semántica de reemplazo y validación de todo o nada (7 casos);
+  - CRUD de emails con 409, principal y predeterminada;
+  - email y CP de la ficha con provincia automática;
+  - destinatarios de cliente y proveedor;
+  - envío de un pedido sin email (a los recomendados) y con varios emails escritos.
+- **React:**
+  - `fichas-terceros.test.tsx`: pestañas; carga, edición y envío del bloque; sin cambios no se envía;
+    persona sin nombre; error del servidor en Personas; alta con NIF existente; CP → provincia;
+    proveedor.
+  - `ContactoSujeto.test.ts`: cuerpo, fusión, revisión y provincias.
 
 ## Código de cliente y proveedor
 

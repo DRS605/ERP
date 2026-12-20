@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AlxorCore.IntegrationTests;
 
@@ -26,7 +27,7 @@ internal static class Ayudas
     }
 
     /// <summary>Registra e inicia sesión; devuelve un cliente autenticado sin empresa activa.</summary>
-    public static async Task<HttpClient> AutenticadoAsync(FabricaApiPruebas fabrica)
+    public static async Task<HttpClient> AutenticadoAsync(WebApplicationFactory<Program> fabrica)
     {
         var cliente = fabrica.CreateClient();
         var email = EmailUnico();
@@ -38,7 +39,7 @@ internal static class Ayudas
     }
 
     /// <summary>Autentica, crea una empresa y la selecciona; devuelve el cliente con token de empresa y su id.</summary>
-    public static async Task<(HttpClient Cliente, Guid EmpresaId)> ConEmpresaAsync(FabricaApiPruebas fabrica)
+    public static async Task<(HttpClient Cliente, Guid EmpresaId)> ConEmpresaAsync(WebApplicationFactory<Program> fabrica)
     {
         var cliente = await AutenticadoAsync(fabrica).ConfigureAwait(false);
         var crear = await cliente.PostAsJsonAsync("/empresas", new CrearEmpresaPeticion(GenerarNif(), "Empresa de Pruebas SL"));

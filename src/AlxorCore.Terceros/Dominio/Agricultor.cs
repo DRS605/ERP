@@ -173,8 +173,14 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             return Resultado.Fallo<Agricultor>(error);
         }
 
+        var contacto = ContactoFicha.Revisar(email, direccion, alta: true, null, null, "El email");
+        if (contacto.EsFallo)
+        {
+            return Resultado.Fallo<Agricultor>(contacto.Error);
+        }
+
         var agricultor = new Agricultor(
-            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), Normalizar(email), direccion, porcentajeIrpfDefecto, iban, reloj.AhoraUtc);
+            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, iban, reloj.AhoraUtc);
         agricultor.RegistrarEvento(new AgricultorCreado(agricultor.Id, grupoId, reloj.AhoraUtc));
         return Resultado.Ok(agricultor);
     }
@@ -190,10 +196,16 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             return Resultado.Fallo(error);
         }
 
+        var contacto = ContactoFicha.Revisar(email, direccion, alta: false, Email, Direccion, "El email");
+        if (contacto.EsFallo)
+        {
+            return Resultado.Fallo(contacto.Error);
+        }
+
         Nombre = nombre!.Trim();
         NifFiscal = Normalizar(nifFiscal);
-        Email = Normalizar(email);
-        Direccion = direccion;
+        Email = contacto.Valor.Email;
+        Direccion = contacto.Valor.Direccion;
         PorcentajeIrpfDefecto = porcentajeIrpfDefecto;
         Iban = NormalizarIban(iban);
         ActualizadoEn = reloj.AhoraUtc;

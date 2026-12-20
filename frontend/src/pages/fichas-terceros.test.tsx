@@ -25,6 +25,23 @@ const PROVEEDOR = {
   actividadNegocioId: null, sujetoId: "s1",
 };
 
+// T2: contacto común del sujeto (teléfonos, emails por documento, personas y direcciones).
+const FICHAS_S1 = [
+  { rol: "cliente", id: "c1", codigo: "12", nombre: "Mercados Levante SA", nombreComercial: "Plataforma Norte", activo: true },
+  { rol: "proveedor", id: "p1", codigo: "3", nombre: "Mercados Levante SA", nombreComercial: null, activo: true },
+];
+const CONTACTO_S1 = {
+  sujetoId: "s1", telefono: "963 00 00 00", movil: null, fax: null, web: "https://levante.es",
+  emails: [{ id: "e1", email: "facturas@levante.es", uso: "Facturas", descripcion: "Administración" }],
+  contactos: [{ id: "k1", nombre: "Ana Pérez", cargo: "Jefa de compras", departamento: "Compras", telefono: null, movil: "600 11 22 33", email: "ana@levante.es", principal: true, notas: null }],
+  direcciones: [{
+    id: "d1", uso: "Envio", nombre: "Almacén", calle: "Pol. Ind. El Bony 3", codigoPostal: "46470", poblacion: "Catarroja", provincia: "Valencia", pais: "ES",
+    predeterminada: true, contacto: "Luis", telefono: null, observaciones: "De 7:00 a 14:00",
+  }],
+  fichas: FICHAS_S1,
+};
+const CONTACTO_S2 = { sujetoId: "s2", telefono: null, movil: null, fax: null, web: null, emails: [], contactos: [], direcciones: [], fichas: [{ rol: "cliente", id: "c2", codigo: "13", nombre: "Bar La Plaza", nombreComercial: null, activo: true }] };
+
 let identificacion: unknown = null;
 
 function respuesta(ruta: string) {
@@ -37,6 +54,8 @@ function respuesta(ruta: string) {
   if (ruta === "/impuestos/claves-retencion") return Promise.resolve([{ codigo: "H02", nombre: "Agricultura", modelo: 111 }]);
   if (ruta.endsWith("/siguiente-codigo")) return Promise.resolve({ codigo: "14" });
   if (ruta.startsWith("/sujetos/identificar")) return Promise.resolve(identificacion);
+  if (ruta === "/sujetos/s1/contactabilidad") return Promise.resolve(CONTACTO_S1);
+  if (ruta === "/sujetos/s2/contactabilidad") return Promise.resolve(CONTACTO_S2);
   return Promise.resolve([]);
 }
 
@@ -69,19 +88,22 @@ describe("Ficha de cliente con pestañas", () => {
     expect(screen.getByText("Bar La Plaza")).toBeInTheDocument();
   });
 
-  it("abre la ficha con las cinco pestañas y cada dato en la suya", async () => {
+  it("abre la ficha con sus pestañas y cada dato en la suya", async () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Mercados Levante SA"));
 
     const pestanas = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(pestanas).toEqual(["Datos", "Contacto", "Comercial", "Fiscal", "Bancos"]);
+    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Fiscal", "Bancos"]);
     expect(screen.getByRole("dialog", { name: "Plataforma Norte" })).toBeInTheDocument();
     expect((screen.getByLabelText("Nombre comercial") as HTMLInputElement).value).toBe("Plataforma Norte");
     expect((screen.getByLabelText("NIF") as HTMLInputElement).value).toBe("A58818501");
+    expect((screen.getByLabelText("Domicilio") as HTMLInputElement).value).toBe("Av. del Puerto 1");
+    expect((screen.getByLabelText("Provincia") as HTMLInputElement).value).toBe("Valencia");
 
     fireEvent.click(pestana("Contacto"));
-    expect((screen.getByLabelText("Dirección") as HTMLInputElement).value).toBe("Av. del Puerto 1");
     expect((screen.getByLabelText("Email de facturación") as HTMLInputElement).value).toBe("compras@levante.es");
+    await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
+    expect((screen.getByLabelText("Email 1") as HTMLInputElement).value).toBe("facturas@levante.es");
 
     fireEvent.click(pestana("Comercial"));
     await waitFor(() => expect((screen.getByLabelText("Agente comercial") as HTMLSelectElement).value).toBe("co1"));
@@ -201,7 +223,7 @@ describe("Ficha de proveedor con pestañas", () => {
   it("tiene sus pestañas propias y guarda todos los campos", async () => {
     montar(<Proveedores />);
     fireEvent.click(await screen.findByText("Mercados Levante SA"));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Compra y pago", "Fiscal", "Bancos"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Compra y pago", "Fiscal", "Bancos"]);
 
     fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
     fireEvent.click(pestana("Compra y pago"));
@@ -222,5 +244,176 @@ describe("Ficha de proveedor con pestañas", () => {
     montar(<Proveedores />);
     expect(await screen.findByText("Mercados Levante SA")).toBeInTheDocument();
     expect(screen.getByText("Proveedor", { selector: ".pill" })).toBeInTheDocument();
+  });
+});
+
+describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
+  const ultimoPutContacto = () => {
+    const llamada = put.mock.calls.find(([ruta]) => String(ruta).endsWith("/contactabilidad")) as [string, Record<string, unknown>] | undefined;
+    return llamada;
+  };
+
+  it("muestra teléfonos, emails, personas y direcciones del sujeto, y avisa de que es común", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Contacto"));
+    await waitFor(() => expect((screen.getByLabelText("Web") as HTMLInputElement).value).toBe("https://levante.es"));
+    expect((screen.getByLabelText("Documentos del email 1") as HTMLSelectElement).value).toBe("Facturas");
+    expect(screen.getByRole("note")).toHaveTextContent("Común a todas las fichas de este NIF (proveedor 3)");
+
+    fireEvent.click(pestana("Personas"));
+    expect(screen.getByText("Ana Pérez")).toBeInTheDocument();
+    expect(screen.getByText("Jefa de compras · Compras")).toBeInTheDocument();
+    expect(screen.getByText("Principal")).toBeInTheDocument();
+
+    fireEvent.click(pestana("Direcciones"));
+    expect(screen.getByText("Pol. Ind. El Bony 3, 46470 Catarroja (Valencia)")).toBeInTheDocument();
+    expect(screen.getByText("Predeterminada")).toBeInTheDocument();
+  });
+
+  it("si no se toca el contacto, al guardar solo se guarda la ficha", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Contacto"));
+    await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][0]).toBe("/clientes/c1");
+  });
+
+  it("guarda en el sujeto lo editado: conserva los ids y añade lo nuevo", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Contacto"));
+    await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
+    cambiar("Móvil", "611 22 33 44");
+    fireEvent.click(screen.getByText("+ Añadir email"));
+    cambiar("Email 2", "pedidos@levante.es");
+    cambiar("Documentos del email 2", "Pedidos");
+    cambiar("A quién corresponde el email 2", "Almacén");
+
+    fireEvent.click(pestana("Personas"));
+    fireEvent.click(screen.getByText("+ Añadir persona"));
+    cambiar("Nombre y apellidos", "Pedro Gil");
+    cambiar("Departamento", "Administración");
+    fireEvent.click(screen.getByLabelText("Contacto principal"));
+
+    fireEvent.click(pestana("Direcciones"));
+    fireEvent.click(screen.getByText("Editar"));
+    cambiar("Horario e instrucciones de entrega", "Muelle 3, de 6:00 a 13:00");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(ultimoPutContacto()).toBeDefined());
+    const [ruta, cuerpo] = ultimoPutContacto()!;
+    expect(ruta).toBe("/sujetos/s1/contactabilidad");
+    expect(put.mock.calls[0][0]).toBe("/clientes/c1");
+    expect(cuerpo).toMatchObject({
+      telefono: "963 00 00 00", movil: "611 22 33 44", web: "https://levante.es",
+      emails: [
+        { id: "e1", email: "facturas@levante.es", uso: "Facturas", descripcion: "Administración" },
+        { id: null, email: "pedidos@levante.es", uso: "Pedidos", descripcion: "Almacén" },
+      ],
+      contactos: [
+        { id: "k1", nombre: "Ana Pérez", principal: false },
+        { id: null, nombre: "Pedro Gil", departamento: "Administración", principal: true },
+      ],
+      direcciones: [{ id: "d1", uso: "Envio", calle: "Pol. Ind. El Bony 3", observaciones: "Muelle 3, de 6:00 a 13:00", predeterminada: true }],
+    });
+  });
+
+  it("una persona sin nombre no deja guardar y lleva a su pestaña", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.click(pestana("Personas"));
+    expect(screen.getByText("Aún no hay personas de contacto.")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("+ Añadir persona"));
+    fireEvent.click(pestana("Bancos"));
+    fireEvent.click(screen.getByText("Guardar"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Persona de contacto: el nombre es obligatorio.");
+    expect(pestana("Personas")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Nombre y apellidos")).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("si el servidor rechaza un email de una persona, la ficha sigue abierta en Personas", async () => {
+    put.mockImplementation((ruta: string) =>
+      ruta.endsWith("/contactabilidad")
+        ? Promise.reject(new Error("Persona de contacto «Luis»: el email «luis@» no es válido: debe ser del tipo nombre@dominio.es."))
+        : Promise.resolve({}),
+    );
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.click(pestana("Personas"));
+    fireEvent.click(screen.getByText("+ Añadir persona"));
+    cambiar("Nombre y apellidos", "Luis");
+    cambiar("Email", "luis@");
+    fireEvent.click(pestana("Datos"));
+    fireEvent.click(screen.getByText("Guardar"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("el email «luis@» no es válido");
+    expect(pestana("Personas")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // Se abre el editor de esa persona, con lo que se había escrito, para corregirlo.
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("luis@");
+    expect(put.mock.calls.map(([r]) => r)).toEqual(["/clientes/c2", "/sujetos/s2/contactabilidad"]);
+  });
+
+  it("un alta con un NIF que ya existe carga su contacto y añade lo nuevo sin borrar lo que tenía", async () => {
+    identificacion = {
+      valido: true, mensaje: null, tipoPersona: "Juridica", tipoIdentificador: "Nif", identificador: "A58818501", paisEmisor: "ES",
+      sujeto: { id: "s1", nombreCompleto: "Mercados Levante SA" }, roles: FICHAS_S1,
+    };
+    post.mockResolvedValue({ id: "c9", sujetoId: "s1" });
+    montar(<Clientes />);
+    await screen.findByText("Mercados Levante SA");
+    fireEvent.click(screen.getByText("+ Nuevo cliente"));
+    cambiar("Razón social o nombre y apellidos", "Mercados Levante SA");
+    cambiar("NIF", "A58818501");
+    await screen.findByRole("status");
+
+    fireEvent.click(pestana("Contacto"));
+    await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
+    expect(screen.getByRole("note")).toHaveTextContent("cliente 12 (Plataforma Norte), proveedor 3");
+
+    fireEvent.click(pestana("Direcciones"));
+    fireEvent.click(screen.getByText("+ Añadir dirección"));
+    cambiar("Nombre de la dirección", "Tienda centro");
+    cambiar("Calle y número", "C/ Colón 4");
+    cambiar("Código postal", "46004");
+    cambiar("Población", "Valencia");
+    expect((screen.getByLabelText("Provincia") as HTMLInputElement).value).toBe("Valencia/València");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(ultimoPutContacto()).toBeDefined());
+    const [ruta, cuerpo] = ultimoPutContacto()!;
+    expect(ruta).toBe("/sujetos/s1/contactabilidad");
+    expect(cuerpo.emails).toEqual([{ id: "e1", email: "facturas@levante.es", uso: "Facturas", descripcion: "Administración" }]);
+    expect(cuerpo.direcciones).toMatchObject([
+      { id: "d1", predeterminada: true },
+      { id: null, uso: "Envio", nombre: "Tienda centro", calle: "C/ Colón 4", codigoPostal: "46004", provincia: "Valencia/València", predeterminada: false },
+    ]);
+  });
+
+  it("el código postal rellena la provincia del domicilio", async () => {
+    montar(<Clientes />);
+    await screen.findByText("Mercados Levante SA");
+    fireEvent.click(screen.getByText("+ Nuevo cliente"));
+    cambiar("Código postal", "04001");
+    expect((screen.getByLabelText("Provincia") as HTMLInputElement).value).toBe("Almería");
+  });
+
+  it("en el proveedor el contacto también es el del sujeto", async () => {
+    montar(<Proveedores />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Contacto"));
+    await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
+    expect(screen.getByRole("note")).toHaveTextContent("Común a todas las fichas de este NIF (cliente 12 (Plataforma Norte))");
+    cambiar("Fax", "963 00 00 01");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(ultimoPutContacto()).toBeDefined());
+    expect(put.mock.calls[0][0]).toBe("/proveedores/p1");
+    expect(ultimoPutContacto()![1]).toMatchObject({ telefono: "963 00 00 00", fax: "963 00 00 01", contactos: [{ id: "k1" }] });
   });
 });

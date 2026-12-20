@@ -373,6 +373,97 @@ select:focus {
 .buscador {
   max-width: 340px;
 }
+/* Listas editables dentro de una ficha (emails, personas, direcciones del tercero). */
+.tabla-ficha {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  margin-top: 8px;
+}
+.tabla-ficha th {
+  text-align: left;
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+.tabla-ficha td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.tabla-ficha td input,
+.tabla-ficha td select {
+  padding: 8px 10px;
+}
+.tabla-ficha td .pill {
+  margin-left: 8px;
+}
+.tabla-ficha tr.fila-activa td {
+  background: var(--accent-soft);
+}
+.tabla-ficha .acciones-fila {
+  text-align: right;
+  white-space: nowrap;
+  width: 1%;
+}
+.acciones-fila .btn + .btn {
+  margin-left: 6px;
+}
+.pie-lista {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.vacio-ficha {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.editor-elemento {
+  margin: 14px 0 0;
+  padding: 4px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.editor-elemento legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 720px) {
+  .tabla-ficha thead {
+    display: none;
+  }
+  .tabla-ficha tr {
+    display: grid;
+    grid-template-columns: 1fr;
+    border-bottom: 1px solid var(--line);
+    padding: 6px 0;
+  }
+  .tabla-ficha td {
+    border-bottom: none;
+  }
+  .tabla-ficha .acciones-fila {
+    width: auto;
+  }
+}
 @media (max-width: 720px) {
   .ficha {
     height: calc(100vh - 32px);
