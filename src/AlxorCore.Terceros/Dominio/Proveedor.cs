@@ -153,6 +153,9 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     public bool Activo { get; private set; }
 
+    /// <summary>Cuándo se dio de baja (null si está de alta): dato de la ficha, no cambia al editar otros campos.</summary>
+    public DateTimeOffset? FechaBaja { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -481,9 +484,26 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>Da de baja al proveedor: deja de ofrecerse en los documentos nuevos y conserva su histórico.</summary>
     public void Desactivar(IReloj reloj)
     {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!Activo)
+        {
+            return;
+        }
+
         Activo = false;
+        FechaBaja = reloj.AhoraUtc;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>Vuelve a dar de alta a un proveedor dado de baja.</summary>
+    public void Reactivar(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        Activo = true;
+        FechaBaja = null;
         ActualizadoEn = reloj.AhoraUtc;
     }
 

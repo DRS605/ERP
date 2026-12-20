@@ -64,6 +64,20 @@ public class ClienteTests
         var cliente = Cliente.Crear(Empresa, "Cliente", null, null, Direccion.Vacia, 0m, Reloj).Valor;
         cliente.Desactivar(Reloj);
         cliente.Activo.Should().BeFalse();
+        cliente.FechaBaja.Should().Be(Reloj.AhoraUtc);
+    }
+
+    [Fact]
+    public void Reactivar_vuelve_a_dar_de_alta_y_anota_la_modificacion()
+    {
+        var cliente = Cliente.Crear(Empresa, "Cliente", null, null, Direccion.Vacia, 0m, Reloj).Valor;
+        cliente.Desactivar(Reloj);
+
+        cliente.Reactivar(Reloj);
+
+        cliente.Activo.Should().BeTrue();
+        cliente.FechaBaja.Should().BeNull();
+        cliente.ActualizadoEn.Should().Be(Reloj.AhoraUtc);
     }
 
     [Fact]

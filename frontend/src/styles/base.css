@@ -115,6 +115,21 @@ textarea {
   background: var(--neg);
   color: #fff;
 }
+/* Acción terciaria (dar de baja, eliminar en el pie de una ficha): solo texto, sin competir con Guardar. */
+.btn.terciario {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+.btn.terciario:hover {
+  filter: none;
+  background: var(--bg);
+  border-color: var(--line);
+}
+.btn.terciario.peligro {
+  color: var(--neg);
+}
 
 .pill {
   display: inline-flex;
@@ -231,14 +246,20 @@ html.embebida,
 html.embebida body {
   background: transparent;
 }
-.ficha-aviso {
+/* Aviso o confirmación pequeña con el aspecto de una ficha: tan alto como su texto. */
+.ficha.ficha-aviso {
   max-width: 460px;
   height: auto;
-  grid-template-rows: auto auto;
+  display: block;
   padding: 22px 24px 0;
 }
 .ficha-aviso p {
   margin: 0;
+  line-height: 1.5;
+}
+.ficha-aviso .titulo-aviso {
+  margin: 0 0 8px;
+  font-size: 17px;
 }
 .ficha-aviso .ficha-pie {
   padding: 16px 0;
@@ -336,6 +357,20 @@ html.embebida body {
   color: var(--neg);
   font-size: 13px;
 }
+/* Acciones sobre el registro (baja, eliminar): a la izquierda; el error, si lo hay, junto a Cancelar y Guardar. */
+.ficha-acciones {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+.ficha-acciones + .ficha-error {
+  margin-right: 4px;
+  text-align: right;
+}
+/* Confirmación sobre una ficha abierta (dar de baja, eliminar): encima de ella. */
+.confirmacion-fondo {
+  z-index: 520;
+}
 .rejilla {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -394,6 +429,10 @@ html.embebida body {
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
+}
+.rejilla > .seccion-ficha {
+  grid-column: 1 / -1;
+  margin-bottom: 8px;
 }
 .aviso {
   margin: 14px 0 0;
@@ -582,6 +621,10 @@ html.embebida body {
   font-weight: 500;
   opacity: 0.75;
   margin-left: 2px;
+}
+/* «De baja» junto al nombre en una lista. */
+.marca-baja {
+  margin-left: 8px;
 }
 .tarjeta-lista {
   background: var(--surface);

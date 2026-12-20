@@ -1787,7 +1787,7 @@
       mail:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
     };
     const _ini2=n=>{const p=(n||'?').trim().split(/\s+/);return (((p[0]||'')[0]||'')+((p[1]||'')[0]||'')).toUpperCase()||'·';};
-    const _cliCell=(nombre,sub)=>`<div class="cli-cell"><span class="avatar-ini">${_ini2(nombre)}</span><div><div class="nom">${cpEscapar(nombre||'—')}</div>${sub?`<div class="sub mono">${cpEscapar(sub)}</div>`:''}</div></div>`;
+    const _cliCell=(nombre,sub,extra='')=>`<div class="cli-cell"><span class="avatar-ini">${_ini2(nombre)}</span><div><div class="nom">${cpEscapar(nombre||'—')}${extra}</div>${sub?`<div class="sub mono">${cpEscapar(sub)}</div>`:''}</div></div>`;
     function vFacturas() {
       const tipoPill=f=>f.tipo==="Simplificada"?'<span class="pill part" style="margin-left:8px">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part" style="margin-left:8px">Rectificativa</span>':"");
       const estadoPill=f=>{const c=f.estado==="Rectificada"?"wait":(f.estado==="Anulada"?"neg":"ok");return `<span class="pill ${c}"${f.estado==="Anulada"&&f.motivoAnulacion?` title="${(f.motivoAnulacion||'').replace(/"/g,'&quot;')}"`:''}>${f.estado}</span>`;};
@@ -2277,20 +2277,21 @@
       listaServidor({
         clave:"clientes", endpoint:"/clientes/buscar", titulo:"Clientes", acciones:acc, claseTabla:"lista-limpia",
         resumen: async ()=>{
-          const cs=await api("/clientes").catch(()=>[]);
+          const cs=await api("/clientes?incluirInactivos=true").catch(()=>[]);
           const tot=cs.length, act=cs.filter(c=>c.activo!==false).length, conCom=cs.filter(c=>c.comercialId).length, conTar=cs.filter(c=>c.tarifaId).length;
           return `<div class="kpis">
-            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Clientes dados de alta</div><div class="val">${ent(tot)}</div></div>
+            <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Clientes registrados</div><div class="val">${ent(tot)}</div></div>
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div><span class="pill ok">${tot?Math.round(act/tot*100):0}%</span></div><div class="lbl">Activos</div><div class="val">${ent(act)}</div></div>
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Con comercial asignado</div><div class="val">${ent(conCom)}</div></div>
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Con tarifa propia</div><div class="val">${ent(conTar)}</div></div>
           </div>`;
         },
-        filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
+        filtros:[{id:"cl_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"},
+          {id:"cl_est",param:"incluirInactivos",tipo:"select",label:"Estado",opciones:[["","De alta"],["true","De alta y de baja"]]}],
         cabecera:`<tr><th>Código</th><th>Cliente</th><th>NIF</th><th class="num">IRPF</th><th>Cuenta</th><th class="right">Acciones</th></tr>`,
         fila:c=>`<tr>`
           +`<td class="mono"><strong>${c.codigo||"—"}</strong></td>`
-          +`<td>${_cliCell(c.nombre, c.email||'')}</td>`
+          +`<td>${_cliCell(c.nombre, c.email||'', marcaBaja(c))}</td>`
           +`<td class="muted mono">${c.nifFiscal||"—"}</td>`
           +`<td class="num">${c.porcentajeIrpfDefecto>0?c.porcentajeIrpfDefecto+"%":"—"}</td>`
           +`<td class="muted mono">${_ctaTercero[c.id]||"—"}</td>`
@@ -2308,6 +2309,8 @@
         document.getElementById("modalOk").textContent="Copiar enlace";
       }catch(e){ toast(e.message,"err"); }
     }
+    // Marca de un cliente o proveedor dado de baja en su lista (solo aparece con el filtro Estado «De alta y de baja»).
+    const marcaBaja=t=>t.activo===false?` <span class="pill neg" title="${t.fechaBaja?"De baja desde el "+new Date(t.fechaBaja).toLocaleDateString("es-ES"):"De baja"}">De baja</span>`:"";
     // Subcuenta de cada tercero (id → cuenta) para la columna «Cuenta» de las listas de clientes y proveedores.
     const _ctaTercero={};
     async function cargarCtasTercero(tipos){
@@ -2326,9 +2329,10 @@
         acciones:`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('proveedores')">↥ Importar CSV</button><button class="btn small" onclick="nuevoProveedor()">+ Nuevo proveedor</button></div>`,
         filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"},
           {id:"pv_clase",param:"clase",tipo:"select",label:"Clase",opciones:[["","Proveedores y acreedores"],["proveedor","Proveedores"],["acreedor","Acreedores"]]},
-          {id:"pv_tacr",param:"tipoAcreedor",tipo:"select",label:"Tipo de acreedor",opciones:[["","Todos los tipos"],...Object.entries(TIPOS_ACREEDOR)]}],
+          {id:"pv_tacr",param:"tipoAcreedor",tipo:"select",label:"Tipo de acreedor",opciones:[["","Todos los tipos"],...Object.entries(TIPOS_ACREEDOR)]},
+          {id:"pv_est",param:"incluirInactivos",tipo:"select",label:"Estado",opciones:[["","De alta"],["true","De alta y de baja"]]}],
         cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Forma de pago</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?`<span class="pill wait">Acreedor${p.tipoAcreedor?" · "+(TIPOS_ACREEDOR[p.tipoAcreedor]||p.tipoAcreedor):""}</span>`:'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${_ctaTercero[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
+        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${cpEscapar(p.nombre)}</strong>${marcaBaja(p)}</td><td>${p.esAcreedor?`<span class="pill wait">Acreedor${p.tipoAcreedor?" · "+(TIPOS_ACREEDOR[p.tipoAcreedor]||p.tipoAcreedor):""}</span>`:'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${_ctaTercero[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
         vacio:["proveedores","Sin proveedores todavía","Da de alta a tus proveedores para asociarlos a tus gastos.",`<button class="btn small" onclick="nuevoProveedor()">+ Nuevo proveedor</button>`],
       });
     }

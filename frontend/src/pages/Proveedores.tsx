@@ -30,10 +30,11 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [ficha, setFicha] = useState<FichaAbierta | null>(null);
+  const [verBajas, setVerBajas] = useState(false);
 
   const cargar = useCallback(() => {
-    api.get<Proveedor[]>("/proveedores").then(setProveedores).catch((e: Error) => setError(e.message));
-  }, []);
+    api.get<Proveedor[]>(verBajas ? "/proveedores?incluirInactivos=true" : "/proveedores").then(setProveedores).catch((e: Error) => setError(e.message));
+  }, [verBajas]);
   useEffect(cargar, [cargar]);
   useEffect(() => {
     api.get<DescripcionTipoAcreedor[]>("/proveedores/tipos-acreedor").then((t) => setTiposAcreedor(t ?? [])).catch(() => setTiposAcreedor([]));
@@ -61,7 +62,16 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
 
   const columnas: Columna<Proveedor>[] = [
     { clave: "codigo", titulo: "Código", render: (p) => (p.codigo ? <span className="mono">{p.codigo}</span> : "—") },
-    { clave: "nombre", titulo: "Razón social", render: (p) => <strong>{p.nombre}</strong> },
+    {
+      clave: "nombre",
+      titulo: "Razón social",
+      render: (p) => (
+        <>
+          <strong>{p.nombre}</strong>
+          {p.activo === false && <span className="pill err marca-baja">De baja</span>}
+        </>
+      ),
+    },
     { clave: "comercial", titulo: "Nombre comercial", render: (p) => p.nombreComercial || "—" },
     { clave: "nif", titulo: "NIF", render: (p) => <span className="mono">{p.nifFiscal ?? p.nifIva ?? "—"}</span> },
     { clave: "pob", titulo: "Población", render: (p) => p.poblacion || "—" },
@@ -94,6 +104,9 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
             </select>
           )}
           <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
+            {verBajas ? "Mostrando bajas" : "Incluir bajas"}
+          </button>
           <button className="btn small" onClick={abrirNuevo}>{clase === "acreedores" ? "+ Nuevo acreedor" : "+ Nuevo proveedor"}</button>
         </div>
       </div>

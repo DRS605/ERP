@@ -73,6 +73,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioCondicionesTercero, RepositorioCondicionesTercero>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente, AdaptadorCondicionesCobro>();
         servicios.AddScoped<ObtenerCondicionesTercero>();
+        servicios.AddScoped<BajasTerceros>();
         servicios.AddScoped<GuardarCondicionesTercero>();
 
         servicios.AddScoped<RepositorioBloqueosTercero>();

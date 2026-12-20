@@ -397,6 +397,67 @@ proveedores filtrada en «Acreedores», el alta nace como acreedor (`?acreedor=1
   sesión caducada, ⌘K; React `ficha-embebida.test.tsx` (8); integración `SeguridadEndpointsTests` (+1,
   `SAMEORIGIN` y `frame-ancestors 'self'`).
 
+## Bajas de cliente y proveedor (T6a)
+
+Un cliente o proveedor que ya no se usa **se da de baja**; solo **se elimina** si nunca se ha usado.
+
+- **Dar de baja** (`POST /clientes/{id}/baja`, `POST /proveedores/{id}/baja`): `Activo = false` y
+  `FechaBaja` = ahora. Sale de las listas y búsquedas por defecto y **no se le hacen documentos nuevos**:
+  el servidor responde `409 cliente.de_baja` / `proveedor.de_baja` («… está dado de baja: reactívalo en
+  su ficha para venderle / comprarle») al crear factura (salvo la de un pedido ya servido), ticket,
+  pedido de venta, presupuesto, conversión de presupuesto, factura periódica, gasto y pedido de compra.
+  Las facturas periódicas de un cliente de baja dejan de generarse. Todo su histórico se conserva.
+- **Reactivar** (`POST …/{id}/reactivar`): vuelve a estar de alta y se borra la fecha de baja.
+- **Eliminar** (`DELETE /clientes/{id}`, `DELETE /proveedores/{id}`): solo si el tercero **no aparece en
+  ningún documento de ninguna empresa del grupo**. Si se puede, borra la ficha, sus condiciones en todas
+  las empresas y suelta su subcuenta contable si no tiene apuntes (queda en el plan, libre para otro).
+  Si no, `409 cliente.en_uso` / `proveedor.en_uso` con el motivo: «No se puede eliminar el cliente porque
+  ya tiene facturas. Puedes darlo de baja: …». Las tres respuestas devuelven `{ id, eliminado, activo }`.
+- **Permisos:** los mismos que el alta (`cliente.gestionar`; proveedores, `gasto.gestionar`).
+- **Listas:** `GET /clientes` y `GET /proveedores` (y sus `/buscar`) devuelven solo los de alta;
+  `?incluirInactivos=true` añade los de baja.
+- **Ficha:** `FechaBaja`, `CreadoEn` y `ActualizadoEn` viajan en `ClienteDto` y `ProveedorDto`.
+
+### Cómo se sabe si está en uso
+
+- `ReferenciasRegistros.Mapa` (`AlxorCore.Api/Comun/ComprobadorUso.cs`) lista, por tipo de registro,
+  cada columna que lo referencia y cómo se dice en el mensaje (`facturacion.factura.cliente_id` →
+  «facturas», `gastos.gasto.proveedor_id` → «facturas de gasto»…). `Propias` son las tablas que se
+  borran con él (avales e historial de límite por cascada, condiciones por empresa a mano).
+- La función SQL `public.alxor_en_uso(text[], uuid)` recorre **todas las empresas del grupo** (fija
+  `app.empresa_actual` en cada una, para pasar la seguridad por filas, y la restaura) y devuelve la
+  primera referencia que encuentra. La subcuenta de `contabilidad.cuenta` solo cuenta si tiene apuntes.
+  `public.alxor_soltar_tercero(uuid)` quita el tercero de sus subcuentas sin apuntes.
+- **Guardia:** la prueba `Toda_columna_que_referencia_a_un_cliente_o_proveedor_esta_en_el_mapa` lee el
+  catálogo de la base de datos y falla si una columna `cliente_id`, `*_cliente_id`, `proveedor_id`,
+  `proveedor_habitual_id` o `tercero_id` no está en el mapa (o el mapa nombra una que ya no existe). Un
+  módulo nuevo que referencie terceros tiene que añadirse al mapa.
+- Migraciones: `FuncionEnUso` (Organización: las dos funciones) y `FechaBajaTerceros` (Terceros: columna
+  `fecha_baja` en `cliente` y `proveedor`).
+
+### Pantallas
+
+- **Ficha React** (cliente, proveedor y acreedor): en el pie, a la izquierda y con menos peso que
+  Guardar, **Dar de baja** (o **Reactivar**) y **Eliminar**. Dar de baja y eliminar piden confirmación
+  (encima de la ficha; Escape cierra solo la confirmación). Si al eliminar ya tiene documentos, explica
+  cuáles y ofrece darlo de baja. Tras la baja o la reactivación la ficha sigue abierta, sin perder lo que
+  se esté editando, con la marca «De baja desde dd/mm/aaaa»; al eliminar se cierra. Sin el permiso no
+  aparecen. Pestaña Notas → **Registro**: fecha de alta, última modificación y, si está de baja, fecha de
+  baja (solo lectura).
+- **Listas React** (Clientes, Proveedores, Acreedores): botón **Incluir bajas** (marca «De baja»).
+- **Interfaz clásica:** filtro **Estado** («De alta» / «De alta y de baja») en Clientes y Proveedores y
+  marca «De baja» con la fecha al pasar el ratón; el resumen de clientes cuenta los registrados y el % de
+  alta. La baja se hace en la ficha (la React).
+
+### Tests
+
+- Unitarios: `ClienteTests` y `ProveedorTests` (baja con fecha, reactivar la borra).
+- Integración `BajasTercerosTests` (7): baja y reactivación en listas y búsqueda; eliminar sin uso suelta
+  la subcuenta; con facturas no se elimina (409 con motivo); de baja no admite factura, pedido ni
+  presupuesto y reactivado sí; acreedor con gastos y proveedor sin uso; sin permiso 403 (y 401 sin
+  sesión); la guardia del mapa.
+- React `bajas-terceros.test.tsx` (12); clásica `bajasTerceros.test.ts` (3).
+
 ## Sujetos (identidad fiscal raíz) y roles
 
 Hasta ahora `Cliente` y `Proveedor` eran entidades planas e independientes: el mismo NIF que compra y

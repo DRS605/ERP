@@ -283,8 +283,9 @@ public sealed class ListarClientes
 
     public ListarClientes(IConsultaClientes consulta) => _consulta = consulta;
 
-    public Task<IReadOnlyList<ClienteDto>> EjecutarAsync(Guid grupoId, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default) =>
-        _consulta.ListarAsync(grupoId, false, actividadesPermitidas, ct);
+    /// <param name="incluirInactivos">También los dados de baja (por defecto solo los de alta).</param>
+    public Task<IReadOnlyList<ClienteDto>> EjecutarAsync(Guid grupoId, IReadOnlyCollection<Guid>? actividadesPermitidas = null, bool incluirInactivos = false, CancellationToken ct = default) =>
+        _consulta.ListarAsync(grupoId, incluirInactivos, actividadesPermitidas, ct);
 }
 
 /// <summary>Caso de uso: buscar clientes con filtros y paginación (en servidor).</summary>

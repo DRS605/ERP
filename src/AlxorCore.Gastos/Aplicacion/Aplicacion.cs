@@ -194,6 +194,11 @@ public sealed class RegistrarGasto
                 return Resultado.Fallo<GastoDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
             }
 
+            if (!proveedor.Activo)
+            {
+                return Resultado.Fallo<GastoDto>(TerceroDeBaja.Proveedor(proveedor.Nombre));
+            }
+
             if (string.IsNullOrWhiteSpace(codigoIva))
             {
                 var propuesto = await IvaDeCompra.ProponerAsync(empresaId, proveedor, _ivaPorClase, _ivaEmpresa, ct).ConfigureAwait(false);

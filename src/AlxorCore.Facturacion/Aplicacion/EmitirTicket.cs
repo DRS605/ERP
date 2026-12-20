@@ -97,6 +97,11 @@ public sealed class EmitirTicket
                 return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
             }
 
+            if (!datos.Activo)
+            {
+                return Resultado.Fallo<FacturaDto>(TerceroDeBaja.Cliente(datos.Nombre));
+            }
+
             if (datos.EsPotencial)
             {
                 return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(datos));

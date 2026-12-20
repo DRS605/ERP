@@ -1,0 +1,85 @@
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Organizacion.Infraestructura.Persistencia;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlxorCore.Api.Comun;
+
+/// <summary>
+/// Mapa de referencias entre módulos: en qué columnas de otras tablas aparece cada tipo de maestro. Los módulos se
+/// referencian por identificador, sin claves foráneas entre esquemas, así que este mapa es lo que permite saber si un
+/// maestro se puede borrar. Una prueba recorre la base de datos y falla si aparece una columna que referencia a un
+/// maestro y no está aquí (ni en <see cref="Propias"/>).
+/// </summary>
+public static class ReferenciasRegistros
+{
+    /// <summary>Referencias que impiden borrar: «esquema.tabla.columna» → descripción para el usuario.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<(string Referencia, string Descripcion)>> Mapa { get; } =
+        new Dictionary<string, IReadOnlyList<(string, string)>>
+        {
+            [TiposRegistro.Cliente] =
+            [
+                ("facturacion.factura.cliente_id", "facturas"),
+                ("facturacion.albaran_venta.cliente_id", "albaranes de venta"),
+                ("facturacion.pedido_venta.cliente_id", "pedidos de venta"),
+                ("facturacion.presupuesto.cliente_id", "presupuestos"),
+                ("facturacion.factura_recurrente.cliente_id", "facturas periódicas"),
+                ("facturacion.carta_porte.destinatario_cliente_id", "cartas de porte"),
+                ("facturacion.cargo_abono_defecto.cliente_destino_id", "cargos y abonos que se le ponen solos"),
+                ("proyectos.proyecto.cliente_id", "proyectos"),
+                ("tesoreria.linea_remesa_adeudos.cliente_id", "remesas de adeudos"),
+                ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
+                ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
+                ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
+                ("organizacion.asignacion_serie.tercero_id", "una serie de facturación asignada"),
+            ],
+            [TiposRegistro.Proveedor] =
+            [
+                ("gastos.gasto.proveedor_id", "facturas de gasto"),
+                ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
+                ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
+                ("catalogo.producto.proveedor_habitual_id", "artículos de los que es proveedor habitual"),
+                ("catalogo.familia.proveedor_habitual_id", "familias de las que es proveedor habitual"),
+                ("catalogo.proveedor_articulo.proveedor_id", "artículos que sirve (proveedores del artículo)"),
+                ("inventario.ubicacion_defecto.proveedor_id", "ubicaciones por defecto"),
+                ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
+                ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
+                ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
+                ("organizacion.asignacion_serie.tercero_id", "una serie de facturación asignada"),
+            ],
+        };
+
+    /// <summary>
+    /// Columnas que referencian a un maestro pero son parte de él (se borran con él): no impiden el borrado.
+    /// </summary>
+    public static IReadOnlyCollection<string> Propias { get; } =
+    [
+        "terceros.cliente_aval.cliente_id",
+        "terceros.cliente_limite_riesgo.cliente_id",
+        "terceros.condiciones_tercero_empresa.tercero_id",
+    ];
+}
+
+/// <summary>Implementación de <see cref="IComprobadorUso"/> con las funciones SQL <c>alxor_en_uso</c> y <c>alxor_soltar_tercero</c>.</summary>
+public sealed class ComprobadorUso : IComprobadorUso
+{
+    private readonly OrganizacionDbContext _db;
+
+    public ComprobadorUso(OrganizacionDbContext db) => _db = db;
+
+    public async Task<string?> BuscarUsoAsync(string tipoRegistro, Guid id, CancellationToken ct = default)
+    {
+        if (!ReferenciasRegistros.Mapa.TryGetValue(tipoRegistro, out var referencias))
+        {
+            throw new ArgumentOutOfRangeException(nameof(tipoRegistro), tipoRegistro, "Tipo de registro sin mapa de referencias.");
+        }
+
+        var columnas = referencias.Select(r => r.Referencia).ToArray();
+        var encontrada = await _db.Database
+            .SqlQuery<string?>($"SELECT public.alxor_en_uso({columnas}, {id}) AS \"Value\"")
+            .SingleAsync(ct).ConfigureAwait(false);
+        return encontrada is null ? null : referencias.First(r => r.Referencia == encontrada).Descripcion;
+    }
+
+    public async Task SoltarTerceroAsync(Guid terceroId, CancellationToken ct = default) =>
+        await _db.Database.ExecuteSqlAsync($"SELECT public.alxor_soltar_tercero({terceroId})", ct).ConfigureAwait(false);
+}

@@ -34,6 +34,15 @@ export function fecha(iso: string | null | undefined): string {
   return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : String(iso);
 }
 
+/** Formatea un instante (fecha y hora ISO con zona) como el día DD/MM/AAAA en la hora local. Vacío si no hay. */
+export function dia(instante: string | null | undefined): string {
+  if (!instante) return "";
+  const d = new Date(instante);
+  if (Number.isNaN(d.getTime())) return fecha(instante);
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
 /** Formatea una cantidad sin decimales innecesarios (2 → "2", 1.5 → "1,5"). */
 export function cantidad(n: number): string {
   return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(n) || 0);

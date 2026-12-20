@@ -189,6 +189,11 @@ public sealed class CrearFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
+        if (!cliente.Activo)
+        {
+            return Resultado.Fallo<FacturaRecurrenteDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<FacturaRecurrenteDto>(CondicionesVentaCliente.ErrorPotencial(cliente));

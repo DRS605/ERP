@@ -61,6 +61,8 @@ export interface Cliente {
   sujetoId?: string | null;
   creadoEn?: string | null;
   actualizadoEn?: string | null;
+  /** Cuándo se dio de baja (null si está de alta). */
+  fechaBaja?: string | null;
   /** Cliente potencial: se le hacen presupuestos, pero no pedidos, albaranes ni facturas. */
   esPotencial?: boolean;
   /** Notas internas de la ficha (no salen en documentos). */
@@ -114,6 +116,8 @@ export interface Proveedor {
   sujetoId?: string | null;
   creadoEn?: string | null;
   actualizadoEn?: string | null;
+  /** Cuándo se dio de baja (null si está de alta). */
+  fechaBaja?: string | null;
   /** % de descuento por pronto pago que nos concede. */
   descuentoProntoPago?: number;
   /** Quién paga el transporte de sus envíos. */

@@ -8,9 +8,11 @@ import { ESTADOS_RIESGO, PestanaAvales, PestanaRiesgo, useRiesgoCliente } from "
 import { guardarMandatoDeFicha, SeccionMandatos, useMandatosSepa } from "../components/MandatosSepa";
 import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
+import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
+import { dia } from "../lib/format";
 import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
 
 /** Todos los campos editables de la ficha (DatosCliente), como texto para los controles. */
@@ -196,6 +198,14 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
   const subcuenta = useSubcuentaTercero("Cliente", editando?.id);
   const adicionales = useCamposPersonalizados("cliente", editando?.id);
   const obligatorios = useObligatoriosEstandar("cliente");
+  const baja = useBajaTercero({
+    recurso: "clientes",
+    articulo: "el cliente",
+    tercero: editando,
+    onEstado: setEditando,
+    onEliminado: (mensaje) => onGuardado(undefined, mensaje),
+    onCambio,
+  });
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
@@ -303,7 +313,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
       {editando.codigo && <span className="mono">Cliente {editando.codigo}</span>}
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
-      {editando.activo === false && <span className="pill err">De baja</span>}
+      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
       {editando.esPotencial && <span className="pill warn">Potencial</span>}
       {riesgo.datos && (riesgo.datos.estado === "Superado" || riesgo.datos.estado === "CercaDelLimite") && (
         <span className={`pill ${ESTADOS_RIESGO[riesgo.datos.estado].clase}`}>{ESTADOS_RIESGO[riesgo.datos.estado].nombre}</span>
@@ -546,10 +556,16 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
           <Campo etiqueta="Observaciones para sus pedidos y facturas" id="c_obsdoc" ancho={6}>
             <textarea id="c_obsdoc" rows={3} maxLength={1000} value={form.observacionesDocumentos} onChange={(e) => set("observacionesDocumentos", e.target.value)} />
           </Campo>
+          {editando && <SeccionRegistro tercero={editando} prefijo="c" />}
         </div>
       ),
     },
   ];
 
-  return <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} />;
+  return (
+    <>
+      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones} />
+      {baja.dialogo}
+    </>
+  );
 }

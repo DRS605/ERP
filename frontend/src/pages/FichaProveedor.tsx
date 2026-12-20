@@ -10,6 +10,8 @@ import { clasesIvaProveedor, ivaDeCompra, REGIMENES_IVA_PROVEEDOR, useTiposIvaEm
 import { proponerAcreedor, textoPropuesta } from "../lib/acreedores";
 import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
+import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
+import { dia } from "../lib/format";
 import type { CondicionPortes, DescripcionTipoAcreedor, Opcion, Proveedor, RegimenIvaProveedor, TipoAcreedor } from "../lib/tipos";
 
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
@@ -207,6 +209,14 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
   const subcuenta = useSubcuentaTercero(form.esAcreedor ? "Acreedor" : "Proveedor", editando?.id);
   const adicionales = useCamposPersonalizados("proveedor", editando?.id);
   const obligatorios = useObligatoriosEstandar("proveedor");
+  const baja = useBajaTercero({
+    recurso: "proveedores",
+    articulo: editando?.esAcreedor ? "el acreedor" : "el proveedor",
+    tercero: editando,
+    onEstado: setEditando,
+    onEliminado: (mensaje) => onGuardado(undefined, mensaje),
+    onCambio,
+  });
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   // Tipos de IVA que puede proponer su ficha: los de la clase de su régimen (en el general, los españoles).
@@ -343,7 +353,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
       {editando.codigo && <span className="mono">{editando.esAcreedor ? "Acreedor" : "Proveedor"} {editando.codigo}</span>}
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
-      {editando.activo === false && <span className="pill err">De baja</span>}
+      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>
@@ -591,10 +601,16 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
           <Campo etiqueta="Observaciones para sus pedidos" id="pr_obsdoc" ancho={6}>
             <textarea id="pr_obsdoc" rows={3} maxLength={1000} value={form.observacionesDocumentos} onChange={(e) => set("observacionesDocumentos", e.target.value)} />
           </Campo>
+          {editando && <SeccionRegistro tercero={editando} prefijo="pr" />}
         </div>
       ),
     },
   ];
 
-  return <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} />;
+  return (
+    <>
+      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones} />
+      {baja.dialogo}
+    </>
+  );
 }

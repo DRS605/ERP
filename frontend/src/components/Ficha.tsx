@@ -30,14 +30,17 @@ interface Props {
   textoGuardar?: string;
   /** Pestaña en la que abrir; por defecto, la primera. */
   inicial?: string;
+  /** Acciones sobre el registro (dar de baja, eliminar…): a la izquierda del pie, con menos peso que Guardar. */
+  acciones?: ReactNode;
 }
 
 /**
  * Ficha de un maestro (cliente, proveedor…): diálogo ancho de altura fija con pestañas, para que cada
- * bloque de datos quepa sin desplazarse por un formulario interminable. Pie con «Cancelar» (secundario)
- * y «Guardar» (principal); si al guardar falla, muestra el motivo y salta a la pestaña del campo.
+ * bloque de datos quepa sin desplazarse por un formulario interminable. Pie con las acciones del registro a la
+ * izquierda (terciarias), «Cancelar» (secundario) y «Guardar» (principal); si al guardar falla, muestra el
+ * motivo y salta a la pestaña del campo.
  */
-export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial }: Props) {
+export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones }: Props) {
   const [activa, setActiva] = useState(inicial ?? pestanas[0]?.id ?? "");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +115,7 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
         </div>
 
         <div className="ficha-pie">
+          {acciones && <div className="ficha-acciones">{acciones}</div>}
           {error && <span className="ficha-error" role="alert">{error}</span>}
           <button className="btn secondary small" onClick={onCerrar}>Cancelar</button>
           <button className="btn small" onClick={guardar} disabled={guardando}>{guardando ? "Guardando…" : textoGuardar}</button>

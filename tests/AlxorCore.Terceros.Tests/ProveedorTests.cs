@@ -51,4 +51,19 @@ public class ProveedorTests
 
         p.EsAcreedor.Should().BeTrue();
     }
+
+    [Fact]
+    public void Dar_de_baja_y_reactivar_cambia_el_estado_y_anota_la_modificacion()
+    {
+        var p = Proveedor.Crear(Empresa, "Suministros Turia SL", null, null, Direccion.Vacia, 0m, FormaPago.NoIndicada, Reloj).Valor;
+
+        p.Desactivar(Reloj);
+        p.Activo.Should().BeFalse();
+        p.FechaBaja.Should().Be(Reloj.AhoraUtc);
+        p.ActualizadoEn.Should().Be(Reloj.AhoraUtc);
+
+        p.Reactivar(Reloj);
+        p.Activo.Should().BeTrue();
+        p.FechaBaja.Should().BeNull();
+    }
 }

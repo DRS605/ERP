@@ -248,6 +248,11 @@ public sealed class CrearPedido
                 return Resultado.Fallo<PedidoDto>(Error.Validacion("pedido.proveedor_desconocido", "El proveedor indicado no existe."));
             }
 
+            if (!proveedor.Activo)
+            {
+                return Resultado.Fallo<PedidoDto>(TerceroDeBaja.Proveedor(proveedor.Nombre));
+            }
+
             ficha = proveedor;
             proveedorTexto = proveedor.Nombre;
 

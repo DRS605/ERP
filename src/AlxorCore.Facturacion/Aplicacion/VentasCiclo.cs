@@ -234,6 +234,11 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
+        if (!cliente.Activo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
@@ -295,6 +300,11 @@ public sealed class CrearPedidoVenta
         }
 
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
+        if (cliente is { Activo: false })
+        {
+            return Resultado.Fallo<PedidoVentaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
         if (cliente is { EsPotencial: true })
         {
             return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));

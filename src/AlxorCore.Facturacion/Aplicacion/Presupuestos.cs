@@ -91,6 +91,11 @@ public sealed class CrearPresupuesto
             return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
+        if (!cliente.Activo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
         // Mismo IVA que tendrá la factura: catálogo de la empresa y régimen de IVA de la ficha del cliente.
         var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
         if (regimen.EsFallo)

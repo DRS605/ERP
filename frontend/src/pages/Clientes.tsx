@@ -20,14 +20,15 @@ export function Clientes() {
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [ficha, setFicha] = useState<FichaAbierta | null>(null);
+  const [verBajas, setVerBajas] = useState(false);
 
   const cargar = useCallback(() => {
-    api.get<Cliente[]>("/clientes").then(setClientes).catch((e: Error) => setError(e.message));
+    api.get<Cliente[]>(verBajas ? "/clientes?incluirInactivos=true" : "/clientes").then(setClientes).catch((e: Error) => setError(e.message));
     api
       .get<RiesgosClientes>("/clientes/riesgos")
       .then((r) => setRiesgos(new Map((r?.clientes ?? []).map((x) => [x.clienteId, x]))))
       .catch(() => setRiesgos(new Map()));
-  }, []);
+  }, [verBajas]);
   useEffect(cargar, [cargar]);
 
   const abrirNuevo = () => setFicha((f) => ({ cliente: null, apertura: (f?.apertura ?? 0) + 1 }));
@@ -78,6 +79,9 @@ export function Clientes() {
         <h1>Clientes</h1>
         <div className="acciones-lista">
           <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
+            {verBajas ? "Mostrando bajas" : "Incluir bajas"}
+          </button>
           <button className="btn small" onClick={abrirNuevo}>+ Nuevo cliente</button>
         </div>
       </div>

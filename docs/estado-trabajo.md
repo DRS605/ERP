@@ -730,6 +730,20 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Tests:* clásica `fichaReact.test.ts` (5); React `ficha-embebida.test.tsx` (8); integración
     `SeguridadEndpointsTests` (+1). Se quita la prueba clásica de la clave de retención en la ficha
     (la cubre `factura-proveedor.test.tsx`).
+- **T6a · Bajas de cliente y proveedor.**
+  - *Antes:* el dominio tenía `Desactivar` pero nada lo llamaba: no se podía dar de baja, reactivar ni
+    eliminar un tercero; las listas no enseñaban los de baja y la ficha no decía cuándo se dio de alta.
+  - *Ahora:*
+    - API de baja, reactivación y borrado (`/clientes/{id}/baja|reactivar`, `DELETE /clientes/{id}`, y
+      lo mismo en proveedores), con la fecha de baja guardada;
+    - eliminar solo si no se ha usado en ninguna empresa del grupo (función SQL que recorre las
+      empresas; mapa de columnas que referencian terceros con una prueba que obliga a mantenerlo); si se
+      ha usado, 409 con el motivo y la baja como salida; al eliminar suelta su subcuenta sin apuntes;
+    - de baja no admite documentos nuevos (venta, compra y gastos), pero lo ya pedido se sirve y factura;
+    - ficha React con Dar de baja/Reactivar/Eliminar, marca con la fecha y Registro (alta, modificación,
+      baja); listas React con «Incluir bajas»; clásica con el filtro Estado y la marca.
+  - *Tests:* unitarios Terceros (+2); integración `BajasTercerosTests` (7); React
+    `bajas-terceros.test.tsx` (12); clásica `bajasTerceros.test.ts` (3).
 
 ## Hecho y pusheado (últimos incrementos)
 

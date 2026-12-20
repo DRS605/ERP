@@ -75,6 +75,7 @@ builder.Services.AgregarModuloAnalitica(builder.Configuration);
 // El publicador de eventos que alimenta las integraciones (API/webhooks) reemplaza al provisional
 // que solo registraba en el log; debe registrarse tras los módulos para ser el resuelto.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, AlxorCore.Api.Comun.PublicadorEventosIntegraciones>();
+builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCore.Api.Comun.ComprobadorUso>();
 
 // Cerrojo distribuido para que cada proceso en segundo plano se ejecute en una sola instancia
 // cuando la aplicación esté escalada horizontalmente (varias réplicas).

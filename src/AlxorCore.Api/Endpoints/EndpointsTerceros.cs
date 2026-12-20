@@ -27,7 +27,7 @@ public static class EndpointsTerceros
         var clientes = rutas.MapGroup("/clientes").WithTags("Clientes");
 
         clientes.MapGet("", ListarAsync)
-            .WithSummary("Lista los clientes de la empresa activa.")
+            .WithSummary("Lista los clientes de alta del grupo; ?incluirInactivos=true añade los dados de baja.")
             .RequierePermiso(Permisos.ClienteLeer);
 
         clientes.MapGet("/buscar", BuscarClientesAsync)
@@ -92,10 +92,25 @@ public static class EndpointsTerceros
             .WithSummary("Sustituye los avales y garantías del cliente.")
             .RequierePermiso(Permisos.ClienteGestionar);
 
+        clientes.MapPost("/{id:guid}/baja", async (Guid id, BajasTerceros caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoClienteAsync(id, false, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja al cliente: deja de ofrecerse en los documentos nuevos y conserva su histórico.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        clientes.MapPost("/{id:guid}/reactivar", async (Guid id, BajasTerceros caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoClienteAsync(id, true, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a dar de alta al cliente dado de baja.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        clientes.MapDelete("/{id:guid}", async (Guid id, BajasTerceros caso, CancellationToken ct) =>
+                (await caso.EliminarClienteAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Elimina el cliente si no se ha usado en ninguna empresa del grupo; si se ha usado responde 409 cliente.en_uso (se puede dar de baja).")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
         var proveedores = rutas.MapGroup("/proveedores").WithTags("Proveedores");
 
         proveedores.MapGet("", ListarProvAsync)
-            .WithSummary("Lista los proveedores y acreedores del grupo; ?clase=proveedor|acreedor y ?tipoAcreedor=Profesional… filtran.")
+            .WithSummary("Lista los proveedores y acreedores de alta del grupo; ?clase=proveedor|acreedor y ?tipoAcreedor=Profesional… filtran y ?incluirInactivos=true añade los dados de baja.")
             .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapGet("/buscar", BuscarProvAsync)
@@ -116,6 +131,21 @@ public static class EndpointsTerceros
 
         proveedores.MapPost("/importar", ImportarProveedoresAsync)
             .WithSummary("Importa proveedores por lotes desde CSV (previsualizar o aplicar).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        proveedores.MapPost("/{id:guid}/baja", async (Guid id, BajasTerceros caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoProveedorAsync(id, false, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja al proveedor: deja de ofrecerse en los documentos nuevos y conserva su histórico.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        proveedores.MapPost("/{id:guid}/reactivar", async (Guid id, BajasTerceros caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoProveedorAsync(id, true, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a dar de alta al proveedor dado de baja.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        proveedores.MapDelete("/{id:guid}", async (Guid id, BajasTerceros caso, CancellationToken ct) =>
+                (await caso.EliminarProveedorAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Elimina el proveedor si no se ha usado en ninguna empresa del grupo; si se ha usado responde 409 proveedor.en_uso (se puede dar de baja).")
             .RequierePermiso(Permisos.GastoGestionar);
 
         proveedores.MapGet("/siguiente-codigo", async (IContextoEmpresa contexto, IRepositorioProveedores repo, CancellationToken ct) =>
@@ -422,7 +452,7 @@ public static class EndpointsTerceros
     }
 
     private static async Task<IResult> ListarProvAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarProveedores caso,
-        string? clase, TipoAcreedor? tipoAcreedor, CancellationToken ct)
+        string? clase, TipoAcreedor? tipoAcreedor, bool? incluirInactivos, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -437,7 +467,7 @@ public static class EndpointsTerceros
 
         var acreedores = claseValida.Valor;
         var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
-        var lista = await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
+        var lista = await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, incluirInactivos ?? false, ct).ConfigureAwait(false);
         return Results.Ok(lista
             .Where(p => acreedores is null || p.EsAcreedor == acreedores)
             .Where(p => tipoAcreedor is null || p.TipoAcreedor == tipoAcreedor)
@@ -575,7 +605,8 @@ public static class EndpointsTerceros
         return (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarClientes caso, CancellationToken ct)
+    private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarClientes caso,
+        bool? incluirInactivos, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -583,7 +614,7 @@ public static class EndpointsTerceros
         }
 
         var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Ventas, ct).ConfigureAwait(false);
-        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false));
+        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, incluirInactivos ?? false, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerCliente caso, CancellationToken ct) =>

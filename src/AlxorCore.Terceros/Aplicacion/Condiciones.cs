@@ -36,6 +36,9 @@ public interface IRepositorioCondicionesTercero
     Task<CondicionesTerceroEmpresa?> ObtenerAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default);
 
     void Agregar(CondicionesTerceroEmpresa condiciones);
+
+    /// <summary>Quita las condiciones del tercero en todas las empresas del grupo (al eliminar el tercero).</summary>
+    Task EliminarDeTerceroAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default);
 }
 
 /// <summary>Caso de uso: obtener las condiciones de un tercero en la empresa activa (vacías si no existen).</summary>

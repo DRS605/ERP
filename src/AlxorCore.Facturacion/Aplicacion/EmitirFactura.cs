@@ -214,6 +214,12 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
+        // Dado de baja: no se le hacen facturas nuevas, pero lo ya servido de un pedido se le puede facturar.
+        if (!cliente.Activo && comando.PedidoOrigenId is null)
+        {
+            return Resultado.Fallo<FacturaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));

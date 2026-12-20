@@ -94,6 +94,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.TransportistaHabitualId).HasColumnName("transportista_habitual_id");
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(c => c.FechaBaja).HasColumnName("fecha_baja");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         builder.Property(c => c.EsAdministracionPublica).HasColumnName("es_administracion_publica").IsRequired();
@@ -156,6 +157,8 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         _contexto.Clientes.SingleOrDefaultAsync(c => c.Id == id, ct);
 
     public void Agregar(Cliente cliente) => _contexto.Clientes.Add(cliente);
+
+    public void Eliminar(Cliente cliente) => _contexto.Clientes.Remove(cliente);
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
@@ -304,6 +307,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.ExcluirModelo347).HasColumnName("excluir_modelo_347").IsRequired();
         builder.Property(p => p.SujetoId).HasColumnName("sujeto_id");
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(p => p.FechaBaja).HasColumnName("fecha_baja");
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -328,6 +332,8 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         _contexto.Proveedores.SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public void Agregar(Proveedor proveedor) => _contexto.Proveedores.Add(proveedor);
+
+    public void Eliminar(Proveedor proveedor) => _contexto.Proveedores.Remove(proveedor);
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
@@ -961,6 +967,15 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
         _contexto.CondicionesTerceros.SingleOrDefaultAsync(c => c.Tipo == tipo && c.TerceroId == terceroId, ct);
 
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
+
+    // Las condiciones son de cada empresa (filtro global por empresa), pero el tercero es del grupo: al
+    // eliminarlo se quitan las de todas sus empresas. La tabla no tiene RLS y el tercero solo existe en un grupo.
+    public async Task EliminarDeTerceroAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default)
+    {
+        var todas = await _contexto.CondicionesTerceros.IgnoreQueryFilters()
+            .Where(c => c.Tipo == tipo && c.TerceroId == terceroId).ToListAsync(ct).ConfigureAwait(false);
+        _contexto.CondicionesTerceros.RemoveRange(todas);
+    }
 }
 
 internal sealed class ConfiguracionBloqueoTercero : IEntityTypeConfiguration<BloqueoTercero>

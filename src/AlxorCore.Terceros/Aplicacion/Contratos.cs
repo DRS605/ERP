@@ -60,7 +60,8 @@ public sealed record ClienteDto(
     CondicionPortes Portes = CondicionPortes.NoAplica,
     string? Incoterm = null,
     RegimenIvaCliente RegimenIva = RegimenIvaCliente.General,
-    bool ExcluirModelo347 = false)
+    bool ExcluirModelo347 = false,
+    DateTimeOffset? FechaBaja = null)
 {
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
@@ -80,7 +81,7 @@ public sealed record ClienteDto(
         c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId, c.SujetoId,
         c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
         c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm,
-        c.RegimenIva, c.ExcluirModelo347);
+        c.RegimenIva, c.ExcluirModelo347, c.FechaBaja);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>
@@ -89,6 +90,9 @@ public interface IRepositorioClientes
     Task<Cliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Cliente cliente);
+
+    /// <summary>Quita el cliente (solo uno sin uso: ver <see cref="BajasTerceros"/>).</summary>
+    void Eliminar(Cliente cliente);
 
     /// <summary>Siguiente código de cliente libre del grupo (máximo numérico + 1; «1» si no hay ninguno).</summary>
     Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);

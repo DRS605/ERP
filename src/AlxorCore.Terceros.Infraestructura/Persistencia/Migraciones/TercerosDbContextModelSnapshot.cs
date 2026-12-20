@@ -274,6 +274,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("excluir_modelo_347");
 
+                    b.Property<DateTimeOffset?>("FechaBaja")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_baja");
+
                     b.Property<Guid?>("FormaPagoDefectoId")
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_defecto_id");
@@ -867,6 +871,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<bool>("ExcluirModelo347")
                         .HasColumnType("boolean")
                         .HasColumnName("excluir_modelo_347");
+
+                    b.Property<DateTimeOffset?>("FechaBaja")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_baja");
 
                     b.Property<string>("FormaPago")
                         .IsRequired()

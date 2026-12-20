@@ -17,7 +17,7 @@ public sealed record ProveedorDto(
     decimal DescuentoProntoPago = 0m, CondicionPortes Portes = CondicionPortes.NoAplica, string? Incoterm = null, Guid? TransportistaHabitualId = null,
     int? PlazoEntregaDias = null, decimal? PedidoMinimo = null, string? ObservacionesDocumentos = null, string? Observaciones = null,
     RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false,
-    TipoAcreedor? TipoAcreedor = null)
+    TipoAcreedor? TipoAcreedor = null, DateTimeOffset? FechaBaja = null)
 {
     /// <summary>Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto).</summary>
     public static ProveedorDto Desde(Proveedor p, string? iban = null) => new(
@@ -26,7 +26,7 @@ public sealed record ProveedorDto(
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
         p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn,
         p.DescuentoProntoPago, p.Portes, p.Incoterm, p.TransportistaHabitualId, p.PlazoEntregaDias, p.PedidoMinimo, p.ObservacionesDocumentos, p.Observaciones,
-        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor);
+        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor, p.FechaBaja);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -35,6 +35,9 @@ public interface IRepositorioProveedores
     Task<Proveedor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Proveedor proveedor);
+
+    /// <summary>Quita el proveedor (solo uno sin uso: ver <see cref="BajasTerceros"/>).</summary>
+    void Eliminar(Proveedor proveedor);
 
     /// <summary>Siguiente código de proveedor libre del grupo (máximo numérico + 1; «1» si no hay ninguno).</summary>
     Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);
@@ -319,8 +322,9 @@ public sealed class ListarProveedores
 
     public ListarProveedores(IConsultaProveedores consulta) => _consulta = consulta;
 
-    public Task<IReadOnlyList<ProveedorDto>> EjecutarAsync(Guid grupoId, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default) =>
-        _consulta.ListarAsync(grupoId, false, actividadesPermitidas, ct);
+    /// <param name="incluirInactivos">También los dados de baja (por defecto solo los de alta).</param>
+    public Task<IReadOnlyList<ProveedorDto>> EjecutarAsync(Guid grupoId, IReadOnlyCollection<Guid>? actividadesPermitidas = null, bool incluirInactivos = false, CancellationToken ct = default) =>
+        _consulta.ListarAsync(grupoId, incluirInactivos, actividadesPermitidas, ct);
 }
 
 /// <summary>Caso de uso: buscar proveedores con filtros y paginación (en servidor).</summary>
