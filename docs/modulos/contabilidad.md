@@ -432,14 +432,22 @@ La subcuenta se registra como una **`Cuenta` del plan** etiquetada con el `terce
 tercero. Al **contabilizar** una venta o una compra, el asiento usa la subcuenta del tercero si la
 tiene asignada; si no, la cuenta raíz genérica.
 
+- **Una subcuenta, un tercero**: pedir para un tercero una subcuenta que ya es de otro devuelve `409`
+  `subcuenta.de_otro_tercero` («La subcuenta 43000001 ya es de otro tercero (Bar La Plaza)…») y no cambia
+  nada. Antes se la quitaba al otro sin avisar.
+- Cambiar la subcuenta de un tercero suelta la anterior, que se queda en el plan con sus apuntes.
+- **En la ficha** (React) de cliente, proveedor o acreedor: pestaña Fiscal → sección Contabilidad (ver
+  [terceros](terceros.md#ficha-completa-subcuenta-campos-personalizados-y-obligatorios-t5c)). Los acreedores
+  usan el tipo `Acreedor` (raíz 410).
+
 ### API
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/contabilidad/subcuenta-siguiente?tipo=Cliente\|Proveedor\|Trabajador` | `contabilidad.leer` | Sugiere el código siguiente (o la raíz en modo Simple). |
+| `GET` | `/contabilidad/subcuenta-siguiente?tipo=Cliente\|Proveedor\|Acreedor\|Trabajador` | `contabilidad.leer` | Sugiere el código siguiente (o la raíz en modo Simple). |
 | `GET` | `/contabilidad/subcuenta?tipo=&terceroId=` | `contabilidad.leer` | Subcuenta asignada a un tercero. |
 | `GET` | `/contabilidad/subcuentas?tipo=` | `contabilidad.leer` | Subcuentas asignadas de un tipo (para los listados). |
-| `PUT` | `/contabilidad/subcuenta` | `contabilidad.gestionar` | Asigna/edita la subcuenta de un tercero (autonumerada o manual). |
+| `PUT` | `/contabilidad/subcuenta` | `contabilidad.gestionar` | Asigna/edita la subcuenta de un tercero (autonumerada o manual). `409 subcuenta.de_otro_tercero` si es de otro. |
 | `PUT` | `/contabilidad/longitud-subcuenta` | `contabilidad.gestionar` | Cambia la longitud de subcuenta de la empresa. |
 
 ## Cuentas Anuales y modelo 200 (Impuesto de Sociedades)

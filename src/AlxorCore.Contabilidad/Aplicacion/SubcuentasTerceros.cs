@@ -272,13 +272,20 @@ public sealed class AsignarSubcuentaTercero
             return Resultado.Ok(new SubcuentaTerceroDto(comando.Tipo.ToString(), comando.TerceroId, raiz, false));
         }
 
+        // La subcuenta de otro tercero no se le quita: dos terceros no pueden compartir subcuenta.
+        var enObjetivo = await _cuentas.ObtenerPorCodigoAsync(empresaId, objetivo, ct).ConfigureAwait(false);
+        if (enObjetivo?.TerceroId is Guid otro && otro != comando.TerceroId)
+        {
+            return Resultado.Fallo<SubcuentaTerceroDto>(Error.Conflicto("subcuenta.de_otro_tercero",
+                $"La subcuenta {objetivo} ya es de otro tercero ({enObjetivo.Nombre}). Indica otra o deja la que se propone."));
+        }
+
         // Suelta la subcuenta anterior del tercero si cambia de código.
         if (actual is not null && actual.Codigo != objetivo)
         {
             actual.EnlazarTercero(null, null);
         }
 
-        var enObjetivo = await _cuentas.ObtenerPorCodigoAsync(empresaId, objetivo, ct).ConfigureAwait(false);
         if (enObjetivo is null)
         {
             var nueva = Cuenta.CrearSubcuenta(empresaId, objetivo, SubcuentasTerceros.NombreSubcuenta(comando.Nombre), comando.TerceroId, comando.Tipo.ToString());

@@ -698,6 +698,23 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - unitarios: `TipoAcreedorTests`;
     - integración: `AcreedoresTests` (5) y `ProveedorCompraFiscalTests` (+1, catálogo de IVA sin sembrar);
     - React: `acreedores.test.ts` (12) y `fichas-terceros.test.tsx` (+3).
+- **T5c (1) · Ficha React completa: subcuenta, campos personalizados y obligatorios.**
+  - *Antes:*
+    - la subcuenta contable y los campos personalizados solo se veían y guardaban en las fichas clásicas;
+    - la ficha React no marcaba ni comprobaba los campos que la empresa exige;
+    - la ficha vivía dentro de la página de la lista, así que no se podía abrir sola;
+    - el servidor dejaba asignar a un tercero la subcuenta de otro y se la quitaba sin avisar.
+  - *Ahora:*
+    - `FichaCliente` y `FichaProveedor` son componentes propios; las listas solo los abren;
+    - pestaña Fiscal → **Contabilidad**: subcuenta de la contabilidad completa (propuesta, editable,
+      renombrada con la razón social, 410 al pasar a acreedor) o la raíz común en la simple; respeta los
+      permisos `contabilidad.leer` y `contabilidad.gestionar`;
+    - pestaña **Datos adicionales** con los campos personalizados de la empresa;
+    - obligatorios de serie (NIF, tipo, email, forma de pago, IBAN) con asterisco y comprobados antes de
+      guardar, llevando a su pestaña;
+    - `409 subcuenta.de_otro_tercero` al pedir la subcuenta de otro tercero.
+  - *Fuera de T5c (1):* que la interfaz clásica abra esta ficha y la retirada de sus modales (T5c (2)).
+  - *Tests:* React `ficha-completa.test.tsx` (15); integración `SubcuentasTercerosEndpointsTests` (+1).
 
 ## Hecho y pusheado (últimos incrementos)
 

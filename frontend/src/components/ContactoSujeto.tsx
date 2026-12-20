@@ -294,9 +294,11 @@ interface PestanaProps {
 }
 
 /** Teléfonos y web del tercero y sus emails por documento; arriba, el email propio de la ficha. */
-export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etiquetaEmailFicha, onEmailFicha, sinEmails }: PestanaProps & {
+export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etiquetaEmailFicha, emailObligatorio, onEmailFicha, sinEmails }: PestanaProps & {
   emailFicha: string;
   etiquetaEmailFicha: string;
+  /** La empresa exige el email de la ficha. */
+  emailObligatorio?: boolean;
   onEmailFicha: (v: string) => void;
   /** Qué pasa si no hay emails por documento (a dónde se envía todo). */
   sinEmails: string;
@@ -320,7 +322,7 @@ export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etique
         <Campo etiqueta="Web" id={`${prefijo}_web`} ancho={3}>
           <input id={`${prefijo}_web`} value={bloque.web} onChange={(e) => medio("web", e.target.value)} />
         </Campo>
-        <Campo etiqueta={etiquetaEmailFicha} id={`${prefijo}_email`} ancho={3}>
+        <Campo etiqueta={etiquetaEmailFicha} id={`${prefijo}_email`} ancho={3} obligatorio={emailObligatorio}>
           <input id={`${prefijo}_email`} type="email" value={emailFicha} onChange={(e) => onEmailFicha(e.target.value)} />
         </Campo>
       </div>

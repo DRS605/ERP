@@ -290,6 +290,80 @@ la pestaña Fiscal manda.
   - `fichas-terceros.test.tsx`: propuesta al elegir el tipo, sociedad sin retención, aseguradora
     exenta, desmarcar quita el tipo, lista de acreedores con filtro y alta.
 
+## Ficha completa: subcuenta, campos personalizados y obligatorios (T5c)
+
+La ficha React de cliente y la de proveedor/acreedor guardan ya todo lo que guardaba la clásica.
+
+### Un componente por ficha
+
+`FichaCliente` y `FichaProveedor` (en `frontend/src/pages/`) son la ficha entera: sus pestañas, sus
+maestros (comerciales, tarifas, formas de pago…), sus comprobaciones y el guardado. La lista solo las
+abre:
+
+- `cliente` / `proveedor`: el tercero a editar, o `null` para un alta (`acreedor` la abre marcada como acreedor);
+- `onGuardado(tercero, mensaje)`: se guardó y se cierra («Cliente guardado.», «Acreedor dado de alta.»);
+- `onCambio()`: algo quedó guardado aunque la ficha siga abierta (un alta con un fallo después).
+
+Así la misma ficha sirve a la lista y a la interfaz clásica.
+
+### Subcuenta contable (pestaña Fiscal → Contabilidad)
+
+| Situación | Qué enseña | Al guardar |
+|---|---|---|
+| Contabilidad simple | la raíz común (430, 400, 410), de solo lectura: «Contabilidad simple: todos los clientes van a la 430.» | nada |
+| Completa, con subcuenta | la suya, editable | si se cambia: `PUT /contabilidad/subcuenta` con la nueva («Pasa de la 43000012 a la 43000099…»); si cambia la razón social, se renombra |
+| Completa, sin subcuenta (o alta) | la siguiente libre: «Se le asigna al guardar.» | se asigna; si no se tocó, la numera el servidor (la propuesta pudo ocuparse) |
+| Sin permiso `contabilidad.gestionar` | la suya, de solo lectura | nada |
+| Sin permiso `contabilidad.leer` | no sale la sección | nada |
+
+- El proveedor usa el tipo contable `Proveedor` (400) y el acreedor `Acreedor` (410). Si un proveedor
+  con la 40000003 pasa a acreedor, se le propone la siguiente 410 y la ficha lo dice; la 40000003 se
+  queda en el plan con sus apuntes.
+- Solo dígitos y hasta 12 (si no, no deja guardar y lleva a Fiscal). La subcuenta de otro tercero la
+  rechaza el servidor (`subcuenta.de_otro_tercero`) y la ficha sigue abierta en Fiscal.
+
+### Datos adicionales (campos personalizados)
+
+Si la empresa tiene campos personalizados activos para clientes o proveedores (Ajustes → Campos
+personalizados), la ficha gana la pestaña **Datos adicionales**: un control por campo según su tipo
+(texto, texto largo, número, fecha, sí/no, lista). Se cargan con su valor
+(`GET /personalizacion/valores/{cliente|proveedor}/{id}`; en un alta, `GET /personalizacion/campos`) y
+se guardan cuando el tercero ya tiene id (`PUT /personalizacion/valores/...`). Un obligatorio vacío o
+un número mal escrito no deja guardar y lleva a esa pestaña.
+
+### Campos de serie que exige la empresa
+
+Lo que la empresa marca obligatorio en Personalización (`GET /personalizacion/estandar?entidad=`) sale
+con un asterisco rojo, y falta uno y no deja guardar:
+
+| Clave | Campo | Pestaña |
+|---|---|---|
+| `nif` | NIF | Datos |
+| `tipo` | Tipo de cliente / Categoría | Datos |
+| `email` | Email de facturación / Email | Contacto |
+| `forma_pago` | Forma de pago | Comercial (cliente) · Compra y pago (proveedor) |
+| `iban` | una cuenta predeterminada para cobros (cliente) o pagos (proveedor) | Bancos |
+
+El mensaje es el del servidor: «El campo «Email» es obligatorio en esta empresa.» La API los comprueba igual.
+
+### Orden del guardado
+
+1. Comprobaciones locales (nombre, NIF, rangos, contacto, bancos, mandato, obligatorios, subcuenta, datos adicionales).
+2. Cuentas del sujeto (al editar) y la ficha (`POST`/`PUT`).
+3. Cuentas (en un alta), riesgo (cliente), contacto del sujeto.
+4. Subcuenta contable y datos adicionales.
+5. Mandato en edición (cliente).
+
+Si falla un paso después del alta, la ficha queda abierta como existente y dice qué falta («Cliente dado
+de alta, pero falta corregir su subcuenta contable: …»).
+
+### Tests
+
+- React `ficha-completa.test.tsx` (15): subcuenta en cada situación (cambiar, no tocar, renombrar, alta,
+  simple, sin permiso, sin acceso, letras, de otro tercero, proveedor que pasa a acreedor), datos
+  adicionales (valores, obligatorio, alta, sin campos) y obligatorios de serie (email en Contacto, forma de pago en Comercial).
+- Integración `SubcuentasTercerosEndpointsTests`: la subcuenta de otro tercero no se le quita.
+
 ## Sujetos (identidad fiscal raíz) y roles
 
 Hasta ahora `Cliente` y `Proveedor` eran entidades planas e independientes: el mismo NIF que compra y

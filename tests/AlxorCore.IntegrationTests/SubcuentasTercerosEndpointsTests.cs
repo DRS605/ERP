@@ -90,6 +90,34 @@ public sealed class SubcuentasTercerosEndpointsTests : IClassFixture<FabricaApiP
         r.Individual.Should().BeTrue();
     }
 
+    private sealed record ProblemaResp(string? Title, string? Codigo);
+
+    [Fact]
+    public async Task La_subcuenta_de_otro_tercero_no_se_le_quita()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await ModoAsync(cliente, "Completo");
+        var uno = Guid.NewGuid();
+        var dos = Guid.NewGuid();
+        (await (await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = uno, Nombre = "Cliente Uno" })).Content.ReadFromJsonAsync<SubcuentaResp>())!
+            .CuentaCodigo.Should().Be("43000001");
+        (await (await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = dos, Nombre = "Cliente Dos" })).Content.ReadFromJsonAsync<SubcuentaResp>())!
+            .CuentaCodigo.Should().Be("43000002");
+
+        // El segundo pide la del primero: 409 y ninguno cambia.
+        var r = await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = dos, Nombre = "Cliente Dos", CuentaPreferida = "43000001" });
+        r.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await r.Content.ReadFromJsonAsync<ProblemaResp>())!.Codigo.Should().Be("subcuenta.de_otro_tercero");
+        (await cliente.GetFromJsonAsync<SubcuentaResp>($"/contabilidad/subcuenta?tipo=Cliente&terceroId={uno}"))!.CuentaCodigo.Should().Be("43000001");
+        (await cliente.GetFromJsonAsync<SubcuentaResp>($"/contabilidad/subcuenta?tipo=Cliente&terceroId={dos}"))!.CuentaCodigo.Should().Be("43000002");
+
+        // Reasignarse la suya o cambiar a una libre sí se puede.
+        (await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = dos, Nombre = "Cliente Dos", CuentaPreferida = "43000002" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await (await cliente.PutAsJsonAsync("/contabilidad/subcuenta", new { Tipo = "Cliente", TerceroId = dos, Nombre = "Cliente Dos", CuentaPreferida = "43000050" })).Content.ReadFromJsonAsync<SubcuentaResp>())!
+            .CuentaCodigo.Should().Be("43000050");
+    }
+
     [Fact]
     public async Task La_longitud_de_subcuenta_es_configurable()
     {

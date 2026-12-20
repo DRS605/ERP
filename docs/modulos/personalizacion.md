@@ -58,7 +58,10 @@ Un campo **desactivado** deja de pedirse en las fichas pero **conserva** los val
 - **Ajustes → «Campos personalizados»**: definir, editar, activar/desactivar y borrar campos por
   entidad (quien tenga permiso de ajustes de la empresa).
 - **Fichas de cliente, artículo y proveedor**: aparece una sección «Campos personalizados» con los
-  campos activos de esa entidad, que se guardan junto a la ficha.
+  campos activos de esa entidad, que se guardan junto a la ficha. En las fichas React de cliente y
+  proveedor/acreedor van en la pestaña **Datos adicionales**, que solo aparece si la empresa tiene campos
+  activos para esa entidad. El obligatorio vacío o el número mal escrito no deja guardar y lleva a esa
+  pestaña; en un alta se guardan cuando el tercero ya tiene id.
 - **Factura y gasto**: los campos se rellenan al crear el documento. En la **factura** se muestran
   además en su detalle (solo lectura), ya que la factura, una vez emitida, es inmutable.
 
@@ -94,7 +97,10 @@ se guardan las desviaciones (un campo marcado obligatorio); lo que no tiene regl
   `campo_estandar.obligatorio` y **no** se persiste nada. La obligatoriedad de los campos *nuevos* se
   valida, como siempre, al guardar sus valores.
 - **Interfaz**: *Ajustes → Personalización → «Campos de serie obligatorios»* (una casilla por campo y
-  entidad). En la ficha, el campo exigido muestra un asterisco rojo y pierde el «(opcional)».
+  entidad). En la ficha, el campo exigido muestra un asterisco rojo y pierde el «(opcional)». En las
+  fichas React de cliente y proveedor, además, falta uno y la ficha lleva a su pestaña sin llamar a la
+  API: NIF y tipo en Datos, email en Contacto, forma de pago en Comercial o Compra y pago, IBAN en Bancos
+  (una cuenta predeterminada para cobros o pagos).
 
 ### API
 

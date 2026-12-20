@@ -127,14 +127,19 @@ interface CampoProps {
   /** Columnas que ocupa en una rejilla de 6 (por defecto 2). */
   ancho?: 1 | 2 | 3 | 4 | 6;
   error?: string | null;
+  /** La empresa lo exige: se marca con un asterisco. */
+  obligatorio?: boolean;
   children: ReactNode;
 }
 
 /** Campo de la rejilla de una ficha: etiqueta, control y, si lo hay, el error debajo. */
-export function Campo({ etiqueta, id, ancho = 2, error, children }: CampoProps) {
+export function Campo({ etiqueta, id, ancho = 2, error, obligatorio, children }: CampoProps) {
   return (
     <div className={`campo${ancho === 2 ? "" : ` ancho-${ancho}`}`}>
-      <label htmlFor={id}>{etiqueta}</label>
+      <label htmlFor={id}>
+        {etiqueta}
+        {obligatorio && <span className="marca-obligatorio" title="Obligatorio en esta empresa"> *</span>}
+      </label>
       {children}
       {error && <p className="ayuda-error" id={`${id}-error`}>{error}</p>}
     </div>
