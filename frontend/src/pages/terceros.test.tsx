@@ -15,7 +15,10 @@ const DATOS: Record<string, unknown[]> = {
   "/proveedores": [{ id: "1", nombre: "Suministros SL", codigo: "P001", nifFiscal: "B12345678", email: null, poblacion: "Elche", provincia: "Alicante", porcentajeIrpfDefecto: 0, activo: true, esAcreedor: false }],
   "/comerciales": [{ id: "1", nombre: "Marta Ruiz", email: "marta@x.es", comisionPorcentaje: 5, activo: true }],
   "/transportistas": [{ id: "1", nombre: "Seur", codigo: "T1", nifFiscal: null, telefono: "900000000", email: null, activo: true }],
-  "/zonas-reparto": [{ id: "1", nombre: "Centro", codigo: "Z1", diaReparto: 2, orden: 1, activa: true }],
+  "/zonas-reparto": [{
+    id: "1", nombre: "Centro", codigo: "Z1", diasReparto: [2, 4], diasTexto: "martes y jueves", orden: 1, transportistaId: "1", transportista: "Seur",
+    observaciones: null, activa: true, proximoReparto: "2026-12-22", clientes: 3, direcciones: 1,
+  }],
   "/tipos-tercero": [{ id: "1", nombre: "Mayorista", ambito: "Cliente", activo: true }],
 };
 
@@ -48,7 +51,8 @@ describe("Maestros de terceros (migración)", () => {
   it("Zonas de reparto lista sus filas", async () => {
     montar(ZonasReparto);
     expect(await screen.findByText("Centro")).toBeInTheDocument();
-    expect(screen.getByText("Martes")).toBeInTheDocument();
+    expect(screen.getByText("M · J")).toBeInTheDocument();
+    expect(screen.getByText("martes 22/12/2026")).toBeInTheDocument();
   });
   it("Tipos de tercero lista sus filas", async () => {
     montar(TiposTercero);

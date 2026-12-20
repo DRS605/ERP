@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
 import { provinciaAlCambiarCp } from "../lib/provincias";
-import { Campo } from "./Ficha";
+import type { Opcion } from "../lib/tipos";
+import { Campo, SelectorMaestro } from "./Ficha";
 import { SelectorPais, type RolSujeto } from "./IdentidadFiscal";
 
 // Contacto de un tercero (T2): lo que comparten todas las fichas de un mismo NIF —teléfonos y web,
@@ -43,6 +44,7 @@ export interface Contactabilidad {
   direcciones: {
     id: string; uso: UsoDireccion; nombre: string | null; calle: string; codigoPostal: string; poblacion: string; provincia: string; pais: string;
     predeterminada: boolean; contacto: string | null; telefono: string | null; observaciones: string | null; resumen?: string;
+    zonaRepartoId?: string | null;
   }[];
   fichas: RolSujeto[];
 }
@@ -54,6 +56,8 @@ interface FilaPersona {
 interface FilaDireccion {
   clave: string; id?: string; uso: UsoDireccion; nombre: string; calle: string; codigoPostal: string; poblacion: string; provincia: string; pais: string;
   contacto: string; telefono: string; observaciones: string; predeterminada: boolean;
+  /** Zona o ruta de reparto (solo en las de envío). */
+  zonaRepartoId: string;
 }
 
 /** Bloque editable de contacto (textos para los controles; las filas nuevas no tienen id). */
@@ -88,6 +92,7 @@ export function bloqueDesde(c: Contactabilidad): BloqueContacto {
     direcciones: (c.direcciones ?? []).map((d) => ({
       clave: d.id, id: d.id, uso: d.uso, nombre: s(d.nombre), calle: d.calle, codigoPostal: d.codigoPostal, poblacion: d.poblacion, provincia: d.provincia,
       pais: d.pais || "ES", contacto: s(d.contacto), telefono: s(d.telefono), observaciones: s(d.observaciones), predeterminada: d.predeterminada,
+      zonaRepartoId: s(d.zonaRepartoId),
     })),
   };
 }
@@ -110,6 +115,8 @@ export function cuerpoContacto(b: BloqueContacto) {
       id: d.id ?? null, uso: d.uso, nombre: t(d.nombre), calle: t(d.calle), codigoPostal: t(d.codigoPostal), poblacion: t(d.poblacion),
       provincia: t(d.provincia), pais: t(d.pais) ?? "ES", contacto: t(d.contacto), telefono: t(d.telefono), observaciones: t(d.observaciones),
       predeterminada: d.predeterminada,
+      // Solo las direcciones de envío van en una ruta.
+      zonaRepartoId: d.uso === "Envio" ? d.zonaRepartoId || null : null,
     })),
   };
 }
@@ -468,8 +475,11 @@ export function PestanaPersonas({ contacto, prefijo, idFicha }: PestanaProps) {
   );
 }
 
-/** Direcciones de envío, facturación…: lista y, debajo, la que se está editando. */
-export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones }: PestanaProps & { sinDirecciones: string }) {
+/**
+ * Direcciones de envío, facturación…: lista y, debajo, la que se está editando. Con `zonas` (ficha de cliente),
+ * cada dirección de envío lleva su zona o ruta de reparto.
+ */
+export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones, zonas }: PestanaProps & { sinDirecciones: string; zonas?: Opcion[] }) {
   const { bloque, cambiar, direccionAbierta: abierta, abrirDireccion: setAbierta } = contacto;
   const dir = bloque.direcciones.find((d) => d.clave === abierta);
   const editar = (cambio: Partial<FilaDireccion>) =>
@@ -497,7 +507,7 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones 
         ...b.direcciones,
         {
           clave, uso: "Envio", nombre: "", calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", contacto: "", telefono: "", observaciones: "",
-          predeterminada: !b.direcciones.some((d) => d.uso === "Envio"),
+          predeterminada: !b.direcciones.some((d) => d.uso === "Envio"), zonaRepartoId: "",
         },
       ],
     }));
@@ -517,7 +527,9 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones 
       {bloque.direcciones.length > 0 ? (
         <table className="tabla-ficha">
           <thead>
-            <tr><th>Uso</th><th>Nombre</th><th>Dirección</th><th>Recibe</th><th><span className="oculto">Acciones</span></th></tr>
+            <tr>
+              <th>Uso</th><th>Nombre</th><th>Dirección</th><th>Recibe</th>{zonas && <th>Ruta</th>}<th><span className="oculto">Acciones</span></th>
+            </tr>
           </thead>
           <tbody>
             {bloque.direcciones.map((d) => (
@@ -529,6 +541,7 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones 
                 <td><strong>{d.nombre || "—"}</strong></td>
                 <td>{resumen(d)}</td>
                 <td>{[d.contacto, d.telefono].filter(Boolean).join(" · ") || "—"}</td>
+                {zonas && <td>{d.uso === "Envio" && d.zonaRepartoId ? zonas.find((z) => z.id === d.zonaRepartoId)?.nombre ?? "—" : "—"}</td>}
                 <td className="acciones-fila">
                   <button type="button" className="btn small secondary" onClick={() => setAbierta(d.clave === abierta ? null : d.clave)}>
                     {d.clave === abierta ? "Cerrar" : "Editar"}
@@ -548,7 +561,8 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones 
           <legend>{dir.id ? `Editando ${dir.nombre || "la dirección"}` : "Nueva dirección"}</legend>
           <div className="rejilla">
             <Campo etiqueta="Uso" id={`${prefijo}_dir_uso`} ancho={1}>
-              <select id={`${prefijo}_dir_uso`} value={dir.uso} onChange={(e) => editar({ uso: e.target.value as UsoDireccion })}>
+              <select id={`${prefijo}_dir_uso`} value={dir.uso}
+                onChange={(e) => editar({ uso: e.target.value as UsoDireccion, ...(e.target.value === "Envio" ? {} : { zonaRepartoId: "" }) })}>
                 {USOS_DIRECCION.map((u) => <option key={u.valor} value={u.valor}>{u.nombre}</option>)}
               </select>
             </Campo>
@@ -582,9 +596,21 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones 
                 Predeterminada para {nombreUsoDireccion(dir.uso).toLowerCase()}
               </label>
             </div>
-            <Campo etiqueta="Horario e instrucciones de entrega" id={`${prefijo}_dir_obs`} ancho={6}>
-              <input id={`${prefijo}_dir_obs`} value={dir.observaciones} onChange={(e) => editar({ observaciones: e.target.value })} />
-            </Campo>
+            {zonas && dir.uso === "Envio" ? (
+              <>
+                <Campo etiqueta="Zona / ruta de reparto" id={`${prefijo}_dir_zona`}>
+                  <SelectorMaestro id={`${prefijo}_dir_zona`} valor={dir.zonaRepartoId} opciones={zonas} onCambio={(v) => editar({ zonaRepartoId: v })}
+                    vacioTexto="La de la ficha del cliente" />
+                </Campo>
+                <Campo etiqueta="Horario e instrucciones de entrega" id={`${prefijo}_dir_obs`} ancho={4}>
+                  <input id={`${prefijo}_dir_obs`} value={dir.observaciones} onChange={(e) => editar({ observaciones: e.target.value })} />
+                </Campo>
+              </>
+            ) : (
+              <Campo etiqueta="Horario e instrucciones de entrega" id={`${prefijo}_dir_obs`} ancho={6}>
+                <input id={`${prefijo}_dir_obs`} value={dir.observaciones} onChange={(e) => editar({ observaciones: e.target.value })} />
+              </Campo>
+            )}
           </div>
         </fieldset>
       )}

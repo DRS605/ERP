@@ -419,7 +419,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       id: "direcciones",
       titulo: "Direcciones",
       contenido: (
-        <PestanaDirecciones contacto={contacto} prefijo="c" idFicha={editando?.id} sinDirecciones="Sin direcciones de envío: la mercancía va al domicilio de la ficha." />
+        <PestanaDirecciones contacto={contacto} prefijo="c" idFicha={editando?.id} zonas={maestros.zonas}
+          sinDirecciones="Sin direcciones de envío: la mercancía va al domicilio de la ficha." />
       ),
     },
     {

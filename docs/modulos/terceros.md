@@ -1534,20 +1534,59 @@ Migración `Agricultores` (tabla `agricultor`, con `es_socio`, `numero_socio`, `
 
 ## Zonas / rutas de reparto
 
-Maestro de **zonas o rutas de reparto** del grupo para organizar la entrega a clientes. Es una pieza
-general de logística comercial (clasificar clientes por geografía o por ruta de camión).
+Maestro de **zonas o rutas de reparto** del grupo: agrupa a los clientes (o a sus direcciones de envío) por
+la ruta del camión que los sirve, con los días en que sale, quién la cubre y cómo se entrega.
 
-- **Entidad `ZonaReparto`** (por grupo): nombre único, código corto opcional, **día de reparto** opcional
-  (1 = lunes … 7 = domingo), **orden** para secuenciar las paradas y estado activo.
-- **Asignación**: la ficha de cliente guarda `ZonaRepartoId` (desplegable «Zona/ruta de reparto»).
-- **Pantalla**: *Datos maestros → Zonas / rutas de reparto*. El listado se ordena por orden y luego nombre.
+- **Entidad `ZonaReparto`** (por grupo):
+  - nombre único y código corto opcional (en mayúsculas, hasta 20);
+  - **días de reparto**: varios días de la semana (1 = lunes … 7 = domingo), guardados como máscara de bits
+    (`dias_reparto`, bit 0 = lunes); sin días = «sin días fijos». Calcula el **próximo reparto** desde una
+    fecha y los días en texto («lunes, miércoles y viernes»);
+  - **orden** para secuenciar las rutas (entero desde 0);
+  - **transportista de la ruta** (opcional): debe existir; si está de baja no se puede asignar de nuevo;
+  - **instrucciones de reparto** (hasta 1.000 caracteres);
+  - estado **activa**.
+  - Errores: `zona_reparto.nombre_vacio`, `nombre_largo`, `dia_invalido`, `orden_negativo`,
+    `observaciones_largas`, `transportista_no_encontrado`, `transportista_de_baja`, `en_uso`.
+- **Asignación**:
+  - en la **ficha del cliente** (`ZonaRepartoId`, pestaña Comercial);
+  - en cada **dirección de envío** del sujeto (`DireccionSujeto.ZonaRepartoId`): solo las de uso Envío
+    (`direccion.zona_solo_envio`); la zona debe existir (`direccion.zona_no_encontrada`) y estar activa
+    si se cambia (`direccion.zona_inactiva`). Si la dirección deja de ser de envío, pierde la zona.
+- **Transportista propuesto en los documentos de venta** (`PropuestaTransportista`): al crear una factura o
+  un pedido sin transportista, se propone, por este orden:
+  1. el **transportista habitual** del cliente, si está activo;
+  2. el de la **zona de la ficha** del cliente o, si no tiene, el de la zona de sus direcciones de envío
+     (la predeterminada primero), si la zona está activa y su transportista también.
+  Un transportista indicado en el documento siempre manda.
+- **Uso y borrado**: una zona asignada a algún cliente o dirección de envío **no se puede eliminar**
+  (409 `zona_reparto.en_uso`, con cuántos clientes y direcciones la usan): se **desactiva**, y deja de
+  ofrecerse, pero lo ya asignado se conserva.
+- **Pantallas**:
+  - React *Ventas → Zonas de reparto*: lista con orden, código, días (L · X · V), próximo reparto,
+    transportista, clientes y direcciones de envío; filtro por columna, «Incluir desactivadas».
+  - **Ficha** con pestañas **Datos** (código, nombre, orden, días con botones L–D, transportista),
+    **Instrucciones** y **Clientes** (los clientes por su ficha y por sus direcciones de envío, con
+    dirección, quién recibe, teléfono y horario); acciones Desactivar/Activar y Eliminar.
+  - Ficha del cliente → **Direcciones**: columna «Ruta» y, en las de envío, «Zona / ruta de reparto».
+  - Vista rápida del cliente: zona con sus días y transportista (el habitual o «el de su ruta»).
+  - La interfaz clásica lista las zonas y abre la ficha React.
 
 ### API
 
-- `GET /zonas-reparto?soloActivas=` — lista las zonas/rutas (ordenadas por orden y nombre).
-- `POST /zonas-reparto`, `PUT /zonas-reparto/{id}`, `DELETE /zonas-reparto/{id}`.
+- `GET /zonas-reparto?soloActivas=` — lista (por orden y nombre) con días, texto, próximo reparto,
+  transportista y uso (`clientes`, `direcciones`).
+- `GET /zonas-reparto/{id}` — una zona; `GET /zonas-reparto/{id}/clientes` — clientes por ficha y por
+  dirección de envío.
+- `POST /zonas-reparto`, `PUT /zonas-reparto/{id}` — cuerpo `{nombre, codigo, diasReparto: [1,3,5], orden,
+  transportistaId, observaciones, activa}`; se acepta aún `diaReparto` (un solo día) si no llega
+  `diasReparto`.
+- `DELETE /zonas-reparto/{id}` — 409 si está en uso.
+- Contacto del sujeto: `zonaRepartoId` en cada dirección.
 
-Migración `ZonasReparto` (tabla `zona_reparto` y columna `cliente.zona_reparto_id`).
+Migraciones `ZonasReparto` (tabla `zona_reparto` y columna `cliente.zona_reparto_id`) y
+`ZonasRutasReparto` (`dias_reparto` como máscara, convirtiendo el `dia_reparto` anterior;
+`transportista_id`, `observaciones` y `direccion_sujeto.zona_reparto_id`).
 
 ## Transportistas
 

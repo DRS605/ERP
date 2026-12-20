@@ -123,6 +123,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<IRepositorioZonasReparto, RepositorioZonasReparto>();
         servicios.AddScoped<ListarZonasReparto>();
+        servicios.AddScoped<ObtenerZonaReparto>();
         servicios.AddScoped<CrearZonaReparto>();
         servicios.AddScoped<ActualizarZonaReparto>();
         servicios.AddScoped<EliminarZonaReparto>();
@@ -132,6 +133,7 @@ public static class RegistroServicios
         servicios.AddScoped<CrearTransportista>();
         servicios.AddScoped<ActualizarTransportista>();
         servicios.AddScoped<EliminarTransportista>();
+        servicios.AddScoped<PropuestaTransportista>();
 
         return servicios;
     }

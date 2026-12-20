@@ -1181,6 +1181,16 @@ fieldset.rejilla {
   opacity: 0.75;
   margin-left: 2px;
 }
+/* Días de la semana de una ruta de reparto: siete botones del alto de un campo. */
+.segmentado.dias-reparto {
+  display: flex;
+  width: max-content;
+}
+.segmentado.dias-reparto button {
+  width: 40px;
+  padding: 8px 0;
+  text-align: center;
+}
 /* «De baja» junto al nombre en una lista. */
 .marca-baja {
   margin-left: 8px;

@@ -10,11 +10,11 @@ namespace AlxorCore.Terceros.Aplicacion;
 
 public sealed record DireccionSujetoDto(Guid Id, Guid SujetoId, UsoDireccion Uso, string? Nombre,
     string Calle, string CodigoPostal, string Poblacion, string Provincia, string Pais, bool Predeterminada,
-    string? Contacto = null, string? Telefono = null, string? Observaciones = null, string Resumen = "")
+    string? Contacto = null, string? Telefono = null, string? Observaciones = null, string Resumen = "", Guid? ZonaRepartoId = null)
 {
     public static DireccionSujetoDto Desde(DireccionSujeto d) => new(d.Id, d.SujetoId, d.Uso, d.Nombre,
         d.Direccion.Calle, d.Direccion.CodigoPostal, d.Direccion.Poblacion, d.Direccion.Provincia, d.Direccion.Pais, d.Predeterminada,
-        d.Contacto, d.Telefono, d.Observaciones, d.Resumen());
+        d.Contacto, d.Telefono, d.Observaciones, d.Resumen(), d.ZonaRepartoId);
 }
 
 public sealed record ContactoSujetoDto(Guid Id, Guid SujetoId, string Nombre, string? Cargo, string? Telefono, string? Movil, string? Email, bool Principal,
@@ -45,9 +45,12 @@ public sealed record ContactabilidadDto(
 
 // ---- Datos de entrada ----
 
-/// <summary>Datos de una dirección. <see cref="Id"/> solo cuenta al guardar el bloque completo (identifica la que se modifica).</summary>
+/// <summary>
+/// Datos de una dirección. <see cref="Id"/> solo cuenta al guardar el bloque completo (identifica la que se
+/// modifica). <see cref="ZonaRepartoId"/>, la ruta de reparto, solo en las de envío.
+/// </summary>
 public sealed record DatosDireccionSujeto(UsoDireccion Uso, string? Nombre, string? Calle, string? CodigoPostal, string? Poblacion, string? Provincia, string? Pais,
-    bool Predeterminada = false, string? Contacto = null, string? Telefono = null, string? Observaciones = null, Guid? Id = null);
+    bool Predeterminada = false, string? Contacto = null, string? Telefono = null, string? Observaciones = null, Guid? Id = null, Guid? ZonaRepartoId = null);
 
 /// <summary>Datos de una persona de contacto. <see cref="Id"/> solo cuenta al guardar el bloque completo.</summary>
 public sealed record DatosContactoSujeto(string? Nombre, string? Cargo = null, string? Telefono = null, string? Movil = null, string? Email = null, bool Principal = false,
@@ -126,13 +129,15 @@ public sealed class DireccionesSujeto
 {
     private readonly IRepositorioContactabilidad _repo;
     private readonly IRepositorioSujetos _sujetos;
+    private readonly IRepositorioZonasReparto _zonas;
     private readonly IUnidadDeTrabajoTerceros _uow;
     private readonly IReloj _reloj;
 
-    public DireccionesSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IUnidadDeTrabajoTerceros uow, IReloj reloj)
+    public DireccionesSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRepositorioZonasReparto zonas, IUnidadDeTrabajoTerceros uow, IReloj reloj)
     {
         _repo = repo;
         _sujetos = sujetos;
+        _zonas = zonas;
         _uow = uow;
         _reloj = reloj;
     }
@@ -155,6 +160,12 @@ public sealed class DireccionesSujeto
             return Resultado.Fallo<DireccionSujetoDto>(r.Error);
         }
 
+        var zona = await AsignarZonaAsync(r.Valor, datos.ZonaRepartoId, _zonas, _reloj, ct).ConfigureAwait(false);
+        if (zona.EsFallo)
+        {
+            return Resultado.Fallo<DireccionSujetoDto>(zona.Error);
+        }
+
         await UnicaPredeterminadaAsync(r.Valor, ct).ConfigureAwait(false);
         _repo.AgregarDireccion(r.Valor);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -171,6 +182,11 @@ public sealed class DireccionesSujeto
         }
 
         var r = d.Actualizar(datos.Uso, datos.Nombre, DireccionDe(datos), datos.Predeterminada, _reloj, datos.Contacto, datos.Telefono, datos.Observaciones);
+        if (r.EsCorrecto)
+        {
+            r = await AsignarZonaAsync(d, datos.ZonaRepartoId, _zonas, _reloj, ct).ConfigureAwait(false);
+        }
+
         if (r.EsFallo)
         {
             return Resultado.Fallo<DireccionSujetoDto>(r.Error);
@@ -196,6 +212,31 @@ public sealed class DireccionesSujeto
 
     internal static Direccion DireccionDe(DatosDireccionSujeto datos) =>
         Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
+
+    /// <summary>
+    /// Pone la dirección en su zona de reparto. La zona debe existir y, si cambia, estar activa (una ya
+    /// asignada que se desactivó se conserva).
+    /// </summary>
+    internal static async Task<Resultado> AsignarZonaAsync(DireccionSujeto d, Guid? zonaRepartoId, IRepositorioZonasReparto zonas, IReloj reloj, CancellationToken ct)
+    {
+        var id = zonaRepartoId == Guid.Empty ? null : zonaRepartoId;
+        if (id is { } z && z != d.ZonaRepartoId)
+        {
+            var titulo = string.IsNullOrWhiteSpace(d.Nombre) ? "Dirección" : $"Dirección «{d.Nombre}»";
+            var zona = await zonas.ObtenerPorIdAsync(z, ct).ConfigureAwait(false);
+            if (zona is null)
+            {
+                return Resultado.Fallo(Error.NoEncontrado("direccion.zona_no_encontrada", $"{titulo}: la zona de reparto no existe."));
+            }
+
+            if (!zona.Activa)
+            {
+                return Resultado.Fallo(Error.Validacion("direccion.zona_inactiva", $"{titulo}: la zona «{zona.Nombre}» está desactivada; elige otra."));
+            }
+        }
+
+        return d.AsignarZona(id, reloj);
+    }
 
     // Al marcar una como predeterminada, las demás del mismo uso dejan de serlo.
     private async Task UnicaPredeterminadaAsync(DireccionSujeto d, CancellationToken ct)
@@ -409,14 +450,16 @@ public sealed class ContactabilidadSujeto
     private readonly IRepositorioContactabilidad _repo;
     private readonly IRepositorioSujetos _sujetos;
     private readonly IRolesSujeto _roles;
+    private readonly IRepositorioZonasReparto _zonas;
     private readonly IUnidadDeTrabajoTerceros _uow;
     private readonly IReloj _reloj;
 
-    public ContactabilidadSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRolesSujeto roles, IUnidadDeTrabajoTerceros uow, IReloj reloj)
+    public ContactabilidadSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRolesSujeto roles, IRepositorioZonasReparto zonas, IUnidadDeTrabajoTerceros uow, IReloj reloj)
     {
         _repo = repo;
         _sujetos = sujetos;
         _roles = roles;
+        _zonas = zonas;
         _uow = uow;
         _reloj = reloj;
     }
@@ -580,6 +623,11 @@ public sealed class ContactabilidadSujeto
             if (d.Id is { } id && actuales.TryGetValue(id, out var actual))
             {
                 var r = actual.Actualizar(d.Uso, d.Nombre, DireccionesSujeto.DireccionDe(d), d.Predeterminada, _reloj, d.Contacto, d.Telefono, d.Observaciones);
+                if (r.EsCorrecto)
+                {
+                    r = await DireccionesSujeto.AsignarZonaAsync(actual, d.ZonaRepartoId, _zonas, _reloj, ct).ConfigureAwait(false);
+                }
+
                 if (r.EsFallo)
                 {
                     return r;
@@ -593,6 +641,12 @@ public sealed class ContactabilidadSujeto
                 if (r.EsFallo)
                 {
                     return Resultado.Fallo(r.Error);
+                }
+
+                var zona = await DireccionesSujeto.AsignarZonaAsync(r.Valor, d.ZonaRepartoId, _zonas, _reloj, ct).ConfigureAwait(false);
+                if (zona.EsFallo)
+                {
+                    return zona;
                 }
 
                 _repo.AgregarDireccion(r.Valor);

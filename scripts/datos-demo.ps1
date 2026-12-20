@@ -181,6 +181,25 @@ if ($sujetos[2]) {
     $null = Call POST "/sujetos/$($sujetos[2])/mandatos" @{ esquema = "B2B"; tipo = "Recurrente"; fechaFirma = $firma; notas = "El cliente lo registro en su banco (B2B)." }
 }
 Paso "2 mandatos SEPA firmados (CORE y B2B)"
+# Reparto: dos transportistas y tres rutas con sus dias. Bar La Plaza y el Ayuntamiento van en la ruta del
+# Bajo Aragon por su ficha; Talleres Ebro, en la del Ebro, y su nave de Cuarte, como direccion de envio.
+Write-Host "Reparto"
+$tba = (Call POST "/transportistas" @{ nombre = "Transportes Bajo Aragon SL"; codigo = "TBA"; nifFiscal = "B44123453"; telefono = "978 830 100"; email = "trafico@tbajoaragon.example" }).id
+$ebx = (Call POST "/transportistas" @{ nombre = "Logistica Ebro Express SA"; codigo = "EBX"; nifFiscal = "A50123454"; telefono = "976 500 200"; email = "operaciones@ebroexpress.example" }).id
+$rutaBa = (Call POST "/zonas-reparto" @{ nombre = "Ruta Bajo Aragon"; codigo = "R1"; diasReparto = @(1, 3, 5); orden = 1; transportistaId = $tba;
+    observaciones = "Salida a las 7:30 desde el muelle 2. Avisar al cliente la vispera." }).id
+$rutaEbro = (Call POST "/zonas-reparto" @{ nombre = "Ruta Valle del Ebro"; codigo = "R2"; diasReparto = @(2, 4); orden = 2; transportistaId = $ebx;
+    observaciones = "Carga completa antes de las 8:00; entregas por la manana." }).id
+$null = Call POST "/zonas-reparto" @{ nombre = "Recogida en almacen"; codigo = "REC"; orden = 9; observaciones = "El cliente recoge en nuestro almacen de 8:00 a 14:00." }
+foreach ($i in 3, 4) { $null = Call PUT "/clientes/$($clientes[$i])" @{ zonaRepartoId = $rutaBa } }
+$null = Call PUT "/clientes/$($clientes[2])" @{ zonaRepartoId = $rutaEbro }
+if ($sujetos[2]) {
+    $null = Call PUT "/sujetos/$($sujetos[2])/contactabilidad" @{ telefono = "976 123 456"; direcciones = @(@{
+        uso = "Envio"; nombre = "Nave de Cuarte"; calle = "Poligono Valdeconsejo, nave 14"; codigoPostal = "50410"; poblacion = "Cuarte de Huerva";
+        provincia = "Zaragoza"; pais = "ES"; predeterminada = $true; contacto = "Jefe de almacen"; telefono = "976 503 040";
+        observaciones = "Descarga de 8:00 a 13:00 por el muelle trasero."; zonaRepartoId = $rutaEbro }) }
+}
+Paso "2 transportistas y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

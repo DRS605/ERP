@@ -98,6 +98,7 @@ public sealed class EmitirFactura
     private readonly IRepositorioComerciales _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
     private readonly IRepositorioTransportistas _transportistas;
+    private readonly PropuestaTransportista _propuestaTransportista;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IControlBloqueoDocumentos _control;
     private readonly IRepositorioCargosDefecto _cargosDefecto;
@@ -130,6 +131,7 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
+        PropuestaTransportista propuestaTransportista,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IControlBloqueoDocumentos control,
         IRepositorioCargosDefecto cargosDefecto,
@@ -154,6 +156,7 @@ public sealed class EmitirFactura
         _precios = precios;
         _comerciales = comerciales;
         _transportistas = transportistas;
+        _propuestaTransportista = propuestaTransportista;
         _almacenes = almacenes;
         _clientes = clientes;
         _productos = productos;
@@ -504,15 +507,13 @@ public sealed class EmitirFactura
         }
 
         // Condición de entrega: Incoterm, transportista de la expedición y condición de portes; lo que el
-        // comando no indica lo pone la ficha del cliente. El nombre del transportista se congela.
-        var transportistaId = comando.TransportistaId ?? cliente.TransportistaHabitualId;
-        string? transportistaNombre = null;
-        if (transportistaId is { } trid)
-        {
-            var transportista = await _transportistas.ObtenerPorIdAsync(trid, ct).ConfigureAwait(false);
-            transportistaId = transportista is null ? null : trid;
-            transportistaNombre = transportista?.Nombre;
-        }
+        // comando no indica lo pone la ficha del cliente (el transportista, su habitual o el de la ruta de
+        // su zona). El nombre del transportista se congela.
+        var transportista = comando.TransportistaId is { } trid
+            ? await _transportistas.ObtenerPorIdAsync(trid, ct).ConfigureAwait(false)
+            : await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
+        var transportistaId = transportista?.Id;
+        var transportistaNombre = transportista?.Nombre;
 
         factura.Valor.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, transportistaId, transportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
         factura.Valor.EstablecerProntoPago(prontoPago);

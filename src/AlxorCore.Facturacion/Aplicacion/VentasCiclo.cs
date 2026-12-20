@@ -128,14 +128,16 @@ public sealed class CrearPedidoVenta
     private readonly IReloj _reloj;
     private readonly IRepositorioComerciales _comerciales;
     private readonly IRepositorioTransportistas _transportistas;
+    private readonly PropuestaTransportista _propuestaTransportista;
     private readonly AlxorCore.Catalogo.Aplicacion.IIvaPorClase _ivaPorClase;
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
 
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
-        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas,
+        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
         AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva)
     {
+        _propuestaTransportista = propuestaTransportista;
         _ivaPorClase = ivaPorClase;
         _resolverIva = resolverIva;
         _pedidos = pedidos;
@@ -150,8 +152,9 @@ public sealed class CrearPedidoVenta
     }
 
     /// <summary>
-    /// Cabecera comercial del pedido: lo indicado o, si no, lo de la ficha del cliente. Los nombres del
-    /// comercial y del transportista se congelan (se buscan si no vienen); un id que no existe se descarta.
+    /// Cabecera comercial del pedido: lo indicado o, si no, lo de la ficha del cliente (el transportista, su
+    /// habitual o el de la ruta de su zona). Los nombres del comercial y del transportista se congelan (se
+    /// buscan si no vienen); un id que no existe se descarta.
     /// </summary>
     private async Task<(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre, Error? Fallo)> ResolverCabeceraAsync(
         ClienteDto cliente, Guid? comercialId, string? comercialNombre, Guid? transportistaId, string? transportistaNombre, CancellationToken ct)
@@ -182,10 +185,10 @@ public sealed class CrearPedidoVenta
             comercialNombre = comercial is null ? null : string.IsNullOrWhiteSpace(comercialNombre) ? comercial.Nombre : comercialNombre;
         }
 
-        if (transportistaId is null && cliente.TransportistaHabitualId is { } trCliente)
+        if (transportistaId is null)
         {
-            transportistaId = trCliente;
-            transportistaNombre = null;
+            var propuesto = await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
+            return (comercialId, comercialNombre, propuesto?.Id, propuesto?.Nombre, null);
         }
 
         if (transportistaId is { } tr && string.IsNullOrWhiteSpace(transportistaNombre))

@@ -142,3 +142,62 @@ public sealed class EliminarTransportista
         return Resultado.Ok();
     }
 }
+
+/// <summary>
+/// Qué transportista proponer en un documento de venta cuando no se indica ninguno: el habitual del
+/// cliente; si no tiene, el que cubre la ruta de su zona (la de su ficha o, si la ficha no la lleva, la de
+/// su dirección de envío predeterminada). Los transportistas de baja y las zonas desactivadas se saltan.
+/// </summary>
+public sealed class PropuestaTransportista
+{
+    private readonly IRepositorioTransportistas _transportistas;
+    private readonly IRepositorioZonasReparto _zonas;
+    private readonly IRepositorioContactabilidad _contactabilidad;
+
+    public PropuestaTransportista(IRepositorioTransportistas transportistas, IRepositorioZonasReparto zonas, IRepositorioContactabilidad contactabilidad)
+    {
+        _transportistas = transportistas;
+        _zonas = zonas;
+        _contactabilidad = contactabilidad;
+    }
+
+    public async Task<Transportista?> ParaClienteAsync(ClienteDto cliente, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cliente);
+
+        var habitual = await DeAltaAsync(cliente.TransportistaHabitualId, ct).ConfigureAwait(false);
+        if (habitual is not null)
+        {
+            return habitual;
+        }
+
+        var zonaId = cliente.ZonaRepartoId;
+        if (zonaId is null && cliente.SujetoId is { } sujetoId)
+        {
+            var envio = (await _contactabilidad.DireccionesAsync(sujetoId, ct).ConfigureAwait(false))
+                .Where(d => d.Uso == UsoDireccion.Envio && d.ZonaRepartoId is not null)
+                .OrderByDescending(d => d.Predeterminada)
+                .FirstOrDefault();
+            zonaId = envio?.ZonaRepartoId;
+        }
+
+        if (zonaId is not { } z)
+        {
+            return null;
+        }
+
+        var zona = await _zonas.ObtenerPorIdAsync(z, ct).ConfigureAwait(false);
+        return zona is { Activa: true } ? await DeAltaAsync(zona.TransportistaId, ct).ConfigureAwait(false) : null;
+    }
+
+    private async Task<Transportista?> DeAltaAsync(Guid? id, CancellationToken ct)
+    {
+        if (id is not { } t)
+        {
+            return null;
+        }
+
+        var transportista = await _transportistas.ObtenerPorIdAsync(t, ct).ConfigureAwait(false);
+        return transportista is { Activo: true } ? transportista : null;
+    }
+}

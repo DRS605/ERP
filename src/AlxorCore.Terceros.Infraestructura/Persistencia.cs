@@ -644,8 +644,11 @@ internal sealed class ConfiguracionZonaReparto : IEntityTypeConfiguration<ZonaRe
         builder.Property(z => z.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(z => z.Nombre).HasColumnName("nombre").HasMaxLength(ZonaReparto.LongitudMaximaNombre).IsRequired();
         builder.Property(z => z.Codigo).HasColumnName("codigo").HasMaxLength(ZonaReparto.LongitudMaximaCodigo);
-        builder.Property(z => z.DiaReparto).HasColumnName("dia_reparto");
+        builder.Property(z => z.DiasMascara).HasColumnName("dias_reparto").IsRequired().HasDefaultValue(0);
+        builder.Ignore(z => z.DiasReparto);
         builder.Property(z => z.Orden).HasColumnName("orden").IsRequired();
+        builder.Property(z => z.TransportistaId).HasColumnName("transportista_id");
+        builder.Property(z => z.Observaciones).HasColumnName("observaciones").HasMaxLength(ZonaReparto.LongitudMaximaObservaciones);
         builder.Property(z => z.Activa).HasColumnName("activa").IsRequired();
         builder.Property(z => z.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(z => z.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -677,6 +680,62 @@ internal sealed class RepositorioZonasReparto : IRepositorioZonasReparto
 
     public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
         _contexto.ZonasReparto.AnyAsync(z => EF.Functions.ILike(z.Nombre, nombre) && (exceptoId == null || z.Id != exceptoId), ct);
+
+    public async Task<IReadOnlyDictionary<Guid, UsoZonaReparto>> UsosAsync(CancellationToken ct = default)
+    {
+        var clientes = await _contexto.Clientes.AsNoTracking()
+            .Where(c => c.ZonaRepartoId != null)
+            .GroupBy(c => c.ZonaRepartoId!.Value)
+            .Select(g => new { Zona = g.Key, Total = g.Count() })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var direcciones = await _contexto.DireccionesSujeto.AsNoTracking()
+            .Where(d => d.ZonaRepartoId != null)
+            .GroupBy(d => d.ZonaRepartoId!.Value)
+            .Select(g => new { Zona = g.Key, Total = g.Count() })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        var porCliente = clientes.ToDictionary(x => x.Zona, x => x.Total);
+        var porDireccion = direcciones.ToDictionary(x => x.Zona, x => x.Total);
+        return porCliente.Keys.Union(porDireccion.Keys).ToDictionary(
+            z => z,
+            z => new UsoZonaReparto(porCliente.GetValueOrDefault(z), porDireccion.GetValueOrDefault(z)));
+    }
+
+    public async Task<IReadOnlyList<ClienteDeZonaDto>> ClientesAsync(Guid zonaId, CancellationToken ct = default)
+    {
+        var porFicha = await (
+                from c in _contexto.Clientes.AsNoTracking()
+                where c.ZonaRepartoId == zonaId
+                join s in _contexto.Sujetos.AsNoTracking() on c.SujetoId equals s.Id into sujetos
+                from s in sujetos.DefaultIfEmpty()
+                select new { c.Id, c.Codigo, c.Nombre, c.Activo, c.Direccion.Calle, c.Direccion.CodigoPostal, c.Direccion.Poblacion, Telefono = s == null ? null : s.Telefono ?? s.Movil })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        var porDireccion = await (
+                from d in _contexto.DireccionesSujeto.AsNoTracking()
+                where d.ZonaRepartoId == zonaId
+                join c in _contexto.Clientes.AsNoTracking() on (Guid?)d.SujetoId equals c.SujetoId
+                join s in _contexto.Sujetos.AsNoTracking() on d.SujetoId equals s.Id into sujetos
+                from s in sujetos.DefaultIfEmpty()
+                select new
+                {
+                    ClienteId = c.Id, c.Codigo, c.Nombre, c.Activo, DireccionId = d.Id, DireccionNombre = d.Nombre, d.Direccion.Calle, d.Direccion.CodigoPostal, d.Direccion.Poblacion, d.Contacto,
+                    Telefono = d.Telefono ?? (s == null ? null : s.Telefono ?? s.Movil), d.Observaciones,
+                })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        return porFicha
+            .Select(c => new ClienteDeZonaDto(c.Id, c.Codigo, c.Nombre, c.Activo, true, null, null, c.Calle, PoblacionDe(c.CodigoPostal, c.Poblacion), null, c.Telefono, null))
+            .Concat(porDireccion.Select(d => new ClienteDeZonaDto(d.ClienteId, d.Codigo, d.Nombre, d.Activo, false, d.DireccionId, d.DireccionNombre,
+                d.Calle, PoblacionDe(d.CodigoPostal, d.Poblacion), d.Contacto, d.Telefono, d.Observaciones)))
+            .OrderBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(c => c.PorFicha)
+            .ThenBy(c => c.DireccionNombre, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string PoblacionDe(string? codigoPostal, string? poblacion) =>
+        string.Join(" ", new[] { codigoPostal, poblacion }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     public void Agregar(ZonaReparto zona) => _contexto.ZonasReparto.Add(zona);
 
@@ -1185,9 +1244,11 @@ internal sealed class ConfiguracionDireccionSujeto : IEntityTypeConfiguration<Di
         builder.Property(d => d.Telefono).HasColumnName("telefono").HasMaxLength(Telefono.LongitudMaxima);
         builder.Property(d => d.Observaciones).HasColumnName("observaciones").HasMaxLength(DireccionSujeto.LongitudMaximaObservaciones);
         builder.Property(d => d.Predeterminada).HasColumnName("predeterminada").IsRequired();
+        builder.Property(d => d.ZonaRepartoId).HasColumnName("zona_reparto_id");
         builder.Property(d => d.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(d => d.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         builder.HasIndex(d => d.SujetoId).HasDatabaseName("ix_direccion_sujeto_sujeto");
+        builder.HasIndex(d => d.ZonaRepartoId).HasDatabaseName("ix_direccion_sujeto_zona");
         builder.Ignore(d => d.EventosDominio);
     }
 }

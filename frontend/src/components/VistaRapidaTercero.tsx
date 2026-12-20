@@ -16,6 +16,7 @@ import type {
 import { NOMBRES_PROCESO, vigentesDe, type RolBloqueo } from "./BloqueosTercero";
 import type { Contactabilidad } from "./ContactoSujeto";
 import { ESTADOS_RIESGO } from "./RiesgoCliente";
+import { diasCortos } from "../lib/zonas";
 
 // Vista rápida de clientes y proveedores (UI-1c2): al pulsar una fila de la lista, un panel al lado con lo
 // que se consulta sin abrir la ficha —contacto, ventas o compras del ejercicio frente al anterior, lo
@@ -56,7 +57,7 @@ export function CifraActividad({ resumen, ejercicio }: { resumen: ActividadTerce
 
 /** Nombres de los maestros que cita la vista (formas de pago, comerciales…), leídos una vez al abrirla por primera vez. */
 export function useNombresMaestros(rutas: readonly string[]) {
-  const [nombres, setNombres] = useState<Map<string, string>[] | null>(null);
+  const [nombres, setNombres] = useState<Map<string, MaestroVisto>[] | null>(null);
   const pedido = useRef(false);
   const rutasFijas = useRef(rutas);
   const pedir = useCallback(() => {
@@ -65,9 +66,9 @@ export function useNombresMaestros(rutas: readonly string[]) {
     void Promise.all(
       rutasFijas.current.map((r) =>
         api
-          .get<Opcion[]>(r)
-          .then((xs) => new Map((Array.isArray(xs) ? xs : []).map((o) => [o.id, o.nombre])))
-          .catch(() => new Map<string, string>()),
+          .get<MaestroVisto[]>(r)
+          .then((xs) => new Map((Array.isArray(xs) ? xs : []).map((o) => [o.id, o])))
+          .catch(() => new Map<string, MaestroVisto>()),
       ),
     ).then(setNombres);
   }, []);
@@ -75,8 +76,14 @@ export function useNombresMaestros(rutas: readonly string[]) {
 }
 export type NombresMaestros = ReturnType<typeof useNombresMaestros>;
 
-/** Maestros que cita la vista de un cliente: formas de pago de cobro, comerciales y tarifas. */
-export const MAESTROS_CLIENTE = ["/formas-pago?uso=cobros", "/comerciales", "/tarifas"] as const;
+/** Un elemento de un maestro tal como lo devuelve su lista (la zona trae además sus días y su transportista). */
+type MaestroVisto = Opcion & { diasReparto?: number[]; transportista?: string | null };
+
+/** Nombre de un maestro citado por id: «…» mientras se leen los maestros; null si no hay id. */
+const nombreDe = (mapa: Map<string, MaestroVisto> | undefined, id: string | null | undefined) => (id ? mapa?.get(id)?.nombre ?? "…" : null);
+
+/** Maestros que cita la vista de un cliente: formas de pago de cobro, comerciales, tarifas, zonas y transportistas. */
+export const MAESTROS_CLIENTE = ["/formas-pago?uso=cobros", "/comerciales", "/tarifas", "/zonas-reparto", "/transportistas"] as const;
 /** Maestros que cita la vista de un proveedor: formas de pago de pago y transportistas. */
 export const MAESTROS_PROVEEDOR = ["/formas-pago?uso=pagos", "/transportistas"] as const;
 
@@ -325,9 +332,12 @@ export function VistaRapidaCliente({ cliente: c, riesgo, bloqueos, maestros, mar
   const { actividad, contacto } = useDatosVista("clientes", c.id, c.sujetoId);
   const { pedir, nombres } = maestros;
   useEffect(pedir, [pedir]);
-  const [formasPago, comerciales, tarifas] = nombres ?? [];
-  const nombreDe = (mapa: Map<string, string> | undefined, id: string | null | undefined) => (id ? mapa?.get(id) ?? "…" : null);
+  const [formasPago, comerciales, tarifas, zonas, transportistas] = nombres ?? [];
   const estadoRiesgo = riesgo ? ESTADOS_RIESGO[riesgo.estado] : null;
+  const zona = c.zonaRepartoId ? zonas?.get(c.zonaRepartoId) : undefined;
+  const dias = zona?.diasReparto?.length ? diasCortos(zona.diasReparto) : "";
+  // Sin transportista habitual, los documentos llevan el de la ruta de su zona.
+  const transportista = nombreDe(transportistas, c.transportistaHabitualId) ?? (zona?.transportista ? `${zona.transportista} (el de su ruta)` : null);
   return (
     <div className="vr">
       <Identidad codigo={c.codigo} nif={c.nifFiscal ?? c.nifIva} calle={c.calle} codigoPostal={c.codigoPostal} poblacion={c.poblacion} provincia={c.provincia} marcas={marcas} />
@@ -353,6 +363,8 @@ export function VistaRapidaCliente({ cliente: c, riesgo, bloqueos, maestros, mar
             ["Forma de pago", nombreDe(formasPago, c.formaPagoDefectoId) ?? "La de la empresa"],
             ["Comercial", nombreDe(comerciales, c.comercialId) ?? "Sin comercial"],
             ["Tarifa", nombreDe(tarifas, c.tarifaId)],
+            ["Zona de reparto", c.zonaRepartoId ? `${nombreDe(zonas, c.zonaRepartoId)}${dias ? ` · ${dias}` : ""}` : null],
+            ["Transportista", transportista],
             ["Pronto pago", porcentaje(c.descuentoProntoPago)],
             ["Portes", nombrePortes(PORTES, c.portes)],
             ["Incoterm", nombreIncoterm(c.incoterm)],
@@ -379,7 +391,6 @@ export function VistaRapidaProveedor({ proveedor: p, bloqueos, maestros, marcas 
   const { pedir, nombres } = maestros;
   useEffect(pedir, [pedir]);
   const [formasPago, transportistas] = nombres ?? [];
-  const nombreDe = (mapa: Map<string, string> | undefined, id: string | null | undefined) => (id ? mapa?.get(id) ?? "…" : null);
   return (
     <div className="vr">
       <Identidad codigo={p.codigo} nif={p.nifFiscal ?? p.nifIva} calle={p.calle} codigoPostal={p.codigoPostal} poblacion={p.poblacion} provincia={p.provincia} marcas={marcas} />

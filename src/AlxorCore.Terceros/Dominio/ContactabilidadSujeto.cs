@@ -68,6 +68,12 @@ public sealed class DireccionSujeto : RaizAgregadoGrupo<Guid>
     /// <summary>¿Es la dirección por defecto para su uso?</summary>
     public bool Predeterminada { get; private set; }
 
+    /// <summary>
+    /// Zona o ruta de reparto de la dirección. Solo las direcciones de envío la llevan: con ella, cada
+    /// tienda o almacén del cliente entra en la ruta que le toca.
+    /// </summary>
+    public Guid? ZonaRepartoId { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -100,6 +106,28 @@ public sealed class DireccionSujeto : RaizAgregadoGrupo<Guid>
         }
 
         return r;
+    }
+
+    /// <summary>
+    /// Pone la dirección en una zona o ruta de reparto (null = sin zona). Solo las de envío: en una
+    /// dirección de otro uso se rechaza.
+    /// </summary>
+    public Resultado AsignarZona(Guid? zonaRepartoId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var zona = zonaRepartoId == Guid.Empty ? null : zonaRepartoId;
+        if (zona is not null && Uso != UsoDireccion.Envio)
+        {
+            return Resultado.Fallo(Error.Validacion("direccion.zona_solo_envio", $"{Titulo(Nombre)}: solo las direcciones de envío van en una zona de reparto."));
+        }
+
+        if (zona != ZonaRepartoId)
+        {
+            ZonaRepartoId = zona;
+            ActualizadoEn = reloj.AhoraUtc;
+        }
+
+        return Resultado.Ok();
     }
 
     /// <summary>Deja de ser la predeterminada de su uso (porque otra pasa a serlo).</summary>
@@ -142,6 +170,12 @@ public sealed class DireccionSujeto : RaizAgregadoGrupo<Guid>
         }
 
         Uso = uso;
+        if (uso != UsoDireccion.Envio)
+        {
+            // Solo las direcciones de envío van en una ruta.
+            ZonaRepartoId = null;
+        }
+
         Nombre = Recortar(nombre, LongitudMaximaNombre);
         Direccion = completa.Valor;
         Contacto = Recortar(contacto, LongitudMaximaContacto);

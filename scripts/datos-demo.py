@@ -206,6 +206,30 @@ def main():
     if sujetos[2]:
         llamar("POST", f"/sujetos/{sujetos[2]}/mandatos", {"esquema": "B2B", "tipo": "Recurrente", "fechaFirma": firma, "notas": "El cliente lo registró en su banco (B2B)."})
     paso("2 mandatos SEPA firmados (CORE y B2B)")
+    # Reparto: dos transportistas y tres rutas con sus días. Bar La Plaza y el Ayuntamiento van en la ruta del
+    # Bajo Aragón por su ficha; Talleres Ebro, en la del Ebro, y su nave de Cuarte, como dirección de envío.
+    print("Reparto")
+    tba = llamar("POST", "/transportistas", {"nombre": "Transportes Bajo Aragón SL", "codigo": "TBA", "nifFiscal": "B44123453",
+                                              "telefono": "978 830 100", "email": "trafico@tbajoaragon.example"})["id"]
+    ebx = llamar("POST", "/transportistas", {"nombre": "Logística Ebro Express SA", "codigo": "EBX", "nifFiscal": "A50123454",
+                                              "telefono": "976 500 200", "email": "operaciones@ebroexpress.example"})["id"]
+    ruta_ba = llamar("POST", "/zonas-reparto", {"nombre": "Ruta Bajo Aragón", "codigo": "R1", "diasReparto": [1, 3, 5], "orden": 1,
+                                                 "transportistaId": tba, "observaciones": "Salida a las 7:30 desde el muelle 2. Avisar al cliente la víspera."})["id"]
+    ruta_ebro = llamar("POST", "/zonas-reparto", {"nombre": "Ruta Valle del Ebro", "codigo": "R2", "diasReparto": [2, 4], "orden": 2,
+                                                   "transportistaId": ebx, "observaciones": "Carga completa antes de las 8:00; entregas por la mañana."})["id"]
+    llamar("POST", "/zonas-reparto", {"nombre": "Recogida en almacén", "codigo": "REC", "orden": 9,
+                                      "observaciones": "El cliente recoge en nuestro almacén de 8:00 a 14:00."})
+    for i in (3, 4):
+        llamar("PUT", f"/clientes/{clientes[i]}", {"zonaRepartoId": ruta_ba})
+    llamar("PUT", f"/clientes/{clientes[2]}", {"zonaRepartoId": ruta_ebro})
+    if sujetos[2]:
+        llamar("PUT", f"/sujetos/{sujetos[2]}/contactabilidad", {"telefono": "976 123 456", "direcciones": [
+            {"uso": "Envio", "nombre": "Nave de Cuarte", "calle": "Polígono Valdeconsejo, nave 14", "codigoPostal": "50410",
+             "poblacion": "Cuarte de Huerva", "provincia": "Zaragoza", "pais": "ES", "predeterminada": True,
+             "contacto": "Jefe de almacén", "telefono": "976 503 040", "observaciones": "Descarga de 8:00 a 13:00 por el muelle trasero.",
+             "zonaRepartoId": ruta_ebro},
+        ]})
+    paso("2 transportistas y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
 
     # 6) Artículos, con su familia (la que decide la comisión de cada línea).
     print("Artículos")

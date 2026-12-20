@@ -1094,6 +1094,31 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     Las pruebas que abrían una ficha con un clic en la fila ahora usan doble clic. Suites en verde: .NET
     (942 de integración) y React (457).
   - *Sigue:* T7c, zonas (dirección de envío, ruta y transportista por zona) y transportistas.
+- **T7c1 · Zonas y rutas de reparto.**
+  - *Antes:*
+    - una zona tenía un solo día de reparto, sin transportista ni instrucciones;
+    - solo la ficha del cliente tenía zona: una nave o almacén de entrega no podía ir en otra ruta;
+    - los documentos de venta no proponían transportista salvo el habitual;
+    - se podía borrar una zona asignada a clientes; modal clásico sin pestañas.
+  - *Ahora:*
+    - **Dominio**: varios días de reparto (máscara), próximo reparto, días en texto, transportista de la
+      ruta e instrucciones; zona en cada **dirección de envío** del sujeto.
+    - **Propuesta de transportista** en factura y pedido de venta: habitual → el de la zona de la ficha →
+      el de la zona de sus direcciones de envío, saltando zonas y transportistas de baja.
+    - **Uso**: una zona usada no se elimina (409 con cuántos clientes y direcciones), se desactiva.
+    - **API** `GET /zonas-reparto/{id}` y `/{id}/clientes`; lista con días, próximo reparto, transportista
+      y uso.
+    - **Pantallas**: React lista y ficha con pestañas (Datos, Instrucciones, Clientes); zona en las
+      direcciones de envío de la ficha del cliente; zona y transportista en la vista rápida; la clásica
+      abre la ficha React.
+    - **Demo**: dos transportistas y tres rutas (L-X-V, M-J y recogida), tres clientes en ruta y una nave
+      de envío en otra ruta.
+    - Migración `ZonasRutasReparto` (convierte el día anterior en la máscara).
+  - *Tests:* unitarios `ZonaRepartoTests` (13); integración `ZonasRepartoEndpointsTests` (10: días,
+    transportista, uso y borrado, direcciones, lista de clientes, propuesta en factura y pedido); React
+    `zonas-reparto.test.tsx` (9) y `ContactoSujeto.test.ts` (+1).
+  - *Sigue:* T7c2, transportistas completos (sujeto, acreedor de portes, vehículos, conductores, ficha y
+    carta de porte).
 
 ## Hecho y pusheado (últimos incrementos)
 

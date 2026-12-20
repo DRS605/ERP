@@ -239,7 +239,15 @@ public static class EndpointsTerceros
             contexto.GrupoId is null
                 ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
                 : Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, soloActivas ?? false, ct).ConfigureAwait(false)))
-            .WithSummary("Lista las zonas/rutas de reparto del grupo.")
+            .WithSummary("Lista las zonas/rutas de reparto del grupo, con sus días, transportista, próximo reparto y cuántos clientes y direcciones las usan.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        zonas.MapGet("/{id:guid}", async (Guid id, ObtenerZonaReparto caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Lee una zona/ruta de reparto.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        zonas.MapGet("/{id:guid}/clientes", async (Guid id, ObtenerZonaReparto caso, CancellationToken ct) =>
+            (await caso.ClientesAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Clientes de la zona/ruta: los que la tienen en su ficha y los que tienen en ella una dirección de envío (con quién recibe, teléfono y horario).")
             .RequierePermiso(Permisos.ClienteLeer);
         zonas.MapPost("", async (DatosZonaReparto datos, IContextoEmpresa contexto, CrearZonaReparto caso, CancellationToken ct) =>
             contexto.GrupoId is null
@@ -255,7 +263,7 @@ public static class EndpointsTerceros
             .RequierePermiso(Permisos.EmpresaAjustes);
         zonas.MapDelete("/{id:guid}", async (Guid id, EliminarZonaReparto caso, CancellationToken ct) =>
             (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
-            .WithSummary("Elimina una zona/ruta de reparto.")
+            .WithSummary("Elimina una zona/ruta de reparto. Si la usa algún cliente o dirección de envío responde 409: se desactiva en su lugar.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         var transportistas = rutas.MapGroup("/transportistas").WithTags("Transportistas");

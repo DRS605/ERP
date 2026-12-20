@@ -762,10 +762,17 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(15)")
                         .HasColumnName("uso");
 
+                    b.Property<Guid?>("ZonaRepartoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("zona_reparto_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SujetoId")
                         .HasDatabaseName("ix_direccion_sujeto_sujeto");
+
+                    b.HasIndex("ZonaRepartoId")
+                        .HasDatabaseName("ix_direccion_sujeto_zona");
 
                     b.ToTable("direccion_sujeto", "terceros");
                 });
@@ -1242,9 +1249,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
-                    b.Property<int?>("DiaReparto")
+                    b.Property<int>("DiasMascara")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
-                        .HasColumnName("dia_reparto");
+                        .HasDefaultValue(0)
+                        .HasColumnName("dias_reparto");
 
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
@@ -1256,9 +1265,18 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(100)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
                     b.Property<int>("Orden")
                         .HasColumnType("integer")
                         .HasColumnName("orden");
+
+                    b.Property<Guid?>("TransportistaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transportista_id");
 
                     b.HasKey("Id");
 

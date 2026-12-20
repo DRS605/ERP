@@ -24,6 +24,16 @@ describe("Bloque de contacto del sujeto", () => {
     expect(c.direcciones[0]).toMatchObject({ id: "d1", pais: "ES", predeterminada: true });
   });
 
+  it("la zona de reparto viaja solo en las direcciones de envío", () => {
+    const b = bloqueDesde({ ...EXISTENTE, direcciones: [{ ...EXISTENTE.direcciones[0], zonaRepartoId: "z1" }] });
+    expect(b.direcciones[0].zonaRepartoId).toBe("z1");
+    expect(cuerpoContacto(b).direcciones[0].zonaRepartoId).toBe("z1");
+    b.direcciones[0].uso = "Facturacion";
+    expect(cuerpoContacto(b).direcciones[0].zonaRepartoId).toBeNull();
+    b.direcciones[0] = { ...b.direcciones[0], uso: "Envio", zonaRepartoId: "" };
+    expect(cuerpoContacto(b).direcciones[0].zonaRepartoId).toBeNull();
+  });
+
   it("al fusionar con lo que ya tenía el sujeto suma lo nuevo y no quita su principal ni su predeterminada", () => {
     const local = bloqueVacio();
     local.movil = "600 00 00 00";
@@ -31,7 +41,7 @@ describe("Bloque de contacto del sujeto", () => {
     local.personas.push({ clave: "n2", nombre: "Pedro", cargo: "", departamento: "", telefono: "", movil: "", email: "", notas: "", principal: true });
     local.direcciones.push({
       clave: "n3", uso: "Envio", nombre: "", calle: "C/ Sol 2", codigoPostal: "", poblacion: "Xàtiva", provincia: "", pais: "ES",
-      contacto: "", telefono: "", observaciones: "", predeterminada: true,
+      contacto: "", telefono: "", observaciones: "", predeterminada: true, zonaRepartoId: "",
     });
     const f = fusionar(bloqueDesde(EXISTENTE), local);
     expect(f.telefono).toBe("963 00 00 00");
@@ -46,7 +56,7 @@ describe("Bloque de contacto del sujeto", () => {
     expect(revisarContacto(b)).toBeNull();
     b.direcciones.push({
       clave: "n1", uso: "Envio", nombre: "Tienda", calle: " ", codigoPostal: "", poblacion: "", provincia: "", pais: "ES",
-      contacto: "", telefono: "", observaciones: "", predeterminada: false,
+      contacto: "", telefono: "", observaciones: "", predeterminada: false, zonaRepartoId: "",
     });
     expect(revisarContacto(b)).toEqual({ mensaje: "Dirección «Tienda»: falta la calle o la población.", pestana: "direcciones" });
     b.personas.push({ clave: "n2", nombre: "", cargo: "", departamento: "", telefono: "", movil: "", email: "", notas: "", principal: false });
@@ -59,8 +69,8 @@ describe("Elemento al que se refiere un error", () => {
     const b = bloqueDesde(EXISTENTE);
     b.personas.push({ clave: "n1", nombre: "", cargo: "", departamento: "", telefono: "", movil: "", email: "", notas: "", principal: false });
     b.direcciones.push(
-      { clave: "n2", uso: "Envio", nombre: "", calle: "C/ Sol 2", codigoPostal: "99 999", poblacion: "X", provincia: "", pais: "ES", contacto: "", telefono: "", observaciones: "", predeterminada: false },
-      { clave: "n3", uso: "Otra", nombre: "", calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", contacto: "", telefono: "", observaciones: "", predeterminada: false },
+      { clave: "n2", uso: "Envio", nombre: "", calle: "C/ Sol 2", codigoPostal: "99 999", poblacion: "X", provincia: "", pais: "ES", contacto: "", telefono: "", observaciones: "", predeterminada: false, zonaRepartoId: "" },
+      { clave: "n3", uso: "Otra", nombre: "", calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", contacto: "", telefono: "", observaciones: "", predeterminada: false, zonaRepartoId: "" },
     );
     return b;
   };
