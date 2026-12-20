@@ -169,6 +169,8 @@ export function pestanaDeError(mensaje: string, porDefecto = "datos"): string {
   if (m.includes("dir3") || m.includes("irpf") || m.includes("retención") || m.includes("recargo")) return "fiscal";
   if (m.includes("código postal") || m.includes("provincia")) return "datos";
   if (m.includes("email") || m.includes("correo") || m.includes("teléfono") || m.includes("móvil") || m.includes("fax") || m.includes("web")) return "contacto";
-  if (m.includes("riesgo") || m.includes("tarifa") || m.includes("comercial") || m.includes("forma de pago") || m.includes("zona") || m.includes("transportista")) return "comercial";
+  if (m.includes("observaciones")) return "notas";
+  if (m.includes("riesgo") || m.includes("tarifa") || m.includes("comercial") || m.includes("forma de pago") || m.includes("zona") || m.includes("transportista")
+    || m.includes("pronto pago") || m.includes("portes") || m.includes("incoterm")) return "comercial";
   return porDefecto;
 }

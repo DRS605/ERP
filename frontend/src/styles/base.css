@@ -52,7 +52,8 @@ label {
   font-weight: 500;
 }
 input,
-select {
+select,
+textarea {
   width: 100%;
   padding: 11px 13px;
   border: 1px solid var(--line);
@@ -64,9 +65,15 @@ select {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+textarea {
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
 }
 .btn {
   appearance: none;

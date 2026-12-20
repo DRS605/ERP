@@ -106,6 +106,11 @@ foreach ($c in $clientesDef) {
     $clientes += $r.id
 }
 Paso "$($clientes.Count) clientes"
+# Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
+$null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
+# Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.
+$null = Call POST "/clientes" @{ nombre = "Distribuciones Moncayo SL"; nifFiscal = "B12345609"; email = "info@moncayo.example"; esPotencial = $true; observaciones = "Conocido en la feria de Zaragoza. Pide precio del mantenimiento mensual." }
+Paso "1 cliente potencial"
 
 # 4) Articulos.
 Write-Host "Articulos"

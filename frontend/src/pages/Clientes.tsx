@@ -6,7 +6,8 @@ import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../component
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { provinciaAlCambiarCp } from "../lib/provincias";
-import type { Cliente, Opcion } from "../lib/tipos";
+import { INCOTERMS, PORTES } from "../lib/comercioExterior";
+import type { Cliente, CondicionPortes, Opcion } from "../lib/tipos";
 
 /** Todos los campos editables de la ficha (DatosCliente), como texto para los controles. */
 interface Formulario {
@@ -38,6 +39,12 @@ interface Formulario {
   iban: string;
   mandatoReferencia: string;
   mandatoFecha: string;
+  esPotencial: boolean;
+  descuentoProntoPago: string;
+  portes: CondicionPortes;
+  incoterm: string;
+  observaciones: string;
+  observacionesDocumentos: string;
 }
 
 const vacio: Formulario = {
@@ -47,6 +54,7 @@ const vacio: Formulario = {
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   iban: "", mandatoReferencia: "", mandatoFecha: "",
+  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", observaciones: "", observacionesDocumentos: "",
 };
 
 function desde(c: Cliente): Formulario {
@@ -79,10 +87,17 @@ function desde(c: Cliente): Formulario {
     iban: c.iban ?? "",
     mandatoReferencia: c.mandatoReferencia ?? "",
     mandatoFecha: c.mandatoFecha ?? "",
+    esPotencial: !!c.esPotencial,
+    descuentoProntoPago: String(c.descuentoProntoPago ?? 0),
+    portes: c.portes ?? "NoAplica",
+    incoterm: c.incoterm ?? "",
+    observaciones: c.observaciones ?? "",
+    observacionesDocumentos: c.observacionesDocumentos ?? "",
   };
 }
 
 const texto = (v: string) => (v.trim() === "" ? null : v.trim());
+const notas = (v: string) => (v.trim() === "" ? null : v);
 const ref = (v: string) => (v === "" ? null : v);
 const numero = (v: string) => Number(v.replace(",", "."));
 
@@ -117,6 +132,12 @@ function cuerpo(f: Formulario) {
     iban: texto(f.iban),
     mandatoReferencia: texto(f.mandatoReferencia),
     mandatoFecha: texto(f.mandatoFecha),
+    esPotencial: f.esPotencial,
+    descuentoProntoPago: numero(f.descuentoProntoPago) || 0,
+    portes: f.portes,
+    incoterm: ref(f.incoterm),
+    observaciones: notas(f.observaciones),
+    observacionesDocumentos: notas(f.observacionesDocumentos),
   };
 }
 
@@ -190,6 +211,8 @@ export function Clientes() {
     if (Number.isNaN(irpf) || irpf < 0 || irpf > 60) throw new ErrorFicha("La retención de IRPF debe estar entre 0 y 60 %.", "fiscal");
     const riesgo = numero(form.limiteRiesgo);
     if (form.limiteRiesgo.trim() !== "" && (Number.isNaN(riesgo) || riesgo < 0)) throw new ErrorFicha("El límite de riesgo debe ser un importe positivo.", "comercial");
+    const prontoPago = numero(form.descuentoProntoPago.trim() || "0");
+    if (Number.isNaN(prontoPago) || prontoPago < 0 || prontoPago > 100) throw new ErrorFicha("El descuento por pronto pago va de 0 a 100 %.", "comercial");
     const fallo = contacto.revisar();
     if (fallo) throw new ErrorFicha(fallo.mensaje, fallo.pestana);
 
@@ -229,7 +252,12 @@ export function Clientes() {
     { clave: "nif", titulo: "NIF", render: (c) => <span className="mono">{c.nifFiscal ?? c.nifIva ?? "—"}</span> },
     { clave: "poblacion", titulo: "Población", render: (c) => c.poblacion || "—" },
     { clave: "re", titulo: "Recargo eq.", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
-    { clave: "estado", titulo: "Estado", render: (c) => (c.activo === false ? <span className="pill err">De baja</span> : <span className="pill ok">Activo</span>) },
+    {
+      clave: "estado",
+      titulo: "Estado",
+      render: (c) =>
+        c.activo === false ? <span className="pill err">De baja</span> : c.esPotencial ? <span className="pill warn">Potencial</span> : <span className="pill ok">Activo</span>,
+    },
   ];
 
   const titulo = editando ? editando.nombreComercial || editando.nombre : "Nuevo cliente";
@@ -239,6 +267,7 @@ export function Clientes() {
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
       {editando.activo === false && <span className="pill err">De baja</span>}
+      {editando.esPotencial && <span className="pill warn">Potencial</span>}
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>
@@ -282,6 +311,12 @@ export function Clientes() {
             <Campo etiqueta="Actividad de negocio" id="c_act" ancho={3}>
               <SelectorMaestro id="c_act" valor={form.actividadNegocioId} opciones={maestros.actividades} onCambio={(v) => set("actividadNegocioId", v)} vacioTexto="Todas las actividades" />
             </Campo>
+            <div className="campo ancho-6">
+              <label className="casilla" htmlFor="c_potencial">
+                <input id="c_potencial" type="checkbox" checked={form.esPotencial} onChange={(e) => set("esPotencial", e.target.checked)} />
+                Cliente potencial: solo presupuestos hasta quitar la marca
+              </label>
+            </div>
             <Campo etiqueta="Domicilio" id="c_calle" ancho={6}>
               <input id="c_calle" value={form.calle} onChange={(e) => set("calle", e.target.value)} />
             </Campo>
@@ -349,6 +384,24 @@ export function Clientes() {
           <Campo etiqueta="Límite de riesgo (€)" id="c_riesgo" ancho={3}>
             <input id="c_riesgo" inputMode="decimal" className="num" value={form.limiteRiesgo} placeholder="Sin límite" onChange={(e) => set("limiteRiesgo", e.target.value)} />
           </Campo>
+          <Campo etiqueta="Dto. pronto pago (%)" id="c_pp">
+            <input id="c_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Portes" id="c_portes">
+            <select id="c_portes" value={form.portes} onChange={(e) => set("portes", e.target.value as CondicionPortes)}>
+              {PORTES.map((p) => (
+                <option key={p.valor} value={p.valor}>{p.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Incoterm" id="c_incoterm">
+            <select id="c_incoterm" value={form.incoterm} onChange={(e) => set("incoterm", e.target.value)}>
+              <option value="">Sin Incoterm</option>
+              {INCOTERMS.map((i) => (
+                <option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre}</option>
+              ))}
+            </select>
+          </Campo>
         </div>
       ),
     },
@@ -401,6 +454,20 @@ export function Clientes() {
           </Campo>
           <Campo etiqueta="Fecha de firma del mandato" id="c_mfecha">
             <input id="c_mfecha" type="date" value={form.mandatoFecha} onChange={(e) => set("mandatoFecha", e.target.value)} />
+          </Campo>
+        </div>
+      ),
+    },
+    {
+      id: "notas",
+      titulo: "Notas",
+      contenido: (
+        <div className="rejilla">
+          <Campo etiqueta="Observaciones internas" id="c_obs" ancho={6}>
+            <textarea id="c_obs" rows={4} maxLength={2000} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Observaciones para sus pedidos y facturas" id="c_obsdoc" ancho={6}>
+            <textarea id="c_obsdoc" rows={3} maxLength={1000} value={form.observacionesDocumentos} onChange={(e) => set("observacionesDocumentos", e.target.value)} />
           </Campo>
         </div>
       ),

@@ -60,6 +60,19 @@ public static class ImportacionCsv
         return decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out var n) ? n : porDefecto;
     }
 
+    /// <summary>Casilla de sí/no: «sí», «si», «s», «x», «1», «yes», «true» cuentan como sí.</summary>
+    public static bool Si(string? valor) =>
+        valor?.Trim().ToUpperInvariant() is "SÍ" or "SI" or "S" or "X" or "1" or "YES" or "Y" or "TRUE" or "VERDADERO";
+
+    /// <summary>Condición de portes: «pagados» o «debidos» (basta el principio); lo demás, sin indicar.</summary>
+    public static Nucleo.Comun.CondicionPortes Portes(string? valor)
+    {
+        var v = valor?.Trim().ToUpperInvariant() ?? string.Empty;
+        return v.StartsWith("PAG", StringComparison.Ordinal) ? Nucleo.Comun.CondicionPortes.Pagados
+            : v.StartsWith("DEB", StringComparison.Ordinal) ? Nucleo.Comun.CondicionPortes.Debidos
+            : Nucleo.Comun.CondicionPortes.NoAplica;
+    }
+
     /// <summary>Normaliza un valor de IVA (21, "21%", "IVA21") al código del catálogo (IVA21…).</summary>
     public static string? CodigoIva(string? valor)
     {

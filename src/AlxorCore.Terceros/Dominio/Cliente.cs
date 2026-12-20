@@ -21,6 +21,8 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     public const int LongitudMaximaDir3 = 20;
     public const int LongitudMaximaCodigo = 12;
     public const decimal IrpfMaximo = 60m;
+    public const int LongitudMaximaObservaciones = 2000;
+    public const int LongitudMaximaObservacionesDocumentos = 1000;
 
     private Cliente(Guid id)
         : base(id, Guid.Empty)
@@ -149,6 +151,30 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Código DIR3 de la <b>Unidad Tramitadora</b> (rol fiscal 03) del destinatario AAPP.</summary>
     public string? Dir3UnidadTramitadora { get; private set; }
 
+    /// <summary>
+    /// Cliente potencial: se le pueden hacer presupuestos, pero no pedidos, albaranes ni facturas hasta
+    /// que se marque como cliente.
+    /// </summary>
+    public bool EsPotencial { get; private set; }
+
+    /// <summary>Notas internas sobre el cliente (no salen en sus documentos).</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>
+    /// Texto que llevan sus pedidos y facturas cuando no se escriben otras observaciones (p. ej. «Entregar
+    /// en muelle 3», «Indicar su nº de pedido»).
+    /// </summary>
+    public string? ObservacionesDocumentos { get; private set; }
+
+    /// <summary>Descuento por pronto pago habitual (0–100 %): se aplica en sus facturas si no se indica otro.</summary>
+    public decimal DescuentoProntoPago { get; private set; }
+
+    /// <summary>Condición de portes habitual (quién paga el transporte) de sus pedidos y facturas.</summary>
+    public CondicionPortes Portes { get; private set; }
+
+    /// <summary>Incoterm 2020 habitual de sus ventas (null = sin indicar).</summary>
+    public string? Incoterm { get; private set; }
+
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
         EsAdministracionPublica
@@ -244,6 +270,57 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         NifFiscal = string.IsNullOrWhiteSpace(nifFiscal) ? null : nifFiscal.Trim();
         ActualizadoEn = reloj.AhoraUtc;
     }
+
+    /// <summary>
+    /// Condiciones de venta habituales: descuento por pronto pago, portes, Incoterm y el texto para sus
+    /// documentos. Las propone cada pedido y factura del cliente si no se indican otras.
+    /// </summary>
+    public Resultado EstablecerCondicionesVenta(decimal descuentoProntoPago, CondicionPortes portes, string? incoterm, string? observacionesDocumentos)
+    {
+        if (descuentoProntoPago is < 0m or > 100m)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.pronto_pago_invalido", "El descuento por pronto pago va de 0 a 100 %."));
+        }
+
+        if (!Enum.IsDefined(portes))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.portes_invalidos", "La condición de portes no es válida: sin indicar, pagados o debidos."));
+        }
+
+        var codigo = Incoterms.Normalizar(incoterm);
+        if (!Incoterms.EsValido(codigo))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.incoterm_invalido", $"«{incoterm!.Trim()}» no es un Incoterm 2020: usa {string.Join(", ", Incoterms.Todos.Keys)}."));
+        }
+
+        var texto = Texto(observacionesDocumentos);
+        if (texto is { Length: > LongitudMaximaObservacionesDocumentos })
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.observaciones_documentos_largas", $"Las observaciones para sus documentos admiten hasta {LongitudMaximaObservacionesDocumentos} caracteres."));
+        }
+
+        DescuentoProntoPago = Math.Round(descuentoProntoPago, 2, MidpointRounding.AwayFromZero);
+        Portes = portes;
+        Incoterm = codigo;
+        ObservacionesDocumentos = texto;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Notas internas del cliente (vacío = sin notas).</summary>
+    public Resultado EstablecerObservaciones(string? observaciones)
+    {
+        var texto = Texto(observaciones);
+        if (texto is { Length: > LongitudMaximaObservaciones })
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.observaciones_largas", $"Las observaciones admiten hasta {LongitudMaximaObservaciones} caracteres."));
+        }
+
+        Observaciones = texto;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Marca o desmarca al cliente como potencial (aún sin ventas).</summary>
+    public void MarcarPotencial(bool esPotencial) => EsPotencial = esPotencial;
 
     /// <summary>Vincula el cliente a un sujeto (su identidad fiscal). Guid.Empty = desvincular.</summary>
     public void VincularSujeto(Guid? sujetoId) => SujetoId = sujetoId is { } s && s != Guid.Empty ? s : null;
@@ -362,6 +439,10 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     }
 
     private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    /// <summary>Texto libre: sin espacios sobrantes al principio y al final, con los saltos de línea de Windows unificados.</summary>
+    private static string? Texto(string? valor) =>
+        string.IsNullOrWhiteSpace(valor) ? null : valor.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
 
     private static string? NormalizarIban(string? iban) =>
         string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();

@@ -32,7 +32,12 @@ public sealed record LineaComando(
     bool Servicio = false,
     decimal CantidadEntregada = 0m);
 
-/// <summary>Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).</summary>
+/// <summary>
+/// Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).
+/// Las condiciones de venta que se dejan a null las pone la ficha del cliente: <c>Incoterm</c>,
+/// <c>Portes</c>, <c>DescuentoProntoPago</c> y <c>Observaciones</c> (sus observaciones para
+/// documentos). Para dejar a propósito una factura sin Incoterm u observaciones se envía cadena vacía.
+/// </summary>
 public sealed record EmitirFacturaComando(
     Guid ClienteId,
     IReadOnlyList<LineaComando> Lineas,
@@ -53,8 +58,8 @@ public sealed record EmitirFacturaComando(
     string? DireccionEnvio = null,
     string? Incoterm = null,
     Guid? TransportistaId = null,
-    PortesFactura Portes = PortesFactura.NoAplica,
-    decimal DescuentoProntoPago = 0m,
+    PortesFactura? Portes = null,
+    decimal? DescuentoProntoPago = null,
     bool OmitirCargosDefecto = false,
     decimal BaseReconocidaPendiente = 0m);
 
@@ -205,6 +210,11 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
+        if (cliente.EsPotencial)
+        {
+            return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+        }
+
         // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var fechaEmision = comando.FechaEmision ?? hoy;
@@ -249,7 +259,7 @@ public sealed class EmitirFactura
             }
         }
 
-        var prontoPago = Math.Clamp(comando.DescuentoProntoPago, 0m, 100m);
+        var prontoPago = Math.Clamp(comando.DescuentoProntoPago ?? cliente.DescuentoProntoPago, 0m, 100m);
         if (prontoPago > 0m && lineas.Count > 0)
         {
             cargos.Add(new CargoComando($"Descuento por pronto pago ({prontoPago:0.##}%)", prontoPago, lineas[0].CodigoIva, Porcentaje: true, EsAbono: true));
@@ -410,7 +420,7 @@ public sealed class EmitirFactura
 
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
         factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
-        factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones);
+        factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones ?? cliente.ObservacionesDocumentos);
 
         // Comercial de la venta: el indicado en el comando o, por defecto, el comercial habitual del
         // cliente. Se congela su nombre; si el id no corresponde a un comercial, la factura queda sin él.
@@ -433,8 +443,8 @@ public sealed class EmitirFactura
             factura.Valor.EstablecerEnvio(null, null, comando.DireccionEnvio);
         }
 
-        // Condición de entrega: Incoterm, transportista de la expedición (el indicado o el habitual del
-        // cliente) y condición de portes. El nombre del transportista se congela.
+        // Condición de entrega: Incoterm, transportista de la expedición y condición de portes; lo que el
+        // comando no indica lo pone la ficha del cliente. El nombre del transportista se congela.
         var transportistaId = comando.TransportistaId ?? cliente.TransportistaHabitualId;
         string? transportistaNombre = null;
         if (transportistaId is { } trid)
@@ -444,7 +454,7 @@ public sealed class EmitirFactura
             transportistaNombre = transportista?.Nombre;
         }
 
-        factura.Valor.EstablecerExpedicion(comando.Incoterm, transportistaId, transportistaNombre, comando.Portes);
+        factura.Valor.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, transportistaId, transportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
         factura.Valor.EstablecerProntoPago(prontoPago);
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);

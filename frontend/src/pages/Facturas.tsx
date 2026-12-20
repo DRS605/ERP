@@ -526,7 +526,7 @@ export function Facturas() {
               <label htmlFor="f_cliente">Cliente</label>
               <select id="f_cliente" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
                 <option value="">— Selecciona un cliente —</option>
-                {clientes.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
+                {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
               </select>
             </div>
             <div>

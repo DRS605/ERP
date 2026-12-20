@@ -34,7 +34,13 @@ public sealed record DatosCliente(
     Guid? TarifaId = null,
     Guid? ZonaRepartoId = null,
     Guid? TransportistaHabitualId = null,
-    string? NombreComercial = null);
+    string? NombreComercial = null,
+    bool EsPotencial = false,
+    string? Observaciones = null,
+    string? ObservacionesDocumentos = null,
+    decimal DescuentoProntoPago = 0m,
+    CondicionPortes Portes = CondicionPortes.NoAplica,
+    string? Incoterm = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -81,6 +87,11 @@ public sealed class CrearCliente
         cliente.Valor.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.Valor.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
         cliente.Valor.EstablecerNombreComercial(datos.NombreComercial);
+        var notas = AplicarCondicionesVenta(cliente.Valor, datos);
+        if (notas.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(notas.Error);
+        }
 
         var identidad = await _identidad.AsignarAsync(cliente.Valor, esAlta: true, null, cliente.Valor.NifIva, cliente.Valor.Direccion.Pais, ct).ConfigureAwait(false);
         if (identidad.EsFallo)
@@ -98,6 +109,28 @@ public sealed class CrearCliente
         _clientes.Agregar(cliente.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ClienteDto.Desde(cliente.Valor));
+    }
+
+    /// <summary>
+    /// Aplica la parte comercial de la ficha que se valida (condiciones de venta por defecto,
+    /// observaciones y si es potencial). Compartido por el alta y la modificación.
+    /// </summary>
+    internal static Resultado AplicarCondicionesVenta(Cliente cliente, DatosCliente datos)
+    {
+        var condiciones = cliente.EstablecerCondicionesVenta(datos.DescuentoProntoPago, datos.Portes, datos.Incoterm, datos.ObservacionesDocumentos);
+        if (condiciones.EsFallo)
+        {
+            return condiciones;
+        }
+
+        var observaciones = cliente.EstablecerObservaciones(datos.Observaciones);
+        if (observaciones.EsFallo)
+        {
+            return observaciones;
+        }
+
+        cliente.MarcarPotencial(datos.EsPotencial);
+        return Resultado.Ok();
     }
 }
 
@@ -153,6 +186,11 @@ public sealed class ActualizarCliente
         cliente.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
         cliente.EstablecerNombreComercial(datos.NombreComercial);
+        var notas = CrearCliente.AplicarCondicionesVenta(cliente, datos);
+        if (notas.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(notas.Error);
+        }
 
         var identidad = await _identidad.AsignarAsync(cliente, esAlta: false, nifAnterior, cliente.NifIva, cliente.Direccion.Pais, ct).ConfigureAwait(false);
         if (identidad.EsFallo)

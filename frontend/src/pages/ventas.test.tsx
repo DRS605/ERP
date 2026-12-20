@@ -94,6 +94,17 @@ describe("Presupuestos y Pedidos de venta", () => {
     expect(screen.queryByText(/^Facturar/)).not.toBeInTheDocument();
   });
 
+  it("en un pedido nuevo el cliente potencial aparece pero no se puede elegir; en un presupuesto sí", async () => {
+    const conPotencial = (datos: Record<string, unknown[]>) => (ruta: string) =>
+      ruta === "/clientes" ? Promise.resolve([...CLIENTES, { id: "c9", nombre: "Posible SL", esPotencial: true }]) : resp(datos)(ruta);
+    get.mockImplementation(conPotencial({ "/pedidos-venta": PEDIDOS }));
+    montar(PedidosVenta);
+    await screen.findByText("PV2026/000001");
+    fireEvent.click(screen.getByText("+ Nuevo pedido"));
+    const opcion = (await screen.findByRole("option", { name: "Posible SL (potencial: solo presupuestos)" })) as HTMLOptionElement;
+    expect(opcion.disabled).toBe(true);
+  });
+
   it("Pedidos de venta lista sus filas", async () => {
     get.mockImplementation(resp({ "/pedidos-venta": PEDIDOS }));
     montar(PedidosVenta);

@@ -427,6 +427,35 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - integración: `ContactoTerceroEndpointsTests`;
     - React: `fichas-terceros.test.tsx` y `ContactoSujeto.test.ts`.
 
+- **T3a · Cliente: condiciones de venta, notas y potencial.**
+  - *Antes:*
+    - la ficha de cliente no tenía observaciones;
+    - no se podía distinguir un cliente potencial de uno real;
+    - pronto pago, portes e Incoterm se escribían en cada factura, y el pedido no tomaba nada de la
+      ficha, ni siquiera el comercial;
+    - la lista de Incoterms estaba copiada en dos sitios.
+  - *Ahora:*
+    - la ficha guarda pronto pago, portes, Incoterm, observaciones para documentos, notas internas y la
+      marca de potencial;
+    - factura, pedido y pedido desde presupuesto toman de la ficha lo que no indican, y lo indicado
+      manda (cadena vacía = «sin»);
+    - a un cliente potencial solo se le hacen presupuestos;
+    - la ficha React tiene la pestaña Notas;
+    - la factura clásica propone las condiciones al elegir cliente;
+    - la importación CSV lee las columnas nuevas;
+    - un solo catálogo de Incoterms en `Nucleo.Comun`.
+  - *Fuera de T3a, a propósito:*
+    - descuento comercial de línea: ya lo cubren los cargos/abonos por cliente y lo cubrirán las tarifas
+      por cliente;
+    - el lugar del Incoterm va con el comercio exterior de Ventas;
+    - no hay endpoint aparte de condiciones: la ficha (`GET /clientes/{id}`) ya las devuelve;
+    - idioma, divisa, cliente de facturación, EORI, criterio de facturación, copias y anticipo van a
+      Ventas; los días de cobro, a T6; el seguro de crédito, a Tesorería.
+  - *Tests:*
+    - unitarios: `ClienteCondicionesVentaTests`;
+    - integración: `ClienteCondicionesVentaTests`;
+    - React: `fichas-terceros.test.tsx`, `ventas.test.tsx` y `clasica/condicionesVentaCliente.test.ts`.
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

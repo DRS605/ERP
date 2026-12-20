@@ -101,6 +101,12 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Dir3OficinaContable).HasColumnName("dir3_oficina_contable").HasMaxLength(Cliente.LongitudMaximaDir3);
         builder.Property(c => c.Dir3OrganoGestor).HasColumnName("dir3_organo_gestor").HasMaxLength(Cliente.LongitudMaximaDir3);
         builder.Property(c => c.Dir3UnidadTramitadora).HasColumnName("dir3_unidad_tramitadora").HasMaxLength(Cliente.LongitudMaximaDir3);
+        builder.Property(c => c.EsPotencial).HasColumnName("es_potencial").IsRequired();
+        builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(Cliente.LongitudMaximaObservaciones);
+        builder.Property(c => c.ObservacionesDocumentos).HasColumnName("observaciones_documentos").HasMaxLength(Cliente.LongitudMaximaObservacionesDocumentos);
+        builder.Property(c => c.DescuentoProntoPago).HasColumnName("descuento_pronto_pago").HasColumnType("numeric(5,2)").IsRequired();
+        builder.Property(c => c.Portes).HasColumnName("portes").HasMaxLength(10).HasConversion<string>().IsRequired();
+        builder.Property(c => c.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
 
         builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_cliente_grupo_nombre");
         builder.HasIndex(c => new { c.GrupoId, c.Codigo }).IsUnique().HasDatabaseName("ux_cliente_grupo_codigo");

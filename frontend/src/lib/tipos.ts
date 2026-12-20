@@ -61,7 +61,22 @@ export interface Cliente {
   sujetoId?: string | null;
   creadoEn?: string | null;
   actualizadoEn?: string | null;
+  /** Cliente potencial: se le hacen presupuestos, pero no pedidos, albaranes ni facturas. */
+  esPotencial?: boolean;
+  /** Notas internas de la ficha (no salen en documentos). */
+  observaciones?: string | null;
+  /** Texto que se propone en las observaciones de sus pedidos y facturas. */
+  observacionesDocumentos?: string | null;
+  /** % de descuento por pronto pago que se aplica por defecto en sus facturas. */
+  descuentoProntoPago?: number;
+  /** Condición de portes habitual. */
+  portes?: CondicionPortes;
+  /** Incoterm 2020 habitual (EXW, FCA, FOB…). */
+  incoterm?: string | null;
 }
+
+/** Quién paga el transporte en los documentos de venta. */
+export type CondicionPortes = "NoAplica" | "Pagados" | "Debidos";
 
 /** Ficha de proveedor o acreedor (GET /proveedores/{id}). */
 export interface Proveedor {

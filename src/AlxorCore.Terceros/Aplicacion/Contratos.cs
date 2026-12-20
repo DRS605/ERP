@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Terceros.Dominio;
@@ -46,7 +47,13 @@ public sealed record ClienteDto(
     Guid? SujetoId = null,
     string? NombreComercial = null,
     DateTimeOffset? CreadoEn = null,
-    DateTimeOffset? ActualizadoEn = null)
+    DateTimeOffset? ActualizadoEn = null,
+    bool EsPotencial = false,
+    string? Observaciones = null,
+    string? ObservacionesDocumentos = null,
+    decimal DescuentoProntoPago = 0m,
+    CondicionPortes Portes = CondicionPortes.NoAplica,
+    string? Incoterm = null)
 {
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
@@ -60,7 +67,8 @@ public sealed record ClienteDto(
         c.Direccion.Calle, c.Direccion.CodigoPostal, c.Direccion.Poblacion, c.Direccion.Provincia, c.Direccion.Pais,
         c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, c.Iban, c.MandatoReferencia, c.MandatoFecha, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
         c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId, c.SujetoId,
-        c.NombreComercial, c.CreadoEn, c.ActualizadoEn);
+        c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
+        c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>

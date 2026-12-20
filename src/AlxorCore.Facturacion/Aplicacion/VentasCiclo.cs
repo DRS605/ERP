@@ -89,10 +89,15 @@ public sealed record LineaPedidoVentaComando(string Descripcion, decimal Cantida
 
 public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? CodigoIva = "IVA21", bool Porcentaje = false, bool EsAbono = false);
 
+/// <summary>
+/// Alta de un pedido de venta. Lo que se deja a null lo pone la ficha del cliente: comercial,
+/// transportista, Incoterm, portes y observaciones (las suyas para documentos). Para dejar a propósito
+/// el pedido sin Incoterm u observaciones se envía cadena vacía.
+/// </summary>
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
     Guid? ComercialId = null, string? ComercialNombre = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
-    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura Portes = PortesFactura.NoAplica,
+    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura? Portes = null,
     Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null);
 
 public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null);
@@ -118,9 +123,12 @@ public sealed class CrearPedidoVenta
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReloj _reloj;
+    private readonly IRepositorioComerciales _comerciales;
+    private readonly IRepositorioTransportistas _transportistas;
 
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
-        IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
+        IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
+        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas)
     {
         _pedidos = pedidos;
         _presupuestos = presupuestos;
@@ -129,6 +137,44 @@ public sealed class CrearPedidoVenta
         _resolverSerie = resolverSerie;
         _unidad = unidad;
         _reloj = reloj;
+        _comerciales = comerciales;
+        _transportistas = transportistas;
+    }
+
+    /// <summary>
+    /// Cabecera comercial del pedido: lo indicado o, si no, lo de la ficha del cliente. Los nombres del
+    /// comercial y del transportista se congelan (se buscan si no vienen); un id que no existe se descarta.
+    /// </summary>
+    private async Task<(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre)> ResolverCabeceraAsync(
+        ClienteDto cliente, Guid? comercialId, string? comercialNombre, Guid? transportistaId, string? transportistaNombre, CancellationToken ct)
+    {
+        if (comercialId is null && cliente.ComercialId is { } cmCliente)
+        {
+            comercialId = cmCliente;
+            comercialNombre = null;
+        }
+
+        if (comercialId is { } cm && string.IsNullOrWhiteSpace(comercialNombre))
+        {
+            var comercial = await _comerciales.ObtenerPorIdAsync(cm, ct).ConfigureAwait(false);
+            comercialId = comercial is null ? null : cm;
+            comercialNombre = comercial?.Nombre;
+        }
+
+        if (transportistaId is null && cliente.TransportistaHabitualId is { } trCliente)
+        {
+            transportistaId = trCliente;
+            transportistaNombre = null;
+        }
+
+        if (transportistaId is { } tr && string.IsNullOrWhiteSpace(transportistaNombre))
+        {
+            var transportista = await _transportistas.ObtenerPorIdAsync(tr, ct).ConfigureAwait(false);
+            transportistaId = transportista is null ? null : tr;
+            transportistaNombre = transportista?.Nombre;
+        }
+
+        return (comercialId, comercialNombre, transportistaId, transportistaNombre);
     }
 
     /// <summary>Veta el pedido si el cliente está bloqueado para ventas en la empresa activa; null si no lo está.</summary>
@@ -153,6 +199,11 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
+        if (cliente.EsPotencial)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+        }
+
         if (await BloqueoVentasAsync(cliente.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
@@ -160,14 +211,15 @@ public sealed class CrearPedidoVenta
 
         var lineas = (comando.Lineas ?? Array.Empty<LineaPedidoVentaComando>())
             .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva ?? "IVA21")).ToList();
+        var cabecera = await ResolverCabeceraAsync(cliente, comando.ComercialId, comando.ComercialNombre, comando.TransportistaId, comando.TransportistaNombre, ct).ConfigureAwait(false);
 
         return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct, p =>
         {
-            p.EstablecerComercial(comando.ComercialId, comando.ComercialNombre);
+            p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
             p.EstablecerEnvio(comando.AlmacenId, comando.AlmacenNombre, comando.DireccionEnvio);
-            p.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+            p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
             p.EstablecerCentroCoste(comando.CentroCosteId);
-            p.EstablecerObservaciones(comando.Observaciones);
+            p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
             var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
                 .Select(c => (c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList();
             return p.EstablecerCargos(cargos);
@@ -194,6 +246,11 @@ public sealed class CrearPedidoVenta
         }
 
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
+        if (cliente is { EsPotencial: true })
+        {
+            return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+        }
+
         if (await BloqueoVentasAsync(cliente?.SujetoId, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
@@ -201,8 +258,23 @@ public sealed class CrearPedidoVenta
 
         var lineas = presupuesto.Lineas
             .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva)).ToList();
+
+        // El presupuesto no lleva cabecera comercial: el pedido toma la de la ficha del cliente.
+        var cabecera = cliente is null
+            ? default
+            : await ResolverCabeceraAsync(cliente, null, null, null, null, ct).ConfigureAwait(false);
         return await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, ct,
-            p => presupuesto.MarcarConvertidoEnPedido(p.Id)).ConfigureAwait(false);
+            p =>
+            {
+                if (cliente is not null)
+                {
+                    p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
+                    p.EstablecerExpedicion(cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, CondicionesVentaCliente.Portes(cliente));
+                    p.EstablecerObservaciones(cliente.ObservacionesDocumentos);
+                }
+
+                return presupuesto.MarcarConvertidoEnPedido(p.Id);
+            }).ConfigureAwait(false);
     }
 
     private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
@@ -496,11 +568,11 @@ public sealed class FacturarPedidoVenta
         var comandoFactura = new EmitirFacturaComando(
             pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId,
             CentroCosteId: pedido.CentroCosteId,
-            Observaciones: pedido.Observaciones,
+            Observaciones: pedido.Observaciones ?? string.Empty,
             ComercialId: pedido.ComercialId,
             AlmacenId: pedido.AlmacenId,
             DireccionEnvio: pedido.DireccionEnvio,
-            Incoterm: pedido.Incoterm,
+            Incoterm: pedido.Incoterm ?? string.Empty,
             TransportistaId: pedido.TransportistaId,
             Portes: pedido.Portes,
             Cargos: cargos,

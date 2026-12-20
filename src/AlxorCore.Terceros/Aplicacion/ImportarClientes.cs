@@ -49,6 +49,14 @@ public sealed class ImportarClientes
                 continue;
             }
 
+            // Condiciones de venta, notas y potencial: se validan ya para que la previsualización avise.
+            var condiciones = CrearCliente.AplicarCondicionesVenta(cliente.Valor, d);
+            if (condiciones.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, condiciones.Error.Mensaje));
+                continue;
+            }
+
             var identificacion = IdentificacionFiscal.Clasificar(d.NifFiscal, d.NifIva, d.Pais);
             if (identificacion.EsFallo)
             {

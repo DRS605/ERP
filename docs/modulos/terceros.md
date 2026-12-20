@@ -360,6 +360,78 @@ Todas se aíslan con el filtro de grupo. Migración `ContactoSujetoCompleto`.
     proveedor.
   - `ContactoSujeto.test.ts`: cuerpo, fusión, revisión y provincias.
 
+## Condiciones de venta, notas y cliente potencial (T3a)
+
+La ficha de cliente guarda cómo se le vende por defecto. Los pedidos y las facturas lo toman cuando no
+indican otra cosa.
+
+| Dato | Campo | Reglas |
+|---|---|---|
+| Descuento por pronto pago | `DescuentoProntoPago` | de 0 a 100 %, con 2 decimales (`cliente.pronto_pago_invalido`) |
+| Portes | `Portes` | `NoAplica` (no se indican) · `Pagados` (los paga la empresa) · `Debidos` (los paga el cliente) |
+| Incoterm | `Incoterm` | Incoterm 2020: EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF; se guarda en mayúsculas; vacío = ninguno (`cliente.incoterm_invalido`) |
+| Observaciones para documentos | `ObservacionesDocumentos` | hasta 1000 caracteres; se proponen en sus pedidos y facturas, y salen impresas |
+| Observaciones internas | `Observaciones` | hasta 2000 caracteres; no salen en ningún documento |
+| Cliente potencial | `EsPotencial` | se le hacen presupuestos, pero no pedidos, facturas, tickets ni facturas recurrentes |
+
+La lista de Incoterms está en un solo sitio, `Nucleo.Comun.Incoterms`. La usan la ficha, la factura,
+el pedido y el albarán de venta, y el pedido y el albarán de compra. `CondicionPortes` también está en
+el núcleo y tiene los mismos valores que los portes de los documentos de venta.
+
+### Qué toman los documentos
+
+| Documento | Lo que se deja vacío se toma de la ficha |
+|---|---|
+| Factura (`POST /facturas`) | Incoterm, portes, pronto pago, observaciones; y, como ya hacía, comercial, transportista, forma de pago, IRPF y recargo |
+| Pedido (`POST /pedidos-venta`) | comercial y transportista (con su nombre), Incoterm, portes, observaciones |
+| Pedido desde presupuesto | toda esa cabecera, porque el presupuesto no la lleva |
+| Factura de un pedido | hereda la cabecera del pedido tal cual; el pronto pago, que es una condición de pago, lo pone la ficha |
+
+Para dejar un documento **sin** Incoterm o **sin** observaciones aunque la ficha los tenga, se envía
+una cadena vacía (`""`). `null`, o no enviar el campo, significa «lo de la ficha». Con los portes y el
+pronto pago basta con enviar el valor (`NoAplica`, `0`).
+
+**Cliente potencial.** Pedido, factura, ticket y alta de factura recurrente responden 409
+`cliente.potencial`, con un mensaje que nombra al cliente y dice cómo resolverlo. Al quitar la marca en
+la ficha ya se le puede vender, incluso convertir el presupuesto que se le hizo. Las recurrentes que ya
+existían no se emiten mientras el cliente sea potencial.
+
+### Pantallas
+
+- **Ficha React:**
+  - casilla «Cliente potencial» en Datos;
+  - pronto pago, portes e Incoterm en Comercial;
+  - pestaña **Notas** con las dos observaciones;
+  - la lista y la cabecera de la ficha marcan «Potencial»;
+  - los errores del servidor llevan a su pestaña.
+- **Pedido y factura React:** el cliente potencial sale en el desplegable, pero no se puede elegir.
+- **Factura clásica:** al elegir cliente propone su Incoterm, portes, pronto pago y observaciones, y
+  avisa si es potencial. Las observaciones solo se sustituyen si estaban vacías o eran las propuestas.
+  Se envía lo que queda en el formulario, también lo que se ha vaciado a propósito.
+- **Importación CSV** (`POST /clientes/importar`): admite las columnas `potencial` (sí/no), `incoterm`,
+  `portes` (pagados/debidos), `pronto pago`, `observaciones` y `observaciones documentos`. Un Incoterm
+  erróneo marca la fila con su error, también al previsualizar.
+
+### Persistencia y tests
+
+- **Persistencia:** la tabla `terceros.cliente` gana `es_potencial`, `observaciones`,
+  `observaciones_documentos`, `descuento_pronto_pago` numeric(5,2), `portes` (texto, `NoAplica` en los
+  clientes que ya existían) e `incoterm`. Migración `ClienteCondicionesVenta`.
+- **Unitarios:** `ClienteCondicionesVentaTests` (rango, normalización, Incoterm 2020, longitudes, no
+  cambia nada si algo falla).
+- **Integración:** `ClienteCondicionesVentaTests`:
+  - ida y vuelta de la ficha y PUT parcial que las conserva o las quita;
+  - 400 con el código del error;
+  - factura y pedido sin condiciones (toman las de la ficha) y con las suyas (mandan);
+  - factura del pedido;
+  - pedido desde presupuesto;
+  - el cliente potencial vetado en los cinco caminos de venta;
+  - importación CSV.
+- **React:**
+  - `fichas-terceros.test.tsx`: pestañas, carga y envío, validación local, salto de pestaña y potencial;
+  - `ventas.test.tsx`: potencial deshabilitado en el pedido;
+  - `clasica/condicionesVentaCliente.test.ts`: propuesta y envío en la factura clásica.
+
 ## Código de cliente y proveedor
 
 Cada cliente y proveedor tiene un **código** propio, único por grupo, que es la parte significativa de

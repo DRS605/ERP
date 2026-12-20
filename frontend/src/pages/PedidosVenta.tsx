@@ -194,7 +194,7 @@ export function PedidosVenta() {
           <label htmlFor="pv_cliente">Cliente</label>
           <select id="pv_cliente" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
             <option value="">— Selecciona un cliente —</option>
-            {clientes.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
+            {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
           </select>
           <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} />
         </Modal>

@@ -190,8 +190,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>Incoterms 2020 admitidos como condición de entrega.</summary>
-    public static readonly IReadOnlySet<string> IncotermsValidos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    { "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP" };
+    public static readonly IReadOnlySet<string> IncotermsValidos = AlxorCore.Nucleo.Comun.Incoterms.Codigos;
 
     /// <summary>Condición de entrega (Incoterms 2020, p. ej. «EXW», «CIF»). Null = sin indicar.</summary>
     public string? Incoterm { get; private set; }

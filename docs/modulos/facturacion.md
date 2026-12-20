@@ -316,7 +316,9 @@ La factura recoge las condiciones de **expedición** (informativas en el documen
   texto (conversor con parseo seguro: un valor desconocido se lee como `NoAplica`).
 
 Se fijan con `Factura.EstablecerExpedicion` y viajan en `EmitirFacturaComando` (`Incoterm`,
-`TransportistaId`, `Portes`). El PDF imprime *Entrega*, *Transportista* y *Portes* en la cabecera; el
+`TransportistaId`, `Portes`). Si el comando no trae Incoterm o portes (`null`), se toman de la ficha
+del cliente (T3a, ver `terceros.md`); `Incoterm: ""` deja la factura sin Incoterm aunque la ficha lo
+tenga. La lista de Incoterms es `Nucleo.Comun.Incoterms`. El PDF imprime *Entrega*, *Transportista* y *Portes* en la cabecera; el
 modal ofrece los tres selectores y la ficha de detalle los muestra. El **importe** de los portes, si se
 cobra, se sigue añadiendo como un **cargo** de documento (sección *Cargos y descuentos*).
 
@@ -329,7 +331,10 @@ mismo motor que los cargos (una sola fuente de cálculo). Como los vencimientos 
 total, el descuento también reduce los importes de la **cartera**. El porcentaje se conserva en la
 cabecera (`Factura.EstablecerProntoPago`, acotado a 0–100) para el documento: el PDF imprime *Pronto
 pago: X%* en la cabecera (además de la línea de abono en el detalle) y el modal ofrece el campo del
-porcentaje. *Variante futura: pronto pago condicional (descuento solo si se cobra antes de una fecha).*
+porcentaje. Si el comando no lo trae (`null`), se aplica el de la ficha del cliente; `0` lo quita.
+Lo mismo con las **observaciones**: `null` toma las «observaciones para documentos» de la ficha y `""`
+deja la factura sin ellas. *Variante futura: pronto pago condicional (descuento solo si se cobra antes
+de una fecha).*
 
 ## Persistencia
 

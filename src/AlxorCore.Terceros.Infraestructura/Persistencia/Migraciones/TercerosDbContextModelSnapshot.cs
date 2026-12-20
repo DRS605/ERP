@@ -243,6 +243,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<decimal>("DescuentoProntoPago")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("descuento_pronto_pago");
+
                     b.Property<string>("Dir3OficinaContable")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -267,6 +271,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("es_administracion_publica");
 
+                    b.Property<bool>("EsPotencial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_potencial");
+
                     b.Property<Guid?>("FormaPagoDefectoId")
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_defecto_id");
@@ -279,6 +287,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)")
                         .HasColumnName("iban");
+
+                    b.Property<string>("Incoterm")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("incoterm");
 
                     b.Property<decimal?>("LimiteRiesgo")
                         .HasColumnType("numeric(14,2)")
@@ -314,9 +327,25 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre_comercial");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<string>("ObservacionesDocumentos")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones_documentos");
+
                     b.Property<decimal>("PorcentajeIrpfDefecto")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("irpf_defecto");
+
+                    b.Property<string>("Portes")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("portes");
 
                     b.Property<bool>("RecargoEquivalencia")
                         .HasColumnType("boolean")

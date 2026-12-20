@@ -16,8 +16,14 @@ const CLIENTE = {
   mandatoFecha: "2026-01-15", tipo: "Mayorista", formaPagoDefectoId: "fp1", limiteRiesgo: 30000, esAdministracionPublica: false,
   dir3OficinaContable: null, dir3OrganoGestor: null, dir3UnidadTramitadora: null, actividadNegocioId: null, comercialId: "co1",
   tarifaId: null, zonaRepartoId: "z1", transportistaHabitualId: null, sujetoId: "s1",
+  // T3a: condiciones de venta, notas y potencial.
+  esPotencial: false, descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA",
+  observaciones: "Pide siempre certificado de origen.", observacionesDocumentos: "Descargar en muelle 3.",
 };
-const OTRO = { ...CLIENTE, id: "c2", codigo: "13", nombre: "Bar La Plaza", nombreComercial: null, nifFiscal: "77889900D", poblacion: "Alcañiz", sujetoId: "s2" };
+const OTRO = {
+  ...CLIENTE, id: "c2", codigo: "13", nombre: "Bar La Plaza", nombreComercial: null, nifFiscal: "77889900D", poblacion: "Alcañiz", sujetoId: "s2",
+  esPotencial: true, descuentoProntoPago: 0, portes: "NoAplica", incoterm: null, observaciones: null, observacionesDocumentos: null,
+};
 const PROVEEDOR = {
   id: "p1", codigo: "3", nombre: "Mercados Levante SA", nombreComercial: null, nifFiscal: "A58818501", nifIva: null, email: null,
   calle: "", codigoPostal: "", poblacion: "Valencia", provincia: "", pais: "ES", porcentajeIrpfDefecto: 0, claveRetencion: null,
@@ -93,7 +99,7 @@ describe("Ficha de cliente con pestañas", () => {
     fireEvent.click(await screen.findByText("Mercados Levante SA"));
 
     const pestanas = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Fiscal", "Bancos"]);
+    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Fiscal", "Bancos", "Notas"]);
     expect(screen.getByRole("dialog", { name: "Plataforma Norte" })).toBeInTheDocument();
     expect((screen.getByLabelText("Nombre comercial") as HTMLInputElement).value).toBe("Plataforma Norte");
     expect((screen.getByLabelText("NIF") as HTMLInputElement).value).toBe("A58818501");
@@ -140,7 +146,8 @@ describe("Ficha de cliente con pestañas", () => {
       comercialId: "co2", nombre: "Mercados Levante SA", nombreComercial: "Plataforma Norte", nifFiscal: "A58818501",
       calle: "Av. del Puerto 1", iban: "ES9121000418450200051332", mandatoFecha: "2026-01-15", limiteRiesgo: 30000, zonaRepartoId: "z1", tipo: "Mayorista",
     });
-    expect(Object.keys(cuerpo)).toHaveLength(28);
+    expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
+    expect(Object.keys(cuerpo)).toHaveLength(34);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {
@@ -213,9 +220,86 @@ describe("Ficha de cliente con pestañas", () => {
     expect(pestana("Contacto")).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(pestana("Contacto"), { key: "ArrowLeft" });
     fireEvent.keyDown(pestana("Datos"), { key: "ArrowLeft" });
-    expect(pestana("Bancos")).toHaveAttribute("aria-selected", "true");
+    expect(pestana("Notas")).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
+  it("la pestaña Comercial muestra pronto pago, portes e Incoterm, y Notas las observaciones", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+
+    fireEvent.click(pestana("Comercial"));
+    expect((screen.getByLabelText("Dto. pronto pago (%)") as HTMLInputElement).value).toBe("2");
+    expect((screen.getByLabelText("Portes") as HTMLSelectElement).value).toBe("Debidos");
+    expect((screen.getByLabelText("Incoterm") as HTMLSelectElement).value).toBe("FCA");
+    expect(screen.getByRole("option", { name: "FCA · Franco transportista" })).toBeInTheDocument();
+
+    fireEvent.click(pestana("Notas"));
+    expect((screen.getByLabelText("Observaciones internas") as HTMLTextAreaElement).value).toBe("Pide siempre certificado de origen.");
+    expect((screen.getByLabelText("Observaciones para sus pedidos y facturas") as HTMLTextAreaElement).value).toBe("Descargar en muelle 3.");
+  });
+
+  it("guarda las condiciones cambiadas y las notas con sus saltos de línea", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Comercial"));
+    cambiar("Dto. pronto pago (%)", "1,5");
+    cambiar("Portes", "Pagados");
+    cambiar("Incoterm", "");
+    fireEvent.click(pestana("Notas"));
+    cambiar("Observaciones internas", "Línea 1\nLínea 2");
+    cambiar("Observaciones para sus pedidos y facturas", "   ");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    const [, cuerpo] = put.mock.calls[0] as [string, Record<string, unknown>];
+    expect(cuerpo).toMatchObject({
+      descuentoProntoPago: 1.5, portes: "Pagados", incoterm: null, observaciones: "Línea 1\nLínea 2", observacionesDocumentos: null,
+    });
+  });
+
+  it("un pronto pago fuera de 0–100 no se envía y lleva a la pestaña Comercial", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Comercial"));
+    cambiar("Dto. pronto pago (%)", "120");
+    fireEvent.click(pestana("Datos"));
+    fireEvent.click(screen.getByText("Guardar"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("El descuento por pronto pago va de 0 a 100 %.");
+    expect(pestana("Comercial")).toHaveAttribute("aria-selected", "true");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("si el servidor rechaza el Incoterm, salta a Comercial; si son las observaciones, a Notas", async () => {
+    put.mockRejectedValueOnce(new Error("«DAT» no es un Incoterm 2020: usa EXW, FCA."));
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(screen.getByText("Guardar"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("no es un Incoterm 2020");
+    expect(pestana("Comercial")).toHaveAttribute("aria-selected", "true");
+
+    put.mockRejectedValueOnce(new Error("Las observaciones admiten hasta 2000 caracteres."));
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(pestana("Notas")).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("el cliente potencial se marca en la lista, en la ficha y se puede convertir", async () => {
+    montar(<Clientes />);
+    const fila = (await screen.findByText("Bar La Plaza")).closest("tr")!;
+    expect(within(fila).getByText("Potencial")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Bar La Plaza"));
+    const casilla = screen.getByLabelText(/Cliente potencial/) as HTMLInputElement;
+    expect(casilla.checked).toBe(true);
+    expect(within(screen.getByRole("dialog")).getByText("Potencial")).toBeInTheDocument();
+
+    fireEvent.click(casilla);
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/clientes/c2", expect.objectContaining({ esPotencial: false })));
   });
 });
 

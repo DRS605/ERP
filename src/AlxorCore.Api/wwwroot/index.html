@@ -6657,14 +6657,14 @@
     async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
-      _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
+      _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));
       _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       const comOpts=`<option value="">— Según el cliente —</option>`+(coms||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join("");
       const almOpts=`<option value="">— Sin almacén —</option>`+(alms||[]).filter(a=>a.activo!==false).map(a=>`<option value="${a.id}">${cpEscapar((a.codigo?a.codigo+" · ":"")+a.nombre)}</option>`).join("");
       const trOpts=`<option value="">— Según el cliente —</option>`+(trs||[]).map(t=>`<option value="${t.id}">${cpEscapar(t.nombre)}</option>`).join("");
       const incoList=["EXW","FCA","FAS","FOB","CFR","CIF","CPT","CIP","DAP","DPU","DDP"];
       const incoOpts=`<option value="">— Sin Incoterm —</option>`+incoList.map(i=>`<option value="${i}">${i}</option>`).join("");
-      const portesOpts=`<option value="NoAplica">—</option><option value="Pagados">Pagados</option><option value="Debidos">Debidos</option>`;
+      const portesOpts=`<option value="NoAplica">No se indican</option><option value="Pagados">Pagados</option><option value="Debidos">Debidos</option>`;
       const prefijos=[...new Set(["FA",...series.map(s=>s.prefijo)])];
       const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
       const vencSel=`<select id="f_venc" onchange="facTotal()"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>`;
@@ -6673,7 +6673,7 @@
       _facLineas = (src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
         : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
-      _facCargos=[];
+      _facCargos=[]; _facObsPropuesta="";
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_cli_resumen" class="muted" style="font-size:13px">Rellena la cabecera para empezar.</div><div id="f_total" style="font-weight:650;white-space:nowrap;text-align:right"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('f_cli','cli','','Buscar cliente…','facClientePick')}</div><div><label>Vencimiento</label>${vencSel}</div></div>
           <div class="grid2"><div><label>Fecha de factura</label><input id="f_fecha" type="date" value="${hoy}" onchange="facTotal()"/></div><div><label>Fecha de operación <span class="tip" data-tip="Fecha en que se realizó la operación o entrega, si difiere de la de emisión. Sale en el PDF y en los libros de IVA.">i</span></label><input id="f_fecha_op" type="date" value="${hoy}"/></div></div>
@@ -6698,19 +6698,30 @@
           const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(facLineaCuerpo);
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
           const cargos=_facCargos.filter(c=>c.concepto.trim()&&c.valor>0).map(c=>({concepto:c.concepto,valor:c.valor,codigoIva:c.iva,porcentaje:!!c.pct,esAbono:!!c.abono}));
-          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,fechaEmision:val("f_fecha")||null,fechaOperacion:val("f_fecha_op")||null,porcentajeIrpf:Number(val("f_irpf"))||0,actividadNegocioId:val("f_actividad")||null,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs")||null,comercialId:val("f_comercial")||null,almacenId:val("f_almacen")||null,direccionEnvio:val("f_envio")||null,incoterm:val("f_inco")||null,transportistaId:val("f_transp")||null,portes:val("f_portes")||"NoAplica",descuentoProntoPago:Number(val("f_pp"))||0,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.estado==="PendienteAprobacion"){ toast(_f.avisoRiesgo||"Factura pendiente de aprobación.","ok"); vFacturas(); return; } if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); },true);
+          const _f=await api("/facturas",{method:"POST",body:JSON.stringify({clienteId:val("f_cli"),serie,fechaEmision:val("f_fecha")||null,fechaOperacion:val("f_fecha_op")||null,porcentajeIrpf:Number(val("f_irpf"))||0,actividadNegocioId:val("f_actividad")||null,diasVencimiento:Number(val("f_venc")),formaPagoId:val("f_forma")||null,recargoEquivalencia:document.getElementById("f_recargo").checked,centroCosteId:(document.getElementById("f_centro")||{}).value||null,referencia:val("f_ref")||null,observaciones:val("f_obs"),comercialId:val("f_comercial")||null,almacenId:val("f_almacen")||null,direccionEnvio:val("f_envio")||null,incoterm:val("f_inco"),transportistaId:val("f_transp")||null,portes:val("f_portes")||"NoAplica",descuentoProntoPago:Number(val("f_pp"))||0,lineas,cargos:cargos.length?cargos:null})}); if(_f&&_f.estado==="PendienteAprobacion"){ toast(_f.avisoRiesgo||"Factura pendiente de aprobación.","ok"); vFacturas(); return; } if(_f&&_f.avisoRiesgo) toast(_f.avisoRiesgo,"err"); await cpGuardar("factura", _f&&_f.id, "cpf"); vFacturas(); },true);
       if(src&&src.clienteId){ comboSet("f_cli", src.clienteId); }
       if(src){ if(src.referencia) document.getElementById("f_ref").value=src.referencia; if(src.observaciones) document.getElementById("f_obs").value=src.observaciones; if(src.comercialId){ const sc=document.getElementById("f_comercial"); if([...sc.options].some(o=>o.value===src.comercialId)) sc.value=src.comercialId; } if(src.almacenId){ const sa=document.getElementById("f_almacen"); if([...sa.options].some(o=>o.value===src.almacenId)) sa.value=src.almacenId; } if(src.direccionEnvio) document.getElementById("f_envio").value=src.direccionEnvio; if(src.incoterm){ const si=document.getElementById("f_inco"); if([...si.options].some(o=>o.value===src.incoterm)) si.value=src.incoterm; } if(src.transportistaId){ const st=document.getElementById("f_transp"); if([...st.options].some(o=>o.value===src.transportistaId)) st.value=src.transportistaId; } if(src.portes){ document.getElementById("f_portes").value=src.portes; } if(src.descuentoProntoPago){ document.getElementById("f_pp").value=src.descuentoProntoPago; } }
       if(src&&src.porcentajeIrpf!=null){ const fi=document.getElementById("f_irpf"); if(fi) fi.value=src.porcentajeIrpf; }
       ajustarRecargoCliente(); if(!src) facIrpfCliente(); facTotal(); facSugCliente(); facResumenCli(); cpCargar("factura", null, "f_cp", "cpf");
       { const fc0=document.getElementById("f_cli"); if(fc0) setTimeout(()=>{ try{ fc0.focus(); }catch(e){} },60); } }
     function facResumenCli(){ const sel=document.getElementById("f_cli"), box=document.getElementById("f_cli_resumen"); if(!sel||!box) return;
-      const c=(_cacheCli||[]).find(x=>x.id===sel.value); box.textContent=c?("Cliente · "+c.nombre):"Rellena la cabecera para empezar."; }
+      const c=(_cacheCli||[]).find(x=>x.id===sel.value); box.textContent=c?("Cliente · "+c.nombre+(c.esPotencial?" · potencial: no se le puede facturar hasta quitar la marca en su ficha":"")):"Rellena la cabecera para empezar."; }
     // Precarga la retención de IRPF por defecto del cliente; el usuario puede cambiarla o quitarla en esta factura.
     function facIrpfCliente(){ const sel=document.getElementById("f_cli"), inp=document.getElementById("f_irpf"); if(!sel||!inp) return;
       const c=(_cacheCli||[]).find(x=>x.id===sel.value); if(c){ inp.value=c.porcentajeIrpfDefecto||0; facTotal(); } }
-    // Al elegir cliente en el combo de la factura: recargo, sugerencias, resumen e IRPF por defecto.
-    function facClientePick(){ ajustarRecargoCliente(); facSugCliente(); facResumenCli(); facIrpfCliente(); }
+    // Condiciones de venta de la ficha del cliente (Incoterm, portes, pronto pago y observaciones para
+    // documentos): se proponen al elegirlo y se pueden cambiar en esta factura. Las observaciones solo se
+    // sustituyen si están vacías o eran las propuestas para el cliente anterior.
+    let _facObsPropuesta="";
+    function facCondicionesCliente(){ const sel=document.getElementById("f_cli"); if(!sel) return;
+      const c=(_cacheCli||[]).find(x=>x.id===sel.value); if(!c) return;
+      const si=document.getElementById("f_inco"); if(si) si.value=[...si.options].some(o=>o.value===(c.incoterm||""))?(c.incoterm||""):"";
+      const sp=document.getElementById("f_portes"); if(sp) sp.value=c.portes||"NoAplica";
+      const pp=document.getElementById("f_pp"); if(pp){ pp.value=c.descuentoProntoPago||0; }
+      const ob=document.getElementById("f_obs"); if(ob&&(ob.value.trim()===""||ob.value===_facObsPropuesta)){ ob.value=c.observacionesDocumentos||""; _facObsPropuesta=ob.value; }
+      facTotal(); }
+    // Al elegir cliente en el combo de la factura: recargo, sugerencias, resumen, IRPF y condiciones de venta.
+    function facClientePick(){ ajustarRecargoCliente(); facSugCliente(); facResumenCli(); facIrpfCliente(); facCondicionesCliente(); }
     let _facLineas=[];
     let _facProdMap={},_facProdOpts="";
     const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
