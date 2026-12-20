@@ -55,6 +55,7 @@ public static class ReferenciasRegistros
                 ("facturacion.albaran_venta.comercial_id", "albaranes de venta"),
                 ("facturacion.pedido_venta.comercial_id", "pedidos de venta"),
                 ("analitica.objetivo_venta.comercial_id", "objetivos de venta"),
+                ("facturacion.liquidacion_comisiones.comercial_id", "liquidaciones de comisiones"),
             ],
         };
 

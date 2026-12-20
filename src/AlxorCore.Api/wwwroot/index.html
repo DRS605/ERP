@@ -4956,8 +4956,10 @@
     function panelComisiones(c){
       if(!c.comerciales||!c.comerciales.length) return "";
       // La comisión de cada factura es la de sus líneas, con el % congelado al emitir (regla particular o general): de ahí el % medio.
-      const filas=c.comerciales.map(x=>`<tr><td class="mono">${cpEscapar(x.codigo||"")}</td><td><strong>${cpEscapar(x.comercial)}</strong>${x.tipo?` <span class="pill">${cpEscapar(x.tipo)}</span>`:""}</td><td>${cpEscapar(x.responsable||"")}</td><td class="num">${x.comisionPorcentaje>0?x.comisionPorcentaje+" %":"—"}</td><td class="num">${x.numFacturas}</td><td class="num">${eur(x.baseFacturada)}</td><td class="num">${x.porcentajeMedio?numCant(x.porcentajeMedio)+" %":"—"}</td><td class="num"><strong>${x.comision?eur(x.comision):"—"}</strong></td></tr>`).join("");
-      const cuerpo=`<table><thead><tr><th>Código</th><th>Comercial</th><th>Depende de</th><th class="num">% general</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">% medio</th><th class="num">Comisión</th></tr></thead><tbody>${filas}<tr><td></td><td><strong>Total</strong></td><td></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td></td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td></tr></tbody></table>`;
+      // «Liquidar» abre la ficha del comercial en su pestaña Liquidaciones con el periodo del informe.
+      const liquidar=x=>x.comercialId?`<button class="btn small ghost" onclick='abrirFichaReact("comercial",${JSON.stringify(x.comercialId)},{pestana:"liquidaciones",desde:${JSON.stringify(c.desde)},hasta:${JSON.stringify(c.hasta)}})'>Liquidar</button>`:"";
+      const filas=c.comerciales.map(x=>`<tr><td class="mono">${cpEscapar(x.codigo||"")}</td><td><strong>${cpEscapar(x.comercial)}</strong>${x.tipo?` <span class="pill">${cpEscapar(x.tipo)}</span>`:""}</td><td>${cpEscapar(x.responsable||"")}</td><td class="num">${x.comisionPorcentaje>0?x.comisionPorcentaje+" %":"—"}</td><td class="num">${x.numFacturas}</td><td class="num">${eur(x.baseFacturada)}</td><td class="num">${x.porcentajeMedio?numCant(x.porcentajeMedio)+" %":"—"}</td><td class="num"><strong>${x.comision?eur(x.comision):"—"}</strong></td><td>${liquidar(x)}</td></tr>`).join("");
+      const cuerpo=`<table><thead><tr><th>Código</th><th>Comercial</th><th>Depende de</th><th class="num">% general</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">% medio</th><th class="num">Comisión</th><th></th></tr></thead><tbody>${filas}<tr><td></td><td><strong>Total</strong></td><td></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td></td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td><td></td></tr></tbody></table>`;
       return panel("Comisiones de comerciales",cuerpo);
     }
     function panelVentasCliente(v){
@@ -6474,7 +6476,8 @@
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
       fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":"Ficha del proveedor";
-      const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):""].filter(Boolean).join("&");
+      const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"",
+        opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
       const f={fr, previa, cambio:false, entidad};
       f.oir=ev=>{
@@ -6496,7 +6499,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

@@ -1,5 +1,6 @@
 // Comercial (vendedor de la casa o agente externo) tal como lo devuelve la API (ComercialDto) y la lógica de su ficha
 // que no depende de la pantalla: formulario ↔ cuerpo de la petición y validaciones previas al guardado.
+import type { Devengo } from "./comisiones";
 
 /** Clase de comercial (enum TipoComercial de la API). */
 export type TipoComercial = "Vendedor" | "Agente";
@@ -33,6 +34,8 @@ export interface Comercial {
   provincia: string | null;
   pais: string;
   comisionPorcentaje: number;
+  /** Cuándo gana la comisión: al facturar o al cobrar (lo que se le liquida). */
+  devengo?: Devengo;
   responsableId: string | null;
   responsable: string | null;
   proveedorId: string | null;
@@ -76,6 +79,7 @@ export interface FormularioComercial {
   poblacion: string;
   provincia: string;
   comisionPorcentaje: string;
+  devengo: Devengo;
   responsableId: string;
   proveedorId: string;
   observaciones: string;
@@ -87,7 +91,7 @@ export const nuevaClave = () => `c${++contador}`;
 
 export const formularioVacio = (): FormularioComercial => ({
   codigo: "", nombre: "", nifFiscal: "", pais: "ES", tipo: "Vendedor", email: "", calle: "", codigoPostal: "", poblacion: "", provincia: "",
-  comisionPorcentaje: "0", responsableId: "", proveedorId: "", observaciones: "", comisiones: [],
+  comisionPorcentaje: "0", devengo: "AlFacturar", responsableId: "", proveedorId: "", observaciones: "", comisiones: [],
 });
 
 const conComa = (n: number) => String(n).replace(".", ",");
@@ -105,6 +109,7 @@ export function formularioDe(c: Comercial): FormularioComercial {
     poblacion: c.poblacion ?? "",
     provincia: c.provincia ?? "",
     comisionPorcentaje: conComa(c.comisionPorcentaje ?? 0),
+    devengo: c.devengo ?? "AlFacturar",
     responsableId: c.responsableId ?? "",
     proveedorId: c.proveedorId ?? "",
     observaciones: c.observaciones ?? "",
@@ -157,6 +162,7 @@ export function cuerpoComercial(f: FormularioComercial) {
     poblacion: texto(f.poblacion),
     provincia: texto(f.provincia),
     comisionPorcentaje: general,
+    devengo: f.devengo,
     responsableId: ref(f.responsableId),
     // Solo un agente factura sus comisiones: un vendedor de la casa no tiene ficha de acreedor.
     proveedorId: f.tipo === "Agente" ? ref(f.proveedorId) : null,

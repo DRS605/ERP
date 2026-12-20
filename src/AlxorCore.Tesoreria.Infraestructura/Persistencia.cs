@@ -414,7 +414,13 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
         return movimientos.Select(MovimientoDto.Desde).ToList();
     }
 
-    public async Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default)
+    public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
+        LiquidadoAsync(tipo, documentoIds, null, ct);
+
+    public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly hasta, CancellationToken ct = default) =>
+        LiquidadoAsync(tipo, documentoIds, hasta, ct);
+
+    private async Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly? hasta, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(documentoIds);
         if (documentoIds.Count == 0)
@@ -422,8 +428,13 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
             return new Dictionary<Guid, decimal>();
         }
 
-        var filas = await _contexto.Movimientos
-            .Where(m => m.TipoDocumento == tipo && documentoIds.Contains(m.DocumentoId))
+        var consulta = _contexto.Movimientos.Where(m => m.TipoDocumento == tipo && documentoIds.Contains(m.DocumentoId));
+        if (hasta is { } h)
+        {
+            consulta = consulta.Where(m => m.Fecha <= h);
+        }
+
+        var filas = await consulta
             .GroupBy(m => m.DocumentoId)
             .Select(g => new { g.Key, Suma = g.Sum(m => m.Importe) })
             .ToListAsync(ct).ConfigureAwait(false);

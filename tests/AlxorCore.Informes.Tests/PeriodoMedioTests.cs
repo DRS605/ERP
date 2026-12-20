@@ -49,6 +49,9 @@ public class PeriodoMedioTests
             Task.FromResult<IReadOnlyList<MovimientoDto>>([]);
         public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
             Task.FromResult(tipo == TipoDocumentoTesoreria.Factura ? cobros : pagos);
+
+        public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly hasta, CancellationToken ct = default) =>
+            LiquidadoPorDocumentosAsync(tipo, documentoIds, ct);
     }
 
     [Fact]

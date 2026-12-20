@@ -1426,8 +1426,9 @@ artículo/familia y por cliente.
   sujeto. Rol `comercial` en `GET /sujetos/{id}/roles`.
 - **Datos**: **código** único por grupo (autonumerado, editable, hasta 12; parámetro de codificación
   `comercial`), nombre (ya **no** es único: dos comerciales pueden llamarse igual y los distingue el
-  código), NIF validado, **clase** (`Vendedor` o `Agente`), **comisión general** (0–100 %), **depende de**
-  (responsable o jefe de ventas, otro comercial del grupo, sin ciclos), domicilio y país.
+  código), NIF validado, **clase** (`Vendedor` o `Agente`), **comisión general** (0–100 %), **cuándo gana la
+  comisión** (`devengo`: al facturar, por defecto, o al cobrar; T7b2), **depende de** (responsable o jefe de
+  ventas, otro comercial del grupo, sin ciclos), domicilio y país.
 - **Agente**: elige su **ficha de acreedor** (la que recibirá sus facturas de comisiones). La ficha propone
   la del mismo NIF si existe («Usar su ficha de acreedor») o la crea en el momento como acreedor de tipo
   *Comisionista* con su propuesta fiscal («Crear su ficha de acreedor»). Un vendedor no puede tener acreedor
@@ -1448,9 +1449,13 @@ artículo/familia y por cliente.
 - **Clientes**: los clientes que atiende, con **traspaso** de todos o de los marcados a otro comercial (o a
   ninguno). No se traspasa al mismo (`traspaso_mismo`), a uno que no existe (`traspaso_destino`) ni a uno de
   baja (`traspaso_de_baja`).
+- **Liquidaciones** (T7b2): lo pendiente de liquidarle en un periodo, liquidar (con la factura del agente
+  como gasto a su ficha de acreedor) y sus liquidaciones con detalle, impreso y anulación. Ver
+  [Comisiones → Liquidaciones](comisiones.md#liquidaciones-de-comisiones-t7b2).
 - **Notas** (observaciones, hasta 2000).
 - **Baja y reactivar** (con fecha), y **eliminar** si no está en uso (clientes, facturas, pedidos,
-  presupuestos, albaranes, comerciales que dependen de él): `409 comercial.en_uso` con lo que lo usa.
+  presupuestos, albaranes, comerciales que dependen de él, liquidaciones de comisiones): `409 comercial.en_uso`
+  con lo que lo usa.
   Eliminar un cliente quita sus comisiones particulares.
 
 ### En los documentos de venta
@@ -1470,9 +1475,10 @@ artículo/familia y por cliente.
 
 - React **Comerciales** (`/app/comerciales`): lista con filtro Todos/Vendedores/Agentes, buscador
   (código, nombre, NIF, responsable), «Incluir bajas» y columnas Código, Nombre, Clase, NIF, Depende de,
-  Comisión y Clientes; ficha con pestañas **Datos · Contacto · Personas · Comisiones · Clientes · Notas**.
-  También en `/app/ficha/comercial/{id}` para la pantalla clásica (*Terceros → Comerciales / Agentes*), cuyo
-  diálogo plano se ha retirado.
+  Comisión y Clientes; ficha con pestañas **Datos · Contacto · Personas · Comisiones · Clientes ·
+  Liquidaciones · Notas**. También en `/app/ficha/comercial/{id}` para la pantalla clásica (*Terceros →
+  Comerciales / Agentes*), cuyo diálogo plano se ha retirado; `?pestana=liquidaciones&desde=&hasta=` la abre
+  en Liquidaciones con ese periodo (botón «Liquidar» del análisis de comisiones).
 
 ### API
 
@@ -1488,7 +1494,7 @@ artículo/familia y por cliente.
 Migración `Comerciales` (tabla `comercial` y `cliente.comercial_id`) y, en T7b1, `ComercialCompleto`
 (columnas `codigo`, `nif_fiscal`, `sujeto_id`, `tipo`, `responsable_id`, `proveedor_id`, domicilio,
 `observaciones`, `fecha_baja`; tabla `comercial_comision`; índice único `ux_comercial_grupo_codigo` en lugar
-del de nombre). Su relleno (`RellenoComerciales`) da a los comerciales existentes un código por antigüedad y
+del de nombre) y, en T7b2, `ComercialDevengo` (`comercial.devengo`, `AlFacturar` en los existentes). Su relleno (`RellenoComerciales`) da a los comerciales existentes un código por antigüedad y
 un sujeto propio, y deja de baja con fecha a los inactivos. En Facturación, `FacturaComisionLinea`
 (`linea_factura.porcentaje_comision` y `factura.comision_congelada`).
 

@@ -40,6 +40,9 @@ public class CarteraPagosTests
             Task.FromResult<IReadOnlyList<MovimientoDto>>([]);
         public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
             Task.FromResult(tipo == TipoDocumentoTesoreria.Gasto ? pagos : new Dictionary<Guid, decimal>());
+
+        public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly hasta, CancellationToken ct = default) =>
+            LiquidadoPorDocumentosAsync(tipo, documentoIds, ct);
     }
 
     [Fact]

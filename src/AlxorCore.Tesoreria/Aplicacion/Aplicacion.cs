@@ -53,6 +53,12 @@ public interface IConsultaTesoreria
     /// de cartera (aging) y los extractos de tercero para calcular el pendiente sin N consultas.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Como <see cref="LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria, IReadOnlyCollection{Guid}, CancellationToken)"/>,
+    /// pero solo con los movimientos fechados hasta ese día (incluido): lo cobrado a una fecha de corte (comisiones al cobro).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly hasta, CancellationToken ct = default);
 }
 
 /// <summary>Datos para registrar un cobro contra una factura.</summary>

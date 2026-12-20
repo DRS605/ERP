@@ -17,7 +17,7 @@ import json
 import sys
 import urllib.request
 import urllib.error
-from datetime import date
+from datetime import date, timedelta
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3400").rstrip("/")
 
@@ -140,7 +140,8 @@ def main():
         padre = datos.pop("padre", None)
         familias[clave] = llamar("POST", "/familias", {**datos, "padreId": familias[padre] if padre else None})["id"]
     # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
-    # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibirá sus facturas de comisiones.
+    # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibirá sus facturas de comisiones. El agente
+    # gana la comisión cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
     jefa = llamar("POST", "/comerciales", {"nombre": "Lucía Ferrer Vidal", "nifFiscal": "44444444A", "tipo": "Vendedor",
                                             "email": "lucia.ferrer@empresa.example", "comisionPorcentaje": 2})["id"]
     vendedor = llamar("POST", "/comerciales", {"nombre": "Pablo Sanz Mora", "nifFiscal": "33333333P", "tipo": "Vendedor",
@@ -151,11 +152,11 @@ def main():
                                                       "poblacion": "Valencia", "codigoPostal": "46004",
                                                       "formaPagoDefectoId": formas["transferencia30"]})["id"]
     agente = llamar("POST", "/comerciales", {"nombre": "Agentes Comerciales Mediterráneo SL", "nifFiscal": "B46222220", "tipo": "Agente",
-                                              "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente,
+                                              "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente, "devengo": "AlCobrar",
                                               "calle": "Calle de Colón 12", "codigoPostal": "46004", "poblacion": "Valencia",
                                               "comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8}]})["id"]
     paso("4 familias (Consultoría y Diseño, subfamilias de Servicios profesionales) y 3 comerciales: "
-         "jefa de ventas, vendedor que depende de ella y agente con su ficha de acreedor comisionista")
+         "jefa de ventas, vendedor que depende de ella y agente (comisión al cobrar) con su ficha de acreedor comisionista")
 
     # 5) Clientes, cada uno con su comercial habitual (Bar La Plaza no tiene).
     print("Clientes")
@@ -246,6 +247,7 @@ def main():
         (9, 1, 1, "Rediseño web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA"),
     ]
     facturas = []
+    fechas_cobro = []  # el día que vence cada una (o hoy, si aún no ha llegado): se cobran ese día
     for mes, dia, ci, desc, cant, precio, iva, irpf, venc, ref in plan:
         if mes > mes_actual:
             continue  # no sembramos facturas con fecha futura
@@ -257,10 +259,11 @@ def main():
             "lineas": [{"productoId": productos[ref], "descripcion": desc, "cantidad": cant, "precioUnitario": precio, "costeUnitario": round(precio * 0.55, 2), "codigoIva": iva}],
         })
         facturas.append(f)
+        fechas_cobro.append(min(date(anio, mes, dia) + timedelta(days=venc), date.today()).isoformat())
     paso(f"{len(facturas)} facturas emitidas")
 
-    # 8) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente),
-    #    y una la dejamos a medias (cobro parcial). Las que ya se cobraron al emitir (efectivo) no se tocan.
+    # 8) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente), cada una el día que
+    #    vence, y una la dejamos a medias (cobro parcial). Las que ya se cobraron al emitir (efectivo) no se tocan.
     print("Cobros")
     cobradas = 0
     for i, f in enumerate(facturas):
@@ -271,9 +274,25 @@ def main():
         metodo = "Transferencia"
         if i == len(facturas) - 3:  # una parcial
             importe = round(f["total"] / 2, 2)
-        llamar("POST", "/cobros", {"facturaId": f["id"], "importe": importe, "metodo": metodo})
+        llamar("POST", "/cobros", {"facturaId": f["id"], "importe": importe, "metodo": metodo, "fecha": fechas_cobro[i]})
         cobradas += 1
     paso(f"{cobradas} cobros (1 parcial; 2 facturas quedan pendientes en cartera)")
+
+    # 8b) Liquidaciones de comisiones del primer trimestre (si ya ha terminado): al vendedor, lo facturado; al agente,
+    #     lo cobrado, con su factura de comisiones registrada como gasto en su ficha de acreedor (IVA de la ficha).
+    #     Lo que va del segundo trimestre en adelante queda pendiente para liquidarlo desde la pantalla de comisiones.
+    print("Comisiones")
+    if mes_actual > 3:
+        desde, hasta = f"{anio}-01-01", f"{anio}-03-31"
+        lv = llamar("POST", "/comisiones/liquidaciones", {"comercialId": vendedor, "desde": desde, "hasta": hasta,
+                                                          "fecha": f"{anio}-04-05"})
+        la = llamar("POST", "/comisiones/liquidaciones", {"comercialId": agente, "desde": desde, "hasta": hasta,
+                                                          "fecha": f"{anio}-04-05", "registrarFacturaAgente": True,
+                                                          "numeroFacturaAgente": f"AG-{anio}-03", "fechaFacturaAgente": f"{anio}-04-08"})
+        paso(f"2 liquidaciones del 1.er trimestre: {lv['numero']} al vendedor ({lv['importe']:.2f} €) y "
+             f"{la['numero']} al agente ({la['importe']:.2f} €, con su factura AG-{anio}-03 como gasto)")
+    else:
+        paso("omitidas (el primer trimestre aún no ha terminado)")
 
     # 9) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido mínimo) y
     #    régimen de IVA, que deciden el IVA y la retención que se proponen en sus gastos y pedidos.

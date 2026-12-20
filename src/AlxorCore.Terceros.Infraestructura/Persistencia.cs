@@ -707,6 +707,7 @@ internal sealed class ConfiguracionComercial : IEntityTypeConfiguration<Comercia
         });
         builder.Navigation(c => c.Direccion).IsRequired();
         builder.Property(c => c.ComisionPorcentaje).HasColumnName("comision_porcentaje").HasColumnType("numeric(5,2)").IsRequired();
+        builder.Property(c => c.Devengo).HasColumnName("devengo").HasMaxLength(12).HasConversion<string>().IsRequired();
         builder.Property(c => c.ResponsableId).HasColumnName("responsable_id");
         builder.Property(c => c.ProveedorId).HasColumnName("proveedor_id");
         builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(Comercial.LongitudMaximaObservaciones);

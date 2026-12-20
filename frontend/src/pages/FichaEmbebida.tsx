@@ -109,7 +109,12 @@ export function FichaEmbebida() {
     );
   }
   if (entidad === "comercial") {
-    return <FichaComercial {...comun} comercial={tercero as Comercial | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;
+    const desde = consulta.get("desde");
+    const hasta = consulta.get("hasta");
+    return (
+      <FichaComercial {...comun} comercial={tercero as Comercial | null} periodoLiquidacion={desde && hasta ? { desde, hasta } : undefined}
+        onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />
+    );
   }
   return entidad === "cliente" ? (
     <FichaCliente {...comun} cliente={tercero as Cliente | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />

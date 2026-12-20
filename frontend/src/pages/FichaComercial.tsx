@@ -8,6 +8,8 @@ import { SeccionRegistro, useBajaTercero, Confirmacion } from "../components/Baj
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { proponerAcreedor } from "../lib/acreedores";
 import { dia } from "../lib/format";
+import { DEVENGOS, type Devengo, type Periodo } from "../lib/comisiones";
+import { PestanaLiquidaciones } from "../components/LiquidacionesComisiones";
 import {
   ambitoRegla, cuerpoComercial, ErrorComercial, formularioDe, formularioVacio, nuevaClave, TIPOS_COMERCIAL,
   type ClienteDeComercial, type Comercial, type FilaComision, type FormularioComercial, type TipoComercial,
@@ -46,13 +48,15 @@ interface Props {
   onCambio: () => void;
   /** Pestaña con la que se abre. */
   pestana?: string;
+  /** Periodo con el que se abre la pestaña Liquidaciones (por defecto, el mes anterior). */
+  periodoLiquidacion?: Periodo;
 }
 
 /**
  * Ficha de un comercial (vendedor de la casa o agente externo): datos e identidad (sujeto), contacto, personas,
  * comisiones particulares por cliente y familia, clientes que atiende (con traspaso) y notas.
  */
-export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pestana }: Props) {
+export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pestana, periodoLiquidacion }: Props) {
   const [editando, setEditando] = useState<Comercial | null>(comercial);
   const [form, setForm] = useState<FormularioComercial>(() => (comercial ? formularioDe(comercial) : formularioVacio()));
   const [siguienteCodigo, setSiguienteCodigo] = useState("");
@@ -210,7 +214,7 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
             <Campo etiqueta="NIF" id="co_nif" error={errorNif}>
               <input id="co_nif" className="mono" value={form.nifFiscal} aria-invalid={!!errorNif} onChange={(e) => set("nifFiscal", e.target.value)} />
             </Campo>
-            <Campo etiqueta="Clase" id="co_tipo" ancho={3}>
+            <Campo etiqueta="Clase" id="co_tipo">
               <select id="co_tipo" value={form.tipo} onChange={(e) => setTipo(e.target.value as TipoComercial)}>
                 {TIPOS_COMERCIAL.map((t) => (
                   <option key={t.valor} value={t.valor}>{t.nombre}</option>
@@ -219,6 +223,14 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
             </Campo>
             <Campo etiqueta="Comisión general (%)" id="co_comision" ancho={1}>
               <input id="co_comision" inputMode="decimal" className="num" value={form.comisionPorcentaje} onChange={(e) => set("comisionPorcentaje", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Gana la comisión" id="co_devengo" ancho={1}>
+              <select id="co_devengo" value={form.devengo} title={DEVENGOS.find((d) => d.valor === form.devengo)?.ayuda}
+                onChange={(e) => set("devengo", e.target.value as Devengo)}>
+                {DEVENGOS.map((d) => (
+                  <option key={d.valor} value={d.valor}>{d.nombre}</option>
+                ))}
+              </select>
             </Campo>
             <Campo etiqueta="Depende de (responsable)" id="co_resp">
               <SelectorMaestro id="co_resp" valor={form.responsableId} opciones={comerciales} onCambio={(v) => set("responsableId", v)} vacioTexto="No depende de nadie" />
@@ -299,6 +311,11 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
           id: "clientes",
           titulo: `Clientes${editando.numClientes ? ` (${editando.numClientes})` : ""}`,
           contenido: <PestanaClientes comercial={editando} comerciales={comerciales} onCambio={(n) => { setEditando((c) => (c ? { ...c, numClientes: n } : c)); onCambio(); }} />,
+        },
+        {
+          id: "liquidaciones",
+          titulo: "Liquidaciones",
+          contenido: <PestanaLiquidaciones comercialId={editando.id} periodoInicial={periodoLiquidacion} onCambio={onCambio} />,
         }]
       : []),
     {

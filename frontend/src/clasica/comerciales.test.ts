@@ -1,6 +1,7 @@
 // T7b1 en la interfaz clásica: el maestro de comerciales (Terceros → Comerciales / Agentes) lista código, clase,
 // NIF, de quién depende, comisión general y nº de clientes, y se edita en la ficha React (el diálogo plano se retiró);
-// el análisis de gestión muestra las comisiones con el % medio que sale de las reglas congeladas en cada línea.
+// el análisis de gestión muestra las comisiones con el % medio que sale de las reglas congeladas en cada línea y, desde
+// T7b2, un «Liquidar» por comercial que abre su ficha en la pestaña Liquidaciones.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cargarInterfazClasica, type InterfazClasica } from "../test/interfazClasica";
 
@@ -96,5 +97,26 @@ describe("Interfaz clásica: comerciales completos", () => {
     expect(filaPablo.textContent).toMatch(/4,92\s?%/);
     const filaAgente = [...tabla.querySelectorAll("tr")].find((tr) => tr.textContent!.includes("Agentes Mediterráneo SL"))!;
     expect(filaAgente.querySelector(".pill")?.textContent).toBe("Agente");
+
+    // T7b2: «Liquidar» abre la ficha React del comercial en su pestaña Liquidaciones, con el periodo del informe.
+    (filaAgente.querySelector("button") as HTMLButtonElement).click();
+    await ui.esperar();
+    const fr = marco()!;
+    expect(ruta(fr)).toBe("/app/ficha/comercial/c3");
+    const consulta = new URL(fr.src).searchParams;
+    expect(consulta.get("pestana")).toBe("liquidaciones");
+    expect(consulta.get("desde")).toBe("2026-01-01");
+    expect(consulta.get("hasta")).toBe("2026-12-31");
+
+    // Si se liquidó algo en la ficha, al cerrarla se vuelve a pedir el análisis.
+    const antes = pedidas("/informes/comisiones");
+    for (const accion of ["cambio", "cerrada"]) {
+      ui.win.dispatchEvent(new ui.win.MessageEvent("message", {
+        data: { tipo: "alxor.ficha", accion }, origin: ui.win.location.origin, source: fr.contentWindow as MessageEventSource,
+      }));
+    }
+    await ui.esperar();
+    expect(marco()).toBeNull();
+    expect(pedidas("/informes/comisiones")).toBeGreaterThan(antes);
   });
 });

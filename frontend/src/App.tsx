@@ -6,6 +6,7 @@ import { Inicio } from "./pages/Inicio";
 import { Clientes } from "./pages/Clientes";
 import { Proveedores } from "./pages/Proveedores";
 import { Comerciales } from "./pages/Comerciales";
+import { Comisiones } from "./pages/Comisiones";
 import { Transportistas } from "./pages/Transportistas";
 import { ZonasReparto } from "./pages/ZonasReparto";
 import { TiposTercero } from "./pages/TiposTercero";
@@ -78,6 +79,7 @@ export function App() {
         <Route path="/proveedores" element={<Proveedores key="proveedores" />} />
         <Route path="/acreedores" element={<Proveedores key="acreedores" clase="acreedor" />} />
         <Route path="/comerciales" element={<Comerciales />} />
+        <Route path="/comisiones" element={<Comisiones />} />
         <Route path="/transportistas" element={<Transportistas />} />
         <Route path="/zonas-reparto" element={<ZonasReparto />} />
         <Route path="/tipos-tercero" element={<TiposTercero />} />

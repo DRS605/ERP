@@ -27,6 +27,16 @@ public interface IGeneradorPdfMandato
     byte[] Generar(AlxorCore.Terceros.Aplicacion.MandatoImpresoDto mandato, EmpresaDto acreedor);
 }
 
+/// <summary>Datos del comercial en el impreso de su liquidación (los de su ficha al imprimir).</summary>
+public sealed record ComercialImpresoDto(string Nombre, string? Nif, string? Domicilio, string? Email);
+
+/// <summary>Puerto de generación del impreso de una liquidación de comisiones.</summary>
+public interface IGeneradorPdfLiquidacionComisiones
+{
+    /// <summary>Genera la liquidación (facturas, comisión, lo ya liquidado y el importe) con los datos de la empresa.</summary>
+    byte[] Generar(LiquidacionComisionesDto liquidacion, ComercialImpresoDto comercial, EmpresaDto emisor);
+}
+
 /// <summary>Puerto de generación del PDF de una carta de porte.</summary>
 public interface IGeneradorPdfCartaPorte
 {
@@ -276,6 +286,36 @@ public sealed class GenerarPdfCartaPorte
 
         var bytes = _generador.Generar(carta, empresa);
         return Resultado.Ok(new DocumentoPdf($"carta-porte-{carta.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+    }
+}
+
+/// <summary>
+/// Caso de uso: imprimir una <b>liquidación de comisiones</b> para entregarla al comercial (o al agente, que factura
+/// con ella sus comisiones).
+/// </summary>
+public sealed class GenerarPdfLiquidacionComisiones
+{
+    private readonly IConsultaEmpresas _empresas;
+    private readonly IGeneradorPdfLiquidacionComisiones _generador;
+
+    public GenerarPdfLiquidacionComisiones(IConsultaEmpresas empresas, IGeneradorPdfLiquidacionComisiones generador)
+    {
+        _empresas = empresas;
+        _generador = generador;
+    }
+
+    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, LiquidacionComisionesDto liquidacion, ComercialImpresoDto comercial, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(liquidacion);
+        ArgumentNullException.ThrowIfNull(comercial);
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is null)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
+        }
+
+        var bytes = _generador.Generar(liquidacion, comercial, empresa);
+        return Resultado.Ok(new DocumentoPdf($"liquidacion-comisiones-{liquidacion.Numero}.pdf", bytes));
     }
 }
 

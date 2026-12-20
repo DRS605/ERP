@@ -845,3 +845,123 @@ fieldset.rejilla {
   padding-right: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* ----------------------------------------------------------- Liquidaciones de comisiones */
+/* Atajos de periodo y las dos fechas en una fila. */
+.selector-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.selector-periodo input[type="date"] {
+  width: auto;
+}
+.selector-periodo .segmentado {
+  margin-right: 8px;
+}
+.tabla-ficha th.num,
+.tabla-ficha td.num {
+  text-align: right;
+}
+.tabla-ficha tfoot td {
+  border-bottom: 0;
+  border-top: 2px solid var(--line);
+  font-size: 13px;
+}
+.tabla-clic tbody tr {
+  cursor: pointer;
+}
+.tabla-clic tbody tr:hover td {
+  background: var(--accent-soft);
+}
+/* El número es un botón para llegar con el teclado; se ve como texto enlazado. */
+button.enlace {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.formulario-liquidar {
+  margin-top: 12px;
+}
+.detalle-liquidacion {
+  margin-top: 14px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.cabecera-detalle {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cabecera-detalle h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.cabecera-detalle h3 .pill {
+  margin-left: 6px;
+}
+/* Etiqueta encima de un control dentro de un diálogo de confirmación. */
+.etiqueta-bloque {
+  display: block;
+  margin: 12px 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.resumen-comisiones {
+  display: flex;
+  gap: 24px;
+  margin: 4px 0 14px;
+  font-size: 13px;
+}
+.resumen-comisiones strong {
+  font-size: 18px;
+  display: block;
+}
+/* Tarjeta de una pantalla con varias secciones (Comisiones): cabecera con aire y tabla de borde a borde. */
+.tarjeta-seccion {
+  margin-bottom: 18px;
+}
+.cabecera-tarjeta {
+  padding: 14px 16px 10px;
+}
+.cabecera-tarjeta.en-linea {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cabecera-tarjeta h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cabecera-tarjeta .resumen-comisiones {
+  margin: 10px 0 0;
+}
+.tarjeta-seccion > .vacio-ficha {
+  margin: 0 16px 16px;
+}
+.tarjeta-seccion > .detalle-liquidacion {
+  margin: 4px 16px 16px;
+}
+.tarjeta-seccion > .tabla-ficha th:first-child,
+.tarjeta-seccion > .tabla-ficha td:first-child {
+  padding-left: 16px;
+}
+.tarjeta-seccion > .tabla-ficha th:last-child,
+.tarjeta-seccion > .tabla-ficha td:last-child {
+  padding-right: 16px;
+}

@@ -942,6 +942,37 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Hallazgo pendiente:* las líneas de factura, albarán, pedido y presupuesto no guardan su orden y vuelven
     desordenadas al releerlas de la base (incremento aparte).
   - *Sigue:* T7b2, liquidaciones de comisiones.
+- **T7b2 · Liquidaciones de comisiones.**
+  - *Antes:*
+    - el informe decía cuánto había generado cada comercial, pero no había forma de pagárselo: nada impedía
+      pagar dos veces la misma factura ni regularizar una factura anulada o rectificada después de pagarla;
+    - todo se ganaba al facturar: un agente que cobra cuando el cliente paga no tenía cómo;
+    - la factura del agente se registraba a mano como un gasto suelto, sin relación con lo liquidado;
+    - no había impreso de liquidación.
+  - *Ahora:*
+    - **Devengo** por comercial (`AlFacturar` / `AlCobrar`); al cobrar, en proporción a lo cobrado de cada
+      factura hasta el final del periodo (Tesorería da lo cobrado hasta una fecha).
+    - **Cálculo** puro (`CalculoComisiones`): lo ganado menos lo ya liquidado por factura; las anuladas o
+      rectificadas después restan en la siguiente; abonos con su comisión entera; el dueño de una factura es
+      a quien se le liquidó.
+    - **Liquidación** `LC-ejercicio-nnnnn` que congela comercial, periodo, devengo y líneas por factura;
+      **factura del agente** como gasto a su ficha de acreedor con IVA e IRPF de la ficha (al liquidar o
+      después; se libera si el gasto se anula); **anular** con motivo, que anula el gasto y devuelve lo
+      liquidado a pendiente; **impreso** PDF.
+    - **API** `/comisiones/pendiente` y `/comisiones/liquidaciones` (detalle, pdf, factura-agente, anular);
+      comercial con liquidaciones en uso.
+    - **Pantallas**: React «Comisiones» (pendiente por comercial y liquidaciones) y pestaña
+      **Liquidaciones** en la ficha del comercial; selector «Gana la comisión» en Datos; en la clásica, botón
+      «Liquidar» por comercial en el análisis de comisiones.
+    - **Demo**: el agente gana al cobrar; liquidaciones del 1.er trimestre al vendedor y al agente (con su
+      factura como gasto); lo demás queda pendiente.
+    - Migraciones `ComercialDevengo` y `LiquidacionesComisiones` (RLS por empresa).
+  - *Tests:*
+    - unitarios Facturación `CalculoComisionesTests` (9) y `LiquidacionComisionesTests` (11); Terceros
+      `ComercialTests` (+2);
+    - integración `LiquidacionesComisionesTests` (6);
+    - React `comisiones.test.tsx` (8) y clásica `comerciales.test.ts` (botón Liquidar).
+  - *Sigue:* T7c, zona y transportista.
 
 ## Hecho y pusheado (últimos incrementos)
 

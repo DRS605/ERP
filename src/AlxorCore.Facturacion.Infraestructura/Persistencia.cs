@@ -34,6 +34,8 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<CartaPorte> CartasPorte => Set<CartaPorte>();
 
+    public DbSet<LiquidacionComisiones> LiquidacionesComisiones => Set<LiquidacionComisiones>();
+
     public DbSet<MensajeSalida> MensajesSalida => Set<MensajeSalida>();
 
     public DbSet<CargoAbonoDefecto> CargosAbonoDefecto => Set<CargoAbonoDefecto>();

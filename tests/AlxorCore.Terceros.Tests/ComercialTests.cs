@@ -19,8 +19,9 @@ public class ComercialTests
         Guid? responsable = null,
         Guid? proveedor = null,
         string? nif = null,
-        string? observaciones = null) =>
-        new(nombre, nif, tipo, email, Direccion.Vacia, comision, responsable, proveedor, observaciones);
+        string? observaciones = null,
+        DevengoComision devengo = DevengoComision.AlFacturar) =>
+        new(nombre, nif, tipo, email, Direccion.Vacia, comision, responsable, proveedor, observaciones, Devengo: devengo);
 
     private static Comercial Nuevo(decimal comision = 5m) => Comercial.Crear(Grupo, Datos(comision: comision), Reloj).Valor;
 
@@ -266,5 +267,21 @@ public class ComercialTests
 
         c.CambiarIdentidad("  ", null, Reloj);
         c.Nombre.Should().Be("Ruiz Agentes SL");
+    }
+
+    [Fact]
+    public void Gana_la_comision_al_facturar_salvo_que_se_diga_al_cobrar()
+    {
+        Nuevo().Devengo.Should().Be(DevengoComision.AlFacturar);
+
+        var c = Nuevo();
+        c.Actualizar(Datos(devengo: DevengoComision.AlCobrar), Reloj).EsCorrecto.Should().BeTrue();
+        c.Devengo.Should().Be(DevengoComision.AlCobrar);
+    }
+
+    [Fact]
+    public void Rechaza_un_devengo_desconocido()
+    {
+        Comercial.Crear(Grupo, Datos(devengo: (DevengoComision)9), Reloj).Error.Codigo.Should().Be("comercial.devengo_invalido");
     }
 }

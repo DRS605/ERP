@@ -121,16 +121,17 @@ $familias["consultoria"] = (Call POST "/familias" @{ nombre = "Consultoria"; cod
 $familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS"; padreId = $familias["servicios"] }).id
 $familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM" }).id
 # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
-# acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibira sus facturas de comisiones.
+# acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibira sus facturas de comisiones. El agente
+# gana la comision cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
 $jefa = (Call POST "/comerciales" @{ nombre = "Lucia Ferrer Vidal"; nifFiscal = "44444444A"; tipo = "Vendedor"; email = "lucia.ferrer@empresa.example"; comisionPorcentaje = 2 }).id
 $vendedor = (Call POST "/comerciales" @{ nombre = "Pablo Sanz Mora"; nifFiscal = "33333333P"; tipo = "Vendedor"; email = "pablo.sanz@empresa.example"; comisionPorcentaje = 4; responsableId = $jefa;
     comisiones = @(@{ familiaId = $familias["diseno"]; porcentaje = 6 }) }).id
 $acreedorAgente = (Call POST "/proveedores" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; esAcreedor = $true; tipoAcreedor = "Comisionista";
     codigoIvaDefecto = "IVA21"; poblacion = "Valencia"; codigoPostal = "46004"; formaPagoDefectoId = $formas["transferencia30"] }).id
 $agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; tipo = "Agente"; email = "pedidos@acmediterraneo.example";
-    comisionPorcentaje = 5; proveedorId = $acreedorAgente; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
+    comisionPorcentaje = 5; proveedorId = $acreedorAgente; devengo = "AlCobrar"; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
     comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
-Paso "4 familias (Consultoria y Diseno, subfamilias de Servicios profesionales) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente con su ficha de acreedor comisionista"
+Paso "4 familias (Consultoria y Diseno, subfamilias de Servicios profesionales) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
 
 # 5) Clientes, cada uno con su comercial habitual (Bar La Plaza no tiene).
 Write-Host "Clientes"
@@ -232,6 +233,7 @@ $plan = @(
     @(9, 1, 1, "Rediseno web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA")
 )
 $facturas = @()
+$fechasCobro = @()  # el dia que vence cada una (o hoy, si aun no ha llegado): se cobran ese dia
 foreach ($f in $plan) {
     if ($f[0] -gt $mesActual) { continue }  # no sembramos facturas con fecha futura
     $fecha = "{0:D4}-{1:D2}-{2:D2}" -f $anio, $f[0], $f[1]
@@ -243,10 +245,13 @@ foreach ($f in $plan) {
         lineas = @(@{ productoId = $productos[$f[9]]; descripcion = $f[3]; cantidad = $f[4]; precioUnitario = $f[5]; codigoIva = $f[6] })
     }
     $facturas += $r
+    $fechaCobro = ([datetime]::new($anio, $f[0], $f[1])).AddDays($f[8])
+    if ($fechaCobro -gt (Get-Date).Date) { $fechaCobro = (Get-Date).Date }
+    $fechasCobro += $fechaCobro.ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
 }
 Paso "$($facturas.Count) facturas emitidas"
 
-# 8) Cobros: casi todas menos las 2 ultimas (cartera pendiente); una parcial.
+# 8) Cobros: casi todas menos las 2 ultimas (cartera pendiente), cada una el dia que vence; una parcial.
 Write-Host "Cobros"
 $cobradas = 0
 for ($i = 0; $i -lt $facturas.Count; $i++) {
@@ -254,10 +259,27 @@ for ($i = 0; $i -lt $facturas.Count; $i++) {
     if ($facturas[$i].clienteId -eq $clientes[3]) { continue }  # Bar La Plaza paga en efectivo: se cobro al emitir
     $importe = $facturas[$i].total
     if ($i -eq $facturas.Count - 3) { $importe = [math]::Round($facturas[$i].total / 2, 2) }
-    Call POST "/cobros" @{ facturaId = $facturas[$i].id; importe = $importe; metodo = "Transferencia" } | Out-Null
+    Call POST "/cobros" @{ facturaId = $facturas[$i].id; importe = $importe; metodo = "Transferencia"; fecha = $fechasCobro[$i] } | Out-Null
     $cobradas++
 }
 Paso "$cobradas cobros (1 parcial; 2 facturas quedan pendientes en cartera)"
+
+# 8b) Liquidaciones de comisiones del primer trimestre (si ya ha terminado): al vendedor, lo facturado; al agente,
+#     lo cobrado, con su factura de comisiones registrada como gasto en su ficha de acreedor (IVA de la ficha).
+#     Lo que va del segundo trimestre en adelante queda pendiente para liquidarlo desde la pantalla de comisiones.
+Write-Host "Comisiones"
+if ($mesActual -gt 3) {
+    $desde = "{0:D4}-01-01" -f $anio
+    $hasta = "{0:D4}-03-31" -f $anio
+    $fechaLiq = "{0:D4}-04-05" -f $anio
+    $numAgente = "AG-{0:D4}-03" -f $anio
+    $lv = Call POST "/comisiones/liquidaciones" @{ comercialId = $vendedor; desde = $desde; hasta = $hasta; fecha = $fechaLiq }
+    $la = Call POST "/comisiones/liquidaciones" @{ comercialId = $agente; desde = $desde; hasta = $hasta; fecha = $fechaLiq;
+        registrarFacturaAgente = $true; numeroFacturaAgente = $numAgente; fechaFacturaAgente = ("{0:D4}-04-08" -f $anio) }
+    Paso "2 liquidaciones del 1.er trimestre: $($lv.numero) al vendedor ($($lv.importe) EUR) y $($la.numero) al agente ($($la.importe) EUR, con su factura $numAgente como gasto)"
+} else {
+    Paso "omitidas (el primer trimestre aun no ha terminado)"
+}
 
 # 9) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido minimo) y
 #    regimen de IVA, que deciden el IVA y la retencion que se proponen en sus gastos y pedidos.

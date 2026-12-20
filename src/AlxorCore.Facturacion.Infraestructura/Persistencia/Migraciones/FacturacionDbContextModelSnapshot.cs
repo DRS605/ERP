@@ -682,6 +682,107 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.ToTable("factura_recurrente", "facturacion");
                 });
 
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.LiquidacionComisiones", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Agente")
+                        .HasColumnType("boolean")
+                        .HasColumnName("agente");
+
+                    b.Property<bool>("AlCobrar")
+                        .HasColumnType("boolean")
+                        .HasColumnName("al_cobrar");
+
+                    b.Property<DateTimeOffset?>("AnuladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anulada_en");
+
+                    b.Property<string>("ComercialCodigo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("comercial_codigo");
+
+                    b.Property<Guid>("ComercialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comercial_id");
+
+                    b.Property<string>("ComercialNombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("comercial_nombre");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<DateOnly>("Desde")
+                        .HasColumnType("date")
+                        .HasColumnName("desde");
+
+                    b.Property<int>("Ejercicio")
+                        .HasColumnType("integer")
+                        .HasColumnName("ejercicio");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<Guid?>("GastoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("gasto_id");
+
+                    b.Property<DateOnly>("Hasta")
+                        .HasColumnType("date")
+                        .HasColumnName("hasta");
+
+                    b.Property<string>("MotivoAnulacion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_anulacion");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
+                    b.Property<string>("NumeroFacturaAgente")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("numero_factura_agente");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GastoId")
+                        .HasDatabaseName("ix_liquidacion_comisiones_gasto");
+
+                    b.HasIndex("EmpresaId", "ComercialId")
+                        .HasDatabaseName("ix_liquidacion_comisiones_comercial");
+
+                    b.HasIndex("EmpresaId", "Ejercicio", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_liquidacion_comisiones_empresa_ejercicio_numero");
+
+                    b.ToTable("liquidacion_comisiones", "facturacion");
+                });
+
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.MensajeSalida", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1267,6 +1368,76 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.WithOwner()
                                 .HasForeignKey("factura_recurrente_id");
+                        });
+
+                    b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.LiquidacionComisiones", b =>
+                {
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaLiquidacionComisiones", "Lineas", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("BaseVenta")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("base_venta");
+
+                            b1.Property<string>("Cliente")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("cliente");
+
+                            b1.Property<decimal>("ComisionFactura")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("comision_factura");
+
+                            b1.Property<Guid>("FacturaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("factura_id");
+
+                            b1.Property<string>("FacturaNumero")
+                                .IsRequired()
+                                .HasMaxLength(30)
+                                .HasColumnType("character varying(30)")
+                                .HasColumnName("factura_numero");
+
+                            b1.Property<DateOnly>("FechaFactura")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_factura");
+
+                            b1.Property<decimal>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<decimal>("PorcentajeDevengado")
+                                .HasColumnType("numeric(7,2)")
+                                .HasColumnName("porcentaje_devengado");
+
+                            b1.Property<decimal>("YaLiquidado")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("ya_liquidado");
+
+                            b1.Property<Guid>("liquidacion_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("FacturaId")
+                                .HasDatabaseName("ix_linea_liquidacion_comisiones_factura");
+
+                            b1.HasIndex("liquidacion_id");
+
+                            b1.ToTable("linea_liquidacion_comisiones", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("liquidacion_id");
                         });
 
                     b.Navigation("Lineas");

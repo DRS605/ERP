@@ -102,6 +102,11 @@ public static class RegistroServicios
         servicios.AddScoped<ListarCartasPorte>();
         servicios.AddScoped<ObtenerCartaPorte>();
 
+        // Liquidaciones de comisiones de comerciales y agentes (la factura del agente es un gasto).
+        servicios.AddScoped<RepositorioLiquidacionesComisiones>();
+        servicios.AddScoped<IRepositorioLiquidacionesComisiones>(sp => sp.GetRequiredService<RepositorioLiquidacionesComisiones>());
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoComisiones>();
+
         return servicios;
     }
 }

@@ -8,6 +8,7 @@ const NAV: { a: string; etiqueta: string }[] = [
   { a: "/proveedores", etiqueta: "Proveedores" },
   { a: "/acreedores", etiqueta: "Acreedores" },
   { a: "/comerciales", etiqueta: "Comerciales" },
+  { a: "/comisiones", etiqueta: "Comisiones" },
   { a: "/transportistas", etiqueta: "Transportistas" },
   { a: "/zonas-reparto", etiqueta: "Zonas de reparto" },
   { a: "/tipos-tercero", etiqueta: "Tipos de tercero" },

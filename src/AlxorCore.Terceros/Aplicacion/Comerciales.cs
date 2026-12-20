@@ -34,7 +34,8 @@ public sealed record ComercialDto(
     DateTimeOffset CreadoEn,
     DateTimeOffset ActualizadoEn,
     int NumClientes,
-    IReadOnlyList<ComisionComercialDto> Comisiones)
+    IReadOnlyList<ComisionComercialDto> Comisiones,
+    DevengoComision Devengo = DevengoComision.AlFacturar)
 {
     public static ComercialDto Desde(Comercial c, string? responsable = null, string? proveedor = null, int numClientes = 0,
         IReadOnlyList<ComisionComercialDto>? comisiones = null) =>
@@ -42,7 +43,8 @@ public sealed record ComercialDto(
             Vacio(c.Direccion.Calle), Vacio(c.Direccion.CodigoPostal), Vacio(c.Direccion.Poblacion), Vacio(c.Direccion.Provincia), c.Direccion.Pais,
             c.ComisionPorcentaje, c.ResponsableId, responsable, c.ProveedorId, proveedor, c.Observaciones, c.Activo, c.FechaBaja, c.CreadoEn, c.ActualizadoEn,
             numClientes,
-            comisiones ?? c.Comisiones.Select(x => new ComisionComercialDto(x.Id, x.ClienteId, null, x.FamiliaId, null, x.Porcentaje)).ToList());
+            comisiones ?? c.Comisiones.Select(x => new ComisionComercialDto(x.Id, x.ClienteId, null, x.FamiliaId, null, x.Porcentaje)).ToList(),
+            c.Devengo);
 
     private static string? Vacio(string valor) => valor.Length == 0 ? null : valor;
 }
@@ -67,7 +69,8 @@ public sealed record DatosComercial(
     Guid? ProveedorId = null,
     string? Observaciones = null,
     IReadOnlyList<DatosComision>? Comisiones = null,
-    bool? Activo = null);
+    bool? Activo = null,
+    DevengoComision Devengo = DevengoComision.AlFacturar);
 
 /// <summary>Cliente atendido por un comercial.</summary>
 public sealed record ClienteDeComercialDto(Guid Id, string? Codigo, string Nombre, string? NombreComercial, string? Poblacion, bool Activo);
@@ -285,7 +288,7 @@ public sealed class FichaComerciales
     }
 
     private static DatosFichaComercial Ficha(DatosComercial d, Direccion direccion) =>
-        new(d.Nombre, d.NifFiscal, d.Tipo, d.Email, direccion, d.ComisionPorcentaje, d.ResponsableId, d.ProveedorId, d.Observaciones);
+        new(d.Nombre, d.NifFiscal, d.Tipo, d.Email, direccion, d.ComisionPorcentaje, d.ResponsableId, d.ProveedorId, d.Observaciones, d.Devengo);
 
     // El código postal se valida al darlo de alta o al cambiarlo (los datos antiguos sin tocar no se rechazan).
     private static Resultado<Direccion> Domicilio(DatosComercial d, Direccion? anterior)

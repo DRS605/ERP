@@ -15,6 +15,16 @@ public enum TipoComercial
     Agente = 2,
 }
 
+/// <summary>Cuándo gana un comercial su comisión (lo que entra en sus liquidaciones).</summary>
+public enum DevengoComision
+{
+    /// <summary>Al facturar: toda la comisión de la factura en cuanto se emite.</summary>
+    AlFacturar = 1,
+
+    /// <summary>Al cobrar: en proporción a lo cobrado de cada factura.</summary>
+    AlCobrar = 2,
+}
+
 /// <summary>Datos de la ficha de un comercial (todo menos el código y las comisiones particulares).</summary>
 public sealed record DatosFichaComercial(
     string? Nombre,
@@ -25,7 +35,8 @@ public sealed record DatosFichaComercial(
     decimal ComisionPorcentaje,
     Guid? ResponsableId,
     Guid? ProveedorId,
-    string? Observaciones);
+    string? Observaciones,
+    DevengoComision Devengo = DevengoComision.AlFacturar);
 
 /// <summary>Comisión particular pactada con un comercial para un cliente, una familia de artículos o los dos.</summary>
 public sealed record DatosComisionComercial(Guid? ClienteId, Guid? FamiliaId, decimal Porcentaje);
@@ -107,6 +118,7 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Nombre = null!;
         Direccion = Direccion.Vacia;
         Tipo = TipoComercial.Vendedor;
+        Devengo = DevengoComision.AlFacturar;
         Activo = true;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
@@ -134,6 +146,9 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     /// <summary>Comisión general (0–100 %) sobre la base de las ventas de sus clientes.</summary>
     public decimal ComisionPorcentaje { get; private set; }
+
+    /// <summary>Cuándo gana la comisión: al facturar o al cobrar (lo que se le liquida).</summary>
+    public DevengoComision Devengo { get; private set; }
 
     /// <summary>Comercial del que depende (jefe de ventas, supervisor de zona). Null = no depende de nadie.</summary>
     public Guid? ResponsableId { get; private set; }
@@ -188,6 +203,11 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             return Resultado.Fallo(Error.Validacion("comercial.comision_invalida", "La comisión debe estar entre 0 y 100 %."));
         }
 
+        if (!Enum.IsDefined(datos.Devengo))
+        {
+            return Resultado.Fallo(Error.Validacion("comercial.devengo_invalido", "La comisión se gana al facturar o al cobrar."));
+        }
+
         if (datos.ResponsableId is { } resp && resp == Id)
         {
             return Resultado.Fallo(Error.Validacion("comercial.responsable_propio", "Un comercial no puede ser su propio responsable."));
@@ -217,6 +237,7 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Email = Texto(datos.Email);
         Direccion = datos.Direccion ?? Direccion.Vacia;
         ComisionPorcentaje = datos.ComisionPorcentaje;
+        Devengo = datos.Devengo;
         ResponsableId = datos.ResponsableId is { } r && r != Guid.Empty ? r : null;
         ProveedorId = datos.ProveedorId is { } p && p != Guid.Empty ? p : null;
         Observaciones = observaciones is null ? null : datos.Observaciones;
