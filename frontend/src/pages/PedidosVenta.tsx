@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
+import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
@@ -50,6 +51,7 @@ function estadoPill(e: string) {
 
 export function PedidosVenta() {
   const toast = useToast();
+  const riesgo = useControlRiesgo();
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Pedido | null>(null);
@@ -101,11 +103,17 @@ export function PedidosVenta() {
   }
   async function accion(verbo: string, ok: string) {
     if (!detalle) return;
+    const id = detalle.id;
     try {
-      await api.post(`/pedidos-venta/${detalle.id}/${verbo}`, {});
-      setDetalle(null);
-      toast(ok, "ok");
-      cargar();
+      // Confirmar y facturar pasan por el control de riesgo del cliente.
+      await riesgo.ejecutar(
+        (cabeceras) => api.post(`/pedidos-venta/${id}/${verbo}`, {}, cabeceras),
+        () => {
+          setDetalle(null);
+          toast(ok, "ok");
+          cargar();
+        },
+      );
     } catch (e) {
       toast(e instanceof Error ? e.message : "No se pudo completar la acción.", "err");
     }
@@ -203,6 +211,7 @@ export function PedidosVenta() {
           <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} ivaRegimen={ivaRegimen} />
         </Modal>
       )}
+      {riesgo.dialogo}
     </div>
   );
 }

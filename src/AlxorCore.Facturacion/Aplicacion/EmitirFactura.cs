@@ -61,7 +61,8 @@ public sealed record EmitirFacturaComando(
     PortesFactura? Portes = null,
     decimal? DescuentoProntoPago = null,
     bool OmitirCargosDefecto = false,
-    decimal BaseReconocidaPendiente = 0m);
+    decimal BaseReconocidaPendiente = 0m,
+    [property: System.Text.Json.Serialization.JsonIgnore] Guid? PedidoOrigenId = null);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -89,7 +90,7 @@ public sealed class EmitirFactura
     private readonly DespacharSalida _despacharSalida;
     private readonly IConsultaFormasPago _formasPago;
     private readonly IPagosAutomaticos _pagos;
-    private readonly IConsultaRiesgo _riesgo;
+    private readonly ControlRiesgoVenta _controlRiesgo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente _condicionesCobro;
     private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
@@ -120,7 +121,7 @@ public sealed class EmitirFactura
         DespacharSalida despacharSalida,
         IConsultaFormasPago formasPago,
         IPagosAutomaticos pagos,
-        IConsultaRiesgo riesgo,
+        ControlRiesgoVenta controlRiesgo,
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente condicionesCobro,
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
@@ -159,7 +160,7 @@ public sealed class EmitirFactura
         _despacharSalida = despacharSalida;
         _formasPago = formasPago;
         _pagos = pagos;
-        _riesgo = riesgo;
+        _controlRiesgo = controlRiesgo;
         _reloj = reloj;
     }
 
@@ -377,8 +378,10 @@ public sealed class EmitirFactura
 
         // Control de riesgo del cliente: se comprueba ANTES de numerar (para no consumir número si se
         // bloquea). El total proyectado se calcula con una factura provisional (número 0) que se descarta.
+        // Si la factura sale de un pedido, ese pedido no cuenta en el riesgo: lo que se factura deja de
+        // estar pendiente de facturar para pasar a estar pendiente de cobro.
         string? avisoRiesgo = null;
-        if (cliente.LimiteRiesgo is { } limiteRiesgo)
+        if (cliente.LimiteRiesgo is > 0m)
         {
             var prefijoProvisional = string.IsNullOrWhiteSpace(serie) ? "FA" : serie!;
             var provisional = Factura.Emitir(empresaId, new NumeroFactura(prefijoProvisional, fechaEmision.Year, 0), fechaEmision, fechaOperacion, clienteFacturado, lineas, porcentajeIrpf, _reloj, fechaVencimiento);
@@ -387,33 +390,23 @@ public sealed class EmitirFactura
                 return Resultado.Fallo<FacturaDto>(provisional.Error);
             }
 
-            var totalProyectado = provisional.Valor.Total;
-            var riesgoVivo = await _riesgo.RiesgoVivoClienteAsync(empresaId, cliente.Id, ct).ConfigureAwait(false);
-            if (riesgoVivo + totalProyectado > limiteRiesgo)
+            var decision = await _controlRiesgo.ComprobarAsync(empresaId, cliente.Id, cliente.LimiteRiesgo, provisional.Valor.Total, comando.PedidoOrigenId, DocumentoRiesgo.Factura, ct)
+                .ConfigureAwait(false);
+            if (decision.EsFallo)
             {
-                var emp = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-                var politica = emp?.ControlRiesgo ?? ControlRiesgo.Aviso;
-                if (politica == ControlRiesgo.Bloqueo)
-                {
-                    return Resultado.Fallo<FacturaDto>(Error.Conflicto("riesgo.superado",
-                        $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €): riesgo vivo {riesgoVivo:F2} € + esta factura {totalProyectado:F2} €."));
-                }
+                return Resultado.Fallo<FacturaDto>(decision.Error);
+            }
 
-                if (politica == ControlRiesgo.ForzarContado)
-                {
-                    // Se emite, pero se fuerza el cobro al contado: un único vencimiento en la fecha de emisión.
-                    generaVencimiento = false;
-                    diasVencimiento = 0;
-                    numeroPlazos = 1;
-                    diasEntrePlazos = 0;
-                    diaPagoFijo = null;
-                    fechaVencimiento = fechaEmision;
-                    avisoRiesgo = $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €): se fuerza el cobro al contado.";
-                }
-                else
-                {
-                    avisoRiesgo = $"El cliente supera su límite de riesgo ({limiteRiesgo:F2} €). Riesgo tras esta factura: {riesgoVivo + totalProyectado:F2} €.";
-                }
+            avisoRiesgo = decision.Valor.Aviso;
+            if (decision.Valor.ForzarContado)
+            {
+                // Se emite, pero se fuerza el cobro al contado: un único vencimiento en la fecha de emisión.
+                generaVencimiento = false;
+                diasVencimiento = 0;
+                numeroPlazos = 1;
+                diasEntrePlazos = 0;
+                diaPagoFijo = null;
+                fechaVencimiento = fechaEmision;
             }
         }
 

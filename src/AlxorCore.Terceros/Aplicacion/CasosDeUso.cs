@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -42,7 +43,8 @@ public sealed record DatosCliente(
     CondicionPortes Portes = CondicionPortes.NoAplica,
     string? Incoterm = null,
     RegimenIvaCliente RegimenIva = RegimenIvaCliente.General,
-    bool ExcluirModelo347 = false);
+    bool ExcluirModelo347 = false,
+    string? MotivoCambioLimite = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -53,13 +55,17 @@ public sealed class CrearCliente
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    private readonly IPermisosUsuario? _permisos;
+
+    public CrearCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj,
+        IPermisosUsuario? permisos = null)
     {
         _clientes = clientes;
         _categorias = categorias;
         _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _permisos = permisos;
     }
 
     public async Task<Resultado<ClienteDto>> EjecutarAsync(Guid grupoId, DatosCliente datos, CancellationToken ct = default)
@@ -79,9 +85,14 @@ public sealed class CrearCliente
             return Resultado.Fallo<ClienteDto>(cliente.Error);
         }
 
+        var limite = PermisoRiesgo.CambiarLimite(cliente.Valor, datos.LimiteRiesgo, datos.MotivoCambioLimite ?? "Alta del cliente", _permisos, _reloj);
+        if (limite.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(limite.Error);
+        }
+
         cliente.Valor.EstablecerTipo(datos.Tipo);
         cliente.Valor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
-        cliente.Valor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         cliente.Valor.EstablecerActividad(datos.ActividadNegocioId);
         cliente.Valor.EstablecerComercial(datos.ComercialId);
         cliente.Valor.EstablecerTarifa(datos.TarifaId);
@@ -152,13 +163,17 @@ public sealed class ActualizarCliente
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    private readonly IPermisosUsuario? _permisos;
+
+    public ActualizarCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj,
+        IPermisosUsuario? permisos = null)
     {
         _clientes = clientes;
         _categorias = categorias;
         _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _permisos = permisos;
     }
 
     public async Task<Resultado<ClienteDto>> EjecutarAsync(Guid clienteId, DatosCliente datos, CancellationToken ct = default)
@@ -185,9 +200,14 @@ public sealed class ActualizarCliente
             return Resultado.Fallo<ClienteDto>(actualizado.Error);
         }
 
+        var limite = PermisoRiesgo.CambiarLimite(cliente, datos.LimiteRiesgo, datos.MotivoCambioLimite, _permisos, _reloj);
+        if (limite.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(limite.Error);
+        }
+
         cliente.EstablecerTipo(datos.Tipo);
         cliente.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
-        cliente.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         cliente.EstablecerActividad(datos.ActividadNegocioId);
         cliente.EstablecerComercial(datos.ComercialId);
         cliente.EstablecerTarifa(datos.TarifaId);

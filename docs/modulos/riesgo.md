@@ -1,69 +1,133 @@
-# Control de riesgo por cliente y proveedor
+# Riesgo de clientes y proveedores
 
-Límite de riesgo (crédito) **editable** por cliente y por proveedor, con control **configurable por
-empresa**: al emitir un documento que haría superar el límite, el programa puede **avisar**, **bloquear**
-la operación o **forzar el cobro al contado**.
+Cada cliente tiene un **límite de riesgo** (crédito) con el historial de sus cambios, **avales** que lo
+respaldan y un **riesgo** calculado con todo lo que debe y lo que tiene pedido. La empresa decide qué
+suma al riesgo y qué hacer al superarlo: **avisar**, **bloquear** (salvo que lo fuerce quien tiene
+permiso) o **cobrar al contado**. El control salta al **confirmar un pedido** y al **emitir una factura**.
+El proveedor conserva su límite simple, que avisa al registrar un gasto.
 
-## Modelo
+## Límite de riesgo del cliente (T3c)
 
-- `Cliente.LimiteRiesgo` y `Proveedor.LimiteRiesgo` (`decimal?`, editable; null o ≤ 0 = sin límite).
-- `Empresa.ControlRiesgo` (`Aviso` por defecto / `Bloqueo` / `ForzarContado`), enum transversal en
-  `AlxorCore.Nucleo`.
+- `Cliente.LimiteRiesgo` (`decimal?`): vacío o 0 = sin límite. Por ahora es del grupo; el límite por
+  empresa llega con las condiciones por empresa (T6).
+- Cada cambio queda en el **historial** (`CambioLimiteRiesgo`): fecha, límite anterior y nuevo, motivo
+  (hasta 200 caracteres) y quién lo hizo (nombre o email del token). No se edita ni se borra. Poner el
+  mismo límite no anota nada.
+- Se cambia con `PUT /clientes/{id}/limite-riesgo` (`{ limite, motivo }`) o desde la ficha
+  (`LimiteRiesgo` y `MotivoCambioLimite` en `DatosCliente`). En el alta el motivo por defecto es «Alta del
+  cliente»; en la importación CSV, «Importación de clientes» (columnas `límite de riesgo`, `límite riesgo`,
+  `límite de crédito` o `límite crédito`).
+- Validaciones: no negativo (`cliente.limite_riesgo_negativo`), no desmesurado
+  (`cliente.limite_riesgo_excesivo`), motivo corto (`cliente.motivo_limite_largo`).
+- **Permiso `riesgo.gestionar`** («Cambiar límites de riesgo y avales»): lo tienen Propietario y Usuario;
+  un rol a medida puede no tenerlo. Sin él, el cambio de límite (también desde la ficha, el alta o la
+  importación) se rechaza con 403 `riesgo.sin_permiso`; editar el resto de la ficha sigue permitido y
+  dejar el mismo límite no cuenta como cambio.
+- Al migrar, cada cliente que ya tenía límite recibe una entrada de historial «Límite que ya tenía la
+  ficha», con la fecha de su última modificación.
 
-## Riesgo vivo
+## Avales
 
-El **riesgo vivo** de un tercero es el importe **pendiente** (total − liquidado) de sus documentos:
+- `AvalCliente`: entidad (obligatoria, hasta 120), importe (> 0), referencia (hasta 60), fecha de inicio
+  y de vencimiento (opcionales, inicio ≤ vencimiento) y notas (hasta 500). Como mucho 20 por cliente.
+- **Vigente** entre su inicio y su vencimiento, ambos incluidos. `AvalVigente(fecha)` suma los vigentes.
+- `PUT /clientes/{id}/avales` (`{ avales: [...] }`) sustituye todos: si uno no es válido no cambia
+  ninguno, y el error dice cuál («Aval 2: …»). Pide `riesgo.gestionar`.
+- Los avales son informativos: el control compara el riesgo con el límite. El riesgo que no cubren los
+  avales vigentes se muestra como **descubierto** (`max(0, riesgo − aval vigente)`).
 
-- Cliente: facturas emitidas pendientes de cobro.
-- Proveedor: gastos pendientes de pago.
+## Qué forma el riesgo
 
-Lo calcula Tesorería (que conoce los saldos) e implementa el puerto compartido `IConsultaRiesgo` en
-`AlxorCore.Nucleo`, consumido por Facturación y Gastos.
+Lo calcula `CalculoRiesgoClientes` (Tesorería), todo con IVA:
 
-## Comprobación al emitir/registrar
+| Concepto | De dónde sale |
+|---|---|
+| **Vencido** | Facturas emitidas con vencimientos pasados sin cobrar. Lo cobrado se reparte entre los vencimientos por orden (`CarteraMultiplazo`), así que una factura a varios plazos puede estar vencida en parte. |
+| **Por vencer** | El resto de lo pendiente de las facturas emitidas. |
+| **Abonos sin compensar** | Rectificativas con pendiente negativo: lo que se le debe al cliente resta. |
+| **Cartera inicial** | Partidas de apertura de cobro aún pendientes. |
+| **Servido sin facturar** | Lo entregado con albarán y no facturado de los pedidos confirmados o en curso. |
+| **Pedido sin servir** | Lo confirmado y aún no entregado. |
 
-Si el tercero tiene límite y `riesgo vivo + total del documento > límite`:
+- Lo pendiente de facturar sale de `PedidoVenta.PendienteRiesgo()`: por línea, precio con su descuento ×
+  cantidad pendiente, separando lo servido de lo no servido; los cargos porcentuales se reparten en
+  ambos y los fijos aún no facturados van a lo pendiente. El IVA se aplica por tipo
+  (`CalculoPendienteFacturar`).
+- Lo servido sin facturar y lo pedido sin servir **se ven siempre**, pero **solo suman si la empresa lo
+  decide** (`Empresa.RiesgoIncluyeServidoSinFacturar` y `RiesgoIncluyePedidosSinServir`, ambos activos por
+  defecto).
+- El riesgo nunca es negativo. Estado frente al límite: **Sin límite**, **Holgado**, **Cerca del límite**
+  (desde el 80 %) o **Superado**.
+- Quedan para Tesorería: efectos descontados, anticipos y el límite de la aseguradora de crédito.
 
-- **Aviso**: la operación continúa y la respuesta incluye `AvisoRiesgo` (texto), que la UI muestra
-  como aviso no bloqueante.
-- **Bloqueo**: la operación se rechaza con `409 Conflicto` (`riesgo.superado`).
-- **ForzarContado**: la factura de venta **se emite**, pero se fuerza el cobro al contado (un único
-  vencimiento en la fecha de emisión, sin aplazamiento ni plazos) y se devuelve `AvisoRiesgo`. Es una
-  acción propia de ventas; en gastos (compras) se comporta como **Aviso**.
+## Control al vender
 
-En facturas la comprobación se hace **antes de numerar**, calculando el total con una factura
-provisional (número 0) que se descarta, de modo que un bloqueo **no consume número** (no crea huecos).
-En gastos se comprueba antes de guardar. Los tickets de TPV (contado) no aplican control de riesgo.
+`ControlRiesgoVenta` (Facturación) compara **riesgo + importe de la venta** con el límite:
+
+- **Confirmar un pedido**: el importe es lo que el pedido deja pendiente de facturar.
+- **Emitir una factura**: el total de la factura. Si viene de un pedido, ese pedido sale del cálculo
+  para no contarlo dos veces.
+- Entregar con albarán no cambia el riesgo (el pedido ya contaba), así que no se comprueba.
+
+Según `Empresa.ControlRiesgo`:
+
+- **Aviso**: se vende y la respuesta trae `avisoRiesgo` con el cálculo («riesgo actual + este pedido =
+  total»).
+- **Bloqueo**: 409 `riesgo.superado`. Quien tiene **`riesgo.forzar`** («Vender por encima del límite de
+  riesgo», solo Propietario por defecto) puede repetir la petición con la cabecera
+  **`X-Forzar-Riesgo: true`**: se vende y el aviso dice que se forzó. Sin el permiso, la cabecera no
+  sirve.
+- **Forzar contado**: la factura se emite con un único vencimiento en la fecha de emisión; al confirmar
+  un pedido solo se avisa de que su factura se cobrará al contado.
+
+En la factura la comprobación se hace antes de numerar, así que un bloqueo no deja huecos.
 
 ## API
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `PUT` | `/empresas/actual/control-riesgo` | Fija el modo (`Aviso`/`Bloqueo`/`ForzarContado`). |
+| Método | Ruta | Permiso | Qué hace |
+|---|---|---|---|
+| `GET` | `/clientes/{id}/riesgo` | `cliente.leer` | Riesgo con desglose, disponible, % consumido, descubierto, estado, facturas, partidas, pedidos, avales e historial. |
+| `GET` | `/clientes/riesgos` | `cliente.leer` | Clientes con límite o algo pendiente, del más comprometido al menos, con totales. |
+| `GET` | `/clientes/{id}/credito` | `cliente.leer` | Límite, avales (con vigencia) e historial. |
+| `PUT` | `/clientes/{id}/limite-riesgo` | `cliente.gestionar` + `riesgo.gestionar` | Cambia el límite con su motivo. |
+| `PUT` | `/clientes/{id}/avales` | `cliente.gestionar` + `riesgo.gestionar` | Sustituye los avales. |
+| `PUT` | `/empresas/actual/control-riesgo` | `empresa.ajustes` | `controlRiesgo` y, opcionales, `incluirServidoSinFacturar` e `incluirPedidosSinServir`. |
 
-El límite se fija con `limiteRiesgo` en `/clientes` y `/proveedores`. Las facturas y gastos devuelven
-`avisoRiesgo` cuando procede.
+`POST /pedidos-venta/{id}/confirmar`, `POST /pedidos-venta/{id}/facturar` y `POST /facturas` devuelven
+`avisoRiesgo` cuando procede y aceptan `X-Forzar-Riesgo`.
+
+## Pantallas (React)
+
+- **Ficha del cliente**, pestaña **Riesgo**: límite (con el motivo cuando cambia), cifras (riesgo,
+  disponible, vencido, sin cubrir por avales), barra de consumo con su estado, desglose (marcando lo que
+  la empresa no suma) y documentos pendientes. Pestaña **Avales**: editor de avales y el historial del
+  límite. Sin `riesgo.gestionar`, ambos se ven pero no se tocan. Se guardan con el «Guardar» de la ficha.
+- **Lista de clientes**: columna Riesgo (riesgo / límite) y aviso si está cerca o lo supera.
+- **Empresa**, sección **Riesgo de clientes**: política al superar el límite (con lo que hace cada una) y
+  las dos casillas de qué suma al riesgo.
+- **Pedidos y facturas**: si la venta se bloquea, un diálogo explica el cálculo y, a quien tiene
+  `riesgo.forzar`, le ofrece «Vender igualmente»; los avisos quedan a la vista hasta pulsar «Entendido».
+
+## Proveedores
+
+`Proveedor.LimiteRiesgo` avisa al registrar un gasto si `pendiente de pago + gasto > límite` (en gastos,
+«forzar contado» se comporta como aviso). Su historial y el resto de su ficha de compra van en T5.
 
 ## Persistencia
 
-- Columnas `limite_riesgo` en `terceros.cliente` y `terceros.proveedor`; `control_riesgo` en
-  `organizacion.empresa` (por defecto `Aviso`).
-- Migraciones `TerceroLimiteRiesgo` y `ControlRiesgoEmpresa`.
-
-## UI
-
-- Campo **Límite de riesgo (€)** en las fichas de cliente y proveedor.
-- **Ajustes → Control de riesgo**: elegir avisar, bloquear o forzar cobro al contado.
-- Al facturar o registrar un gasto se muestra el aviso si se supera el límite (y se impide en modo
-  bloqueo).
+- `terceros.cliente_limite_riesgo` (historial) y `terceros.cliente_aval`, colgadas del cliente
+  (migración `ClienteCreditoRiesgo`, con el relleno del historial).
+- `organizacion.empresa.riesgo_incluye_servido_sin_facturar` y `riesgo_incluye_pedidos_sin_servir`
+  (migración `EmpresaAlcanceRiesgo`, activos por defecto).
+- El cálculo lee facturas, cobros y vencimientos en bloque (sin una consulta por factura).
 
 ## Tests
 
-- **Integración** (`RiesgoEndpointsTests`): por defecto avisa sin bloquear; en modo bloqueo impide
-  emitir al superar; dentro del límite emite sin aviso; el riesgo vivo acumula facturas pendientes;
-  el límite del proveedor avisa al registrar un gasto.
-
-## Futuro (documentado)
-
-Incluir en el riesgo vivo los pedidos/presupuestos aún no facturados; permiso especial para forzar
-por encima del límite en modo bloqueo.
+- Unitarios: `CreditoClienteTests` (historial, sin límite, validaciones, avales vigentes, todo o nada),
+  `RiesgoPedidoVentaTests` (pendiente de facturar por estados, entregas, facturación y cargos; política
+  de aviso, bloqueo, forzado y contado; exclusión del pedido), `SituacionRiesgoTests` (estado y umbral).
+- Integración: `RiesgoClienteEndpointsTests` (historial y avales, permisos, desglose y alcance por
+  empresa, lista, bloqueo y forzado al confirmar, factura desde pedido sin doble cómputo, importación del
+  límite), además de `RiesgoEndpointsTests`, `RiesgoForzarContadoTests` y `CarteraInicialEndpointsTests`.
+- React: `riesgo-cliente.test.tsx` (ficha, lista, permisos, alta, diálogo de bloqueo y forzado, aviso,
+  empresa) y `api.test.ts` (código de error y cabeceras).

@@ -31,7 +31,7 @@ public sealed class Rol
             Permisos.PersonalLeer, Permisos.PersonalGestionar,
             Permisos.ProyectoLeer, Permisos.ProyectoGestionar,
             Permisos.CobroRegistrar, Permisos.PagoRegistrar,
-            Permisos.ClienteLeer, Permisos.ClienteGestionar,
+            Permisos.ClienteLeer, Permisos.ClienteGestionar, Permisos.RiesgoGestionar,
             Permisos.ProductoLeer, Permisos.ProductoGestionar,
             Permisos.ActividadLeer,
             Permisos.InformeLeer, Permisos.DatosExportar,

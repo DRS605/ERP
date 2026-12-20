@@ -113,6 +113,15 @@ def main():
         c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf})
         clientes.append(c["id"])
     paso(f"{len(clientes)} clientes")
+    # Riesgo: límites de crédito con el motivo de cada cambio y un aval bancario que respalda a Talleres Ebro.
+    llamar("PUT", f"/clientes/{clientes[0]}/limite-riesgo", {"limite": 20000, "motivo": "Alta del cliente: contrato anual de consultoría"})
+    llamar("PUT", f"/clientes/{clientes[2]}/limite-riesgo", {"limite": 6000, "motivo": "Alta del cliente"})
+    llamar("PUT", f"/clientes/{clientes[2]}/limite-riesgo", {"limite": 9000, "motivo": "Amplía por volumen de pedidos con aval bancario"})
+    llamar("PUT", f"/clientes/{clientes[2]}/avales", {"avales": [
+        {"entidad": "Banco Demo (aval bancario)", "importe": 5000, "referencia": "AV-2026-014", "fechaVencimiento": f"{date.today().year + 1}-12-31"},
+    ]})
+    llamar("PUT", f"/clientes/{clientes[3]}/limite-riesgo", {"limite": 600, "motivo": "Hostelería: límite prudente hasta tener historial de pagos"})
+    paso("3 clientes con límite de riesgo, 1 con aval")
 
     # 4) Artículos.
     print("Artículos")

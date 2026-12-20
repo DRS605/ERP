@@ -106,6 +106,13 @@ foreach ($c in $clientesDef) {
     $clientes += $r.id
 }
 Paso "$($clientes.Count) clientes"
+# Riesgo: limites de credito con el motivo de cada cambio y un aval bancario que respalda a Talleres Ebro.
+$null = Call PUT "/clientes/$($clientes[0])/limite-riesgo" @{ limite = 20000; motivo = "Alta del cliente: contrato anual de consultoria" }
+$null = Call PUT "/clientes/$($clientes[2])/limite-riesgo" @{ limite = 6000; motivo = "Alta del cliente" }
+$null = Call PUT "/clientes/$($clientes[2])/limite-riesgo" @{ limite = 9000; motivo = "Amplia por volumen de pedidos con aval bancario" }
+$null = Call PUT "/clientes/$($clientes[2])/avales" @{ avales = @(@{ entidad = "Banco Demo (aval bancario)"; importe = 5000; referencia = "AV-2026-014"; fechaVencimiento = "$((Get-Date).Year + 1)-12-31" }) }
+$null = Call PUT "/clientes/$($clientes[3])/limite-riesgo" @{ limite = 600; motivo = "Hosteleria: limite prudente hasta tener historial de pagos" }
+Paso "3 clientes con limite de riesgo, 1 con aval"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

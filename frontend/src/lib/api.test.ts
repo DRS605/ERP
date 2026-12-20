@@ -41,6 +41,17 @@ describe("cliente API", () => {
     await expect(api.get("/facturas")).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("lleva el código de error del dominio y envía cabeceras extra", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(respuestaJson({ title: "Supera el límite", codigo: "riesgo.superado" }, false, 409));
+    const api = crearApi(fetchFn, () => "t");
+    await expect(api.post("/pedidos-venta/1/confirmar", undefined, { "X-Forzar-Riesgo": "true" })).rejects.toMatchObject({
+      status: 409,
+      codigo: "riesgo.superado",
+    });
+    expect(fetchFn.mock.calls[0][1].headers["X-Forzar-Riesgo"]).toBe("true");
+    expect(fetchFn.mock.calls[0][1].headers["Authorization"]).toBe("Bearer t");
+  });
+
   it("devuelve undefined en 204 sin intentar parsear", async () => {
     const fetchFn = vi.fn().mockResolvedValue({
       ok: true,

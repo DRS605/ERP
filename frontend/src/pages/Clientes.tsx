@@ -5,10 +5,12 @@ import { DataTable, type Columna } from "../components/DataTable";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
+import { ESTADOS_RIESGO, PestanaAvales, PestanaRiesgo, useRiesgoCliente } from "../components/RiesgoCliente";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
-import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
+import { eur } from "../lib/format";
+import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente, RiesgoClienteResumen, RiesgosClientes } from "../lib/tipos";
 
 /** Todos los campos editables de la ficha (DatosCliente), como texto para los controles. */
 interface Formulario {
@@ -30,7 +32,6 @@ interface Formulario {
   zonaRepartoId: string;
   transportistaHabitualId: string;
   formaPagoDefectoId: string;
-  limiteRiesgo: string;
   porcentajeIrpfDefecto: string;
   recargoEquivalencia: boolean;
   esAdministracionPublica: boolean;
@@ -53,7 +54,7 @@ interface Formulario {
 const vacio: Formulario = {
   codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "",
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
-  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "", limiteRiesgo: "",
+  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   iban: "", mandatoReferencia: "", mandatoFecha: "",
@@ -81,7 +82,6 @@ function desde(c: Cliente): Formulario {
     zonaRepartoId: c.zonaRepartoId ?? "",
     transportistaHabitualId: c.transportistaHabitualId ?? "",
     formaPagoDefectoId: c.formaPagoDefectoId ?? "",
-    limiteRiesgo: c.limiteRiesgo == null ? "" : String(c.limiteRiesgo),
     porcentajeIrpfDefecto: String(c.porcentajeIrpfDefecto ?? 0),
     recargoEquivalencia: !!c.recargoEquivalencia,
     esAdministracionPublica: !!c.esAdministracionPublica,
@@ -107,7 +107,10 @@ const notas = (v: string) => (v.trim() === "" ? null : v);
 const ref = (v: string) => (v === "" ? null : v);
 const numero = (v: string) => Number(v.replace(",", "."));
 
-/** Cuerpo de alta o modificación: todos los campos de la ficha (la API fusiona sobre lo guardado). */
+/**
+ * Cuerpo de alta o modificación: todos los campos de la ficha (la API fusiona sobre lo guardado). El límite
+ * de riesgo va aparte (pestaña Riesgo): en el alta se añade al cuerpo; después se cambia con su motivo.
+ */
 function cuerpo(f: Formulario) {
   return {
     codigo: texto(f.codigo),
@@ -128,7 +131,6 @@ function cuerpo(f: Formulario) {
     zonaRepartoId: ref(f.zonaRepartoId),
     transportistaHabitualId: ref(f.transportistaHabitualId),
     formaPagoDefectoId: ref(f.formaPagoDefectoId),
-    limiteRiesgo: f.limiteRiesgo.trim() === "" ? null : numero(f.limiteRiesgo),
     porcentajeIrpfDefecto: numero(f.porcentajeIrpfDefecto) || 0,
     recargoEquivalencia: f.recargoEquivalencia,
     esAdministracionPublica: f.esAdministracionPublica,
@@ -163,6 +165,7 @@ const sinMaestros: Maestros = { actividades: [], comerciales: [], tarifas: [], z
 export function Clientes() {
   const toast = useToast();
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
+  const [riesgos, setRiesgos] = useState<Map<string, RiesgoClienteResumen>>(new Map());
   const [maestros, setMaestros] = useState<Maestros>(sinMaestros);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -174,6 +177,10 @@ export function Clientes() {
 
   const cargar = useCallback(() => {
     api.get<Cliente[]>("/clientes").then(setClientes).catch((e: Error) => setError(e.message));
+    api
+      .get<RiesgosClientes>("/clientes/riesgos")
+      .then((r) => setRiesgos(new Map((r?.clientes ?? []).map((x) => [x.clienteId, x]))))
+      .catch(() => setRiesgos(new Map()));
   }, []);
   useEffect(cargar, [cargar]);
 
@@ -192,6 +199,7 @@ export function Clientes() {
   // Teléfonos, emails, personas y direcciones son del sujeto: el de la ficha o, en un alta, el que ya tiene ese NIF.
   const sujetoContacto = !abierta ? null : editando ? editando.sujetoId : identificacion?.valido ? identificacion.sujeto?.id : null;
   const contacto = useContactoSujeto(sujetoContacto, apertura);
+  const riesgo = useRiesgoCliente(abierta ? editando?.id : null, apertura);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
@@ -217,8 +225,8 @@ export function Clientes() {
     if (errorNif) throw new ErrorFicha(errorNif, "datos");
     const irpf = numero(form.porcentajeIrpfDefecto);
     if (Number.isNaN(irpf) || irpf < 0 || irpf > 60) throw new ErrorFicha("La retención de IRPF debe estar entre 0 y 60 %.", "fiscal");
-    const riesgo = numero(form.limiteRiesgo);
-    if (form.limiteRiesgo.trim() !== "" && (Number.isNaN(riesgo) || riesgo < 0)) throw new ErrorFicha("El límite de riesgo debe ser un importe positivo.", "comercial");
+    const falloRiesgo = riesgo.revisar(!editando);
+    if (falloRiesgo) throw new ErrorFicha(falloRiesgo.mensaje, falloRiesgo.pestana);
     const prontoPago = numero(form.descuentoProntoPago.trim() || "0");
     if (Number.isNaN(prontoPago) || prontoPago < 0 || prontoPago > 100) throw new ErrorFicha("El descuento por pronto pago va de 0 a 100 %.", "comercial");
     const fallo = contacto.revisar();
@@ -226,10 +234,21 @@ export function Clientes() {
 
     let guardado: Cliente | undefined;
     try {
-      guardado = editando ? await api.put<Cliente>(`/clientes/${editando.id}`, cuerpo(form)) : await api.post<Cliente>("/clientes", cuerpo(form));
+      guardado = editando
+        ? await api.put<Cliente>(`/clientes/${editando.id}`, cuerpo(form))
+        : await api.post<Cliente>("/clientes", { ...cuerpo(form), ...riesgo.cuerpoAlta() });
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
-      throw new ErrorFicha(mensaje, pestanaDeError(mensaje));
+      throw new ErrorFicha(mensaje, /riesgo/i.test(mensaje) ? "riesgo" : pestanaDeError(mensaje));
+    }
+    const id = guardado?.id ?? editando?.id;
+    try {
+      if (id) await riesgo.guardar(id, !editando);
+    } catch (e) {
+      const mensaje = e instanceof Error ? e.message : "No se pudo guardar el riesgo.";
+      if (!editando && guardado?.id) setEditando(guardado);
+      cargar();
+      throw new ErrorFicha(editando ? mensaje : `Cliente dado de alta, pero falta corregir su riesgo: ${mensaje}`, /^Aval/.test(mensaje) ? "avales" : "riesgo");
     }
     try {
       await contacto.guardar(guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto);
@@ -261,6 +280,22 @@ export function Clientes() {
     { clave: "poblacion", titulo: "Población", render: (c) => c.poblacion || "—" },
     { clave: "re", titulo: "Recargo eq.", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
     {
+      clave: "riesgo",
+      titulo: "Riesgo",
+      render: (c) => {
+        const r = riesgos.get(c.id);
+        if (!r) return "—";
+        const estado = ESTADOS_RIESGO[r.estado];
+        return (
+          <span className="num">
+            {eur(r.riesgo)}
+            {r.limite != null && <span className="muted"> / {eur(r.limite)}</span>}
+            {(r.estado === "Superado" || r.estado === "CercaDelLimite") && <span className={`pill ${estado.clase}`}>{estado.nombre}</span>}
+          </span>
+        );
+      },
+    },
+    {
       clave: "estado",
       titulo: "Estado",
       render: (c) =>
@@ -276,6 +311,9 @@ export function Clientes() {
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
       {editando.activo === false && <span className="pill err">De baja</span>}
       {editando.esPotencial && <span className="pill warn">Potencial</span>}
+      {riesgo.datos && (riesgo.datos.estado === "Superado" || riesgo.datos.estado === "CercaDelLimite") && (
+        <span className={`pill ${ESTADOS_RIESGO[riesgo.datos.estado].clase}`}>{ESTADOS_RIESGO[riesgo.datos.estado].nombre}</span>
+      )}
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>
@@ -389,10 +427,7 @@ export function Clientes() {
           <Campo etiqueta="Forma de pago" id="c_fpago" ancho={3}>
             <SelectorMaestro id="c_fpago" valor={form.formaPagoDefectoId} opciones={maestros.formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="La de la empresa" />
           </Campo>
-          <Campo etiqueta="Límite de riesgo (€)" id="c_riesgo" ancho={3}>
-            <input id="c_riesgo" inputMode="decimal" className="num" value={form.limiteRiesgo} placeholder="Sin límite" onChange={(e) => set("limiteRiesgo", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Dto. pronto pago (%)" id="c_pp">
+          <Campo etiqueta="Dto. pronto pago (%)" id="c_pp" ancho={3}>
             <input id="c_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />
           </Campo>
           <Campo etiqueta="Portes" id="c_portes">
@@ -412,6 +447,16 @@ export function Clientes() {
           </Campo>
         </div>
       ),
+    },
+    {
+      id: "riesgo",
+      titulo: "Riesgo",
+      contenido: <PestanaRiesgo riesgo={riesgo} prefijo="c" esAlta={!editando} />,
+    },
+    {
+      id: "avales",
+      titulo: "Avales",
+      contenido: <PestanaAvales riesgo={riesgo} prefijo="c" esAlta={!editando} />,
     },
     {
       id: "fiscal",

@@ -43,6 +43,7 @@ builder.Configuration.AddJsonFile("plataforma.json", optional: true, reloadOnCha
 // --- Contexto de empresa (multiempresa) ---
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ContextoEmpresaHttp>();
+builder.Services.AddScoped<AlxorCore.Nucleo.Autorizacion.IPermisosUsuario, PermisosUsuarioHttp>();
 builder.Services.AddScoped<IContextoEmpresa>(sp => sp.GetRequiredService<ContextoEmpresaHttp>());
 builder.Services.AddScoped<IContextoEmpresaMutable>(sp => sp.GetRequiredService<ContextoEmpresaHttp>());
 

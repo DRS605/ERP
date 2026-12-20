@@ -101,7 +101,7 @@ describe("Presupuestos y Pedidos de venta", () => {
     fireEvent.click(await screen.findByText("PV2026/000001"));
     expect(await screen.findByText("F2026/000003")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Facturar lo entregado"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/pv1/facturar", {}));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/pv1/facturar", {}, undefined));
   });
 
   it("un pedido sin nada pendiente de facturar no ofrece Facturar", async () => {

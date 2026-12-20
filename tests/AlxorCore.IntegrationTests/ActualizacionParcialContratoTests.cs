@@ -23,7 +23,9 @@ public sealed class ActualizacionParcialContratoTests
 
     public static TheoryData<Type, Type, string[]> Fichas() => new()
     {
-        { typeof(ClienteDto), typeof(DatosCliente), [] },
+        // MotivoCambioLimite acompaña a un cambio de límite concreto y va al historial de riesgo; no es
+        // dato de la ficha, así que si el PUT no lo trae debe quedar vacío, no heredar el anterior.
+        { typeof(ClienteDto), typeof(DatosCliente), ["MotivoCambioLimite"] },
         { typeof(ProveedorDto), typeof(DatosProveedor), [] },
         { typeof(AgricultorDto), typeof(DatosAgricultor), [] },
         // StockInicial solo se usa al crear el artículo; al actualizar se ignora.
@@ -36,14 +38,14 @@ public sealed class ActualizacionParcialContratoTests
 
     [Theory]
     [MemberData(nameof(Fichas))]
-    public void La_vista_de_lectura_expone_todos_los_campos_que_acepta_la_actualizacion(Type vista, Type datos, string[] soloAlCrear)
+    public void La_vista_de_lectura_expone_todos_los_campos_que_acepta_la_actualizacion(Type vista, Type datos, string[] noSonDeLaFicha)
     {
         var propiedades = vista.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Select(p => p.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var parametros = datos.GetConstructors().OrderByDescending(c => c.GetParameters().Length).First().GetParameters()
             .Select(p => p.Name!)
-            .Where(n => !soloAlCrear.Contains(n));
+            .Where(n => !noSonDeLaFicha.Contains(n));
 
         parametros.Where(p => !propiedades.Contains(p)).Should().BeEmpty(
             $"{vista.Name} debe exponer todos los campos de {datos.Name}; si no, el PUT parcial los borraría");

@@ -20,7 +20,7 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
     Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<LineaCargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas,
-    IReadOnlyList<Guid> FacturaIds, bool HayQueFacturar)
+    IReadOnlyList<Guid> FacturaIds, bool HayQueFacturar, string? AvisoRiesgo = null)
 {
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
@@ -60,6 +60,9 @@ public interface IRepositorioPedidosVenta
 
     void Agregar(PedidoVenta pedido);
     Task<IReadOnlyList<PedidoVentaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Pedidos confirmados o en curso de la empresa (de un cliente, si se indica), para calcular su riesgo.</summary>
+    Task<IReadOnlyList<PedidoVenta>> ListarAbiertosAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default);
     Task<PedidoVentaDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 }
@@ -361,28 +364,67 @@ public sealed class DecidirPedidoVenta
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReservasStock _reservas;
+    private readonly IConsultaClientes _clientes;
+    private readonly CalculoPendienteFacturar _pendiente;
+    private readonly ControlRiesgoVenta _controlRiesgo;
 
-    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas)
+    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas,
+        IConsultaClientes clientes, CalculoPendienteFacturar pendiente, ControlRiesgoVenta controlRiesgo)
     {
         _repo = repo;
         _presupuestos = presupuestos;
         _unidad = unidad;
         _reservas = reservas;
+        _clientes = clientes;
+        _pendiente = pendiente;
+        _controlRiesgo = controlRiesgo;
     }
 
-    /// <summary>Confirma el pedido y reserva (best-effort) el stock pendiente de servir de sus líneas con artículo.</summary>
-    public Task<Resultado<PedidoVentaDto>> ConfirmarAsync(Guid id, CancellationToken ct = default) =>
-        CambiarAsync(id, p => p.Confirmar(), async (p, c) =>
+    /// <summary>
+    /// Confirma el pedido y reserva (best-effort) el stock pendiente de servir de sus líneas con artículo.
+    /// Si el cliente tiene límite de riesgo, comprueba su riesgo más este pedido (con IVA) y aplica la
+    /// política de la empresa: avisa, o no lo confirma si la empresa bloquea y el usuario no fuerza el riesgo.
+    /// </summary>
+    public async Task<Resultado<PedidoVentaDto>> ConfirmarAsync(Guid id, CancellationToken ct = default)
+    {
+        var pedido = await _repo.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+        if (pedido is null)
         {
-            var lineas = p.Lineas
-                .Where(l => l.ProductoId is not null && l.PendienteServir > 0m)
-                .Select(l => new LineaAReservar(l.ProductoId!.Value, l.PendienteServir))
-                .ToList();
-            if (lineas.Count > 0)
+            return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("pedidoventa.no_encontrado", "No se encontró el pedido."));
+        }
+
+        var confirmado = pedido.Confirmar();
+        if (confirmado.EsFallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(confirmado.Error);
+        }
+
+        string? aviso = null;
+        if (await _clientes.ObtenerAsync(pedido.ClienteId, ct).ConfigureAwait(false) is { LimiteRiesgo: > 0m } cliente)
+        {
+            var importe = await _pendiente.ImporteAsync(pedido.EmpresaId, pedido, ct).ConfigureAwait(false);
+            var decision = await _controlRiesgo.ComprobarAsync(pedido.EmpresaId, pedido.ClienteId, cliente.LimiteRiesgo, importe, pedido.Id, DocumentoRiesgo.Pedido, ct)
+                .ConfigureAwait(false);
+            if (decision.EsFallo)
             {
-                await _reservas.ReservarParaOrigenAsync(p.EmpresaId, OrigenReserva, p.Id, p.NumeroCompleto, lineas, c).ConfigureAwait(false);
+                return Resultado.Fallo<PedidoVentaDto>(decision.Error);
             }
-        }, ct);
+
+            aviso = decision.Valor.Aviso;
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        var lineas = pedido.Lineas
+            .Where(l => l.ProductoId is not null && l.PendienteServir > 0m)
+            .Select(l => new LineaAReservar(l.ProductoId!.Value, l.PendienteServir))
+            .ToList();
+        if (lineas.Count > 0)
+        {
+            await _reservas.ReservarParaOrigenAsync(pedido.EmpresaId, OrigenReserva, pedido.Id, pedido.NumeroCompleto, lineas, ct).ConfigureAwait(false);
+        }
+
+        return Resultado.Ok(PedidoVentaDto.Desde(pedido) with { AvisoRiesgo = aviso });
+    }
 
     /// <summary>
     /// Cancela el pedido y libera cualquier reserva de stock asociada. Si venía de un presupuesto y no
@@ -628,7 +670,8 @@ public sealed class FacturarPedidoVenta
             TransportistaId: pedido.TransportistaId,
             Portes: pedido.Portes,
             Cargos: cargos,
-            BaseReconocidaPendiente: baseReconocida);
+            BaseReconocidaPendiente: baseReconocida,
+            PedidoOrigenId: pedido.Id);
 
         var factura = await _emitir.EjecutarAsync(empresaId, comandoFactura, ct).ConfigureAwait(false);
         if (factura.EsFallo)

@@ -13,6 +13,7 @@ using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Personalizacion.Aplicacion;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
+using AlxorCore.Tesoreria.Aplicacion;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -61,6 +62,35 @@ public static class EndpointsTerceros
             })
             .WithSummary("Siguiente código de cliente libre del grupo.")
             .RequierePermiso(Permisos.ClienteLeer);
+
+        clientes.MapGet("/riesgos", async (IContextoEmpresa contexto, CalculoRiesgoClientes calculo, CancellationToken ct) =>
+                contexto.EmpresaId is null || contexto.GrupoId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : Results.Ok(await calculo.TodosAsync(contexto.EmpresaId.Value, contexto.GrupoId.Value, ct).ConfigureAwait(false)))
+            .WithSummary("Riesgo de los clientes con límite o algo pendiente, del más comprometido al menos.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        clientes.MapGet("/{id:guid}/riesgo", async (Guid id, IContextoEmpresa contexto, CalculoRiesgoClientes calculo, CancellationToken ct) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await calculo.ClienteAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Riesgo del cliente: desglose, disponible, descubierto sobre avales y documentos que lo forman.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        clientes.MapGet("/{id:guid}/credito", async (Guid id, ObtenerCreditoCliente caso, CancellationToken ct) =>
+                (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Límite de riesgo, avales e historial de cambios del límite del cliente.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        clientes.MapPut("/{id:guid}/limite-riesgo", async (Guid id, ComandoLimiteRiesgo comando, CambiarLimiteRiesgoCliente caso, CancellationToken ct) =>
+                (await caso.EjecutarAsync(id, comando, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia el límite de riesgo del cliente (0 o vacío = sin límite) y deja el motivo en el historial.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        clientes.MapPut("/{id:guid}/avales", async (Guid id, ComandoAvalesCliente comando, EstablecerAvalesCliente caso, CancellationToken ct) =>
+                (await caso.EjecutarAsync(id, comando, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Sustituye los avales y garantías del cliente.")
+            .RequierePermiso(Permisos.ClienteGestionar);
 
         var proveedores = rutas.MapGroup("/proveedores").WithTags("Proveedores");
 
@@ -553,7 +583,8 @@ public static class EndpointsTerceros
                 Portes: ImportacionCsv.Portes(fila.Campo("portes")),
                 Incoterm: fila.Campo("incoterm"),
                 RegimenIva: ImportacionCsv.RegimenIva(fila.Campo("regimen iva", "regimen de iva", "regimen")),
-                ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")));
+                ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")),
+                LimiteRiesgo: fila.Campo("limite riesgo", "limite de riesgo", "limite credito", "limite de credito") is { Length: > 0 } limite ? ImportacionCsv.Numero(limite) : null);
             filas.Add(new FilaImportacionCliente(fila.Numero, datos));
         }
 

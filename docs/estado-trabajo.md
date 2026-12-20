@@ -492,6 +492,47 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - React: `fichas-terceros.test.tsx`, `ventas.test.tsx`, `Facturas.test.tsx`, `informes.test.tsx` y
       `clasica/regimenIvaCliente.test.ts`.
 
+- **T3c · Cliente: riesgo completo.**
+  - *Antes:*
+    - un único límite de riesgo sin historia: no se sabía quién lo cambió, cuándo ni por qué, y
+      cualquiera con acceso a la ficha podía subirlo;
+    - sin avales;
+    - el riesgo solo sumaba facturas pendientes y cartera inicial (con una consulta por factura), sin
+      lo servido sin facturar ni lo pedido sin servir, sin separar lo vencido y sin restar abonos;
+    - solo se controlaba al emitir la factura: un pedido por encima del límite se confirmaba sin más;
+    - en modo bloqueo nadie podía vender por encima del límite, ni siquiera con autorización;
+    - React no mostraba el aviso de riesgo y la ficha no enseñaba cuánto debía el cliente.
+  - *Ahora:*
+    - límite con **historial** (fecha, antes, después, motivo y usuario), migración que rellena el de
+      los límites existentes y permiso propio **`riesgo.gestionar`** (en ficha, alta, importación y
+      endpoint propio);
+    - **avales** con entidad, importe, referencia, vigencia y notas; el riesgo no cubierto se ve como
+      descubierto;
+    - **riesgo desglosado** (`CalculoRiesgoClientes`): vencido y por vencer por plazos, abonos, cartera
+      inicial, servido sin facturar y pedido sin servir con IVA; la empresa decide si estos dos últimos
+      suman; estado holgado, cerca (80 %) o superado; cálculo en bloque;
+    - **control al confirmar el pedido** además de al emitir la factura, sin contar dos veces el pedido
+      que se factura;
+    - **forzar con permiso** `riesgo.forzar` y la cabecera `X-Forzar-Riesgo`;
+    - API: `/clientes/{id}/riesgo`, `/clientes/riesgos`, `/clientes/{id}/credito`,
+      `/clientes/{id}/limite-riesgo`, `/clientes/{id}/avales` y alcance en `/empresas/actual/control-riesgo`;
+    - React: pestañas **Riesgo** y **Avales** en la ficha, columna de riesgo en la lista, sección
+      «Riesgo de clientes» en Empresa, y diálogo de bloqueo (con «Vender igualmente» si hay permiso) y
+      de aviso en pedidos y facturas;
+    - demo: tres clientes con límite e historial y uno con aval.
+  - *Fuera de T3c, a propósito:*
+    - límite por empresa (va con las condiciones por empresa, T6);
+    - aseguradora de crédito, efectos descontados y anticipos (Tesorería);
+    - control en presupuesto, albarán y ticket (Ventas; el albarán no cambia el riesgo porque el pedido
+      ya cuenta);
+    - historial del límite del proveedor (T5);
+    - informe de riesgo imprimible (Informes de terceros, T7).
+  - *Tests:*
+    - unitarios: `CreditoClienteTests`, `RiesgoPedidoVentaTests`, `SituacionRiesgoTests`;
+    - integración: `RiesgoClienteEndpointsTests` y los que ya había de riesgo y cartera;
+    - React: `riesgo-cliente.test.tsx`, `api.test.ts`, y los ajustes de `fichas-terceros.test.tsx`,
+      `ventas.test.tsx` y `Facturas.test.tsx`.
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

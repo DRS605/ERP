@@ -53,6 +53,12 @@ public static class Permisos
     // Terceros y catálogo
     public const string ClienteLeer = "cliente.leer";
     public const string ClienteGestionar = "cliente.gestionar";
+
+    /// <summary>Cambiar el límite de riesgo de un cliente y sus avales.</summary>
+    public const string RiesgoGestionar = "riesgo.gestionar";
+
+    /// <summary>Confirmar un pedido o emitir una factura por encima del límite de riesgo cuando la empresa lo bloquea.</summary>
+    public const string RiesgoForzar = "riesgo.forzar";
     public const string ProductoLeer = "producto.leer";
     public const string ProductoGestionar = "producto.gestionar";
 
@@ -96,6 +102,7 @@ public static class Permisos
         PersonalLeer, PersonalGestionar,
         ProyectoLeer, ProyectoGestionar,
         ClienteLeer, ClienteGestionar, ProductoLeer, ProductoGestionar,
+        RiesgoGestionar, RiesgoForzar,
         InformeLeer, DatosExportar,
         AprobacionConfigurar, AprobacionAprobar,
         IntegracionGestionar,

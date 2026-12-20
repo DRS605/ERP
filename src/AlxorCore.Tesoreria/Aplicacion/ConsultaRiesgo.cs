@@ -1,4 +1,3 @@
-using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -8,40 +7,31 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 
 /// <summary>
 /// Calcula el riesgo vivo de un tercero sumando el pendiente (total − liquidado) de sus documentos.
-/// Implementa el puerto compartido <see cref="IConsultaRiesgo"/>.
+/// Implementa el puerto compartido <see cref="IConsultaRiesgo"/>; el de clientes lo delega en
+/// <see cref="CalculoRiesgoClientes"/>, que además suma lo pendiente de facturar.
 /// </summary>
 public sealed class ConsultaRiesgo : IConsultaRiesgo
 {
-    private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioCarteraInicial _cartera;
+    private readonly CalculoRiesgoClientes _clientes;
 
-    public ConsultaRiesgo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioCarteraInicial cartera)
+    public ConsultaRiesgo(IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioCarteraInicial cartera, CalculoRiesgoClientes clientes)
     {
-        _facturas = facturas;
         _gastos = gastos;
         _movimientos = movimientos;
         _cartera = cartera;
+        _clientes = clientes;
     }
 
-    public async Task<decimal> RiesgoVivoClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
-    {
-        var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-        var riesgo = 0m;
-        foreach (var f in facturas.Where(f => f.ClienteId == clienteId && f.Estado == "Emitida"))
-        {
-            var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, f.Id, ct).ConfigureAwait(false);
-            var pendiente = Redondeo.Dos(f.Total - liquidado);
-            if (pendiente > 0m)
-            {
-                riesgo += pendiente;
-            }
-        }
+    /// <summary>Lo pendiente de cobro del cliente: facturas emitidas (menos abonos sin compensar) y cartera inicial.</summary>
+    public Task<decimal> RiesgoVivoClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
+        _clientes.PendienteCobroAsync(empresaId, clienteId, ct);
 
-        riesgo += await PendienteCarteraAsync(empresaId, SentidoMovimiento.Cobro, clienteId, ct).ConfigureAwait(false);
-        return Redondeo.Dos(riesgo);
-    }
+    /// <summary>Riesgo que se compara con el límite: lo pendiente de cobro y, según la empresa, lo pendiente de facturar.</summary>
+    public Task<decimal> RiesgoClienteAsync(Guid empresaId, Guid clienteId, Guid? excluirPedidoId = null, CancellationToken ct = default) =>
+        _clientes.RiesgoAsync(empresaId, clienteId, excluirPedidoId, ct);
 
     public async Task<decimal> RiesgoVivoProveedorAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default)
     {

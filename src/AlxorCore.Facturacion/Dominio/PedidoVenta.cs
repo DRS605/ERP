@@ -83,6 +83,20 @@ public sealed class LineaPedidoVenta
 /// <summary>Una línea a facturar de un pedido: cuánto se factura y cuánto de ello ya se entregó con albarán.</summary>
 public sealed record LineaAFacturarPedido(LineaPedidoVenta Linea, decimal Cantidad, decimal CantidadEntregada);
 
+/// <summary>Una base imponible con su código de IVA.</summary>
+public sealed record BasePorIva(string CodigoIva, decimal Base);
+
+/// <summary>
+/// Lo que un pedido aún aporta al riesgo de su cliente, en bases por código de IVA: lo <b>servido sin
+/// facturar</b> (entregado con albarán) y lo <b>pedido sin servir</b>.
+/// </summary>
+public sealed record PendienteRiesgoPedido(IReadOnlyList<BasePorIva> ServidoSinFacturar, IReadOnlyList<BasePorIva> SinServir)
+{
+    public static readonly PendienteRiesgoPedido Vacio = new([], []);
+
+    public bool EstaVacio => ServidoSinFacturar.Count == 0 && SinServir.Count == 0;
+}
+
 /// <summary>
 /// Lo que una factura del pedido facturó de una de sus líneas. Si la factura se anula, el pedido
 /// deshace exactamente esto: lo facturado y, en una venta directa, lo que salió con la propia factura.
@@ -487,6 +501,63 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
         Estado = EstadoPedidoVenta.Servido;
         return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Lo que el pedido aún aporta al riesgo del cliente, sin IVA y agrupado por código de IVA. Solo cuentan
+    /// los pedidos confirmados o en curso. De cada línea, lo que falta por facturar se reparte entre lo ya
+    /// servido con albarán y lo que aún no se ha servido, a su precio con descuento. Los cargos y abonos
+    /// porcentuales se aplican sobre cada parte; los de importe fijo, si aún no se han facturado, van con lo
+    /// pendiente de servir (o con lo servido si ya no queda nada por servir).
+    /// </summary>
+    public PendienteRiesgoPedido PendienteRiesgo()
+    {
+        if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
+        {
+            return PendienteRiesgoPedido.Vacio;
+        }
+
+        var servido = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var sinServir = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        decimal netoServido = 0m, netoSinServir = 0m;
+        foreach (var l in _lineas.Where(l => l.Cantidad > 0m && l.PendienteFacturar > 0m))
+        {
+            var unitario = l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m);
+            var servidoSinFacturar = Math.Min(l.PendienteFacturar, Math.Max(0m, l.CantidadServida - l.CantidadFacturada));
+            var importeServido = Redondeo.Dos(servidoSinFacturar * unitario);
+            var importeSinServir = Redondeo.Dos((l.PendienteFacturar - servidoSinFacturar) * unitario);
+            Sumar(servido, l.CodigoIva, importeServido);
+            Sumar(sinServir, l.CodigoIva, importeSinServir);
+            netoServido += importeServido;
+            netoSinServir += importeSinServir;
+        }
+
+        var hayPendiente = netoServido != 0m || netoSinServir != 0m;
+        foreach (var c in _cargos)
+        {
+            if (c.Porcentaje)
+            {
+                Sumar(servido, c.CodigoIva, c.Importe(netoServido));
+                Sumar(sinServir, c.CodigoIva, c.Importe(netoSinServir));
+            }
+            else if (CargosFijosPendientes && hayPendiente)
+            {
+                Sumar(netoSinServir != 0m ? sinServir : servido, c.CodigoIva, c.Importe(0m));
+            }
+        }
+
+        return new PendienteRiesgoPedido(Bases(servido), Bases(sinServir));
+
+        static void Sumar(Dictionary<string, decimal> destino, string codigo, decimal importe)
+        {
+            if (importe != 0m)
+            {
+                destino[codigo] = destino.TryGetValue(codigo, out var previo) ? previo + importe : importe;
+            }
+        }
+
+        static IReadOnlyList<BasePorIva> Bases(Dictionary<string, decimal> origen) =>
+            origen.Where(kv => kv.Value != 0m).Select(kv => new BasePorIva(kv.Key, Redondeo.Dos(kv.Value))).ToList();
     }
 
     /// <summary>

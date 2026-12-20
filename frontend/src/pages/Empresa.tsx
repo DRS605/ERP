@@ -9,7 +9,16 @@ interface EmpresaDto {
   telefono: string | null; web: string | null; emailContacto: string | null;
   colorPrincipal: string | null; textoPie: string | null; logoPng: string | null;
   plan: string; exigirDobleFactor: boolean; grupoId: string; modalidadFacturacion: string;
+  riesgoIncluyeServidoSinFacturar?: boolean; riesgoIncluyePedidosSinServir?: boolean;
 }
+
+interface AlcanceRiesgo { control: string; servido: boolean; pedidos: boolean }
+
+const POLITICAS_RIESGO: Record<string, string> = {
+  Aviso: "Se puede vender por encima del límite; el pedido o la factura avisan de cuánto se supera.",
+  Bloqueo: "No se confirma el pedido ni se emite la factura que supere el límite, salvo que lo fuerce un usuario con permiso para vender por encima del límite.",
+  ForzarContado: "La factura que supere el límite se emite al contado; al confirmar el pedido se avisa de que se cobrará así.",
+};
 
 const MODALIDADES: Record<string, { nombre: string; texto: string }> = {
   NoVerifactu: { nombre: "No VERI*FACTU", texto: "Los registros de facturación, encadenados con su huella, se guardan en Core Evolution. La factura lleva el QR de cotejo de la AEAT, sin la leyenda VERI*FACTU." },
@@ -27,7 +36,7 @@ export function Empresa() {
   const [plantilla, setPlantilla] = useState({ razonSocial: "", calle: "", codigoPostal: "", poblacion: "", provincia: "", telefono: "", web: "", email: "", colorPrincipal: "", textoPie: "" });
   const [cobro, setCobro] = useState({ iban: "", identificadorAcreedor: "" });
   const [valoracion, setValoracion] = useState("Estandar");
-  const [riesgo, setRiesgo] = useState("Aviso");
+  const [riesgo, setRiesgo] = useState<AlcanceRiesgo>({ control: "Aviso", servido: true, pedidos: true });
   const [plan, setPlan] = useState("Pyme");
   const [dosFactor, setDosFactor] = useState(false);
   const [modalidad, setModalidad] = useState("NoVerifactu");
@@ -37,7 +46,7 @@ export function Empresa() {
       setEmp(e);
       setPlantilla({ razonSocial: e.razonSocial, calle: e.calle, codigoPostal: e.codigoPostal, poblacion: e.poblacion, provincia: e.provincia, telefono: e.telefono ?? "", web: e.web ?? "", email: e.emailContacto ?? "", colorPrincipal: e.colorPrincipal ?? "", textoPie: e.textoPie ?? "" });
       setCobro({ iban: e.iban ?? "", identificadorAcreedor: e.identificadorAcreedor ?? "" });
-      setValoracion(e.metodoValoracion); setRiesgo(e.controlRiesgo); setPlan(e.plan); setDosFactor(e.exigirDobleFactor); setModalidad(e.modalidadFacturacion ?? "NoVerifactu");
+      setValoracion(e.metodoValoracion); setRiesgo({ control: e.controlRiesgo, servido: e.riesgoIncluyeServidoSinFacturar ?? true, pedidos: e.riesgoIncluyePedidosSinServir ?? true }); setPlan(e.plan); setDosFactor(e.exigirDobleFactor); setModalidad(e.modalidadFacturacion ?? "NoVerifactu");
     }).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(cargar, [cargar]);
@@ -54,7 +63,14 @@ export function Empresa() {
       .then(() => { toast("Datos de cobro guardados.", "ok"); cargar(); }).catch((e: Error) => toast(e.message, "err"));
   }
   async function guardarValoracion(v: string) { setValoracion(v); await api.put("/empresas/actual/metodo-valoracion", { metodoValoracion: v }).then(() => toast("Método de valoración actualizado.", "ok")).catch((e: Error) => toast(e.message, "err")); }
-  async function guardarRiesgo(v: string) { setRiesgo(v); await api.put("/empresas/actual/control-riesgo", { controlRiesgo: v }).then(() => toast("Control de riesgo actualizado.", "ok")).catch((e: Error) => toast(e.message, "err")); }
+  async function guardarRiesgo(cambio: Partial<AlcanceRiesgo>) {
+    const antes = riesgo;
+    const nuevo = { ...riesgo, ...cambio };
+    setRiesgo(nuevo);
+    await api.put("/empresas/actual/control-riesgo", { controlRiesgo: nuevo.control, incluirServidoSinFacturar: nuevo.servido, incluirPedidosSinServir: nuevo.pedidos })
+      .then(() => toast("Control de riesgo actualizado.", "ok"))
+      .catch((e: Error) => { setRiesgo(antes); toast(e.message, "err"); });
+  }
   async function guardarModalidad(v: string) { const antes = modalidad; setModalidad(v); await api.put("/empresas/actual/modalidad-facturacion", { modalidadFacturacion: v }).then(() => toast(`Modalidad de facturación: ${MODALIDADES[v]?.nombre ?? v}.`, "ok")).catch((e: Error) => { setModalidad(antes); toast(e.message, "err"); }); }
   async function guardarPlan(v: string) { setPlan(v); await api.put("/empresas/actual/plan", { plan: v }).then(() => toast("Plan actualizado.", "ok")).catch((e: Error) => toast(e.message, "err")); }
   async function guardar2FA(v: boolean) { setDosFactor(v); await api.put("/empresas/actual/exigir-2fa", { exigir: v }).then(() => toast("Seguridad actualizada.", "ok")).catch((e: Error) => toast(e.message, "err")); }
@@ -114,19 +130,30 @@ export function Empresa() {
         <p style={{ margin: "10px 0 0" }}>{MODALIDADES[modalidad]?.texto}</p>
       </div>
 
+      <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Riesgo de clientes</h2>
+      <div style={seccionEstilo}>
+        <label htmlFor="em_riesgo">Al superar el límite de riesgo</label>
+        <select id="em_riesgo" value={riesgo.control} onChange={(e) => guardarRiesgo({ control: e.target.value })} style={{ maxWidth: 300 }}>
+          <option value="Aviso">Solo aviso</option><option value="Bloqueo">Bloquear</option><option value="ForzarContado">Forzar contado</option>
+        </select>
+        <p style={{ margin: "10px 0 4px" }}>{POLITICAS_RIESGO[riesgo.control]}</p>
+        <label className="casilla" htmlFor="em_riesgo_servido">
+          <input id="em_riesgo_servido" type="checkbox" checked={riesgo.servido} onChange={(e) => guardarRiesgo({ servido: e.target.checked })} />
+          Sumar al riesgo lo servido sin facturar (albaranes pendientes de factura)
+        </label>
+        <label className="casilla" htmlFor="em_riesgo_pedidos">
+          <input id="em_riesgo_pedidos" type="checkbox" checked={riesgo.pedidos} onChange={(e) => guardarRiesgo({ pedidos: e.target.checked })} />
+          Sumar al riesgo los pedidos confirmados aún sin servir
+        </label>
+      </div>
+
       <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Preferencias</h2>
       <div style={seccionEstilo}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div>
             <label htmlFor="em_val">Valoración de inventario</label>
             <select id="em_val" value={valoracion} onChange={(e) => guardarValoracion(e.target.value)}>
               <option value="Estandar">Precio estándar</option><option value="UltimaCompra">Última compra</option><option value="Pmp">PMP (medio)</option><option value="Fifo">FIFO</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="em_riesgo">Control de riesgo</label>
-            <select id="em_riesgo" value={riesgo} onChange={(e) => guardarRiesgo(e.target.value)}>
-              <option value="Aviso">Solo aviso</option><option value="Bloqueo">Bloquear</option><option value="ForzarContado">Forzar contado</option>
             </select>
           </div>
           <div>

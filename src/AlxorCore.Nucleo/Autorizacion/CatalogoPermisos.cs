@@ -16,6 +16,8 @@ public static class CatalogoPermisos
         new(Permisos.FacturaEmitir, "Emitir facturas", "Ventas"),
         new(Permisos.ClienteLeer, "Ver clientes", "Ventas"),
         new(Permisos.ClienteGestionar, "Gestionar clientes", "Ventas"),
+        new(Permisos.RiesgoGestionar, "Cambiar límites de riesgo y avales", "Ventas"),
+        new(Permisos.RiesgoForzar, "Vender por encima del límite de riesgo", "Ventas"),
         new(Permisos.CobroRegistrar, "Registrar cobros", "Ventas"),
 
         new(Permisos.GastoLeer, "Ver gastos", "Compras y gastos"),

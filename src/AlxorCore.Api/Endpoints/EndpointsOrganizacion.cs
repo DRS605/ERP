@@ -59,7 +59,7 @@ public static class EndpointsOrganizacion
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         empresas.MapPut("/actual/control-riesgo", ControlRiesgoAsync)
-            .WithSummary("Fija el control de riesgo de la empresa (avisar o bloquear al superar el límite).")
+            .WithSummary("Fija el control de riesgo de la empresa (avisar, bloquear o cobrar al contado al superar el límite) y si lo pendiente de facturar suma al riesgo.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         empresas.MapPut("/actual/modalidad-facturacion", ModalidadFacturacionAsync)

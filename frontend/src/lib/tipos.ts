@@ -145,3 +145,107 @@ export interface FacturaResumen {
   estado: string;
   tipo: string;
 }
+
+/** Cómo está el riesgo de un cliente frente a su límite. */
+export type EstadoRiesgo = "SinLimite" | "Holgado" | "CercaDelLimite" | "Superado";
+
+/** Aval o garantía que respalda el crédito de un cliente. */
+export interface AvalCliente {
+  id: string;
+  entidad: string;
+  importe: number;
+  referencia: string | null;
+  fechaInicio: string | null;
+  fechaVencimiento: string | null;
+  notas: string | null;
+  /** Cubre hoy (entre su inicio y su vencimiento). */
+  vigente: boolean;
+}
+
+/** Un cambio del límite de riesgo (null = sin límite). */
+export interface CambioLimiteRiesgo {
+  fecha: string;
+  anterior: number | null;
+  nuevo: number | null;
+  motivo: string | null;
+  usuario: string | null;
+}
+
+export interface FacturaRiesgo {
+  id: string;
+  numero: string;
+  tipo: string;
+  fechaEmision: string;
+  proximoVencimiento: string | null;
+  total: number;
+  pendiente: number;
+  vencido: number;
+  diasVencido: number;
+}
+
+export interface PartidaRiesgo {
+  id: string;
+  referencia: string | null;
+  fechaEmision: string;
+  vencimiento: string;
+  pendiente: number;
+  vencida: boolean;
+}
+
+export interface PedidoRiesgo {
+  pedidoId: string;
+  numeroCompleto: string;
+  fecha: string;
+  estado: string;
+  servidoSinFacturar: number;
+  sinServir: number;
+}
+
+/** GET /clientes/{id}/riesgo: el riesgo del cliente con su desglose y los documentos que lo forman. */
+export interface RiesgoCliente {
+  clienteId: string;
+  aLaFecha: string;
+  limite: number | null;
+  avalVigente: number;
+  vencido: number;
+  porVencer: number;
+  abonosPendientes: number;
+  carteraInicial: number;
+  servidoSinFacturar: number;
+  pedidoSinServir: number;
+  incluyeServidoSinFacturar: boolean;
+  incluyePedidosSinServir: boolean;
+  riesgo: number;
+  disponible: number | null;
+  porcentajeConsumido: number | null;
+  descubierto: number;
+  estado: EstadoRiesgo;
+  facturas: FacturaRiesgo[];
+  partidasCartera: PartidaRiesgo[];
+  pedidos: PedidoRiesgo[];
+  avales: AvalCliente[];
+  historial: CambioLimiteRiesgo[];
+}
+
+/** Un cliente en GET /clientes/riesgos. */
+export interface RiesgoClienteResumen {
+  clienteId: string;
+  codigo: string | null;
+  nombre: string;
+  limite: number | null;
+  avalVigente: number;
+  vencido: number;
+  riesgo: number;
+  disponible: number | null;
+  porcentajeConsumido: number | null;
+  descubierto: number;
+  estado: EstadoRiesgo;
+}
+
+export interface RiesgosClientes {
+  aLaFecha: string;
+  totalRiesgo: number;
+  totalVencido: number;
+  superados: number;
+  clientes: RiesgoClienteResumen[];
+}

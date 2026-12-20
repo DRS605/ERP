@@ -101,7 +101,7 @@ describe("Ficha de cliente con pestañas", () => {
     fireEvent.click(await screen.findByText("Mercados Levante SA"));
 
     const pestanas = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Fiscal", "Bancos", "Notas"]);
+    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Riesgo", "Avales", "Fiscal", "Bancos", "Notas"]);
     expect(screen.getByRole("dialog", { name: "Plataforma Norte" })).toBeInTheDocument();
     expect((screen.getByLabelText("Nombre comercial") as HTMLInputElement).value).toBe("Plataforma Norte");
     expect((screen.getByLabelText("NIF") as HTMLInputElement).value).toBe("A58818501");
@@ -117,7 +117,7 @@ describe("Ficha de cliente con pestañas", () => {
     await waitFor(() => expect((screen.getByLabelText("Agente comercial") as HTMLSelectElement).value).toBe("co1"));
     expect((screen.getByLabelText("Zona de reparto") as HTMLSelectElement).value).toBe("z1");
     expect((screen.getByLabelText("Forma de pago") as HTMLSelectElement).value).toBe("fp1");
-    expect((screen.getByLabelText("Límite de riesgo (€)") as HTMLInputElement).value).toBe("30000");
+    expect(screen.queryByLabelText("Límite de riesgo (€)")).not.toBeInTheDocument();
 
     fireEvent.click(pestana("Bancos"));
     expect((screen.getByLabelText("IBAN para domiciliar recibos") as HTMLInputElement).value).toBe("ES9121000418450200051332");
@@ -146,11 +146,13 @@ describe("Ficha de cliente con pestañas", () => {
     expect(ruta).toBe("/clientes/c1");
     expect(cuerpo).toMatchObject({
       comercialId: "co2", nombre: "Mercados Levante SA", nombreComercial: "Plataforma Norte", nifFiscal: "A58818501",
-      calle: "Av. del Puerto 1", iban: "ES9121000418450200051332", mandatoFecha: "2026-01-15", limiteRiesgo: 30000, zonaRepartoId: "z1", tipo: "Mayorista",
+      calle: "Av. del Puerto 1", iban: "ES9121000418450200051332", mandatoFecha: "2026-01-15", zonaRepartoId: "z1", tipo: "Mayorista",
     });
+    // El límite de riesgo no va con la ficha: se cambia en su pestaña, con su motivo.
+    expect(cuerpo).not.toHaveProperty("limiteRiesgo");
     expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
     expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false });
-    expect(Object.keys(cuerpo)).toHaveLength(36);
+    expect(Object.keys(cuerpo)).toHaveLength(35);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {

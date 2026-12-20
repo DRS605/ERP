@@ -93,7 +93,7 @@ describe("Facturas: régimen de IVA del cliente (T3b)", () => {
     fireEvent.click(screen.getByText("Emitir factura"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas", expect.objectContaining({
       clienteId: "c8", lineas: [expect.objectContaining({ codigoIva: "EXPORT" })],
-    })));
+    }), undefined));
   });
 });
 

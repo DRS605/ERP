@@ -401,6 +401,14 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(30)")
                         .HasColumnName("regimen_iva");
 
+                    b.Property<bool>("RiesgoIncluyePedidosSinServir")
+                        .HasColumnType("boolean")
+                        .HasColumnName("riesgo_incluye_pedidos_sin_servir");
+
+                    b.Property<bool>("RiesgoIncluyeServidoSinFacturar")
+                        .HasColumnType("boolean")
+                        .HasColumnName("riesgo_incluye_servido_sin_facturar");
+
                     b.Property<string>("Telefono")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")

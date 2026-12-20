@@ -517,3 +517,115 @@ textarea {
   box-shadow: var(--shadow);
   overflow: hidden;
 }
+/* Riesgo del cliente (T3c): cifras, barra de consumo del límite y desglose. */
+.cifras-riesgo {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+}
+.cifra-riesgo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.cifra-titulo {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cifra-valor {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.cifra-valor.neg,
+.neg {
+  color: var(--neg);
+}
+.cifra-detalle {
+  font-size: 12px;
+  color: var(--ink);
+}
+.barra-riesgo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.barra-pista {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.barra-relleno {
+  height: 100%;
+  background: var(--accent);
+}
+.barra-relleno.ok {
+  background: var(--pos);
+}
+.barra-relleno.warn {
+  background: var(--warn);
+}
+.barra-relleno.err {
+  background: var(--neg);
+}
+.tabla-desglose {
+  max-width: 520px;
+}
+.tabla-desglose td .pill {
+  margin-left: 8px;
+}
+.tabla-ficha .fila-total td {
+  font-weight: 700;
+  border-bottom: none;
+}
+.tabla-acotada {
+  max-height: 240px;
+  overflow-y: auto;
+}
+@media (max-width: 720px) {
+  .cifras-riesgo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Diálogo breve (aviso o confirmación) sobre cualquier pantalla. */
+.dialogo-fondo {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 37, 64, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 900;
+  padding: 16px;
+}
+.dialogo {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  width: min(520px, 100%);
+  padding: 18px 22px;
+}
+.dialogo h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.dialogo p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pie-dialogo {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}

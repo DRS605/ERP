@@ -520,6 +520,26 @@ cuenta en `DocumentosExcluidosFicha` (ver `modelo-347.md`).
   `Facturas.test.tsx` (exportación), `informes.test.tsx` (aviso del 347) y
   `clasica/regimenIvaCliente.test.ts`.
 
+## Riesgo del cliente: límite con historial, avales y control al vender (T3c)
+
+El detalle está en `riesgo.md`. En la ficha:
+
+- El **límite de riesgo** sale de la pestaña Comercial y pasa a la pestaña **Riesgo**. Cada cambio pide
+  un motivo y queda en el historial con fecha, antes, después y usuario. Cambiarlo pide el permiso
+  `riesgo.gestionar` (también desde la ficha, el alta o la importación CSV).
+- Pestaña **Avales**: entidad, importe, referencia, vigencia y notas de cada aval, y el historial del
+  límite.
+- La pestaña Riesgo enseña el riesgo calculado: vencido, por vencer, abonos, cartera inicial, servido
+  sin facturar y pedido sin servir (estos dos suman según la empresa), disponible, % consumido, la
+  parte sin cubrir por avales y los documentos pendientes.
+- La lista de clientes muestra el riesgo frente al límite y marca a quien está cerca o lo supera.
+
+**Persistencia:** `terceros.cliente_limite_riesgo` y `terceros.cliente_aval` (migración
+`ClienteCreditoRiesgo`, que crea el historial de los límites que ya existían).
+
+**Tests:** `CreditoClienteTests` (unitarios), `RiesgoClienteEndpointsTests` (integración) y
+`riesgo-cliente.test.tsx` (React).
+
 ## Código de cliente y proveedor
 
 Cada cliente y proveedor tiene un **código** propio, único por grupo, que es la parte significativa de

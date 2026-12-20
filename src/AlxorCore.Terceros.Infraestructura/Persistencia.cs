@@ -109,6 +109,31 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
         builder.Property(c => c.RegimenIva).HasColumnName("regimen_iva").HasMaxLength(25).HasConversion<string>().IsRequired();
         builder.Property(c => c.ExcluirModelo347).HasColumnName("excluir_modelo_347").IsRequired();
+        builder.OwnsMany(c => c.HistorialLimiteRiesgo, h =>
+        {
+            h.ToTable("cliente_limite_riesgo");
+            h.WithOwner().HasForeignKey("cliente_id");
+            h.HasKey(x => x.Id);
+            h.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            h.Property(x => x.Fecha).HasColumnName("fecha").IsRequired();
+            h.Property(x => x.Anterior).HasColumnName("anterior").HasColumnType("numeric(14,2)");
+            h.Property(x => x.Nuevo).HasColumnName("nuevo").HasColumnType("numeric(14,2)");
+            h.Property(x => x.Motivo).HasColumnName("motivo").HasMaxLength(CambioLimiteRiesgo.LongitudMaximaMotivo);
+            h.Property(x => x.Usuario).HasColumnName("usuario").HasMaxLength(CambioLimiteRiesgo.LongitudMaximaUsuario);
+        });
+        builder.OwnsMany(c => c.Avales, a =>
+        {
+            a.ToTable("cliente_aval");
+            a.WithOwner().HasForeignKey("cliente_id");
+            a.HasKey(x => x.Id);
+            a.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            a.Property(x => x.Entidad).HasColumnName("entidad").HasMaxLength(AvalCliente.LongitudMaximaEntidad).IsRequired();
+            a.Property(x => x.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            a.Property(x => x.Referencia).HasColumnName("referencia").HasMaxLength(AvalCliente.LongitudMaximaReferencia);
+            a.Property(x => x.FechaInicio).HasColumnName("fecha_inicio");
+            a.Property(x => x.FechaVencimiento).HasColumnName("fecha_vencimiento");
+            a.Property(x => x.Notas).HasColumnName("notas").HasMaxLength(AvalCliente.LongitudMaximaNotas);
+        });
 
         builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_cliente_grupo_nombre");
         builder.HasIndex(c => new { c.GrupoId, c.Codigo }).IsUnique().HasDatabaseName("ux_cliente_grupo_codigo");
@@ -117,7 +142,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
     }
 }
 
-internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClientes
+internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClientes, IConsultaCreditoClientes
 {
     private readonly TercerosDbContext _contexto;
     private readonly AlxorCore.Nucleo.Aplicacion.IFormatoCodigos _formato;
@@ -156,6 +181,18 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
     {
         var cliente = await _contexto.Clientes.SingleOrDefaultAsync(c => c.Id == clienteId, ct).ConfigureAwait(false);
         return cliente is null ? null : ClienteDto.Desde(cliente);
+    }
+
+    async Task<CreditoClienteDto?> IConsultaCreditoClientes.ObtenerAsync(Guid clienteId, DateOnly hoy, CancellationToken ct)
+    {
+        var cliente = await _contexto.Clientes.AsNoTracking().SingleOrDefaultAsync(c => c.Id == clienteId, ct).ConfigureAwait(false);
+        return cliente is null ? null : CreditoClienteDto.Desde(cliente, hoy, conHistorial: true);
+    }
+
+    async Task<IReadOnlyList<CreditoClienteDto>> IConsultaCreditoClientes.ListarAsync(Guid grupoId, DateOnly hoy, CancellationToken ct)
+    {
+        var clientes = await _contexto.Clientes.AsNoTracking().OrderBy(c => c.Nombre).ToListAsync(ct).ConfigureAwait(false);
+        return clientes.Select(c => CreditoClienteDto.Desde(c, hoy, conHistorial: false)).ToList();
     }
 
     public async Task<IReadOnlyList<ClienteDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
+import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
@@ -101,6 +102,7 @@ const IVA_FALLBACK: Impuesto[] = [
 
 export function Facturas() {
   const toast = useToast();
+  const riesgo = useControlRiesgo();
   const [facturas, setFacturas] = useState<FacturaResumen[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<FacturaDetalle | null>(null);
@@ -204,25 +206,31 @@ export function Facturas() {
       toast("Añade al menos una línea.", "err");
       return;
     }
+    const cuerpo = {
+      clienteId,
+      actividadNegocioId: actividadId || null,
+      comercialId: comercialId || null,
+      formaPagoId: formaPagoId || null,
+      recargoEquivalencia: conRecargo,
+      lineas: utiles.map((l) => ({
+        productoId: l.productoId || null,
+        descripcion: l.descripcion,
+        cantidad: Number(l.cantidad) || 0,
+        precioUnitario: Number(l.precioUnitario) || 0,
+        porcentajeDescuento: Number(l.descuento) || 0,
+        codigoIva: ivaLinea(l.codigoIva),
+      })),
+    };
     try {
-      await api.post("/facturas", {
-        clienteId,
-        actividadNegocioId: actividadId || null,
-        comercialId: comercialId || null,
-        formaPagoId: formaPagoId || null,
-        recargoEquivalencia: conRecargo,
-        lineas: utiles.map((l) => ({
-          productoId: l.productoId || null,
-          descripcion: l.descripcion,
-          cantidad: Number(l.cantidad) || 0,
-          precioUnitario: Number(l.precioUnitario) || 0,
-          porcentajeDescuento: Number(l.descuento) || 0,
-          codigoIva: ivaLinea(l.codigoIva),
-        })),
-      });
-      setCreando(false);
-      toast("Factura emitida.", "ok");
-      cargar();
+      // Emitir pasa por el control de riesgo del cliente: puede avisar, bloquear o pasarla a contado.
+      await riesgo.ejecutar(
+        (cabeceras) => api.post("/facturas", cuerpo, cabeceras),
+        () => {
+          setCreando(false);
+          toast("Factura emitida.", "ok");
+          cargar();
+        },
+      );
     } catch (e) {
       toast(e instanceof Error ? e.message : "No se pudo emitir la factura.", "err");
     }
@@ -613,6 +621,7 @@ export function Facturas() {
           </div>
         </Modal>
       )}
+      {riesgo.dialogo}
     </div>
   );
 }

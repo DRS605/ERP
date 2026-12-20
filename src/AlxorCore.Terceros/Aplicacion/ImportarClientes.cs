@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Dominio;
@@ -20,13 +21,15 @@ public sealed class ImportarClientes
     private readonly IdentidadTerceros _identidad;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
+    private readonly IPermisosUsuario? _permisos;
 
-    public ImportarClientes(IRepositorioClientes clientes, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ImportarClientes(IRepositorioClientes clientes, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IPermisosUsuario? permisos = null)
     {
         _clientes = clientes;
         _identidad = identidad;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _permisos = permisos;
     }
 
     public async Task<ResultadoImportacion> EjecutarAsync(
@@ -46,6 +49,14 @@ public sealed class ImportarClientes
             if (cliente.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, cliente.Error.Mensaje));
+                continue;
+            }
+
+            // El límite de riesgo importado queda en el historial con su origen.
+            var limite = PermisoRiesgo.CambiarLimite(cliente.Valor, d.LimiteRiesgo, d.MotivoCambioLimite ?? "Importación de clientes", _permisos, _reloj);
+            if (limite.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, limite.Error.Mensaje));
                 continue;
             }
 

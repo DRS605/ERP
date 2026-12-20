@@ -24,6 +24,15 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     public const int LongitudMaximaObservaciones = 2000;
     public const int LongitudMaximaObservacionesDocumentos = 1000;
 
+    /// <summary>Mayor límite de riesgo que se puede guardar (numeric(14,2)).</summary>
+    public const decimal LimiteRiesgoMaximo = 999_999_999_999.99m;
+
+    /// <summary>Avales que puede tener a la vez un cliente.</summary>
+    public const int MaximoAvales = 20;
+
+    private readonly List<CambioLimiteRiesgo> _historialLimiteRiesgo = new();
+    private readonly List<AvalCliente> _avales = new();
+
     private Cliente(Guid id)
         : base(id, Guid.Empty)
     {
@@ -244,8 +253,80 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     public void EstablecerActividad(Guid? actividadNegocioId) =>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
 
-    /// <summary>Fija el límite de riesgo del cliente (null o negativo = sin límite).</summary>
-    public void EstablecerLimiteRiesgo(decimal? limite) => LimiteRiesgo = limite is > 0m ? limite : null;
+    /// <summary>Cambios del límite de riesgo, del más antiguo al más reciente.</summary>
+    public IReadOnlyList<CambioLimiteRiesgo> HistorialLimiteRiesgo => _historialLimiteRiesgo;
+
+    /// <summary>Avales que respaldan el crédito del cliente.</summary>
+    public IReadOnlyList<AvalCliente> Avales => _avales;
+
+    /// <summary>
+    /// Cambia el límite de riesgo (null o 0 = sin límite) y deja constancia en el historial con el motivo y
+    /// quién lo cambia. Si el límite no cambia, no hace nada. Un límite negativo no se admite.
+    /// </summary>
+    public Resultado CambiarLimiteRiesgo(decimal? limite, string? motivo, string? usuario, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (limite is < 0m)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.limite_riesgo_negativo", "El límite de riesgo no puede ser negativo. Déjalo vacío para no poner límite."));
+        }
+
+        if (limite > LimiteRiesgoMaximo)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.limite_riesgo_excesivo", "El límite de riesgo es demasiado alto."));
+        }
+
+        var porque = Texto(motivo);
+        if (porque is { Length: > CambioLimiteRiesgo.LongitudMaximaMotivo })
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.motivo_limite_largo", $"El motivo del cambio de límite es demasiado largo (máximo {CambioLimiteRiesgo.LongitudMaximaMotivo} caracteres)."));
+        }
+
+        decimal? nuevo = limite is > 0m ? Redondeo.Dos(limite.Value) : null;
+        if (nuevo == LimiteRiesgo)
+        {
+            return Resultado.Ok();
+        }
+
+        _historialLimiteRiesgo.Add(CambioLimiteRiesgo.Crear(reloj.AhoraUtc, LimiteRiesgo, nuevo, porque, usuario));
+        LimiteRiesgo = nuevo;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Sustituye los avales del cliente por los indicados (lista vacía = sin avales). Todo o nada: si uno no
+    /// es válido, no cambia ninguno.
+    /// </summary>
+    public Resultado EstablecerAvales(IReadOnlyList<DatosAval> avales, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(avales);
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (avales.Count > MaximoAvales)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.demasiados_avales", $"Un cliente puede tener como mucho {MaximoAvales} avales."));
+        }
+
+        var nuevos = new List<AvalCliente>(avales.Count);
+        for (var i = 0; i < avales.Count; i++)
+        {
+            var aval = AvalCliente.Crear(avales[i], i + 1);
+            if (aval.EsFallo)
+            {
+                return Resultado.Fallo(aval.Error);
+            }
+
+            nuevos.Add(aval.Valor);
+        }
+
+        _avales.Clear();
+        _avales.AddRange(nuevos);
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Importe avalado que cubre en <paramref name="fecha"/> (suma de los avales vigentes).</summary>
+    public decimal AvalVigente(DateOnly fecha) => _avales.Where(a => a.VigenteEl(fecha)).Sum(a => a.Importe);
 
     /// <summary>Asigna el comercial/agente que atiende al cliente (Guid.Empty o null = sin asignar).</summary>
     public void EstablecerComercial(Guid? comercialId) => ComercialId = comercialId is { } c && c != Guid.Empty ? c : null;

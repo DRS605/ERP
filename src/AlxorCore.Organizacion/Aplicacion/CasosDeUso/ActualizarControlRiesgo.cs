@@ -6,8 +6,11 @@ using AlxorCore.Organizacion.Aplicacion.Puertos;
 
 namespace AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 
-/// <summary>Parámetro: cómo actúa la empresa ante el exceso del límite de riesgo (avisar o bloquear).</summary>
-public sealed record ControlRiesgoComando(ControlRiesgo ControlRiesgo);
+/// <summary>
+/// Parámetro: cómo actúa la empresa ante el exceso del límite de riesgo (avisar, bloquear o forzar el contado)
+/// y qué entra en el riesgo además de lo pendiente de cobro (null = no cambiarlo).
+/// </summary>
+public sealed record ControlRiesgoComando(ControlRiesgo ControlRiesgo, bool? IncluirServidoSinFacturar = null, bool? IncluirPedidosSinServir = null);
 
 /// <summary>Caso de uso: fijar el control de riesgo de la empresa activa.</summary>
 public sealed class ActualizarControlRiesgo
@@ -33,7 +36,12 @@ public sealed class ActualizarControlRiesgo
             return Resultado.Fallo<EmpresaDto>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        empresa.EstablecerControlRiesgo(comando.ControlRiesgo, _reloj);
+        if (!Enum.IsDefined(comando.ControlRiesgo))
+        {
+            return Resultado.Fallo<EmpresaDto>(Error.Validacion("empresa.control_riesgo_invalido", "El control de riesgo debe ser avisar, bloquear o forzar el contado."));
+        }
+
+        empresa.EstablecerControlRiesgo(comando.ControlRiesgo, _reloj, comando.IncluirServidoSinFacturar, comando.IncluirPedidosSinServir);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(EmpresaDto.Desde(empresa));
     }

@@ -1138,8 +1138,100 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                                 .HasForeignKey("ClienteId");
                         });
 
+                    b.OwnsMany("AlxorCore.Terceros.Dominio.AvalCliente", "Avales", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("Entidad")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("entidad");
+
+                            b1.Property<DateOnly?>("FechaInicio")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_inicio");
+
+                            b1.Property<DateOnly?>("FechaVencimiento")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha_vencimiento");
+
+                            b1.Property<decimal>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<string>("Notas")
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)")
+                                .HasColumnName("notas");
+
+                            b1.Property<string>("Referencia")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia");
+
+                            b1.Property<Guid>("cliente_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("cliente_id");
+
+                            b1.ToTable("cliente_aval", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("cliente_id");
+                        });
+
+                    b.OwnsMany("AlxorCore.Terceros.Dominio.CambioLimiteRiesgo", "HistorialLimiteRiesgo", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("Anterior")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("anterior");
+
+                            b1.Property<DateTimeOffset>("Fecha")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("fecha");
+
+                            b1.Property<string>("Motivo")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("motivo");
+
+                            b1.Property<decimal?>("Nuevo")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("nuevo");
+
+                            b1.Property<string>("Usuario")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("usuario");
+
+                            b1.Property<Guid>("cliente_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("cliente_id");
+
+                            b1.ToTable("cliente_limite_riesgo", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("cliente_id");
+                        });
+
+                    b.Navigation("Avales");
+
                     b.Navigation("Direccion")
                         .IsRequired();
+
+                    b.Navigation("HistorialLimiteRiesgo");
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.DireccionSujeto", b =>

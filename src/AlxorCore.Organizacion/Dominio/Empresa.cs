@@ -71,6 +71,12 @@ public sealed class Empresa : RaizAgregado<Guid>
     /// <summary>Cómo actúa ante el exceso de límite de riesgo de un tercero (avisar o bloquear).</summary>
     public ControlRiesgo ControlRiesgo { get; private set; } = ControlRiesgo.Aviso;
 
+    /// <summary>Si el riesgo de un cliente incluye lo servido con albarán y aún sin facturar (por defecto, sí).</summary>
+    public bool RiesgoIncluyeServidoSinFacturar { get; private set; } = true;
+
+    /// <summary>Si el riesgo de un cliente incluye lo pedido y confirmado que aún no se ha servido (por defecto, sí).</summary>
+    public bool RiesgoIncluyePedidosSinServir { get; private set; } = true;
+
     /// <summary>
     /// Modalidad frente al reglamento de sistemas de facturación (no VERI*FACTU, VERI*FACTU o SII). Decide si
     /// la factura lleva QR de cotejo y leyenda «VERI*FACTU». Por defecto, no VERI*FACTU.
@@ -233,11 +239,17 @@ public sealed class Empresa : RaizAgregado<Guid>
         ActualizadoEn = reloj.AhoraUtc;
     }
 
-    /// <summary>Fija el control de riesgo de la empresa (avisar o bloquear al superar el límite).</summary>
-    public void EstablecerControlRiesgo(ControlRiesgo control, IReloj reloj)
+    /// <summary>
+    /// Fija el control de riesgo de la empresa (avisar, bloquear o forzar el contado al superar el límite) y,
+    /// si se indican, qué entra en el riesgo además de lo pendiente de cobro: lo servido sin facturar y lo
+    /// pedido sin servir (null = dejarlo como está).
+    /// </summary>
+    public void EstablecerControlRiesgo(ControlRiesgo control, IReloj reloj, bool? incluyeServidoSinFacturar = null, bool? incluyePedidosSinServir = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ControlRiesgo = control;
+        RiesgoIncluyeServidoSinFacturar = incluyeServidoSinFacturar ?? RiesgoIncluyeServidoSinFacturar;
+        RiesgoIncluyePedidosSinServir = incluyePedidosSinServir ?? RiesgoIncluyePedidosSinServir;
         ActualizadoEn = reloj.AhoraUtc;
     }
 
