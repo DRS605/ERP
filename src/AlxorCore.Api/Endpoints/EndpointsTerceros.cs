@@ -551,7 +551,9 @@ public static class EndpointsTerceros
                 ObservacionesDocumentos: fila.Campo("observaciones documentos", "notas documentos"),
                 DescuentoProntoPago: ImportacionCsv.Numero(fila.Campo("pronto pago", "dto pronto pago", "descuento pronto pago")),
                 Portes: ImportacionCsv.Portes(fila.Campo("portes")),
-                Incoterm: fila.Campo("incoterm"));
+                Incoterm: fila.Campo("incoterm"),
+                RegimenIva: ImportacionCsv.RegimenIva(fila.Campo("regimen iva", "regimen de iva", "regimen")),
+                ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")));
             filas.Add(new FilaImportacionCliente(fila.Numero, datos));
         }
 

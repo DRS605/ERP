@@ -107,6 +107,8 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.DescuentoProntoPago).HasColumnName("descuento_pronto_pago").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(c => c.Portes).HasColumnName("portes").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(c => c.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+        builder.Property(c => c.RegimenIva).HasColumnName("regimen_iva").HasMaxLength(25).HasConversion<string>().IsRequired();
+        builder.Property(c => c.ExcluirModelo347).HasColumnName("excluir_modelo_347").IsRequired();
 
         builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_cliente_grupo_nombre");
         builder.HasIndex(c => new { c.GrupoId, c.Codigo }).IsUnique().HasDatabaseName("ux_cliente_grupo_codigo");

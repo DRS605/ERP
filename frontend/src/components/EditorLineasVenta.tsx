@@ -1,9 +1,12 @@
 import { useMemo } from "react";
 import { eur } from "../lib/format";
+import type { IvaRegimen } from "../lib/regimenIva";
 
 // Editor de líneas de documento de venta (presupuestos, pedidos, facturas): selector de artículo
 // que rellena descripción/precio/IVA desde el catálogo, descuento por línea, IVA elegible y
 // totales en vivo. Controlado: el padre tiene las líneas y construye el cuerpo de la petición.
+// Si el cliente tiene un régimen de IVA especial (intracomunitario, exportación, exento, ISP), las
+// líneas que llevarían cuota van con el IVA del régimen, como hará el servidor al guardar.
 
 export interface LineaVenta {
   productoId: string;
@@ -34,15 +37,26 @@ export const IVA_FALLBACK: ImpuestoOpcion[] = [
 ];
 export const lineaVentaVacia: LineaVenta = { productoId: "", descripcion: "", cantidad: 1, precioUnitario: 0, descuento: 0, codigoIva: "IVA21" };
 
-export function totalesLineas(lineas: LineaVenta[], impuestos: ImpuestoOpcion[]) {
+/**
+ * Código de IVA con el que se guardará la línea: el del régimen del cliente si la línea llevaría cuota
+ * (igual que el servidor); si no, el suyo.
+ */
+export function codigoIvaEfectivo(codigoIva: string, impuestos: readonly ImpuestoOpcion[], ivaRegimen?: IvaRegimen | null): string {
+  if (!ivaRegimen) return codigoIva;
+  const pct = impuestos.find((i) => i.codigo === codigoIva)?.porcentaje ?? 0;
+  return pct > 0 ? ivaRegimen.codigo : codigoIva;
+}
+
+export function totalesLineas(lineas: LineaVenta[], impuestos: ImpuestoOpcion[], ivaRegimen?: IvaRegimen | null) {
   const pct = new Map(impuestos.map((i) => [i.codigo, i.porcentaje]));
+  if (ivaRegimen) pct.set(ivaRegimen.codigo, ivaRegimen.porcentaje);
   let base = 0;
   let iva = 0;
   for (const l of lineas) {
     if (!l.descripcion.trim() && !l.productoId) continue;
     const b = (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0) * (1 - (Number(l.descuento) || 0) / 100);
     base += b;
-    iva += b * ((pct.get(l.codigoIva) ?? 0) / 100);
+    iva += b * ((pct.get(codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen)) ?? 0) / 100);
   }
   return { base, iva, total: base + iva };
 }
@@ -56,10 +70,12 @@ interface Props {
   onChange: (lineas: LineaVenta[]) => void;
   productos: ProductoOpcion[];
   impuestos: ImpuestoOpcion[];
+  /** IVA que impone el régimen del cliente elegido (null = régimen general). */
+  ivaRegimen?: IvaRegimen | null;
 }
 
-export function EditorLineasVenta({ value, onChange, productos, impuestos }: Props) {
-  const totales = useMemo(() => totalesLineas(value, impuestos), [value, impuestos]);
+export function EditorLineasVenta({ value, onChange, productos, impuestos, ivaRegimen }: Props) {
+  const totales = useMemo(() => totalesLineas(value, impuestos, ivaRegimen), [value, impuestos, ivaRegimen]);
 
   function setLinea(i: number, cambios: Partial<LineaVenta>) {
     onChange(value.map((x, j) => (j === i ? { ...x, ...cambios } : x)));
@@ -92,13 +108,22 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos }: Pro
           <input type="number" value={l.cantidad} onChange={(e) => setLinea(i, { cantidad: Number(e.target.value) })} />
           <input type="number" step="0.0001" value={l.precioUnitario} onChange={(e) => setLinea(i, { precioUnitario: Number(e.target.value) })} />
           <input type="number" value={l.descuento} onChange={(e) => setLinea(i, { descuento: Number(e.target.value) })} />
-          <select value={l.codigoIva} onChange={(e) => setLinea(i, { codigoIva: e.target.value })}>
-            {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
-          </select>
+          {ivaRegimen && codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen) === ivaRegimen.codigo ? (
+            <select value={ivaRegimen.codigo} disabled aria-label={`IVA de la línea ${i + 1}`} title={`${ivaRegimen.nombre} (${ivaRegimen.codigo})`}>
+              <option value={ivaRegimen.codigo}>{ivaRegimen.porcentaje}%</option>
+            </select>
+          ) : (
+            <select value={l.codigoIva} aria-label={`IVA de la línea ${i + 1}`} onChange={(e) => setLinea(i, { codigoIva: e.target.value })}>
+              {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
+            </select>
+          )}
           <button className="btn small secondary" type="button" aria-label="Quitar línea" onClick={() => onChange(value.length > 1 ? value.filter((_, j) => j !== i) : value)}>×</button>
         </div>
       ))}
       <button className="btn small ghost" type="button" onClick={() => onChange([...value, { ...lineaVentaVacia }])}>+ Añadir línea</button>
+      {ivaRegimen && (
+        <p className="aviso" role="note">IVA según el régimen del cliente: {ivaRegimen.nombre} ({ivaRegimen.codigo}, {ivaRegimen.porcentaje} %).</p>
+      )}
 
       <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
         <Tot etiqueta="Base imponible" valor={eur(totales.base)} />

@@ -40,7 +40,9 @@ public sealed record DatosCliente(
     string? ObservacionesDocumentos = null,
     decimal DescuentoProntoPago = 0m,
     CondicionPortes Portes = CondicionPortes.NoAplica,
-    string? Incoterm = null);
+    string? Incoterm = null,
+    RegimenIvaCliente RegimenIva = RegimenIvaCliente.General,
+    bool ExcluirModelo347 = false);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -80,14 +82,13 @@ public sealed class CrearCliente
         cliente.Valor.EstablecerTipo(datos.Tipo);
         cliente.Valor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         cliente.Valor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
-        cliente.Valor.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);
         cliente.Valor.EstablecerActividad(datos.ActividadNegocioId);
         cliente.Valor.EstablecerComercial(datos.ComercialId);
         cliente.Valor.EstablecerTarifa(datos.TarifaId);
         cliente.Valor.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.Valor.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
         cliente.Valor.EstablecerNombreComercial(datos.NombreComercial);
-        var notas = AplicarCondicionesVenta(cliente.Valor, datos);
+        var notas = AplicarComercialYFiscal(cliente.Valor, datos);
         if (notas.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(notas.Error);
@@ -112,10 +113,11 @@ public sealed class CrearCliente
     }
 
     /// <summary>
-    /// Aplica la parte comercial de la ficha que se valida (condiciones de venta por defecto,
-    /// observaciones y si es potencial). Compartido por el alta y la modificación.
+    /// Aplica la parte de la ficha que se valida: condiciones de venta por defecto, observaciones, si es
+    /// potencial, régimen de IVA, exclusión del 347 y centros DIR3. Se llama con el domicilio y el NIF-IVA
+    /// ya puestos (el régimen depende de ellos). Compartido por el alta, la modificación y la importación.
     /// </summary>
-    internal static Resultado AplicarCondicionesVenta(Cliente cliente, DatosCliente datos)
+    internal static Resultado AplicarComercialYFiscal(Cliente cliente, DatosCliente datos)
     {
         var condiciones = cliente.EstablecerCondicionesVenta(datos.DescuentoProntoPago, datos.Portes, datos.Incoterm, datos.ObservacionesDocumentos);
         if (condiciones.EsFallo)
@@ -130,7 +132,14 @@ public sealed class CrearCliente
         }
 
         cliente.MarcarPotencial(datos.EsPotencial);
-        return Resultado.Ok();
+
+        var dir3 = cliente.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);
+        if (dir3.EsFallo)
+        {
+            return dir3;
+        }
+
+        return cliente.EstablecerFiscal(datos.RegimenIva, datos.ExcluirModelo347);
     }
 }
 
@@ -179,14 +188,13 @@ public sealed class ActualizarCliente
         cliente.EstablecerTipo(datos.Tipo);
         cliente.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         cliente.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
-        cliente.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);
         cliente.EstablecerActividad(datos.ActividadNegocioId);
         cliente.EstablecerComercial(datos.ComercialId);
         cliente.EstablecerTarifa(datos.TarifaId);
         cliente.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
         cliente.EstablecerNombreComercial(datos.NombreComercial);
-        var notas = CrearCliente.AplicarCondicionesVenta(cliente, datos);
+        var notas = CrearCliente.AplicarComercialYFiscal(cliente, datos);
         if (notas.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(notas.Error);

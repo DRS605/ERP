@@ -82,6 +82,40 @@ public sealed class ListarTiposIva
     }
 }
 
+/// <summary>
+/// Tipo de IVA de la empresa para una <b>clase</b> (entrega intracomunitaria, exportación, exento,
+/// inversión del sujeto pasivo…). Lo usan los documentos de venta de un cliente con régimen de IVA
+/// especial. Si la empresa aún no tiene catálogo, lo siembra con el estándar.
+/// </summary>
+public interface IIvaPorClase
+{
+    /// <summary>
+    /// El tipo activo de esa clase: el estándar (INTRA, EXPORT, IVA0, ISP…) si sigue activo; si no, el
+    /// primero por código. Null si la empresa no tiene ninguno activo de esa clase.
+    /// </summary>
+    Task<IvaResuelto?> PorClaseAsync(Guid empresaId, ClaseIva clase, CancellationToken ct = default);
+}
+
+/// <summary>Implementación de <see cref="IIvaPorClase"/> sobre el catálogo de la empresa.</summary>
+public sealed class IvaPorClase : IIvaPorClase
+{
+    private readonly ListarTiposIva _listar;
+
+    public IvaPorClase(ListarTiposIva listar) => _listar = listar;
+
+    public async Task<IvaResuelto?> PorClaseAsync(Guid empresaId, ClaseIva clase, CancellationToken ct = default)
+    {
+        var tipos = await _listar.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
+        var deLaClase = tipos.Where(t => t.Activo && t.Clase == clase).OrderBy(t => t.Codigo, StringComparer.Ordinal).ToList();
+        var estandar = TipoIva.Predeterminados.Where(p => p.Clase == clase).Select(p => p.Codigo).ToList();
+        var elegido = deLaClase.FirstOrDefault(t => estandar.Contains(t.Codigo, StringComparer.OrdinalIgnoreCase)) ?? deLaClase.FirstOrDefault();
+        return elegido is null
+            ? null
+            : new IvaResuelto(elegido.Codigo, elegido.Porcentaje, elegido.RecargoEquivalencia, elegido.Clase,
+                elegido.Repercute ? elegido.Porcentaje : 0m, elegido.MencionFactura);
+    }
+}
+
 /// <summary>Caso de uso: crear un tipo de IVA en la empresa.</summary>
 public sealed class CrearTipoIva
 {

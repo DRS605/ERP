@@ -111,6 +111,11 @@ $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacione
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.
 $null = Call POST "/clientes" @{ nombre = "Distribuciones Moncayo SL"; nifFiscal = "B12345609"; email = "info@moncayo.example"; esPotencial = $true; observaciones = "Conocido en la feria de Zaragoza. Pide precio del mantenimiento mensual." }
 Paso "1 cliente potencial"
+# Datos fiscales: el ayuntamiento es Administracion publica (Facturae por FACe, con sus tres codigos DIR3
+# de ejemplo) y un cliente italiano va en regimen intracomunitario (sus facturas salen con INTRA, sin IVA).
+$null = Call PUT "/clientes/$($clientes[4])" @{ esAdministracionPublica = $true; dir3OficinaContable = "L01440130"; dir3OrganoGestor = "L01440130"; dir3UnidadTramitadora = "L01440130" }
+$null = Call POST "/clientes" @{ nombre = "Ortofrutta Milano SRL"; nifFiscal = "X1234567L"; nifIva = "IT12345678901"; calle = "Via Roma 1"; codigoPostal = "20121"; poblacion = "Milano"; pais = "IT"; email = "acquisti@ortofrutta.example"; regimenIva = "Intracomunitario"; incoterm = "FCA" }
+Paso "1 cliente intracomunitario y 1 Administracion publica"
 
 # 4) Articulos.
 Write-Host "Articulos"

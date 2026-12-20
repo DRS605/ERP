@@ -456,6 +456,42 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - integración: `ClienteCondicionesVentaTests`;
     - React: `fichas-terceros.test.tsx`, `ventas.test.tsx` y `clasica/condicionesVentaCliente.test.ts`.
 
+- **T3b · Cliente: régimen de IVA, modelo 347 y DIR3.**
+  - *Antes:*
+    - la ficha no decía cómo tributan las ventas al cliente: a uno intracomunitario o de exportación
+      había que acordarse de cambiar el IVA de cada línea, y la factura React ni siquiera ofrecía INTRA
+      o EXPORT;
+    - no se podía sacar a un cliente del 347;
+    - los DIR3 de una Administración pública eran opcionales y sin formato, y FACe rechazaba luego la
+      factura;
+    - el presupuesto solo conocía los cuatro tipos de IVA fijos;
+    - la importación CSV y Excel perdía las columnas con tilde («Código postal», «Población»).
+  - *Ahora:*
+    - régimen de IVA en la ficha (general, intracomunitario, exportación, exento, ISP), coherente con el
+      domicilio y el NIF-IVA;
+    - factura (con cargos y pronto pago), pedido y presupuesto ponen el tipo del régimen en las líneas
+      sujetas, con su mención y sin recargo; sin tipo activo de esa clase, error claro;
+    - casilla «Excluir del modelo 347» con su aviso en el informe (React y clásica);
+    - DIR3 obligatorios y validados, sin bloquear fichas antiguas que no los tocan;
+    - pestaña Fiscal React completa; editores de venta React y factura clásica muestran el IVA del
+      régimen y sus totales;
+    - presupuesto con el catálogo de IVA de la empresa;
+    - importación CSV con `régimen IVA` y `excluir 347`, y cabeceras con tilde reconocidas
+      (`Nucleo.Comun.TextoPlano`);
+    - demo: el ayuntamiento como AAPP con DIR3 y un cliente italiano intracomunitario.
+  - *Fuera de T3b, a propósito:*
+    - servicios a clientes de la UE (clave S del 349, art. 69 LIVA) y el resto de casuísticas de
+      sujeción por servicios van al módulo de Impuestos;
+    - la rectificativa respeta el IVA de la factura que corrige, y el ticket (consumidor final) no usa
+      el régimen;
+    - el proveedor (su régimen y su exclusión del 347) es T5;
+    - la exención por destino (certificado de exención, zona franca) va con Impuestos.
+  - *Tests:*
+    - unitarios: `ClienteFiscalTests`, `RegimenIvaVentaTests`, `Modelo347CalculoTests`;
+    - integración: `ClienteFiscalTests` e `ImportacionCsvEndpointsTests` (cabeceras con tilde);
+    - React: `fichas-terceros.test.tsx`, `ventas.test.tsx`, `Facturas.test.tsx`, `informes.test.tsx` y
+      `clasica/regimenIvaCliente.test.ts`.
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

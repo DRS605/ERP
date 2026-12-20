@@ -19,6 +19,8 @@ const CLIENTE = {
   // T3a: condiciones de venta, notas y potencial.
   esPotencial: false, descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA",
   observaciones: "Pide siempre certificado de origen.", observacionesDocumentos: "Descargar en muelle 3.",
+  // T3b: régimen de IVA y modelo 347.
+  regimenIva: "General", excluirModelo347: false,
 };
 const OTRO = {
   ...CLIENTE, id: "c2", codigo: "13", nombre: "Bar La Plaza", nombreComercial: null, nifFiscal: "77889900D", poblacion: "Alcañiz", sujetoId: "s2",
@@ -147,7 +149,8 @@ describe("Ficha de cliente con pestañas", () => {
       calle: "Av. del Puerto 1", iban: "ES9121000418450200051332", mandatoFecha: "2026-01-15", limiteRiesgo: 30000, zonaRepartoId: "z1", tipo: "Mayorista",
     });
     expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
-    expect(Object.keys(cuerpo)).toHaveLength(34);
+    expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false });
+    expect(Object.keys(cuerpo)).toHaveLength(36);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {
@@ -300,6 +303,56 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
     fireEvent.click(casilla);
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/clientes/c2", expect.objectContaining({ esPotencial: false })));
+  });
+});
+
+describe("Ficha de cliente: pestaña Fiscal (T3b)", () => {
+  it("muestra el régimen de IVA y la exclusión del 347, y los guarda", async () => {
+    get.mockImplementation((r: string) => (r === "/clientes"
+      ? Promise.resolve([{ ...CLIENTE, regimenIva: "Exportacion", excluirModelo347: true }, OTRO])
+      : respuesta(r)));
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Fiscal"));
+    expect((screen.getByLabelText("Régimen de IVA") as HTMLSelectElement).value).toBe("Exportacion");
+    const excluir = screen.getByLabelText("Excluir del modelo 347") as HTMLInputElement;
+    expect(excluir.checked).toBe(true);
+    const opciones = Array.from((screen.getByLabelText("Régimen de IVA") as HTMLSelectElement).options).map((o) => o.value);
+    expect(opciones).toEqual(["General", "Intracomunitario", "Exportacion", "Exento", "InversionSujetoPasivo"]);
+
+    cambiar("Régimen de IVA", "Intracomunitario");
+    fireEvent.click(excluir);
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/clientes/c1", expect.objectContaining({ regimenIva: "Intracomunitario", excluirModelo347: false })));
+  });
+
+  it("si el servidor rechaza el régimen o un DIR3, la ficha salta a Fiscal", async () => {
+    put.mockRejectedValueOnce(new Error("Para venderle como intracomunitario el cliente necesita NIF-IVA y estar en otro país de la UE."));
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(screen.getByText("Guardar"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("necesita NIF-IVA");
+    expect(pestana("Fiscal")).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(pestana("Datos"));
+    put.mockRejectedValueOnce(new Error("La exportación es para clientes de fuera de la UE o de Canarias, Ceuta o Melilla: revisa el país o el código postal."));
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(pestana("Fiscal")).toHaveAttribute("aria-selected", "true"));
+
+    fireEvent.click(pestana("Datos"));
+    put.mockRejectedValueOnce(new Error("El código DIR3 de la oficina contable «X1» no es válido: son 9 caracteres, una letra y ocho letras o cifras (p. ej. L01280796)."));
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(pestana("Fiscal")).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("los DIR3 admiten como mucho 9 caracteres", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.click(pestana("Fiscal"));
+    fireEvent.click(screen.getByLabelText("Administración pública (factura electrónica por FACe)"));
+    for (const etiqueta of ["DIR3 oficina contable", "DIR3 órgano gestor", "DIR3 unidad tramitadora"]) {
+      expect(screen.getByLabelText(etiqueta)).toHaveAttribute("maxLength", "9");
+    }
   });
 });
 

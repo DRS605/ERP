@@ -5,6 +5,8 @@ import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
+import { codigoIvaEfectivo } from "../components/EditorLineasVenta";
+import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 
 interface LineaForm {
   productoId: string;
@@ -136,6 +138,12 @@ export function Facturas() {
   const recargoDeFicha = !!clientes.find((c) => c.id === clienteId)?.recargoEquivalencia;
   const conRecargo = recargo || recargoDeFicha;
 
+  // El régimen de IVA del cliente (intracomunitario, exportación, exento, ISP) fija el IVA de las
+  // líneas que llevarían cuota, igual que hará el servidor al emitir.
+  const tiposIva = useTiposIvaEmpresa(creando);
+  const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
+  const ivaLinea = useCallback((codigo: string) => codigoIvaEfectivo(codigo, impuestos, ivaRegimen), [impuestos, ivaRegimen]);
+
   // Totales en vivo de las líneas que se están tecleando. El recargo solo grava entregas de bienes
   // con IVA: ni servicios ni líneas exentas.
   const totales = useMemo(() => {
@@ -145,7 +153,8 @@ export function Facturas() {
     for (const l of lineas) {
       if (!l.descripcion.trim() && !l.productoId) continue;
       const b = (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0) * (1 - (Number(l.descuento) || 0) / 100);
-      const imp = ivaPorCodigo.get(l.codigoIva);
+      const codigo = ivaLinea(l.codigoIva);
+      const imp = ivaRegimen && codigo === ivaRegimen.codigo ? { ...ivaRegimen, recargoEquivalencia: 0 } : ivaPorCodigo.get(codigo);
       const pIva = imp?.porcentaje ?? 0;
       base += b;
       iva += b * (pIva / 100);
@@ -154,7 +163,7 @@ export function Facturas() {
     }
     rec = Math.round(rec * 100) / 100;
     return { base, iva, rec, total: base + iva + rec };
-  }, [lineas, ivaPorCodigo, conRecargo, productos]);
+  }, [lineas, ivaPorCodigo, conRecargo, productos, ivaLinea, ivaRegimen]);
 
   function abrirNueva() {
     setClienteId("");
@@ -208,7 +217,7 @@ export function Facturas() {
           cantidad: Number(l.cantidad) || 0,
           precioUnitario: Number(l.precioUnitario) || 0,
           porcentajeDescuento: Number(l.descuento) || 0,
-          codigoIva: l.codigoIva,
+          codigoIva: ivaLinea(l.codigoIva),
         })),
       });
       setCreando(false);
@@ -578,13 +587,22 @@ export function Facturas() {
                 <input type="number" value={l.cantidad} onChange={(e) => setLinea(i, { cantidad: Number(e.target.value) })} />
                 <input type="number" step="0.01" value={l.precioUnitario} onChange={(e) => setLinea(i, { precioUnitario: Number(e.target.value) })} />
                 <input type="number" value={l.descuento} onChange={(e) => setLinea(i, { descuento: Number(e.target.value) })} />
-                <select value={l.codigoIva} onChange={(e) => setLinea(i, { codigoIva: e.target.value })}>
-                  {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
-                </select>
+                {ivaRegimen && ivaLinea(l.codigoIva) === ivaRegimen.codigo ? (
+                  <select value={ivaRegimen.codigo} disabled aria-label={`IVA de la línea ${i + 1}`} title={`${ivaRegimen.nombre} (${ivaRegimen.codigo})`}>
+                    <option value={ivaRegimen.codigo}>{ivaRegimen.porcentaje}%</option>
+                  </select>
+                ) : (
+                  <select value={l.codigoIva} aria-label={`IVA de la línea ${i + 1}`} onChange={(e) => setLinea(i, { codigoIva: e.target.value })}>
+                    {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
+                  </select>
+                )}
                 <button className="btn small secondary" type="button" aria-label="Quitar línea" onClick={() => setLineas(lineas.length > 1 ? lineas.filter((_, j) => j !== i) : lineas)}>×</button>
               </div>
             ))}
             <button className="btn small ghost" type="button" onClick={() => setLineas([...lineas, { ...lineaVacia }])}>+ Añadir línea</button>
+            {ivaRegimen && (
+              <p className="aviso" role="note">IVA según el régimen del cliente: {ivaRegimen.nombre} ({ivaRegimen.codigo}, {ivaRegimen.porcentaje} %).</p>
+            )}
           </div>
 
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>

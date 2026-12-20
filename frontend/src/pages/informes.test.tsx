@@ -90,7 +90,7 @@ describe("Informes: hub de reporting", () => {
       if (r.startsWith("/informes/declaracion-anual")) return Promise.resolve({
         modelo390: {},
         modelo347: {
-          anio: 2026, umbral: 3005.06, documentosConRetencion: 2, documentosExtranjero: 1,
+          anio: 2026, umbral: 3005.06, documentosConRetencion: 2, documentosExtranjero: 1, documentosExcluidosFicha: 3,
           clientes: [{ nombre: "Gran Cliente SL", nif: "A11111111", claveOperacion: "B", codigoProvincia: "46", t1: 6050, t2: 0, t3: 0, t4: 0, importeAnual: 6050 }],
           proveedores: [{ nombre: "Taller sin ficha", nif: "B55555555", claveOperacion: "A", codigoProvincia: "99", t1: 0, t2: 4235, t3: 0, t4: 0, importeAnual: 4235 }],
         },
@@ -105,6 +105,7 @@ describe("Informes: hub de reporting", () => {
     expect(screen.getByText("46")).toBeInTheDocument();
     expect(screen.getByText(/2 documentos con retención de IRPF quedan fuera/)).toBeInTheDocument();
     expect(screen.getByText(/1 documento con un tercero de fuera de España queda fuera/)).toBeInTheDocument();
+    expect(screen.getByText(/3 facturas de clientes marcados «Excluir del modelo 347» en su ficha quedan fuera/)).toBeInTheDocument();
     expect(screen.getByText(/1 tercero sin provincia \(Taller sin ficha\)/)).toBeInTheDocument();
   });
 

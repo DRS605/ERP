@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { EditorLineasVenta, IVA_FALLBACK, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import type { RegimenIvaCliente } from "../lib/tipos";
 
 interface Resumen { id: string; nombre: string; clienteNombre: string; periodicidad: string; proximaEmision: string; activa: boolean; total: number; }
-interface Cliente { id: string; nombre: string; }
+interface Cliente { id: string; nombre: string; esPotencial?: boolean; regimenIva?: RegimenIvaCliente; }
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 const PERIODICIDADES = [["Semanal", "Semanal"], ["Mensual", "Mensual"], ["Trimestral", "Trimestral"], ["Semestral", "Semestral"], ["Anual", "Anual"]] as const;
@@ -22,6 +24,10 @@ export function FacturasRecurrentes() {
   const [nuevo, setNuevo] = useState(false);
   const [cab, setCab] = useState({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoy(), fechaFin: "", porcentajeIrpf: "0" });
   const [lineas, setLineas] = useState<LineaVenta[]>([{ ...lineaVentaVacia }]);
+  // Se muestra el IVA del régimen del cliente, pero la plantilla guarda el IVA de cada línea: el
+  // régimen se aplica al emitir cada factura (si el cliente cambia de régimen, manda el vigente).
+  const tiposIva = useTiposIvaEmpresa(nuevo);
+  const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === cab.clienteId)?.regimenIva, tiposIva), [clientes, cab.clienteId, tiposIva]);
 
   const cargar = useCallback(() => {
     api.get<Resumen[]>("/facturas-recurrentes").then(setLista).catch((e: Error) => setError(e.message));
@@ -97,7 +103,7 @@ export function FacturasRecurrentes() {
           <label htmlFor="fr_cli">Cliente</label>
           <select id="fr_cli" value={cab.clienteId} onChange={(e) => setCab({ ...cab, clienteId: e.target.value })}>
             <option value="">— Selecciona —</option>
-            {clientes.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
+            {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
           </select>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
             <div><label htmlFor="fr_prim">Primera emisión</label><input id="fr_prim" type="date" value={cab.primeraEmision} onChange={(e) => setCab({ ...cab, primeraEmision: e.target.value })} /></div>
@@ -105,7 +111,7 @@ export function FacturasRecurrentes() {
             <div><label htmlFor="fr_irpf">% IRPF</label><input id="fr_irpf" type="number" step="0.01" value={cab.porcentajeIrpf} onChange={(e) => setCab({ ...cab, porcentajeIrpf: e.target.value })} /></div>
           </div>
           <div style={{ marginTop: 12 }}><strong>Líneas de la plantilla</strong></div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} ivaRegimen={ivaRegimen} />
         </Modal>
       )}
     </div>

@@ -175,6 +175,16 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Incoterm 2020 habitual de sus ventas (null = sin indicar).</summary>
     public string? Incoterm { get; private set; }
 
+    /// <summary>
+    /// Régimen de IVA de sus ventas. Fuera del general, sus documentos llevan en todas las líneas el tipo
+    /// de IVA de la empresa de esa clase (entrega intracomunitaria, exportación, exento o inversión del
+    /// sujeto pasivo), sea cual sea el IVA del artículo.
+    /// </summary>
+    public RegimenIvaCliente RegimenIva { get; private set; }
+
+    /// <summary>Sus operaciones no se declaran en el modelo 347 (p. ej. van en otro modelo o están exentas de declarar).</summary>
+    public bool ExcluirModelo347 { get; private set; }
+
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
         EsAdministracionPublica
@@ -330,20 +340,103 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// (Oficina Contable, Órgano Gestor y Unidad Tramitadora), necesarios para remitir la factura
     /// electrónica (Facturae) a través de FACe. Si no es AAPP, se limpian los códigos.
     /// </summary>
-    public void EstablecerCentrosDir3(bool esAdministracionPublica, string? oficinaContable, string? organoGestor, string? unidadTramitadora)
+    /// <remarks>
+    /// Una AAPP necesita los tres códigos y con formato DIR3 (9 caracteres: una letra y ocho letras o
+    /// cifras). Se comprueba al marcarla como AAPP o al cambiar un código: una ficha antigua con los
+    /// códigos incompletos se puede seguir editando mientras no se toquen.
+    /// </remarks>
+    public Resultado EstablecerCentrosDir3(bool esAdministracionPublica, string? oficinaContable, string? organoGestor, string? unidadTramitadora)
     {
-        EsAdministracionPublica = esAdministracionPublica;
         if (!esAdministracionPublica)
         {
+            EsAdministracionPublica = false;
             Dir3OficinaContable = null;
             Dir3OrganoGestor = null;
             Dir3UnidadTramitadora = null;
-            return;
+            return Resultado.Ok();
         }
 
-        Dir3OficinaContable = NormalizarDir3(oficinaContable);
-        Dir3OrganoGestor = NormalizarDir3(organoGestor);
-        Dir3UnidadTramitadora = NormalizarDir3(unidadTramitadora);
+        var oc = NormalizarDir3(oficinaContable);
+        var og = NormalizarDir3(organoGestor);
+        var ut = NormalizarDir3(unidadTramitadora);
+        var cambia = !EsAdministracionPublica || oc != Dir3OficinaContable || og != Dir3OrganoGestor || ut != Dir3UnidadTramitadora;
+        if (cambia)
+        {
+            if (oc is null || og is null || ut is null)
+            {
+                return Resultado.Fallo(Error.Validacion("cliente.dir3_incompleto",
+                    "Una Administración pública necesita sus tres códigos DIR3: oficina contable, órgano gestor y unidad tramitadora."));
+            }
+
+            foreach (var (codigo, rol) in new[] { (oc, "oficina contable"), (og, "órgano gestor"), (ut, "unidad tramitadora") })
+            {
+                if (!EsCodigoDir3(codigo))
+                {
+                    return Resultado.Fallo(Error.Validacion("cliente.dir3_invalido",
+                        $"El código DIR3 de la {rol} «{codigo}» no es válido: son 9 caracteres, una letra y ocho letras o cifras (p. ej. L01280796)."));
+                }
+            }
+        }
+
+        EsAdministracionPublica = true;
+        Dir3OficinaContable = oc;
+        Dir3OrganoGestor = og;
+        Dir3UnidadTramitadora = ut;
+        return Resultado.Ok();
+    }
+
+    /// <summary>¿Tiene forma de código DIR3? Nueve caracteres: una letra y ocho letras o cifras.</summary>
+    public static bool EsCodigoDir3(string? codigo) =>
+        codigo is { Length: 9 } c && char.IsAsciiLetterUpper(c[0]) && c.Skip(1).All(ch => char.IsAsciiDigit(ch) || char.IsAsciiLetterUpper(ch));
+
+    /// <summary>
+    /// Fija el régimen de IVA de sus ventas y si queda fuera del modelo 347. El régimen intracomunitario
+    /// pide NIF-IVA y un país de la UE distinto de España; la exportación, un cliente fuera de la UE o en
+    /// Canarias, Ceuta o Melilla. Por eso se llama con el domicilio y el NIF-IVA ya puestos.
+    /// </summary>
+    public Resultado EstablecerFiscal(RegimenIvaCliente regimenIva, bool excluirModelo347)
+    {
+        if (!Enum.IsDefined(regimenIva))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.regimen_iva_invalido",
+                "El régimen de IVA no es válido: general, intracomunitario, exportación, exento o inversión del sujeto pasivo."));
+        }
+
+        var pais = PaisesUe.Normalizar(Direccion.Pais);
+        if (regimenIva == RegimenIvaCliente.Intracomunitario)
+        {
+            var paisOperador = pais.Length > 0 ? pais : PaisesUe.Normalizar(NifIva is { Length: >= 2 } n ? n[..2] : null);
+            if (NifIva is null || paisOperador == "ES" || !PaisesUe.Contiene(paisOperador))
+            {
+                return Resultado.Fallo(Error.Validacion("cliente.regimen_intracomunitario",
+                    "Para venderle como intracomunitario el cliente necesita NIF-IVA y estar en otro país de la UE."));
+            }
+        }
+
+        if (regimenIva == RegimenIvaCliente.Exportacion && !FueraDelTerritorioIva(pais, Direccion.CodigoPostal))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.regimen_exportacion",
+                "La exportación es para clientes de fuera de la UE o de Canarias, Ceuta o Melilla: revisa el país o el código postal."));
+        }
+
+        RegimenIva = regimenIva;
+        ExcluirModelo347 = excluirModelo347;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// ¿El domicilio está fuera del territorio de aplicación del IVA de la UE? Un país de fuera de la UE,
+    /// o Canarias (CP 35 y 38), Ceuta (51) y Melilla (52).
+    /// </summary>
+    private static bool FueraDelTerritorioIva(string pais, string? codigoPostal)
+    {
+        if (pais.Length > 0 && pais != "ES")
+        {
+            return !PaisesUe.Contiene(pais);
+        }
+
+        var cp = codigoPostal?.Trim() ?? string.Empty;
+        return cp.Length >= 2 && cp[..2] is "35" or "38" or "51" or "52";
     }
 
     public static Resultado<Cliente> Crear(

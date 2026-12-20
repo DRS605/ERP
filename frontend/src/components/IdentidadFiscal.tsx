@@ -166,7 +166,8 @@ export function pestanaDeError(mensaje: string, porDefecto = "datos"): string {
   if (m.startsWith("persona de contacto")) return "personas";
   if (m.startsWith("dirección")) return "direcciones";
   if (m.includes("iban") || m.includes("mandato") || m.includes("bic")) return "bancos";
-  if (m.includes("dir3") || m.includes("irpf") || m.includes("retención") || m.includes("recargo")) return "fiscal";
+  if (m.includes("dir3") || m.includes("irpf") || m.includes("retención") || m.includes("recargo")
+    || m.includes("régimen de iva") || m.includes("intracomunitario") || m.includes("exportación") || m.includes("347")) return "fiscal";
   if (m.includes("código postal") || m.includes("provincia")) return "datos";
   if (m.includes("email") || m.includes("correo") || m.includes("teléfono") || m.includes("móvil") || m.includes("fax") || m.includes("web")) return "contacto";
   if (m.includes("observaciones")) return "notas";

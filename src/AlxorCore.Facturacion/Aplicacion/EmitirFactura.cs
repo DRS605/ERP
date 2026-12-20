@@ -101,6 +101,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
     private readonly AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones _aprobaciones;
     private readonly IRepositorioSolicitudFactura _solicitudesFactura;
+    private readonly IIvaPorClase _ivaPorClase;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de facturas de venta.</summary>
@@ -131,8 +132,10 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.IAjustes ajustes,
         AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones aprobaciones,
         IRepositorioSolicitudFactura solicitudesFactura,
+        IIvaPorClase ivaPorClase,
         IReloj reloj)
     {
+        _ivaPorClase = ivaPorClase;
         _control = control;
         _cargosDefecto = cargosDefecto;
         _ajustes = ajustes;
@@ -234,7 +237,17 @@ public sealed class EmitirFactura
         // quien emite. Así lo heredan todos los caminos que facturan (pedido, albarán, presupuesto,
         // recurrente, proyecto) aunque no lo indiquen; el comando solo puede añadirlo.
         var recargoEquivalencia = comando.RecargoEquivalencia || cliente.RecargoEquivalencia;
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto).ConfigureAwait(false);
+
+        // Régimen de IVA de la ficha (intracomunitario, exportación, exento, ISP): fija el IVA de las
+        // líneas sujetas, de los cargos y del abono por pronto pago, venga la factura de donde venga.
+        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
+        {
+            return Resultado.Fallo<FacturaDto>(regimen.Error);
+        }
+
+        var ivaRegimen = regimen.Valor;
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto, ivaRegimen: ivaRegimen).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
@@ -290,7 +303,7 @@ public sealed class EmitirFactura
 
             if (cargoComandos.Count > 0)
             {
-                var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
+                var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, ivaRegimen: ivaRegimen).ConfigureAwait(false);
                 if (resCargos.EsFallo)
                 {
                     return Resultado.Fallo<FacturaDto>(resCargos.Error);
@@ -538,7 +551,7 @@ internal static class ResolucionLineasFactura
         IReadOnlyList<LineaComando> lineas, IConsultaProductos productos, CancellationToken ct, bool recargoEquivalencia = false,
         Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null,
-        string? ivaDefecto = null)
+        string? ivaDefecto = null, IvaResuelto? ivaRegimen = null)
     {
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
@@ -615,6 +628,15 @@ internal static class ResolucionLineasFactura
                 codigoResuelto = impuesto.Valor.Codigo;
                 porcentaje = impuesto.Valor.Porcentaje;
                 porcentajeRecargo = aplicaRecargo && porcentaje > 0m ? Impuesto.RecargoEquivalencia(impuesto.Valor.Porcentaje) : 0m;
+            }
+
+            // Régimen de IVA del cliente (intracomunitario, exportación, exento, ISP): las líneas que
+            // llevarían cuota pasan al tipo del régimen; las ya exentas o no sujetas se quedan como están.
+            if (ivaRegimen is not null && porcentaje > 0m)
+            {
+                codigoResuelto = ivaRegimen.Codigo;
+                porcentaje = ivaRegimen.PorcentajeRepercutido;
+                porcentajeRecargo = aplicaRecargo && porcentaje > 0m ? ivaRegimen.RecargoEquivalencia : 0m;
             }
 
             resueltas.Add(new NuevaLinea(

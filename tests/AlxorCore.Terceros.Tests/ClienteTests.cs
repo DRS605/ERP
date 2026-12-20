@@ -92,10 +92,15 @@ public class ClienteTests
     }
 
     [Fact]
-    public void Administracion_publica_sin_todos_los_centros_no_esta_completa()
+    public void Administracion_publica_sin_todos_los_centros_se_rechaza()
     {
         var cliente = Cliente.Crear(Empresa, "Ayuntamiento", "P2800000H", null, Direccion.Vacia, 0m, Reloj).Valor;
-        cliente.EstablecerCentrosDir3(true, "L01280796", null, null);
+
+        var r = cliente.EstablecerCentrosDir3(true, "L01280796", null, null);
+
+        r.EsFallo.Should().BeTrue();
+        r.Error.Codigo.Should().Be("cliente.dir3_incompleto");
+        cliente.EsAdministracionPublica.Should().BeFalse();
         cliente.CentrosDir3Completos.Should().BeFalse();
     }
 }

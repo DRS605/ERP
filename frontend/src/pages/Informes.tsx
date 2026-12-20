@@ -32,6 +32,8 @@ function avisos347(d: Resp): string[] {
   const extranjero = Number(m.documentosExtranjero ?? 0);
   if (conRetencion > 0) avisos.push(plural(conRetencion, "documento con retención de IRPF queda fuera: se declara en el 190 o el 180.", "documentos con retención de IRPF quedan fuera: se declaran en el 190 o el 180."));
   if (extranjero > 0) avisos.push(plural(extranjero, "documento con un tercero de fuera de España queda fuera: va al 349 o es una exportación o importación.", "documentos con terceros de fuera de España quedan fuera: van al 349 o son exportaciones o importaciones."));
+  const excluidosFicha = Number(m.documentosExcluidosFicha ?? 0);
+  if (excluidosFicha > 0) avisos.push(plural(excluidosFicha, "factura de un cliente marcado «Excluir del modelo 347» en su ficha queda fuera.", "facturas de clientes marcados «Excluir del modelo 347» en su ficha quedan fuera."));
   const sinProvincia = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => l.codigoProvincia === "99");
   if (sinProvincia.length > 0) avisos.push(`${plural(sinProvincia.length, "tercero sin provincia", "terceros sin provincia")} (${sinProvincia.map((l) => String(l.nombre)).join(", ")}): completa el código postal en su ficha antes de presentar.`);
   const sinNif = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => !l.nif);

@@ -73,7 +73,14 @@ export interface Cliente {
   portes?: CondicionPortes;
   /** Incoterm 2020 habitual (EXW, FCA, FOB…). */
   incoterm?: string | null;
+  /** Régimen de IVA de sus ventas: fuera del general fija el IVA de las líneas sujetas. */
+  regimenIva?: RegimenIvaCliente;
+  /** Sus facturas no entran en el modelo 347. */
+  excluirModelo347?: boolean;
 }
+
+/** Régimen de IVA del cliente (mismos valores que RegimenIvaCliente del servidor). */
+export type RegimenIvaCliente = "General" | "Intracomunitario" | "Exportacion" | "Exento" | "InversionSujetoPasivo";
 
 /** Quién paga el transporte en los documentos de venta. */
 export type CondicionPortes = "NoAplica" | "Pagados" | "Debidos";

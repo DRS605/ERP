@@ -33,6 +33,10 @@ enrutar la factura. Se guardan en el **cliente**:
 - `Dir3OficinaContable` (rol fiscal **01**), `Dir3OrganoGestor` (**02**), `Dir3UnidadTramitadora`
   (**03**) — los tres códigos DIR3 que facilita el propio organismo.
 
+Desde T3b los tres son **obligatorios** en una AAPP y se validan: 9 caracteres, una letra y ocho
+letras o cifras (`cliente.dir3_incompleto`, `cliente.dir3_invalido`). Una ficha antigua incompleta se
+puede seguir editando mientras no se toquen sus códigos (ver `terceros.md`).
+
 Si el cliente es AAPP y tiene los tres códigos (`CentrosDir3Completos`), el XML incluye el bloque
 `AdministrativeCentres` con los tres centros y su rol. Un cliente privado no lleva centros. Los
 códigos son **metadatos de enrutado**, no datos fiscales congelados: se leen del cliente en el

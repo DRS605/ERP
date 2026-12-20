@@ -61,6 +61,42 @@ describe("Facturas (alta enganchada con Artículos)", () => {
   });
 });
 
+describe("Facturas: régimen de IVA del cliente (T3b)", () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+    post.mockResolvedValue({});
+    get.mockImplementation((ruta: string) => {
+      if (ruta === "/clientes") return Promise.resolve([...CLIENTES, { id: "c8", nombre: "Export Inc", regimenIva: "Exportacion", recargoEquivalencia: true }]);
+      if (ruta === "/tipos-iva") return Promise.resolve([
+        { codigo: "IVA21", nombre: "IVA general (21%)", porcentaje: 21, clase: "Ordinario", activo: true, repercute: true },
+        { codigo: "EXPORT", nombre: "Exportación exenta", porcentaje: 0, clase: "Exportacion", activo: true, repercute: false },
+      ]);
+      return respuesta(ruta);
+    });
+  });
+
+  it("una factura a un cliente de exportación va sin IVA ni recargo y envía EXPORT", async () => {
+    montar();
+    await screen.findByText("FA2026/000001");
+    fireEvent.click(screen.getByText("+ Nueva factura"));
+    await screen.findByRole("option", { name: "Export Inc" });
+    fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "c8" } });
+    const comboArticulo = (await screen.findByRole("option", { name: /Agua 1L/ })).closest("select")!;
+    fireEvent.change(comboArticulo, { target: { value: "p1" } });
+
+    expect(await screen.findByRole("note")).toHaveTextContent("Exportación exenta (EXPORT, 0 %)");
+    expect((screen.getByLabelText("IVA de la línea 1") as HTMLSelectElement).value).toBe("EXPORT");
+    expect(screen.queryByText("Recargo de equivalencia", { selector: "span" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("10,00 €").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText("Emitir factura"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas", expect.objectContaining({
+      clienteId: "c8", lineas: [expect.objectContaining({ codigoIva: "EXPORT" })],
+    })));
+  });
+});
+
 describe("Facturas (detalle con el contenido legal)", () => {
   const RECTIFICATIVA = {
     ...FACTURAS[0],

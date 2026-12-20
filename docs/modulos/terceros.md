@@ -432,6 +432,94 @@ existían no se emiten mientras el cliente sea potencial.
   - `ventas.test.tsx`: potencial deshabilitado en el pedido;
   - `clasica/condicionesVentaCliente.test.ts`: propuesta y envío en la factura clásica.
 
+## Régimen de IVA, modelo 347 y códigos DIR3 (T3b)
+
+La pestaña **Fiscal** de la ficha de cliente reúne cómo tributan sus ventas.
+
+| Dato | Campo | Reglas |
+|---|---|---|
+| Régimen de IVA | `RegimenIva` | `General` · `Intracomunitario` · `Exportacion` · `Exento` · `InversionSujetoPasivo` (`cliente.regimen_iva_invalido`) |
+| Excluir del modelo 347 | `ExcluirModelo347` | sus facturas no entran en el 347 |
+| Administración pública | `EsAdministracionPublica` + tres `Dir3…` | los tres códigos son obligatorios y tienen formato DIR3 |
+| Retención IRPF y recargo de equivalencia | ya existían | sin cambios |
+
+**Coherencia del régimen** (se comprueba con el domicilio y el NIF-IVA ya puestos):
+
+- **Intracomunitario** (art. 25 LIVA): pide NIF-IVA y un país de la UE distinto de España. El país es
+  el del domicilio o, en fichas antiguas sin país, el prefijo del NIF-IVA (`cliente.regimen_intracomunitario`).
+- **Exportación** (art. 21 LIVA): cliente de fuera de la UE, o de Canarias, Ceuta o Melilla (código
+  postal 35, 38, 51 o 52) (`cliente.regimen_exportacion`).
+- **Exento** (art. 20) e **inversión del sujeto pasivo** (art. 84): no dependen del domicilio.
+
+**DIR3.** Una Administración pública necesita los tres códigos (oficina contable, órgano gestor, unidad
+tramitadora): `cliente.dir3_incompleto`. Cada uno tiene 9 caracteres, una letra y ocho letras o
+cifras, y se guarda en mayúsculas: `cliente.dir3_invalido`, con el rol y el código en el mensaje. Se
+comprueba al marcarla como AAPP o al cambiar un código. Una ficha antigua con los códigos incompletos se
+puede seguir editando (email, condiciones…) mientras no se toquen. Al desmarcar AAPP se borran.
+
+### Qué hace el régimen en las ventas
+
+Con un régimen distinto del general, las líneas **que llevarían cuota** de sus documentos pasan al tipo
+de IVA de la empresa de esa clase de IVA; las que ya iban exentas o no sujetas se quedan como están.
+
+| Régimen | Clase de IVA | Tipo estándar |
+|---|---|---|
+| Intracomunitario | `Intracomunitario` | `INTRA` |
+| Exportación | `Exportacion` | `EXPORT` |
+| Exento | `Exento` | `IVA0` |
+| Inversión del sujeto pasivo | `InversionSujetoPasivo` | `ISP` |
+
+- Se usa el tipo estándar si está activo; si no, el primer tipo activo de la clase por código
+  (`Catalogo.IIvaPorClase`). Si la empresa no tiene ninguno activo, el documento no se crea: 400
+  `venta.regimen_iva_sin_tipo`, con el cliente y dónde arreglarlo.
+- Se aplica en la **factura** (también los cargos y el abono por pronto pago, y por tanto en las
+  facturas de pedidos, presupuestos y recurrentes), en el **pedido** (líneas y cargos) y en el
+  **presupuesto**. La factura lleva la mención legal del tipo (art. 25, 21, 20 u 84).
+- Ninguno de esos tipos lleva cuota, así que tampoco recargo de equivalencia, aunque la ficha lo tenga.
+- La rectificativa no lo aplica: corrige la factura original con el IVA de sus líneas. El ticket
+  tampoco: es una factura simplificada a consumidor final.
+- La plantilla de una factura recurrente guarda el IVA de cada línea. El régimen se aplica al emitir,
+  así que si el cliente cambia de régimen manda el vigente.
+
+**Modelo 347.** Las facturas de un cliente con `ExcluirModelo347` quedan fuera del 347 y el resumen las
+cuenta en `DocumentosExcluidosFicha` (ver `modelo-347.md`).
+
+### Pantallas
+
+- **Ficha React, pestaña Fiscal:** selector «Régimen de IVA», casilla «Excluir del modelo 347» y los
+  DIR3 limitados a 9 caracteres. Los errores de régimen, DIR3 y 347 llevan a esta pestaña.
+- **Factura, pedido, presupuesto y factura recurrente React:** con un cliente de régimen especial, el
+  IVA de las líneas sujetas aparece fijado al del régimen (`INTRA`, `EXPORT`…), los totales ya van sin
+  cuota y un aviso dice qué régimen se aplica. Factura, pedido y presupuesto envían ese código.
+- **Factura clásica:** la cabecera avisa del régimen («IVA según su régimen: exportación exenta») y los
+  totales y el desglose ya van sin cuota ni recargo.
+- **Importación CSV:** columnas `régimen IVA` (general, intracomunitario/UE, exportación, exento,
+  ISP/inversión; un valor desconocido marca la fila con su error) y `excluir 347` (sí/no).
+
+### Persistencia y tests
+
+- **Persistencia:** `terceros.cliente` gana `regimen_iva` (texto, `General` en los clientes que ya
+  existían) y `excluir_modelo_347`. Migración `ClienteFiscal`.
+- **Unitarios:**
+  - `ClienteFiscalTests` (Terceros): coherencia de cada régimen, formato DIR3, normalización, ficha
+    antigua;
+  - `RegimenIvaVentaTests` (Facturación): clase por régimen, falta de tipo, líneas con y sin cuota,
+    código del pedido;
+  - `Modelo347CalculoTests` (Informes): exclusión por ficha.
+- **Integración** (`ClienteFiscalTests`):
+  - ida y vuelta y PUT parcial;
+  - 400 con su código (régimen y DIR3);
+  - factura intracomunitaria con cargos, pronto pago y una línea no sujeta;
+  - cada régimen con su tipo, sin cuota ni recargo, y su mención;
+  - pedido y su factura; presupuesto (régimen y catálogo de la empresa);
+  - empresa sin tipo activo;
+  - 347;
+  - DIR3 de una ficha antigua;
+  - importación CSV.
+- **React:** `fichas-terceros.test.tsx` (pestaña Fiscal), `ventas.test.tsx` (editor y pedido),
+  `Facturas.test.tsx` (exportación), `informes.test.tsx` (aviso del 347) y
+  `clasica/regimenIvaCliente.test.ts`.
+
 ## Código de cliente y proveedor
 
 Cada cliente y proveedor tiene un **código** propio, único por grupo, que es la parte significativa de

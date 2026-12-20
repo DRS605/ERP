@@ -73,6 +73,22 @@ public static class ImportacionCsv
             : Nucleo.Comun.CondicionPortes.NoAplica;
     }
 
+    /// <summary>
+    /// Régimen de IVA del cliente: vacío o «general»; «intracomunitario»/«UE»; «exportación»; «exento»;
+    /// «ISP»/«inversión del sujeto pasivo» (basta el principio, sin importar tildes). Un valor que no
+    /// encaja devuelve un régimen inexistente para que la fila se rechace con el motivo.
+    /// </summary>
+    public static Terceros.Dominio.RegimenIvaCliente RegimenIva(string? valor)
+    {
+        var v = LectorCsv.Normalizar(valor ?? string.Empty).ToUpperInvariant();
+        return v.Length == 0 || v.StartsWith("GEN", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaCliente.General
+            : v.StartsWith("INTRA", StringComparison.Ordinal) || v == "UE" ? Terceros.Dominio.RegimenIvaCliente.Intracomunitario
+            : v.StartsWith("EXPORT", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaCliente.Exportacion
+            : v.StartsWith("EXENT", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaCliente.Exento
+            : v == "ISP" || v.StartsWith("INVERSION", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaCliente.InversionSujetoPasivo
+            : (Terceros.Dominio.RegimenIvaCliente)(-1);
+    }
+
     /// <summary>Normaliza un valor de IVA (21, "21%", "IVA21") al código del catálogo (IVA21…).</summary>
     public static string? CodigoIva(string? valor)
     {

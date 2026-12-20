@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
-import { EditorLineasVenta, IVA_FALLBACK, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, IVA_FALLBACK, codigoIvaEfectivo, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
 interface LineaDet {
@@ -59,6 +60,9 @@ export function PedidosVenta() {
   const [impuestos, setImpuestos] = useState<ImpuestoOpcion[]>(IVA_FALLBACK);
   const [clienteId, setClienteId] = useState("");
   const [lineas, setLineas] = useState<LineaVenta[]>([{ ...lineaVentaVacia }]);
+  // El régimen de IVA del cliente (intracomunitario, exportación…) fija el IVA de las líneas sujetas.
+  const tiposIva = useTiposIvaEmpresa(creando);
+  const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
 
   const cargar = useCallback(() => {
     api.get<Pedido[]>("/pedidos-venta").then(setLista).catch((e: Error) => setError(e.message));
@@ -79,7 +83,7 @@ export function PedidosVenta() {
     if (!utiles.length) { toast("Añade al menos una línea.", "err"); return; }
     await api.post("/pedidos-venta", {
       clienteId,
-      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion, cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0, porcentajeDescuento: Number(l.descuento) || 0, codigoIva: l.codigoIva })),
+      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion, cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0, porcentajeDescuento: Number(l.descuento) || 0, codigoIva: codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen) })),
     });
     setCreando(false);
     toast("Pedido creado.", "ok");
@@ -196,7 +200,7 @@ export function PedidosVenta() {
             <option value="">— Selecciona un cliente —</option>
             {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
           </select>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} ivaRegimen={ivaRegimen} />
         </Modal>
       )}
     </div>

@@ -125,11 +125,16 @@ public sealed class CrearPedidoVenta
     private readonly IReloj _reloj;
     private readonly IRepositorioComerciales _comerciales;
     private readonly IRepositorioTransportistas _transportistas;
+    private readonly AlxorCore.Catalogo.Aplicacion.IIvaPorClase _ivaPorClase;
+    private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
 
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
         IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
-        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas)
+        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas,
+        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva)
     {
+        _ivaPorClase = ivaPorClase;
+        _resolverIva = resolverIva;
         _pedidos = pedidos;
         _presupuestos = presupuestos;
         _clientes = clientes;
@@ -177,6 +182,33 @@ public sealed class CrearPedidoVenta
         return (comercialId, comercialNombre, transportistaId, transportistaNombre);
     }
 
+    /// <summary>
+    /// Aplica el régimen de IVA de la ficha del cliente (intracomunitario, exportación, exento, ISP) a
+    /// los códigos de IVA de las líneas: las que llevarían cuota pasan al tipo del régimen.
+    /// </summary>
+    private async Task<Resultado<List<(Guid?, string, decimal, decimal, decimal, string)>>> AplicarRegimenAsync(
+        Guid empresaId, ClienteDto? cliente, List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct)
+    {
+        if (cliente is null)
+        {
+            return Resultado.Ok(lineas);
+        }
+
+        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
+        {
+            return Resultado.Fallo<List<(Guid?, string, decimal, decimal, decimal, string)>>(regimen.Error);
+        }
+
+        var resultado = new List<(Guid?, string, decimal, decimal, decimal, string)>(lineas.Count);
+        foreach (var l in lineas)
+        {
+            resultado.Add(l with { Item6 = await RegimenIvaVenta.CodigoLineaAsync(empresaId, l.Item6, regimen.Valor, _resolverIva, ct).ConfigureAwait(false) });
+        }
+
+        return Resultado.Ok(resultado);
+    }
+
     /// <summary>Veta el pedido si el cliente está bloqueado para ventas en la empresa activa; null si no lo está.</summary>
     private async Task<Error?> BloqueoVentasAsync(Guid? sujetoId, DateOnly? fechaOpt, CancellationToken ct)
     {
@@ -209,8 +241,24 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
 
-        var lineas = (comando.Lineas ?? Array.Empty<LineaPedidoVentaComando>())
-            .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva ?? "IVA21")).ToList();
+        var lineasRegimen = await AplicarRegimenAsync(empresaId, cliente, (comando.Lineas ?? Array.Empty<LineaPedidoVentaComando>())
+            .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim())).ToList(), ct).ConfigureAwait(false);
+        if (lineasRegimen.EsFallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(lineasRegimen.Error);
+        }
+
+        // Los cargos y abonos siguen el mismo régimen que las líneas (se reutiliza la misma conversión).
+        var cargosRegimen = await AplicarRegimenAsync(empresaId, cliente, (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
+            .Select(c => ((Guid?)null, c.Concepto, c.Valor, 0m, 0m, string.IsNullOrWhiteSpace(c.CodigoIva) ? "IVA21" : c.CodigoIva.Trim())).ToList(), ct).ConfigureAwait(false);
+        if (cargosRegimen.EsFallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(cargosRegimen.Error);
+        }
+
+        var lineas = lineasRegimen.Valor;
+        var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
+            .Select((c, i) => (c.Concepto, c.Valor, (string?)cargosRegimen.Valor[i].Item6, c.Porcentaje, c.EsAbono)).ToList();
         var cabecera = await ResolverCabeceraAsync(cliente, comando.ComercialId, comando.ComercialNombre, comando.TransportistaId, comando.TransportistaNombre, ct).ConfigureAwait(false);
 
         return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct, p =>
@@ -220,8 +268,6 @@ public sealed class CrearPedidoVenta
             p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
             p.EstablecerCentroCoste(comando.CentroCosteId);
             p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
-            var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
-                .Select(c => (c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList();
             return p.EstablecerCargos(cargos);
         }).ConfigureAwait(false);
     }
@@ -256,8 +302,14 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
 
-        var lineas = presupuesto.Lineas
-            .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva)).ToList();
+        var lineasRegimen = await AplicarRegimenAsync(empresaId, cliente, presupuesto.Lineas
+            .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva)).ToList(), ct).ConfigureAwait(false);
+        if (lineasRegimen.EsFallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(lineasRegimen.Error);
+        }
+
+        var lineas = lineasRegimen.Valor;
 
         // El presupuesto no lleva cabecera comercial: el pedido toma la de la ficha del cliente.
         var cabecera = cliente is null

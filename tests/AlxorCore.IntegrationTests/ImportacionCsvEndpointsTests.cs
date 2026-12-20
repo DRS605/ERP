@@ -13,7 +13,7 @@ public sealed class ImportacionCsvEndpointsTests : IClassFixture<FabricaApiPrueb
 
     private sealed record ErrorFila(int Fila, string Mensaje);
     private sealed record ResultadoImportacion(int Total, int Correctas, int Importadas, bool Previsualizacion, IReadOnlyList<ErrorFila> Errores);
-    private sealed record ClienteResp(Guid Id, string Nombre);
+    private sealed record ClienteResp(Guid Id, string Nombre, string? CodigoPostal = null, string? Poblacion = null);
     private sealed record ProductoResp(Guid Id, string Nombre, string? Referencia);
     private sealed record ProveedorResp(Guid Id, string Nombre);
 
@@ -68,6 +68,23 @@ public sealed class ImportacionCsvEndpointsTests : IClassFixture<FabricaApiPrueb
         var lista = await cliente.GetFromJsonAsync<List<ClienteResp>>("/clientes");
         lista.Should().HaveCount(2);
         lista.Should().Contain(c => c.Nombre == "Café Central SL");
+    }
+
+    [Fact]
+    public async Task Reconoce_las_cabeceras_con_tildes_y_mayusculas()
+    {
+        // Antes la normalización Unicode no quitaba tildes con InvariantGlobalization y estas columnas se perdían.
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var csv = "Razón social;Código Postal;Población\nHuerta Ñoras SL;30161;Llano de Brujas";
+
+        var r = await (await cliente.PostAsJsonAsync("/clientes/importar", new { Contenido = csv, Previsualizar = false }))
+            .Content.ReadFromJsonAsync<ResultadoImportacion>();
+
+        r!.Importadas.Should().Be(1, string.Join(" | ", r.Errores.Select(e => e.Mensaje)));
+        var c = (await cliente.GetFromJsonAsync<List<ClienteResp>>("/clientes"))!.Single();
+        c.Nombre.Should().Be("Huerta Ñoras SL");
+        c.CodigoPostal.Should().Be("30161");
+        c.Poblacion.Should().Be("Llano de Brujas");
     }
 
     [Fact]

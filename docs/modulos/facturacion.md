@@ -322,6 +322,20 @@ tenga. La lista de Incoterms es `Nucleo.Comun.Incoterms`. El PDF imprime *Entreg
 modal ofrece los tres selectores y la ficha de detalle los muestra. El **importe** de los portes, si se
 cobra, se sigue añadiendo como un **cargo** de documento (sección *Cargos y descuentos*).
 
+## Régimen de IVA del cliente
+
+Si la ficha del cliente tiene un régimen de IVA especial (intracomunitario, exportación, exento o
+inversión del sujeto pasivo), la factura, el pedido y el presupuesto ponen en sus líneas **que
+llevarían cuota** el tipo de IVA de la empresa de esa clase (`INTRA`, `EXPORT`, `IVA0`, `ISP` o el
+primero activo de la clase). En la factura también los cargos y el abono por pronto pago. Las líneas ya
+exentas o no sujetas se quedan como están. La mención legal del tipo sale en la factura. Sin un tipo
+activo de esa clase el documento no se crea (`venta.regimen_iva_sin_tipo`). Lo resuelve
+`RegimenIvaVenta`, y `ResolucionLineasFactura.ResolverAsync` recibe el tipo en `ivaRegimen`. Detalle en
+`terceros.md` (T3b).
+
+El **presupuesto** resuelve ahora el IVA con el catálogo de la empresa, como la factura: antes solo
+admitía los cuatro tipos fijos (IVA21, IVA10, IVA4, IVA0).
+
 ## Descuento por pronto pago
 
 La cabecera admite un **descuento por pronto pago** (`DescuentoProntoPago`, 0–100 %). Es un descuento

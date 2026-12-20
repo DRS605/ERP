@@ -40,13 +40,18 @@ public sealed record Modelo347LineaDto(
 /// (349 si son de la UE con NIF-IVA; exportaciones e importaciones en otro caso).
 /// <paramref name="DocumentosConRetencion"/> y <paramref name="DocumentosExtranjero"/> cuentan los
 /// documentos excluidos por cada motivo.</para>
+///
+/// <para>También quedan fuera las facturas de los clientes marcados en su ficha como «excluir del
+/// modelo 347» (p. ej. operaciones que la gestoría declara por otra vía); las cuenta
+/// <paramref name="DocumentosExcluidosFicha"/>.</para>
 /// </summary>
 public sealed record Modelo347Dto(
     int Anio, decimal Umbral,
     IReadOnlyList<Modelo347LineaDto> Clientes,
     IReadOnlyList<Modelo347LineaDto> Proveedores,
     int DocumentosConRetencion = 0,
-    int DocumentosExtranjero = 0);
+    int DocumentosExtranjero = 0,
+    int DocumentosExcluidosFicha = 0);
 
 /// <summary>Declaraciones anuales de una empresa: modelo 390 (IVA) y modelo 347 (operaciones con terceros).</summary>
 public sealed record DeclaracionAnualDto(Modelo390Dto Modelo390, Modelo347Dto Modelo347);
@@ -141,6 +146,7 @@ public sealed class GenerarDeclaracionAnual
     {
         var conRetencion = 0;
         var extranjero = 0;
+        var excluidosFicha = 0;
 
         // Clientes: la factura congela nombre y NIF; el domicilio (provincia, país) y el NIF-IVA se
         // toman de la ficha, buscada por id y, si no, por NIF.
@@ -166,6 +172,10 @@ public sealed class GenerarDeclaracionAnual
             else if (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva))
             {
                 extranjero++;
+            }
+            else if (ficha is { ExcluirModelo347: true })
+            {
+                excluidosFicha++;
             }
             else
             {
@@ -228,7 +238,7 @@ public sealed class GenerarDeclaracionAnual
             .OrderByDescending(l => l.ImporteAnual)
             .ToList();
 
-        return new Modelo347Dto(anio, Umbral347, clientesLinea, proveedoresLinea, conRetencion, extranjero);
+        return new Modelo347Dto(anio, Umbral347, clientesLinea, proveedoresLinea, conRetencion, extranjero, excluidosFicha);
     }
 
     /// <summary>

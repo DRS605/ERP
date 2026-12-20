@@ -7,7 +7,8 @@ import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from 
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
-import type { Cliente, CondicionPortes, Opcion } from "../lib/tipos";
+import { REGIMENES_IVA } from "../lib/regimenIva";
+import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
 
 /** Todos los campos editables de la ficha (DatosCliente), como texto para los controles. */
 interface Formulario {
@@ -45,6 +46,8 @@ interface Formulario {
   incoterm: string;
   observaciones: string;
   observacionesDocumentos: string;
+  regimenIva: RegimenIvaCliente;
+  excluirModelo347: boolean;
 }
 
 const vacio: Formulario = {
@@ -55,6 +58,7 @@ const vacio: Formulario = {
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   iban: "", mandatoReferencia: "", mandatoFecha: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", observaciones: "", observacionesDocumentos: "",
+  regimenIva: "General", excluirModelo347: false,
 };
 
 function desde(c: Cliente): Formulario {
@@ -93,6 +97,8 @@ function desde(c: Cliente): Formulario {
     incoterm: c.incoterm ?? "",
     observaciones: c.observaciones ?? "",
     observacionesDocumentos: c.observacionesDocumentos ?? "",
+    regimenIva: c.regimenIva ?? "General",
+    excluirModelo347: !!c.excluirModelo347,
   };
 }
 
@@ -138,6 +144,8 @@ function cuerpo(f: Formulario) {
     incoterm: ref(f.incoterm),
     observaciones: notas(f.observaciones),
     observacionesDocumentos: notas(f.observacionesDocumentos),
+    regimenIva: f.regimenIva,
+    excluirModelo347: f.excluirModelo347,
   };
 }
 
@@ -410,13 +418,26 @@ export function Clientes() {
       titulo: "Fiscal",
       contenido: (
         <div className="rejilla">
+          <Campo etiqueta="Régimen de IVA" id="c_regimen" ancho={4}>
+            <select id="c_regimen" value={form.regimenIva} onChange={(e) => set("regimenIva", e.target.value as RegimenIvaCliente)}>
+              {REGIMENES_IVA.map((r) => (
+                <option key={r.valor} value={r.valor}>{r.nombre}</option>
+              ))}
+            </select>
+          </Campo>
           <Campo etiqueta="Retención IRPF por defecto (%)" id="c_irpf">
             <input id="c_irpf" inputMode="decimal" className="num" value={form.porcentajeIrpfDefecto} onChange={(e) => set("porcentajeIrpfDefecto", e.target.value)} />
           </Campo>
-          <div className="campo ancho-4 campo-casilla">
+          <div className="campo ancho-3 campo-casilla">
             <label className="casilla" htmlFor="c_recargo">
               <input id="c_recargo" type="checkbox" checked={form.recargoEquivalencia} onChange={(e) => set("recargoEquivalencia", e.target.checked)} />
               Recargo de equivalencia (comerciante minorista)
+            </label>
+          </div>
+          <div className="campo ancho-3 campo-casilla">
+            <label className="casilla" htmlFor="c_excl347">
+              <input id="c_excl347" type="checkbox" checked={form.excluirModelo347} onChange={(e) => set("excluirModelo347", e.target.checked)} />
+              Excluir del modelo 347
             </label>
           </div>
           <div className="campo ancho-6">
@@ -428,13 +449,13 @@ export function Clientes() {
           {form.esAdministracionPublica && (
             <>
               <Campo etiqueta="DIR3 oficina contable" id="c_dir3oc">
-                <input id="c_dir3oc" className="mono" value={form.dir3OficinaContable} onChange={(e) => set("dir3OficinaContable", e.target.value)} />
+                <input id="c_dir3oc" className="mono" maxLength={9} value={form.dir3OficinaContable} onChange={(e) => set("dir3OficinaContable", e.target.value)} />
               </Campo>
               <Campo etiqueta="DIR3 órgano gestor" id="c_dir3og">
-                <input id="c_dir3og" className="mono" value={form.dir3OrganoGestor} onChange={(e) => set("dir3OrganoGestor", e.target.value)} />
+                <input id="c_dir3og" className="mono" maxLength={9} value={form.dir3OrganoGestor} onChange={(e) => set("dir3OrganoGestor", e.target.value)} />
               </Campo>
               <Campo etiqueta="DIR3 unidad tramitadora" id="c_dir3ut">
-                <input id="c_dir3ut" className="mono" value={form.dir3UnidadTramitadora} onChange={(e) => set("dir3UnidadTramitadora", e.target.value)} />
+                <input id="c_dir3ut" className="mono" maxLength={9} value={form.dir3UnidadTramitadora} onChange={(e) => set("dir3UnidadTramitadora", e.target.value)} />
               </Campo>
             </>
           )}

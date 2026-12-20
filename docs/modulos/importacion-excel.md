@@ -22,7 +22,10 @@ mensajes[] }`.
 - El **stock** se fija con un movimiento de tipo *Ajuste* (recuento), no una entrada, para reflejar
   las existencias iniciales exactas. Solo aplica a artículos con control de stock.
 - Fechas: se aceptan como número de serie de Excel o como texto (`yyyy-MM-dd`, `dd/MM/yyyy`).
-- La cabecera se normaliza (minúsculas, sin acentos) y admite alias por columna.
+- La cabecera se normaliza (minúsculas, sin acentos) y admite alias por columna. Los acentos se
+  quitan con `Nucleo.Comun.TextoPlano`, no con la normalización Unicode: con `InvariantGlobalization`
+  esta no los quitaba y las columnas con tilde («Código postal», «Población») se perdían. Lo mismo vale
+  para la importación CSV de clientes, proveedores y artículos.
 
 ## UI
 

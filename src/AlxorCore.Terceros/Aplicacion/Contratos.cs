@@ -53,7 +53,9 @@ public sealed record ClienteDto(
     string? ObservacionesDocumentos = null,
     decimal DescuentoProntoPago = 0m,
     CondicionPortes Portes = CondicionPortes.NoAplica,
-    string? Incoterm = null)
+    string? Incoterm = null,
+    RegimenIvaCliente RegimenIva = RegimenIvaCliente.General,
+    bool ExcluirModelo347 = false)
 {
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
@@ -68,7 +70,8 @@ public sealed record ClienteDto(
         c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, c.Iban, c.MandatoReferencia, c.MandatoFecha, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
         c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId, c.SujetoId,
         c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
-        c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm);
+        c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm,
+        c.RegimenIva, c.ExcluirModelo347);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>

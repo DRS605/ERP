@@ -50,7 +50,7 @@ public sealed class ImportarClientes
             }
 
             // Condiciones de venta, notas y potencial: se validan ya para que la previsualización avise.
-            var condiciones = CrearCliente.AplicarCondicionesVenta(cliente.Valor, d);
+            var condiciones = CrearCliente.AplicarComercialYFiscal(cliente.Valor, d);
             if (condiciones.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, condiciones.Error.Mensaje));

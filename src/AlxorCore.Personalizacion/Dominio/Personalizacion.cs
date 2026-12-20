@@ -199,7 +199,7 @@ public sealed class CampoPersonalizado : RaizAgregadoEmpresa<Guid>
         var sb = new StringBuilder(texto.Length);
         foreach (var c in texto)
         {
-            var b = PlegarAcento(c);
+            var b = AlxorCore.Nucleo.Comun.TextoPlano.PlegarAcento(c);
             if (b is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
             {
                 sb.Append(b);
@@ -222,30 +222,6 @@ public sealed class CampoPersonalizado : RaizAgregadoEmpresa<Guid>
 
         return slug.Length > 50 ? slug[..50].Trim('_') : slug;
     }
-
-    /// <summary>
-    /// Devuelve la letra ASCII base de un carácter acentuado latino (á→a, ñ→n, ç→c…). El resto de
-    /// caracteres se devuelven sin tocar. No usa normalización Unicode, que con
-    /// <c>InvariantGlobalization</c> no quitaría los acentos.
-    /// </summary>
-    private static char PlegarAcento(char c) => c switch
-    {
-        'á' or 'à' or 'ä' or 'â' or 'ã' or 'å' => 'a',
-        'é' or 'è' or 'ë' or 'ê' => 'e',
-        'í' or 'ì' or 'ï' or 'î' => 'i',
-        'ó' or 'ò' or 'ö' or 'ô' or 'õ' => 'o',
-        'ú' or 'ù' or 'ü' or 'û' => 'u',
-        'ñ' => 'n',
-        'ç' => 'c',
-        'Á' or 'À' or 'Ä' or 'Â' or 'Ã' or 'Å' => 'A',
-        'É' or 'È' or 'Ë' or 'Ê' => 'E',
-        'Í' or 'Ì' or 'Ï' or 'Î' => 'I',
-        'Ó' or 'Ò' or 'Ö' or 'Ô' or 'Õ' => 'O',
-        'Ú' or 'Ù' or 'Ü' or 'Û' => 'U',
-        'Ñ' => 'N',
-        'Ç' => 'C',
-        _ => c,
-    };
 }
 
 /// <summary>

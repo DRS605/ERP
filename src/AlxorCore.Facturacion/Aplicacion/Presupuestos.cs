@@ -65,10 +65,15 @@ public sealed class CrearPresupuesto
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly IIvaPorClase _ivaPorClase;
     private readonly IReloj _reloj;
 
-    public CrearPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
+    public CrearPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
+        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase, IReloj reloj)
     {
+        _resolverIva = resolverIva;
+        _ivaPorClase = ivaPorClase;
         _clientes = clientes;
         _productos = productos;
         _presupuestos = presupuestos;
@@ -86,7 +91,14 @@ public sealed class CrearPresupuesto
             return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct).ConfigureAwait(false);
+        // Mismo IVA que tendrá la factura: catálogo de la empresa y régimen de IVA de la ficha del cliente.
+        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(regimen.Error);
+        }
+
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct, empresaId: empresaId, resolverIva: _resolverIva, ivaRegimen: regimen.Valor).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(resolucion.Error);
@@ -116,9 +128,14 @@ public sealed class ActualizarPresupuesto
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly IIvaPorClase _ivaPorClase;
 
-    public ActualizarPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo)
+    public ActualizarPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
+        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase)
     {
+        _resolverIva = resolverIva;
+        _ivaPorClase = ivaPorClase;
         _clientes = clientes;
         _productos = productos;
         _presupuestos = presupuestos;
@@ -141,7 +158,13 @@ public sealed class ActualizarPresupuesto
             return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct).ConfigureAwait(false);
+        var regimen = await RegimenIvaVenta.ResolverAsync(presupuesto.EmpresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(regimen.Error);
+        }
+
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct, empresaId: presupuesto.EmpresaId, resolverIva: _resolverIva, ivaRegimen: regimen.Valor).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(resolucion.Error);

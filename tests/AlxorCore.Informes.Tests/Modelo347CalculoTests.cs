@@ -55,7 +55,7 @@ public class Modelo347CalculoTests
         public Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid e, FiltroTerceros f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
     }
 
-    private sealed class FakeEmpresas(EmpresaDto e) : IConsultaEmpresas
+    private sealed class FakeEmpresas(EmpresaDto? e) : IConsultaEmpresas
     {
         public Task<EmpresaDto?> ObtenerAsync(Guid id, CancellationToken ct = default) => Task.FromResult<EmpresaDto?>(e);
     }
@@ -109,6 +109,24 @@ public class Modelo347CalculoTests
         m.Proveedores.Select(p => p.Nombre).Should().BeEquivalentTo(["Taller sin ficha", "Suministros Valencia SL"]);
         m.DocumentosConRetencion.Should().Be(2);
         m.DocumentosExtranjero.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Fuera_las_facturas_de_clientes_marcados_en_su_ficha_y_se_cuentan()
+    {
+        var excluido = Cliente("Hospital Concertado SA", "A44444444", "46001", "Valencia") with { ExcluirModelo347 = true };
+        var caso = new GenerarDeclaracionAnual(
+            new FakeFacturas([Factura(Nacional, Enero, 3000m, 630m, 0m, 3786m), Factura(excluido, Mayo, 9000m, 0m, 0m, 9000m), Factura(excluido, Mayo, 100m, 0m, 0m, 100m)]),
+            new FakeGastos([]),
+            new FakeClientes([Nacional, excluido]),
+            new FakeProveedores([]),
+            new FakeEmpresas(null));
+
+        var m = (await caso.EjecutarAsync(Empresa, 2026)).Modelo347;
+
+        m.Clientes.Select(c => c.Nombre).Should().Equal("Comercial Alicante SL");
+        m.DocumentosExcluidosFicha.Should().Be(2);
+        m.DocumentosExtranjero.Should().Be(0);
     }
 
     [Fact]

@@ -62,20 +62,8 @@ public static class LectorCsv
     }
 
     /// <summary>Normaliza un nombre de columna: minúsculas, sin acentos ni espacios sobrantes.</summary>
-    public static string Normalizar(string texto)
-    {
-        var descompuesto = (texto ?? string.Empty).Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(descompuesto.Length);
-        foreach (var c in descompuesto)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-            {
-                sb.Append(c);
-            }
-        }
-
-        return sb.ToString().Normalize(NormalizationForm.FormC);
-    }
+    public static string Normalizar(string texto) =>
+        Nucleo.Comun.TextoPlano.SinAcentos((texto ?? string.Empty).Trim().ToLowerInvariant());
 
     private static char DetectarSeparador(string cabecera)
     {
