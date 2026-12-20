@@ -85,6 +85,14 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 
+                    b.Property<DateOnly>("FechaVencimiento")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_vencimiento");
+
+                    b.Property<Guid?>("FormaPagoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forma_pago_id");
+
                     b.Property<string>("NumeroFacturaProveedor")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
@@ -176,6 +184,47 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_mensaje_salida_empresa_procesado");
 
                     b.ToTable("mensaje_salida", "gastos");
+                });
+
+            modelBuilder.Entity("AlxorCore.Gastos.Dominio.Gasto", b =>
+                {
+                    b.OwnsMany("AlxorCore.Gastos.Dominio.VencimientoGasto", "Vencimientos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("EmpresaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("empresa_id");
+
+                            b1.Property<DateOnly>("Fecha")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha");
+
+                            b1.Property<decimal>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<int>("Numero")
+                                .HasColumnType("integer")
+                                .HasColumnName("numero");
+
+                            b1.Property<Guid>("gasto_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("gasto_id")
+                                .HasDatabaseName("ix_vencimiento_gasto_gasto");
+
+                            b1.ToTable("vencimiento_gasto", "gastos");
+
+                            b1.WithOwner()
+                                .HasForeignKey("gasto_id");
+                        });
+
+                    b.Navigation("Vencimientos");
                 });
 #pragma warning restore 612, 618
         }

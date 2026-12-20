@@ -32,10 +32,34 @@ por separado.
   antes que uno anterior, el total pendiente de la factura coincide, pero el informe atribuye lo
   pendiente al plazo más tardío. Pendiente de unificar cuando se aborde Tesorería.
 
+## Cartera de pago (T6c2a)
+
+Los gastos tienen ya sus propios plazos (ver [Gastos · Vencimientos](gastos.md#vencimientos-t6c2a)), así
+que la cartera de **pago** funciona igual que la de cobro:
+
+- **`GET /informes/cartera-pagos`** (`informe.leer`), con `?proveedorId=` opcional, lista cada plazo
+  pendiente de los gastos **registrados**: gasto, concepto, nº de la factura del proveedor, proveedor,
+  fecha del gasto, plazo (`2/3`), vencimiento, importe, pendiente, días vencido y tramo. Trae
+  `totalPendiente` y `totalVencido`. Los anulados y los pendientes de aprobación no salen.
+- Lo pagado se reparte por orden de vencimiento (`GastoDto.PendientePorVencimiento`).
+- **Previsión de tesorería** (`/tesoreria/proyeccion`): las facturas y los gastos entran **plazo a
+  plazo**, cada uno en la semana o el mes de su vencimiento. Antes la factura entraba entera en su último
+  vencimiento y el gasto entero en su fecha. Los gastos anulados ya no salen como pagos pendientes (antes
+  sí), ni los pendientes de aprobación.
+- **Conciliación bancaria**: un gasto anulado o pendiente de aprobación ya no se propone para casar un
+  cargo. **Riesgo del proveedor**: el gasto anulado deja de sumar.
+
 ## Pantalla
 
 *Análisis de gestión* muestra, bajo la antigüedad de cartera, la tabla **«Cartera de cobro · vencimientos
 (multiplazo)»** con cada plazo pendiente.
+
+**Pagos · cartera** (React, `/pagos`) es la cartera de pago: una fila por plazo pendiente (vence,
+proveedor, concepto con su nº de factura, plazo, situación y pendiente), con el pendiente y lo vencido
+arriba; pulsar un plazo registra su pago con el pendiente de ese plazo. La pestaña **«Pagos a
+proveedores»** de Remesas agrupa los plazos por gasto (se paga el gasto entero) y lo ordena por su primer
+vencimiento, con «N de M plazos». Las dos leen la cartera en una sola petición (antes pedían el saldo de
+cada gasto).
 
 ## Compatibilidad
 

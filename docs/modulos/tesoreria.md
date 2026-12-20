@@ -56,7 +56,8 @@ empresa (migración `PrevisionTesoreria`).
 
 `GET /tesoreria/proyeccion?saldoInicial=&semanas=` calcula en servidor el **flujo de caja proyectado**
 semana a semana (`ProyeccionTesoreriaDto`). Consolida todos los vencimientos previstos: facturas
-emitidas pendientes de cobro (por su vencimiento), gastos pendientes de pago, cartera inicial viva,
+emitidas pendientes de cobro y gastos registrados pendientes de pago, **plazo a plazo** (cada vencimiento
+en su tramo, con lo cobrado o pagado saldando primero los que vencen antes; T6c2a), cartera inicial viva,
 cuotas de préstamos y leasing, y las previsiones manuales. Agrupa por semana (más un tramo «Vencido»
 para lo atrasado), parte de un **saldo de partida** (el indicado, o por defecto el neto cobrado −
 pagado) y acumula el **saldo proyectado**, devolviendo además el **saldo mínimo** y la fecha en que se

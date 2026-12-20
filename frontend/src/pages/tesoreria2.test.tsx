@@ -15,24 +15,53 @@ function montar(C: () => React.JSX.Element) {
   return render(<ProveedorToast><C /></ProveedorToast>);
 }
 
-const GASTOS = [{ id: "g1", proveedorId: null, proveedorTexto: "Endesa", concepto: "Factura luz", fecha: "2026-12-01", total: 121, estado: "Registrado" }];
+const CARTERA_PAGOS = {
+  alaFecha: "2026-12-20", totalPendiente: 181, totalVencido: 60.5,
+  vencimientos: [
+    { gastoId: "g1", concepto: "Factura luz", numeroFacturaProveedor: "E-55", proveedorNombre: "Endesa", fechaGasto: "2026-11-01", numero: 1, totalPlazos: 2, fecha: "2026-12-01", importe: 60.5, pendiente: 60.5, diasVencido: 19, tramo: "1-30 días" },
+    { gastoId: "g1", concepto: "Factura luz", numeroFacturaProveedor: "E-55", proveedorNombre: "Endesa", fechaGasto: "2026-11-01", numero: 2, totalPlazos: 2, fecha: "2026-12-31", importe: 60.5, pendiente: 60.5, diasVencido: 0, tramo: "Por vencer" },
+    { gastoId: "g2", concepto: "Gasoil", numeroFacturaProveedor: null, proveedorNombre: "Repsol", fechaGasto: "2026-12-10", numero: 1, totalPlazos: 1, fecha: "2026-12-25", importe: 60, pendiente: 60, diasVencido: 0, tramo: "Por vencer" },
+  ],
+};
 
 describe("Tesorería (2): pagos, financiación, previsión, conciliación, remesas", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); del.mockReset(); });
 
-  it("Pagos lista gastos pendientes y registra un pago con el pendiente prefijado", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/gastos") return Promise.resolve(GASTOS);
-      if (r === "/gastos/g1/saldo") return Promise.resolve({ pendiente: 121, liquidado: 0, total: 121 });
-      return Promise.resolve([]);
-    });
+  it("Pagos lista la cartera plazo a plazo y paga el pendiente del plazo elegido", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r === "/informes/cartera-pagos" ? CARTERA_PAGOS : []));
     post.mockResolvedValue({});
     montar(Pagos);
-    expect(await screen.findByText("Factura luz")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Factura luz"));
-    expect((await screen.findByLabelText("Importe (€)") as HTMLInputElement).value).toBe("121");
+    expect(await screen.findByText("Vencido: 60,50 €")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente total: 181,00 €")).toBeInTheDocument();
+    // Un gasto a dos plazos sale en dos filas, cada una con su vencimiento.
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    expect(screen.getByText("2/2")).toBeInTheDocument();
+    expect(screen.getByText("Vencido 19 d")).toBeInTheDocument();
+    expect(screen.getAllByText("Fra. E-55 · 01/11/2026")).toHaveLength(2);
+    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/\/saldo$/));
+
+    fireEvent.click(screen.getByText("2/2"));
+    expect((await screen.findByLabelText("Importe (€)") as HTMLInputElement).value).toBe("60.5");
+    expect(screen.getByText("Vence 31/12/2026 · pendiente 60,50 €")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Registrar pago"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", importe: 121 })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", importe: 60.5 })));
+  });
+
+  it("La remesa de pagos agrupa los plazos por gasto y lo ordena por su primer vencimiento", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r === "/informes/cartera-pagos" ? CARTERA_PAGOS : []));
+    post.mockResolvedValue({ fichero: "<xml/>", nombreArchivo: "pagos.xml", numeroPagos: 2, total: 181, omitidos: [] });
+    montar(Remesas);
+    fireEvent.click(await screen.findByRole("button", { name: "Pagos a proveedores" }));
+
+    const filas = await screen.findAllByRole("row");
+    const datos = filas.slice(1).map((f) => f.textContent);
+    expect(datos).toHaveLength(2);
+    expect(datos[0]).toContain("Factura luz");
+    expect(datos[0]).toContain("01/12/2026");
+    expect(datos[0]).toContain("2 de 2 plazos");
+    expect(datos[0]).toMatch(/121,00\s€/);
+    expect(datos[1]).toContain("Gasoil");
+    expect(datos[1]).toContain("Repsol");
   });
 
   it("Financiación muestra el cuadro de amortización y paga la siguiente cuota", async () => {

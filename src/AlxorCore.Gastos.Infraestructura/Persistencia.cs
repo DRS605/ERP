@@ -47,6 +47,8 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(g => g.Concepto).HasColumnName("concepto").HasMaxLength(Gasto.LongitudMaximaConcepto).IsRequired();
         builder.Property(g => g.Fecha).HasColumnName("fecha").IsRequired();
+        builder.Property(g => g.FormaPagoId).HasColumnName("forma_pago_id");
+        builder.Property(g => g.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();
         builder.Property(g => g.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
         builder.Property(g => g.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
@@ -63,6 +65,21 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
 
         builder.HasIndex(g => new { g.EmpresaId, g.Fecha }).HasDatabaseName("ix_gasto_empresa_fecha");
         builder.Ignore(g => g.EventosDominio);
+
+        // Vencimientos (plazos de pago): tabla propia, se cargan y guardan con el gasto.
+        builder.OwnsMany(g => g.Vencimientos, venc =>
+        {
+            venc.ToTable("vencimiento_gasto");
+            venc.WithOwner().HasForeignKey("gasto_id");
+            venc.HasKey(v => v.Id);
+            venc.Property(v => v.Id).HasColumnName("id").ValueGeneratedNever();
+            venc.Property(v => v.EmpresaId).HasColumnName("empresa_id").IsRequired();
+            venc.Property(v => v.Numero).HasColumnName("numero").IsRequired();
+            venc.Property(v => v.Fecha).HasColumnName("fecha").IsRequired();
+            venc.Property(v => v.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            venc.HasIndex("gasto_id").HasDatabaseName("ix_vencimiento_gasto_gasto");
+        });
+        builder.Navigation(g => g.Vencimientos).HasField("_vencimientos").UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 

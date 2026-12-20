@@ -795,6 +795,34 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - React `condiciones-empresa.test.tsx` (12), `tesoreria2` (+1) y `ficha-embebida` (+1);
     - clásica `condicionesEmpresa.test.ts` (5).
   - *Sigue:* T6c2, el lado pago (vencimientos de gastos, pagos con la cuenta y el banco propio, cuenta de gasto en el asiento).
+- **T6c2a · Vencimientos de los gastos y cartera de pago.**
+  - *Antes:*
+    - un gasto no guardaba su forma de pago ni cuándo vencía; la forma solo servía para el pago automático;
+    - las condiciones del proveedor en la empresa no se usaban en las compras;
+    - la previsión ponía cada gasto entero en su fecha y contaba los **anulados** como pagos pendientes;
+      las facturas entraban enteras en su último plazo;
+    - Pagos y la remesa de pagos pedían el saldo de cada gasto (una petición por gasto) y no decían cuándo vencía.
+  - *Ahora:*
+    - **Plazos del gasto** (`VencimientoGasto`, `FormaPagoId`, `FechaVencimiento`): forma indicada →
+      condiciones del proveedor en la empresa → habitual; días y días de pago del mes de las condiciones;
+      «ya pagada» al contado. Mismo resolvedor que la factura (`PlazosPago.Resolver`, y `EmitirFactura` lo usa).
+    - **Modificar** recalcula los plazos solo si cambian la fecha, el proveedor o la forma; al cambiar de
+      proveedor sin elegir forma, toma la suya. Forma inexistente → 404.
+    - **Cartera de pago** `GET /informes/cartera-pagos` (plazo a plazo, lo pagado salda los primeros, total
+      vencido, `?proveedorId=`).
+    - **Previsión** plazo a plazo para facturas y gastos; fuera anulados y pendientes de aprobación.
+      Conciliación y riesgo del proveedor dejan de contar los gastos anulados.
+    - **Pantallas.** React: «Vence» y forma de pago (alta, detalle con plazos, edición) en Gastos; Pagos es
+      la cartera de pago por plazos; la remesa de pagos agrupa por gasto con su primer vencimiento. Clásica:
+      «Vence» en Gastos y Pagos, plazos y forma en «Editar gasto».
+    - Migración `VencimientosGasto` (plazo único en su fecha para los gastos ya registrados).
+  - *Tests:*
+    - unitarios Gastos `GastoVencimientosTests` (9), Organización `PlazosPagoTests` (8), Informes `CarteraPagosTests` (4);
+    - integración `VencimientosGastoTests` (10);
+    - React `gastos-vencimientos.test.tsx` (8) y `tesoreria2.test.tsx` (Pagos rehecho, +1 remesa de pagos);
+      `factura-proveedor.test.tsx` ajustado (el PUT lleva la forma);
+    - clásica `vencimientosGasto.test.ts` (3).
+  - *Sigue:* T6c2b, pagos con la cuenta y el banco propio del proveedor, y la cuenta de gasto en el asiento.
 
 ## Hecho y pusheado (últimos incrementos)
 

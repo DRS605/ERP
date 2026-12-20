@@ -33,6 +33,8 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// <summary>Longitud máxima del NIF del proveedor (NIF español o NIF-IVA extranjero).</summary>
     public const int LongitudMaximaNif = 20;
 
+    private readonly List<VencimientoGasto> _vencimientos = [];
+
     private Gasto(Guid id)
         : base(id, Guid.Empty)
     {
@@ -47,6 +49,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         ProveedorTexto = proveedorTexto;
         Concepto = concepto;
         Fecha = fecha;
+        FechaVencimiento = fecha;
         BaseImponible = baseImponible;
         CodigoIva = codigoIva;
         PorcentajeIva = porcentajeIva;
@@ -77,6 +80,18 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public string Concepto { get; private set; }
 
     public DateOnly Fecha { get; private set; }
+
+    /// <summary>
+    /// Forma de pago con la que se paga (la indicada, la de las condiciones del proveedor en la empresa o su
+    /// habitual). Null = sin forma de pago: vence según las condiciones del proveedor o al contado.
+    /// </summary>
+    public Guid? FormaPagoId { get; private set; }
+
+    /// <summary>Fecha del último vencimiento (la del gasto si se paga al contado).</summary>
+    public DateOnly FechaVencimiento { get; private set; }
+
+    /// <summary>Vencimientos (plazos de pago) del gasto, por orden. Su suma es el total.</summary>
+    public IReadOnlyList<VencimientoGasto> Vencimientos => _vencimientos.AsReadOnly();
 
     public decimal BaseImponible { get; private set; }
 
@@ -218,6 +233,25 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
 
         var limpio = new string(nif.Where(c => !char.IsWhiteSpace(c) && c is not '-' and not '.').ToArray()).ToUpperInvariant();
         return limpio.Length == 0 ? null : limpio;
+    }
+
+    /// <summary>
+    /// Genera los vencimientos del gasto desde su fecha (reemplaza los que hubiera): un plazo por cada uno de
+    /// la forma de pago, a partes iguales (el último absorbe el redondeo), llevados a los días de pago del mes
+    /// del proveedor. Al contado, un único vencimiento en la fecha del gasto. Deja <see cref="FechaVencimiento"/>
+    /// en la del último plazo.
+    /// </summary>
+    public void GenerarVencimientos(Guid? formaPagoId, bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago)
+    {
+        FormaPagoId = formaPagoId is { } f && f != Guid.Empty ? f : null;
+        _vencimientos.Clear();
+        var numero = 1;
+        foreach (var v in CalendarioVencimientos.CalcularConDiasPago(Total, Fecha, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago))
+        {
+            _vencimientos.Add(new VencimientoGasto(EmpresaId, numero++, v.Fecha, v.Importe));
+        }
+
+        FechaVencimiento = _vencimientos[^1].Fecha;
     }
 
     /// <summary>Clasifica el gasto en una actividad de negocio (snapshot del proveedor). Null/vacío = sin actividad.</summary>

@@ -15,10 +15,30 @@ interface Vencimiento {
 }
 /** Cuenta bancaria de la empresa en la que se puede abonar la remesa. */
 interface BancoPropio { id: string; alias: string; iban: string; banco: string | null; predeterminada: boolean; activa: boolean; }
-interface Gasto { id: string; proveedorId: string | null; proveedorTexto: string | null; concepto: string; fecha: string; total: number; estado: string; }
-interface Proveedor { id: string; nombre: string; }
-interface Saldo { pendiente: number; }
-interface DocPago { id: string; etiqueta: string; sub: string; fecha: string; pendiente: number; }
+/** Un plazo pendiente de pago de un gasto (cartera de pago). */
+interface PlazoPago { gastoId: string; concepto: string; numeroFacturaProveedor: string | null; proveedorNombre: string; numero: number; totalPlazos: number; fecha: string; pendiente: number; diasVencido: number; }
+/** Un gasto con pago pendiente: se paga entero; «vence» es su primer plazo pendiente. */
+interface DocPago { id: string; etiqueta: string; sub: string; vence: string; plazos: number; totalPlazos: number; vencido: boolean; pendiente: number; }
+
+/** Agrupa los plazos pendientes por gasto, por orden de vencimiento. */
+function porGasto(plazos: PlazoPago[]): DocPago[] {
+  const docs = new Map<string, DocPago>();
+  for (const p of plazos) {
+    const d = docs.get(p.gastoId);
+    if (d) {
+      d.pendiente = Math.round((d.pendiente + p.pendiente) * 100) / 100;
+      d.plazos += 1;
+      d.vencido = d.vencido || p.diasVencido > 0;
+      if (p.fecha < d.vence) d.vence = p.fecha;
+    } else {
+      docs.set(p.gastoId, {
+        id: p.gastoId, etiqueta: p.concepto, sub: [p.proveedorNombre || "—", p.numeroFacturaProveedor ? `Fra. ${p.numeroFacturaProveedor}` : ""].filter(Boolean).join(" · "),
+        vence: p.fecha, plazos: 1, totalPlazos: p.totalPlazos, vencido: p.diasVencido > 0, pendiente: p.pendiente,
+      });
+    }
+  }
+  return [...docs.values()].sort((a, b) => a.vence.localeCompare(b.vence));
+}
 interface LineaRemesa {
   id: string; descripcion: string; clienteNombre: string; fechaVencimiento: string; fechaCargo: string; importe: number;
   identificadorAdeudo: string; estado: string; movimientoId: string | null; motivoDevolucion: string | null;
@@ -80,7 +100,6 @@ export function Remesas() {
   const [fechaAbono, setFechaAbono] = useState("");
   // Pagos (gastos).
   const [gastos, setGastos] = useState<DocPago[] | null>(null);
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
 
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [fechaOp, setFechaOp] = useState(hoy());
@@ -105,21 +124,12 @@ export function Remesas() {
     api.get<Remesa[]>("/tesoreria/remesas").then(setRemesas).catch((e: Error) => setError(e.message));
   }, []);
 
-  const cargarPagos = useCallback(async () => {
-    try {
-      const lista = (await api.get<Gasto[]>("/gastos")).filter((g) => g.estado === "Registrado");
-      const saldos = await Promise.all(lista.map((g) => api.get<Saldo>(`/gastos/${g.id}/saldo`).catch(() => ({ pendiente: g.total }))));
-      const nombre = new Map(proveedores.map((p) => [p.id, p.nombre]));
-      const docs = lista
-        .map((g, i) => ({ id: g.id, etiqueta: g.concepto, sub: g.proveedorTexto || (g.proveedorId ? nombre.get(g.proveedorId) ?? "Proveedor" : "—"), fecha: g.fecha, pendiente: saldos[i].pendiente }))
-        .filter((d) => d.pendiente > 0.0001);
-      setGastos(docs);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [proveedores]);
+  const cargarPagos = useCallback(() => {
+    api.get<{ vencimientos: PlazoPago[] }>("/informes/cartera-pagos")
+      .then((c) => setGastos(porGasto(c.vencimientos ?? [])))
+      .catch((e: Error) => setError(e.message));
+  }, []);
 
-  useEffect(() => { api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([])); }, []);
   useEffect(() => {
     api.get<BancoPropio[]>("/tesoreria/cuentas-bancarias/opciones")
       .then((b) => {
@@ -461,7 +471,7 @@ export function Remesas() {
                     </th>
                     <th style={cabecera}>Concepto</th>
                     <th style={cabecera}>Proveedor</th>
-                    <th style={cabecera}>Fecha</th>
+                    <th style={cabecera}>Vence</th>
                     <th style={{ ...cabecera, textAlign: "right" }}>Pendiente</th>
                   </tr>
                 </thead>
@@ -471,7 +481,10 @@ export function Remesas() {
                       <td style={celda}><input type="checkbox" checked={sel.has(d.id)} onChange={() => alternar(d.id)} onClick={(e) => e.stopPropagation()} aria-label={`Seleccionar ${d.etiqueta}`} /></td>
                       <td style={celda}><strong>{d.etiqueta}</strong></td>
                       <td style={celda}>{d.sub}</td>
-                      <td style={celda}>{fecha(d.fecha)}</td>
+                      <td style={celda}>
+                        <span style={d.vencido ? { color: "var(--neg)", fontWeight: 600 } : undefined}>{fecha(d.vence)}</span>
+                        {d.totalPlazos > 1 && <span className="muted" style={{ fontSize: 12 }}> · {d.plazos} de {d.totalPlazos} plazos</span>}
+                      </td>
                       <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(d.pendiente)}</td>
                     </tr>
                   ))}

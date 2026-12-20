@@ -2589,6 +2589,15 @@
     }
 
     const _pillPago = e => ({Pagado:"ok",Parcial:"part",Pendiente:"wait",Anulado:"neg","Pendiente aprob.":"wait"}[e]||"");
+    /** Plazos de un gasto (los guardados o, si no tiene, uno por el total en su vencimiento). */
+    function plazosGasto(g){ const v=(g.vencimientos||[]).slice().sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.numero-b.numero); return v.length?v:[{numero:1,fecha:g.fechaVencimiento||g.fecha,importe:g.total}]; }
+    /** «12/03/2026» o «3 plazos: 12/03, 11/04 y 11/05/2026». */
+    function plazosGastoTexto(g){ const v=plazosGasto(g); if(v.length===1) return fdate(v[0].fecha);
+      const f=v.map(x=>fdate(x.fecha)); return `${v.length} plazos: ${f.slice(0,-1).join(", ")} y ${f[f.length-1]}`; }
+    /** Primer plazo con algo pendiente: lo pagado salda primero los que vencen antes. */
+    function primerPlazoPendiente(g,pagado){ let resto=Number(pagado)||0;
+      for(const v of plazosGasto(g)){ const aplicado=Math.max(0,Math.min(resto,v.importe)); resto-=aplicado; if(v.importe-aplicado>0.004) return v; }
+      return null; }
     async function vPagos() {
       view('<div class="muted">Cargando…</div>');
       const gs=await api("/gastos");
@@ -2603,12 +2612,16 @@
         const pagado=!bloqueado&&s.estado==="Liquidado";
         const estado=g.estado==="Anulado"?"Anulado":(g.estado==="PendienteAprobacion"?"Pendiente aprob.":(pagado?"Pagado":(s.estado==="Parcial"?"Parcial":"Pendiente")));
         if(!bloqueado&&!pagado) totalPend+=pend;
-        return { id:g.id, concepto:g.concepto, proveedor:g.proveedorTexto||"—", fecha:g.fecha, total:g.total, pagado:liq, pendiente:pend, estado, gestado:g.estado, bloqueado, liquidado:pagado };
+        const plazo=(bloqueado||pagado)?null:primerPlazoPendiente(g,liq);
+        const nPlazos=plazosGasto(g).length;
+        return { id:g.id, concepto:g.concepto, proveedor:g.proveedorTexto||"—", fecha:g.fecha, vence:plazo?plazo.fecha:(g.fechaVencimiento||g.fecha), plazo:plazo&&nPlazos>1?`${plazo.numero}/${nPlazos}`:"", total:g.total, pagado:liq, pendiente:pend, estado, gestado:g.estado, bloqueado, liquidado:pagado };
       });
       const cols=[
         {k:"concepto",label:"Concepto",tipo:"texto",render:r=>`<strong>${cpEscapar(r.concepto)}</strong>`},
         {k:"proveedor",label:"Proveedor",tipo:"texto",grupo:true,render:r=>cpEscapar(r.proveedor)},
         {k:"fecha",label:"Fecha",tipo:"fecha"},
+        {k:"vence",label:"Vence",tipo:"fecha",render:r=>{ const vencido=!r.bloqueado&&!r.liquidado&&r.vence<new Date().toISOString().slice(0,10);
+          return `<span${vencido?' style="color:var(--neg);font-weight:600"':''}>${fdate(r.vence)}</span>${r.plazo?`<div class="sub muted" style="font-size:11px">Plazo ${r.plazo}</div>`:''}`; }},
         {k:"total",label:"Total",tipo:"eur",agg:"suma"},
         {k:"pagado",label:"Pagado",tipo:"eur",agg:"suma"},
         {k:"pendiente",label:"Pendiente",tipo:"eur",agg:"suma",render:r=>`<strong>${eur(r.pendiente)}</strong>`},
@@ -2619,7 +2632,7 @@
           return b.join(" "); }},
       ];
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(1,1fr);max-width:300px"><div class="kpi"><div class="lbl">Pendiente de pago</div><div class="val">${eur(totalPend)}</div></div></div>`;
-      const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pagos-proveedores",
+      const opc={ sortK:"vence", sortDir:"asc", csvNombre:"pagos-proveedores",
         seleccion:true, filtroFila:true, selImporte:r=>(r.bloqueado||r.liquidado)?0:r.pendiente,
         toolbar:`<button class="btn small" onclick="modalGasto()">+ Nuevo</button>`,
         accionesSel:[{label:"Pagar", fn:"pagosPagarSel", clase:"primary"},
@@ -2669,7 +2682,8 @@
     }
     async function modalEditarGasto(id){
       const g=await api("/gastos/"+id).catch(()=>null); if(!g){ toast("No se pudo cargar el gasto.","err"); return; }
-      const [provs,claves]=await Promise.all([api("/proveedores").catch(()=>[]),clavesRetencion()]);
+      const [provs,claves,formas]=await Promise.all([api("/proveedores").catch(()=>[]),clavesRetencion(),api("/formas-pago").catch(()=>[])]);
+      _cacheFormasPago=(formas||[]).filter(f=>f.activo||f.id===g.formaPagoId);
       const opts=`<option value="">— Texto libre —</option>`+provs.map(p=>`<option value="${p.id}"${p.id===g.proveedorId?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
       abrir("Editar gasto · "+cpEscapar(g.concepto),
         `<label>Concepto</label><input id="eg_concepto" value="${(g.concepto||'').replace(/"/g,'&quot;')}"/>
@@ -2679,9 +2693,11 @@
          <div class="grid2"><div><label>Nº de la factura del proveedor</label><input id="eg_num" maxlength="60" value="${cpEscapar(g.numeroFacturaProveedor||'')}"/></div>
            <div><label>NIF del proveedor</label><input id="eg_nif" maxlength="20" value="${cpEscapar(g.proveedorNif||'')}"/></div></div>
          ${g.porcentajeIrpf>0?`<label>Clave de retención (retención del ${g.porcentajeIrpf}%)</label><select id="eg_clave">${claveRetOpts(claves,g.claveRetencion||"G01")}</select>`:''}
+         <label>Forma de pago</label>${formaPagoSel("eg_forma",g.formaPagoId||"")}
+         <div class="sub" style="font-size:12px;margin-top:4px">Vence: ${plazosGastoTexto(g)}. Al cambiar la fecha, el proveedor o la forma de pago se recalculan los plazos.</div>
          <p class="muted" style="font-size:12px;margin-top:10px">Los importes (base, IVA, IRPF) no se editan aquí: para cambiarlos, anula el gasto y vuelve a registrarlo.</p>`,
         async()=>{ const provId=val("eg_provid")||null;
-          const cuerpo={concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null),numeroFacturaProveedor:val("eg_num")||null,proveedorNif:val("eg_nif")||null};
+          const cuerpo={concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null),numeroFacturaProveedor:val("eg_num")||null,proveedorNif:val("eg_nif")||null,formaPagoId:val("eg_forma")||null};
           if(document.getElementById("eg_clave")) cuerpo.claveRetencion=val("eg_clave");
           await api("/gastos/"+id,{method:"PUT",body:JSON.stringify(cuerpo)});
           toast("Gasto actualizado.","ok"); if(vista==="pagos") vPagos(); else if(vista==="gastos") vGastos(); });
@@ -4178,11 +4194,12 @@
           {id:"g_min",param:"importeMin",tipo:"numero",label:"Importe ≥",ancho:"110px",ph:"€"},
           {id:"g_max",param:"importeMax",tipo:"numero",label:"Importe ≤",ancho:"110px",ph:"€"},
         ],
-        cabecera:`<tr><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th class="num">Base</th><th class="num">Total</th><th class="right">Estado</th></tr>`,
+        cabecera:`<tr><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th>Vence</th><th class="num">Base</th><th class="num">Total</th><th class="right">Estado</th></tr>`,
         fila:g=>`<tr>`
           +`<td><strong>${cpEscapar(g.concepto)}</strong>${g.numeroFacturaProveedor?`<div class="sub" style="font-size:12px">Fra. ${cpEscapar(g.numeroFacturaProveedor)}</div>`:''}</td>`
           +`<td>${g.proveedorTexto?_cliCell(g.proveedorTexto,g.proveedorNif||''):'<span class="muted">—</span>'}</td>`
           +`<td class="muted">${fdate(g.fecha)}</td>`
+          +`<td class="muted">${fdate(plazosGasto(g)[0].fecha)}${plazosGasto(g).length>1?`<div class="sub" style="font-size:11px">${plazosGasto(g).length} plazos</div>`:''}</td>`
           +`<td class="num">${eur(g.baseImponible)}<div class="sub muted" style="font-size:11px">IVA ${eur(g.cuotaIva)}${Number(g.retencionIrpf)>0?` · IRPF −${eur(g.retencionIrpf)}`:''}</div></td>`
           +`<td class="num"><span class="imp-total">${eur(g.total)}</span></td>`
           +`<td class="right">${estadoPill(g)}</td></tr>`,

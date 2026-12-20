@@ -1,101 +1,108 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-interface Gasto {
-  id: string;
-  proveedorId: string | null;
-  proveedorTexto: string | null;
+/** Un plazo pendiente de pago de un gasto (cartera de pago). */
+interface Plazo {
+  gastoId: string;
   concepto: string;
+  numeroFacturaProveedor: string | null;
+  proveedorNombre: string;
+  fechaGasto: string;
+  numero: number;
+  totalPlazos: number;
   fecha: string;
-  total: number;
-  estado: string;
+  importe: number;
+  pendiente: number;
+  diasVencido: number;
+  tramo: string;
 }
-interface Proveedor { id: string; nombre: string; }
-interface Saldo { pendiente: number; liquidado: number; total: number; }
-interface Pendiente extends Gasto { pendiente: number; }
+interface Cartera {
+  alaFecha: string;
+  totalPendiente: number;
+  totalVencido: number;
+  vencimientos: Plazo[];
+}
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 
+function situacion(p: Plazo) {
+  if (p.diasVencido > 0) return <span className="pill err">Vencido {p.diasVencido} d</span>;
+  return <span className="pill ok">Al día</span>;
+}
+
+/** Pagos a proveedores: la cartera de pago plazo a plazo (lo pagado salda primero los que vencen antes). */
 export function Pagos() {
   const toast = useToast();
-  const [filas, setFilas] = useState<Pendiente[] | null>(null);
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [cartera, setCartera] = useState<Cartera | null>(null);
   const [error, setError] = useState("");
-  const [sel, setSel] = useState<Pendiente | null>(null);
+  const [sel, setSel] = useState<Plazo | null>(null);
   const [importe, setImporte] = useState("");
   const [fechaPago, setFechaPago] = useState(hoy());
   const [metodo, setMetodo] = useState("Transferencia");
 
-  const cargar = useCallback(async () => {
-    try {
-      const gastos = (await api.get<Gasto[]>("/gastos")).filter((g) => g.estado === "Registrado");
-      const saldos = await Promise.all(
-        gastos.map((g) => api.get<Saldo>(`/gastos/${g.id}/saldo`).catch(() => ({ pendiente: g.total, liquidado: 0, total: g.total }))),
-      );
-      const pend = gastos
-        .map((g, i) => ({ ...g, pendiente: saldos[i].pendiente }))
-        .filter((g) => g.pendiente > 0.0001)
-        .sort((a, b) => a.fecha.localeCompare(b.fecha));
-      setFilas(pend);
-    } catch (e) {
-      setError((e as Error).message);
-    }
+  const cargar = useCallback(() => {
+    api.get<Cartera>("/informes/cartera-pagos").then(setCartera).catch((e: Error) => setError(e.message));
   }, []);
+  useEffect(cargar, [cargar]);
 
-  useEffect(() => {
-    api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
-    void cargar();
-  }, [cargar]);
-
-  const nombreProveedor = useMemo(() => new Map(proveedores.map((p) => [p.id, p.nombre])), [proveedores]);
-  const quienEs = (g: Gasto) => g.proveedorTexto || (g.proveedorId ? nombreProveedor.get(g.proveedorId) ?? "Proveedor" : "—");
-  const totalPendiente = useMemo(() => (filas ?? []).reduce((s, g) => s + g.pendiente, 0), [filas]);
-
-  function abrirPago(g: Pendiente) {
-    setImporte(String(g.pendiente));
+  function abrirPago(p: Plazo) {
+    setImporte(String(p.pendiente));
     setFechaPago(hoy());
     setMetodo("Transferencia");
-    setSel(g);
+    setSel(p);
   }
   async function pagar() {
     if (!sel) return;
-    await api.post("/pagos", { gastoId: sel.id, importe: Number(importe) || 0, fecha: fechaPago || null, metodo });
+    await api.post("/pagos", { gastoId: sel.gastoId, importe: Number(importe) || 0, fecha: fechaPago || null, metodo });
     setSel(null);
     toast("Pago registrado.", "ok");
-    void cargar();
+    cargar();
   }
 
-  const columnas: Columna<Pendiente>[] = [
-    { clave: "concepto", titulo: "Concepto", render: (g) => <strong>{g.concepto}</strong> },
-    { clave: "prov", titulo: "Proveedor", render: (g) => quienEs(g) },
-    { clave: "fecha", titulo: "Fecha", render: (g) => fecha(g.fecha) },
-    { clave: "total", titulo: "Total", numerica: true, render: (g) => eur(g.total) },
-    { clave: "pend", titulo: "Pendiente", numerica: true, render: (g) => <strong>{eur(g.pendiente)}</strong> },
+  const columnas: Columna<Plazo>[] = [
+    { clave: "venc", titulo: "Vence", render: (p) => fecha(p.fecha) },
+    { clave: "prov", titulo: "Proveedor", render: (p) => <strong>{p.proveedorNombre || "—"}</strong> },
+    {
+      clave: "concepto", titulo: "Concepto", render: (p) => (
+        <div>
+          <div>{p.concepto}</div>
+          <div className="muted" style={{ fontSize: 12 }}>{p.numeroFacturaProveedor ? `Fra. ${p.numeroFacturaProveedor} · ` : ""}{fecha(p.fechaGasto)}</div>
+        </div>
+      ),
+    },
+    { clave: "plazo", titulo: "Plazo", render: (p) => (p.totalPlazos > 1 ? `${p.numero}/${p.totalPlazos}` : "—") },
+    { clave: "sit", titulo: "Situación", render: (p) => situacion(p) },
+    { clave: "pend", titulo: "Pendiente", numerica: true, render: (p) => <strong>{eur(p.pendiente)}</strong> },
   ];
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Pagos a proveedores</h1>
-        {filas && <span className="pill">Pendiente total: {eur(totalPendiente)}</span>}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 8, flexWrap: "wrap" }}>
+        <h1 style={{ margin: 0 }}>Pagos · cartera</h1>
+        {cartera && (
+          <div style={{ display: "flex", gap: 8 }}>
+            {cartera.totalVencido > 0 && <span className="pill err">Vencido: {eur(cartera.totalVencido)}</span>}
+            <span className="pill">Pendiente total: {eur(cartera.totalPendiente)}</span>
+          </div>
+        )}
       </div>
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {filas === null && !error && <p className="muted">Cargando…</p>}
-      {filas && (
+      {cartera === null && !error && <p className="muted">Cargando…</p>}
+      {cartera && (
         <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={filas} claveFila={(g) => g.id} onFila={abrirPago} vacio="No hay gastos pendientes de pago." />
+          <DataTable columnas={columnas} filas={cartera.vencimientos} claveFila={(p) => `${p.gastoId}-${p.numero}`} onFila={abrirPago} vacio="No hay pagos pendientes." />
         </div>
       )}
 
       {sel && (
         <Modal titulo={`Pagar · ${sel.concepto}`} onGuardar={pagar} onCerrar={() => setSel(null)} textoGuardar="Registrar pago">
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span className="muted">{quienEs(sel)}</span>
-            <span className="muted">Pendiente: {eur(sel.pendiente)}</span>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
+            <span className="muted">{sel.proveedorNombre}{sel.totalPlazos > 1 ? ` · plazo ${sel.numero}/${sel.totalPlazos}` : ""}</span>
+            <span className="muted">Vence {fecha(sel.fecha)} · pendiente {eur(sel.pendiente)}</span>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>

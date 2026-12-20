@@ -148,6 +148,10 @@ public static class EndpointsInformes
             .WithSummary("Cartera de cobro detallada por vencimientos (multiplazo), con días vencido y pendiente.")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/cartera-pagos", CarteraPagosAsync)
+            .WithSummary("Cartera de pago por vencimientos de los gastos registrados (multiplazo), con días vencido y pendiente; ?proveedorId= la limita a un proveedor.")
+            .RequierePermiso(Permisos.InformeLeer);
+
         informes.MapGet("/comisiones", ComisionesAsync)
             .WithSummary("Liquidación de comisiones de comerciales en un periodo (factura → cliente → comercial).")
             .RequierePermiso(Permisos.InformeLeer);
@@ -665,6 +669,12 @@ public static class EndpointsInformes
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CarteraPagosAsync(IContextoEmpresa contexto, GenerarCarteraPagos caso, Guid? proveedorId, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, proveedorId, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)

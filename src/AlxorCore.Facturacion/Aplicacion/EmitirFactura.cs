@@ -332,22 +332,18 @@ public sealed class EmitirFactura
         FormaPagoDto? formaPago = formaPagoId is { } fpid
             ? await _formasPago.ObtenerAsync(fpid, ct).ConfigureAwait(false)
             : null;
-        var diasVencimiento = formaPago is not null
-            ? (formaPago.GeneraVencimiento ? formaPago.DiasVencimiento : 0)
-            : (condiciones is { DiasVencimiento: > 0 } ? condiciones.DiasVencimiento : Math.Max(0, comando.DiasVencimiento ?? 0));
-        // Días de pago: los del cliente en esta empresa mandan sobre el día fijo de la forma de pago. Una
-        // forma al contado no se mueve; sin forma de pago, tener días de pago ya es cobrar a vencimiento.
-        IReadOnlyCollection<int>? diasPago = formaPago is { GeneraVencimiento: false } ? null
-            : condiciones is { DiasPago.Count: > 0 } ? condiciones.DiasPago
-            : formaPago?.DiaPagoFijo is { } diaForma ? [diaForma] : null;
+        // Plazos (los mismos que en los gastos, ver PlazosPago.Resolver): días, plazos y separación de la forma
+        // de pago; sin forma, los días de las condiciones o los del comando. Los días de pago del cliente en
+        // esta empresa mandan sobre el día fijo de la forma; una forma al contado no se mueve. Cada plazo de la
+        // cartera multiplazo se lleva a los mismos días de pago.
+        var plazos = PlazosPago.Resolver(formaPago, condiciones, comando.DiasVencimiento ?? 0);
+        var diasVencimiento = plazos.DiasPrimerPlazo;
+        var diasPago = plazos.DiasPago;
         var fechaVencimiento = CalcularVencimiento(fechaEmision, diasVencimiento, diasPago);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? cliente.PorcentajeIrpfDefecto;
-
-        // Plazos de la forma de pago (para generar los vencimientos de la cartera multiplazo); cada plazo se
-        // lleva a los mismos días de pago.
-        var generaVencimiento = formaPago?.GeneraVencimiento ?? (diasVencimiento > 0 || diasPago is { Count: > 0 });
-        var numeroPlazos = formaPago?.NumeroPlazos ?? 1;
-        var diasEntrePlazos = formaPago?.DiasEntrePlazos ?? 0;
+        var generaVencimiento = plazos.GeneraVencimiento;
+        var numeroPlazos = plazos.NumeroPlazos;
+        var diasEntrePlazos = plazos.DiasEntrePlazos;
 
         // La actividad de negocio se hereda del cliente, salvo que se indique una en el comando
         // (el acceso del usuario a esa actividad lo valida la capa de API antes de llegar aquí).

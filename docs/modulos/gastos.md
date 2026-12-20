@@ -6,7 +6,7 @@ Registro de **gastos** (facturas recibidas simplificadas). Cada gasto puede enla
 
 `Gasto` { ProveedorTexto (opcional), Concepto, Fecha, BaseImponible, CodigoIva/PorcentajeIva,
 CuotaIva (IVA soportado), PorcentajeIrpf/RetencionIrpf, Total, Estado, NumeroFacturaProveedor,
-ProveedorNif, ClaveRetencion }. Multiempresa (RLS).
+ProveedorNif, ClaveRetencion, FormaPagoId, FechaVencimiento, Vencimientos[] }. Multiempresa (RLS).
 
 ### Factura del proveedor
 
@@ -41,6 +41,40 @@ recortada a 80 caracteres para que un concepto largo no impida contabilizar el g
 Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%)`,
 `total = base + cuota − retención`.
 
+## Vencimientos (T6c2a)
+
+Un gasto se paga en uno o varios **plazos** (`VencimientoGasto`: número, fecha e importe; tabla
+`vencimiento_gasto`, *owned* del gasto). La suma de los plazos es el total y `FechaVencimiento` es la
+del último. Antes un gasto no guardaba ni su forma de pago ni cuándo vencía: la previsión lo ponía en
+su fecha.
+
+**De dónde salen.** Igual que en la factura de venta, con el mismo resolvedor
+(`PlazosPago.Resolver`, en Organización):
+
+| Paso | Qué decide |
+| --- | --- |
+| 1. Forma de pago | La indicada en el gasto; si no, la de las **condiciones del proveedor en la empresa**; si no, su **habitual** (`FormaPagoDefectoId`). Se guarda en `FormaPagoId`. |
+| 2. Días y plazos | Los de la forma (días hasta el primero, nº de plazos y días entre plazos). Sin forma, los **días hasta el vencimiento** de las condiciones; sin nada, al contado. |
+| 3. Días de pago del mes | Los de las condiciones (hasta tres) mandan sobre el día fijo de la forma. Cada plazo pasa al siguiente día de pago. |
+
+- Una forma **al contado** no se aplaza ni se mueve.
+- Una forma **«ya pagada»** (pago automático) vence al contado: el pago se registra en el acto.
+- Sin proveedor ni forma: un único vencimiento en la fecha del gasto.
+- Una forma indicada que no existe: `forma_pago.no_encontrada` (**404**).
+- El gasto pendiente de aprobación ya lleva sus plazos; cuentan cuando se aprueba.
+
+**Al modificar** (`PUT /gastos/{id}`, parcial) se puede cambiar `formaPagoId`. Los plazos se recalculan
+solo si cambia la **fecha**, el **proveedor** o la **forma**: editar el concepto o el nº de factura no los
+mueve, aunque las condiciones del proveedor hayan cambiado desde entonces. Si el gasto pasa a otro
+proveedor y no se elige otra forma, se toma la de ese proveedor.
+
+**Lo pagado.** Los pagos se siguen registrando contra el gasto entero (Tesorería). Lo pagado salda
+primero los plazos que vencen antes (`GastoDto.PendientePorVencimiento`). Lo usan la cartera de pago, la
+previsión de tesorería y las pantallas de pagos.
+
+**Compatibilidad.** La migración `VencimientosGasto` pone a los gastos ya registrados un plazo único por
+el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fecha`.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -49,7 +83,7 @@ Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%
 | `GET` | `/gastos/buscar` | permiso `gasto.leer` | Búsqueda paginada: `texto` (concepto, proveedor, nº de factura o NIF), `estado`, `desde`/`hasta`, `importeMin`/`importeMax`, `proveedorId`, `pagina`, `tamanoPagina`. |
 | `GET` | `/gastos/{id}` | permiso `gasto.leer` | Obtiene un gasto. |
 | `POST` | `/gastos` | permiso `gasto.gestionar` | Registra un gasto. **201** |
-| `PUT` | `/gastos/{id}` | permiso `gasto.gestionar` | Modifica datos **no contables** (concepto, fecha, proveedor, nº y NIF de la factura, clave de retención). **Parcial**: lo que no se envía se conserva. Los importes no se editan. |
+| `PUT` | `/gastos/{id}` | permiso `gasto.gestionar` | Modifica datos **no contables** (concepto, fecha, proveedor, nº y NIF de la factura, clave de retención, forma de pago). **Parcial**: lo que no se envía se conserva. Los importes no se editan. Recalcula los plazos si cambian la fecha, el proveedor o la forma. |
 | `POST` | `/gastos/{id}/anular` | permiso `gasto.gestionar` | Anula el gasto y **revierte su contabilización**. **409** si tiene pagos. |
 | `DELETE` | `/gastos/{id}` | permiso `gasto.gestionar` | Elimina un gasto anulado o pendiente de aprobación (sin pagos). **204** |
 
@@ -73,8 +107,10 @@ Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%
 
 ## Persistencia
 
-Esquema **`gastos`**, tabla `gasto` (RLS por empresa). Repositorio con escritura
-(`IRepositorioGastos`) y consultas (`IConsultaGastos`), que usarán Tesorería e Informes.
+Esquema **`gastos`**, tabla `gasto` (RLS por empresa) con `forma_pago_id` y `fecha_vencimiento`, y
+tabla `vencimiento_gasto` (`gasto_id` con borrado en cascada e índice). Repositorio con escritura
+(`IRepositorioGastos`) y consultas (`IConsultaGastos`), que usan Tesorería e Informes. Las vistas
+(`GastoDto`) llevan `formaPagoId`, `fechaVencimiento` y `vencimientos`.
 
 ## Tests
 
@@ -88,9 +124,26 @@ Esquema **`gastos`**, tabla `gasto` (RLS por empresa). Repositorio con escritura
   proveedor; nº demasiado largo → 400; recepción, pedido de compra e importación llevan el nº al
   gasto; un concepto de 160 caracteres llega a la cola de contabilización.
 
+- **Vencimientos (T6c2a)**: `GastoVencimientosTests` (9: plazos que suman el total, días de pago,
+  contado, regenerar, reparto de lo pagado, vista sin plazos) y `PlazosPagoTests` en Organización (8);
+  integración `VencimientosGastoTests` (10: forma habitual, condiciones de la empresa, días sin forma,
+  contado, forma inexistente, «ya pagada», modificar fecha/forma/concepto, cambio de proveedor, cartera
+  de pago y previsión).
+
 ## Interfaz
 
 Alta y edición del gasto con **Nº de la factura del proveedor**, **NIF del proveedor** (bloqueado si
 lo da la ficha) y **Clave de retención** (si hay IRPF). Al elegir un proveedor de ficha se precargan
 su NIF, su IRPF y su clave. La lista enseña «Fra. {nº}» bajo el concepto y el NIF bajo el proveedor,
 y se puede buscar por ambos.
+
+**Forma de pago y vencimientos (T6c2a).**
+- **React (Gastos).**
+  - Columna «Vence» (primer plazo y «N plazos»).
+  - En el alta, «Forma de pago»: la opción vacía dice cómo vencerá («La del proveedor (Transferencia 30
+    días, días de pago 5 y 20)», «A 45 días», «Al contado»), leyendo las condiciones del proveedor en la
+    empresa. Solo se ofrecen las formas activas.
+  - El detalle enseña la forma y la tabla de plazos.
+  - La edición permite cambiar la forma, con la nota de que se recalculan los plazos.
+- **Clásica.** Columna «Vence» en Gastos y en Pagos (en Pagos, el primer plazo pendiente, en rojo si ha
+  vencido, ordenado por él); «Editar gasto» enseña los plazos y cambia la forma de pago.

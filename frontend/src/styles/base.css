@@ -792,3 +792,30 @@ fieldset.rejilla {
   gap: 8px;
   margin-top: 6px;
 }
+
+/* Detalle de un gasto: plazos de pago a la izquierda, totales a la derecha. */
+.gasto-pie {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.gasto-plazos {
+  flex: 1 1 220px;
+}
+.tabla-plazos {
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tabla-plazos td {
+  padding: 3px 14px 3px 0;
+  border-top: 1px solid var(--line);
+}
+.tabla-plazos td.num {
+  text-align: right;
+  padding-right: 0;
+  font-variant-numeric: tabular-nums;
+}

@@ -37,7 +37,8 @@ public sealed class ConsultaRiesgo : IConsultaRiesgo
     {
         var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
         var riesgo = 0m;
-        foreach (var g in gastos.Where(g => g.ProveedorId == proveedorId))
+        // Un gasto anulado ya no se debe; uno pendiente de aprobación sí compromete el riesgo.
+        foreach (var g in gastos.Where(g => g.ProveedorId == proveedorId && !string.Equals(g.Estado, nameof(AlxorCore.Gastos.Dominio.EstadoGasto.Anulado), StringComparison.OrdinalIgnoreCase)))
         {
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Gasto, g.Id, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(g.Total - liquidado);

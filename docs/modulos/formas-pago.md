@@ -34,7 +34,10 @@ vencimiento a 30 días + no registra el pago.
 2. **Ventas** (`EmitirFactura`, `EmitirTicket`): la forma fija la fecha de vencimiento y, si procede,
    registra el **cobro** total.
 3. **Compras** (`RegistrarGasto`, y por tanto la contabilización de facturas recibidas de Recepción):
-   si la forma marca el pago automático, registra el **pago** total del gasto.
+   la forma (la indicada, la de las condiciones del proveedor en la empresa o su habitual) da los
+   **vencimientos** del gasto; si marca el pago automático, registra el **pago** total del gasto.
+4. Ventas y compras resuelven los plazos con el mismo `PlazosPago.Resolver` (Organización): forma,
+   condiciones del tercero en la empresa (días y días de pago del mes) y, sin forma, los días indicados.
 
 ## API
 

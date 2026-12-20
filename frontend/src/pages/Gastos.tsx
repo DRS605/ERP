@@ -24,6 +24,10 @@ interface Gasto {
   numeroFacturaProveedor: string | null;
   proveedorNif: string | null;
   claveRetencion: string | null;
+  /** Forma de pago con la que se paga; la fecha del último plazo y los plazos (uno si es al contado). */
+  formaPagoId?: string | null;
+  fechaVencimiento?: string | null;
+  vencimientos?: { numero: number; fecha: string; importe: number }[] | null;
 }
 interface Proveedor {
   id: string;
@@ -34,7 +38,11 @@ interface Proveedor {
   claveRetencion?: string | null;
   regimenIva?: RegimenIvaProveedor;
   codigoIvaDefecto?: string | null;
+  formaPagoDefectoId?: string | null;
 }
+interface FormaPago { id: string; nombre: string; activo: boolean; generaVencimiento: boolean; resumenPlazos?: string; }
+/** Condiciones del proveedor en la empresa activa (las que deciden cómo vence un gasto suyo sin forma indicada). */
+interface CondicionesProveedor { formaPagoId: string | null; diasVencimiento: number; diasPago: number[]; }
 interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
 
@@ -63,6 +71,7 @@ interface Form {
   porcentajeIrpf: string;
   claveRetencion: string;
   fecha: string;
+  formaPagoId: string;
 }
 interface FormEdicion {
   concepto: string;
@@ -70,9 +79,11 @@ interface FormEdicion {
   numeroFacturaProveedor: string;
   proveedorNif: string;
   claveRetencion: string;
+  formaPagoId: string;
 }
 const hoy = () => new Date().toISOString().slice(0, 10);
-const vacio = (): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva: "IVA21", porcentajeIrpf: "0", claveRetencion: "", fecha: hoy() });
+const vacio = (): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva: "IVA21", porcentajeIrpf: "0", claveRetencion: "", fecha: hoy(), formaPagoId: "" });
+const listaDias = (dias: number[]) => (dias.length > 1 ? `${dias.slice(0, -1).join(", ")} y ${dias[dias.length - 1]}` : String(dias[0] ?? ""));
 
 export function Gastos() {
   const toast = useToast();
@@ -86,6 +97,8 @@ export function Gastos() {
   const [creando, setCreando] = useState(false);
   const [detalle, setDetalle] = useState<Gasto | null>(null);
   const [form, setForm] = useState<Form>(vacio());
+  const [formas, setFormas] = useState<FormaPago[]>([]);
+  const [condiciones, setCondiciones] = useState<CondicionesProveedor | null>(null);
 
   const cargar = useCallback(() => {
     api.get<Gasto[]>("/gastos").then(setGastos).catch((e: Error) => setError(e.message));
@@ -97,6 +110,7 @@ export function Gastos() {
     // El catálogo de la empresa trae también los tipos de los regímenes especiales (INTRA, ISP, REAGP…).
     api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
     api.get<ClaveRetencion[]>("/impuestos/claves-retencion").then(setClaves).catch(() => setClaves([]));
+    api.get<FormaPago[]>("/formas-pago").then((f) => setFormas(Array.isArray(f) ? f : [])).catch(() => setFormas([]));
   }, []);
 
   const porId = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);
@@ -108,13 +122,30 @@ export function Gastos() {
   const quienEs = (g: Gasto) => g.proveedorTexto || (g.proveedorId ? porId.get(g.proveedorId)?.nombre ?? "Proveedor" : "—");
   const nifFicha = nifDe(porId.get(form.proveedorId));
   const nombreClave = (codigo: string | null) => (codigo ? claves.find((c) => c.codigo === codigo)?.nombre ?? codigo : "");
+  const nombreForma = (id?: string | null) => (id ? formas.find((f) => f.id === id)?.nombre ?? "Forma de pago" : "");
+  const formasElegibles = (actual: string) => formas.filter((f) => f.activo || f.id === actual);
+
+  /** Cómo vencerá el gasto si no se elige forma: la de sus condiciones en la empresa, la habitual o sus días. */
+  function comoVence(): string {
+    const p = porId.get(form.proveedorId);
+    if (!p) return "Al contado";
+    const forma = condiciones?.formaPagoId ?? p.formaPagoDefectoId;
+    const dias = condiciones?.diasPago?.filter((d) => d > 0) ?? [];
+    const base = forma ? nombreForma(forma) : condiciones && condiciones.diasVencimiento > 0 ? `A ${condiciones.diasVencimiento} días` : dias.length ? "Aplazado" : "Al contado";
+    return dias.length && !(forma && formas.find((f) => f.id === forma)?.generaVencimiento === false) ? `${base}, días de pago ${listaDias(dias)}` : base;
+  }
 
   function abrirNuevo() {
     setForm(vacio());
+    setCondiciones(null);
     setCreando(true);
   }
   function elegirProveedor(id: string) {
     const p = porId.get(id);
+    setCondiciones(null);
+    if (id) {
+      api.get<CondicionesProveedor>(`/proveedores/${id}/condiciones`).then(setCondiciones).catch(() => setCondiciones(null));
+    }
     setForm({
       ...form,
       proveedorId: id,
@@ -138,6 +169,7 @@ export function Gastos() {
       porcentajeIrpf: irpf,
       claveRetencion: irpf > 0 ? form.claveRetencion || null : null,
       fecha: form.fecha || null,
+      formaPagoId: form.formaPagoId || null,
     });
     setCreando(false);
     toast("Gasto registrado.", "ok");
@@ -150,6 +182,7 @@ export function Gastos() {
       numeroFacturaProveedor: g.numeroFacturaProveedor ?? "",
       proveedorNif: g.proveedorNif ?? "",
       claveRetencion: g.claveRetencion ?? "",
+      formaPagoId: g.formaPagoId ?? "",
     });
   }
   async function guardarEdicion() {
@@ -160,6 +193,7 @@ export function Gastos() {
       fecha: edicion.fecha,
       numeroFacturaProveedor: edicion.numeroFacturaProveedor.trim() || null,
       proveedorNif: edicion.proveedorNif.trim() || null,
+      formaPagoId: edicion.formaPagoId || null,
     };
     if (detalle.porcentajeIrpf > 0) cuerpo.claveRetencion = edicion.claveRetencion || null;
     const g = await api.put<Gasto>(`/gastos/${detalle.id}`, cuerpo);
@@ -182,6 +216,17 @@ export function Gastos() {
 
   const columnas: Columna<Gasto>[] = [
     { clave: "fecha", titulo: "Fecha", render: (g) => fecha(g.fecha) },
+    {
+      clave: "vence", titulo: "Vence", render: (g) => {
+        const plazos = g.vencimientos ?? [];
+        return (
+          <div>
+            <div>{fecha(plazos[0]?.fecha ?? g.fechaVencimiento ?? g.fecha)}</div>
+            {plazos.length > 1 && <div className="muted" style={{ fontSize: 12 }}>{plazos.length} plazos</div>}
+          </div>
+        );
+      },
+    },
     {
       clave: "prov", titulo: "Proveedor", render: (g) => (
         <div>
@@ -234,11 +279,28 @@ export function Gastos() {
           </div>
           <p style={{ marginTop: 10 }}>{detalle.concepto}</p>
           {detalle.claveRetencion && <p style={{ fontSize: 12.5 }}>Clave de retención: <strong>{detalle.claveRetencion}</strong> · {nombreClave(detalle.claveRetencion)}</p>}
-          <div style={{ maxWidth: 280, marginLeft: "auto", marginTop: 8 }}>
-            <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
-            <Tot etiqueta={`IVA (${detalle.porcentajeIva}%)`} valor={eur(detalle.cuotaIva)} />
-            {detalle.retencionIrpf > 0 && <Tot etiqueta={`Retención IRPF (${detalle.porcentajeIrpf}%)`} valor={`−${eur(detalle.retencionIrpf)}`} />}
-            <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
+          <div className="gasto-pie">
+            <div className="gasto-plazos">
+              <div className="muted" style={{ fontSize: 12 }}>Pago</div>
+              <strong>{detalle.formaPagoId ? nombreForma(detalle.formaPagoId) : (detalle.fechaVencimiento ?? detalle.fecha) > detalle.fecha ? "Aplazado según el proveedor" : "Al contado"}</strong>
+              <table className="tabla-plazos">
+                <tbody>
+                  {(detalle.vencimientos?.length ? detalle.vencimientos : [{ numero: 1, fecha: detalle.fechaVencimiento ?? detalle.fecha, importe: detalle.total }]).map((v, _i, todos) => (
+                    <tr key={v.numero}>
+                      <td>{todos.length > 1 ? `Plazo ${v.numero}` : "Vence"}</td>
+                      <td>{fecha(v.fecha)}</td>
+                      <td className="num">{eur(v.importe)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ minWidth: 240 }}>
+              <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
+              <Tot etiqueta={`IVA (${detalle.porcentajeIva}%)`} valor={eur(detalle.cuotaIva)} />
+              {detalle.retencionIrpf > 0 && <Tot etiqueta={`Retención IRPF (${detalle.porcentajeIrpf}%)`} valor={`−${eur(detalle.retencionIrpf)}`} />}
+              <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
+            </div>
           </div>
           {detalle.estado !== "Anulado" && (
             <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -263,6 +325,12 @@ export function Gastos() {
               <input id="eg_fecha" type="date" value={edicion.fecha} onChange={(e) => setEdicion({ ...edicion, fecha: e.target.value })} />
             </div>
           </div>
+          <label htmlFor="eg_forma">Forma de pago</label>
+          <select id="eg_forma" value={edicion.formaPagoId} onChange={(e) => setEdicion({ ...edicion, formaPagoId: e.target.value })}>
+            <option value="">Sin forma de pago (vence según el proveedor o al contado)</option>
+            {formasElegibles(edicion.formaPagoId).map((f) => (<option key={f.id} value={f.id}>{f.nombre}</option>))}
+          </select>
+          <p className="nota-campo">Al cambiar la fecha o la forma de pago se recalculan los plazos.</p>
           <label htmlFor="eg_nif">NIF del proveedor</label>
           <input id="eg_nif" maxLength={20} value={edicion.proveedorNif} onChange={(e) => setEdicion({ ...edicion, proveedorNif: e.target.value })} disabled={!!nifDe(porId.get(detalle.proveedorId ?? ""))} />
           {detalle.porcentajeIrpf > 0 && (
@@ -324,8 +392,19 @@ export function Gastos() {
               </select>
             </>
           )}
-          <label htmlFor="g_fecha">Fecha de la factura</label>
-          <input id="g_fecha" type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label htmlFor="g_fecha">Fecha de la factura</label>
+              <input id="g_fecha" type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+            </div>
+            <div>
+              <label htmlFor="g_forma">Forma de pago</label>
+              <select id="g_forma" value={form.formaPagoId} onChange={(e) => setForm({ ...form, formaPagoId: e.target.value })}>
+                <option value="">{form.proveedorId ? `La del proveedor (${comoVence()})` : "Al contado"}</option>
+                {formasElegibles(form.formaPagoId).map((f) => (<option key={f.id} value={f.id}>{f.nombre}</option>))}
+              </select>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

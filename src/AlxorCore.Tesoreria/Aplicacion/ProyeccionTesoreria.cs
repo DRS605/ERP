@@ -125,26 +125,37 @@ public sealed class ProyectarTesoreria
             if (esEntrada) { entradas[tramo] += importe; } else { salidas[tramo] += importe; }
         }
 
-        // 1) Facturas emitidas pendientes de cobro (por su vencimiento).
+        // 1) Facturas emitidas pendientes de cobro, plazo a plazo: cada vencimiento en su fecha, con lo cobrado
+        //    saldando primero los que vencen antes (una factura a 30/60/90 entra en tres tramos).
         var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => string.Equals(f.Estado, "Emitida", StringComparison.OrdinalIgnoreCase)).ToList();
         if (facturas.Count > 0)
         {
-            var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
+            var ids = facturas.Select(f => f.Id).ToList();
+            var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
+            var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
             foreach (var f in facturas)
             {
-                Añadir(f.FechaVencimiento, Redondeo.Dos(f.Total - liquidado.GetValueOrDefault(f.Id, 0m)), esEntrada: true);
+                foreach (var v in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, liquidado.GetValueOrDefault(f.Id, 0m), vencimientos))
+                {
+                    Añadir(v.Fecha, v.Pendiente, esEntrada: true);
+                }
             }
         }
 
-        // 2) Gastos pendientes de pago (por su fecha).
-        var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        // 2) Gastos registrados pendientes de pago, también plazo a plazo (los anulados y los pendientes de
+        //    aprobación no se pagan).
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(g => EstadosGasto.Computa(g.Estado)).ToList();
         if (gastos.Count > 0)
         {
             var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
             foreach (var g in gastos)
             {
-                Añadir(g.Fecha, Redondeo.Dos(g.Total - liquidado.GetValueOrDefault(g.Id, 0m)), esEntrada: false);
+                foreach (var v in g.PendientePorVencimiento(liquidado.GetValueOrDefault(g.Id, 0m)))
+                {
+                    Añadir(v.Fecha, v.Pendiente, esEntrada: false);
+                }
             }
         }
 

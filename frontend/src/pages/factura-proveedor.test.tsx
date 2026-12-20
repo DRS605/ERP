@@ -104,7 +104,7 @@ describe("Factura del proveedor y clave de retención", () => {
     await waitFor(() => expect(put).toHaveBeenCalled());
     const [ruta, cuerpo] = put.mock.calls[0] as [string, Record<string, unknown>];
     expect(ruta).toBe("/gastos/g1");
-    expect(cuerpo).toEqual({ concepto: "Alquiler marzo", fecha: "2026-03-01", numeroFacturaProveedor: "ALQ-3B", proveedorNif: "B12345674", claveRetencion: "ARR" });
+    expect(cuerpo).toEqual({ concepto: "Alquiler marzo", fecha: "2026-03-01", numeroFacturaProveedor: "ALQ-3B", proveedorNif: "B12345674", claveRetencion: "ARR", formaPagoId: null });
   });
 
   it("la ficha del proveedor guarda la clave de retención", async () => {

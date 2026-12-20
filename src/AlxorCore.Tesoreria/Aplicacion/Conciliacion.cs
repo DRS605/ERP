@@ -263,9 +263,10 @@ public sealed class ConciliarExtracto
 
     private async Task<List<(Guid Id, string Nombre, decimal Pendiente)>> PendientesGastosAsync(Guid empresaId, CancellationToken ct)
     {
+        // Solo los registrados se pagan: un anulado o uno pendiente de aprobación no es candidato a casar.
         var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
         var pendientes = new List<(Guid, string, decimal)>();
-        foreach (var g in gastos)
+        foreach (var g in gastos.Where(g => EstadosGasto.Computa(g.Estado)))
         {
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Gasto, g.Id, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(g.Total - liquidado);

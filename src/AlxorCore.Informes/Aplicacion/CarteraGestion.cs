@@ -285,3 +285,65 @@ public sealed class GenerarCarteraVencimientos
         _ => "Más de 90 días",
     };
 }
+
+/// <summary>Una línea de la cartera de pago: un vencimiento pendiente de un gasto (factura recibida).</summary>
+public sealed record LineaCarteraPagoDto(
+    Guid GastoId, string Concepto, string? NumeroFacturaProveedor, Guid? ProveedorId, string ProveedorNombre, DateOnly FechaGasto,
+    int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo);
+
+/// <summary>Cartera de pago detallada por vencimientos pendientes, con lo que ya ha vencido.</summary>
+public sealed record CarteraPagosDto(DateOnly ALaFecha, decimal TotalPendiente, decimal TotalVencido, IReadOnlyList<LineaCarteraPagoDto> Vencimientos);
+
+/// <summary>
+/// Caso de uso: cartera de <b>pago</b> por vencimientos, la de cobro vista desde las compras. Lista cada plazo
+/// pendiente de los gastos registrados (con su fecha, importe y días vencido), repartiendo lo pagado por orden
+/// de vencimiento. Los anulados y los pendientes de aprobación no se pagan y no salen.
+/// </summary>
+public sealed class GenerarCarteraPagos
+{
+    private readonly IConsultaGastos _gastos;
+    private readonly IConsultaTesoreria _tesoreria;
+    private readonly IReloj _reloj;
+
+    public GenerarCarteraPagos(IConsultaGastos gastos, IConsultaTesoreria tesoreria, IReloj reloj)
+    {
+        _gastos = gastos;
+        _tesoreria = tesoreria;
+        _reloj = reloj;
+    }
+
+    public async Task<CarteraPagosDto> EjecutarAsync(Guid empresaId, Guid? proveedorId = null, CancellationToken ct = default)
+    {
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(g => EstadosGasto.Computa(g.Estado) && (proveedorId is null || g.ProveedorId == proveedorId))
+            .ToList();
+        var pagado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Gasto, gastos.Select(g => g.Id).ToList(), ct).ConfigureAwait(false);
+
+        var lineas = new List<LineaCarteraPagoDto>();
+        foreach (var g in gastos)
+        {
+            var pendientes = g.PendientePorVencimiento(pagado.TryGetValue(g.Id, out var l) ? l : 0m);
+            foreach (var p in pendientes.Where(p => p.Pendiente > 0m))
+            {
+                var dias = hoy.DayNumber - p.Fecha.DayNumber;
+                lineas.Add(new LineaCarteraPagoDto(
+                    g.Id, g.Concepto, g.NumeroFacturaProveedor, g.ProveedorId, g.ProveedorTexto ?? "", g.Fecha,
+                    p.Numero, pendientes.Count, p.Fecha, p.Importe, p.Pendiente, Math.Max(0, dias), Clasificar(dias)));
+            }
+        }
+
+        lineas = lineas.OrderBy(x => x.Fecha).ThenBy(x => x.ProveedorNombre, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Numero).ToList();
+        return new CarteraPagosDto(
+            hoy, Redondeo.Dos(lineas.Sum(x => x.Pendiente)), Redondeo.Dos(lineas.Where(x => x.DiasVencido > 0).Sum(x => x.Pendiente)), lineas);
+    }
+
+    private static string Clasificar(int diasVencido) => diasVencido switch
+    {
+        <= 0 => "Por vencer",
+        <= 30 => "1-30 días",
+        <= 60 => "31-60 días",
+        <= 90 => "61-90 días",
+        _ => "Más de 90 días",
+    };
+}

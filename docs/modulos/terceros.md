@@ -587,9 +587,9 @@ guarda esa capa por empresa y tercero. Lo que se deja vacío lo toma de la ficha
 
 | Campo | Qué es | Quién lo usa |
 | --- | --- | --- |
-| `FormaPagoId` | Forma de cobro (cliente) o de pago (proveedor) en esta empresa | Factura (vencimientos), gasto (T6c2) |
-| `DiasVencimiento` (0 a 365) | Días hasta el vencimiento cuando la forma no los fija | Factura |
-| `DiaPago1/2/3` (1 a 31, hasta tres) | Días de cobro o de pago del mes: cada vencimiento pasa al siguiente | Factura (`CalendarioVencimientos.AjustarADiasPago`) |
+| `FormaPagoId` | Forma de cobro (cliente) o de pago (proveedor) en esta empresa | Factura y gasto (vencimientos, T6c2a) |
+| `DiasVencimiento` (0 a 365) | Días hasta el vencimiento cuando la forma no los fija | Factura y gasto |
+| `DiaPago1/2/3` (1 a 31, hasta tres) | Días de cobro o de pago del mes: cada vencimiento pasa al siguiente | Factura y gasto (`PlazosPago.Resolver`) |
 | `CuentaBancariaSujetoId` | Cuenta del tercero (de su pestaña Bancos) por la que se le cobra o se le paga | Remesa SEPA y C19 (mandato de esa cuenta); pagos (T6c2) |
 | `CuentaBancariaEmpresaId` | Banco propio por el que se le gira | Remesa: solo entra en la remesa de ese banco |
 | `CuentaGasto` (solo proveedor) | Cuenta de gasto por defecto, grupos 6 o 2, de 3 a 15 dígitos | Asiento del gasto (T6c2) |
@@ -699,8 +699,11 @@ Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
 
 > El **plan contable, los asientos y la contabilización** son del módulo Contabilidad. Estas
 > condiciones son la capa de terceros que alimenta los vencimientos y la tesorería. En T6c2, el lado
-> pago las consume del mismo modo: vencimientos de los gastos, pagos con la cuenta y el banco propio,
-> y la cuenta de gasto en el asiento.
+> pago las consume del mismo modo:
+> - **T6c2a (hecho)**: los gastos tienen vencimientos con la forma, los días y los días de pago del
+>   proveedor en la empresa; cartera de pago y previsión plazo a plazo. Ver
+>   [Gastos · Vencimientos](gastos.md#vencimientos-t6c2a).
+> - **T6c2b**: pagos con la cuenta y el banco propio, y la cuenta de gasto en el asiento.
 
 ## Bloqueos y avisos de tercero (Inc TER1, completado en T6b)
 

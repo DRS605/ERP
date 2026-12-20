@@ -12,18 +12,50 @@ using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Gastos.Aplicacion;
 
-/// <summary>Vista de un gasto.</summary>
+/// <summary>Un vencimiento (plazo de pago) de un gasto.</summary>
+public sealed record VencimientoGastoDto(int Numero, DateOnly Fecha, decimal Importe);
+
+/// <summary>Un vencimiento de un gasto con lo que queda por pagar de él.</summary>
+public sealed record VencimientoGastoPendiente(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente);
+
+/// <summary>
+/// Vista de un gasto. <paramref name="FormaPagoId"/>, <paramref name="FechaVencimiento"/> y
+/// <paramref name="Vencimientos"/> dicen cómo y cuándo se paga: la forma de pago, la fecha del último plazo y
+/// los plazos (uno solo si es al contado).
+/// </summary>
 public sealed record GastoDto(
     Guid Id, Guid? ProveedorId, string? ProveedorTexto, string Concepto, DateOnly Fecha,
     decimal BaseImponible, string CodigoIva, decimal PorcentajeIva, decimal CuotaIva,
     decimal PorcentajeIrpf, decimal RetencionIrpf, decimal Total, string Estado, string? AvisoRiesgo = null,
     Guid? ActividadNegocioId = null, Guid? CentroCosteId = null,
-    string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null)
+    string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null,
+    Guid? FormaPagoId = null, DateOnly? FechaVencimiento = null, IReadOnlyList<VencimientoGastoDto>? Vencimientos = null)
 {
     public static GastoDto Desde(Gasto g) => new(
         g.Id, g.ProveedorId, g.ProveedorTexto, g.Concepto, g.Fecha, g.BaseImponible, g.CodigoIva, g.PorcentajeIva, g.CuotaIva,
         g.PorcentajeIrpf, g.RetencionIrpf, g.Total, g.Estado.ToString(), ActividadNegocioId: g.ActividadNegocioId, CentroCosteId: g.CentroCosteId,
-        NumeroFacturaProveedor: g.NumeroFacturaProveedor, ProveedorNif: g.ProveedorNif, ClaveRetencion: g.ClaveRetencion);
+        NumeroFacturaProveedor: g.NumeroFacturaProveedor, ProveedorNif: g.ProveedorNif, ClaveRetencion: g.ClaveRetencion,
+        FormaPagoId: g.FormaPagoId, FechaVencimiento: g.FechaVencimiento,
+        Vencimientos: g.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoGastoDto(v.Numero, v.Fecha, v.Importe)).ToList());
+
+    /// <summary>
+    /// Plazos del gasto con lo que queda por pagar de cada uno: lo ya <paramref name="pagado"/> salda primero
+    /// los que vencen antes. Un gasto sin plazos guardados vence entero en su fecha de vencimiento (o en la del gasto).
+    /// </summary>
+    public IReadOnlyList<VencimientoGastoPendiente> PendientePorVencimiento(decimal pagado)
+    {
+        IReadOnlyList<VencimientoGastoDto> plazos = Vencimientos is { Count: > 0 } vs ? vs : [new VencimientoGastoDto(1, FechaVencimiento ?? Fecha, Total)];
+        var restante = pagado;
+        var resultado = new List<VencimientoGastoPendiente>(plazos.Count);
+        foreach (var v in plazos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero))
+        {
+            var aplicado = Math.Max(0m, Math.Min(restante, v.Importe));
+            restante -= aplicado;
+            resultado.Add(new VencimientoGastoPendiente(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(v.Importe - aplicado)));
+        }
+
+        return resultado;
+    }
 
     /// <summary>
     /// Referencia del gasto en la contabilidad: «Fra. {nº del proveedor} · {concepto}» si tiene factura;
@@ -127,6 +159,7 @@ public sealed class RegistrarGasto
     private readonly IIvaPorClase? _ivaPorClase;
     private readonly IResolverIvaEmpresa? _ivaEmpresa;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly ICondicionesTerceros? _condiciones;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
@@ -147,9 +180,11 @@ public sealed class RegistrarGasto
         IReloj reloj,
         IResolverIvaBasico? resolverIva = null,
         IIvaPorClase? ivaPorClase = null,
-        IResolverIvaEmpresa? ivaEmpresa = null)
+        IResolverIvaEmpresa? ivaEmpresa = null,
+        ICondicionesTerceros? condiciones = null)
     {
         _bloqueos = bloqueos;
+        _condiciones = condiciones;
         _ivaPorClase = ivaPorClase;
         _ivaEmpresa = ivaEmpresa;
         _gastos = gastos;
@@ -236,10 +271,21 @@ public sealed class RegistrarGasto
             actividadNegocioId = proveedor.ActividadNegocioId;
         }
 
-        var formaPagoId = comando.FormaPagoId ?? formaPagoDefectoId;
+        // Forma de pago: la indicada, la de las condiciones del proveedor en esta empresa o su habitual. Con
+        // las condiciones (plazo y días de pago del mes) da los vencimientos del gasto.
+        var condiciones = comando.ProveedorId is { } provCond && _condiciones is not null
+            ? await _condiciones.ProveedorAsync(empresaId, provCond, ct).ConfigureAwait(false)
+            : null;
+        var formaPagoId = comando.FormaPagoId ?? condiciones?.FormaPagoId ?? formaPagoDefectoId;
         FormaPagoDto? formaPago = formaPagoId is { } fpid
             ? await _formasPago.ObtenerAsync(fpid, ct).ConfigureAwait(false)
             : null;
+        if (comando.FormaPagoId is not null && formaPago is null)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("forma_pago.no_encontrada", "La forma de pago no existe."));
+        }
+
+        var plazos = PlazosDelGasto(formaPago, condiciones);
 
         var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 
@@ -272,6 +318,7 @@ public sealed class RegistrarGasto
         // usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         gasto.Valor.EstablecerActividad(comando.ActividadNegocioId ?? actividadNegocioId);
         gasto.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        gasto.Valor.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago);
 
         // Control de riesgo del proveedor (antes de guardar). Configurable por empresa: avisar o bloquear.
         string? avisoRiesgo = null;
@@ -334,6 +381,14 @@ public sealed class RegistrarGasto
 
         return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = avisoRiesgo });
     }
+
+    /// <summary>
+    /// Plazos de pago de un gasto: los de la forma de pago y las condiciones del proveedor en la empresa
+    /// (<see cref="PlazosPago.Resolver"/>, igual que al facturar). Una forma «ya pagada» vence al contado: el
+    /// pago se registra en el acto.
+    /// </summary>
+    internal static PlazosPago PlazosDelGasto(FormaPagoDto? formaPago, CondicionesTerceroEnEmpresa? condiciones) =>
+        formaPago?.RegistrarPagoAutomatico == true ? PlazosPago.Contado : PlazosPago.Resolver(formaPago, condiciones);
 
     /// <summary>NIF del proveedor de la ficha: el fiscal o, si no tiene, el NIF-IVA (proveedor extranjero).</summary>
     internal static string? NifDeFicha(ProveedorDto proveedor) =>
@@ -460,7 +515,8 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
 /// </summary>
 public sealed record ModificarGastoComando(
     string Concepto, DateOnly Fecha, Guid? ProveedorId = null, string? ProveedorTexto = null,
-    string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null);
+    string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null,
+    Guid? FormaPagoId = null);
 
 /// <summary>
 /// Caso de uso: <b>anular</b> un gasto. Bloquea si el gasto ya tiene pagos registrados (hay que
@@ -569,17 +625,27 @@ public sealed class EliminarGasto
     }
 }
 
-/// <summary>Caso de uso: modificar los datos no contables de un gasto (concepto, fecha, proveedor).</summary>
+/// <summary>
+/// Caso de uso: modificar los datos no contables de un gasto (concepto, fecha, proveedor, forma de pago).
+/// Si cambia la fecha, el proveedor o la forma de pago, los vencimientos se vuelven a calcular; al pasarlo a
+/// otro proveedor sin elegir otra forma de pago, se toma la de ese proveedor.
+/// </summary>
 public sealed class ModificarGasto
 {
     private readonly IRepositorioGastos _gastos;
     private readonly IConsultaProveedores _proveedores;
     private readonly IUnidadDeTrabajoGastos _unidad;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly IConsultaFormasPago _formasPago;
+    private readonly ICondicionesTerceros? _condiciones;
     private readonly IReloj _reloj;
 
-    public ModificarGasto(IRepositorioGastos gastos, IConsultaProveedores proveedores, IUnidadDeTrabajoGastos unidad, ControlBloqueosTercero bloqueos, IReloj reloj)
+    public ModificarGasto(
+        IRepositorioGastos gastos, IConsultaProveedores proveedores, IUnidadDeTrabajoGastos unidad, ControlBloqueosTercero bloqueos,
+        IConsultaFormasPago formasPago, IReloj reloj, ICondicionesTerceros? condiciones = null)
     {
+        _formasPago = formasPago;
+        _condiciones = condiciones;
         _bloqueos = bloqueos;
         _gastos = gastos;
         _proveedores = proveedores;
@@ -599,6 +665,10 @@ public sealed class ModificarGasto
 
         var proveedorTexto = comando.ProveedorTexto;
         var proveedorNif = comando.ProveedorNif;
+        var fechaAnterior = gasto.Fecha;
+        var proveedorAnterior = gasto.ProveedorId;
+        var formaAnterior = gasto.FormaPagoId;
+        ProveedorDto? ficha = null;
         if (comando.ProveedorId is { } provId)
         {
             var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
@@ -623,12 +693,37 @@ public sealed class ModificarGasto
 
             proveedorTexto = proveedor.Nombre;
             proveedorNif = RegistrarGasto.NifDeFicha(proveedor) ?? proveedorNif;
+            ficha = proveedor;
+        }
+
+        // Forma de pago: la del comando; si el gasto pasa a otro proveedor y no se ha elegido otra, la de ese
+        // proveedor (sus condiciones en la empresa o su habitual).
+        var cambiaProveedor = comando.ProveedorId != proveedorAnterior;
+        var condiciones = comando.ProveedorId is { } provCond && _condiciones is not null
+            ? await _condiciones.ProveedorAsync(empresaId, provCond, ct).ConfigureAwait(false)
+            : null;
+        var formaPagoId = cambiaProveedor && comando.FormaPagoId == formaAnterior
+            ? condiciones?.FormaPagoId ?? ficha?.FormaPagoDefectoId
+            : comando.FormaPagoId;
+        FormaPagoDto? formaPago = formaPagoId is { } fpid
+            ? await _formasPago.ObtenerAsync(fpid, ct).ConfigureAwait(false)
+            : null;
+        if (comando.FormaPagoId != formaAnterior && comando.FormaPagoId is not null && formaPago is null)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("forma_pago.no_encontrada", "La forma de pago no existe."));
         }
 
         var r = gasto.Modificar(comando.Concepto, comando.Fecha, comando.ProveedorId, proveedorTexto, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(r.Error);
+        }
+
+        // Los vencimientos se rehacen solo si cambia algo de lo que dependen: editar el concepto no mueve los plazos.
+        if (gasto.Fecha != fechaAnterior || cambiaProveedor || formaPago?.Id != formaAnterior)
+        {
+            var plazos = RegistrarGasto.PlazosDelGasto(formaPago, condiciones);
+            gasto.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago);
         }
 
         var factura = gasto.EstablecerFacturaProveedor(comando.NumeroFacturaProveedor, proveedorNif);
