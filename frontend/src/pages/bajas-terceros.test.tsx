@@ -58,7 +58,7 @@ const pestana = (nombre: string) => screen.getByRole("tab", { name: new RegExp(`
 
 async function abrirCliente() {
   montar(<Clientes />);
-  fireEvent.click(await screen.findByText("Mercados Levante SA"));
+  fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
   return screen.findByRole("region", { name: "Mercados Levante SA" });
 }
 
@@ -223,7 +223,7 @@ describe("Listas con bajas", () => {
 
   it("acreedor: la baja usa su ruta y sus textos", async () => {
     montar(<Proveedores clase="acreedor" />);
-    fireEvent.click(await screen.findByText("Asesoría Turia"));
+    fireEvent.doubleClick(await screen.findByText("Asesoría Turia"));
     const ficha = await screen.findByRole("region", { name: "Asesoría Turia" });
     fireEvent.click(within(ficha).getByRole("button", { name: "Dar de baja" }));
     const confirmar = await screen.findByRole("alertdialog");

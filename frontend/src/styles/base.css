@@ -1204,6 +1204,8 @@ fieldset.rejilla {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
   overflow: hidden;
+  /* Recorta las esquinas sin crear zona de desplazamiento propia: la vista rápida puede quedarse pegada arriba. */
+  overflow: clip;
 }
 /* Riesgo del cliente (T3c): cifras, barra de consumo del límite y desglose. */
 .cifras-riesgo {
@@ -1600,7 +1602,7 @@ button.enlace {
 /* Vista rápida: la tabla a la izquierda y el resumen de la fila a la derecha. */
 .tabla-con-vista {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 360px;
 }
 .vista-rapida {
   border-left: 1px solid var(--line);
@@ -1608,6 +1610,11 @@ button.enlace {
   flex-direction: column;
   min-width: 0;
   background: var(--surface);
+  /* Se queda a la vista al desplazar una lista larga; si el resumen no cabe, se desplaza él. */
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100vh - 200px);
 }
 .vista-rapida-cabecera {
   display: flex;
@@ -1621,12 +1628,139 @@ button.enlace {
   padding: 12px 14px;
   font-size: 13px;
   flex: 1;
+  overflow-y: auto;
 }
 .vista-rapida-pie {
   padding: 10px 14px;
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: flex-end;
+}
+/* Contenido de la vista rápida de clientes y proveedores. */
+.vr {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vr p {
+  margin: 0;
+}
+.vr-identidad {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vr-identidad .marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.vr-seccion h3 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.vr-datos {
+  margin: 0;
+  display: grid;
+  gap: 3px;
+}
+.vr-datos > div {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 8px;
+}
+.vr-datos dt {
+  color: var(--muted);
+}
+.vr-datos dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vr-lista {
+  display: flex;
+  flex-direction: column;
+}
+.vr-nota {
+  color: var(--muted);
+  font-size: 12px;
+}
+.vr-cifra {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.vr-cifra strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.vr-variacion {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--band);
+}
+.vr-variacion.sube {
+  color: var(--pos);
+}
+.vr-variacion.baja {
+  color: var(--neg);
+}
+.vr-pendiente {
+  color: var(--neg);
+  font-weight: 700;
+}
+.vr-avisos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vr-avisos li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 4px;
+}
+.vr-avisos li.err {
+  border-left-color: var(--neg);
+  background: rgba(192, 57, 43, 0.08);
+}
+.vr-documentos {
+  width: 100%;
+  border-collapse: collapse;
+}
+.vr-documentos th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.vr-documentos td {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.vr-documentos th.num,
+.vr-documentos td.num {
+  text-align: right;
+  padding-left: 8px;
+}
+.vr-documento {
+  display: flex;
+  flex-direction: column;
 }
 @media (max-width: 860px) {
   .tabla-con-vista {

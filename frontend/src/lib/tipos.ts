@@ -310,6 +310,62 @@ export interface RiesgosClientes {
   clientes: RiesgoClienteResumen[];
 }
 
+/** Ventas de un cliente o compras de un proveedor en el ejercicio (GET /clientes/actividad, /proveedores/actividad). */
+export interface ActividadTerceroResumen {
+  terceroId: string;
+  documentos: number;
+  /** Base imponible del ejercicio hasta hoy (o hasta el 31/12 si es un ejercicio pasado). */
+  base: number;
+  total: number;
+  /** Base del ejercicio anterior hasta el mismo día. */
+  baseAnteriorMismoPeriodo: number;
+  /** Base de todo el ejercicio anterior. */
+  baseAnterior: number;
+  ultimoDocumento: string | null;
+}
+
+export interface ActividadTerceros {
+  lado: "Clientes" | "Proveedores";
+  ejercicio: number;
+  hasta: string;
+  base: number;
+  baseAnteriorMismoPeriodo: number;
+  baseAnterior: number;
+  /** Solo los que tienen movimiento en el ejercicio o en el anterior, de más a menos. */
+  terceros: ActividadTerceroResumen[];
+}
+
+/** Factura emitida o recibida de la vista rápida (las anuladas salen con pendiente 0). */
+export interface DocumentoReciente {
+  id: string;
+  numero: string;
+  concepto: string | null;
+  fecha: string;
+  total: number;
+  pendiente: number;
+  estado: string;
+}
+
+/** Actividad de un tercero (GET /clientes/{id}/actividad, /proveedores/{id}/actividad). */
+export interface ActividadTercero {
+  lado: "Clientes" | "Proveedores";
+  terceroId: string;
+  ejercicio: number;
+  hasta: string;
+  documentos: number;
+  base: number;
+  total: number;
+  baseAnteriorMismoPeriodo: number;
+  baseAnterior: number;
+  /** % de la base frente al mismo periodo del ejercicio anterior (null si entonces no hubo). */
+  variacion: number | null;
+  /** Lo que queda por cobrar o pagar de todas sus facturas, de cualquier ejercicio. */
+  pendiente: number;
+  documentosPendientes: number;
+  ultimoDocumento: string | null;
+  recientes: DocumentoReciente[];
+}
+
 /** Proceso que cubre un bloqueo de tercero: un grupo (ventas, compras, todo) o una operación concreta. */
 export type ProcesoBloqueado =
   | "Ventas"

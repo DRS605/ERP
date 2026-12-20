@@ -101,7 +101,7 @@ describe("Riesgo en la ficha del cliente", () => {
 
   it("la pestaña Riesgo muestra cifras, desglose y documentos", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Riesgo"));
 
     await waitFor(() => expect((screen.getByLabelText("Límite de riesgo (€)") as HTMLInputElement).value).toBe("30000"));
@@ -119,7 +119,7 @@ describe("Riesgo en la ficha del cliente", () => {
 
   it("cambiar el límite pide el motivo y lo guarda aparte de la ficha", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Riesgo"));
     await waitFor(() => expect((screen.getByLabelText("Límite de riesgo (€)") as HTMLInputElement).value).toBe("30000"));
 
@@ -140,7 +140,7 @@ describe("Riesgo en la ficha del cliente", () => {
 
   it("los avales se editan y se guardan con la ficha; uno sin entidad no se envía", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Avales"));
     await waitFor(() => expect((screen.getByLabelText("Entidad del aval 1") as HTMLInputElement).value).toBe("Banco Uno"));
     expect(screen.getByText("Amplía por campaña")).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("Riesgo en la ficha del cliente", () => {
   it("sin permiso de riesgo el límite y los avales se ven pero no se tocan", async () => {
     entrarCon(["cliente.leer", "cliente.gestionar"]);
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Riesgo"));
     await waitFor(() => expect((screen.getByLabelText("Límite de riesgo (€)") as HTMLInputElement).value).toBe("30000"));
     expect(screen.getByLabelText("Límite de riesgo (€)")).toBeDisabled();

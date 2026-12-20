@@ -186,7 +186,7 @@ describe("Pestañas de trabajo", () => {
 describe("Fichas a página completa con su dirección", () => {
   it("abrir un cliente cambia la dirección y rotula la pestaña; Cancelar vuelve a la lista", async () => {
     montar("/clientes");
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     expect(await screen.findByRole("region", { name: "Bar La Plaza" })).toBeInTheDocument();
     expect(ubicacion()).toBe("/clientes/c2");
     await waitFor(() => expect(pestanasTrabajo().getByRole("tab", { name: "Bar La Plaza" })).toHaveAttribute("aria-selected", "true"));
@@ -212,7 +212,7 @@ describe("Fichas a página completa con su dirección", () => {
 
   it("anterior/siguiente cambia también la dirección", async () => {
     montar("/clientes");
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     const ficha = await screen.findByRole("region", { name: "Plataforma Norte" });
     fireEvent.click(within(ficha).getByRole("button", { name: "Registro siguiente" }));
     expect(await screen.findByRole("region", { name: "Bar La Plaza" })).toBeInTheDocument();
@@ -221,7 +221,7 @@ describe("Fichas a página completa con su dirección", () => {
 
   it("volver a una pantalla por el menú la recupera como estaba, con la ficha abierta", async () => {
     montar("/clientes");
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     await screen.findByRole("region", { name: "Bar La Plaza" });
     fireEvent.click(within(screen.getByRole("navigation", { name: "Áreas" })).getByRole("button", { name: "Inicio" }));
     expect(ubicacion()).toBe("/inicio");

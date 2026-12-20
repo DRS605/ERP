@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   comparar,
   csvDe,
@@ -28,6 +28,8 @@ export interface Columna<T> {
   sinExportar?: boolean;
   /** Total de la columna sobre las filas que se ven, en el pie de la tabla. */
   suma?: (total: number) => ReactNode;
+  /** Se quita mientras la vista rápida está abierta, para dejarle sitio (lo que muestra ya sale en el panel). */
+  ocultaConVista?: boolean;
 }
 
 const ordenable = <T,>(c: Columna<T>) => !!c.titulo && !c.sinOrden;
@@ -179,7 +181,10 @@ interface Comunes<T> {
   totalEnServidor?: number;
   /** Sin la barra de recuento, filtros y exportación. */
   sinHerramientas?: boolean;
-  /** Resumen de la fila en un panel lateral: el clic lo muestra; el doble clic, Intro o «Abrir ficha» abren la ficha. */
+  /**
+   * Resumen de la fila en un panel lateral: el clic lo muestra; el doble clic, Intro o «Abrir ficha» abren la ficha.
+   * En pantallas estrechas no hay sitio para el panel: el clic abre la ficha directamente.
+   */
   vistaRapida?: (fila: T) => ReactNode;
   /** Título del panel de vista rápida. */
   etiquetaFila?: (fila: T) => string;
@@ -188,20 +193,37 @@ interface Comunes<T> {
 type Props<T> = Comunes<T> &
   ({ tabla: EstadoTabla<T>; columnas?: undefined; filas?: undefined } | { tabla?: undefined; columnas: Columna<T>[]; filas: T[] });
 
+/** ¿Es la pantalla demasiado estrecha para la tabla y el panel de vista rápida a la vez? */
+function useEstrecha() {
+  const consulta = () => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 860px)") : null);
+  const [estrecha, setEstrecha] = useState(() => consulta()?.matches ?? false);
+  useEffect(() => {
+    const mq = consulta();
+    if (!mq) return;
+    const cambio = () => setEstrecha(mq.matches);
+    mq.addEventListener?.("change", cambio);
+    return () => mq.removeEventListener?.("change", cambio);
+  }, []);
+  return estrecha;
+}
+
 /**
  * Tabla de las listas: orden al pulsar la cabecera, fila de filtros por columna, recuento, totales de lo
  * que se ve, exportación a CSV, manejo con teclado (↑ ↓ Inicio Fin, Intro abre) y vista rápida opcional.
  */
 export function DataTable<T>(props: Props<T>) {
-  const { claveFila, vacio = "Sin datos.", onFila, nombres = ["registro", "registros"], sinHerramientas, vistaRapida, etiquetaFila } = props;
+  const { claveFila, vacio = "Sin datos.", onFila, nombres = ["registro", "registros"], sinHerramientas, etiquetaFila } = props;
+  const estrecha = useEstrecha();
+  const vistaRapida = estrecha && onFila ? undefined : props.vistaRapida;
   const propia = useTabla(props.tabla ? NADA : props.columnas, props.tabla ? NADA : props.filas);
   const t = props.tabla ?? propia;
-  const { columnas, visibles } = t;
+  const { visibles } = t;
 
   const cuerpo = useRef<HTMLTableSectionElement>(null);
   const [foco, setFoco] = useState(0);
   const [vista, setVista] = useState<string | null>(null);
   const filaVista = vistaRapida && vista !== null ? visibles.find((f) => claveFila(f) === vista) : undefined;
+  const columnas = filaVista ? t.columnas.filter((c) => !c.ocultaConVista) : t.columnas;
   const interactiva = !!onFila || !!vistaRapida;
   const posFoco = Math.min(foco, Math.max(visibles.length - 1, 0));
   const filaEn = (i: number) => cuerpo.current?.querySelectorAll<HTMLTableRowElement>("tr.fila")[i];

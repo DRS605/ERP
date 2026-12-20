@@ -168,7 +168,7 @@ describe("Ficha de cliente con pestañas", () => {
 
   it("abre la ficha con sus pestañas y cada dato en la suya", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
 
     const pestanas = screen.getAllByRole("tab").map((t) => t.textContent);
     expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Riesgo", "Avales", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
@@ -206,7 +206,7 @@ describe("Ficha de cliente con pestañas", () => {
 
   it("los DIR3 solo aparecen si es Administración pública", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Fiscal"));
     expect(screen.queryByLabelText("DIR3 oficina contable")).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Administración pública (factura electrónica por FACe)"));
@@ -215,7 +215,7 @@ describe("Ficha de cliente con pestañas", () => {
 
   it("al guardar envía todos los campos de la ficha, no solo los visibles", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Comercial"));
     await waitFor(() => expect(screen.getAllByRole("option", { name: "Jorge Gil" }).length).toBe(1));
     cambiar("Agente comercial", "co2");
@@ -355,7 +355,7 @@ describe("Ficha de cliente con pestañas", () => {
         : Promise.resolve({}),
     );
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Bancos"));
     const fila = (await screen.findAllByText("ES91 2100 0418 4502 0005 1332"))[0].closest("tr") as HTMLElement;
     fireEvent.click(within(fila).getByText("Editar"));
@@ -372,7 +372,7 @@ describe("Ficha de cliente con pestañas", () => {
 
   it("un IBAN mal escrito se marca al salir del campo y no deja guardar", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Bancos"));
     expect(await screen.findByText(/Sin cuentas: sus recibos no se pueden domiciliar/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("+ Añadir cuenta"));
@@ -393,7 +393,7 @@ describe("Ficha de cliente con pestañas", () => {
 
   it("a página completa: pestañas en columna con flechas arriba/abajo; Escape no la cierra y Cancelar vuelve a la lista", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     const ficha = screen.getByRole("region", { name: "Bar La Plaza" });
     expect(within(ficha).getByRole("tablist")).toHaveAttribute("aria-orientation", "vertical");
     // La lista no se pinta debajo: la ficha ocupa la pantalla.
@@ -414,7 +414,7 @@ describe("Ficha de cliente con pestañas", () => {
   it("anterior y siguiente recorren las filas que se ven en la lista, con la posición", async () => {
     montar(<Clientes />);
     const filas = (await screen.findAllByRole("row")).slice(1);
-    fireEvent.click(within(filas[0]).getAllByRole("cell")[1]);
+    fireEvent.doubleClick(within(filas[0]).getAllByRole("cell")[1]);
     const primera = screen.getByRole("region");
     const nombre = primera.getAttribute("aria-label");
     expect(within(primera).getByText(`1 de ${filas.length}`)).toBeInTheDocument();
@@ -432,7 +432,7 @@ describe("Ficha de cliente con pestañas", () => {
     const razon = screen.getByRole("columnheader", { name: /Razón social/ });
     fireEvent.click(within(razon).getByRole("button"));
     expect(razon).toHaveAttribute("aria-sort", "ascending");
-    fireEvent.click(screen.getByText("Bar La Plaza"));
+    fireEvent.doubleClick(screen.getByText("Bar La Plaza"));
     expect(within(screen.getByRole("region", { name: "Bar La Plaza" })).getByText("1 de 2")).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("region")).getByRole("button", { name: "Registro siguiente" }));
     expect(await screen.findByRole("region", { name: "Plataforma Norte" })).toBeInTheDocument();
@@ -442,7 +442,7 @@ describe("Ficha de cliente con pestañas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
     fireEvent.change(screen.getByLabelText("Filtrar Población"), { target: { value: "valen" } });
     expect(screen.getByText("1 de 2 clientes")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Mercados Levante SA"));
+    fireEvent.doubleClick(screen.getByText("Mercados Levante SA"));
     // Con el filtro solo se ve este: no hay anterior ni siguiente.
     expect(within(screen.getByRole("region", { name: "Plataforma Norte" })).queryByRole("button", { name: "Registro siguiente" })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("region")).getByRole("button", { name: "Cancelar" }));
@@ -452,7 +452,7 @@ describe("Ficha de cliente con pestañas", () => {
 
   it("Ctrl S guarda la ficha abierta", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.keyDown(window, { key: "s", ctrlKey: true });
     await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringMatching(/^\/clientes\//), expect.anything()));
   });
@@ -461,7 +461,7 @@ describe("Ficha de cliente con pestañas", () => {
 describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
   it("la pestaña Comercial muestra pronto pago, portes e Incoterm, y Notas las observaciones", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
 
     fireEvent.click(pestana("Comercial"));
     expect((screen.getByLabelText("Dto. pronto pago (%)") as HTMLInputElement).value).toBe("2");
@@ -476,7 +476,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
 
   it("guarda las condiciones cambiadas y las notas con sus saltos de línea", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Comercial"));
     cambiar("Dto. pronto pago (%)", "1,5");
     cambiar("Portes", "Pagados");
@@ -495,7 +495,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
 
   it("un pronto pago fuera de 0–100 no se envía y lleva a la pestaña Comercial", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Comercial"));
     cambiar("Dto. pronto pago (%)", "120");
     fireEvent.click(pestana("Datos"));
@@ -509,7 +509,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
   it("si el servidor rechaza el Incoterm, salta a Comercial; si son las observaciones, a Notas", async () => {
     put.mockRejectedValueOnce(new Error("«DAT» no es un Incoterm 2020: usa EXW, FCA."));
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(screen.getByText("Guardar"));
     expect(await screen.findByRole("alert")).toHaveTextContent("no es un Incoterm 2020");
     expect(pestana("Comercial")).toHaveAttribute("aria-selected", "true");
@@ -524,7 +524,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
     const fila = (await screen.findByText("Bar La Plaza")).closest("tr")!;
     expect(within(fila).getByText("Potencial")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Bar La Plaza"));
+    fireEvent.doubleClick(screen.getByText("Bar La Plaza"));
     const casilla = screen.getByLabelText(/Cliente potencial/) as HTMLInputElement;
     expect(casilla.checked).toBe(true);
     expect(within(screen.getByRole("region")).getByText("Potencial")).toBeInTheDocument();
@@ -541,7 +541,7 @@ describe("Ficha de cliente: pestaña Fiscal (T3b)", () => {
       ? Promise.resolve([{ ...CLIENTE, regimenIva: "Exportacion", excluirModelo347: true }, OTRO])
       : respuesta(r)));
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Fiscal"));
     expect((screen.getByLabelText("Régimen de IVA") as HTMLSelectElement).value).toBe("Exportacion");
     const excluir = screen.getByLabelText("Excluir del modelo 347") as HTMLInputElement;
@@ -558,7 +558,7 @@ describe("Ficha de cliente: pestaña Fiscal (T3b)", () => {
   it("si el servidor rechaza el régimen o un DIR3, la ficha salta a Fiscal", async () => {
     put.mockRejectedValueOnce(new Error("Para venderle como intracomunitario el cliente necesita NIF-IVA y estar en otro país de la UE."));
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(screen.getByText("Guardar"));
     expect(await screen.findByRole("alert")).toHaveTextContent("necesita NIF-IVA");
     expect(pestana("Fiscal")).toHaveAttribute("aria-selected", "true");
@@ -576,7 +576,7 @@ describe("Ficha de cliente: pestaña Fiscal (T3b)", () => {
 
   it("los DIR3 admiten como mucho 9 caracteres", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Fiscal"));
     fireEvent.click(screen.getByLabelText("Administración pública (factura electrónica por FACe)"));
     for (const etiqueta of ["DIR3 oficina contable", "DIR3 órgano gestor", "DIR3 unidad tramitadora"]) {
@@ -588,7 +588,7 @@ describe("Ficha de cliente: pestaña Fiscal (T3b)", () => {
 describe("Mandatos SEPA en la pestaña Bancos del cliente (T4b)", () => {
   const abrirBancos = async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Bancos"));
     await screen.findByText("CaixaBank");
   };
@@ -694,7 +694,7 @@ describe("Mandatos SEPA en la pestaña Bancos del cliente (T4b)", () => {
 describe("Ficha de proveedor con pestañas", () => {
   it("tiene sus pestañas propias y guarda todos los campos", async () => {
     montar(<Proveedores />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Compra y pago", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
 
     fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
@@ -730,7 +730,7 @@ describe("Ficha de proveedor con pestañas", () => {
 
   it("guarda las condiciones de compra, las notas y la parte fiscal", async () => {
     montar(<Proveedores />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Compra y pago"));
     cambiar("Dto. pronto pago (%)", "1,5");
     cambiar("Portes", "Debidos");
@@ -762,7 +762,7 @@ describe("Ficha de proveedor con pestañas", () => {
 
   it("el régimen de IVA cambia los tipos que se ofrecen, quita el criterio de caja y descarta un IVA que ya no encaja", async () => {
     montar(<Proveedores />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Fiscal"));
     await screen.findByRole("option", { name: "IVA10 · IVA reducido" });
     cambiar("IVA por defecto en sus gastos", "IVA10");
@@ -785,7 +785,7 @@ describe("Ficha de proveedor con pestañas", () => {
 
   it("un plazo de entrega fuera de rango no se envía y lleva a su pestaña", async () => {
     montar(<Proveedores />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Compra y pago"));
     cambiar("Plazo de entrega (días)", "400");
     fireEvent.click(pestana("Datos"));
@@ -826,7 +826,7 @@ describe("Ficha de proveedor con pestañas", () => {
 
   it("a una sociedad no le propone retención; un seguro va exento; si deja de ser acreedor se quita el tipo", async () => {
     montar(<Proveedores />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
     cambiar("Tipo de acreedor", "Profesional");
     expect(screen.getByRole("status")).toHaveTextContent("Sin retención · IVA general");
@@ -884,7 +884,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
 
   it("muestra teléfonos, emails, personas y direcciones del sujeto, y avisa de que es común", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Contacto"));
     await waitFor(() => expect((screen.getByLabelText("Web") as HTMLInputElement).value).toBe("https://levante.es"));
     expect((screen.getByLabelText("Documentos del email 1") as HTMLSelectElement).value).toBe("Facturas");
@@ -902,7 +902,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
 
   it("si no se toca el contacto, al guardar solo se guarda la ficha", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Contacto"));
     await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
     fireEvent.click(screen.getByText("Guardar"));
@@ -913,7 +913,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
 
   it("guarda en el sujeto lo editado: conserva los ids y añade lo nuevo", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Contacto"));
     await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
     cambiar("Móvil", "611 22 33 44");
@@ -953,7 +953,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
 
   it("una persona sin nombre no deja guardar y lleva a su pestaña", async () => {
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Personas"));
     expect(screen.getByText("Aún no hay personas de contacto.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("+ Añadir persona"));
@@ -972,7 +972,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
         : Promise.resolve({}),
     );
     montar(<Clientes />);
-    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.doubleClick(await screen.findByText("Bar La Plaza"));
     fireEvent.click(pestana("Personas"));
     fireEvent.click(screen.getByText("+ Añadir persona"));
     cambiar("Nombre y apellidos", "Luis");
@@ -1034,7 +1034,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
 
   it("en el proveedor el contacto también es el del sujeto", async () => {
     montar(<Proveedores />);
-    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Contacto"));
     await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
     expect(screen.getByRole("note")).toHaveTextContent("Común a todas las fichas de este NIF (cliente 12 (Plataforma Norte))");

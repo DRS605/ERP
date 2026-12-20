@@ -255,6 +255,24 @@ de Tesorería: **total cobrado** desglosado por **método de pago** (efectivo, t
 pagado (salidas) y **neto**. Pensado para cuadrar la caja de una tienda al cerrar; accesible desde el
 botón *Cierre de caja* del TPV.
 
+## Actividad de clientes y proveedores
+
+`ConsultarActividadTerceros` (`AlxorCore.Informes/Aplicacion/ActividadTerceros.cs`) da las ventas de cada
+cliente y las compras de cada proveedor del ejercicio, para la columna «Ventas/Compras {año}» de las listas
+y la vista rápida.
+
+- **Periodo**: el ejercicio pedido (`?ejercicio=`, 2000–2100; por defecto el actual) hasta hoy, o hasta el
+  31/12 si ya pasó. Se compara con el ejercicio anterior **hasta el mismo día** (el 29/02 pasa al 28/02) y
+  con el anterior completo.
+- **Qué cuenta**: facturas emitidas que computan (`EstadosVentaFactura.Cuenta`: sin anuladas ni
+  rectificadas) y gastos registrados (`EstadosGasto.Computa`); la cifra es la **base imponible**, con el
+  total con impuestos al lado.
+- **Lista**: solo los terceros con movimiento en el ejercicio o en el anterior, de más a menos.
+- **Un tercero**: además, la **variación** frente al mismo periodo del año anterior (en %, con un decimal;
+  sin cifra si entonces no hubo), lo **pendiente** de cobro o pago de todas sus facturas de cualquier
+  ejercicio (total menos lo liquidado en tesorería) con cuántas lo están, y las **5 últimas facturas** en
+  cualquier estado (las anuladas, con pendiente 0).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -284,6 +302,10 @@ botón *Cierre de caja* del TPV.
 | `GET` | `/informes/comparativa-interanual` | permiso `informe.leer` | Comparativa interanual (YoY) de ventas. |
 | `GET` | `/informes/beneficio` | permiso `informe.leer` | Beneficio del periodo (margen bruto y neto). |
 | `GET` | `/informes/cierre-caja?dia=` | permiso `informe.leer` | Cierre de caja de un día (cobrado por método, pagado, neto). |
+| `GET` | `/clientes/actividad?ejercicio=` | permiso `factura.leer` | Ventas del ejercicio por cliente frente al anterior. |
+| `GET` | `/clientes/{id}/actividad?ejercicio=` | permiso `factura.leer` | Ventas, variación, pendiente de cobro y últimas facturas de un cliente. |
+| `GET` | `/proveedores/actividad?ejercicio=` | permiso `gasto.leer` | Compras del ejercicio por proveedor frente al anterior. |
+| `GET` | `/proveedores/{id}/actividad?ejercicio=` | permiso `gasto.leer` | Compras, variación, pendiente de pago y últimas facturas recibidas de un proveedor. |
 
 ## Tests
 
@@ -295,3 +317,7 @@ botón *Cierre de caja* del TPV.
   (facturas emitidas y recibidas del periodo, periodo fuera de rango); informes de gestión (ventas por
   cliente ordenadas, ventas por artículo con margen, compras por proveedor, comparativa mensual,
   rotación de stock, y aging + extracto con actualización del pendiente tras un cobro parcial).
+- **Actividad de terceros** (`ActividadTercerosTests`, `ActividadTercerosEndpointsTests`): ejercicio frente
+  al anterior hasta el mismo día y completo, ejercicio pasado, 29 de febrero, pendiente de cualquier
+  ejercicio, orden de las últimas facturas, anuladas sin pendiente, compras desde gastos y ejercicio fuera
+  de rango (400).

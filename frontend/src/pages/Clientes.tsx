@@ -9,6 +9,7 @@ import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import type { Cliente, RiesgoClienteResumen, RiesgosClientes } from "../lib/tipos";
 import { FichaCliente } from "./FichaCliente";
+import { CifraActividad, MAESTROS_CLIENTE, useActividadTerceros, useNombresMaestros, VistaRapidaCliente } from "../components/VistaRapidaTercero";
 
 export function Clientes() {
   const toast = useToast();
@@ -30,6 +31,9 @@ export function Clientes() {
   // Las marcas de bloqueo se leen de nuevo cada vez que se recarga la lista (al guardar, bloquear o levantar).
   const bloqueos = useBloqueosVigentes(clientes);
   const conBloqueo = useMemo(() => (clientes ?? []).filter((c) => tieneBloqueo("cliente", bloqueos, c.sujetoId)), [clientes, bloqueos]);
+  // Ventas del ejercicio de cada cliente (columna) y nombres de forma de pago, comercial y tarifa (vista rápida).
+  const actividad = useActividadTerceros("clientes", clientes);
+  const maestros = useNombresMaestros(MAESTROS_CLIENTE);
 
   // La ficha se abre a página completa con su dirección (/clientes/{id}, /clientes/nuevo).
   const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(clientes, {
@@ -48,13 +52,15 @@ export function Clientes() {
     );
   }, [clientes, busqueda, soloBloqueados, conBloqueo]);
 
+  const estado = (c: Cliente) =>
+    c.activo === false ? <span className="pill err">De baja</span> : c.esPotencial ? <span className="pill warn">Potencial</span> : <span className="pill ok">Activo</span>;
   const columnas: Columna<Cliente>[] = [
     { clave: "codigo", titulo: "Código", render: (c) => (c.codigo ? <span className="mono">{c.codigo}</span> : "—") },
     { clave: "nombre", titulo: "Razón social", render: (c) => <strong>{c.nombre}</strong> },
-    { clave: "comercial", titulo: "Nombre comercial", render: (c) => c.nombreComercial || "—" },
+    { clave: "comercial", titulo: "Nombre comercial", ocultaConVista: true, render: (c) => c.nombreComercial || "—" },
     { clave: "nif", titulo: "NIF", render: (c) => <span className="mono">{c.nifFiscal ?? c.nifIva ?? "—"}</span> },
-    { clave: "poblacion", titulo: "Población", render: (c) => c.poblacion || "—" },
-    { clave: "re", titulo: "Recargo eq.", filtro: "opciones", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
+    { clave: "poblacion", titulo: "Población", ocultaConVista: true, render: (c) => c.poblacion || "—" },
+    { clave: "re", titulo: "Recargo eq.", filtro: "opciones", ocultaConVista: true, render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
     {
       clave: "riesgo",
       titulo: "Riesgo",
@@ -71,12 +77,25 @@ export function Clientes() {
         );
       },
     },
+    ...(actividad
+      ? [
+          {
+            clave: "ventas",
+            titulo: `Ventas ${actividad.ejercicio}`,
+            numerica: true,
+            filtro: "numero",
+            valor: (c) => actividad.porTercero.get(c.id)?.base ?? 0,
+            render: (c) => <CifraActividad resumen={actividad.porTercero.get(c.id)} ejercicio={actividad.ejercicio} />,
+            suma: (t) => eur(t),
+          } satisfies Columna<Cliente>,
+        ]
+      : []),
     {
       clave: "estado",
       titulo: "Estado",
       filtro: "opciones", valor: (c) => (c.activo === false ? "De baja" : c.esPotencial ? "Potencial" : "Activo"), render: (c) => (
         <span className="marcas">
-          {c.activo === false ? <span className="pill err">De baja</span> : c.esPotencial ? <span className="pill warn">Potencial</span> : <span className="pill ok">Activo</span>}
+          {estado(c)}
           {c.sujetoId && <MarcaBloqueo rol="cliente" lista={bloqueos.get(c.sujetoId) ?? []} />}
         </span>
       ),
@@ -131,6 +150,17 @@ export function Clientes() {
                 nombres={["cliente", "clientes"]}
                 claveFila={(c) => c.id}
                 onFila={abrirEdicion}
+                etiquetaFila={(c) => c.nombreComercial || c.nombre}
+                vistaRapida={(c) => (
+                  <VistaRapidaCliente
+                    key={c.id}
+                    cliente={c}
+                    riesgo={riesgos.get(c.id)}
+                    bloqueos={c.sujetoId ? bloqueos.get(c.sujetoId) ?? [] : []}
+                    maestros={maestros}
+                    marcas={estado(c)}
+                  />
+                )}
                 vacio={
                   busqueda ? "Ningún cliente coincide con la búsqueda." : soloBloqueados ? "Ningún cliente tiene bloqueos ni avisos vigentes." : "Aún no hay clientes. Crea el primero."
                 }

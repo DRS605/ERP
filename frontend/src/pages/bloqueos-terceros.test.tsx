@@ -74,7 +74,7 @@ const pestana = (nombre: string) => screen.getByRole("tab", { name: new RegExp(`
 async function abrirCliente() {
   montar(<Clientes />);
   await screen.findByText("Bar La Plaza");
-  fireEvent.click(screen.getByText("Mercados Levante SA"));
+  fireEvent.doubleClick(screen.getByText("Mercados Levante SA"));
   const ficha = await screen.findByRole("region", { name: "Mercados Levante SA" });
   return ficha;
 }
@@ -201,7 +201,7 @@ describe("Pestaña Bloqueos de la ficha", () => {
     delSujeto = [];
     montar(<Proveedores />);
     await screen.findByText("Envases del Turia SL");
-    fireEvent.click(screen.getByText("Mercados Levante SA"));
+    fireEvent.doubleClick(screen.getByText("Mercados Levante SA"));
     const ficha = await screen.findByRole("region", { name: "Mercados Levante SA" });
     fireEvent.click(pestana("Bloqueos"));
     expect(await within(ficha).findByText("Sin bloqueos ni avisos: se puede operar con el proveedor con normalidad.")).toBeInTheDocument();

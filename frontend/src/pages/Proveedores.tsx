@@ -7,6 +7,8 @@ import type { DescripcionTipoAcreedor, Proveedor, TipoAcreedor } from "../lib/ti
 import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import { FichaProveedor } from "./FichaProveedor";
+import { CifraActividad, MAESTROS_PROVEEDOR, useActividadTerceros, useNombresMaestros, VistaRapidaProveedor } from "../components/VistaRapidaTercero";
+import { eur } from "../lib/format";
 
 /** Qué muestra la lista: todos, solo proveedores de la actividad o solo acreedores. */
 type Clase = "todos" | "proveedores" | "acreedores";
@@ -35,6 +37,9 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
   useEffect(cargar, [cargar]);
   // Las marcas de bloqueo se leen de nuevo cada vez que se recarga la lista (al guardar, bloquear o levantar).
   const bloqueos = useBloqueosVigentes(proveedores);
+  // Compras del ejercicio de cada proveedor (columna) y nombres de forma de pago y transportista (vista rápida).
+  const actividad = useActividadTerceros("proveedores", proveedores);
+  const maestros = useNombresMaestros(MAESTROS_PROVEEDOR);
   useEffect(() => {
     api.get<DescripcionTipoAcreedor[]>("/proveedores/tipos-acreedor").then((t) => setTiposAcreedor(t ?? [])).catch(() => setTiposAcreedor([]));
   }, []);
@@ -80,15 +85,28 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
         </>
       ),
     },
-    { clave: "comercial", titulo: "Nombre comercial", render: (p) => p.nombreComercial || "—" },
+    { clave: "comercial", titulo: "Nombre comercial", ocultaConVista: true, render: (p) => p.nombreComercial || "—" },
     { clave: "nif", titulo: "NIF", render: (p) => <span className="mono">{p.nifFiscal ?? p.nifIva ?? "—"}</span> },
-    { clave: "pob", titulo: "Población", render: (p) => p.poblacion || "—" },
+    { clave: "pob", titulo: "Población", ocultaConVista: true, render: (p) => p.poblacion || "—" },
     {
       clave: "clase",
       titulo: "Clase",
       filtro: "opciones", render: (p) => <span className="pill">{p.esAcreedor ? (p.tipoAcreedor ? `Acreedor · ${nombreTipo(p.tipoAcreedor)}` : "Acreedor") : "Proveedor"}</span>,
     },
-    { clave: "irpf", titulo: "IRPF", numerica: true, render: (p) => (p.porcentajeIrpfDefecto ? `${p.porcentajeIrpfDefecto}% · ${p.claveRetencion ?? "G01"}` : "—") },
+    { clave: "irpf", titulo: "IRPF", numerica: true, ocultaConVista: true, render: (p) => (p.porcentajeIrpfDefecto ? `${p.porcentajeIrpfDefecto}% · ${p.claveRetencion ?? "G01"}` : "—") },
+    ...(actividad
+      ? [
+          {
+            clave: "compras",
+            titulo: `Compras ${actividad.ejercicio}`,
+            numerica: true,
+            filtro: "numero",
+            valor: (p) => actividad.porTercero.get(p.id)?.base ?? 0,
+            render: (p) => <CifraActividad resumen={actividad.porTercero.get(p.id)} ejercicio={actividad.ejercicio} />,
+            suma: (t) => eur(t),
+          } satisfies Columna<Proveedor>,
+        ]
+      : []),
   ];
   // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
   const tabla = useTabla(columnas, filtrados);
@@ -156,6 +174,21 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
                 nombres={clase === "acreedores" ? ["acreedor", "acreedores"] : ["proveedor", "proveedores"]}
                 claveFila={(p) => p.id}
                 onFila={abrirEdicion}
+                etiquetaFila={(p) => p.nombreComercial || p.nombre}
+                vistaRapida={(p) => (
+                  <VistaRapidaProveedor
+                    key={p.id}
+                    proveedor={p}
+                    bloqueos={p.sujetoId ? bloqueos.get(p.sujetoId) ?? [] : []}
+                    maestros={maestros}
+                    marcas={
+                      <>
+                        <span className="pill">{p.esAcreedor ? (p.tipoAcreedor ? `Acreedor · ${nombreTipo(p.tipoAcreedor)}` : "Acreedor") : "Proveedor"}</span>
+                        {p.activo === false && <span className="pill err">De baja</span>}
+                      </>
+                    }
+                  />
+                )}
                 vacio={
                   busqueda || filtroTipo
                     ? "Ninguno coincide con la búsqueda."

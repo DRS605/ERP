@@ -97,7 +97,7 @@ const montar = (ui: React.JSX.Element) => render(<ProveedorToast>{ui}</Proveedor
 
 async function abrir(lista: React.JSX.Element, nombre: string) {
   montar(lista);
-  fireEvent.click(await screen.findByText(nombre));
+  fireEvent.doubleClick(await screen.findByText(nombre));
   const ficha = await screen.findByRole("region", { name: nombre });
   fireEvent.click(within(ficha).getByRole("tab", { name: /^Empresa/ }));
   return ficha;

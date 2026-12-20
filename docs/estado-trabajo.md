@@ -1071,6 +1071,29 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     terceros (orden y filtros que marcan anterior/siguiente y se conservan). Suite React en verde (450).
   - *Sigue:* UI-1c2, vista rápida de clientes (contacto, riesgo, ventas del ejercicio y últimas
     facturas) y de proveedores.
+- **UI-1c2 · Vista rápida de clientes y proveedores, y ventas/compras del año en sus listas.**
+  - *Antes:* para ver el teléfono, lo que debe o lo que ha comprado un cliente había que abrir su ficha (y
+    las ventas, en un informe aparte); la lista no decía cuánto se vende a cada uno.
+  - *Ahora:*
+    - **Servidor** (`ConsultarActividadTerceros`): `GET /clientes/actividad` y `/proveedores/actividad`
+      (ventas o compras del ejercicio por tercero frente al anterior hasta el mismo día y completo) y
+      `GET /clientes/{id}/actividad` y `/proveedores/{id}/actividad` (además variación en %, pendiente de
+      cobro o pago de cualquier ejercicio y las 5 últimas facturas). Permisos `factura.leer` y `gasto.leer`.
+    - **Listas**: columna «Ventas 2026» en clientes y «Compras 2026» en proveedores y acreedores (base
+      imponible; al pasar el ratón, el mismo periodo y todo el año anterior), con orden, filtro y total.
+    - **Vista rápida**: el clic en un cliente o proveedor abre a la derecha su resumen sin salir de la
+      lista —bloqueos vigentes con motivo, contacto con enlaces de llamada y correo, ventas o compras del
+      año con la variación, pendiente, riesgo, condiciones, fiscal del proveedor y últimas facturas—; las
+      flechas lo llevan a la fila siguiente, Escape lo cierra y el doble clic, Intro o «Abrir ficha» abren
+      la ficha. Mientras está abierto, la tabla quita las columnas que ya cuenta el panel (nombre
+      comercial, población, recargo, IRPF). En pantallas estrechas el clic abre la ficha directamente.
+  - *Tests:* `ActividadTercerosTests` (5) y `ActividadTercerosEndpointsTests` (2); React
+    `vista-rapida-terceros.test.tsx` (7: columna con orden, filtro y total; vista con contacto, ventas,
+    pendiente, riesgo, condiciones y últimas facturas; flechas, aviso vigente, Escape y «Abrir ficha»;
+    sin sujeto ni permiso de facturas y maestros leídos una vez; pantalla estrecha; proveedor y acreedor).
+    Las pruebas que abrían una ficha con un clic en la fila ahora usan doble clic. Suites en verde: .NET
+    (942 de integración) y React (457).
+  - *Sigue:* T7c, zonas (dirección de envío, ruta y transportista por zona) y transportistas.
 
 ## Hecho y pusheado (últimos incrementos)
 

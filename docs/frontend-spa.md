@@ -87,7 +87,9 @@ filtros, CSV) está en `lib/tabla.ts`.
     `"fecha"`, `"texto"` o `false`; sin él se deduce (número, fecha si todos lo son, texto);
   - `suma(total)`: pinta el total de lo que se ve en el pie (`(t) => eur(t)`);
   - `sinOrden`, `sinExportar`. Una columna **sin título** (botones de la fila) no ordena, no filtra ni se
-    exporta.
+    exporta;
+  - `ocultaConVista`: se quita mientras la vista rápida está abierta, para dejarle sitio (lo que enseña ya
+    sale en el panel); se sigue exportando.
 - **Tabla**: `columnas`, `filas`, `claveFila`, `onFila`, `vacio`, `nombres={["factura", "facturas"]}`
   (recuento y nombre del CSV), `exportarComo`, `totalEnServidor` (lista que trae solo una parte),
   `sinHerramientas`, `vistaRapida(fila)` y `etiquetaFila(fila)`.
@@ -95,7 +97,20 @@ filtros, CSV) está en `lib/tabla.ts`.
   las filas como se ven (`tabla.visibles`) o conservar orden y filtros mientras la lista no está montada:
   así lo hacen las listas con ficha a página completa (`<FichaEnPagina {...navegacion(tabla.visibles)}>`).
 - Con `vistaRapida`, el clic en una fila abre el panel lateral y el doble clic, Intro o «Abrir ficha»
-  abren la ficha; sin ella, el clic abre la ficha como siempre.
+  abren la ficha; sin ella, el clic abre la ficha como siempre. En pantallas de 860 px o menos no hay
+  sitio para el panel y el clic abre la ficha directamente. El panel se queda pegado arriba al desplazar
+  la lista y, si su contenido no cabe, se desplaza él.
+- **Vista rápida de clientes y proveedores** (`components/VistaRapidaTercero.tsx`): estado, código, NIF y
+  domicilio; bloqueos y avisos vigentes con su motivo; contacto del sujeto (teléfonos, correos con su uso,
+  web y persona principal, con enlaces de llamada y correo); ventas o compras del ejercicio con la variación
+  frente al mismo periodo del año anterior, lo pendiente de cobro o pago y la última factura
+  (`GET /clientes/{id}/actividad`, `/proveedores/{id}/actividad`); en el cliente, riesgo y condiciones
+  (forma de pago, comercial, tarifa, pronto pago, portes, Incoterm, régimen de IVA, recargo); en el
+  proveedor, condiciones de compra y fiscal (régimen, IVA por defecto, retención, criterio de caja); y las
+  últimas facturas con lo que queda de cada una. Los nombres de los maestros se leen una vez, al abrir la
+  primera vista. Las listas añaden la columna «Ventas {año}» / «Compras {año}» (`GET /clientes/actividad`,
+  `/proveedores/actividad`), que se ordena, filtra y suma; sin permiso para leer facturas o gastos, ni la
+  columna ni la parte de actividad salen.
 
 ## Pantallas migradas en esta entrega
 

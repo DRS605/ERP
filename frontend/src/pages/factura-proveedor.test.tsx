@@ -111,7 +111,7 @@ describe("Factura del proveedor y clave de retención", () => {
     get.mockImplementation(resp());
     put.mockResolvedValue({});
     montar(Proveedores);
-    fireEvent.click(await screen.findByText("Sin NIF SL"));
+    fireEvent.doubleClick(await screen.findByText("Sin NIF SL"));
     fireEvent.click(screen.getByRole("tab", { name: "Fiscal" }));
     await waitFor(() => expect(screen.getAllByRole("option", { name: /H02/ }).length).toBeGreaterThan(0));
     cambiar("Clave de retención", "H02");

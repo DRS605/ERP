@@ -4,6 +4,7 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using AlxorCore.Api.Comun;
+using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Multiempresa;
@@ -77,6 +78,20 @@ public static class EndpointsTerceros
             .WithSummary("Riesgo del cliente: desglose, disponible, descubierto sobre avales y documentos que lo forman.")
             .RequierePermiso(Permisos.ClienteLeer);
 
+        clientes.MapGet("/actividad", async (IContextoEmpresa contexto, ConsultarActividadTerceros caso, CancellationToken ct, int? ejercicio = null) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.TodosAsync(contexto.EmpresaId.Value, LadoActividad.Clientes, ejercicio, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Ventas sin IVA de cada cliente en el ejercicio (?ejercicio=, por defecto el actual) hasta hoy, frente al anterior hasta la misma fecha y completo.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        clientes.MapGet("/{id:guid}/actividad", async (Guid id, IContextoEmpresa contexto, ConsultarActividadTerceros caso, CancellationToken ct, int? ejercicio = null) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.TerceroAsync(contexto.EmpresaId.Value, LadoActividad.Clientes, id, ejercicio, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Ventas del cliente en el ejercicio y el anterior, variación, pendiente de cobro y sus últimas facturas.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         clientes.MapGet("/{id:guid}/credito", async (Guid id, ObtenerCreditoCliente caso, CancellationToken ct) =>
                 (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk())
             .WithSummary("Límite de riesgo, avales e historial de cambios del límite del cliente.")
@@ -120,6 +135,20 @@ public static class EndpointsTerceros
         proveedores.MapGet("/tipos-acreedor", () => Results.Ok(TiposAcreedor.Catalogo))
             .WithSummary("Tipos de acreedor con su cuenta de gasto habitual y la parte fiscal que se propone (IVA, retención de persona física y de sociedad, clave).")
             .RequierePermiso(Permisos.CompraLeer);
+
+        proveedores.MapGet("/actividad", async (IContextoEmpresa contexto, ConsultarActividadTerceros caso, CancellationToken ct, int? ejercicio = null) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.TodosAsync(contexto.EmpresaId.Value, LadoActividad.Proveedores, ejercicio, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Compras sin IVA (gastos registrados) de cada proveedor o acreedor en el ejercicio hasta hoy, frente al anterior hasta la misma fecha y completo.")
+            .RequierePermiso(Permisos.GastoLeer);
+
+        proveedores.MapGet("/{id:guid}/actividad", async (Guid id, IContextoEmpresa contexto, ConsultarActividadTerceros caso, CancellationToken ct, int? ejercicio = null) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.TerceroAsync(contexto.EmpresaId.Value, LadoActividad.Proveedores, id, ejercicio, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Compras al proveedor en el ejercicio y el anterior, variación, pendiente de pago y sus últimas facturas.")
+            .RequierePermiso(Permisos.GastoLeer);
 
         proveedores.MapGet("/{id:guid}", ObtenerProvAsync)
             .WithSummary("Obtiene un proveedor.")
