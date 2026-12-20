@@ -119,7 +119,7 @@ public sealed class GenerarCuaderno19
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var confeccion = hoy.ToString("ddMMyy", CultureInfo.InvariantCulture);
         var total = Redondeo.Dos(p.Adeudos.Sum(a => a.Adeudo.Importe));
-        var nif = p.Acreedor.IdentificadorAcreedor;
+        var nif = p.Acreedor.NifSufijo;
 
         var lineas = new List<string>
         {

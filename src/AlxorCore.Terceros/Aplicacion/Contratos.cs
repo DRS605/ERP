@@ -64,11 +64,14 @@ public sealed record ClienteDto(
         && !string.IsNullOrWhiteSpace(Dir3OrganoGestor)
         && !string.IsNullOrWhiteSpace(Dir3UnidadTramitadora);
 
-    /// <summary>Vista del cliente; <paramref name="iban"/> es el de su cuenta predeterminada para cobros (está en el sujeto).</summary>
-    public static ClienteDto Desde(Cliente c, string? iban = null) => new(
+    /// <summary>
+    /// Vista del cliente; <paramref name="iban"/> es el de su cuenta predeterminada para cobros (está en el
+    /// sujeto) y <paramref name="mandato"/>, su mandato SEPA en la empresa activa (están en Bancos).
+    /// </summary>
+    public static ClienteDto Desde(Cliente c, string? iban = null, MandatoFicha? mandato = null) => new(
         c.Id, c.Nombre, c.Codigo, c.NifFiscal, c.Email,
         c.Direccion.Calle, c.Direccion.CodigoPostal, c.Direccion.Poblacion, c.Direccion.Provincia, c.Direccion.Pais,
-        c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, iban, c.MandatoReferencia, c.MandatoFecha, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
+        c.PorcentajeIrpfDefecto, c.Activo, c.RecargoEquivalencia, iban, mandato?.Referencia, mandato?.FechaFirma, c.NifIva, c.Tipo, c.FormaPagoDefectoId, c.LimiteRiesgo,
         c.EsAdministracionPublica, c.Dir3OficinaContable, c.Dir3OrganoGestor, c.Dir3UnidadTramitadora, c.ActividadNegocioId, c.ComercialId, c.TarifaId, c.ZonaRepartoId, c.TransportistaHabitualId, c.SujetoId,
         c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
         c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm,

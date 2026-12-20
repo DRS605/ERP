@@ -369,8 +369,8 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("Secuencia")
                         .IsRequired()
-                        .HasMaxLength(4)
-                        .HasColumnType("character varying(4)")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
                         .HasColumnName("secuencia");
 
                     b.HasKey("Id");
@@ -422,6 +422,11 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("date")
                                 .HasColumnName("fecha_vencimiento");
 
+                            b1.Property<string>("Iban")
+                                .HasMaxLength(34)
+                                .HasColumnType("character varying(34)")
+                                .HasColumnName("iban");
+
                             b1.Property<string>("IdentificadorAdeudo")
                                 .IsRequired()
                                 .HasMaxLength(35)
@@ -431,6 +436,15 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("Importe")
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("importe");
+
+                            b1.Property<Guid?>("MandatoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("mandato_id");
+
+                            b1.Property<string>("MandatoReferencia")
+                                .HasMaxLength(35)
+                                .HasColumnType("character varying(35)")
+                                .HasColumnName("mandato_referencia");
 
                             b1.Property<string>("MotivoDevolucion")
                                 .HasMaxLength(300)
@@ -455,6 +469,11 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("remesa_id");
 
+                            b1.Property<string>("Secuencia")
+                                .HasMaxLength(4)
+                                .HasColumnType("character varying(4)")
+                                .HasColumnName("secuencia");
+
                             b1.Property<string>("TipoDocumento")
                                 .IsRequired()
                                 .HasMaxLength(20)
@@ -469,6 +488,9 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
 
                             b1.HasIndex("DocumentoId")
                                 .HasDatabaseName("ix_linea_remesa_documento");
+
+                            b1.HasIndex("MandatoId")
+                                .HasDatabaseName("ix_linea_remesa_mandato");
 
                             b1.HasIndex("MovimientoId")
                                 .HasDatabaseName("ix_linea_remesa_movimiento");

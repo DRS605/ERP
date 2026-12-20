@@ -50,6 +50,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<BloqueoTercero> BloqueosTercero => Set<BloqueoTercero>();
 
+    public DbSet<MandatoSepa> MandatosSepa => Set<MandatoSepa>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -81,8 +83,6 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         });
         builder.Property(c => c.PorcentajeIrpfDefecto).HasColumnName("irpf_defecto").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(c => c.RecargoEquivalencia).HasColumnName("recargo_equivalencia").IsRequired();
-        builder.Property(c => c.MandatoReferencia).HasColumnName("mandato_referencia").HasMaxLength(35);
-        builder.Property(c => c.MandatoFecha).HasColumnName("mandato_fecha");
         builder.Property(c => c.NifIva).HasColumnName("nif_iva").HasMaxLength(20);
         builder.Property(c => c.Tipo).HasColumnName("tipo").HasMaxLength(Cliente.LongitudMaximaTipo);
         builder.Property(c => c.FormaPagoDefectoId).HasColumnName("forma_pago_defecto_id");
@@ -184,8 +184,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
             return null;
         }
 
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, [cliente.SujetoId], UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
-        return ClienteDto.Desde(cliente, CuentasPredeterminadas.De(ibanes, cliente.SujetoId));
+        return (await VistasClientes.DeAsync(_contexto, [cliente], ct).ConfigureAwait(false))[0];
     }
 
     async Task<CreditoClienteDto?> IConsultaCreditoClientes.ObtenerAsync(Guid clienteId, DateOnly hoy, CancellationToken ct)
@@ -211,8 +210,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
         var clientes = await consulta.OrderBy(c => c.Nombre).ToListAsync(ct).ConfigureAwait(false);
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, clientes.Select(c => c.SujetoId), UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
-        return clientes.Select(c => ClienteDto.Desde(c, CuentasPredeterminadas.De(ibanes, c.SujetoId))).ToList();
+        return await VistasClientes.DeAsync(_contexto, clientes, ct).ConfigureAwait(false);
     }
 
     public async Task<PaginaResultado<ClienteDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
@@ -244,8 +242,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
             .OrderBy(c => c.Nombre)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
             .ToListAsync(ct).ConfigureAwait(false);
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, clientes.Select(c => c.SujetoId), UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
-        return PaginaResultado<ClienteDto>.Crear(clientes.Select(c => ClienteDto.Desde(c, CuentasPredeterminadas.De(ibanes, c.SujetoId))).ToList(), total, paginacion);
+        return PaginaResultado<ClienteDto>.Crear(await VistasClientes.DeAsync(_contexto, clientes, ct).ConfigureAwait(false), total, paginacion);
     }
 
     // Visibilidad por actividad (área Ventas): null => sin restricción; con conjunto => solo esas
@@ -1165,6 +1162,105 @@ internal static class CuentasPredeterminadas
 
     public static string? De(IReadOnlyDictionary<Guid, string> ibanes, Guid? sujetoId) =>
         sujetoId is { } s && ibanes.TryGetValue(s, out var iban) ? iban : null;
+}
+
+/// <summary>
+/// Vista de los clientes con lo que está en su sujeto: el IBAN de su cuenta predeterminada para cobros y su
+/// mandato SEPA en la empresa activa (el activo de esa cuenta o, si no, el más reciente).
+/// </summary>
+internal static class VistasClientes
+{
+    public static async Task<IReadOnlyList<ClienteDto>> DeAsync(TercerosDbContext c, IReadOnlyList<Cliente> clientes, CancellationToken ct)
+    {
+        var ids = clientes.Where(x => x.SujetoId is not null).Select(x => x.SujetoId!.Value).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return clientes.Select(x => ClienteDto.Desde(x)).ToList();
+        }
+
+        var cuentas = (await CuentasPredeterminadas.Consulta(c, ids, UsoCuentaBancaria.Cobros).AsNoTracking()
+            .Select(x => new { x.SujetoId, x.Id, x.Iban }).ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(x => x.SujetoId).ToDictionary(g => g.Key, g => g.First());
+        var mandatos = (await c.MandatosSepa.AsNoTracking().Where(m => ids.Contains(m.SujetoId) && m.FechaBaja == null).ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(m => m.SujetoId)
+            .ToDictionary(g => g.Key, g => MandatosSepa.DeLaFicha(g, cuentas.TryGetValue(g.Key, out var cc) ? cc.Id : null));
+        return clientes.Select(x =>
+        {
+            var cuenta = x.SujetoId is { } s && cuentas.TryGetValue(s, out var cc) ? cc : null;
+            var mandato = x.SujetoId is { } s2 && mandatos.TryGetValue(s2, out var m) && m is not null ? new MandatoFicha(m.Referencia, m.FechaFirma) : null;
+            return ClienteDto.Desde(x, cuenta?.Iban, mandato);
+        }).ToList();
+    }
+}
+
+internal sealed class ConfiguracionMandatoSepa : IEntityTypeConfiguration<MandatoSepa>
+{
+    public void Configure(EntityTypeBuilder<MandatoSepa> builder)
+    {
+        builder.ToTable("mandato_sepa");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).HasColumnName("id");
+        builder.Property(m => m.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(m => m.SujetoId).HasColumnName("sujeto_id").IsRequired();
+        builder.Property(m => m.CuentaId).HasColumnName("cuenta_id");
+        builder.Property(m => m.Referencia).HasColumnName("referencia").HasMaxLength(MandatoSepa.LongitudMaximaReferencia).IsRequired();
+        builder.Property(m => m.Esquema).HasColumnName("esquema").HasMaxLength(10).HasConversion<string>().IsRequired();
+        builder.Property(m => m.Tipo).HasColumnName("tipo").HasMaxLength(12).HasConversion<string>().IsRequired();
+        builder.Property(m => m.FechaFirma).HasColumnName("fecha_firma");
+        builder.Property(m => m.FechaBaja).HasColumnName("fecha_baja");
+        builder.Property(m => m.MotivoBaja).HasColumnName("motivo_baja").HasMaxLength(MandatoSepa.LongitudMaximaMotivoBaja);
+        builder.Property(m => m.Notas).HasColumnName("notas").HasMaxLength(MandatoSepa.LongitudMaximaNotas);
+        builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(m => m.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.Ignore(m => m.CodigoEsquema);
+        builder.HasIndex(m => new { m.EmpresaId, m.Referencia }).IsUnique().HasDatabaseName("ux_mandato_sepa_referencia");
+        builder.HasIndex(m => new { m.EmpresaId, m.SujetoId }).HasDatabaseName("ix_mandato_sepa_sujeto");
+        builder.HasIndex(m => m.CuentaId).HasDatabaseName("ix_mandato_sepa_cuenta");
+        builder.Ignore(m => m.EventosDominio);
+    }
+}
+
+internal sealed class RepositorioMandatos : IRepositorioMandatos
+{
+    private readonly TercerosDbContext _c;
+
+    public RepositorioMandatos(TercerosDbContext c) => _c = c;
+
+    public async Task<IReadOnlyList<MandatoSepa>> DeSujetosAsync(IReadOnlyCollection<Guid> sujetoIds, CancellationToken ct = default) =>
+        await _c.MandatosSepa.Where(m => sujetoIds.Contains(m.SujetoId)).OrderBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<MandatoSepa?> ObtenerAsync(Guid id, CancellationToken ct = default) => _c.MandatosSepa.SingleOrDefaultAsync(m => m.Id == id, ct);
+
+    public async Task<MandatoSepa?> PorReferenciaAsync(string referencia, CancellationToken ct = default)
+    {
+        // Sin distinguir mayúsculas: «mnd-1» y «MND-1» serían el mismo mandato para quien los lee.
+        ArgumentNullException.ThrowIfNull(referencia);
+        var patron = referencia.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+        var iguales = await _c.MandatosSepa.Where(m => EF.Functions.ILike(m.Referencia, patron)).ToListAsync(ct).ConfigureAwait(false);
+        return iguales.Find(m => m.Referencia == referencia) ?? iguales.FirstOrDefault();
+    }
+
+    public async Task<AlxorCore.Nucleo.Comun.Direccion?> DomicilioDeudorAsync(Guid sujetoId, CancellationToken ct = default)
+    {
+        var fiscal = await _c.DireccionesSujeto.AsNoTracking()
+            .Where(d => d.SujetoId == sujetoId && d.Uso == UsoDireccion.Fiscal)
+            .OrderByDescending(d => d.Predeterminada).ThenBy(d => d.CreadoEn)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (fiscal is not null && !string.IsNullOrWhiteSpace(fiscal.Direccion.Calle))
+        {
+            return fiscal.Direccion;
+        }
+
+        var cliente = await _c.Clientes.AsNoTracking().Where(c => c.SujetoId == sujetoId).OrderBy(c => c.CreadoEn).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return cliente?.Direccion ?? fiscal?.Direccion;
+    }
+
+    public async Task<IReadOnlyList<MandatoSepa>> DeCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct = default) =>
+        await _c.MandatosSepa.Where(m => m.CuentaId != null && cuentaIds.Contains(m.CuentaId.Value)).ToListAsync(ct).ConfigureAwait(false);
+
+    public void Agregar(MandatoSepa mandato) => _c.MandatosSepa.Add(mandato);
+
+    public void Eliminar(MandatoSepa mandato) => _c.MandatosSepa.Remove(mandato);
 }
 
 /// <summary>Adapta el overlay de condiciones de terceros al puerto de cobro que consume Facturación.</summary>

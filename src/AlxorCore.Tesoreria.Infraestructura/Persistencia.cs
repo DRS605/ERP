@@ -244,7 +244,7 @@ internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeud
         b.Property(r => r.Numero).HasColumnName("numero").IsRequired();
         b.Property(r => r.Formato).HasColumnName("formato").HasMaxLength(20).HasConversion<string>().IsRequired();
         b.Property(r => r.Esquema).HasColumnName("esquema").HasMaxLength(4).IsRequired();
-        b.Property(r => r.Secuencia).HasColumnName("secuencia").HasMaxLength(4).IsRequired();
+        b.Property(r => r.Secuencia).HasColumnName("secuencia").HasMaxLength(8).IsRequired();
         b.Property(r => r.Estado).HasColumnName("estado").HasMaxLength(12).HasConversion<string>().IsRequired();
         b.Property(r => r.NombreArchivo).HasColumnName("nombre_archivo").HasMaxLength(RemesaAdeudos.LongitudMaximaNombreArchivo).IsRequired();
         b.Property(r => r.Fichero).HasColumnName("fichero").HasColumnType("text").IsRequired();
@@ -275,6 +275,10 @@ internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeud
             l.Property(x => x.FechaCargo).HasColumnName("fecha_cargo").IsRequired();
             l.Property(x => x.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
             l.Property(x => x.IdentificadorAdeudo).HasColumnName("identificador_adeudo").HasMaxLength(35).IsRequired();
+            l.Property(x => x.MandatoId).HasColumnName("mandato_id");
+            l.Property(x => x.MandatoReferencia).HasColumnName("mandato_referencia").HasMaxLength(35);
+            l.Property(x => x.Iban).HasColumnName("iban").HasMaxLength(34);
+            l.Property(x => x.Secuencia).HasColumnName("secuencia").HasMaxLength(4);
             l.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(12).HasConversion<string>().IsRequired();
             l.Property(x => x.MovimientoId).HasColumnName("movimiento_id");
             l.Property(x => x.MotivoDevolucion).HasColumnName("motivo_devolucion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaMotivo);
@@ -288,11 +292,12 @@ internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeud
                 .HasDatabaseName("ux_linea_remesa_vencimiento_vivo");
             l.HasIndex(x => x.DocumentoId).HasDatabaseName("ix_linea_remesa_documento");
             l.HasIndex(x => x.MovimientoId).HasDatabaseName("ix_linea_remesa_movimiento");
+            l.HasIndex(x => x.MandatoId).HasDatabaseName("ix_linea_remesa_mandato");
         });
     }
 }
 
-internal sealed class RepositorioRemesas : IRepositorioRemesas
+internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMandatos
 {
     private readonly TesoreriaDbContext _contexto;
 
@@ -329,6 +334,29 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas
                 .Where(l => l.Estado == EstadoLineaRemesa.Incluida && documentoIds.Contains(l.DocumentoId))
                 .Select(l => new LineaRemesaViva(l.TipoDocumento, l.DocumentoId, l.NumeroVencimiento, l.Importe, l.MovimientoId, r.Id, r.Numero, r.Estado)))
             .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    // Adeudos de cada mandato en las remesas no anuladas (sin los adeudos anulados): cuántos se cobraron (no
+    // devueltos), la fecha del último presentado y con qué referencia y cuenta se presentó.
+    public async Task<IReadOnlyDictionary<Guid, UsoMandato>> UsoAsync(Guid empresaId, IReadOnlyCollection<Guid> mandatoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(mandatoIds);
+        if (mandatoIds.Count == 0)
+        {
+            return new Dictionary<Guid, UsoMandato>();
+        }
+
+        var lineas = await _contexto.Remesas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId && r.Estado != EstadoRemesa.Anulada)
+            .SelectMany(r => r.Lineas
+                .Where(l => l.MandatoId != null && mandatoIds.Contains(l.MandatoId.Value) && l.Estado != EstadoLineaRemesa.Anulada)
+                .Select(l => new { MandatoId = l.MandatoId!.Value, l.Estado, l.FechaCargo, l.MandatoReferencia, l.Iban, r.CreadoEn, r.Numero }))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return lineas.GroupBy(l => l.MandatoId).ToDictionary(g => g.Key, g =>
+        {
+            var ultima = g.OrderByDescending(l => l.CreadoEn).ThenByDescending(l => l.Numero).ThenByDescending(l => l.FechaCargo).First();
+            return new UsoMandato(g.Count(l => l.Estado != EstadoLineaRemesa.Devuelta), g.Max(l => l.FechaCargo), ultima.MandatoReferencia, ultima.Iban);
+        });
     }
 
     public async Task<LineaRemesaViva?> LineaDelCobroAsync(Guid empresaId, Guid movimientoId, CancellationToken ct = default) =>

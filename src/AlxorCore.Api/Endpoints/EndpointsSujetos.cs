@@ -142,6 +142,28 @@ public static class EndpointsSujetos
         sujetos.MapDelete("/cuentas-bancarias/{bid:guid}", async (Guid bid, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(bid, ct).ConfigureAwait(false)).ASinContenido())
             .WithSummary("Elimina una cuenta bancaria.").RequierePermiso(Permisos.ClienteGestionar);
 
+        // --- Mandatos SEPA del deudor en la empresa activa ---
+        sujetos.MapGet("/{id:guid}/mandatos", async (Guid id, MandatosSepa caso, CancellationToken ct) => (await caso.ListarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Mandatos SEPA del sujeto en la empresa activa, con su cuenta, su estado (vigente, pendiente de firma, caducado…), sus adeudos y la secuencia del siguiente.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPost("/{id:guid}/mandatos", async (Guid id, DatosMandatoSepa datos, MandatosSepa caso, CancellationToken ct) => (await caso.CrearAsync(id, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de alta un mandato SEPA (CORE o B2B, recurrente o único) en una cuenta del sujeto; sin referencia se le pone NIF-001.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapGet("/mandatos/{mid:guid}", async (Guid mid, MandatosSepa caso, CancellationToken ct) => (await caso.ObtenerAsync(mid, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Un mandato SEPA con su cuenta y su uso.").RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPut("/mandatos/{mid:guid}", async (Guid mid, DatosMandatoSepa datos, MandatosSepa caso, CancellationToken ct) => (await caso.ActualizarAsync(mid, datos, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia un mandato. Ya presentado al banco puede cambiar de referencia o de cuenta (el siguiente adeudo lo comunica), no de esquema ni de tipo.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapPost("/mandatos/{mid:guid}/baja", async (Guid mid, DatosBajaMandato? datos, MandatosSepa caso, CancellationToken ct) =>
+                (await caso.DarDeBajaAsync(mid, datos ?? new DatosBajaMandato(), ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja un mandato (revocado, sustituido…): deja de domiciliarse y se conserva.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapPost("/mandatos/{mid:guid}/reactivar", async (Guid mid, MandatosSepa caso, CancellationToken ct) => (await caso.ReactivarAsync(mid, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a dar de alta un mandato de baja.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapDelete("/mandatos/{mid:guid}", async (Guid mid, MandatosSepa caso, CancellationToken ct) => (await caso.EliminarAsync(mid, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina un mandato que nunca se presentó al banco.").RequierePermiso(Permisos.ClienteGestionar);
+        sujetos.MapGet("/mandatos/{mid:guid}/pdf", MandatoPdfAsync)
+            .WithSummary("Impreso del mandato (orden de domiciliación SEPA CORE o B2B) para que lo firme el deudor.").RequierePermiso(Permisos.ClienteLeer);
+
         // --- Bloqueos de tercero por proceso (ventas/compras) en la empresa activa ---
         sujetos.MapGet("/{id:guid}/bloqueos", async (Guid id, ListarBloqueosTercero caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false)))
             .WithSummary("Bloqueos de un tercero (por proceso) en la empresa activa.").RequierePermiso(Permisos.ClienteLeer);
@@ -178,6 +200,17 @@ public static class EndpointsSujetos
         }
 
         return (await caso.GuardarAsync(id, datos ?? new DatosBancosSujeto(null), ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> MandatoPdfAsync(Guid mid, IContextoEmpresa contexto, AlxorCore.Documentos.Aplicacion.GenerarPdfMandato caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, mid, ct).ConfigureAwait(false);
+        return r.EsCorrecto ? Results.File(r.Valor.Contenido, "application/pdf", r.Valor.NombreArchivo) : ResultadosHttp.AProblema(r.Error);
     }
 
     private static async Task<IResult> CrearBloqueoAsync(Guid sujetoId, DatosBloqueoTercero datos, IContextoEmpresa contexto, CrearBloqueoTercero caso, CancellationToken ct)

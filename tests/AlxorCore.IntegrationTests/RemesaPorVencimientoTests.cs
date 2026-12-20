@@ -34,7 +34,7 @@ public sealed class RemesaPorVencimientoTests : IClassFixture<FabricaApiPruebas>
     private async Task<(HttpClient cli, FacturaResp factura)> FacturaATresPlazosAsync(bool conMandato = true)
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        (await cli.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345M1234567890" }))
+        (await cli.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
         var forma = (await (await cli.PostAsJsonAsync("/formas-pago", new
         {

@@ -10,12 +10,14 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 public sealed record LineaRemesaDto(
     Guid Id, string TipoDocumento, Guid DocumentoId, int NumeroVencimiento, int TotalVencimientos, string Referencia, string Descripcion,
     Guid? ClienteId, string ClienteNombre, DateOnly FechaVencimiento, DateOnly FechaCargo, decimal Importe, string IdentificadorAdeudo,
-    string Estado, Guid? MovimientoId, string? MotivoDevolucion, DateTimeOffset? DevueltaEn)
+    string Estado, Guid? MovimientoId, string? MotivoDevolucion, DateTimeOffset? DevueltaEn,
+    Guid? MandatoId = null, string? MandatoReferencia = null, string? Iban = null, string? Secuencia = null)
 {
     public static LineaRemesaDto Desde(LineaRemesaAdeudo l) => new(
         l.Id, l.TipoDocumento.ToString(), l.DocumentoId, l.NumeroVencimiento, l.TotalVencimientos, l.Referencia, l.Descripcion,
         l.ClienteId, l.ClienteNombre, l.FechaVencimiento, l.FechaCargo, l.Importe, l.IdentificadorAdeudo,
-        l.Estado.ToString(), l.MovimientoId, l.MotivoDevolucion, l.DevueltaEn);
+        l.Estado.ToString(), l.MovimientoId, l.MotivoDevolucion, l.DevueltaEn,
+        l.MandatoId, l.MandatoReferencia, l.Iban is null ? null : CuentaIban.Formatear(l.Iban), l.Secuencia);
 }
 
 /// <summary>Una remesa de adeudos (con sus líneas en el detalle).</summary>

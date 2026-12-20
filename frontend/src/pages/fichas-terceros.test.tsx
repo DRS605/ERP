@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
 
-const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
-vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+const { get, post, put, del, archivo } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), archivo: vi.fn() }));
+vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo } }));
 
 import { Clientes } from "./Clientes";
 import { Proveedores } from "./Proveedores";
@@ -66,6 +66,20 @@ const BANCOS_S1 = {
   fichas: FICHAS_S1,
 };
 
+// T4b: mandatos SEPA del sujeto en la empresa activa.
+const MANDATO = {
+  id: "m1", sujetoId: "s1", referencia: "MND-12", esquema: "Core", tipo: "Recurrente", fechaFirma: "2026-01-15", cuentaId: "b1",
+  iban: "ES9121000418450200051332", ibanFormateado: "ES91 2100 0418 4502 0005 1332", entidad: "CaixaBank", bic: "CAIXESBBXXX", titular: null,
+  cuentaActiva: true, cuentaPredeterminada: true, fechaBaja: null, motivoBaja: null, notas: null, creadoEn: "2026-01-15T10:00:00Z",
+  adeudos: 0, ultimoCargo: null, ultimaReferencia: null, ultimoIban: null, estado: "Vigente", aviso: null, caducaEl: "2029-01-15",
+  siguienteSecuencia: "FRST", modificacion: null, codigoEsquema: "CORE", presentado: false,
+};
+const PRESENTADO = {
+  ...MANDATO, referencia: "MND-12B", adeudos: 3, ultimoCargo: "2026-11-05", ultimaReferencia: "MND-12", ultimoIban: "ES9121000418450200051332",
+  siguienteSecuencia: "RCUR", modificacion: { referenciaAnterior: "MND-12", ibanAnterior: null, otraEntidad: false }, presentado: true,
+};
+let mandatosS1: unknown[] = [MANDATO];
+
 let identificacion: unknown = null;
 
 function respuesta(ruta: string) {
@@ -81,6 +95,7 @@ function respuesta(ruta: string) {
   if (ruta === "/sujetos/s1/contactabilidad") return Promise.resolve(CONTACTO_S1);
   if (ruta === "/sujetos/s2/contactabilidad") return Promise.resolve(CONTACTO_S2);
   if (ruta === "/sujetos/s1/bancos") return Promise.resolve(BANCOS_S1);
+  if (ruta === "/sujetos/s1/mandatos") return Promise.resolve(mandatosS1);
   if (ruta === "/sujetos/s2/bancos") return Promise.resolve({ sujetoId: "s2", cuentas: [], fichas: CONTACTO_S2.fichas });
   if (ruta.startsWith("/comprobar-iban")) {
     const iban = decodeURIComponent(ruta.split("iban=")[1] ?? "").replace(/\s/g, "").toUpperCase();
@@ -102,9 +117,12 @@ const cambiar = (etiqueta: string, valor: string) => fireEvent.change(screen.get
 
 beforeEach(() => {
   identificacion = null;
+  mandatosS1 = [MANDATO];
   get.mockReset();
   post.mockReset();
   put.mockReset();
+  del.mockReset();
+  archivo.mockReset();
   get.mockImplementation(respuesta);
   post.mockResolvedValue({ id: "nuevo" });
   put.mockResolvedValue({});
@@ -146,14 +164,18 @@ describe("Ficha de cliente con pestañas", () => {
     expect(screen.queryByLabelText("Límite de riesgo (€)")).not.toBeInTheDocument();
 
     fireEvent.click(pestana("Bancos"));
-    const fila = (await screen.findByText("ES91 2100 0418 4502 0005 1332")).closest("tr") as HTMLElement;
+    const fila = (await screen.findAllByText("ES91 2100 0418 4502 0005 1332"))[0].closest("tr") as HTMLElement;
     expect(within(fila).getByText("CaixaBank")).toBeInTheDocument();
     expect(within(fila).getByText("Cobros")).toBeInTheDocument();
     const otra = screen.getByText("ES70 0049 1500 0105 1234 5678").closest("tr") as HTMLElement;
     expect(within(otra).getByText("Levante Pagos SL")).toBeInTheDocument();
     expect(within(otra).getByText("Pagos")).toBeInTheDocument();
     expect(screen.getByText(/Común a todas las fichas de este NIF \(proveedor 3\)/)).toBeInTheDocument();
-    expect((screen.getByLabelText("Referencia del mandato") as HTMLInputElement).value).toBe("MND-12");
+    const mandato = (await screen.findByText("MND-12")).closest("tr") as HTMLElement;
+    expect(within(mandato).getByText("CORE")).toBeInTheDocument();
+    expect(within(mandato).getByText("15/01/2026")).toBeInTheDocument();
+    expect(within(mandato).getByText("Vigente")).toBeInTheDocument();
+    expect(within(mandato).getByText("Próximo FRST")).toBeInTheDocument();
   });
 
   it("los DIR3 solo aparecen si es Administración pública", async () => {
@@ -178,15 +200,18 @@ describe("Ficha de cliente con pestañas", () => {
     expect(ruta).toBe("/clientes/c1");
     expect(cuerpo).toMatchObject({
       comercialId: "co2", nombre: "Mercados Levante SA", nombreComercial: "Plataforma Norte", nifFiscal: "A58818501",
-      calle: "Av. del Puerto 1", mandatoFecha: "2026-01-15", zonaRepartoId: "z1", tipo: "Mayorista",
+      calle: "Av. del Puerto 1", zonaRepartoId: "z1", tipo: "Mayorista",
     });
+    // El mandato SEPA tampoco: se gestiona en la sección de mandatos (la API conserva el de la ficha).
+    expect(cuerpo).not.toHaveProperty("mandatoReferencia");
+    expect(cuerpo).not.toHaveProperty("mandatoFecha");
     // El IBAN no va en la ficha: es la cuenta predeterminada para cobros del sujeto (pestaña Bancos).
     expect(cuerpo).not.toHaveProperty("iban");
     // El límite de riesgo no va con la ficha: se cambia en su pestaña, con su motivo.
     expect(cuerpo).not.toHaveProperty("limiteRiesgo");
     expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
     expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false });
-    expect(Object.keys(cuerpo)).toHaveLength(34);
+    expect(Object.keys(cuerpo)).toHaveLength(32);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {
@@ -306,7 +331,7 @@ describe("Ficha de cliente con pestañas", () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Mercados Levante SA"));
     fireEvent.click(pestana("Bancos"));
-    const fila = (await screen.findByText("ES91 2100 0418 4502 0005 1332")).closest("tr") as HTMLElement;
+    const fila = (await screen.findAllByText("ES91 2100 0418 4502 0005 1332"))[0].closest("tr") as HTMLElement;
     fireEvent.click(within(fila).getByText("Editar"));
     cambiar("BIC / SWIFT", "CAIX");
     fireEvent.click(within(fila).getByText("Cerrar"));
@@ -477,6 +502,112 @@ describe("Ficha de cliente: pestaña Fiscal (T3b)", () => {
     for (const etiqueta of ["DIR3 oficina contable", "DIR3 órgano gestor", "DIR3 unidad tramitadora"]) {
       expect(screen.getByLabelText(etiqueta)).toHaveAttribute("maxLength", "9");
     }
+  });
+});
+
+describe("Mandatos SEPA en la pestaña Bancos del cliente (T4b)", () => {
+  const abrirBancos = async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Bancos"));
+    await screen.findByText("CaixaBank");
+  };
+
+  it("da de alta un mandato B2B en la cuenta elegida y recarga la lista", async () => {
+    mandatosS1 = [];
+    await abrirBancos();
+    expect(await screen.findByText("Sin mandatos en esta empresa: sus recibos no se pueden remesar por SEPA.")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("+ Nuevo mandato"));
+    cambiar("Cuenta de cargo", "b2");
+    cambiar("Esquema", "B2B");
+    cambiar("Fecha de firma", "2025-03-01");
+    post.mockResolvedValue({ ...MANDATO, id: "m2" });
+    fireEvent.click(screen.getByText("Dar de alta el mandato"));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/sujetos/s1/mandatos", {
+      referencia: null, cuentaId: "b2", esquema: "B2B", tipo: "Recurrente", fechaFirma: "2025-03-01", notas: null,
+    }));
+    await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === "/sujetos/s1/mandatos").length).toBeGreaterThanOrEqual(2));
+    expect(screen.queryByText("Nuevo mandato SEPA")).not.toBeInTheDocument();
+  });
+
+  it("revisa la referencia antes de enviarla y muestra el error del servidor en el editor", async () => {
+    await abrirBancos();
+    fireEvent.click(screen.getByText("+ Nuevo mandato"));
+    cambiar("Referencia (vacía: NIF y número)", "MND_1");
+    fireEvent.click(screen.getByText("Dar de alta el mandato"));
+    expect(await screen.findByText(/solo admite letras sin acentos/)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+
+    cambiar("Referencia (vacía: NIF y número)", "MND-12");
+    post.mockRejectedValue(new Error("Ya hay un mandato con la referencia MND-12 en esta empresa."));
+    fireEvent.click(screen.getByText("Dar de alta el mandato"));
+    expect(await screen.findByText("Ya hay un mandato con la referencia MND-12 en esta empresa.")).toBeInTheDocument();
+  });
+
+  it("imprime el mandato para firmarlo", async () => {
+    Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:x"), configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+    archivo.mockResolvedValue(new Blob(["%PDF"]));
+    await abrirBancos();
+    fireEvent.click(await screen.findByLabelText("Imprimir el mandato MND-12"));
+    await waitFor(() => expect(archivo).toHaveBeenCalledWith("/sujetos/mandatos/m1/pdf"));
+  });
+
+  it("uno ya presentado no cambia de esquema, avisa de la modificación y se da de baja con su motivo", async () => {
+    mandatosS1 = [PRESENTADO];
+    await abrirBancos();
+    fireEvent.click(within((await screen.findByText("MND-12B")).closest("tr") as HTMLElement).getByText("Editar"));
+    expect(screen.getByLabelText("Esquema")).toBeDisabled();
+    expect(screen.getByLabelText("Tipo de pago")).toBeDisabled();
+    expect(screen.getByText("El próximo adeudo comunicará al banco la referencia anterior (MND-12).")).toBeInTheDocument();
+    expect(screen.queryByText("Eliminar")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Dar de baja"));
+    cambiar("Motivo de la baja", "Revocado por el cliente");
+    post.mockResolvedValue({ ...PRESENTADO, estado: "Baja", fechaBaja: "2026-12-20" });
+    fireEvent.click(screen.getByText("Confirmar baja"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/sujetos/mandatos/m1/baja", { motivo: "Revocado por el cliente" }));
+  });
+
+  it("un cambio en el mandato sin guardar se guarda con la ficha", async () => {
+    await abrirBancos();
+    fireEvent.click(within((await screen.findByText("MND-12")).closest("tr") as HTMLElement).getByText("Editar"));
+    cambiar("Fecha de firma", "2026-01-20");
+    cambiar("Notas", "Firmado en la feria");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/sujetos/mandatos/m1", {
+      referencia: "MND-12", cuentaId: "b1", esquema: "Core", tipo: "Recurrente", fechaFirma: "2026-01-20", notas: "Firmado en la feria",
+    }));
+    expect(put).toHaveBeenCalledWith("/clientes/c1", expect.anything());
+  });
+
+  it("elimina un mandato que nunca se presentó, tras confirmarlo", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    del.mockResolvedValue(undefined);
+    await abrirBancos();
+    fireEvent.click(within((await screen.findByText("MND-12")).closest("tr") as HTMLElement).getByText("Editar"));
+    fireEvent.click(screen.getByText("Eliminar"));
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/sujetos/mandatos/m1"));
+  });
+
+  it("en un alta, el mandato nuevo se da de alta después de crear el cliente", async () => {
+    post.mockResolvedValue({ id: "c9", sujetoId: "s9" });
+    montar(<Clientes />);
+    await screen.findByText("Mercados Levante SA");
+    fireEvent.click(screen.getByText("+ Nuevo cliente"));
+    cambiar("Razón social o nombre y apellidos", "Frutas del Turia SL");
+    fireEvent.click(pestana("Bancos"));
+    fireEvent.click(screen.getByText("+ Nuevo mandato"));
+    expect(screen.getByText("Se dará de alta al guardar el cliente, en la cuenta elegida.")).toBeInTheDocument();
+    expect(screen.queryByText("Dar de alta el mandato")).not.toBeInTheDocument();
+    cambiar("Fecha de firma", "2025-06-01");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/sujetos/s9/mandatos", expect.objectContaining({ cuentaId: null, esquema: "Core", fechaFirma: "2025-06-01" })));
+    const rutas = post.mock.calls.map((c) => c[0]);
+    expect(rutas.indexOf("/clientes")).toBeLessThan(rutas.indexOf("/sujetos/s9/mandatos"));
   });
 });
 

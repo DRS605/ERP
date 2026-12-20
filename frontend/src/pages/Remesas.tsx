@@ -8,6 +8,8 @@ import { DataTable, type Columna } from "../components/DataTable";
 interface Vencimiento {
   tipo: string; documentoId: string; numero: number; totalPlazos: number; referencia: string; clienteNombre: string;
   fechaVencimiento: string; pendiente: number; domiciliable: boolean; motivo: string | null; remesaId: string | null; remesaNumero: number | null;
+  /** Mandato con el que se domiciliaría (SEPA): referencia, esquema (CORE/B2B) y secuencia del siguiente adeudo. */
+  mandatoReferencia?: string | null; esquema?: string | null; secuencia?: string | null; iban?: string | null;
 }
 interface Gasto { id: string; proveedorId: string | null; proveedorTexto: string | null; concepto: string; fecha: string; total: number; estado: string; }
 interface Proveedor { id: string; nombre: string; }
@@ -16,6 +18,7 @@ interface DocPago { id: string; etiqueta: string; sub: string; fecha: string; pe
 interface LineaRemesa {
   id: string; descripcion: string; clienteNombre: string; fechaVencimiento: string; fechaCargo: string; importe: number;
   identificadorAdeudo: string; estado: string; movimientoId: string | null; motivoDevolucion: string | null;
+  mandatoReferencia?: string | null; iban?: string | null; secuencia?: string | null;
 }
 interface Remesa {
   id: string; numero: number; formato: string; esquema: string; secuencia: string; estado: string; nombreArchivo: string; creadoEn: string;
@@ -30,6 +33,8 @@ type Pestana = "adeudos" | "remesas" | "pagos";
 const hoy = () => new Date().toISOString().slice(0, 10);
 const claveVenc = (v: Vencimiento) => `${v.tipo}:${v.documentoId}:${v.numero}`;
 const seleccionable = (v: Vencimiento) => v.domiciliable && v.remesaNumero == null;
+/** En una remesa SEPA de un esquema concreto solo entran los adeudos con mandato de ese esquema. */
+const delEsquema = (v: Vencimiento, esquema: string) => esquema === "" || !v.esquema || v.esquema === esquema;
 
 function descargar(nombre: string, contenido: string) {
   const blob = new Blob([contenido], { type: "application/octet-stream" });
@@ -75,6 +80,8 @@ export function Remesas() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [fechaOp, setFechaOp] = useState(hoy());
   const [formato, setFormato] = useState("sepa");
+  // Esquema de la remesa SEPA: vacío = automático (B2B solo si todos los adeudos lo son).
+  const [esquema, setEsquema] = useState("");
   const [resultado, setResultado] = useState<Fichero | null>(null);
   const [error, setError] = useState("");
 
@@ -116,7 +123,9 @@ export function Remesas() {
     if (pestana === "pagos") setFormato("transferencia");
   }, [pestana]);
 
-  const elegibles = useMemo(() => (vencimientos ?? []).filter(seleccionable), [vencimientos]);
+  const esquemaRemesa = formato === "sepa" ? esquema : "";
+  const libreEn = useCallback((v: Vencimiento) => seleccionable(v) && delEsquema(v, esquemaRemesa), [esquemaRemesa]);
+  const elegibles = useMemo(() => (vencimientos ?? []).filter(libreEn), [vencimientos, libreEn]);
   const totalSel = useMemo(() => (pestana === "adeudos"
     ? (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).reduce((s, v) => s + v.pendiente, 0)
     : (gastos ?? []).filter((g) => sel.has(g.id)).reduce((s, g) => s + g.pendiente, 0)), [pestana, vencimientos, gastos, sel]);
@@ -136,7 +145,7 @@ export function Remesas() {
     try {
       if (pestana === "adeudos") {
         const elegidos = (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).map((v) => ({ tipo: v.tipo, documentoId: v.documentoId, numero: v.numero }));
-        const cuerpo = { vencimientos: elegidos, fechaCobro: fechaOp || null };
+        const cuerpo = { vencimientos: elegidos, fechaCobro: fechaOp || null, esquema: esquemaRemesa || null };
         if (formato === "sepa") {
           const d = await api.post<{ ficheroXml: string; nombreArchivo: string; numeroAdeudos: number; total: number; omitidas: string[] }>("/tesoreria/remesa", cuerpo);
           r = { fichero: d.ficheroXml, nombreArchivo: d.nombreArchivo, numero: d.numeroAdeudos, total: d.total, omitidos: d.omitidas };
@@ -249,6 +258,16 @@ export function Remesas() {
             <label htmlFor="re_fecha">{pestana === "adeudos" ? "Cargo no antes de" : "Fecha de pago"}</label>
             <input id="re_fecha" type="date" value={fechaOp} onChange={(e) => setFechaOp(e.target.value)} />
           </div>
+          {pestana === "adeudos" && formato === "sepa" && (
+            <div>
+              <label htmlFor="re_esquema">Esquema</label>
+              <select id="re_esquema" value={esquema} onChange={(e) => { setEsquema(e.target.value); setSel(new Set()); }}>
+                <option value="">Automático (según los mandatos)</option>
+                <option value="CORE">CORE · básico</option>
+                <option value="B2B">B2B · entre empresas</option>
+              </select>
+            </div>
+          )}
           {pestana === "adeudos" && (
             <div>
               <label htmlFor="re_hasta">Vencen hasta</label>
@@ -278,13 +297,14 @@ export function Remesas() {
                     <th style={cabecera}>Cliente</th>
                     <th style={cabecera}>Vence</th>
                     <th style={{ ...cabecera, textAlign: "right" }}>Pendiente</th>
+                    <th style={cabecera}>{formato === "sepa" ? "Mandato" : "Cuenta de cargo"}</th>
                     <th style={cabecera}>Situación</th>
                   </tr>
                 </thead>
                 <tbody>
                   {vencimientos.map((v) => {
                     const k = claveVenc(v);
-                    const libre = seleccionable(v);
+                    const libre = libreEn(v);
                     return (
                       <tr key={k} style={{ borderTop: "1px solid var(--line)", cursor: libre ? "pointer" : "default", opacity: libre ? 1 : 0.75 }} onClick={() => libre && alternar(k)}>
                         <td style={celda}>
@@ -296,8 +316,16 @@ export function Remesas() {
                         <td style={celda}>{fecha(v.fechaVencimiento)}</td>
                         <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(v.pendiente)}</td>
                         <td style={celda}>
+                          {formato === "sepa" && v.mandatoReferencia && (
+                            <><span className="mono">{v.mandatoReferencia}</span> · {v.esquema} {v.secuencia && <span className="pill">{v.secuencia}</span>}</>
+                          )}
+                          {formato !== "sepa" && v.iban && <span className="mono">{v.iban}</span>}
+                          {!(formato === "sepa" ? v.mandatoReferencia : v.iban) && "—"}
+                        </td>
+                        <td style={celda}>
                           {v.remesaNumero != null && <span className="pill wait">En remesa nº {v.remesaNumero}</span>}
                           {v.remesaNumero == null && !v.domiciliable && <span className="pill err" title={v.motivo ?? undefined}>Sin domiciliación</span>}
+                          {seleccionable(v) && !delEsquema(v, esquemaRemesa) && <span className="pill warn">Va en remesa {v.esquema}</span>}
                         </td>
                       </tr>
                     );
@@ -347,7 +375,7 @@ export function Remesas() {
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                   <thead>
                     <tr style={{ color: "var(--muted)", textAlign: "left" }}>
-                      <th style={cabecera}>Documento</th><th style={cabecera}>Cliente</th><th style={cabecera}>Vence</th><th style={cabecera}>Cargo</th>
+                      <th style={cabecera}>Documento</th><th style={cabecera}>Cliente</th><th style={cabecera}>Mandato</th><th style={cabecera}>Vence</th><th style={cabecera}>Cargo</th>
                       <th style={{ ...cabecera, textAlign: "right" }}>Importe</th><th style={cabecera}>Estado</th><th style={cabecera} />
                     </tr>
                   </thead>
@@ -356,6 +384,10 @@ export function Remesas() {
                       <tr key={l.id} style={{ borderTop: "1px solid var(--line)" }}>
                         <td style={celda}>{l.descripcion}</td>
                         <td style={celda}>{l.clienteNombre}</td>
+                        <td style={celda}>
+                          {l.mandatoReferencia ? <span className="mono" title={l.iban ?? undefined}>{l.mandatoReferencia}</span> : (l.iban ? <span className="mono">{l.iban}</span> : "—")}
+                          {l.secuencia && <span className="pill">{l.secuencia}</span>}
+                        </td>
                         <td style={celda}>{fecha(l.fechaVencimiento)}</td>
                         <td style={celda}>{fecha(l.fechaCargo)}</td>
                         <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(l.importe)}</td>

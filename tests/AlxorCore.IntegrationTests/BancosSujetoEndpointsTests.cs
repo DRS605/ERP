@@ -255,7 +255,7 @@ public sealed class BancosSujetoEndpointsTests : IClassFixture<FabricaApiPruebas
     public async Task La_transferencia_paga_al_titular_de_la_cuenta_con_su_bic()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        (await c.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = Santander, IdentificadorAcreedor = "ES12345Z" })).EnsureSuccessStatusCode();
+        (await c.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = Santander, IdentificadorAcreedor = "ES97000B12345678" })).EnsureSuccessStatusCode();
         var prov = await CrearAsync(c, "/proveedores", new { Nombre = "Suministros Ebro SL", NifFiscal = "B12345674" });
         (await c.PutAsJsonAsync($"/sujetos/{prov.SujetoId}/bancos", new
         {
@@ -276,7 +276,7 @@ public sealed class BancosSujetoEndpointsTests : IClassFixture<FabricaApiPruebas
     public async Task La_empresa_no_admite_un_iban_de_cobro_erroneo()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var r = await c.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES7621000418450200051332", IdentificadorAcreedor = "ES12345Z" });
+        var r = await c.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES7621000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var cuenta = await c.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Principal", Iban = "ES7621000418450200051332" });

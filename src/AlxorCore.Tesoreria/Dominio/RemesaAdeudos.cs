@@ -74,6 +74,10 @@ public sealed class LineaRemesaAdeudo : EntidadBase<Guid>
         FechaCargo = a.FechaCargo;
         Importe = Redondeo.Dos(a.Importe);
         IdentificadorAdeudo = a.IdentificadorAdeudo;
+        MandatoId = a.MandatoId;
+        MandatoReferencia = a.MandatoReferencia;
+        Iban = a.Iban;
+        Secuencia = a.Secuencia is null ? null : RemesaAdeudos.NormalizarSecuencia(a.Secuencia);
         Estado = EstadoLineaRemesa.Incluida;
     }
 
@@ -105,6 +109,18 @@ public sealed class LineaRemesaAdeudo : EntidadBase<Guid>
     /// <summary>Identificador del adeudo en el fichero (EndToEndId SEPA): único dentro de la remesa.</summary>
     public string IdentificadorAdeudo { get; private set; }
 
+    /// <summary>Mandato SEPA con el que se presentó (null en Cuaderno 19 y en remesas anteriores a los mandatos).</summary>
+    public Guid? MandatoId { get; private set; }
+
+    /// <summary>Referencia del mandato tal como se presentó (si luego cambia, el siguiente adeudo lo comunica).</summary>
+    public string? MandatoReferencia { get; private set; }
+
+    /// <summary>Cuenta del deudor en la que se cargó.</summary>
+    public string? Iban { get; private set; }
+
+    /// <summary>Secuencia SEPA con la que se presentó: FRST, RCUR u OOFF.</summary>
+    public string? Secuencia { get; private set; }
+
     public EstadoLineaRemesa Estado { get; private set; }
 
     /// <summary>Cobro registrado en Tesorería al cobrar la remesa (null mientras no se cobra).</summary>
@@ -131,7 +147,7 @@ public sealed class LineaRemesaAdeudo : EntidadBase<Guid>
     private static string Recortar(string valor, int max) => valor.Length <= max ? valor : valor[..max];
 }
 
-/// <summary>Datos de un adeudo al crear la remesa.</summary>
+/// <summary>Datos de un adeudo al crear la remesa. En SEPA lleva el mandato, la cuenta y la secuencia.</summary>
 public sealed record AdeudoRemesa(
     TipoDocumentoTesoreria TipoDocumento,
     Guid DocumentoId,
@@ -143,7 +159,11 @@ public sealed record AdeudoRemesa(
     DateOnly FechaVencimiento,
     DateOnly FechaCargo,
     decimal Importe,
-    string IdentificadorAdeudo);
+    string IdentificadorAdeudo,
+    Guid? MandatoId = null,
+    string? MandatoReferencia = null,
+    string? Iban = null,
+    string? Secuencia = null);
 
 /// <summary>
 /// Remesa de adeudos domiciliados: el fichero que se entrega al banco para cobrar por domiciliación y la
@@ -156,6 +176,9 @@ public sealed record AdeudoRemesa(
 public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaNombreArchivo = 120;
+
+    /// <summary>Secuencia de una remesa SEPA cuyos adeudos van con secuencias distintas (FRST y RCUR…).</summary>
+    public const string SecuenciaVarias = "VARIAS";
 
     private readonly List<LineaRemesaAdeudo> _lineas = [];
 
@@ -189,7 +212,10 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
     /// <summary>CORE (particulares) o B2B (empresas).</summary>
     public string Esquema { get; private set; }
 
-    /// <summary>OOFF, FRST, RCUR o FNAL.</summary>
+    /// <summary>
+    /// OOFF, FRST, RCUR o FNAL. En SEPA la secuencia es de cada adeudo (sale de su mandato): si la remesa
+    /// lleva varias, vale «VARIAS».
+    /// </summary>
     public string Secuencia { get; private set; }
 
     public EstadoRemesa Estado { get; private set; }
@@ -251,9 +277,12 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<RemesaAdeudos>(Error.Validacion("remesa.cargo_antes_del_vencimiento", "No se puede cargar un adeudo antes de su vencimiento."));
         }
 
+        var secuencias = adeudos.Select(a => a.Secuencia).Distinct(StringComparer.Ordinal).ToList();
+        var resumen = secuencias.Any(x => x is null) ? NormalizarSecuencia(secuencia)
+            : secuencias.Count == 1 ? NormalizarSecuencia(secuencias[0]) : SecuenciaVarias;
         var remesa = new RemesaAdeudos(Guid.NewGuid(), empresaId, numero, formato,
             string.Equals(esquema, "B2B", StringComparison.OrdinalIgnoreCase) ? "B2B" : "CORE",
-            NormalizarSecuencia(secuencia), reloj.AhoraUtc);
+            resumen, reloj.AhoraUtc);
         foreach (var a in adeudos)
         {
             remesa._lineas.Add(new LineaRemesaAdeudo(remesa.Id, a));

@@ -291,15 +291,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("limite_riesgo");
 
-                    b.Property<DateOnly?>("MandatoFecha")
-                        .HasColumnType("date")
-                        .HasColumnName("mandato_fecha");
-
-                    b.Property<string>("MandatoReferencia")
-                        .HasMaxLength(35)
-                        .HasColumnType("character varying(35)")
-                        .HasColumnName("mandato_referencia");
-
                     b.Property<string>("NifFiscal")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -738,6 +729,84 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_email_sujeto_sujeto");
 
                     b.ToTable("email_sujeto", "terceros");
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.MandatoSepa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("CuentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Esquema")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("esquema");
+
+                    b.Property<DateOnly?>("FechaBaja")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_baja");
+
+                    b.Property<DateOnly?>("FechaFirma")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_firma");
+
+                    b.Property<string>("MotivoBaja")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_baja");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
+
+                    b.Property<string>("Referencia")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("referencia");
+
+                    b.Property<Guid>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CuentaId")
+                        .HasDatabaseName("ix_mandato_sepa_cuenta");
+
+                    b.HasIndex("EmpresaId", "Referencia")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mandato_sepa_referencia");
+
+                    b.HasIndex("EmpresaId", "SujetoId")
+                        .HasDatabaseName("ix_mandato_sepa_sujeto");
+
+                    b.ToTable("mandato_sepa", "terceros");
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.Proveedor", b =>

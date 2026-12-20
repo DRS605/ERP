@@ -19,7 +19,7 @@ public sealed class FicherosCsbEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task El_cuaderno_19_clasico_produce_registros_de_162_posiciones()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345Z" });
+        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente CSB SL", NifFiscal = "B12345674", Iban = "ES7620770024003102575766" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var facturaId = (await (await cliente.PostAsJsonAsync("/facturas", new
         {
@@ -42,7 +42,7 @@ public sealed class FicherosCsbEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task El_confirming_produce_una_cabecera_detalle_y_totales()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345Z" });
+        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         var provId = (await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Proveedor Confirming SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var gastoId = (await (await cliente.PostAsJsonAsync("/gastos", new { Concepto = "Compra", ProveedorId = provId, BaseImponible = 100m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 

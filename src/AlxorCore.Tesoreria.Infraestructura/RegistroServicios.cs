@@ -68,6 +68,7 @@ public static class RegistroServicios
         servicios.AddScoped<ProyectarTesoreria>();
         servicios.AddScoped<ConciliarExtracto>();
         servicios.AddScoped<IRepositorioRemesas, RepositorioRemesas>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaUsoMandatos, RepositorioRemesas>();
         servicios.AddScoped<CarteraRemesable>();
         servicios.AddScoped<GenerarRemesaAdeudos>();
         servicios.AddScoped<GestionRemesas>();

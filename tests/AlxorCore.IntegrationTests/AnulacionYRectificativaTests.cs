@@ -184,7 +184,7 @@ public sealed class AnulacionYRectificativaTests : IClassFixture<FabricaApiPrueb
     public async Task Una_factura_anulada_no_admite_cobros_ni_sale_en_la_cartera_ni_en_la_remesa()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await c.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345M1234567890" });
+        await c.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         var clienteId = await ClienteAsync(c, new { Nombre = "Domiciliado SL", NifFiscal = "B12345674", Iban = "ES7620770024003102575766", MandatoReferencia = "MND-1", MandatoFecha = "2025-01-10" });
         var viva = await EmitirAsync(c, clienteId, Linea(100m));
         var anulada = await EmitirAsync(c, clienteId, Linea(50m));

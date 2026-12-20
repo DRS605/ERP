@@ -223,7 +223,8 @@ public sealed class Empresa : RaizAgregado<Guid>
 
     /// <summary>
     /// Fija los datos de cobro por domiciliación (IBAN de ingreso e identificador del acreedor SEPA). El
-    /// IBAN se valida con la regla única (dígitos de control); uno ya guardado que no cambia no se revalida.
+    /// IBAN se valida con la regla única (dígitos de control) y el identificador de acreedor con los suyos (ES +
+    /// control + sufijo + NIF); uno ya guardado que no cambia no se revalida.
     /// </summary>
     public Resultado EstablecerDatosCobro(string? iban, string? identificadorAcreedor, IReloj reloj)
     {
@@ -239,8 +240,20 @@ public sealed class Empresa : RaizAgregado<Guid>
             }
         }
 
+        // El identificador de acreedor SEPA (ES + control + sufijo + NIF) se comprueba al cambiarlo; uno antiguo
+        // que no cambia no impide guardar el IBAN (la remesa SEPA sí lo exige correcto).
+        var identificador = IdentificadorAcreedorSepa.Normalizar(identificadorAcreedor);
+        if (identificador is not null && identificador != IdentificadorAcreedor)
+        {
+            var revisado = IdentificadorAcreedorSepa.Revisar(identificador);
+            if (revisado.EsFallo)
+            {
+                return Resultado.Fallo(revisado.Error);
+            }
+        }
+
         Iban = normalizado;
-        IdentificadorAcreedor = string.IsNullOrWhiteSpace(identificadorAcreedor) ? null : identificadorAcreedor.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+        IdentificadorAcreedor = identificador;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

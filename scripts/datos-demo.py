@@ -73,6 +73,7 @@ def main():
     # 2) Empresa: crear si no hay ninguna, y seleccionarla.
     print("Empresa")
     empresas = llamar("GET", "/empresas")
+    creada = not empresas
     if empresas:
         emp = empresas[0]
         paso(f"reutilizando «{emp.get('razonSocial', emp['id'])}»")
@@ -85,6 +86,10 @@ def main():
         emp = llamar("GET", "/empresas")[0]
         paso(f"creada «{emp['razonSocial']}»")
     _token = llamar("POST", f"/empresas/{emp['id']}/seleccionar")["token"]
+    if creada:
+        # Datos de cobro: cuenta de la empresa e identificador de acreedor SEPA (ES + control + sufijo 000 + NIF).
+        llamar("PUT", "/empresas/actual/cobro", {"iban": "ES20 0081 0200 2800 0123 4567", "identificadorAcreedor": "ES34000B44531218"})
+        paso("datos de cobro SEPA (identificador de acreedor ES34000B44531218)")
 
     # Plan «Empresa»: habilita todas las pantallas (personal, proyectos, producción, API…)
     # para que la demo se pueda probar completa, no solo el núcleo de la Pyme.
@@ -135,6 +140,14 @@ def main():
             {"iban": "ES43 3058 0099 0627 1234 5678", "titular": "Talleres Ebro SA", "predeterminadaCobros": True, "predeterminadaPagos": True},
         ]})
     paso("2 clientes con cuentas bancarias (entidad y BIC propuestos por el IBAN)")
+    # Mandatos SEPA de esta empresa: Nébula domicilia en CORE y Talleres Ebro, como empresa, en B2B.
+    # Sin referencia, cada uno toma la del NIF del deudor y un número (B12345674-001).
+    firma = f"{date.today().year - 1}-11-10"
+    if sujetos[0]:
+        llamar("POST", f"/sujetos/{sujetos[0]}/mandatos", {"esquema": "Core", "tipo": "Recurrente", "fechaFirma": firma})
+    if sujetos[2]:
+        llamar("POST", f"/sujetos/{sujetos[2]}/mandatos", {"esquema": "B2B", "tipo": "Recurrente", "fechaFirma": firma, "notas": "El cliente lo registró en su banco (B2B)."})
+    paso("2 mandatos SEPA firmados (CORE y B2B)")
 
     # 4) Artículos.
     print("Artículos")

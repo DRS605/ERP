@@ -578,6 +578,57 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - React: `BancosSujeto.test.ts` (21) y `fichas-terceros.test.tsx` (pestaña Bancos, altas con y sin
       NIF existente, errores).
 
+- **T4b · Mandatos SEPA.**
+  - *Antes:*
+    - el mandato eran dos campos de la ficha del cliente (referencia y fecha), iguales para todas las
+      empresas del grupo, sin cuenta, sin esquema y sin estado;
+    - la remesa pedía a mano un esquema y una secuencia para todos los recibos: un cliente nuevo y uno
+      de hace años iban los dos como `FRST` o los dos como `RCUR`, y un cliente B2B podía ir en una
+      remesa CORE;
+    - no había impreso para que el cliente firmara la orden de domiciliación;
+    - el identificador de acreedor de la empresa no se validaba (los tests usaban uno imposible), y el
+      Cuaderno 19 ponía el identificador SEPA donde va el NIF + sufijo.
+  - *Ahora:*
+    - **`MandatoSepa`** por empresa y sujeto, en una de sus cuentas: referencia (UMR) única en la
+      empresa y con caracteres SEPA, automática si se deja vacía (`B12345678-001`), esquema CORE/B2B,
+      tipo recurrente o único, firma, baja con motivo, reactivar, eliminar si no se presentó;
+    - **estado calculado** del uso en las remesas: vigente, pendiente de firma, sin cuenta, usado,
+      **caducado a los 36 meses** sin adeudos, de baja;
+    - **secuencia por adeudo**: `FRST` el primero del mandato, `RCUR` los siguientes (también dentro de
+      la misma remesa), `OOFF` el de pago único, que se consume; `PmtInf` por cargo y secuencia;
+    - **modificaciones del mandato** comunicadas al banco en el siguiente adeudo: referencia anterior,
+      cuenta anterior del mismo banco o `SMNDA` (y `FRST`) si cambió de banco; esquema y tipo no se
+      cambian en un mandato ya presentado;
+    - **esquema de la remesa** automático (B2B solo si todos los adeudos lo son) o elegido; los del otro
+      esquema quedan fuera con el motivo; deudor = titular de la cuenta, con su BIC;
+    - cada línea de remesa guarda mandato, referencia, IBAN y secuencia; la remesa resume la secuencia
+      (o `VARIAS`);
+    - **impreso PDF** de la orden de domiciliación (texto legal CORE o B2B, acreedor, deudor, cuenta,
+      tipo de pago, firma);
+    - **identificador de acreedor validado** (módulo 97 sobre el NIF, formato español de 16) y el C19
+      con NIF + sufijo sacados de él;
+    - la referencia y la fecha de la ficha siguen en la API como proyección del mandato de la empresa
+      activa (UI clásica, CSV, integraciones); escribirlas crea o cambia el mandato;
+    - migraciones `MandatosSepa` (pasa cada referencia de cliente a un mandato CORE en su cuenta de
+      cobros) y `MandatoEnAdeudos` (rellena las líneas de remesa existentes), probadas ida y vuelta;
+    - React: **mandatos en la pestaña Bancos** del cliente (tabla con estado y próxima secuencia,
+      editor, baja, reactivar, eliminar, imprimir; alta junto con el cliente) y en **Remesas** el
+      selector de esquema, la columna Mandato/Cuenta de cargo y la secuencia de cada adeudo;
+    - UI clásica: esquema automático por defecto, sin secuencia, columna de mandato en vencimientos y
+      detalle;
+    - demo: identificador de acreedor de la empresa y dos mandatos firmados (CORE y B2B).
+  - *Fuera de T4b, a propósito:*
+    - cuenta y banco propio de cobro elegidos por empresa del grupo (T6);
+    - devolución automática leyendo el fichero de rechazos del banco (pain.002 / R-transactions),
+      junto con el resto de tesorería avanzada.
+  - *Tests:*
+    - unitarios: `MandatoSepaTests`, `IdentificadorAcreedorSepaTests` y `MandatoSepaDtoTests` (57 en
+      total) y `RemesaAdeudosTests` (secuencia por línea);
+    - integración: `MandatosSepaEndpointsTests` (10) y los de remesas, ficheros CSB, transferencias y
+      bancos con un identificador de acreedor válido;
+    - React: `fichas-terceros.test.tsx` (7 de mandatos), `tesoreria2.test.tsx` (esquema y secuencia) y
+      `api.test.ts` (descarga de archivos).
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

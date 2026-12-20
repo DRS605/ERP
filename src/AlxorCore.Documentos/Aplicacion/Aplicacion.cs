@@ -20,6 +20,13 @@ public interface IGeneradorPdfPresupuesto
     byte[] Generar(PresupuestoDto presupuesto, EmpresaDto emisor);
 }
 
+/// <summary>Puerto de generación del impreso de un mandato SEPA (la orden de domiciliación que firma el deudor).</summary>
+public interface IGeneradorPdfMandato
+{
+    /// <summary>Genera el impreso del mandato (CORE o B2B) con los datos del acreedor (la empresa).</summary>
+    byte[] Generar(AlxorCore.Terceros.Aplicacion.MandatoImpresoDto mandato, EmpresaDto acreedor);
+}
+
 /// <summary>Puerto de generación del PDF de una carta de porte.</summary>
 public interface IGeneradorPdfCartaPorte
 {
@@ -269,5 +276,42 @@ public sealed class GenerarPdfCartaPorte
 
         var bytes = _generador.Generar(carta, empresa);
         return Resultado.Ok(new DocumentoPdf($"carta-porte-{carta.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+    }
+}
+
+/// <summary>
+/// Caso de uso: imprimir un <b>mandato SEPA</b> para que lo firme el deudor (orden de domiciliación CORE o B2B
+/// con el texto legal, los datos del acreedor —con su identificador— y los del deudor y su cuenta).
+/// </summary>
+public sealed class GenerarPdfMandato
+{
+    private readonly AlxorCore.Terceros.Aplicacion.MandatosSepa _mandatos;
+    private readonly IConsultaEmpresas _empresas;
+    private readonly IGeneradorPdfMandato _generador;
+
+    public GenerarPdfMandato(AlxorCore.Terceros.Aplicacion.MandatosSepa mandatos, IConsultaEmpresas empresas, IGeneradorPdfMandato generador)
+    {
+        _mandatos = mandatos;
+        _empresas = empresas;
+        _generador = generador;
+    }
+
+    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid mandatoId, CancellationToken ct = default)
+    {
+        var mandato = await _mandatos.ImpresoAsync(mandatoId, ct).ConfigureAwait(false);
+        if (mandato.EsFallo)
+        {
+            return Resultado.Fallo<DocumentoPdf>(mandato.Error);
+        }
+
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is null)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
+        }
+
+        var bytes = _generador.Generar(mandato.Valor, empresa);
+        var nombre = new string(mandato.Valor.Mandato.Referencia.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '-').ToArray());
+        return Resultado.Ok(new DocumentoPdf($"mandato-sepa-{nombre}.pdf", bytes));
     }
 }

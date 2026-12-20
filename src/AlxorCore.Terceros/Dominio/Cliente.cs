@@ -40,7 +40,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = Direccion.Vacia;
     }
 
-    private Cliente(Guid id, Guid grupoId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, bool recargoEquivalencia, string? mandatoReferencia, DateOnly? mandatoFecha, string? nifIva, DateTimeOffset ahora)
+    private Cliente(Guid id, Guid grupoId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, bool recargoEquivalencia, string? nifIva, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         Nombre = nombre;
@@ -49,8 +49,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = direccion;
         PorcentajeIrpfDefecto = irpf;
         RecargoEquivalencia = recargoEquivalencia;
-        MandatoReferencia = Normalizar(mandatoReferencia);
-        MandatoFecha = mandatoFecha;
         NifIva = NormalizarIva(nifIva);
         Activo = true;
         CreadoEn = ahora;
@@ -83,12 +81,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     /// <summary>El cliente está en régimen de recargo de equivalencia (minorista): al facturarle se aplica por defecto.</summary>
     public bool RecargoEquivalencia { get; private set; }
-
-    /// <summary>Referencia única del mandato de domiciliación firmado por el cliente. Opcional.</summary>
-    public string? MandatoReferencia { get; private set; }
-
-    /// <summary>Fecha de firma del mandato de domiciliación. Opcional.</summary>
-    public DateOnly? MandatoFecha { get; private set; }
 
     /// <summary>
     /// NIF-IVA intracomunitario (VIES) del cliente: código de país (2 letras) + número, p. ej.
@@ -522,8 +514,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         decimal porcentajeIrpfDefecto,
         IReloj reloj,
         bool recargoEquivalencia = false,
-        string? mandatoReferencia = null,
-        DateOnly? mandatoFecha = null,
         string? nifIva = null)
     {
         ArgumentNullException.ThrowIfNull(direccion);
@@ -542,12 +532,12 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         }
 
         var cliente = new Cliente(
-            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, recargoEquivalencia, mandatoReferencia, mandatoFecha, nifIva, reloj.AhoraUtc);
+            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, recargoEquivalencia, nifIva, reloj.AhoraUtc);
         cliente.RegistrarEvento(new ClienteCreado(cliente.Id, grupoId, reloj.AhoraUtc));
         return Resultado.Ok(cliente);
     }
 
-    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, IReloj reloj, bool recargoEquivalencia = false, string? mandatoReferencia = null, DateOnly? mandatoFecha = null, string? nifIva = null)
+    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, IReloj reloj, bool recargoEquivalencia = false, string? nifIva = null)
     {
         ArgumentNullException.ThrowIfNull(direccion);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -570,8 +560,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = contacto.Valor.Direccion;
         PorcentajeIrpfDefecto = porcentajeIrpfDefecto;
         RecargoEquivalencia = recargoEquivalencia;
-        MandatoReferencia = Normalizar(mandatoReferencia);
-        MandatoFecha = mandatoFecha;
         NifIva = NormalizarIva(nifIva);
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();

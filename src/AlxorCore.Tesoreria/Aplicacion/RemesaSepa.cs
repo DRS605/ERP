@@ -6,6 +6,7 @@ using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -23,8 +24,9 @@ public sealed record VencimientoSeleccionado(TipoDocumentoTesoreria Tipo, Guid D
 /// documentos enteros (<paramref name="FacturaIds"/>, <paramref name="CarteraIds"/>: todos sus
 /// vencimientos pendientes, hasta <paramref name="VencimientoHasta"/> si se indica).
 /// <paramref name="FechaCobro"/> es la fecha de cargo más temprana: un vencimiento posterior se carga en su
-/// fecha. <paramref name="Esquema"/> = CORE (particulares) o B2B (empresas). <paramref name="Secuencia"/> =
-/// OOFF (único), FRST (primero), RCUR (recurrente) o FNAL (último).
+/// fecha. <paramref name="Esquema"/> = CORE o B2B: en SEPA solo entran los adeudos con un mandato de ese
+/// esquema (vacío = automático: B2B si todos lo son, si no CORE). <paramref name="Secuencia"/> ya no se usa en
+/// SEPA: la secuencia de cada adeudo sale de su mandato (FRST, RCUR u OOFF).
 /// </summary>
 public sealed record GenerarRemesaComando(
     IReadOnlyList<Guid>? FacturaIds = null,
@@ -87,16 +89,21 @@ public static class RepartoVencimientos
 }
 
 /// <summary>Un vencimiento de cobro con su situación para remesarlo.</summary>
-/// <param name="Domiciliable">El cliente tiene los datos para domiciliarlo (IBAN y, en SEPA, mandato).</param>
+/// <param name="Domiciliable">El cliente tiene los datos para domiciliarlo (en SEPA, un mandato vigente con su cuenta; en Cuaderno 19, un IBAN).</param>
 /// <param name="Motivo">Por qué no se puede domiciliar (si no se puede).</param>
 /// <param name="RemesaNumero">Remesa en la que ya está (si está en una).</param>
+/// <param name="MandatoReferencia">Mandato SEPA con el que se cargaría.</param>
+/// <param name="Esquema">CORE o B2B (el del mandato).</param>
+/// <param name="Secuencia">Con qué secuencia iría: FRST (primer adeudo del mandato), RCUR u OOFF (mandato único).</param>
+/// <param name="Iban">Cuenta en la que se cargaría (la del mandato).</param>
 public sealed record VencimientoRemesableDto(
     string Tipo, Guid DocumentoId, int Numero, int TotalPlazos, string Referencia, Guid? ClienteId, string ClienteNombre,
-    DateOnly FechaVencimiento, decimal Importe, decimal Pendiente, bool Domiciliable, string? Motivo, Guid? RemesaId, int? RemesaNumero);
+    DateOnly FechaVencimiento, decimal Importe, decimal Pendiente, bool Domiciliable, string? Motivo, Guid? RemesaId, int? RemesaNumero,
+    string? MandatoReferencia = null, string? Esquema = null, string? Secuencia = null, string? Iban = null);
 
 /// <summary>
 /// Cartera remesable: los vencimientos de cobro (facturas emitidas y cartera inicial de clientes) con lo
-/// que queda pendiente de cada uno, si el cliente se puede domiciliar y si ya van en una remesa.
+/// que queda pendiente de cada uno, si el cliente se puede domiciliar (con qué mandato) y si ya van en una remesa.
 /// </summary>
 public sealed class CarteraRemesable
 {
@@ -105,15 +112,19 @@ public sealed class CarteraRemesable
     private readonly IConsultaTesoreria _movimientos;
     private readonly IRepositorioCarteraInicial _cartera;
     private readonly IRepositorioRemesas _remesas;
+    private readonly IConsultaMandatosSepa? _mandatos;
+    private readonly IReloj? _reloj;
 
     public CarteraRemesable(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaTesoreria movimientos,
-        IRepositorioCarteraInicial cartera, IRepositorioRemesas remesas)
+        IRepositorioCarteraInicial cartera, IRepositorioRemesas remesas, IConsultaMandatosSepa? mandatos = null, IReloj? reloj = null)
     {
         _facturas = facturas;
         _clientes = clientes;
         _movimientos = movimientos;
         _cartera = cartera;
         _remesas = remesas;
+        _mandatos = mandatos;
+        _reloj = reloj;
     }
 
     /// <summary>Vencimientos pendientes de cobro de toda la empresa (para elegir qué remesar).</summary>
@@ -126,14 +137,15 @@ public sealed class CarteraRemesable
             .Where(p => p.TerceroId is not null).Select(p => p.Id).ToList();
 
         var docs = await CalcularAsync(empresaId, facturas, cartera, formato, ct).ConfigureAwait(false);
+        var hoy = DateOnly.FromDateTime((_reloj?.AhoraUtc ?? DateTimeOffset.UtcNow).UtcDateTime);
         return docs.Where(d => d.Omision is null)
-            .SelectMany(d => d.Vencimientos.Select(d.Vista))
+            .SelectMany(d => d.Vencimientos.Select(v => d.Vista(v, hoy)))
             .Where(v => v.Pendiente > 0m && (hasta is null || v.FechaVencimiento <= hasta))
             .OrderBy(v => v.FechaVencimiento).ThenBy(v => v.ClienteNombre, StringComparer.CurrentCulture).ThenBy(v => v.Referencia, StringComparer.Ordinal)
             .ToList();
     }
 
-    /// <summary>Situación de los documentos indicados, vencimiento a vencimiento.</summary>
+    /// <summary>Situación de los documentos indicados, vencimiento a vencimiento (en SEPA, con los mandatos de cada cliente).</summary>
     internal async Task<IReadOnlyList<DocumentoRemesable>> CalcularAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, IReadOnlyCollection<Guid> carteraIds,
         FormatoRemesa formato, CancellationToken ct)
     {
@@ -206,17 +218,28 @@ public sealed class CarteraRemesable
             }
         }
 
-        return resultado;
+        if (formato != FormatoRemesa.SepaXml || _mandatos is null)
+        {
+            return resultado;
+        }
+
+        var sujetos = resultado.Where(d => d.Cliente?.SujetoId is not null).Select(d => d.Cliente!.SujetoId!.Value).Distinct().ToList();
+        var mandatos = (await _mandatos.DeSujetosAsync(empresaId, sujetos, ct).ConfigureAwait(false))
+            .GroupBy(m => m.SujetoId).ToDictionary(g => g.Key, g => (IReadOnlyList<MandatoSepaDto>)g.ToList());
+        return resultado.Select(d => d.Cliente?.SujetoId is { } s && mandatos.TryGetValue(s, out var ms) ? d with { Mandatos = ms } : d).ToList();
     }
 }
 
 /// <summary>Un documento de cobro (factura o partida de cartera) con sus vencimientos y su situación.</summary>
 internal sealed record DocumentoRemesable(
     TipoDocumentoTesoreria Tipo, Guid DocumentoId, string Referencia, Guid? ClienteId, string ClienteNombre, ClienteDto? Cliente,
-    string? Omision, string? NoDomiciliable, IReadOnlyList<PendienteVencimiento> Vencimientos, IReadOnlyList<LineaRemesaViva> Vivas)
+    string? Omision, FormatoRemesa Formato, IReadOnlyList<PendienteVencimiento> Vencimientos, IReadOnlyList<LineaRemesaViva> Vivas)
 {
+    /// <summary>Mandatos SEPA del cliente en la empresa (vacío en Cuaderno 19).</summary>
+    public IReadOnlyList<MandatoSepaDto> Mandatos { get; init; } = [];
+
     public static DocumentoRemesable Omitido(TipoDocumentoTesoreria tipo, Guid id, string referencia, string motivo) =>
-        new(tipo, id, referencia, null, string.Empty, null, motivo, null, [], []);
+        new(tipo, id, referencia, null, string.Empty, null, motivo, FormatoRemesa.SepaXml, [], []);
 
     public static DocumentoRemesable Crear(TipoDocumentoTesoreria tipo, Guid id, string referencia, Guid? clienteId, string clienteNombre, ClienteDto? cliente,
         FormatoRemesa formato, IReadOnlyList<VencimientoFacturaDto> plazos, decimal liquidado, IReadOnlyList<LineaRemesaViva> vivas)
@@ -224,7 +247,7 @@ internal sealed record DocumentoRemesable(
         var cobradoPorRemesa = vivas.Where(l => l.MovimientoId is not null)
             .GroupBy(l => l.NumeroVencimiento).ToDictionary(g => g.Key, g => g.Sum(l => l.Importe));
         var pendientes = RepartoVencimientos.Calcular(plazos, liquidado, cobradoPorRemesa);
-        return new DocumentoRemesable(tipo, id, referencia, clienteId, clienteNombre, cliente, null, MotivoNoDomiciliable(cliente, formato), pendientes, vivas);
+        return new DocumentoRemesable(tipo, id, referencia, clienteId, clienteNombre, cliente, null, formato, pendientes, vivas);
     }
 
     public int TotalPlazos => Vencimientos.Count;
@@ -233,44 +256,59 @@ internal sealed record DocumentoRemesable(
 
     public string Describir(int numero) => TotalPlazos > 1 ? $"{Referencia} · plazo {numero}/{TotalPlazos}" : Referencia;
 
-    public VencimientoRemesableDto Vista(PendienteVencimiento v)
+    /// <summary>
+    /// Con qué se domicilia un cargo en <paramref name="cargo"/>: en SEPA, el mandato vigente del cliente (del
+    /// <paramref name="esquema"/> pedido); en Cuaderno 19, su cuenta predeterminada para cobros. Con motivo si no se puede.
+    /// </summary>
+    public EleccionMandato Domiciliacion(DateOnly cargo, EsquemaMandato? esquema)
     {
-        var viva = Viva(v.Numero);
-        return new VencimientoRemesableDto(Tipo.ToString(), DocumentoId, v.Numero, TotalPlazos, Referencia, ClienteId, ClienteNombre, v.Fecha, v.Importe,
-            v.Pendiente, NoDomiciliable is null, NoDomiciliable, viva?.RemesaId, viva?.RemesaNumero);
+        if (Formato == FormatoRemesa.SepaXml)
+        {
+            return Cliente is null
+                ? new EleccionMandato(null, "el cliente no existe o no tiene mandato SEPA de domiciliación.")
+                : MandatosSepa.Elegir(Mandatos, cargo, esquema);
+        }
+
+        if (Cliente is null || string.IsNullOrWhiteSpace(Cliente.Iban))
+        {
+            return new EleccionMandato(null, "el cliente no tiene IBAN.");
+        }
+
+        return !CuentaIban.EsValido(Cliente.Iban)
+            ? new EleccionMandato(null, $"el IBAN {CuentaIban.Formatear(Cliente.Iban)} del cliente no es válido; corrígelo en su pestaña Bancos.")
+            : new EleccionMandato(null, null);
     }
 
-    private static string? MotivoNoDomiciliable(ClienteDto? cliente, FormatoRemesa formato)
+    public VencimientoRemesableDto Vista(PendienteVencimiento v, DateOnly hoy)
     {
-        if (cliente is null || string.IsNullOrWhiteSpace(cliente.Iban))
-        {
-            return formato == FormatoRemesa.SepaXml ? "el cliente no tiene IBAN y mandato de domiciliación." : "el cliente no tiene IBAN.";
-        }
-
-        if (!CuentaIban.EsValido(cliente.Iban))
-        {
-            return $"el IBAN {CuentaIban.Formatear(cliente.Iban)} del cliente no es válido; corrígelo en su pestaña Bancos.";
-        }
-
-        if (formato == FormatoRemesa.SepaXml && !CuentaIban.EsSepa(cliente.Iban))
-        {
-            return $"la cuenta {CuentaIban.Formatear(cliente.Iban)} del cliente no es de la zona SEPA.";
-        }
-
-        if (formato == FormatoRemesa.SepaXml && (string.IsNullOrWhiteSpace(cliente.MandatoReferencia) || cliente.MandatoFecha is null))
-        {
-            return "el cliente no tiene IBAN y mandato de domiciliación.";
-        }
-
-        return null;
+        var viva = Viva(v.Numero);
+        var e = Domiciliacion(v.Fecha > hoy ? v.Fecha : hoy, null);
+        var m = e.Mandato;
+        var iban = m?.IbanFormateado ?? (Formato == FormatoRemesa.Cuaderno19 && Cliente?.Iban is { } i ? CuentaIban.Formatear(i) : null);
+        return new VencimientoRemesableDto(Tipo.ToString(), DocumentoId, v.Numero, TotalPlazos, Referencia, ClienteId, ClienteNombre, v.Fecha, v.Importe,
+            v.Pendiente, e.Motivo is null, e.Motivo, viva?.RemesaId, viva?.RemesaNumero, m?.Referencia, m?.CodigoEsquema, m?.SiguienteSecuencia, iban);
     }
 }
 
-/// <summary>Un adeudo listo para el fichero, con los datos del deudor.</summary>
-internal sealed record AdeudoFichero(AdeudoRemesa Adeudo, string Iban, string? MandatoReferencia, DateOnly? MandatoFecha, string Concepto);
+/// <summary>Un adeudo listo para el fichero, con los datos del deudor y, en SEPA, de su mandato.</summary>
+/// <param name="Deudor">Nombre del titular de la cuenta (el del cliente si no tiene otro).</param>
+/// <param name="Modificacion">Cambio del mandato que hay que comunicar al banco en este adeudo.</param>
+internal sealed record AdeudoFichero(
+    AdeudoRemesa Adeudo, string Iban, string? MandatoReferencia, DateOnly? MandatoFecha, string Concepto,
+    string? Bic = null, string? Deudor = null, string? Secuencia = null, ModificacionMandato? Modificacion = null);
 
 /// <summary>Datos de la empresa necesarios para cobrar por domiciliación.</summary>
-internal sealed record AcreedorRemesa(string RazonSocial, string Nif, string Iban, string IdentificadorAcreedor);
+internal sealed record AcreedorRemesa(string RazonSocial, string Nif, string Iban, string IdentificadorAcreedor)
+{
+    /// <summary>BIC del banco de la empresa (si se conoce por su IBAN).</summary>
+    public string? Bic => EntidadesBancarias.DeIban(Iban)?.Bic;
+
+    /// <summary>Lo que el Cuaderno 19 llama «NIF + sufijo» (12): sale del identificador de acreedor SEPA.</summary>
+    public string NifSufijo =>
+        IdentificadorAcreedorSepa.EsValido(IdentificadorAcreedor) && IdentificadorAcreedorSepa.Nacional(IdentificadorAcreedor) is { Length: 9 } nif
+            ? nif + IdentificadorAcreedorSepa.Sufijo(IdentificadorAcreedor)
+            : IdentificadorAcreedor;
+}
 
 /// <summary>Una remesa preparada: creada (sin guardar) con sus adeudos y lo que se dejó fuera.</summary>
 internal sealed record RemesaPreparada(RemesaAdeudos Remesa, AcreedorRemesa Acreedor, IReadOnlyList<AdeudoFichero> Adeudos, IReadOnlyList<string> Omitidas);
@@ -279,6 +317,9 @@ internal sealed record RemesaPreparada(RemesaAdeudos Remesa, AcreedorRemesa Acre
 /// Caso de uso común a la remesa SEPA y al Cuaderno 19: elige los vencimientos (uno por adeudo, cada
 /// uno con lo que queda pendiente de él), descarta los que ya van en otra remesa, crea la remesa con su
 /// número y guarda el fichero que se entrega al banco. Así un vencimiento nunca se cobra dos veces.
+/// En SEPA cada adeudo va con el mandato vigente de su cliente y la secuencia que le toca (FRST si es el
+/// primero del mandato, RCUR los siguientes, OOFF si es de pago único); una remesa es de un solo esquema
+/// (CORE o B2B: los bancos los reciben en ficheros distintos).
 /// </summary>
 public sealed class GenerarRemesaAdeudos
 {
@@ -308,6 +349,12 @@ public sealed class GenerarRemesaAdeudos
             return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.sin_facturas", "Selecciona al menos un vencimiento, factura o partida de cartera para domiciliar."));
         }
 
+        var esquemaPedido = LeerEsquema(comando.Esquema);
+        if (esquemaPedido.EsFallo)
+        {
+            return Resultado.Fallo<RemesaPreparada>(esquemaPedido.Error);
+        }
+
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         if (empresa is null)
         {
@@ -317,6 +364,12 @@ public sealed class GenerarRemesaAdeudos
         if (string.IsNullOrWhiteSpace(empresa.Iban) || string.IsNullOrWhiteSpace(empresa.IdentificadorAcreedor))
         {
             return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.empresa_sin_datos_cobro", "Configura el IBAN y el identificador de acreedor de la empresa (Ajustes → Datos de cobro)."));
+        }
+
+        if (formato == FormatoRemesa.SepaXml && !IdentificadorAcreedorSepa.EsValido(empresa.IdentificadorAcreedor))
+        {
+            return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.identificador_acreedor_invalido",
+                $"El identificador de acreedor de la empresa ({empresa.IdentificadorAcreedor}) no es válido: corrígelo en Ajustes → Datos de cobro antes de remesar."));
         }
 
         // Qué vencimientos de cada documento: todos (null) o solo los elegidos.
@@ -350,9 +403,8 @@ public sealed class GenerarRemesaAdeudos
 
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var cargoMinimo = comando.FechaCobro ?? (formato == FormatoRemesa.SepaXml ? hoy.AddDays(3) : hoy);
-        var adeudos = new List<AdeudoFichero>();
         var omitidas = new List<string>();
-        var identificadores = new HashSet<string>(StringComparer.Ordinal);
+        var candidatos = new List<Candidato>();
 
         foreach (var d in documentos)
         {
@@ -377,12 +429,6 @@ public sealed class GenerarRemesaAdeudos
             if (plazos.All(v => v.Pendiente <= 0m))
             {
                 omitidas.Add($"{(elegidos is null || plazos.Count > 1 ? d.Referencia : d.Describir(plazos[0].Numero))}: ya está cobrada.");
-                continue;
-            }
-
-            if (d.NoDomiciliable is not null)
-            {
-                omitidas.Add($"{d.Referencia}: {d.NoDomiciliable}");
                 continue;
             }
 
@@ -412,19 +458,98 @@ public sealed class GenerarRemesaAdeudos
                     continue;
                 }
 
-                var identificador = Limitar(d.TotalPlazos > 1 ? $"{d.Referencia}-{v.Numero}" : d.Referencia, 35);
-                if (!identificadores.Add(identificador))
+                candidatos.Add(new Candidato(d, v, texto, v.Fecha > cargoMinimo ? v.Fecha : cargoMinimo));
+            }
+        }
+
+        // Una remesa SEPA es de un solo esquema: el pedido o, si no se pide, B2B solo si todos los adeudos lo son.
+        EsquemaMandato? esquema = null;
+        if (formato == FormatoRemesa.SepaXml)
+        {
+            var esquemas = candidatos.Select(c => c.Documento.Domiciliacion(c.Cargo, null).Mandato?.Esquema).Where(e => e is not null).ToList();
+            esquema = esquemaPedido.Valor ?? (esquemas.Count > 0 && esquemas.All(e => e == EsquemaMandato.B2B) ? EsquemaMandato.B2B : EsquemaMandato.Core);
+        }
+
+        var validos = new List<(Candidato C, MandatoSepaDto? Mandato)>();
+        var fallidos = new List<(Candidato C, string Motivo)>();
+        foreach (var c in candidatos)
+        {
+            var e = c.Documento.Domiciliacion(c.Cargo, esquema);
+            if (e.Motivo is not null)
+            {
+                fallidos.Add((c, e.Motivo));
+            }
+            else
+            {
+                validos.Add((c, e.Mandato));
+            }
+        }
+
+        // Si todos los plazos de un documento fallan por lo mismo, un solo aviso para el documento.
+        foreach (var g in fallidos.GroupBy(f => (f.C.Documento.Tipo, f.C.Documento.DocumentoId)))
+        {
+            var doc = g.First().C.Documento;
+            var motivos = g.Select(f => f.Motivo).Distinct(StringComparer.Ordinal).ToList();
+            if (motivos.Count == 1 && candidatos.Count(c => c.Documento.DocumentoId == doc.DocumentoId && c.Documento.Tipo == doc.Tipo) == g.Count())
+            {
+                omitidas.Add($"{doc.Referencia}: {motivos[0]}");
+            }
+            else
+            {
+                omitidas.AddRange(g.Select(f => $"{f.C.Texto}: {f.Motivo}"));
+            }
+        }
+
+        // Secuencia de cada adeudo: el primero de cada mandato (por fecha de cargo) lleva la que le toca al
+        // mandato y, si cambió de referencia o de cuenta, la modificación; los siguientes, RCUR. Un mandato
+        // de pago único solo admite un adeudo.
+        var secuencias = new Dictionary<Candidato, (string Secuencia, ModificacionMandato? Modificacion)>();
+        foreach (var g in validos.Where(x => x.Mandato is not null).GroupBy(x => x.Mandato!.Id))
+        {
+            var orden = g.OrderBy(x => x.C.Cargo).ThenBy(x => x.C.Texto, StringComparer.Ordinal).ToList();
+            for (var i = 0; i < orden.Count; i++)
+            {
+                var m = orden[i].Mandato!;
+                if (i > 0 && m.Tipo == TipoMandato.Unico)
                 {
-                    identificador = $"{Limitar(identificador, 28)}-{adeudos.Count + 1}";
-                    identificadores.Add(identificador);
+                    omitidas.Add($"{orden[i].C.Texto}: el mandato {m.Referencia} es de un solo adeudo y ya va otro vencimiento en esta remesa.");
+                    continue;
                 }
 
-                var cargo = v.Fecha > cargoMinimo ? v.Fecha : cargoMinimo;
-                var concepto = d.Tipo == TipoDocumentoTesoreria.Factura ? $"Factura {texto}" : texto;
-                adeudos.Add(new AdeudoFichero(
-                    new AdeudoRemesa(d.Tipo, d.DocumentoId, v.Numero, d.TotalPlazos, d.Referencia, d.ClienteId, d.ClienteNombre, v.Fecha, cargo, v.Pendiente, identificador),
-                    d.Cliente!.Iban!, d.Cliente.MandatoReferencia, d.Cliente.MandatoFecha, concepto));
+                secuencias[orden[i].C] = i == 0 ? (m.SiguienteSecuencia, m.Modificacion) : ("RCUR", null);
             }
+        }
+
+        var adeudos = new List<AdeudoFichero>();
+        var identificadores = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (c, m) in validos)
+        {
+            var secuencia = (string?)null;
+            ModificacionMandato? modificacion = null;
+            if (m is not null)
+            {
+                if (!secuencias.TryGetValue(c, out var s))
+                {
+                    continue;
+                }
+
+                (secuencia, modificacion) = s;
+            }
+
+            var d = c.Documento;
+            var identificador = Limitar(d.TotalPlazos > 1 ? $"{d.Referencia}-{c.Vencimiento.Numero}" : d.Referencia, 35);
+            if (!identificadores.Add(identificador))
+            {
+                identificador = $"{Limitar(identificador, 28)}-{adeudos.Count + 1}";
+                identificadores.Add(identificador);
+            }
+
+            var iban = m?.Iban ?? CuentaIban.Normalizar(d.Cliente!.Iban)!;
+            var concepto = d.Tipo == TipoDocumentoTesoreria.Factura ? $"Factura {c.Texto}" : c.Texto;
+            adeudos.Add(new AdeudoFichero(
+                new AdeudoRemesa(d.Tipo, d.DocumentoId, c.Vencimiento.Numero, d.TotalPlazos, d.Referencia, d.ClienteId, d.ClienteNombre, c.Vencimiento.Fecha, c.Cargo,
+                    c.Vencimiento.Pendiente, identificador, m?.Id, m?.Referencia, iban, secuencia),
+                iban, m?.Referencia, m?.FechaFirma, concepto, m?.Bic, m?.Titular ?? d.ClienteNombre, secuencia, modificacion));
         }
 
         if (adeudos.Count == 0)
@@ -434,7 +559,8 @@ public sealed class GenerarRemesaAdeudos
         }
 
         var numeroRemesa = await _remesas.SiguienteNumeroAsync(empresaId, ct).ConfigureAwait(false);
-        var remesa = RemesaAdeudos.Crear(empresaId, numeroRemesa, formato, comando.Esquema, comando.Secuencia, adeudos.Select(a => a.Adeudo).ToList(), _reloj);
+        var remesa = RemesaAdeudos.Crear(empresaId, numeroRemesa, formato, esquema is { } e2 ? MandatoSepa.Codigo(e2) : comando.Esquema, comando.Secuencia,
+            adeudos.Select(a => a.Adeudo).ToList(), _reloj);
         if (remesa.EsFallo)
         {
             return Resultado.Fallo<RemesaPreparada>(remesa.Error);
@@ -453,14 +579,27 @@ public sealed class GenerarRemesaAdeudos
     }
 
     internal static string Limitar(string valor, int max) => valor.Length <= max ? valor : valor[..max];
+
+    // CORE, B2B o vacío (automático: B2B solo si todos los adeudos son B2B).
+    private static Resultado<EsquemaMandato?> LeerEsquema(string? texto) => texto?.Trim().ToUpperInvariant() switch
+    {
+        null or "" or "AUTO" or "TODOS" => Resultado.Ok<EsquemaMandato?>(null),
+        "CORE" => Resultado.Ok<EsquemaMandato?>(EsquemaMandato.Core),
+        "B2B" => Resultado.Ok<EsquemaMandato?>(EsquemaMandato.B2B),
+        _ => Resultado.Fallo<EsquemaMandato?>(Error.Validacion("remesa.esquema_invalido", $"El esquema «{texto}» no existe: CORE o B2B.")),
+    };
+
+    /// <summary>Un vencimiento que entra en la remesa si su cliente se puede domiciliar.</summary>
+    private sealed record Candidato(DocumentoRemesable Documento, PendienteVencimiento Vencimiento, string Texto, DateOnly Cargo);
 }
 
 /// <summary>
 /// Caso de uso: genera una <b>remesa de adeudos directos SEPA</b> (fichero <c>pain.008.001.02</c>,
 /// equivalente a la Norma 19). Un adeudo por <b>vencimiento</b>, con lo que queda pendiente de él y
-/// cargado en su fecha (o en la fecha de cobro pedida, si es posterior); los adeudos se agrupan en un
-/// bloque de pago por fecha de cargo. La remesa queda guardada con su número y su fichero, y sus
-/// vencimientos no pueden volver a remesarse mientras no se anule la remesa o se devuelva el adeudo.
+/// cargado en su fecha (o en la fecha de cobro pedida, si es posterior), con el mandato de su cliente; los
+/// adeudos se agrupan en un bloque de pago por fecha de cargo y secuencia. La remesa queda guardada con su
+/// número y su fichero, y sus vencimientos no pueden volver a remesarse mientras no se anule la remesa o se
+/// devuelva el adeudo.
 /// </summary>
 public sealed class GenerarRemesaSepa
 {
@@ -491,14 +630,41 @@ public sealed class GenerarRemesaSepa
         return Resultado.Ok(new RemesaSepaDto(xml, nombre, p.Adeudos.Count, p.Remesa.Total, p.Omitidas, p.Remesa.Id, p.Remesa.Numero));
     }
 
+    private static XElement Entidad(string elemento, string? bic) => new(
+        Ns + elemento,
+        new XElement(Ns + "FinInstnId", bic is null ? new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED")) : new XElement(Ns + "BIC", bic)));
+
+    private static XElement Mandato(AdeudoFichero a)
+    {
+        var mandato = new XElement(
+            Ns + "MndtRltdInf",
+            new XElement(Ns + "MndtId", GenerarRemesaAdeudos.Limitar(a.MandatoReferencia ?? string.Empty, 35)),
+            new XElement(Ns + "DtOfSgntr", (a.MandatoFecha ?? a.Adeudo.FechaVencimiento).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        if (a.Modificacion is { } mod)
+        {
+            // Modificación del mandato (AMD): referencia anterior, cuenta anterior del mismo banco o «SMNDA» si cambió de banco.
+            mandato.Add(
+                new XElement(Ns + "AmdmntInd", "true"),
+                new XElement(
+                    Ns + "AmdmntInfDtls",
+                    mod.ReferenciaAnterior is null ? null : new XElement(Ns + "OrgnlMndtId", mod.ReferenciaAnterior),
+                    mod.IbanAnterior is null ? null : new XElement(Ns + "OrgnlDbtrAcct", new XElement(Ns + "Id", new XElement(Ns + "IBAN", mod.IbanAnterior))),
+                    mod.OtraEntidad ? new XElement(Ns + "OrgnlDbtrAgt", new XElement(Ns + "FinInstnId", new XElement(Ns + "Othr", new XElement(Ns + "Id", "SMNDA")))) : null));
+        }
+
+        return mandato;
+    }
+
     private static string Construir(RemesaAdeudos remesa, AcreedorRemesa acreedor, IReadOnlyList<AdeudoFichero> adeudos, DateTimeOffset ahora)
     {
         static string Importe(decimal v) => Redondeo.Dos(v).ToString("F2", CultureInfo.InvariantCulture);
         static string Limitar(string v, int max) => GenerarRemesaAdeudos.Limitar(v, max);
         var mensajeId = string.Create(CultureInfo.InvariantCulture, $"REM{remesa.Numero:D5}-{ahora:yyyyMMddHHmmss}");
 
-        // Un bloque de pago (PmtInf) por fecha de cargo: la fecha (ReqdColltnDt) es del bloque, no del adeudo.
-        var bloques = adeudos.GroupBy(a => a.Adeudo.FechaCargo).OrderBy(g => g.Key).Select((g, i) => new XElement(
+        // Un bloque de pago (PmtInf) por fecha de cargo y secuencia: la fecha (ReqdColltnDt) y la secuencia (SeqTp) son del bloque.
+        var bloques = adeudos.GroupBy(a => (a.Adeudo.FechaCargo, Secuencia: a.Secuencia ?? remesa.Secuencia))
+            .OrderBy(g => g.Key.FechaCargo).ThenBy(g => OrdenSecuencia(g.Key.Secuencia))
+            .Select((g, i) => new XElement(
             Ns + "PmtInf",
             new XElement(Ns + "PmtInfId", $"{mensajeId}-{(i + 1).ToString(CultureInfo.InvariantCulture)}"),
             new XElement(Ns + "PmtMtd", "DD"),
@@ -508,11 +674,11 @@ public sealed class GenerarRemesaSepa
                 Ns + "PmtTpInf",
                 new XElement(Ns + "SvcLvl", new XElement(Ns + "Cd", "SEPA")),
                 new XElement(Ns + "LclInstrm", new XElement(Ns + "Cd", remesa.Esquema)),
-                new XElement(Ns + "SeqTp", remesa.Secuencia)),
-            new XElement(Ns + "ReqdColltnDt", g.Key.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                new XElement(Ns + "SeqTp", g.Key.Secuencia)),
+            new XElement(Ns + "ReqdColltnDt", g.Key.FechaCargo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             new XElement(Ns + "Cdtr", new XElement(Ns + "Nm", Limitar(acreedor.RazonSocial, 70))),
             new XElement(Ns + "CdtrAcct", new XElement(Ns + "Id", new XElement(Ns + "IBAN", acreedor.Iban))),
-            new XElement(Ns + "CdtrAgt", new XElement(Ns + "FinInstnId", new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED")))),
+            Entidad("CdtrAgt", acreedor.Bic),
             new XElement(
                 Ns + "CdtrSchmeId",
                 new XElement(
@@ -527,14 +693,9 @@ public sealed class GenerarRemesaSepa
                 Ns + "DrctDbtTxInf",
                 new XElement(Ns + "PmtId", new XElement(Ns + "EndToEndId", a.Adeudo.IdentificadorAdeudo)),
                 new XElement(Ns + "InstdAmt", new XAttribute("Ccy", "EUR"), Importe(a.Adeudo.Importe)),
-                new XElement(
-                    Ns + "DrctDbtTx",
-                    new XElement(
-                        Ns + "MndtRltdInf",
-                        new XElement(Ns + "MndtId", Limitar(a.MandatoReferencia ?? string.Empty, 35)),
-                        new XElement(Ns + "DtOfSgntr", (a.MandatoFecha ?? a.Adeudo.FechaVencimiento).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))),
-                new XElement(Ns + "DbtrAgt", new XElement(Ns + "FinInstnId", new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED")))),
-                new XElement(Ns + "Dbtr", new XElement(Ns + "Nm", Limitar(a.Adeudo.ClienteNombre, 70))),
+                new XElement(Ns + "DrctDbtTx", Mandato(a)),
+                Entidad("DbtrAgt", a.Bic),
+                new XElement(Ns + "Dbtr", new XElement(Ns + "Nm", Limitar(a.Deudor ?? a.Adeudo.ClienteNombre, 70))),
                 new XElement(Ns + "DbtrAcct", new XElement(Ns + "Id", new XElement(Ns + "IBAN", a.Iban))),
                 new XElement(Ns + "RmtInf", new XElement(Ns + "Ustrd", Limitar(a.Concepto, 140))))))).ToList();
 
@@ -555,4 +716,12 @@ public sealed class GenerarRemesaSepa
 
         return documento.Declaration + Environment.NewLine + documento.ToString();
     }
+
+    private static int OrdenSecuencia(string secuencia) => secuencia switch
+    {
+        "FRST" => 0,
+        "OOFF" => 1,
+        "RCUR" => 2,
+        _ => 3,
+    };
 }

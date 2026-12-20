@@ -57,9 +57,10 @@ public sealed class CrearCliente
     private readonly IReloj _reloj;
 
     private readonly IPermisosUsuario? _permisos;
+    private readonly MandatosSepa? _mandatos;
 
     public CrearCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
-        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IPermisosUsuario? permisos = null)
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IPermisosUsuario? permisos = null, MandatosSepa? mandatos = null)
     {
         _clientes = clientes;
         _categorias = categorias;
@@ -68,6 +69,7 @@ public sealed class CrearCliente
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
         _permisos = permisos;
+        _mandatos = mandatos;
     }
 
     public async Task<Resultado<ClienteDto>> EjecutarAsync(Guid grupoId, DatosCliente datos, CancellationToken ct = default)
@@ -81,7 +83,7 @@ public sealed class CrearCliente
         }
 
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
-        var cliente = Cliente.Crear(grupoId, datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.RecargoEquivalencia, datos.MandatoReferencia, datos.MandatoFecha, datos.NifIva);
+        var cliente = Cliente.Crear(grupoId, datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.RecargoEquivalencia, datos.NifIva);
         if (cliente.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(cliente.Error);
@@ -113,10 +115,16 @@ public sealed class CrearCliente
             return Resultado.Fallo<ClienteDto>(identidad.Error);
         }
 
-        var iban = await _cuentas.AplicarIbanDeFichaAsync(grupoId, cliente.Valor.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
+        var iban = await _cuentas.AplicarCuentaDeFichaAsync(grupoId, cliente.Valor.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
         if (iban.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(iban.Error);
+        }
+
+        var mandato = await AplicarMandatoAsync(_mandatos, cliente.Valor.SujetoId, datos, iban.Valor, ct).ConfigureAwait(false);
+        if (mandato.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(mandato.Error);
         }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _clientes.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
@@ -128,8 +136,14 @@ public sealed class CrearCliente
         cliente.Valor.EstablecerCodigoExacto(codigo);
         _clientes.Agregar(cliente.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ClienteDto.Desde(cliente.Valor, iban.Valor));
+        return Resultado.Ok(ClienteDto.Desde(cliente.Valor, iban.Valor.Iban, mandato.Valor));
     }
+
+    /// <summary>Aplica el mandato de domiciliación escrito en la ficha (referencia y fecha de firma) en la empresa activa.</summary>
+    internal static async Task<Resultado<MandatoFicha?>> AplicarMandatoAsync(MandatosSepa? mandatos, Guid? sujetoId, DatosCliente datos, CuentaDeFicha cuenta, CancellationToken ct) =>
+        mandatos is null || sujetoId is null
+            ? Resultado.Ok<MandatoFicha?>(null)
+            : await mandatos.AplicarDeFichaAsync(sujetoId.Value, datos.MandatoReferencia, datos.MandatoFecha, cuenta.Cuenta, cuenta.Cambiada, ct).ConfigureAwait(false);
 
     /// <summary>
     /// Aplica la parte de la ficha que se valida: condiciones de venta por defecto, observaciones, si es
@@ -173,9 +187,10 @@ public sealed class ActualizarCliente
     private readonly IReloj _reloj;
 
     private readonly IPermisosUsuario? _permisos;
+    private readonly MandatosSepa? _mandatos;
 
     public ActualizarCliente(IRepositorioClientes clientes, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
-        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IPermisosUsuario? permisos = null)
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IPermisosUsuario? permisos = null, MandatosSepa? mandatos = null)
     {
         _clientes = clientes;
         _categorias = categorias;
@@ -184,6 +199,7 @@ public sealed class ActualizarCliente
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
         _permisos = permisos;
+        _mandatos = mandatos;
     }
 
     public async Task<Resultado<ClienteDto>> EjecutarAsync(Guid clienteId, DatosCliente datos, CancellationToken ct = default)
@@ -204,7 +220,7 @@ public sealed class ActualizarCliente
 
         var nifAnterior = cliente.NifFiscal;
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
-        var actualizado = cliente.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.RecargoEquivalencia, datos.MandatoReferencia, datos.MandatoFecha, datos.NifIva);
+        var actualizado = cliente.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.RecargoEquivalencia, datos.NifIva);
         if (actualizado.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(actualizado.Error);
@@ -236,10 +252,16 @@ public sealed class ActualizarCliente
             return Resultado.Fallo<ClienteDto>(identidad.Error);
         }
 
-        var iban = await _cuentas.AplicarIbanDeFichaAsync(cliente.GrupoId, cliente.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
+        var iban = await _cuentas.AplicarCuentaDeFichaAsync(cliente.GrupoId, cliente.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
         if (iban.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(iban.Error);
+        }
+
+        var mandato = await CrearCliente.AplicarMandatoAsync(_mandatos, cliente.SujetoId, datos, iban.Valor, ct).ConfigureAwait(false);
+        if (mandato.EsFallo)
+        {
+            return Resultado.Fallo<ClienteDto>(mandato.Error);
         }
 
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? cliente.Codigo ?? await _clientes.SiguienteCodigoAsync(cliente.GrupoId, ct).ConfigureAwait(false);
@@ -250,7 +272,7 @@ public sealed class ActualizarCliente
 
         cliente.EstablecerCodigoExacto(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ClienteDto.Desde(cliente, iban.Valor));
+        return Resultado.Ok(ClienteDto.Desde(cliente, iban.Valor.Iban, mandato.Valor));
     }
 }
 

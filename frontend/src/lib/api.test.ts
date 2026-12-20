@@ -64,4 +64,14 @@ describe("cliente API", () => {
     const api = crearApi(fetchFn, () => "t");
     await expect(api.del("/x/1")).resolves.toBeUndefined();
   });
+  it("archivo descarga un PDF con la sesión y devuelve el Blob; si falla, el motivo del servidor", async () => {
+    const pdf = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    const fetchFn = vi.fn().mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ "content-type": "application/pdf" }), blob: async () => pdf } as unknown as Response);
+    const api = crearApi(fetchFn, () => "tok");
+    expect(await api.archivo("/sujetos/mandatos/m1/pdf")).toBe(pdf);
+    expect(fetchFn.mock.calls[0][1].headers["Authorization"]).toBe("Bearer tok");
+
+    fetchFn.mockResolvedValueOnce(respuestaJson({ title: "El mandato no existe.", codigo: "mandato.no_encontrado" }, false, 404));
+    await expect(api.archivo("/sujetos/mandatos/x/pdf")).rejects.toMatchObject({ message: "El mandato no existe.", status: 404, codigo: "mandato.no_encontrado" });
+  });
 });

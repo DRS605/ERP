@@ -21,7 +21,7 @@ public sealed class CarteraRemesaSepaTests : IClassFixture<FabricaApiPruebas>
     public async Task Una_partida_de_cartera_de_cliente_con_mandato_entra_en_la_remesa()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345M1234567890" });
+        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
 
         var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new
         {

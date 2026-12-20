@@ -19,6 +19,8 @@ export interface OpcionesPeticion {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Devuelve el cuerpo como Blob (PDF, ficheros), sea cual sea su tipo. */
+  binario?: boolean;
 }
 
 export type ObtenerToken = () => string | null;
@@ -51,6 +53,7 @@ export function crearApi(fetchFn: typeof fetch, obtenerToken: ObtenerToken) {
     }
 
     if (respuesta.status === 204) return undefined as T;
+    if (opciones.binario) return (await respuesta.blob()) as T;
     const tipo = respuesta.headers.get("content-type") ?? "";
     return (tipo.includes("json") ? await respuesta.json() : await respuesta.text()) as T;
   }
@@ -60,6 +63,8 @@ export function crearApi(fetchFn: typeof fetch, obtenerToken: ObtenerToken) {
     post: <T>(ruta: string, body?: unknown, headers?: Record<string, string>) => peticion<T>(ruta, { method: "POST", body, headers }),
     put: <T>(ruta: string, body?: unknown, headers?: Record<string, string>) => peticion<T>(ruta, { method: "PUT", body, headers }),
     del: <T>(ruta: string) => peticion<T>(ruta, { method: "DELETE" }),
+    /** Descarga un fichero (PDF, remesa…) con la sesión; los errores llegan como ApiError con el motivo. */
+    archivo: (ruta: string) => peticion<Blob>(ruta, { binario: true }),
   };
 }
 

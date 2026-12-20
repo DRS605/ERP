@@ -126,9 +126,36 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
     expect(await screen.findByText("remesa-0005.xml")).toBeInTheDocument();
   });
 
+  it("Remesas SEPA: muestra el mandato de cada vencimiento y, con un esquema elegido, solo deja remesar los suyos", async () => {
+    Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:x"), configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+    const venc = (doc: string, ref: string, esquema: string, extra: object = {}) => ({ tipo: "Factura", documentoId: doc, numero: 1, totalPlazos: 1, referencia: ref,
+      clienteNombre: "ACME SL", fechaVencimiento: "2027-01-10", pendiente: 100, domiciliable: true, motivo: null, remesaId: null, remesaNumero: null,
+      mandatoReferencia: `MND-${doc}`, esquema, secuencia: "FRST", iban: "ES91 2100 0418 4502 0005 1332", ...extra });
+    get.mockImplementation((r: string) => Promise.resolve(r.startsWith("/tesoreria/remesas/vencimientos")
+      ? [venc("f1", "FA2026/000001", "CORE"), venc("f2", "FA2026/000002", "B2B", { secuencia: "RCUR" })]
+      : []));
+    post.mockResolvedValue({ ficheroXml: "<Document/>", nombreArchivo: "remesa-0006.xml", numeroAdeudos: 1, total: 100, omitidas: [] });
+    montar(Remesas);
+    expect(await screen.findByText("MND-f1")).toBeInTheDocument();
+    expect(screen.getByText("MND-f2")).toBeInTheDocument();
+    expect(screen.getByText("RCUR")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Esquema"), { target: { value: "B2B" } });
+    expect(screen.getByLabelText("Seleccionar FA2026/000001 plazo 1")).toBeDisabled();
+    expect(screen.getByText("Va en remesa CORE")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Seleccionar todos"));
+    expect(screen.getByText(/1 seleccionados/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Generar fichero"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/remesa", expect.objectContaining({
+      esquema: "B2B", vencimientos: [{ tipo: "Factura", documentoId: "f2", numero: 1 }],
+    })));
+  });
+
   it("Remesas generadas: abre una remesa, devuelve un adeudo con su motivo y la marca cobrada", async () => {
     const linea = (id: string, estado = "Incluida") => ({ id, descripcion: `FA2026/000001 · plazo ${id}/3`, clienteNombre: "ACME SL", fechaVencimiento: "2027-01-01",
-      fechaCargo: "2027-01-01", importe: 121, identificadorAdeudo: `FA2026/000001-${id}`, estado, movimientoId: null, motivoDevolucion: estado === "Devuelta" ? "AM04" : null });
+      fechaCargo: "2027-01-01", importe: 121, identificadorAdeudo: `FA2026/000001-${id}`, estado, movimientoId: null, motivoDevolucion: estado === "Devuelta" ? "AM04" : null,
+      mandatoReferencia: "MND-77", iban: "ES91 2100 0418 4502 0005 1332", secuencia: id === "1" ? "FRST" : "RCUR" });
     const remesa = { id: "r1", numero: 4, formato: "SepaXml", esquema: "CORE", secuencia: "OOFF", estado: "Generada", nombreArchivo: "remesa-0004.xml",
       creadoEn: "2026-12-19T10:00:00Z", fechaCargo: "2027-01-01", fechaCobro: null, numeroAdeudos: 2, devueltos: 0, total: 242, motivoAnulacion: null };
     get.mockImplementation((r: string) => {
@@ -144,6 +171,9 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
     fireEvent.click(await screen.findByText("Remesas generadas"));
     fireEvent.click(await screen.findByText("4"));
     expect(await screen.findByText("FA2026/000001 · plazo 1/3")).toBeInTheDocument();
+    expect(screen.getAllByText("MND-77")).toHaveLength(2);
+    expect(screen.getByText("FRST")).toBeInTheDocument();
+    expect(screen.getByText("RCUR")).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByText("Devolver")[0]);
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "AM04" } });

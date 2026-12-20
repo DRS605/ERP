@@ -69,6 +69,7 @@ Paso "sesion iniciada"
 # 2) Empresa: crear si no hay ninguna, y seleccionarla.
 Write-Host "Empresa"
 $empresas = Call GET "/empresas"
+$creada = -not ($empresas -and $empresas.Count -gt 0)
 if ($empresas -and $empresas.Count -gt 0) {
     $emp = $empresas[0]
     Paso "reutilizando la empresa existente"
@@ -82,6 +83,11 @@ if ($empresas -and $empresas.Count -gt 0) {
     Paso "creada Estudio Demo Core Evolution SL"
 }
 $script:token = (Call POST "/empresas/$($emp.id)/seleccionar").token
+if ($creada) {
+    # Datos de cobro: cuenta de la empresa e identificador de acreedor SEPA (ES + control + sufijo 000 + NIF).
+    $null = Call PUT "/empresas/actual/cobro" @{ iban = "ES20 0081 0200 2800 0123 4567"; identificadorAcreedor = "ES34000B44531218" }
+    Paso "datos de cobro SEPA (identificador de acreedor ES34000B44531218)"
+}
 
 # Si ya hay facturas, no volvemos a sembrar (evita duplicados al reejecutar).
 $existentes = Call GET "/facturas"
@@ -126,6 +132,16 @@ if ($sujetos[2]) {
         @{ iban = "ES43 3058 0099 0627 1234 5678"; titular = "Talleres Ebro SA"; predeterminadaCobros = $true; predeterminadaPagos = $true }) }
 }
 Paso "2 clientes con cuentas bancarias (entidad y BIC propuestos por el IBAN)"
+# Mandatos SEPA de esta empresa: Nebula domicilia en CORE y Talleres Ebro, como empresa, en B2B.
+# Sin referencia, cada uno toma la del NIF del deudor y un numero (B12345674-001).
+$firma = "$((Get-Date).Year - 1)-11-10"
+if ($sujetos[0]) {
+    $null = Call POST "/sujetos/$($sujetos[0])/mandatos" @{ esquema = "Core"; tipo = "Recurrente"; fechaFirma = $firma }
+}
+if ($sujetos[2]) {
+    $null = Call POST "/sujetos/$($sujetos[2])/mandatos" @{ esquema = "B2B"; tipo = "Recurrente"; fechaFirma = $firma; notas = "El cliente lo registro en su banco (B2B)." }
+}
+Paso "2 mandatos SEPA firmados (CORE y B2B)"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

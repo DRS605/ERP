@@ -597,9 +597,9 @@ conserva tal cual (no se pierde el dato). La vuelta atrás devuelve a cada ficha
 
 ### Dónde se usan
 
-- **Remesas SEPA**: el recibo se domicilia en la cuenta predeterminada de cobros; un IBAN inválido o
-  fuera de SEPA deja el recibo fuera con el motivo. (Mandatos por cuenta, titular y BIC del deudor en la
-  remesa: T4b.)
+- **Remesas SEPA**: el recibo se domicilia en la cuenta del **mandato** vigente del cliente (ver
+  «Mandatos SEPA» más abajo), con su BIC y su titular como deudor; un IBAN inválido o fuera de SEPA deja
+  el recibo fuera con el motivo. El Cuaderno 19 clásico usa la cuenta predeterminada de cobros.
 - **Transferencias SEPA y confirming**: el pago va a la cuenta predeterminada de pagos del proveedor,
   con su **BIC** (`CdtrAgt`; `NOTPROVIDED` si no se conoce) y el **titular** como beneficiario. Se
   omite, con el motivo, el pago sin cuenta, con IBAN inválido o fuera de SEPA.
@@ -626,8 +626,7 @@ conserva tal cual (no se pierde el dato). La vuelta atrás devuelve a cada ficha
   (error en el propio campo y banco y BIC propuestos). Avisa de que las cuentas son comunes a las otras
   fichas del NIF. En el alta, la primera cuenta queda como predeterminada para el uso de la ficha; si
   el NIF ya existía, se cargan sus cuentas y no se quita ninguna.
-- En la ficha de cliente, debajo de las cuentas, la **referencia y fecha del mandato SEPA** (hasta que
-  T4b los convierta en mandatos por cuenta).
+- En la ficha de cliente, debajo de las cuentas, sus **mandatos SEPA** (ver la sección siguiente).
 - **UI clásica → Sujetos**: la ficha del sujeto lista las cuentas con banco, BIC, titular y uso, y su
   editor tiene los mismos campos (antes una edición borraba las notas y las marcas).
 
@@ -638,6 +637,124 @@ conserva tal cual (no se pierde el dato). La vuelta atrás devuelve a cada ficha
 fichas que comparten NIF, agricultor, regla de obligatorio, comprobar-iban, importación CSV,
 transferencia con BIC y titular, IBAN de la empresa), `BancosSujeto.test.ts` y
 `fichas-terceros.test.tsx` (React).
+
+## Mandatos SEPA (T4b)
+
+Antes el mandato era una referencia y una fecha sueltas en la ficha del cliente, iguales para todas las
+empresas y sin cuenta ni esquema: la remesa ponía la secuencia a mano para todos los recibos y no sabía
+si un cliente era B2B. Ahora el **mandato** es una entidad propia:
+
+`MandatoSepa` { **Referencia** (UMR), **CuentaId**, **Esquema** (`Core`/`B2B`), **Tipo** (`Recurrente`/
+`Unico`), **FechaFirma**, **FechaBaja** + motivo, Notas }.
+
+- Es **de la empresa** (cada empresa del grupo tiene los suyos con su identificador de acreedor: RLS por
+  empresa) y **del sujeto**, y apunta a **una de sus cuentas**. Un cliente puede tener varios: uno por
+  cuenta, uno CORE y otro B2B, o uno nuevo que sustituye al anterior.
+- **Referencia**: hasta 35 caracteres del juego SEPA (letras, números y `/ - ? : ( ) . , ' +`, sin
+  empezar ni acabar en `/` ni con `//`). Se guarda tal cual se escribe y **no se repite en la empresa**,
+  sin distinguir mayúsculas (`mandato.referencia_repetida`). Si se deja vacía se le pone **NIF del
+  deudor + número**: `B12345678-001`, `B12345678-002`…
+- **Cuenta**: del propio sujeto, activa, con IBAN válido y de la zona SEPA (`mandato.cuenta_baja`,
+  `mandato.cuenta_invalida`, `mandato.cuenta_no_sepa`). Sin elegir, la predeterminada para cobros. Una
+  cuenta con mandatos no se puede borrar de la pestaña Bancos (`cuenta.con_mandato`): se da de baja.
+- **Fecha de firma**: no futura. Sin ella el mandato está *pendiente de firma* y no se domicilia.
+- **Baja** (revocado o sustituido) con fecha y motivo; se puede **reactivar**. Un mandato que no se ha
+  presentado nunca se puede **eliminar**; uno presentado, solo darse de baja (queda en el historial de
+  las remesas).
+
+### Estado y secuencia: salen de las remesas
+
+El uso del mandato (adeudos presentados, primer y último cargo, IBAN y referencia del último) lo da
+Tesorería a partir de las líneas de remesa (`IConsultaUsoMandatos`; las remesas y líneas anuladas no
+cuentan; un adeudo devuelto cuenta como presentado para la caducidad, pero no para la secuencia). De ahí
+sale:
+
+| Estado | Cuándo |
+|---|---|
+| `Vigente` | firmado, con cuenta utilizable, no caducado y, si es de pago único, sin usar |
+| `PendienteFirma` | sin fecha de firma |
+| `SinCuenta` | su cuenta se eliminó, está de baja o ya no vale para SEPA |
+| `Usado` | de pago único (OOFF) y ya presentado |
+| `Caducado` | **36 meses** sin presentar adeudos (desde el último o, si nunca se usó, desde la firma) |
+| `Baja` | revocado o sustituido |
+
+- **Secuencia** del siguiente adeudo: `OOFF` si es de pago único; `FRST` si es el primero del mandato
+  (sin contar los devueltos); `RCUR` los siguientes.
+- **Modificación del mandato** (la que el banco del deudor tiene que conocer): si después de presentarlo
+  cambia la **referencia**, el siguiente adeudo lleva la anterior (`OrgnlMndtId`); si cambia a otra
+  cuenta **del mismo banco**, la cuenta anterior (`OrgnlDbtrAcct`); si cambia **de banco**, `SMNDA` y la
+  secuencia vuelve a ser `FRST`.
+- En un mandato ya presentado no se puede cambiar el esquema ni el tipo (`mandato.ya_usado`): se firma
+  uno nuevo.
+
+### Qué mandato usa la remesa
+
+Entre los **vigentes** en la fecha de cargo y del esquema de la remesa: primero el de la cuenta
+predeterminada para cobros y después el firmado más reciente. Si no hay ninguno, el recibo queda fuera
+con el motivo del que más se acerca («su mandato MND-7 está pendiente de firma», «caducó el …», «es B2B:
+va en una remesa B2B, no en una CORE», «el cliente no tiene mandato SEPA: créalo en su pestaña Bancos»).
+
+### La referencia y la fecha de la ficha (compatibilidad)
+
+`mandatoReferencia` y `mandatoFecha` del cliente siguen en su API (UI clásica, importación CSV,
+integraciones) como **proyección** del mandato de la empresa activa: el activo de la cuenta
+predeterminada para cobros o, si no, el más reciente. Al **escribirlos**: si el cliente no tiene mandato
+se crea uno CORE recurrente en la cuenta de cobros; si lo tiene, se cambia su referencia o su fecha; si
+en la misma edición cambió el IBAN de domiciliación, el mandato pasa a esa cuenta. Vacío no borra nada
+(los mandatos se quitan desde Bancos). La ficha React ya no los envía: usa los mandatos directamente.
+
+### Impreso del mandato
+
+`GET /sujetos/mandatos/{mid}/pdf` genera la **orden de domiciliación** para que la firme el deudor, con
+el texto legal del esquema (CORE con derecho a reembolso en 8 semanas; B2B sin él y con el aviso de que
+el deudor debe registrarlo en su banco), los datos del acreedor (razón social, dirección e identificador
+de acreedor de la empresa), los del deudor, el IBAN y BIC, el tipo de pago, la referencia y los huecos
+de lugar, fecha y firma.
+
+### Identificador de acreedor de la empresa
+
+Ajustes → Datos de cobro valida ahora el **identificador de acreedor SEPA**: país, dígitos de control
+(ISO 7064 módulo 97 sobre el identificador nacional, sin el sufijo) y, en los españoles, que el NIF
+tenga 9 caracteres (`acreedor.identificador_invalido`, con el motivo). `IdentificadorAcreedorSepa` en `AlxorCore.Nucleo.Comun` también calcula el de un
+NIF (`ES` + control + sufijo `000` + NIF). Una remesa con un identificador inválido no se genera
+(`remesa.identificador_acreedor_invalido`).
+
+### API
+
+- `GET /sujetos/{id}/mandatos` — mandatos del sujeto en la empresa activa, con su cuenta (IBAN
+  formateado, banco, BIC, titular), estado, adeudos presentados, primer y último cargo, caducidad,
+  siguiente secuencia y modificación pendiente.
+- `POST /sujetos/{id}/mandatos` `{ referencia?, cuentaId?, esquema, tipo, fechaFirma?, notas? }` — alta.
+- `GET` / `PUT` / `DELETE /sujetos/mandatos/{mid}` — consultar, modificar, eliminar (si no se presentó).
+- `POST /sujetos/mandatos/{mid}/baja` `{ fecha?, motivo? }` y `POST /sujetos/mandatos/{mid}/reactivar`.
+- `GET /sujetos/mandatos/{mid}/pdf` — impreso para firmar.
+
+### Pantallas
+
+- **Pestaña Bancos** de la ficha React del cliente: tabla de mandatos (referencia, esquema y tipo,
+  cuenta de cargo, firma, adeudos, estado y próxima secuencia) con *Editar* e *Imprimir*. El editor
+  elige cuenta, esquema, tipo y fecha de firma, avisa si el mandato ya se presentó (lo que se comunicará
+  al banco si se cambia la referencia o la cuenta) y permite dar de baja, reactivar o eliminar. En el
+  **alta** del cliente el mandato se crea al guardar, en la cuenta elegida.
+- **UI clásica**: la ficha de cliente mantiene referencia y fecha (la proyección).
+
+### Persistencia
+
+Tabla `terceros.mandato_sepa` (RLS por empresa; índice único `ux_mandato_sepa_referencia` sobre
+`empresa_id, referencia`). La migración `MandatosSepa` convierte la referencia y la fecha de cada cliente
+en un mandato CORE recurrente de su empresa en la cuenta predeterminada de cobros (nota «Traído de la
+ficha del cliente.») y borra las columnas `mandato_referencia` y `mandato_fecha` de `cliente`; la vuelta
+atrás las devuelve. En Tesorería, `MandatoEnAdeudos` añade a cada línea de remesa el mandato, su
+referencia, el IBAN y la secuencia, y rellena las existentes. Probada ida y vuelta con datos.
+
+### Tests
+
+`MandatoSepaTests` (estados, secuencia, caducidad, modificaciones, referencias, elección del mandato y
+proyección), `IdentificadorAcreedorSepaTests`, `RemesaAdeudosTests` (secuencia por línea),
+`MandatosSepaEndpointsTests` (alta y referencia automática, ficha → mandato y cambio de IBAN, mandatos
+por empresa, FRST → RCUR dentro de una remesa y entre remesas, OOFF consumido, separación CORE/B2B, sin
+firma, caducado y de baja, modificaciones en el XML, impreso, identificador de acreedor y C19) y
+`fichas-terceros.test.tsx` y `tesoreria2.test.tsx` (React).
 
 ## Código de cliente y proveedor
 

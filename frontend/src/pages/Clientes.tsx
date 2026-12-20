@@ -7,6 +7,7 @@ import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from 
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { ESTADOS_RIESGO, PestanaAvales, PestanaRiesgo, useRiesgoCliente } from "../components/RiesgoCliente";
+import { guardarMandatoDeFicha, SeccionMandatos, useMandatosSepa } from "../components/MandatosSepa";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
@@ -39,8 +40,6 @@ interface Formulario {
   dir3OficinaContable: string;
   dir3OrganoGestor: string;
   dir3UnidadTramitadora: string;
-  mandatoReferencia: string;
-  mandatoFecha: string;
   esPotencial: boolean;
   descuentoProntoPago: string;
   portes: CondicionPortes;
@@ -57,7 +56,6 @@ const vacio: Formulario = {
   comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
-  mandatoReferencia: "", mandatoFecha: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", observaciones: "", observacionesDocumentos: "",
   regimenIva: "General", excluirModelo347: false,
 };
@@ -88,8 +86,6 @@ function desde(c: Cliente): Formulario {
     dir3OficinaContable: c.dir3OficinaContable ?? "",
     dir3OrganoGestor: c.dir3OrganoGestor ?? "",
     dir3UnidadTramitadora: c.dir3UnidadTramitadora ?? "",
-    mandatoReferencia: c.mandatoReferencia ?? "",
-    mandatoFecha: c.mandatoFecha ?? "",
     esPotencial: !!c.esPotencial,
     descuentoProntoPago: String(c.descuentoProntoPago ?? 0),
     portes: c.portes ?? "NoAplica",
@@ -136,8 +132,6 @@ function cuerpo(f: Formulario) {
     dir3OficinaContable: f.esAdministracionPublica ? texto(f.dir3OficinaContable) : null,
     dir3OrganoGestor: f.esAdministracionPublica ? texto(f.dir3OrganoGestor) : null,
     dir3UnidadTramitadora: f.esAdministracionPublica ? texto(f.dir3UnidadTramitadora) : null,
-    mandatoReferencia: texto(f.mandatoReferencia),
-    mandatoFecha: texto(f.mandatoFecha),
     esPotencial: f.esPotencial,
     descuentoProntoPago: numero(f.descuentoProntoPago) || 0,
     portes: f.portes,
@@ -198,6 +192,7 @@ export function Clientes() {
   const sujetoContacto = !abierta ? null : editando ? editando.sujetoId : identificacion?.valido ? identificacion.sujeto?.id : null;
   const contacto = useContactoSujeto(sujetoContacto, apertura);
   const bancos = useBancosSujeto(sujetoContacto, apertura);
+  const mandatos = useMandatosSepa(sujetoContacto, apertura);
   const riesgo = useRiesgoCliente(abierta ? editando?.id : null, apertura);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
@@ -232,6 +227,8 @@ export function Clientes() {
     if (fallo) throw new ErrorFicha(fallo.mensaje, fallo.pestana);
     const falloBancos = bancos.revisar();
     if (falloBancos) throw new ErrorFicha(falloBancos.mensaje, falloBancos.pestana);
+    const falloMandato = mandatos.revisar();
+    if (falloMandato) throw new ErrorFicha(falloMandato.mensaje, falloMandato.pestana);
 
     // Las cuentas son del sujeto: al editar se guardan antes que la ficha (su IBAN de domiciliación es la
     // cuenta predeterminada para cobros); en un alta, la ficha lleva ese IBAN y después se guardan todas.
@@ -274,6 +271,14 @@ export function Clientes() {
       cargar();
       throw new ErrorFicha(editando ? mensaje : `Cliente dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
     }
+    // El mandato que se estaba editando (en un alta, el nuevo) se guarda cuando el cliente y sus cuentas ya existen.
+    await guardarMandatoDeFicha(mandatos, guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto, editando ? undefined : {
+      que: "Cliente",
+      alFallar: () => {
+        if (guardado?.id) setEditando(guardado);
+        cargar();
+      },
+    });
     setAbierta(false);
     toast(editando ? "Cliente guardado." : "Cliente dado de alta.", "ok");
     cargar();
@@ -534,15 +539,7 @@ export function Clientes() {
             uso="cobros"
             sinCuentas="Sin cuentas: sus recibos no se pueden domiciliar. Añade la cuenta en la que pagará."
           />
-          <h3 className="seccion-ficha">Mandato SEPA de domiciliación</h3>
-          <div className="rejilla">
-            <Campo etiqueta="Referencia del mandato" id="c_mandato" ancho={4}>
-              <input id="c_mandato" className="mono" maxLength={35} value={form.mandatoReferencia} onChange={(e) => set("mandatoReferencia", e.target.value)} />
-            </Campo>
-            <Campo etiqueta="Fecha de firma" id="c_mfecha">
-              <input id="c_mfecha" type="date" value={form.mandatoFecha} onChange={(e) => set("mandatoFecha", e.target.value)} />
-            </Campo>
-          </div>
+          <SeccionMandatos mandatos={mandatos} prefijo="c" cuentas={bancos.filas} alta={!editando} />
         </>
       ),
     },

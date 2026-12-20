@@ -19,7 +19,7 @@ public sealed class TransferenciasSepaEndpointsTests : IClassFixture<FabricaApiP
     public async Task Genera_un_fichero_pain001_con_los_gastos_de_proveedores_con_iban()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345Z" });
+        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         var provId = (await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Suministros Ebro SL", NifFiscal = "B12345674", Iban = "ES7620770024003102575766" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var gastoId = (await (await cliente.PostAsJsonAsync("/gastos", new { Concepto = "Material", ProveedorId = provId, BaseImponible = 100m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
@@ -38,7 +38,7 @@ public sealed class TransferenciasSepaEndpointsTests : IClassFixture<FabricaApiP
     public async Task Omite_los_gastos_de_proveedores_sin_iban()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345Z" });
+        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         var provId = (await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Sin IBAN SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var gastoId = (await (await cliente.PostAsJsonAsync("/gastos", new { Concepto = "Material", ProveedorId = provId, BaseImponible = 100m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 

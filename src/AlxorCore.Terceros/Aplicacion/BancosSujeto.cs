@@ -78,6 +78,9 @@ public sealed record DatosCuentaBancariaSujeto(
     internal DatosCuenta ADominio() => new(Iban, Bic, Entidad, Titular, PredeterminadaCobros, PredeterminadaPagos, Activa, Notas);
 }
 
+/// <summary>La cuenta predeterminada tras aplicar el IBAN de una ficha y si la ficha la cambió.</summary>
+internal sealed record CuentaDeFicha(string? Iban, CuentaBancariaSujeto? Cuenta, bool Cambiada);
+
 /// <summary>Bloque completo de cuentas de un sujeto: el estado final (las que faltan se eliminan).</summary>
 public sealed record DatosBancosSujeto(IReadOnlyList<DatosCuentaBancariaSujeto>? Cuentas);
 
@@ -102,14 +105,17 @@ public sealed class CuentasBancariasSujeto
     private readonly IRolesSujeto _roles;
     private readonly IUnidadDeTrabajoTerceros _uow;
     private readonly IReloj _reloj;
+    private readonly IRepositorioMandatos? _mandatos;
 
-    public CuentasBancariasSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRolesSujeto roles, IUnidadDeTrabajoTerceros uow, IReloj reloj)
+    public CuentasBancariasSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRolesSujeto roles, IUnidadDeTrabajoTerceros uow, IReloj reloj,
+        IRepositorioMandatos? mandatos = null)
     {
         _repo = repo;
         _sujetos = sujetos;
         _roles = roles;
         _uow = uow;
         _reloj = reloj;
+        _mandatos = mandatos;
     }
 
     public async Task<IReadOnlyList<CuentaBancariaSujetoDto>> ListarAsync(Guid sujetoId, CancellationToken ct = default) =>
@@ -184,7 +190,14 @@ public sealed class CuentasBancariasSujeto
             return Resultado.Fallo<BancosSujetoDto>(Error.Validacion("cuenta.iban_repetido", $"La cuenta {CuentaIban.Formatear(repetida.Key)} está repetida."));
         }
 
-        foreach (var sobrante in actuales.Where(c => !conservadas.Contains(c.Id)))
+        var sobrantes = actuales.Where(c => !conservadas.Contains(c.Id)).ToList();
+        var libres = await MandatosSepa.ComprobarCuentasSinMandatosAsync(_mandatos, sobrantes, ct).ConfigureAwait(false);
+        if (libres.EsFallo)
+        {
+            return Resultado.Fallo<BancosSujetoDto>(libres.Error);
+        }
+
+        foreach (var sobrante in sobrantes)
         {
             _repo.EliminarCuenta(sobrante);
         }
@@ -257,6 +270,12 @@ public sealed class CuentasBancariasSujeto
             return Resultado.Fallo(Error.NoEncontrado("cuenta.no_encontrada", "La cuenta no existe."));
         }
 
+        var libre = await MandatosSepa.ComprobarCuentasSinMandatosAsync(_mandatos, [c], ct).ConfigureAwait(false);
+        if (libre.EsFallo)
+        {
+            return libre;
+        }
+
         var otras = (await _repo.CuentasAsync(c.SujetoId, ct).ConfigureAwait(false)).Where(x => x.Id != c.Id).ToList();
         _repo.EliminarCuenta(c);
         CompletarPredeterminadas(otras, _reloj);
@@ -273,7 +292,18 @@ public sealed class CuentasBancariasSujeto
     /// </summary>
     internal async Task<Resultado<string?>> AplicarIbanDeFichaAsync(Guid grupoId, Guid sujetoId, string? iban, UsoCuentaBancaria uso, CancellationToken ct)
     {
+        var r = await AplicarCuentaDeFichaAsync(grupoId, sujetoId, iban, uso, ct).ConfigureAwait(false);
+        return r.EsFallo ? Resultado.Fallo<string?>(r.Error) : Resultado.Ok(r.Valor.Iban);
+    }
+
+    /// <summary>
+    /// Como <see cref="AplicarIbanDeFichaAsync"/>, pero devuelve también la cuenta predeterminada resultante y
+    /// si la ficha la cambió (el IBAN escrito no era el predeterminado o era nuevo).
+    /// </summary>
+    internal async Task<Resultado<CuentaDeFicha>> AplicarCuentaDeFichaAsync(Guid grupoId, Guid sujetoId, string? iban, UsoCuentaBancaria uso, CancellationToken ct)
+    {
         var nuevo = CuentaIban.Normalizar(iban);
+        var cambiada = false;
         var cuentas = sujetoId == Guid.Empty ? [] : (await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false)).ToList();
 
         // Una cuenta que el sujeto ya tiene no se vuelve a validar: un IBAN antiguo mal escrito no debe
@@ -284,12 +314,12 @@ public sealed class CuentasBancariasSujeto
             var creada = CuentaBancariaSujeto.Crear(grupoId, sujetoId, new DatosCuenta(nuevo), _reloj);
             if (creada.EsFallo)
             {
-                return Resultado.Fallo<string?>(creada.Error);
+                return Resultado.Fallo<CuentaDeFicha>(creada.Error);
             }
 
             if (sujetoId == Guid.Empty)
             {
-                return Resultado.Ok<string?>(null);
+                return Resultado.Ok(new CuentaDeFicha(null, null, false));
             }
 
             cuenta = creada.Valor;
@@ -306,6 +336,7 @@ public sealed class CuentasBancariasSujeto
 
             if (!cuenta.EsPredeterminada(uso))
             {
+                cambiada = true;
                 foreach (var otra in cuentas.Where(c => c.Id != cuenta.Id))
                 {
                     otra.QuitarPredeterminada(uso, _reloj);
@@ -317,7 +348,8 @@ public sealed class CuentasBancariasSujeto
             CompletarPredeterminadas(cuentas, _reloj);
         }
 
-        return Resultado.Ok(cuentas.FirstOrDefault(c => c.Activa && c.EsPredeterminada(uso))?.Iban);
+        var predeterminada = cuentas.FirstOrDefault(c => c.Activa && c.EsPredeterminada(uso));
+        return Resultado.Ok(new CuentaDeFicha(predeterminada?.Iban, predeterminada, cambiada));
     }
 
     /// <summary>

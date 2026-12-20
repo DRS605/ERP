@@ -38,6 +38,29 @@ public class RemesaAdeudosTests
     }
 
     [Fact]
+    public void Cada_linea_guarda_su_mandato_y_la_remesa_resume_la_secuencia()
+    {
+        var mandato = Guid.NewGuid();
+        var r = RemesaAdeudos.Crear(Empresa, 8, FormatoRemesa.SepaXml, "b2b", "ooff",
+        [
+            Adeudo(1) with { MandatoId = mandato, MandatoReferencia = "MND-001", Iban = "ES9121000418450200051332", Secuencia = "FRST" },
+            Adeudo(2) with { MandatoId = mandato, MandatoReferencia = "MND-001", Iban = "ES9121000418450200051332", Secuencia = "rcur" },
+        ], Reloj).Valor;
+
+        r.Esquema.Should().Be("B2B");
+        r.Secuencia.Should().Be(RemesaAdeudos.SecuenciaVarias, "cada adeudo lleva la secuencia de su mandato");
+        r.Lineas[0].MandatoId.Should().Be(mandato);
+        r.Lineas[0].MandatoReferencia.Should().Be("MND-001");
+        r.Lineas[0].Iban.Should().Be("ES9121000418450200051332");
+        r.Lineas[0].Secuencia.Should().Be("FRST");
+        r.Lineas[1].Secuencia.Should().Be("RCUR");
+
+        var todas = RemesaAdeudos.Crear(Empresa, 9, FormatoRemesa.SepaXml, null, null,
+            [Adeudo(1) with { Secuencia = "RCUR" }, Adeudo(2) with { Secuencia = "RCUR" }], Reloj).Valor;
+        todas.Secuencia.Should().Be("RCUR");
+    }
+
+    [Fact]
     public void No_admite_el_mismo_vencimiento_dos_veces_ni_cargar_antes_de_vencer()
     {
         RemesaAdeudos.Crear(Empresa, 1, FormatoRemesa.SepaXml, null, null, [Adeudo(1), Adeudo(1, id: "otro")], Reloj)

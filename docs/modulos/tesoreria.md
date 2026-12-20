@@ -112,9 +112,9 @@ inicial. Requiere:
 
 - En la **empresa** (Organización): IBAN de ingreso e **identificador de acreedor** SEPA
   (Ajustes → Datos de cobro).
-- En cada **cliente** (Terceros): su cuenta predeterminada para **cobros** (una cuenta del sujeto con
-  IBAN válido de la zona SEPA; ver «Cuentas bancarias del tercero» en `terceros.md`) y, para SEPA,
-  **referencia de mandato** y fecha de firma.
+- En cada **cliente** (Terceros), para SEPA, un **mandato vigente** en la empresa (firmado, no caducado,
+  en una cuenta del sujeto con IBAN válido de la zona SEPA; ver «Mandatos SEPA» en `terceros.md`); para
+  el Cuaderno 19, su cuenta predeterminada para **cobros**.
 
 **Selección.** `POST /tesoreria/remesa` (o `/tesoreria/cuaderno19`) acepta:
 
@@ -122,22 +122,36 @@ inicial. Requiere:
 - `facturaIds` / `carteraIds`: todos los plazos pendientes de esos documentos;
 - `vencimientoHasta`: solo los plazos que vencen hasta esa fecha;
 - `fechaCobro`: el cargo no se pide antes de esa fecha (por defecto, hoy + 3 días en SEPA y hoy en C19);
-- `esquema` (`CORE`/`B2B`) y `secuencia` (`OOFF`/`FRST`/`RCUR`/`FNAL`), solo SEPA.
+- `esquema` (`CORE`/`B2B`), solo SEPA. Vacío es *automático*: B2B si todos los adeudos elegidos tienen
+  mandato B2B y, si no, CORE (los B2B quedan fuera con el motivo: van en otra remesa). Una remesa es de
+  un solo esquema porque los bancos los reciben en ficheros distintos.
+- `secuencia`: ya no hace falta. Cada adeudo lleva la de su mandato (`OOFF`, `FRST` o `RCUR`); si se
+  envía, solo se guarda como dato de la remesa.
 
 **Un adeudo por vencimiento.** Una factura a 30/60/90 da tres adeudos, cada uno por lo que queda de su
 plazo y cargado en `max(vencimiento, fechaCobro)`. El fichero lleva un bloque por fecha de cargo
-(`PmtInf` en SEPA; 5170/5670/5870 en C19) y el `EndToEndId` es «referencia-n» cuando hay varios plazos.
+(`PmtInf` en SEPA, uno por fecha de cargo **y secuencia**; 5170/5670/5870 en C19) y el `EndToEndId` es
+«referencia-n» cuando hay varios plazos.
+
+**Mandato de cada adeudo (SEPA).** Se elige el mandato vigente en la fecha de cargo y del esquema de la
+remesa (el de la cuenta predeterminada para cobros y, si no, el firmado más reciente). El deudor es el
+titular de su cuenta, con su BIC. Si un mandato entra varias veces en la remesa, el primer cargo lleva
+su secuencia (`FRST` si nunca se ha usado) y los siguientes `RCUR`; un mandato de pago único solo admite
+un adeudo. Si el mandato cambió de referencia o de cuenta después de presentarse, el primer adeudo lleva
+la **modificación** (`AmdmntInd` con `OrgnlMndtId`, `OrgnlDbtrAcct` o `SMNDA`; ver `terceros.md`).
 Lo pendiente de cada plazo se calcula con `RepartoVencimientos`: lo cobrado por remesa se imputa a su
 propio plazo y el resto de cobros se reparte FIFO.
 
 **Fuera de la remesa** (con su motivo, en `omitidas`/`omitidos`): documento ya cobrado, plazo que ya va
 en otra remesa viva («ya está en la remesa nº N»), plazo que vence después del corte, plazo
-inexistente, cliente sin cuenta o sin mandato, o cuenta con IBAN inválido o fuera de SEPA (este último
-solo en SEPA XML). Si no queda ningún adeudo, 409.
+inexistente; en SEPA, cliente sin mandato o con el mandato pendiente de firma, caducado, de baja, ya
+usado (pago único), sin cuenta utilizable o de otro esquema; en C19, cliente sin cuenta o con IBAN
+inválido. Si no queda ningún adeudo, 409.
 
-**Remesa guardada** (`RemesaAdeudos`, numerada por empresa). Guarda formato, esquema, secuencia, el
-fichero generado y una línea por adeudo (documento, plazo, cliente, vencimiento, cargo, importe,
-identificador). Su ciclo:
+**Remesa guardada** (`RemesaAdeudos`, numerada por empresa). Guarda formato, esquema, secuencia (la
+única de sus adeudos o `VARIAS`), el fichero generado y una línea por adeudo (documento, plazo, cliente,
+vencimiento, cargo, importe, identificador y, en SEPA, el mandato con su referencia, el IBAN cargado y
+la secuencia). De esas líneas sale el uso de cada mandato (`IConsultaUsoMandatos`). Su ciclo:
 
 | Estado | Cómo se llega | Qué hace |
 |---|---|---|
@@ -153,8 +167,9 @@ listo para otra remesa. El total de la remesa deja de contar los devueltos.
 
 Tesorería consulta los totales de los documentos a **Facturación** (`IConsultaFacturas`) y **Gastos**
 (`IConsultaGastos`); no duplica esa información. Guarda solo los movimientos. Para las remesas SEPA
-también lee **Terceros** (`IConsultaClientes`, para el IBAN y el mandato) y **Organización**
-(`IConsultaEmpresas`, para los datos de cobro del acreedor).
+también lee **Terceros** (`IConsultaClientes` y los mandatos SEPA de cada cliente) y **Organización**
+(`IConsultaEmpresas`, para los datos de cobro del acreedor). A su vez, Tesorería da a Terceros el uso
+de los mandatos (`IConsultaUsoMandatos`).
 
 ## Persistencia
 
@@ -164,7 +179,9 @@ Esquema **`tesoreria`**:
 - `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
   `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
   `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración
-  `RemesasAdeudosPorVencimiento`.
+  `RemesasAdeudosPorVencimiento`. `MandatoEnAdeudos` añade a la línea `mandato_id`,
+  `mandato_referencia`, `iban` y `secuencia` (índice `ix_linea_remesa_mandato`) y amplía la secuencia
+  de la remesa para `VARIAS`.
 
 ## Tests
 

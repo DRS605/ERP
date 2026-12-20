@@ -66,6 +66,10 @@ public static class RegistroServicios
         servicios.AddScoped<IdentidadTerceros>();
         servicios.AddScoped<ListarRolesSujeto>();
 
+        servicios.AddScoped<IRepositorioMandatos, RepositorioMandatos>();
+        servicios.AddScoped<MandatosSepa>();
+        servicios.AddScoped<IConsultaMandatosSepa>(sp => sp.GetRequiredService<MandatosSepa>());
+
         servicios.AddScoped<IRepositorioCondicionesTercero, RepositorioCondicionesTercero>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente, AdaptadorCondicionesCobro>();
         servicios.AddScoped<ObtenerCondicionesTercero>();

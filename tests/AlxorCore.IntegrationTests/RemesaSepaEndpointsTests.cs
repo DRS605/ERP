@@ -27,18 +27,18 @@ public sealed class RemesaSepaEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Configurar_datos_de_cobro_de_la_empresa()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var resp = await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345M1234567890" });
+        var resp = await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         var empresa = await resp.Content.ReadFromJsonAsync<EmpresaResp>();
         empresa!.Iban.Should().Be("ES9121000418450200051332");
-        empresa.IdentificadorAcreedor.Should().Be("ES12345M1234567890");
+        empresa.IdentificadorAcreedor.Should().Be("ES97000B12345678");
     }
 
     [Fact]
     public async Task Generar_remesa_produce_pain008_con_los_adeudos_domiciliables()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES12345M1234567890" });
+        await cliente.PutAsJsonAsync("/empresas/actual/cobro", new { Iban = "ES9121000418450200051332", IdentificadorAcreedor = "ES97000B12345678" });
 
         // Cliente con domiciliación completa.
         var conMandato = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Domiciliado SL", NifFiscal = "B12345674", Iban = "ES7620770024003102575766", MandatoReferencia = "MND-001", MandatoFecha = "2025-01-10" })).Content.ReadFromJsonAsync<ClienteResp>())!;
