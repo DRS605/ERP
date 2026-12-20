@@ -266,7 +266,7 @@ internal sealed class RepositorioFormasPago : IRepositorioFormasPago, IConsultaF
     public async Task<IReadOnlyList<FormaPago>> ListarAsync(Guid empresaId, bool incluirInactivas = false, CancellationToken ct = default) =>
         await _contexto.FormasPago
             .Where(f => f.EmpresaId == empresaId && (incluirInactivas || f.Activo))
-            .OrderBy(f => f.Nombre).ToListAsync(ct).ConfigureAwait(false);
+            .OrderBy(f => f.Codigo).ThenBy(f => f.Nombre).ToListAsync(ct).ConfigureAwait(false);
 
     async Task<FormaPagoDto?> IConsultaFormasPago.ObtenerAsync(Guid formaPagoId, CancellationToken ct)
     {
@@ -277,7 +277,7 @@ internal sealed class RepositorioFormasPago : IRepositorioFormasPago, IConsultaF
     async Task<IReadOnlyList<FormaPagoDto>> IConsultaFormasPago.ListarAsync(Guid empresaId, bool incluirInactivas, CancellationToken ct) =>
         await _contexto.FormasPago.AsNoTracking()
             .Where(f => f.EmpresaId == empresaId && (incluirInactivas || f.Activo))
-            .OrderBy(f => f.Nombre).Select(f => FormaPagoDto.Desde(f)).ToListAsync(ct).ConfigureAwait(false);
+            .OrderBy(f => f.Codigo).ThenBy(f => f.Nombre).Select(f => FormaPagoDto.Desde(f)).ToListAsync(ct).ConfigureAwait(false);
 }
 
 internal sealed class RepositorioParametrosCodificacion : IRepositorioParametrosCodificacion

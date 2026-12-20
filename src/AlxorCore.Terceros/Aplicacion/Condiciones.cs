@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Dominio;
@@ -183,11 +184,22 @@ public sealed class GuardarCondicionesTercero
             return Resultado.Ok();
         }
 
-        if (datos.FormaPagoId is { } formaId && formaId != Guid.Empty
-            && !await _referencias.FormaPagoExisteAsync(empresaId, formaId, ct).ConfigureAwait(false))
+        if (datos.FormaPagoId is { } formaId && formaId != Guid.Empty)
         {
-            return Resultado.Fallo(Error.Validacion("condiciones.forma_pago_no_encontrada",
-                tipo == TipoTercero.Cliente ? "La forma de cobro elegida no existe en esta empresa." : "La forma de pago elegida no existe en esta empresa."));
+            var uso = await _referencias.UsoFormaPagoAsync(empresaId, formaId, ct).ConfigureAwait(false);
+            if (uso is null)
+            {
+                return Resultado.Fallo(Error.Validacion("condiciones.forma_pago_no_encontrada",
+                    tipo == TipoTercero.Cliente ? "La forma de cobro elegida no existe en esta empresa." : "La forma de pago elegida no existe en esta empresa."));
+            }
+
+            if (tipo == TipoTercero.Cliente ? !MediosPago.ValeParaCobros(uso.Value) : !MediosPago.ValeParaPagos(uso.Value))
+            {
+                return Resultado.Fallo(Error.Validacion("condiciones.forma_pago_uso",
+                    tipo == TipoTercero.Cliente
+                        ? "La forma elegida es solo para pagos a proveedores: elige una forma de cobro."
+                        : "La forma elegida es solo para cobros a clientes: elige una forma de pago."));
+            }
         }
 
         if (datos.CuentaBancariaEmpresaId is { } bancoId && bancoId != Guid.Empty

@@ -105,18 +105,40 @@ def main():
         credenciales()
         return
 
-    # 3) Clientes.
+    # 3) Formas de pago: el medio decide qué va en una remesa de recibos, qué se paga por transferencia o
+    #    confirming y con qué método sale un cobro al contado en el cierre de caja.
+    print("Formas de pago")
+    formas = {}
+    for clave, datos in [
+        ("efectivo", {"nombre": "Contado en efectivo", "medio": "Efectivo", "generaVencimiento": False, "diasVencimiento": 0, "registrarPagoAutomatico": True}),
+        ("transferencia30", {"nombre": "Transferencia a 30 días", "medio": "Transferencia", "generaVencimiento": True, "diasVencimiento": 30, "registrarPagoAutomatico": False}),
+        ("recibo30", {"nombre": "Recibo domiciliado a 30 días", "medio": "Domiciliacion", "generaVencimiento": True, "diasVencimiento": 30, "registrarPagoAutomatico": False}),
+        ("recibo306090", {"nombre": "Recibo 30/60/90", "medio": "Domiciliacion", "uso": "Cobros", "generaVencimiento": True, "diasVencimiento": 30,
+                          "numeroPlazos": 3, "diasEntrePlazos": 30, "registrarPagoAutomatico": False}),
+        ("anticipo", {"nombre": "30 % al pedido y 70 % a 60 días", "medio": "Transferencia", "uso": "Cobros", "generaVencimiento": True, "diasVencimiento": 0,
+                      "tramos": [{"dias": 0, "porcentaje": 30}, {"dias": 60, "porcentaje": 70}], "registrarPagoAutomatico": False}),
+        ("tarjeta", {"nombre": "Tarjeta (TPV)", "medio": "Tarjeta", "uso": "Cobros", "generaVencimiento": False, "diasVencimiento": 0, "registrarPagoAutomatico": True}),
+        ("confirming90", {"nombre": "Confirming a 90 días", "medio": "Confirming", "uso": "Pagos", "generaVencimiento": True, "diasVencimiento": 90, "registrarPagoAutomatico": False}),
+        ("pagare60", {"nombre": "Pagaré a 60 días fin de mes", "medio": "Pagare", "uso": "Pagos", "generaVencimiento": True, "diasVencimiento": 60,
+                      "finDeMes": True, "registrarPagoAutomatico": False}),
+    ]:
+        formas[clave] = llamar("POST", "/formas-pago", datos)["id"]
+    paso(f"{len(formas)} formas de pago (efectivo y tarjeta al contado, transferencia, recibos 30 y 30/60/90, "
+         "anticipo 30 % + 70 %, confirming y pagaré a fin de mes)")
+
+    # 4) Clientes.
     print("Clientes")
     clientes = []
     sujetos = []
-    for nombre, nif, email, irpf in [
-        ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0),
-        ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15),
-        ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0),
-        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0),
-        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0),
+    for nombre, nif, email, irpf, forma in [
+        ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0, "recibo30"),
+        ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15, "transferencia30"),
+        ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0, "recibo306090"),
+        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0, "efectivo"),
+        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0, "transferencia30"),
     ]:
-        c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf})
+        c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf,
+                                         "formaPagoDefectoId": formas[forma]})
         clientes.append(c["id"])
         sujetos.append(c.get("sujetoId"))
     paso(f"{len(clientes)} clientes")
@@ -149,7 +171,7 @@ def main():
         llamar("POST", f"/sujetos/{sujetos[2]}/mandatos", {"esquema": "B2B", "tipo": "Recurrente", "fechaFirma": firma, "notas": "El cliente lo registró en su banco (B2B)."})
     paso("2 mandatos SEPA firmados (CORE y B2B)")
 
-    # 4) Artículos.
+    # 5) Artículos.
     print("Artículos")
     for nombre, ref, precio, iva in [
         ("Hora de consultoría", "CONS-H", 60, "IVA21"),
@@ -166,7 +188,8 @@ def main():
     anio = date.today().year
     mes_actual = date.today().month
 
-    # 5) Facturas repartidas por el año (para poblar informes y trimestres).
+    # 6) Facturas repartidas por el año (para poblar informes y trimestres). Vencen según la forma de pago de
+    #    cada cliente (los días de la tabla solo cuentan si no tuviera); la de Bar La Plaza, en efectivo, se cobra al emitir.
     print("Facturas")
     plan = [
         # (mes, día, cliente, descripción, cantidad, precio, iva, irpf, díasVenc)
@@ -197,14 +220,14 @@ def main():
         facturas.append(f)
     paso(f"{len(facturas)} facturas emitidas")
 
-    # 6) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente),
-    #    y una la dejamos a medias (cobro parcial).
+    # 7) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente),
+    #    y una la dejamos a medias (cobro parcial). Las que ya se cobraron al emitir (efectivo) no se tocan.
     print("Cobros")
     cobradas = 0
     for i, f in enumerate(facturas):
         pendientes = i >= len(facturas) - 2
-        if pendientes:
-            continue
+        if pendientes or f.get("clienteId") == clientes[3]:
+            continue  # las de Bar La Plaza (efectivo) se cobraron al emitirlas
         importe = f["total"]
         metodo = "Transferencia"
         if i == len(facturas) - 3:  # una parcial
@@ -213,10 +236,12 @@ def main():
         cobradas += 1
     paso(f"{cobradas} cobros (1 parcial; 2 facturas quedan pendientes en cartera)")
 
-    # 7) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido mínimo) y
+    # 8) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido mínimo) y
     #    régimen de IVA, que deciden el IVA y la retención que se proponen en sus gastos y pedidos.
     print("Proveedores")
     proveedores = {}
+    forma_proveedor = {"papeleria": "transferencia30", "muller": "confirming90", "asesora": "transferencia30",
+                       "arrendador": "recibo30", "electrica": "recibo30", "agricultor": "pagare60"}
     for clave, datos in [
         ("papeleria", {"nombre": "Papelería Turia SL", "nifFiscal": "A11111119", "email": "pedidos@papeleriaturia.example",
                        "codigoIvaDefecto": "IVA21", "criterioCaja": True, "portes": "Pagados", "plazoEntregaDias": 2, "pedidoMinimo": 60,
@@ -233,11 +258,11 @@ def main():
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
                         "porcentajeIrpfDefecto": 2, "claveRetencion": "H02"}),
     ]:
-        proveedores[clave] = llamar("POST", "/proveedores", datos)["id"]
+        proveedores[clave] = llamar("POST", "/proveedores", {**datos, "formaPagoDefectoId": formas[forma_proveedor[clave]]})["id"]
     paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
-         "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros")
+         "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago")
 
-    # 8) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
+    # 9) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     print("Gastos")
     gastos = [
         (1, "Alquiler oficina enero", 400, None, "arrendador"),
@@ -265,7 +290,7 @@ def main():
         n_gastos += 1
     paso(f"{n_gastos} gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retención: 15 %, 19 % ARR, 2 %)")
 
-    # 9) Una factura recurrente (para la vista de facturación periódica).
+    # 10) Una factura recurrente (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).
     print("Facturación periódica")

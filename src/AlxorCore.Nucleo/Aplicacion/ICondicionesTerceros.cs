@@ -38,8 +38,8 @@ public interface ICondicionesTerceros
 /// </summary>
 public interface IReferenciasCondicionesTercero
 {
-    /// <summary>Si la forma de cobro/pago existe en la empresa.</summary>
-    Task<bool> FormaPagoExisteAsync(Guid empresaId, Guid formaPagoId, CancellationToken ct = default);
+    /// <summary>Para qué vale la forma de cobro/pago en la empresa (cobros, pagos o ambos), o null si no existe en ella.</summary>
+    Task<AlxorCore.Nucleo.Comun.UsoFormaPago?> UsoFormaPagoAsync(Guid empresaId, Guid formaPagoId, CancellationToken ct = default);
 
     /// <summary>Si la cuenta bancaria es de la empresa y está activa.</summary>
     Task<bool> CuentaBancariaEmpresaActivaAsync(Guid empresaId, Guid cuentaId, CancellationToken ct = default);

@@ -1,5 +1,5 @@
-// Ficha de cliente o de proveedor sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo} y
-// /ficha/proveedor/{id|nuevo}[?acreedor=1], con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
+// Ficha de cliente, de proveedor o de forma de pago sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo},
+// /ficha/proveedor/{id|nuevo}[?acreedor=1] y /ficha/forma-pago/{id|nuevo}, con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
 import { useEffect, useState } from "react";
@@ -9,10 +9,13 @@ import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { avisarMarco, dentroDeMarco, type AccionFicha } from "../lib/marco";
 import type { Cliente, Proveedor } from "../lib/tipos";
+import type { FormaPago } from "../lib/formasPago";
 import { FichaCliente } from "./FichaCliente";
 import { FichaProveedor } from "./FichaProveedor";
+import { FichaFormaPago } from "./FichaFormaPago";
+import { siguienteCodigo } from "./FormasPago";
 
-const RUTAS: Record<string, string> = { cliente: "/clientes", proveedor: "/proveedores" };
+const RUTAS: Record<string, string> = { cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago" };
 
 export function FichaEmbebida() {
   const { entidad = "", id = "" } = useParams();
@@ -26,8 +29,10 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | null | undefined>(alta ? null : undefined);
   const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
+  // Alta de una forma de pago: el código que tomará si no se escribe otro.
+  const [codigoSiguiente, setCodigoSiguiente] = useState<string | undefined>();
 
   // En el marco, el fondo es transparente: se ve la pantalla de la interfaz clásica detrás.
   useEffect(() => {
@@ -44,13 +49,18 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
       vigente = false;
     };
   }, [ruta, id, alta, autenticado]);
+
+  useEffect(() => {
+    if (entidad !== "forma-pago" || !alta || !autenticado) return;
+    api.get<FormaPago[]>("/formas-pago?inactivas=true").then((f) => setCodigoSiguiente(siguienteCodigo(f ?? []))).catch(() => undefined);
+  }, [entidad, alta, autenticado]);
 
   function terminar(accion: AccionFicha, mensaje?: string, idGuardado?: string) {
     if (enMarco) {
@@ -85,6 +95,17 @@ export function FichaEmbebida() {
       if (enMarco) avisarMarco("cambio");
     },
   };
+  if (entidad === "forma-pago") {
+    return (
+      <FichaFormaPago
+        forma={tercero as FormaPago | null}
+        siguienteCodigo={codigoSiguiente}
+        inicial={pestana}
+        onCerrar={comun.onCerrar}
+        onGuardado={(f, mensaje) => terminar("guardada", mensaje, f?.id)}
+      />
+    );
+  }
   return entidad === "cliente" ? (
     <FichaCliente {...comun} cliente={tercero as Cliente | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />
   ) : (

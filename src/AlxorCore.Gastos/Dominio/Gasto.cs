@@ -241,12 +241,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// del proveedor. Al contado, un único vencimiento en la fecha del gasto. Deja <see cref="FechaVencimiento"/>
     /// en la del último plazo.
     /// </summary>
-    public void GenerarVencimientos(Guid? formaPagoId, bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago)
+    public void GenerarVencimientos(Guid? formaPagoId, bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago,
+        bool finDeMes = false, IReadOnlyList<TramoVencimiento>? tramos = null)
     {
         FormaPagoId = formaPagoId is { } f && f != Guid.Empty ? f : null;
         _vencimientos.Clear();
         var numero = 1;
-        foreach (var v in CalendarioVencimientos.CalcularConDiasPago(Total, Fecha, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago))
+        foreach (var v in CalendarioVencimientos.CalcularConDiasPago(Total, Fecha, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos))
         {
             _vencimientos.Add(new VencimientoGasto(EmpresaId, numero++, v.Fecha, v.Importe));
         }

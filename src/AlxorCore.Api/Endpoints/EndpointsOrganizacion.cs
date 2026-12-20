@@ -1,8 +1,10 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Api.Contratos;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -99,7 +101,15 @@ public static class EndpointsOrganizacion
         var formasPago = rutas.MapGroup("/formas-pago").WithTags("Formas de pago");
 
         formasPago.MapGet("", ListarFormasPagoAsync)
-            .WithSummary("Lista las formas de pago (modalidades: contado, aplazada…).")
+            .WithSummary("Lista las formas de pago (modalidades: contado, aplazada…). ?uso=cobros|pagos deja las que valen para eso; ?inactivas=true incluye las desactivadas.")
+            .RequireAuthorization();
+
+        formasPago.MapGet("/{id:guid}", ObtenerFormaPagoAsync)
+            .WithSummary("Una forma de pago de la empresa.")
+            .RequireAuthorization();
+
+        formasPago.MapPost("/simulacion", SimularFormaPagoAsync)
+            .WithSummary("Calcula sin guardar los vencimientos que daría una forma de pago (guardada o en edición) para un importe y una fecha.")
             .RequireAuthorization();
 
         formasPago.MapPost("", CrearFormaPagoAsync)
@@ -118,10 +128,60 @@ public static class EndpointsOrganizacion
         return rutas;
     }
 
-    private static async Task<IResult> ListarFormasPagoAsync(IContextoEmpresa contexto, ListarFormasPago caso, CancellationToken ct)
-        => contexto.EmpresaId is null
-            ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-            : Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, false, ct).ConfigureAwait(false));
+    private static async Task<IResult> ListarFormasPagoAsync(IContextoEmpresa contexto, ListarFormasPago caso, string? uso, bool? inactivas, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        UsoFormaPago? filtro = null;
+        if (!string.IsNullOrWhiteSpace(uso))
+        {
+            if (!Enum.TryParse<UsoFormaPago>(uso, ignoreCase: true, out var u) || !Enum.IsDefined(u))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("forma_pago.uso_invalido", "El uso debe ser «cobros», «pagos» o «ambos»."));
+            }
+
+            filtro = u;
+        }
+
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, inactivas == true, filtro, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ObtenerFormaPagoAsync(Guid id, IContextoEmpresa contexto, IConsultaFormasPago consulta, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var formas = await consulta.ListarAsync(contexto.EmpresaId.Value, incluirInactivas: true, ct).ConfigureAwait(false);
+        var forma = formas.FirstOrDefault(f => f.Id == id);
+        return forma is null
+            ? ResultadosHttp.AProblema(Error.NoEncontrado("forma_pago.no_encontrada", "La forma de pago no existe."))
+            : Results.Ok(forma);
+    }
+
+    /// <summary>Cuerpo de la simulación: los datos de la forma de pago, el importe y la fecha del documento (hoy si no se indica).</summary>
+    internal sealed record SimulacionFormaPagoPeticion(DatosFormaPago? Forma, decimal Importe, DateOnly? Fecha);
+
+    private static IResult SimularFormaPagoAsync(SimulacionFormaPagoPeticion peticion, IContextoEmpresa contexto, IReloj reloj)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        if (peticion.Forma is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("forma_pago.simulacion_sin_forma", "Faltan los datos de la forma de pago."));
+        }
+
+        var fecha = peticion.Fecha ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var r = SimuladorFormaPago.Simular(peticion.Forma, peticion.Importe, fecha);
+        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
+    }
 
     private static async Task<IResult> CrearFormaPagoAsync(DatosFormaPago datos, IContextoEmpresa contexto, GuardarFormaPago caso, CancellationToken ct)
     {

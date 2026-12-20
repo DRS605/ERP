@@ -557,6 +557,32 @@ html.embebida body {
     grid-column: 1 / -1;
   }
 }
+/* Ficha en dos columnas: lo que se edita a la izquierda y lo que da (prueba, resumen) a la derecha. */
+.ficha-columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+  gap: 28px;
+  align-items: start;
+}
+.ficha-columnas > .lado {
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+.ficha-columnas .tabla-desglose {
+  max-width: none;
+}
+.segmentado.separado {
+  margin: 12px 0 4px;
+}
+@media (max-width: 720px) {
+  .ficha-columnas {
+    grid-template-columns: 1fr;
+  }
+  .ficha-columnas > .lado {
+    border-left: none;
+    padding-left: 0;
+  }
+}
 .campo-casilla {
   align-self: end;
   padding-bottom: 6px;

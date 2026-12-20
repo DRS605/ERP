@@ -7,9 +7,9 @@ namespace AlxorCore.Nucleo.Aplicacion;
 /// </summary>
 public interface IPagosAutomaticos
 {
-    /// <summary>Registra el cobro total de una factura/ticket de venta en la fecha indicada.</summary>
-    Task RegistrarCobroTotalAsync(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, CancellationToken ct = default);
+    /// <summary>Registra el cobro total de una factura/ticket de venta en la fecha indicada, con el método dado (o «Contado»).</summary>
+    Task RegistrarCobroTotalAsync(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default);
 
-    /// <summary>Registra el pago total de un gasto/factura recibida en la fecha indicada.</summary>
-    Task RegistrarPagoTotalAsync(Guid empresaId, Guid gastoId, decimal importe, DateOnly fecha, CancellationToken ct = default);
+    /// <summary>Registra el pago total de un gasto/factura recibida en la fecha indicada, con el método dado (o «Contado»).</summary>
+    Task RegistrarPagoTotalAsync(Guid empresaId, Guid gastoId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default);
 }

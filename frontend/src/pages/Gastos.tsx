@@ -110,7 +110,7 @@ export function Gastos() {
     // El catálogo de la empresa trae también los tipos de los regímenes especiales (INTRA, ISP, REAGP…).
     api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
     api.get<ClaveRetencion[]>("/impuestos/claves-retencion").then(setClaves).catch(() => setClaves([]));
-    api.get<FormaPago[]>("/formas-pago").then((f) => setFormas(Array.isArray(f) ? f : [])).catch(() => setFormas([]));
+    api.get<FormaPago[]>("/formas-pago?uso=pagos").then((f) => setFormas(Array.isArray(f) ? f : [])).catch(() => setFormas([]));
   }, []);
 
   const porId = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);

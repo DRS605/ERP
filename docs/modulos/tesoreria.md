@@ -149,7 +149,14 @@ propio plazo y el resto de cobros se reparte FIFO.
 en otra remesa viva («ya está en la remesa nº N»), plazo que vence después del corte, plazo
 inexistente; en SEPA, cliente sin mandato o con el mandato pendiente de firma, caducado, de baja, ya
 usado (pago único), sin cuenta utilizable o de otro esquema; en C19, cliente sin cuenta o con IBAN
-inválido. Si no queda ningún adeudo, 409.
+inválido; factura cuya **forma de pago** se cobra por otro medio (transferencia, confirming, efectivo…:
+«se cobra por transferencia (forma de pago «X»), no con recibo domiciliado.», ver
+[formas de pago](formas-pago.md)). Si no queda ningún adeudo, 409.
+
+**Pagos por medio** (T7a): las transferencias SEPA solo pagan gastos cuyo medio (el de su forma de pago o
+el habitual del proveedor) es transferencia o sin indicar; el confirming, confirming o sin indicar; un gasto
+por recibo domiciliado, pagaré, efectivo, tarjeta, cheque o compensación no sale en ningún fichero. La lista
+de pagables dice `medio`, `formaPago`, `confirmable` y `motivoConfirming` además de lo que ya decía.
 
 **Remesa guardada** (`RemesaAdeudos`, numerada por empresa). Guarda formato, esquema, secuencia (la
 única de sus adeudos o `VARIAS`), el fichero generado y una línea por adeudo (documento, plazo, cliente,

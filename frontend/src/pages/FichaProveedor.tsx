@@ -27,6 +27,8 @@ const MEDIOS_PAGO: { valor: string; etiqueta: string }[] = [
   { valor: "Tarjeta", etiqueta: "Tarjeta" },
   { valor: "Pagare", etiqueta: "Pagaré" },
   { valor: "Confirming", etiqueta: "Confirming" },
+  { valor: "Cheque", etiqueta: "Cheque" },
+  { valor: "Compensacion", etiqueta: "Compensación" },
   { valor: "Otro", etiqueta: "Otro" },
 ];
 
@@ -194,7 +196,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => r ?? []).catch(() => [] as T[]);
     lista<ClaveRetencion>("/impuestos/claves-retencion").then(setClaves);
     lista<Opcion>("/actividades").then(setActividades);
-    lista<Opcion>("/formas-pago").then(setFormasPago);
+    lista<Opcion>("/formas-pago?uso=pagos").then(setFormasPago);
     lista<Opcion>("/transportistas").then(setTransportistas);
     lista<Opcion>("/tipos-tercero").then((t) => setTipos(t.filter((x) => x.ambito !== "Cliente")));
   }, []);

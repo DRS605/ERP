@@ -38,4 +38,7 @@ public static class Redondeo
     /// para que el documento impreso muestre el precio que se aplicó, no uno redondeado.
     /// </summary>
     public static string FormatearPrecio(decimal valor) => Precio(valor).ToString("#,##0.00##", FormatoEspanol);
+
+    /// <summary>Formatea un porcentaje u otra cantidad con los decimales que tenga, hasta dos, y coma decimal (30 · 33,5 · 12,25).</summary>
+    public static string FormatearCompacto(decimal valor) => Dos(valor).ToString("#,##0.##", FormatoEspanol);
 }

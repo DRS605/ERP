@@ -14,7 +14,10 @@ namespace AlxorCore.Organizacion.Aplicacion.Modelos;
 /// <param name="NumeroPlazos">Número de plazos (1 o más).</param>
 /// <param name="DiasEntrePlazos">Días entre un plazo y el siguiente.</param>
 /// <param name="DiasPago">Días de pago del mes (hasta tres) a los que se lleva cada vencimiento, o null.</param>
-public sealed record PlazosPago(bool GeneraVencimiento, int DiasPrimerPlazo, int NumeroPlazos, int DiasEntrePlazos, IReadOnlyCollection<int>? DiasPago)
+/// <param name="FinDeMes">Cada vencimiento pasa al último día de su mes antes de llevarlo a los días de pago.</param>
+/// <param name="Tramos">Plazos con días y porcentaje propios de la forma de pago, o null (plazos iguales).</param>
+public sealed record PlazosPago(bool GeneraVencimiento, int DiasPrimerPlazo, int NumeroPlazos, int DiasEntrePlazos, IReadOnlyCollection<int>? DiasPago,
+    bool FinDeMes = false, IReadOnlyList<TramoVencimiento>? Tramos = null)
 {
     /// <summary>Al contado: un único vencimiento en la fecha del documento.</summary>
     public static PlazosPago Contado { get; } = new(false, 0, 1, 0, null);
@@ -40,14 +43,20 @@ public sealed record PlazosPago(bool GeneraVencimiento, int DiasPrimerPlazo, int
             : forma?.DiaPagoFijo is { } diaForma ? [diaForma]
             : null;
         var genera = forma?.GeneraVencimiento ?? (dias > 0 || diasPago is { Count: > 0 });
-        return new PlazosPago(genera, dias, Math.Max(1, forma?.NumeroPlazos ?? 1), Math.Max(0, forma?.DiasEntrePlazos ?? 0), diasPago);
+        var tramos = forma is { GeneraVencimiento: true, Tramos.Count: > 0 } ? forma.Tramos : null;
+        return new PlazosPago(genera, dias, Math.Max(1, forma?.NumeroPlazos ?? 1), Math.Max(0, forma?.DiasEntrePlazos ?? 0), diasPago,
+            forma is { GeneraVencimiento: true, FinDeMes: true }, tramos);
     }
 
     /// <summary>Fecha del primer vencimiento (la del documento si es al contado).</summary>
     public DateOnly PrimerVencimiento(DateOnly fechaDocumento) =>
-        CalendarioVencimientos.FechasConDiasPago(fechaDocumento, GeneraVencimiento, DiasPrimerPlazo, 1, 0, DiasPago)[0];
+        CalendarioVencimientos.FechasConDiasPago(fechaDocumento, GeneraVencimiento, DiasPrimerPlazo, NumeroPlazos, DiasEntrePlazos, DiasPago, FinDeMes, Tramos)[0];
+
+    /// <summary>Fecha del último vencimiento (la del documento si es al contado).</summary>
+    public DateOnly UltimoVencimiento(DateOnly fechaDocumento) =>
+        CalendarioVencimientos.FechasConDiasPago(fechaDocumento, GeneraVencimiento, DiasPrimerPlazo, NumeroPlazos, DiasEntrePlazos, DiasPago, FinDeMes, Tramos)[^1];
 
     /// <summary>Reparte <paramref name="total"/> en los vencimientos de estos plazos.</summary>
     public IReadOnlyList<Vencimiento> Calcular(decimal total, DateOnly fechaDocumento) =>
-        CalendarioVencimientos.CalcularConDiasPago(total, fechaDocumento, GeneraVencimiento, DiasPrimerPlazo, NumeroPlazos, DiasEntrePlazos, DiasPago);
+        CalendarioVencimientos.CalcularConDiasPago(total, fechaDocumento, GeneraVencimiento, DiasPrimerPlazo, NumeroPlazos, DiasEntrePlazos, DiasPago, FinDeMes, Tramos);
 }

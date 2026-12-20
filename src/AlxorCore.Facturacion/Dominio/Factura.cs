@@ -157,6 +157,21 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         }
     }
 
+    public const int LongitudMaximaFormaPago = 80;
+
+    /// <summary>Forma de pago con la que se emitió (la indicada, la de las condiciones o la habitual del cliente). Null = sin forma.</summary>
+    public Guid? FormaPagoId { get; private set; }
+
+    /// <summary>Nombre de la forma de pago al emitir, congelado para el impreso. Null = sin forma de pago.</summary>
+    public string? FormaPagoNombre { get; private set; }
+
+    /// <summary>Fija la forma de pago de la factura (id y nombre congelados). Sin id, solo el texto (p. ej. un contado forzado).</summary>
+    public void EstablecerFormaPago(Guid? formaPagoId, string? nombre)
+    {
+        FormaPagoId = formaPagoId is { } f && f != Guid.Empty ? f : null;
+        FormaPagoNombre = Recortar(nombre, LongitudMaximaFormaPago);
+    }
+
     public const int LongitudMaximaDireccionEnvio = 300;
 
     /// <summary>Almacén de salida de la mercancía de esta factura (dimensión logística). Null = sin almacén.</summary>
@@ -321,10 +336,11 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     /// siguiente de esos días). Se llama tras emitir, con el total ya calculado; deja también
     /// <see cref="FechaVencimiento"/> en la fecha del último plazo.
     /// </summary>
-    public void GenerarVencimientos(bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago)
+    public void GenerarVencimientos(bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago,
+        bool finDeMes = false, IReadOnlyList<TramoVencimiento>? tramos = null)
     {
         _vencimientos.Clear();
-        var calc = CalendarioVencimientos.CalcularConDiasPago(Total, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago);
+        var calc = CalendarioVencimientos.CalcularConDiasPago(Total, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos);
         var n = 1;
         foreach (var v in calc)
         {

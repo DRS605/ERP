@@ -18,9 +18,9 @@ public sealed class PagosAutomaticos : IPagosAutomaticos
         _pago = pago;
     }
 
-    public Task RegistrarCobroTotalAsync(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, CancellationToken ct = default) =>
-        _cobro.EjecutarAsync(empresaId, new RegistrarCobroComando(facturaId, importe, fecha, "Contado"), ct);
+    public Task RegistrarCobroTotalAsync(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default) =>
+        _cobro.EjecutarAsync(empresaId, new RegistrarCobroComando(facturaId, importe, fecha, string.IsNullOrWhiteSpace(metodo) ? "Contado" : metodo), ct);
 
-    public Task RegistrarPagoTotalAsync(Guid empresaId, Guid gastoId, decimal importe, DateOnly fecha, CancellationToken ct = default) =>
-        _pago.EjecutarAsync(empresaId, new RegistrarPagoComando(gastoId, importe, fecha, "Contado"), ct);
+    public Task RegistrarPagoTotalAsync(Guid empresaId, Guid gastoId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default) =>
+        _pago.EjecutarAsync(empresaId, new RegistrarPagoComando(gastoId, importe, fecha, string.IsNullOrWhiteSpace(metodo) ? "Contado" : metodo), ct);
 }

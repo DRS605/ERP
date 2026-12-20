@@ -285,6 +285,13 @@ public sealed class RegistrarGasto
             return Resultado.Fallo<GastoDto>(Error.NoEncontrado("forma_pago.no_encontrada", "La forma de pago no existe."));
         }
 
+        var usoFormaPago = FormaDePago(formaPago, comando.FormaPagoId is not null);
+        if (usoFormaPago.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(usoFormaPago.Error);
+        }
+
+        formaPago = usoFormaPago.Valor;
         var plazos = PlazosDelGasto(formaPago, condiciones);
 
         var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
@@ -318,7 +325,7 @@ public sealed class RegistrarGasto
         // usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         gasto.Valor.EstablecerActividad(comando.ActividadNegocioId ?? actividadNegocioId);
         gasto.Valor.EstablecerCentroCoste(comando.CentroCosteId);
-        gasto.Valor.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago);
+        gasto.Valor.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago, plazos.FinDeMes, plazos.Tramos);
 
         // Control de riesgo del proveedor (antes de guardar). Configurable por empresa: avisar o bloquear.
         string? avisoRiesgo = null;
@@ -375,7 +382,7 @@ public sealed class RegistrarGasto
             }
             else
             {
-                await _pagos.RegistrarPagoTotalAsync(empresaId, g.Id, g.Total, g.Fecha, ct).ConfigureAwait(false);
+                await _pagos.RegistrarPagoTotalAsync(empresaId, g.Id, g.Total, g.Fecha, MetodoPagoAutomatico(formaPago), ct).ConfigureAwait(false);
             }
         }
 
@@ -389,6 +396,26 @@ public sealed class RegistrarGasto
     /// </summary>
     internal static PlazosPago PlazosDelGasto(FormaPagoDto? formaPago, CondicionesTerceroEnEmpresa? condiciones) =>
         formaPago?.RegistrarPagoAutomatico == true ? PlazosPago.Contado : PlazosPago.Resolver(formaPago, condiciones);
+
+    /// <summary>
+    /// La forma de pago que vale para un gasto: una solo de cobros no se puede indicar (error si se eligió a mano) y,
+    /// si viene de la ficha o de las condiciones del proveedor, se ignora.
+    /// </summary>
+    internal static Resultado<FormaPagoDto?> FormaDePago(FormaPagoDto? formaPago, bool indicada)
+    {
+        if (formaPago is null || MediosPago.ValeParaPagos(formaPago.Uso))
+        {
+            return Resultado.Ok(formaPago);
+        }
+
+        return indicada
+            ? Resultado.Fallo<FormaPagoDto?>(Error.Validacion("forma_pago.uso_incompatible", $"La forma de pago «{formaPago.Nombre}» es solo para cobros a clientes; elige una de pago."))
+            : Resultado.Ok<FormaPagoDto?>(null);
+    }
+
+    /// <summary>Método del pago automático de una forma «ya pagada»: su medio (efectivo, tarjeta…) o «Contado».</summary>
+    internal static string MetodoPagoAutomatico(FormaPagoDto? forma) =>
+        forma is null || forma.Medio == MedioPago.NoIndicado ? "Contado" : MediosPago.Etiqueta(forma.Medio);
 
     /// <summary>NIF del proveedor de la ficha: el fiscal o, si no tiene, el NIF-IVA (proveedor extranjero).</summary>
     internal static string? NifDeFicha(ProveedorDto proveedor) =>
@@ -720,6 +747,14 @@ public sealed class ModificarGasto
             return Resultado.Fallo<GastoDto>(Error.NoEncontrado("forma_pago.no_encontrada", "La forma de pago no existe."));
         }
 
+        var usoFormaPago = RegistrarGasto.FormaDePago(formaPago, comando.FormaPagoId is not null && comando.FormaPagoId != formaAnterior);
+        if (usoFormaPago.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(usoFormaPago.Error);
+        }
+
+        formaPago = usoFormaPago.Valor ?? (formaPago is not null && formaPago.Id == formaAnterior ? formaPago : null);
+
         var r = gasto.Modificar(comando.Concepto, comando.Fecha, comando.ProveedorId, proveedorTexto, _reloj);
         if (r.EsFallo)
         {
@@ -730,7 +765,7 @@ public sealed class ModificarGasto
         if (gasto.Fecha != fechaAnterior || cambiaProveedor || formaPago?.Id != formaAnterior)
         {
             var plazos = RegistrarGasto.PlazosDelGasto(formaPago, condiciones);
-            gasto.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago);
+            gasto.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago, plazos.FinDeMes, plazos.Tramos);
         }
 
         var factura = gasto.EstablecerFacturaProveedor(comando.NumeroFacturaProveedor, proveedorNif);

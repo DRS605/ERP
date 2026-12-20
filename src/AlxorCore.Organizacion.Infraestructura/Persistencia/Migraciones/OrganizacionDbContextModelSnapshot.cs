@@ -447,6 +447,14 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
 
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("")
+                        .HasColumnName("codigo");
+
                     b.Property<int?>("DiaPagoFijo")
                         .HasColumnType("integer")
                         .HasColumnName("dia_pago_fijo");
@@ -465,9 +473,23 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
 
+                    b.Property<bool>("FinDeMes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("fin_de_mes");
+
                     b.Property<bool>("GeneraVencimiento")
                         .HasColumnType("boolean")
                         .HasColumnName("genera_vencimiento");
+
+                    b.Property<string>("Medio")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("NoIndicado")
+                        .HasColumnName("medio");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -485,10 +507,28 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("registrar_pago_automatico");
 
+                    b.Property<string>("Tramos")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("tramos");
+
+                    b.Property<string>("Uso")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Ambos")
+                        .HasColumnName("uso");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId")
                         .HasDatabaseName("ix_forma_pago_empresa");
+
+                    b.HasIndex("EmpresaId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_forma_pago_empresa_codigo");
 
                     b.ToTable("forma_pago", "organizacion");
                 });

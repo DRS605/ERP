@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
@@ -131,12 +132,14 @@ public sealed class CarteraRemesable
     private readonly ICondicionesTerceros? _condiciones;
     private readonly IConsultaCuentasTerceros? _cuentasTerceros;
     private readonly IRepositorioCuentasBancarias? _bancos;
+    private readonly IConsultaFormasPago? _formasPago;
 
     public CarteraRemesable(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaTesoreria movimientos,
         IRepositorioCarteraInicial cartera, IRepositorioRemesas remesas, IConsultaMandatosSepa? mandatos = null, IReloj? reloj = null,
         ControlBloqueosTercero? bloqueos = null, ICondicionesTerceros? condiciones = null, IConsultaCuentasTerceros? cuentasTerceros = null,
-        IRepositorioCuentasBancarias? bancos = null)
+        IRepositorioCuentasBancarias? bancos = null, IConsultaFormasPago? formasPago = null)
     {
+        _formasPago = formasPago;
         _bloqueos = bloqueos;
         _condiciones = condiciones;
         _cuentasTerceros = cuentasTerceros;
@@ -198,6 +201,25 @@ public sealed class CarteraRemesable
 
         if (facturaIds.Count > 0)
         {
+            // Medio de cobro de cada forma de pago: una factura que se cobra por transferencia, efectivo… no va en una remesa de recibos.
+            var formas = new Dictionary<Guid, FormaPagoDto?>();
+            async Task<string?> MotivoMedioAsync(FacturaDto factura)
+            {
+                if (_formasPago is null || factura.FormaPagoId is not { } fp)
+                {
+                    return null;
+                }
+
+                if (!formas.TryGetValue(fp, out var forma))
+                {
+                    forma = await _formasPago.ObtenerAsync(fp, ct).ConfigureAwait(false);
+                    formas[fp] = forma;
+                }
+
+                return forma is null || MediosPago.AdmiteRemesaRecibos(forma.Medio) ? null
+                    : $"se cobra por {MediosPago.EnFrase(forma.Medio)} (forma de pago «{factura.FormaPagoNombre ?? forma.Nombre}»), no con recibo domiciliado.";
+            }
+
             var liquidado = await _movimientos.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturaIds, ct).ConfigureAwait(false);
             var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, facturaIds, ct).ConfigureAwait(false);
             foreach (var id in facturaIds.Distinct())
@@ -218,7 +240,8 @@ public sealed class CarteraRemesable
                 IReadOnlyList<VencimientoFacturaDto> plazos = vencimientos.TryGetValue(id, out var vs) && vs.Count > 0 ? vs : [new VencimientoFacturaDto(1, f.FechaVencimiento, f.Total)];
                 var cliente = await ClienteAsync(f.ClienteId.Value).ConfigureAwait(false);
                 resultado.Add(DocumentoRemesable.Crear(TipoDocumentoTesoreria.Factura, id, f.NumeroCompleto, f.ClienteId, cliente?.Nombre ?? f.ClienteNombre,
-                    cliente, formato, plazos, liquidado.GetValueOrDefault(id), vivas.GetValueOrDefault((TipoDocumentoTesoreria.Factura, id)) ?? []));
+                    cliente, formato, plazos, liquidado.GetValueOrDefault(id), vivas.GetValueOrDefault((TipoDocumentoTesoreria.Factura, id)) ?? [])
+                    with { MotivoMedio = await MotivoMedioAsync(f).ConfigureAwait(false) });
             }
         }
 
@@ -326,6 +349,9 @@ internal sealed record DocumentoRemesable(
     /// <summary>Bloqueo del cliente para cobros (su mensaje), si lo tiene: entonces no se domicilia.</summary>
     public string? Bloqueo { get; init; }
 
+    /// <summary>Por qué el medio de la forma de pago del documento no admite recibo domiciliado (transferencia, efectivo…), o null.</summary>
+    public string? MotivoMedio { get; init; }
+
     /// <summary>La cuenta del cliente por la que se le cobra en esta empresa (sus condiciones); null = la predeterminada.</summary>
     public CuentaPredeterminadaDto? CuentaCobro { get; init; }
 
@@ -364,6 +390,11 @@ internal sealed record DocumentoRemesable(
         if (Bloqueo is not null)
         {
             return new EleccionMandato(null, Bloqueo);
+        }
+
+        if (MotivoMedio is not null)
+        {
+            return new EleccionMandato(null, MotivoMedio);
         }
 
         if (ibanAbono is not null && BancoPropio is { } banco && !string.Equals(banco.Iban, ibanAbono, StringComparison.Ordinal))

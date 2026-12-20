@@ -459,6 +459,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha_vencimiento");
 
+                    b.Property<Guid?>("FormaPagoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forma_pago_id");
+
+                    b.Property<string>("FormaPagoNombre")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("forma_pago_nombre");
+
                     b.Property<string>("Huella")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")

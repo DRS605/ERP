@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
+import { etiquetaMedio, type MedioPago } from "../lib/formasPago";
 
 /** Un vencimiento de cobro que se puede remesar (o que ya va en una remesa). */
 interface Vencimiento {
@@ -18,13 +19,25 @@ interface BancoPropio { id: string; alias: string; iban: string; banco: string |
 /**
  * Un gasto con pago pendiente (se paga entero; «vence» es su primer plazo pendiente), con la cuenta del proveedor a la que
  * se le pagaría y si se puede pagar desde el banco de cargo elegido: «motivo» si no (pagos bloqueados o se le paga desde
- * otro banco propio), «motivoTransferencia» si no tiene una cuenta SEPA válida (el confirming sí lo admite).
+ * otro banco propio, o su medio no sale en un fichero: recibo domiciliado, pagaré, efectivo…), «motivoTransferencia» si no va
+ * por transferencia (sin cuenta SEPA válida o se le paga por confirming) y «motivoConfirming» si no va por confirming (se le
+ * paga por transferencia). «medio» es el de la forma de pago del gasto o, si no la dice, el habitual del proveedor.
  */
 interface GastoPagable {
   gastoId: string; concepto: string; numeroFacturaProveedor: string | null; proveedorId: string | null; proveedorNombre: string;
   fechaGasto: string; vence: string; plazosPendientes: number; totalPlazos: number; vencido: boolean; pendiente: number;
   iban: string | null; titular: string | null; bancoPagoId: string | null; bancoPago: string | null;
   pagable: boolean; motivo: string | null; transferible: boolean; motivoTransferencia: string | null; bloqueado?: boolean;
+  confirmable?: boolean; motivoConfirming?: string | null; medio?: MedioPago; formaPago?: string | null;
+}
+
+/** Medios que no salen en ningún fichero de pago (el gasto no es pagable por ellos). */
+const SIN_FICHERO: MedioPago[] = ["Domiciliacion", "Efectivo", "Tarjeta", "Cheque", "Pagare", "Compensacion"];
+
+/** «se cobra por transferencia (forma de pago «X»), no con recibo domiciliado.» → «Se cobra por transferencia». */
+function situacionCobro(motivo: string | null): string {
+  const m = /^se cobra por ([^(]+?) \(/.exec(motivo ?? "");
+  return m ? `Se cobra por ${m[1]}` : "Sin domiciliación";
 }
 interface LineaRemesa {
   id: string; descripcion: string; clienteNombre: string; fechaVencimiento: string; fechaCargo: string; importe: number;
@@ -150,7 +163,10 @@ export function Remesas() {
   const libreEn = useCallback((v: Vencimiento) => seleccionable(v) && delEsquema(v, esquemaRemesa), [esquemaRemesa]);
   const elegibles = useMemo(() => (vencimientos ?? []).filter(libreEn), [vencimientos, libreEn]);
   // Un gasto se puede pagar en el fichero si es pagable desde ese banco y, en transferencia, si el proveedor tiene cuenta SEPA.
-  const pagableEn = useCallback((g: GastoPagable) => g.pagable && (formato !== "transferencia" || g.transferible), [formato]);
+  const pagableEn = useCallback(
+    (g: GastoPagable) => g.pagable && (formato === "transferencia" ? g.transferible : g.confirmable !== false),
+    [formato],
+  );
   const gastosLibres = useMemo(() => (gastos ?? []).filter(pagableEn), [gastos, pagableEn]);
   const totalSel = useMemo(() => (pestana === "adeudos"
     ? (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).reduce((s, v) => s + v.pendiente, 0)
@@ -369,7 +385,7 @@ export function Remesas() {
                         </td>
                         <td style={celda}>
                           {v.remesaNumero != null && <span className="pill wait">En remesa nº {v.remesaNumero}</span>}
-                          {v.remesaNumero == null && !v.domiciliable && <span className="pill err" title={v.motivo ?? undefined}>Sin domiciliación</span>}
+                          {v.remesaNumero == null && !v.domiciliable && <span className="pill err" title={v.motivo ?? undefined}>{situacionCobro(v.motivo)}</span>}
                           {seleccionable(v) && !delEsquema(v, esquemaRemesa) && <span className="pill warn">Va en remesa {v.esquema}</span>}
                         </td>
                       </tr>
@@ -504,8 +520,19 @@ export function Remesas() {
                         <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(g.pendiente)}</td>
                         <td style={{ ...celda, whiteSpace: "nowrap" }}>{g.iban ? <span className="mono" title={g.titular ?? undefined}>{g.iban}</span> : "—"}</td>
                         <td style={{ ...celda, whiteSpace: "nowrap" }}>
-                          {!g.pagable && <span className={g.bloqueado ? "pill err" : "pill warn"} title={g.motivo ?? undefined}>{g.bloqueado ? "Pagos bloqueados" : "Otro banco de cargo"}</span>}
-                          {g.pagable && !g.transferible && <span className={formato === "transferencia" ? "pill err" : "pill"} title={g.motivoTransferencia ?? undefined}>Sin cuenta SEPA</span>}
+                          {!g.pagable && (
+                            <span className={g.bloqueado ? "pill err" : "pill warn"} title={g.motivo ?? undefined}>
+                              {g.bloqueado ? "Pagos bloqueados" : g.medio && SIN_FICHERO.includes(g.medio) ? `Se paga por ${etiquetaMedio(g.medio).toLowerCase()}` : "Otro banco de cargo"}
+                            </span>
+                          )}
+                          {g.pagable && !g.transferible && (
+                            <span className={formato === "transferencia" ? "pill err" : "pill"} title={g.motivoTransferencia ?? undefined}>
+                              {g.medio === "Confirming" ? "Por confirming" : "Sin cuenta SEPA"}
+                            </span>
+                          )}
+                          {g.pagable && g.confirmable === false && (
+                            <span className={formato === "confirming" ? "pill err" : "pill"} title={g.motivoConfirming ?? undefined}>Por transferencia</span>
+                          )}
                         </td>
                       </tr>
                     );

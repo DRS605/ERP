@@ -8,14 +8,17 @@ namespace AlxorCore.Organizacion.Dominio;
 public sealed record VencimientoCalculado(DateOnly Fecha, decimal Importe);
 
 /// <summary>
-/// Modalidad de pago de una empresa (contado, transferencia a 30 días, 30/60/90…). Define si el
-/// documento genera <b>vencimientos</b>, en cuántos <b>plazos</b> y con qué separación, si el pago se
-/// ajusta a un <b>día de pago fijo</b> del mes, y si al emitir/registrar el documento se registra el
-/// <b>pago automáticamente</b> (para las que ya están pagadas al contado).
+/// Modalidad de pago de una empresa (contado, transferencia a 30 días, recibo 30/60/90…). Tiene un
+/// <b>código</b> único, el <b>medio</b> con el que se cobra o paga (recibo domiciliado, transferencia,
+/// confirming, efectivo…) y su <b>uso</b> (cobros, pagos o ambos). Define si el documento genera
+/// <b>vencimientos</b>, en cuántos <b>plazos</b> y con qué separación, o con <b>tramos</b> de días y porcentaje
+/// propios; si cada vencimiento se lleva a <b>fin de mes</b> o a un <b>día de pago fijo</b>, y si al
+/// emitir/registrar el documento se registra el <b>pago automáticamente</b> (las que ya están pagadas al contado).
 /// </summary>
 public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaNombre = 80;
+    public const int LongitudMaximaCodigo = 10;
     public const int DiasMaximos = 3650;
     public const int PlazosMaximos = 36;
 
@@ -23,6 +26,8 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
         : base(id, Guid.Empty)
     {
         Nombre = null!;
+        Codigo = null!;
+        Tramos = [];
     }
 
     private FormaPago(Guid id, Guid empresaId, string nombre, bool generaVencimiento, int diasVencimiento, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo, bool registrarPagoAutomatico)
@@ -35,10 +40,30 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
         DiasEntrePlazos = diasEntrePlazos;
         DiaPagoFijo = diaPagoFijo;
         RegistrarPagoAutomatico = registrarPagoAutomatico;
+        Codigo = string.Empty;
+        Tramos = [];
         Activo = true;
     }
 
+    /// <summary>Código corto y único en la empresa (p. ej. «01», «REC30»). Se autonumera si no se indica.</summary>
+    public string Codigo { get; private set; }
+
     public string Nombre { get; private set; }
+
+    /// <summary>Medio con el que se cobra o paga: decide remesas, ficheros de pago y el método del cobro/pago registrado.</summary>
+    public MedioPago Medio { get; private set; }
+
+    /// <summary>Para qué se puede elegir: cobros a clientes, pagos a proveedores o ambos.</summary>
+    public UsoFormaPago Uso { get; private set; }
+
+    /// <summary>Cada vencimiento se lleva al último día de su mes (antes de los días de pago del tercero).</summary>
+    public bool FinDeMes { get; private set; }
+
+    /// <summary>
+    /// Plazos con días y porcentaje propios (p. ej. 20 % al contado y 80 % a 60 días). Vacío = plazos iguales con
+    /// <see cref="DiasVencimiento"/>, <see cref="NumeroPlazos"/> y <see cref="DiasEntrePlazos"/>.
+    /// </summary>
+    public IReadOnlyList<TramoVencimiento> Tramos { get; private set; }
 
     /// <summary>Si es <c>false</c>, el documento no genera un vencimiento abierto (se considera al contado).</summary>
     public bool GeneraVencimiento { get; private set; }
@@ -73,26 +98,44 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
                 return "Contado";
             }
 
-            var dias = Enumerable.Range(0, Math.Max(1, NumeroPlazos)).Select(i => DiasVencimiento + (i * DiasEntrePlazos));
-            var texto = string.Join("/", dias) + " días";
+            var texto = Tramos.Count > 0
+                ? string.Join(" · ", Tramos.Select(t => $"{Redondeo.FormatearCompacto(t.Porcentaje)} % a {t.Dias} d"))
+                : string.Join("/", Enumerable.Range(0, Math.Max(1, NumeroPlazos)).Select(i => DiasVencimiento + (i * DiasEntrePlazos))) + " días";
+            if (FinDeMes)
+            {
+                texto += ", fin de mes";
+            }
+
             return DiaPagoFijo is { } d ? $"{texto}, día {d}" : texto;
         }
     }
 
-    public static Resultado<FormaPago> Crear(Guid empresaId, string? nombre, bool generaVencimiento, int diasVencimiento, bool registrarPagoAutomatico, int numeroPlazos = 1, int diasEntrePlazos = 0, int? diaPagoFijo = null)
+    /// <summary>Crea una forma de pago. El código lo fija después quien la da de alta (autonumerado o el indicado).</summary>
+    public static Resultado<FormaPago> Crear(Guid empresaId, string? nombre, bool generaVencimiento, int diasVencimiento, bool registrarPagoAutomatico, int numeroPlazos = 1, int diasEntrePlazos = 0, int? diaPagoFijo = null,
+        MedioPago medio = MedioPago.NoIndicado, UsoFormaPago uso = UsoFormaPago.Ambos, bool finDeMes = false, IReadOnlyList<TramoVencimiento>? tramos = null)
     {
-        var error = Validar(ref nombre, ref diasVencimiento, generaVencimiento, ref numeroPlazos, ref diasEntrePlazos, diaPagoFijo);
+        var lista = tramos?.ToList() ?? [];
+        var error = Validar(ref nombre, ref diasVencimiento, generaVencimiento, ref numeroPlazos, ref diasEntrePlazos, diaPagoFijo, medio, uso, lista);
         if (error is not null)
         {
             return Resultado.Fallo<FormaPago>(error);
         }
 
-        return Resultado.Ok(new FormaPago(Guid.NewGuid(), empresaId, nombre!, generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo, registrarPagoAutomatico));
+        var forma = new FormaPago(Guid.NewGuid(), empresaId, nombre!, generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo, registrarPagoAutomatico)
+        {
+            Medio = medio,
+            Uso = uso,
+            FinDeMes = generaVencimiento && finDeMes,
+            Tramos = lista,
+        };
+        return Resultado.Ok(forma);
     }
 
-    public Resultado Actualizar(string? nombre, bool generaVencimiento, int diasVencimiento, bool registrarPagoAutomatico, int numeroPlazos = 1, int diasEntrePlazos = 0, int? diaPagoFijo = null)
+    public Resultado Actualizar(string? nombre, bool generaVencimiento, int diasVencimiento, bool registrarPagoAutomatico, int numeroPlazos = 1, int diasEntrePlazos = 0, int? diaPagoFijo = null,
+        MedioPago medio = MedioPago.NoIndicado, UsoFormaPago uso = UsoFormaPago.Ambos, bool finDeMes = false, IReadOnlyList<TramoVencimiento>? tramos = null)
     {
-        var error = Validar(ref nombre, ref diasVencimiento, generaVencimiento, ref numeroPlazos, ref diasEntrePlazos, diaPagoFijo);
+        var lista = tramos?.ToList() ?? [];
+        var error = Validar(ref nombre, ref diasVencimiento, generaVencimiento, ref numeroPlazos, ref diasEntrePlazos, diaPagoFijo, medio, uso, lista);
         if (error is not null)
         {
             return Resultado.Fallo(error);
@@ -105,10 +148,49 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
         DiasEntrePlazos = diasEntrePlazos;
         DiaPagoFijo = diaPagoFijo;
         RegistrarPagoAutomatico = registrarPagoAutomatico;
+        Medio = medio;
+        Uso = uso;
+        FinDeMes = generaVencimiento && finDeMes;
+        Tramos = lista;
         return Resultado.Ok();
     }
 
+    /// <summary>
+    /// Normaliza un código de forma de pago (mayúsculas, sin espacios a los lados) y comprueba que sea corto y
+    /// solo de letras, dígitos, guion, punto o barra baja. Vacío devuelve null (se autonumera).
+    /// </summary>
+    public static Resultado<string?> NormalizarCodigo(string? codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return Resultado.Ok<string?>(null);
+        }
+
+        var limpio = codigo.Trim().ToUpperInvariant();
+        if (limpio.Length > LongitudMaximaCodigo)
+        {
+            return Resultado.Fallo<string?>(Error.Validacion("forma_pago.codigo_largo", $"El código de la forma de pago tiene como mucho {LongitudMaximaCodigo} caracteres."));
+        }
+
+        if (!limpio.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_'))
+        {
+            return Resultado.Fallo<string?>(Error.Validacion("forma_pago.codigo_invalido", "El código de la forma de pago solo admite letras, dígitos, guion, punto y barra baja."));
+        }
+
+        return Resultado.Ok<string?>(limpio);
+    }
+
+    /// <summary>Fija el código ya normalizado y comprobado como único (ver <see cref="NormalizarCodigo"/>).</summary>
+    public void EstablecerCodigo(string codigo)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codigo);
+        Codigo = codigo;
+    }
+
     public void Desactivar() => Activo = false;
+
+    /// <summary>Vuelve a dejarla disponible para nuevos documentos.</summary>
+    public void Reactivar() => Activo = true;
 
     /// <summary>
     /// Reparte <paramref name="total"/> en los vencimientos de esta forma de pago a partir de
@@ -118,7 +200,7 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public IReadOnlyList<VencimientoCalculado> CalcularVencimientos(decimal total, DateOnly fechaBase) =>
         CalendarioVencimientos
-            .Calcular(total, fechaBase, GeneraVencimiento, DiasVencimiento, NumeroPlazos, DiasEntrePlazos, DiaPagoFijo)
+            .CalcularConDiasPago(total, fechaBase, GeneraVencimiento, DiasVencimiento, NumeroPlazos, DiasEntrePlazos, DiaPagoFijo is { } d ? [d] : null, FinDeMes, Tramos)
             .Select(v => new VencimientoCalculado(v.Fecha, v.Importe))
             .ToList();
 
@@ -126,8 +208,38 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
     public DateOnly FechaUltimoVencimiento(DateOnly fechaBase) =>
         CalcularVencimientos(0m, fechaBase)[^1].Fecha;
 
-    private static Error? Validar(ref string? nombre, ref int diasVencimiento, bool generaVencimiento, ref int numeroPlazos, ref int diasEntrePlazos, int? diaPagoFijo)
+    private static Error? Validar(ref string? nombre, ref int diasVencimiento, bool generaVencimiento, ref int numeroPlazos, ref int diasEntrePlazos, int? diaPagoFijo,
+        MedioPago medio, UsoFormaPago uso, List<TramoVencimiento> tramos)
     {
+        if (!Enum.IsDefined(medio))
+        {
+            return Error.Validacion("forma_pago.medio_invalido", "El medio de pago no es válido.");
+        }
+
+        if (!Enum.IsDefined(uso))
+        {
+            return Error.Validacion("forma_pago.uso_invalido", "El uso de la forma de pago no es válido (cobros, pagos o ambos).");
+        }
+
+        if (!generaVencimiento)
+        {
+            tramos.Clear();
+        }
+
+        var errorTramos = ValidarTramos(tramos);
+        if (errorTramos is not null)
+        {
+            return errorTramos;
+        }
+
+        if (tramos.Count > 0)
+        {
+            // Con tramos, los plazos son los suyos: el primero da los días y no hay separación fija.
+            diasVencimiento = tramos[0].Dias;
+            numeroPlazos = tramos.Count;
+            diasEntrePlazos = 0;
+        }
+
         nombre = string.IsNullOrWhiteSpace(nombre) ? null : nombre.Trim();
         if (nombre is null)
         {
@@ -169,6 +281,46 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
         if (diaPagoFijo is < 1 or > 31)
         {
             return Error.Validacion("forma_pago.dia_pago_invalido", "El día de pago fijo debe estar entre 1 y 31.");
+        }
+
+        return null;
+    }
+
+    private static Error? ValidarTramos(List<TramoVencimiento> tramos)
+    {
+        if (tramos.Count == 0)
+        {
+            return null;
+        }
+
+        if (tramos.Count is < 2 or > PlazosMaximos)
+        {
+            return Error.Validacion("forma_pago.tramos_numero", $"Con porcentajes por plazo hacen falta entre 2 y {PlazosMaximos} plazos (para uno solo, usa los días del primer vencimiento).");
+        }
+
+        for (var i = 0; i < tramos.Count; i++)
+        {
+            var t = tramos[i];
+            if (t.Dias is < 0 or > DiasMaximos)
+            {
+                return Error.Validacion("forma_pago.tramo_dias", $"Los días del plazo {i + 1} deben estar entre 0 y {DiasMaximos}.");
+            }
+
+            if (i > 0 && t.Dias < tramos[i - 1].Dias)
+            {
+                return Error.Validacion("forma_pago.tramos_orden", $"Los plazos van en orden: el {i + 1} vence antes que el {i}.");
+            }
+
+            if (t.Porcentaje <= 0m || t.Porcentaje > 100m || decimal.Round(t.Porcentaje, 2) != t.Porcentaje)
+            {
+                return Error.Validacion("forma_pago.tramo_porcentaje", $"El porcentaje del plazo {i + 1} debe ser mayor que 0 y como mucho 100, con dos decimales.");
+            }
+        }
+
+        var suma = tramos.Sum(t => t.Porcentaje);
+        if (suma != 100m)
+        {
+            return Error.Validacion("forma_pago.tramos_suma", $"Los porcentajes de los plazos suman {Redondeo.FormatearCompacto(suma)} %; deben sumar 100 %.");
         }
 
         return null;

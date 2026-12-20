@@ -179,7 +179,7 @@ export function Facturas() {
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
     api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
     api.get<Comercial[]>("/comerciales").then(setComerciales).catch(() => setComerciales([]));
-    api.get<FormaPago[]>("/formas-pago").then(setFormasPago).catch(() => setFormasPago([]));
+    api.get<FormaPago[]>("/formas-pago?uso=cobros").then(setFormasPago).catch(() => setFormasPago([]));
     setCreando(true);
   }
 

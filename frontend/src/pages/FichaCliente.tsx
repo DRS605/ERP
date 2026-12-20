@@ -185,7 +185,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
     const lista = (ruta: string) => api.get<Opcion[]>(ruta).then((r) => r ?? []).catch(() => [] as Opcion[]);
     Promise.all([
       lista("/actividades"), lista("/comerciales"), lista("/tarifas"), lista("/zonas-reparto"),
-      lista("/transportistas"), lista("/formas-pago"), lista("/tipos-tercero"),
+      lista("/transportistas"), lista("/formas-pago?uso=cobros"), lista("/tipos-tercero"),
     ]).then(([actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos]) =>
       setMaestros({ actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos: tipos.filter((t) => t.ambito !== "Proveedor") }),
     );

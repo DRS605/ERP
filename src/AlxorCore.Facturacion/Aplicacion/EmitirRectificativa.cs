@@ -144,6 +144,7 @@ public sealed class EmitirRectificativa
 
         var r = rectificativa.Valor;
         r.EstablecerMencionFiscal(mencionFiscal);
+        r.EstablecerFormaPago(original.FormaPagoId, original.FormaPagoNombre);
         r.GenerarVencimientosComo(original.Vencimientos, original.Total);
         await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(r);

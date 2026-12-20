@@ -82,7 +82,7 @@ function respuesta(ruta: string) {
   if (ruta === "/clientes/c1/condiciones") return Promise.resolve(condicionesCliente);
   if (ruta === "/proveedores") return Promise.resolve([PROVEEDOR]);
   if (ruta === "/proveedores/p1/condiciones") return Promise.resolve(condicionesProveedor);
-  if (ruta === "/formas-pago") return Promise.resolve(FORMAS);
+  if (ruta.startsWith("/formas-pago")) return Promise.resolve(FORMAS);
   if (ruta === "/tesoreria/cuentas-bancarias/opciones") return Promise.resolve(BANCOS_PROPIOS);
   if (ruta === "/series") return Promise.resolve(SERIES);
   if (ruta === "/series/asignaciones") return Promise.resolve(asignaciones);

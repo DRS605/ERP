@@ -10,7 +10,7 @@ import { CentrosCoste } from "./CentrosCoste";
 import { Caracteristicas } from "./Caracteristicas";
 
 const DATOS: Record<string, unknown[]> = {
-  "/formas-pago": [{ id: "1", nombre: "30/60/90", generaVencimiento: true, diasVencimiento: 30, registrarPagoAutomatico: false, activo: true, numeroPlazos: 3, diasEntrePlazos: 30, diaPagoFijo: null, resumenPlazos: "3 plazos (30/60/90)" }],
+  "/formas-pago?inactivas=true": [{ id: "1", codigo: "01", medio: "Domiciliacion", uso: "Cobros", finDeMes: false, tramos: [], nombre: "30/60/90", generaVencimiento: true, diasVencimiento: 30, registrarPagoAutomatico: false, activo: true, numeroPlazos: 3, diasEntrePlazos: 30, diaPagoFijo: null, resumenPlazos: "3 plazos (30/60/90)" }],
   "/centros-coste": [{ id: "1", codigo: "CC01", nombre: "Oficina", activo: true }],
   "/caracteristicas": [{ id: "1", nombre: "Talla", valores: ["S", "M", "L"], activa: true }],
 };

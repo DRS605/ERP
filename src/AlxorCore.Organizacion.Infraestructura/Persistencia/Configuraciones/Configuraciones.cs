@@ -1,7 +1,9 @@
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Dominio;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Configuraciones;
 
@@ -241,10 +243,46 @@ internal sealed class ConfiguracionFormaPago : IEntityTypeConfiguration<FormaPag
         builder.Property(f => f.DiaPagoFijo).HasColumnName("dia_pago_fijo");
         builder.Property(f => f.RegistrarPagoAutomatico).HasColumnName("registrar_pago_automatico").IsRequired();
         builder.Property(f => f.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(f => f.Codigo).HasColumnName("codigo").HasMaxLength(FormaPago.LongitudMaximaCodigo).IsRequired().HasDefaultValue(string.Empty);
+        builder.Property(f => f.Medio).HasColumnName("medio").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(MedioPago.NoIndicado);
+        builder.Property(f => f.Uso).HasColumnName("uso").HasMaxLength(10).HasConversion<string>().IsRequired().HasDefaultValue(UsoFormaPago.Ambos);
+        builder.Property(f => f.FinDeMes).HasColumnName("fin_de_mes").IsRequired().HasDefaultValue(false);
+        builder.Property(f => f.Tramos).HasColumnName("tramos").HasMaxLength(1000).IsRequired()
+            .HasConversion(TramosFormaPago.Conversor, TramosFormaPago.Comparador);
         builder.HasIndex(f => f.EmpresaId).HasDatabaseName("ix_forma_pago_empresa");
+        builder.HasIndex(f => new { f.EmpresaId, f.Codigo }).IsUnique().HasDatabaseName("ux_forma_pago_empresa_codigo");
         builder.Ignore(f => f.EventosDominio);
         builder.Ignore(f => f.ResumenPlazos);
     }
+}
+
+/// <summary>
+/// Los tramos de una forma de pago en una columna de texto: «días:porcentaje» separados por «;» (p. ej.
+/// «30:50;90:50»), con punto decimal. Vacío = sin tramos.
+/// </summary>
+internal static class TramosFormaPago
+{
+    public static readonly ValueConverter<IReadOnlyList<TramoVencimiento>, string> Conversor = new(
+        t => Escribir(t),
+        s => Leer(s));
+
+    public static readonly ValueComparer<IReadOnlyList<TramoVencimiento>> Comparador = new(
+        (a, b) => (a == null && b == null) || (a != null && b != null && a.SequenceEqual(b)),
+        t => t.Aggregate(0, (h, x) => HashCode.Combine(h, x.GetHashCode())),
+        t => t.ToList());
+
+    private static string Escribir(IReadOnlyList<TramoVencimiento> tramos) =>
+        tramos.Count == 0 ? string.Empty
+            : string.Join(';', tramos.Select(t => t.Dias.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + t.Porcentaje.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    private static IReadOnlyList<TramoVencimiento> Leer(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) ? Array.Empty<TramoVencimiento>()
+            : texto.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Split(':'))
+                .Select(p => new TramoVencimiento(
+                    int.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture),
+                    decimal.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture)))
+                .ToList();
 }
 
 internal sealed class ConfiguracionAjuste : IEntityTypeConfiguration<Ajuste>

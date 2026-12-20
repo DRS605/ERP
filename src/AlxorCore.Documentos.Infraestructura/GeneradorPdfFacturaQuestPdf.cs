@@ -79,6 +79,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         }
 
                         col.Item().AlignRight().Text($"Vencimiento: {factura.FechaVencimiento:dd/MM/yyyy}");
+                        if (!string.IsNullOrWhiteSpace(factura.FormaPagoNombre))
+                        {
+                            col.Item().AlignRight().Text($"Forma de pago: {factura.FormaPagoNombre}");
+                        }
+
                         if (!string.IsNullOrWhiteSpace(factura.Referencia))
                         {
                             col.Item().AlignRight().Text($"Ref.: {factura.Referencia}");
@@ -274,6 +279,19 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             totales.Item().AlignRight().Text($"TOTAL: {Redondeo.Formatear(factura.Total)} €").Bold().FontSize(13).FontColor(color);
                         });
                     });
+
+                    // Plazos de cobro cuando son varios: fecha e importe de cada vencimiento (la cabecera dice el último).
+                    if (factura.Vencimientos is { Count: > 1 } plazos)
+                    {
+                        col.Item().PaddingTop(12).Column(venc =>
+                        {
+                            venc.Item().Text("Vencimientos").Bold().FontSize(9);
+                            foreach (var plazo in plazos)
+                            {
+                                venc.Item().Text($"{plazo.Numero}. {plazo.Fecha:dd/MM/yyyy}: {Redondeo.Formatear(plazo.Importe)} €").FontSize(9);
+                            }
+                        });
+                    }
 
                     // Observaciones de la factura (notas visibles para el cliente).
                     if (!string.IsNullOrWhiteSpace(factura.Observaciones))

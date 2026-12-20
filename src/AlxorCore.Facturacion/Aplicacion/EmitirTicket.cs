@@ -1,6 +1,7 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -127,6 +128,16 @@ public sealed class EmitirTicket
         FormaPagoDto? formaPago = formaPagoId is { } fpid
             ? await _formasPago.ObtenerAsync(fpid, ct).ConfigureAwait(false)
             : null;
+        if (formaPago is not null && !MediosPago.ValeParaCobros(formaPago.Uso))
+        {
+            if (comando.FormaPagoId is not null)
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Validacion("forma_pago.uso_incompatible",
+                    $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; elige una de cobro."));
+            }
+
+            formaPago = null;
+        }
 
         // En el TPV los precios de venta son CON IVA incluido (precio de estantería): el ticket se
         // calcula desglosando hacia atrás para que el total cuadre al céntimo con lo que paga el cliente.
@@ -163,6 +174,7 @@ public sealed class EmitirTicket
         }
 
         ticket.Valor.EstablecerMencionFiscal(mencionFiscal);
+        ticket.Valor.EstablecerFormaPago(formaPago?.Id, formaPago?.Nombre);
         await RegistroVerifactu.AplicarAsync(empresaId, ticket.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(ticket.Valor);
 
@@ -198,7 +210,7 @@ public sealed class EmitirTicket
 
         if (formaPago?.RegistrarPagoAutomatico == true)
         {
-            await _pagos.RegistrarCobroTotalAsync(empresaId, t.Id, t.Total, t.FechaEmision, ct).ConfigureAwait(false);
+            await _pagos.RegistrarCobroTotalAsync(empresaId, t.Id, t.Total, t.FechaEmision, EmitirFactura.MetodoPagoAutomatico(formaPago), ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(FacturaDto.Desde(t));

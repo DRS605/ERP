@@ -110,7 +110,7 @@ function respuesta(ruta: string) {
   if (ruta === "/proveedores") return Promise.resolve([PROVEEDOR]);
   if (ruta === "/comerciales") return Promise.resolve([{ id: "co1", nombre: "Marta Ruiz", activo: true }, { id: "co2", nombre: "Jorge Gil", activo: true }]);
   if (ruta === "/zonas-reparto") return Promise.resolve([{ id: "z1", nombre: "Centro", codigo: "Z1", activa: true }]);
-  if (ruta === "/formas-pago") return Promise.resolve([{ id: "fp1", nombre: "Recibo 30 días", activo: true }]);
+  if (ruta.startsWith("/formas-pago")) return Promise.resolve([{ id: "fp1", nombre: "Recibo 30 días", activo: true }]);
   if (ruta === "/tipos-tercero") return Promise.resolve([{ id: "t1", nombre: "Mayorista", ambito: "Cliente", activo: true }]);
   if (ruta === "/impuestos/claves-retencion") return Promise.resolve([{ codigo: "H02", nombre: "Agricultura", modelo: 111 }]);
   if (ruta === "/tipos-iva") return Promise.resolve(TIPOS_IVA);

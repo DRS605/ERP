@@ -1,99 +1,130 @@
-# Formas de pago (vencimiento y pago automático)
+# Formas de pago (código, medio, uso, plazos y pago automático)
 
-Catálogo de **modalidades de pago** por empresa que determina, al emitir/registrar un documento, si
-genera un **vencimiento** abierto y si el **cobro/pago** se registra en el acto. Resuelve el caso de
-«una factura que no lleva vencimiento porque ya está pagada», sin obligar a que todos los documentos
-funcionen igual: cada cliente/proveedor puede tener su forma habitual y se puede cambiar en cada
-documento.
+Catálogo de **modalidades de cobro y pago** por empresa. Cada forma dice **con qué medio** se cobra o se
+paga (recibo domiciliado, transferencia, confirming, pagaré, efectivo…), **para qué vale** (cobros a
+clientes, pagos a proveedores o ambos), **cuándo vence** (al contado, en plazos iguales o con un
+porcentaje por plazo, a fin de mes y en un día de pago fijo) y si el documento se da **por cobrado o
+pagado** al emitirlo. Cada cliente y proveedor tiene su forma habitual (y la de sus condiciones en cada
+empresa), y se puede cambiar en cada documento.
 
-El catálogo vive en el módulo **Organización** (como las series). El pago automático se registra a
-través del puerto `IPagosAutomaticos` (en `AlxorCore.Nucleo`), implementado por **Tesorería**, y lo
-consumen **Facturación** (ventas y tickets) y **Gastos** (compras).
+El catálogo vive en el módulo **Organización** (como las series). El cálculo de fechas e importes está en
+`AlxorCore.Nucleo.Comun.CalendarioVencimientos`, y el medio y el uso en `AlxorCore.Nucleo.Comun.MediosPago`,
+que comparten Facturación, Gastos y Tesorería. El pago automático se registra a través del puerto
+`IPagosAutomaticos`, implementado por **Tesorería**.
 
 ## Modelo
 
-`FormaPago` { Nombre, **GeneraVencimiento**, **DiasVencimiento**, **RegistrarPagoAutomatico**, Activo }.
-Multiempresa (RLS por empresa). Se desactiva en vez de borrarse, para preservar el histórico.
+`FormaPago` { **Codigo**, Nombre, **Medio**, **Uso**, GeneraVencimiento, DiasVencimiento, NumeroPlazos,
+DiasEntrePlazos, DiaPagoFijo, **FinDeMes**, **Tramos**, RegistrarPagoAutomatico, Activo }.
+Multiempresa (RLS por empresa). Se desactiva en vez de borrarse, y se puede **reactivar**.
 
-- **GeneraVencimiento = false** → el documento no crea un vencimiento aplazado (vence el mismo día de
-  emisión, «al contado»).
-- **GeneraVencimiento = true** → el vencimiento se fija a `fecha + DiasVencimiento`.
-- **RegistrarPagoAutomatico = true** → al emitir/registrar se registra el cobro/pago por el **total**
-  en la fecha del documento (queda saldado, fuera de la cartera y de la previsión). Se deja en
-  `false` cuando el pago se registra aparte, para **no duplicarlo**.
+| Campo | Qué es |
+|---|---|
+| `Codigo` | Hasta 10 caracteres (letras, dígitos, `-`, `.`, `_`), en mayúsculas y **único en la empresa**, también frente a las desactivadas. Vacío al dar de alta → el siguiente numérico con dos cifras (`01`, `02`…). Editar sin código lo conserva. |
+| `Medio` | `NoIndicado`, `Transferencia`, `Domiciliacion` (recibo domiciliado), `Confirming`, `Pagare`, `Efectivo`, `Tarjeta`, `Cheque`, `Compensacion`, `Otro`. Decide en qué fichero bancario va (ver abajo). La numeración coincide con el medio habitual del proveedor (`FormaPago` de Terceros, que suma `Cheque` y `Compensacion`). |
+| `Uso` | `Ambos`, `Cobros` (solo clientes) o `Pagos` (solo proveedores). |
+| `GeneraVencimiento` | `false` = al contado: vence en la fecha del documento, sin plazos, fin de mes ni día fijo. |
+| `DiasVencimiento`, `NumeroPlazos` (1–36), `DiasEntrePlazos` | **Plazos iguales**: 30 / 3 / 30 = 30/60/90 días; el último plazo absorbe el redondeo. |
+| `Tramos` | **Porcentaje por plazo**: de 2 a 36 tramos `{dias, porcentaje}` (días de 0 a 3650 en orden no decreciente; porcentajes > 0, con 2 decimales, que suman **100**). Con tramos, `DiasVencimiento` es el del primero, `NumeroPlazos` su número y `DiasEntrePlazos` 0. Ej.: 30 % a 0 días y 70 % a 60. |
+| `FinDeMes` | Cada vencimiento pasa al último día de su mes. Se aplica **antes** del día de pago fijo (30 días fin de mes, día 10 → el 10 del mes siguiente). |
+| `DiaPagoFijo` | 1–31: cada vencimiento se mueve a ese día del mes (si ya pasó, al mes siguiente). |
+| `RegistrarPagoAutomatico` | Al emitir/registrar se registra el cobro o pago por el **total** en la fecha del documento, con el **medio** como método (entra así en el cierre de caja: «Efectivo», «Tarjeta»…; «Contado» si no tiene medio). |
 
-Ejemplos: «Contado (pagado)» = no genera vencimiento + registra el pago; «Contado (registro manual)»
-= no genera vencimiento + no registra el pago (lo registras tú); «Transferencia 30 días» = genera
-vencimiento a 30 días + no registra el pago.
+`ResumenPlazos` lo dice en una línea: «Contado», «30/60/90 días», «30 % a 0 d · 70 % a 60 d, fin de mes»,
+«30 días, día 10».
+
+## Efectos en tesorería: el medio decide el fichero
+
+| Medio | Remesa de recibos (cobros) | Transferencias SEPA (pagos) | Confirming (pagos) |
+|---|---|---|---|
+| Sin indicar / Otro | sí | sí | sí |
+| Recibo domiciliado | **sí** | no: lo carga el proveedor | no |
+| Transferencia | no | **sí** | no |
+| Confirming | no | no | **sí** |
+| Pagaré, Efectivo, Tarjeta, Cheque, Compensación | no | no | no |
+
+- **Cobros**: una factura cuya forma no admite recibos sale en la cartera de remesas como no domiciliable,
+  con el motivo «se cobra por transferencia (forma de pago «Transferencia 30»), no con recibo domiciliado.»
+- **Pagos** (`GET /tesoreria/pagos/pendientes`): el medio es el de la forma del gasto o, si no la tiene (o
+  no dice medio), el **habitual del proveedor**. Cada gasto dice `medio`, `formaPago`, `pagable`/`motivo`
+  (recibo domiciliado, pagaré… no salen en ningún fichero), `transferible`/`motivoTransferencia` y
+  `confirmable`/`motivoConfirming`. Las transferencias y el confirming dejan fuera, con el motivo, lo que no es de su medio.
 
 ## Cómo se resuelve al emitir/registrar
 
-1. Se toma la forma de pago **indicada** en el documento; si no, la **habitual del cliente/proveedor**
-   (`FormaPagoDefectoId`); si no hay ninguna, se mantiene el comportamiento anterior (vencimiento por
-   los días indicados en la factura, sin pago automático).
-2. **Ventas** (`EmitirFactura`, `EmitirTicket`): la forma fija la fecha de vencimiento y, si procede,
-   registra el **cobro** total.
-3. **Compras** (`RegistrarGasto`, y por tanto la contabilización de facturas recibidas de Recepción):
-   la forma (la indicada, la de las condiciones del proveedor en la empresa o su habitual) da los
-   **vencimientos** del gasto; si marca el pago automático, registra el **pago** total del gasto.
-4. Ventas y compras resuelven los plazos con el mismo `PlazosPago.Resolver` (Organización): forma,
-   condiciones del tercero en la empresa (días y días de pago del mes) y, sin forma, los días indicados.
+1. Se toma la forma **indicada** en el documento; si no, la de las **condiciones del tercero en la empresa**;
+   si no, su **habitual** (`FormaPagoDefectoId`); sin ninguna, los días indicados en el documento.
+2. **Uso**: una forma indicada que no vale (solo de pagos en una factura o un ticket; solo de cobros en un
+   gasto) → **400** `forma_pago.uso_incompatible`. Si viene de la ficha o de las condiciones, no se aplica
+   (se sigue como sin forma). Las condiciones del tercero no admiten una forma de otro uso
+   (`condiciones.forma_pago_uso`).
+3. **Ventas** (`EmitirFactura`, `EmitirTicket`): la factura guarda la forma (`FormaPagoId`,
+   `FormaPagoNombre`) y sus plazos (`Vencimientos`); vence con el **último** plazo. La rectificativa hereda
+   la forma de la original. Si el límite de riesgo obliga al contado, la forma queda «Contado (límite de
+   riesgo superado)».
+4. **Compras** (`RegistrarGasto` y su edición): igual, con las condiciones del proveedor.
+5. Ventas y compras resuelven los plazos con el mismo `PlazosPago.Resolver` (Organización): forma (con sus
+   tramos y fin de mes), condiciones del tercero en la empresa (días y días de pago del mes) y, sin forma,
+   los días indicados.
+6. **Impresa**: la factura en PDF dice «Forma de pago: …» en la cabecera y, con más de un plazo, el bloque
+   «Vencimientos» (n.º, fecha e importe de cada uno).
 
 ## API
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/formas-pago` | autenticado | Lista las formas de pago activas. |
-| `POST` | `/formas-pago` | `empresa.ajustes` | Crea una forma de pago. **201** |
-| `PUT` | `/formas-pago/{id}` | `empresa.ajustes` | Actualiza una forma de pago. |
-| `DELETE` | `/formas-pago/{id}` | `empresa.ajustes` | Desactiva una forma de pago. **204** |
+| `GET` | `/formas-pago` | autenticado | Lista las activas. `?uso=cobros\|pagos` deja las que valen para eso (las de `Ambos` también); `?inactivas=true` incluye las desactivadas. Uso desconocido → 400 `forma_pago.uso_invalido`. |
+| `GET` | `/formas-pago/{id}` | autenticado | Una forma de la empresa (también desactivada). **404** si no existe. |
+| `POST` | `/formas-pago/simulacion` | autenticado | `{forma, importe, fecha?}` → `{resumenPlazos, vencimientos: [{numero, fecha, importe, porcentaje}]}` sin guardar nada; la forma puede estar a medio escribir. Importe ≤ 0 → 400 `forma_pago.simulacion_importe`; forma mal definida → su error. |
+| `POST` | `/formas-pago` | `empresa.ajustes` | Crea. **201**. Código repetido → **409** `forma_pago.codigo_repetido` («El código «01» ya es de la forma de pago «Contado»»). |
+| `PUT` | `/formas-pago/{id}` | `empresa.ajustes` | Actualiza solo lo enviado. `activo: true` la reactiva, `false` la desactiva. |
+| `DELETE` | `/formas-pago/{id}` | `empresa.ajustes` | Desactiva. **204** |
 
-Además, `/facturas`, `/tickets` y `/gastos` aceptan `formaPagoId`; y `/clientes` y `/proveedores`
-aceptan `formaPagoDefectoId`.
+Errores de validación: `forma_pago.codigo_largo`, `codigo_invalido`, `medio_invalido`, `uso_invalido`,
+`nombre_vacio`, `dias_invalidos`, `plazos_invalidos`, `dias_entre_plazos_invalidos`, `dia_pago_invalido`,
+`tramos_numero`, `tramo_dias`, `tramos_orden`, `tramo_porcentaje`, `tramos_suma`.
+
+Además, `/facturas`, `/tickets` y `/gastos` aceptan `formaPagoId` (y `GET /facturas/{id}` devuelve
+`formaPagoId`, `formaPagoNombre` y `vencimientos`); `/clientes` y `/proveedores` aceptan `formaPagoDefectoId`.
 
 ## Persistencia
 
-- Tabla **`organizacion.forma_pago`** (RLS por empresa; índice por `empresa_id`).
-- Columna `forma_pago_defecto_id` en `terceros.cliente` y `terceros.proveedor`.
-- Migraciones: `FormasPago` (tabla + RLS) y `TerceroFormaPagoDefecto` (columnas).
+- Tabla **`organizacion.forma_pago`** (RLS por empresa): columnas `codigo`, `medio` y `uso` (texto),
+  `fin_de_mes`, `tramos` (texto `dias:porcentaje;…`, cultura invariante; vacío = sin tramos) e índice único
+  `ux_forma_pago_empresa_codigo` (empresa, código).
+- Migración `FormaPagoCompleta`: a las formas existentes les da código `01`, `02`… por empresa (por nombre)
+  y el medio que dice su nombre («recibo», «domiciliación» → recibo domiciliado; «transferencia»;
+  «confirming»; «pagaré»; «efectivo», «metálico»; «tarjeta»; «cheque», «talón»); el resto, sin indicar.
+- `facturacion.factura`: `forma_pago_id` y `forma_pago_nombre` (migración `FacturaFormaPago`).
+- `forma_pago_defecto_id` en `terceros.cliente` y `terceros.proveedor`.
 
 ## UI
 
-- **Ajustes → Formas de pago**: alta/edición/baja del catálogo, con el comportamiento resumido.
-- Selector **Forma de pago** al emitir factura, en el TPV y al registrar un gasto.
-- Selector **Forma de pago habitual** en la ficha de cliente y de proveedor.
+- **React → Formas de pago**: lista con código, nombre, medio, uso, vencimientos y «al emitir»; filtro
+  «Todas / De cobro / De pago», búsqueda e «Incluir inactivas». La **ficha** tiene dos pestañas:
+  - **Datos**: código (propone el siguiente), nombre, uso, medio (con lo que hace en remesas y ficheros) y
+    «Dar por cobrado o pagado al emitir el documento».
+  - **Vencimientos**: «Al contado / Plazos iguales / Porcentaje por plazo» (tabla de plazos con días y %,
+    añadir y quitar, suma), fin de mes y día de pago fijo; a la derecha, la **prueba de vencimientos** con
+    un importe y una fecha (la misma cuenta que al facturar).
+  - Pie: Desactivar / Reactivar.
+- La ficha se abre sola en `/app/ficha/forma-pago/{id|nuevo}`: la **interfaz clásica** (Ajustes → Formas de
+  pago, con código, medio, uso y vencimientos) la usa en un marco a pantalla completa; su antiguo diálogo se
+  ha retirado.
+- Los desplegables ofrecen solo las formas de su uso: factura y ficha/condiciones del cliente, de cobro;
+  gasto y ficha/condiciones del proveedor, de pago (React y clásica).
+- **Remesas**: los cobros que no van por recibo dicen «Se cobra por transferencia»; los pagos, «Se paga por
+  recibo domiciliado», «Por confirming» o «Por transferencia», y solo se eligen en el fichero de su medio.
+- El medio habitual del proveedor (ficha → Compra y pago) suma Cheque y Compensación.
 
 ## Tests
 
-- **Unitarios** (`FormaPagoTests`): contado sin vencimiento fuerza días a 0, nombre obligatorio, días
-  negativos inválidos, actualizar y desactivar.
-- **Integración** (`FormasPagoEndpointsTests`): contado con pago automático deja la factura liquidada
-  sin vencimiento abierto; contado sin pago automático la deja pendiente; forma aplazada fija el
-  vencimiento a N días; la forma por defecto del cliente se aplica sin indicarla; un gasto al contado
-  queda liquidado al registrarlo.
-
-## Futuro (documentado)
-
-Vencimientos en varios plazos (p. ej. 30/60/90) generando una cartera multiplazo (hoy es un único
-vencimiento por documento).
-
-## Plazos de pago múltiples
-
-Además del vencimiento único (días desde la fecha del documento), una forma de pago puede repartir el
-importe en **varios plazos** y ajustarlos a un **día de pago fijo** del mes:
-
-- **Número de plazos** (`NumeroPlazos`, 1–36): en cuántos vencimientos se reparte el importe (1 = pago
-  único).
-- **Días entre plazos** (`DiasEntrePlazos`): separación entre vencimientos consecutivos. Con
-  `DiasVencimiento = 30`, `NumeroPlazos = 3` y `DiasEntrePlazos = 30` se obtiene **30/60/90 días**.
-- **Día de pago fijo** (`DiaPagoFijo`, 1–31, opcional): cada vencimiento se mueve a ese día del mes (p.
-  ej. «siempre el día 5»); si el día ya pasó, salta al mes siguiente.
-
-El dominio expone `FormaPago.CalcularVencimientos(total, fechaBase)`, que reparte el total a partes
-iguales (el último plazo absorbe el redondeo, de modo que la suma cuadra con el total) y aplica el día de
-pago fijo. El resumen legible (`ResumenPlazos`, p. ej. «30/60/90 días, día 5» o «Contado») se muestra en
-el listado. El campo `dias_vencimiento` sigue siendo el del **primer** plazo.
-
-> Pendiente (otro incremento, afecta a la cartera): hoy la factura guarda **un** `FechaVencimiento`; para
-> persistir y proyectar los N vencimientos en la cartera de efectos hay que extender Factura y la
-> proyección de tesorería. El calculador y el maestro ya están listos para ese paso.
+- **Unitarios**: `FormaPagoTests` (contado, nombre, días, desactivar) y `FormaPagoCompletaTests` (20: tramos
+  —importes, fechas, plazos derivados, validaciones—, contado sin tramos ni fin de mes, fin de mes y su orden
+  con el día fijo, resumen, medio y uso, código —normalización, errores, siguiente—, `PlazosPago` con tramos,
+  simulación y la matriz de medios).
+- **Integración**: `FormasPagoEndpointsTests`, `FormasPagoPlazosEndpointsTests`, `CarteraMultiplazoEndpointsTests`
+  y `FormasPagoCompletasTests` (8: código autonumerado, único y normalizado; uso, consulta y reactivación;
+  tramos y simulación; factura con tramos, fin de mes, nombre y PDF; uso incompatible en factura, gasto y
+  condiciones; remesa de recibos por medio; pagos por medio y medio habitual; cobro automático en caja con su medio).
+- **React**: `formas-pago.test.tsx` (10) y `remesas-medios.test.tsx` (2). **Clásica**: `formasPago.test.ts` (3).

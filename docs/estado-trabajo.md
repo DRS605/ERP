@@ -865,6 +865,45 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - clásica `pagosCondiciones.test.ts` (5).
   - *Sigue:* T7 (formas de pago, maestros auxiliares, comercial/zona/transportista/tipos/agricultor e
     informes de terceros).
+- **T7a · Formas de pago completas.**
+  - *Antes:*
+    - la forma de pago solo tenía nombre, días, plazos iguales, día fijo y pago automático: ni código, ni
+      medio (recibo, transferencia, confirming…), ni uso (cobros o pagos), ni fin de mes, ni porcentajes
+      distintos por plazo («30 % a la firma y 70 % a 60»);
+    - la factura no guardaba su forma de pago ni la imprimía, ni sus plazos;
+    - cualquier forma valía para cualquier documento y las remesas y ficheros de pago no miraban el medio:
+      una factura «por transferencia» entraba en la remesa de recibos y un gasto «por recibo domiciliado» o
+      «pagaré» en las transferencias; el medio habitual del proveedor se guardaba y no se usaba;
+    - el cobro automático entraba en la caja como «Contado» siempre;
+    - la pantalla era un formulario plano sin prueba de lo que daba la forma.
+  - *Ahora:*
+    - **Modelo** (`FormaPago`): código único por empresa (autonumerado `01`, `02`…), medio, uso, fin de mes y
+      tramos con porcentaje (2–36, suman 100), validados con su motivo; reactivar; `ResumenPlazos` los dice.
+      Cálculo común en `CalendarioVencimientos` (tramos, fin de mes antes del día fijo) y `MediosPago`.
+    - **API**: `?uso=cobros|pagos`, `?inactivas=true`, `GET /formas-pago/{id}`, `POST /formas-pago/simulacion`,
+      409 por código repetido, `activo` en el PUT.
+    - **Documentos**: factura con `FormaPagoId`/`FormaPagoNombre` y sus vencimientos en el DTO y en el PDF;
+      vence con el último plazo; rectificativa hereda la forma; ticket y gasto igual. Una forma de otro uso
+      → 400 `forma_pago.uso_incompatible` (indicada) o se ignora (de la ficha); las condiciones del tercero no
+      la admiten (`condiciones.forma_pago_uso`).
+    - **Tesorería**: la remesa de recibos deja fuera lo que se cobra por otro medio; transferencias y
+      confirming solo pagan lo de su medio (forma del gasto o habitual del proveedor); el cobro o pago
+      automático lleva el medio como método (cierre de caja por medio).
+    - **Pantallas**: React «Formas de pago» (lista con filtro de uso e inactivas; ficha Datos/Vencimientos
+      con editor de porcentajes y prueba de vencimientos en vivo), también en `/app/ficha/forma-pago/…`
+      para la clásica (Ajustes → Formas de pago, su diálogo retirado); desplegables por uso en factura,
+      gasto y fichas; remesas dicen «Se cobra por…», «Se paga por…», «Por confirming», «Por transferencia».
+      El medio habitual del proveedor suma Cheque y Compensación.
+    - **Demo**: 8 formas (efectivo, transferencia 30, recibo 30, recibo 30/60/90, anticipo 30 % + 70 % a 60,
+      tarjeta, confirming 90, pagaré 60 fin de mes) asignadas a clientes y proveedores.
+    - Migraciones `FormaPagoCompleta` (códigos y medio deducido del nombre para las existentes) y
+      `FacturaFormaPago`.
+  - *Tests:*
+    - unitarios Organización `FormaPagoCompletaTests` (20);
+    - integración `FormasPagoCompletasTests` (8);
+    - React `formas-pago.test.tsx` (10) y `remesas-medios.test.tsx` (2); ajustados los que piden `/formas-pago`;
+    - clásica `formasPago.test.ts` (3).
+  - *Sigue:* T7b, comercial completo.
 
 ## Hecho y pusheado (últimos incrementos)
 

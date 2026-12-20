@@ -184,6 +184,13 @@ public sealed class EmitirFactura
     public static DateOnly CalcularVencimiento(DateOnly fechaEmision, int dias, IReadOnlyCollection<int>? diasPago) =>
         CalendarioVencimientos.AjustarADiasPago(fechaEmision.AddDays(Math.Max(0, dias)), diasPago);
 
+    /// <summary>
+    /// Método con el que se registra el cobro o pago automático de una forma «ya pagada»: el medio de la forma
+    /// (efectivo, tarjeta…), para que el cierre de caja lo desglose; sin medio, «Contado».
+    /// </summary>
+    public static string MetodoPagoAutomatico(FormaPagoDto? forma) =>
+        forma is null || forma.Medio == MedioPago.NoIndicado ? "Contado" : MediosPago.Etiqueta(forma.Medio);
+
     public Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, CancellationToken ct = default)
         => EjecutarAsync(empresaId, comando, Guid.Empty, ct);
 
@@ -332,6 +339,19 @@ public sealed class EmitirFactura
         FormaPagoDto? formaPago = formaPagoId is { } fpid
             ? await _formasPago.ObtenerAsync(fpid, ct).ConfigureAwait(false)
             : null;
+        // Una forma de pago solo para pagos a proveedores no se puede indicar en una factura emitida; si viene de la
+        // ficha o de las condiciones del cliente (cambió después), se ignora y la factura queda sin forma.
+        if (formaPago is not null && !MediosPago.ValeParaCobros(formaPago.Uso))
+        {
+            if (comando.FormaPagoId is not null)
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Validacion("forma_pago.uso_incompatible",
+                    $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; elige una de cobro."));
+            }
+
+            formaPago = null;
+        }
+
         // Plazos (los mismos que en los gastos, ver PlazosPago.Resolver): días, plazos y separación de la forma
         // de pago; sin forma, los días de las condiciones o los del comando. Los días de pago del cliente en
         // esta empresa mandan sobre el día fijo de la forma; una forma al contado no se mueve. Cada plazo de la
@@ -339,11 +359,14 @@ public sealed class EmitirFactura
         var plazos = PlazosPago.Resolver(formaPago, condiciones, comando.DiasVencimiento ?? 0);
         var diasVencimiento = plazos.DiasPrimerPlazo;
         var diasPago = plazos.DiasPago;
-        var fechaVencimiento = CalcularVencimiento(fechaEmision, diasVencimiento, diasPago);
+        var fechaVencimiento = plazos.UltimoVencimiento(fechaEmision);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? cliente.PorcentajeIrpfDefecto;
         var generaVencimiento = plazos.GeneraVencimiento;
         var numeroPlazos = plazos.NumeroPlazos;
         var diasEntrePlazos = plazos.DiasEntrePlazos;
+        var finDeMes = plazos.FinDeMes;
+        var tramos = plazos.Tramos;
+        string? formaPagoNombre = formaPago?.Nombre;
 
         // La actividad de negocio se hereda del cliente, salvo que se indique una en el comando
         // (el acceso del usuario a esa actividad lo valida la capa de API antes de llegar aquí).
@@ -413,7 +436,10 @@ public sealed class EmitirFactura
                 numeroPlazos = 1;
                 diasEntrePlazos = 0;
                 diasPago = null;
+                finDeMes = false;
+                tramos = null;
                 fechaVencimiento = fechaEmision;
+                formaPagoNombre = "Contado (límite de riesgo superado)";
             }
         }
 
@@ -469,7 +495,8 @@ public sealed class EmitirFactura
 
         factura.Valor.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, transportistaId, transportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
         factura.Valor.EstablecerProntoPago(prontoPago);
-        factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diasPago);
+        factura.Valor.EstablecerFormaPago(formaPagoNombre == formaPago?.Nombre ? formaPago?.Id : null, formaPagoNombre);
+        factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);
 
@@ -513,7 +540,7 @@ public sealed class EmitirFactura
         // saldada, fuera de la cartera). Se omite si el pago se registra aparte.
         if (formaPago?.RegistrarPagoAutomatico == true)
         {
-            await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, ct).ConfigureAwait(false);
+            await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, MetodoPagoAutomatico(formaPago), ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(FacturaDto.Desde(f) with { AvisoRiesgo = avisoRiesgo });

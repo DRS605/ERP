@@ -97,19 +97,33 @@ if ($existentes -and $existentes.Count -gt 0) {
     return
 }
 
-# 3) Clientes.
+# 3) Formas de pago: el medio decide que va en una remesa de recibos, que se paga por transferencia o
+#    confirming y con que metodo sale un cobro al contado en el cierre de caja.
+Write-Host "Formas de pago"
+$formas = @{}
+$formas.efectivo = (Call POST "/formas-pago" @{ nombre = "Contado en efectivo"; medio = "Efectivo"; generaVencimiento = $false; diasVencimiento = 0; registrarPagoAutomatico = $true }).id
+$formas.transferencia30 = (Call POST "/formas-pago" @{ nombre = "Transferencia a 30 dias"; medio = "Transferencia"; generaVencimiento = $true; diasVencimiento = 30; registrarPagoAutomatico = $false }).id
+$formas.recibo30 = (Call POST "/formas-pago" @{ nombre = "Recibo domiciliado a 30 dias"; medio = "Domiciliacion"; generaVencimiento = $true; diasVencimiento = 30; registrarPagoAutomatico = $false }).id
+$formas.recibo306090 = (Call POST "/formas-pago" @{ nombre = "Recibo 30/60/90"; medio = "Domiciliacion"; uso = "Cobros"; generaVencimiento = $true; diasVencimiento = 30; numeroPlazos = 3; diasEntrePlazos = 30; registrarPagoAutomatico = $false }).id
+$formas.anticipo = (Call POST "/formas-pago" @{ nombre = "30 % al pedido y 70 % a 60 dias"; medio = "Transferencia"; uso = "Cobros"; generaVencimiento = $true; diasVencimiento = 0; tramos = @(@{ dias = 0; porcentaje = 30 }, @{ dias = 60; porcentaje = 70 }); registrarPagoAutomatico = $false }).id
+$formas.tarjeta = (Call POST "/formas-pago" @{ nombre = "Tarjeta (TPV)"; medio = "Tarjeta"; uso = "Cobros"; generaVencimiento = $false; diasVencimiento = 0; registrarPagoAutomatico = $true }).id
+$formas.confirming90 = (Call POST "/formas-pago" @{ nombre = "Confirming a 90 dias"; medio = "Confirming"; uso = "Pagos"; generaVencimiento = $true; diasVencimiento = 90; registrarPagoAutomatico = $false }).id
+$formas.pagare60 = (Call POST "/formas-pago" @{ nombre = "Pagare a 60 dias fin de mes"; medio = "Pagare"; uso = "Pagos"; generaVencimiento = $true; diasVencimiento = 60; finDeMes = $true; registrarPagoAutomatico = $false }).id
+Paso "$($formas.Count) formas de pago (efectivo y tarjeta al contado, transferencia, recibos 30 y 30/60/90, anticipo 30 % + 70 %, confirming y pagare a fin de mes)"
+
+# 4) Clientes.
 Write-Host "Clientes"
 $clientesDef = @(
-    @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0 },
-    @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15 },
-    @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0 },
-    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0 },
-    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0 }
+    @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0; forma = "recibo30" },
+    @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15; forma = "transferencia30" },
+    @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0; forma = "recibo306090" },
+    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0; forma = "efectivo" },
+    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0; forma = "transferencia30" }
 )
 $clientes = @()
 $sujetos = @()
 foreach ($c in $clientesDef) {
-    $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf }
+    $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf; formaPagoDefectoId = $formas[$c.forma] }
     $clientes += $r.id
     $sujetos += $r.sujetoId
 }
@@ -153,7 +167,7 @@ $null = Call PUT "/clientes/$($clientes[4])" @{ esAdministracionPublica = $true;
 $null = Call POST "/clientes" @{ nombre = "Ortofrutta Milano SRL"; nifFiscal = "X1234567L"; nifIva = "IT12345678901"; calle = "Via Roma 1"; codigoPostal = "20121"; poblacion = "Milano"; pais = "IT"; email = "acquisti@ortofrutta.example"; regimenIva = "Intracomunitario"; incoterm = "FCA" }
 Paso "1 cliente intracomunitario y 1 Administracion publica"
 
-# 4) Articulos.
+# 5) Articulos.
 Write-Host "Articulos"
 $articulos = @(
     @{ n = "Hora de consultoria"; ref = "CONS-H"; p = 60; iva = "IVA21" },
@@ -172,7 +186,7 @@ Paso "6 articulos"
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
 
-# 5) Facturas repartidas por el anio (para poblar informes y trimestres).
+# 6) Facturas repartidas por el anio (para poblar informes y trimestres).
 Write-Host "Facturas"
 # mes, dia, indiceCliente, descripcion, cantidad, precio, iva, irpf, diasVencimiento
 $plan = @(
@@ -204,11 +218,12 @@ foreach ($f in $plan) {
 }
 Paso "$($facturas.Count) facturas emitidas"
 
-# 6) Cobros: casi todas menos las 2 ultimas (cartera pendiente); una parcial.
+# 7) Cobros: casi todas menos las 2 ultimas (cartera pendiente); una parcial.
 Write-Host "Cobros"
 $cobradas = 0
 for ($i = 0; $i -lt $facturas.Count; $i++) {
     if ($i -ge $facturas.Count - 2) { continue }
+    if ($facturas[$i].clienteId -eq $clientes[3]) { continue }  # Bar La Plaza paga en efectivo: se cobro al emitir
     $importe = $facturas[$i].total
     if ($i -eq $facturas.Count - 3) { $importe = [math]::Round($facturas[$i].total / 2, 2) }
     Call POST "/cobros" @{ facturaId = $facturas[$i].id; importe = $importe; metodo = "Transferencia" } | Out-Null
@@ -216,19 +231,19 @@ for ($i = 0; $i -lt $facturas.Count; $i++) {
 }
 Paso "$cobradas cobros (1 parcial; 2 facturas quedan pendientes en cartera)"
 
-# 7) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido minimo) y
+# 8) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido minimo) y
 #    regimen de IVA, que deciden el IVA y la retencion que se proponen en sus gastos y pedidos.
 Write-Host "Proveedores"
 $proveedores = @{}
-$proveedores.papeleria = (Call POST "/proveedores" @{ nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00." }).id
-$proveedores.muller = (Call POST "/proveedores" @{ nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
-$proveedores.asesora = (Call POST "/proveedores" @{ nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
-$proveedores.arrendador = (Call POST "/proveedores" @{ nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR" }).id
-$proveedores.electrica = (Call POST "/proveedores" @{ nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros" }).id
-$proveedores.agricultor = (Call POST "/proveedores" @{ nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H02" }).id
-Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros"
+$proveedores.papeleria = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00." }).id
+$proveedores.muller = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.confirming90; nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
+$proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
+$proveedores.arrendador = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR" }).id
+$proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros" }).id
+$proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.pagare60; nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H02" }).id
+Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago"
 
-# 8) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
+# 9) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 Write-Host "Gastos"
 $gastos = @(
     @(1, "Alquiler oficina enero", 400, $null, "arrendador"),
@@ -257,7 +272,7 @@ foreach ($g in $gastos) {
 }
 Paso "$nGastos gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retencion: 15 %, 19 % ARR, 2 %)"
 
-# 9) Una factura recurrente (para la vista de facturacion periodica).
+# 10) Una factura recurrente (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"
 if ($mesActual -eq 12) { $proxAnio = $anio + 1; $proxMes = 1 } else { $proxAnio = $anio; $proxMes = $mesActual + 1 }

@@ -34,7 +34,7 @@ function resp(extra: Record<string, unknown> = {}) {
   return (ruta: string) => {
     const datos: Record<string, unknown> = {
       "/proveedores": PROVEEDORES,
-      "/formas-pago": FORMAS,
+      "/formas-pago?uso=pagos": FORMAS,
       "/impuestos": [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }, { codigo: "IVA0", nombre: "Exento", porcentaje: 0 }],
       ...extra,
     };

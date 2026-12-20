@@ -51,7 +51,7 @@ function respuesta(ruta: string) {
   if (camino.startsWith("/personalizacion/valores/") || camino === "/personalizacion/campos") return Promise.resolve(campos);
   if (camino === "/personalizacion/estandar") return Promise.resolve(estandar);
   if (camino.endsWith("/siguiente-codigo")) return Promise.resolve({ codigo: "14" });
-  if (camino === "/formas-pago") return Promise.resolve([{ id: "fp1", nombre: "Recibo 30 días", activo: true }]);
+  if (camino.startsWith("/formas-pago")) return Promise.resolve([{ id: "fp1", nombre: "Recibo 30 días", activo: true }]);
   if (camino === "/sujetos/identificar") return Promise.resolve(null);
   return Promise.resolve([]);
 }

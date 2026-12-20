@@ -40,13 +40,17 @@ public sealed record CuentaCargoPago(Guid? Id, string Iban, string? BicCuenta = 
 /// esa cuenta (no tiene los pagos bloqueados —<paramref name="Bloqueado"/>— ni se le paga desde otro banco propio; si no,
 /// <paramref name="Motivo"/>);
 /// <paramref name="Transferible"/> = además se le puede pagar por transferencia SEPA (si no,
-/// <paramref name="MotivoTransferencia"/>: sin cuenta, IBAN no válido o fuera de la zona SEPA).
+/// <paramref name="MotivoTransferencia"/>: sin cuenta, IBAN no válido, fuera de la zona SEPA o se le paga por confirming);
+/// <paramref name="Confirmable"/> = puede ir en una remesa de confirming (si no, <paramref name="MotivoConfirming"/>: se le
+/// paga por transferencia). <paramref name="Medio"/> es el medio con que se le paga: el de la forma de pago del gasto o,
+/// si no lo dice, el habitual del proveedor.
 /// </summary>
 public sealed record GastoPagableDto(
     Guid GastoId, string Concepto, string? NumeroFacturaProveedor, Guid? ProveedorId, string ProveedorNombre, DateOnly FechaGasto,
     DateOnly Vence, int PlazosPendientes, int TotalPlazos, bool Vencido, decimal Pendiente,
     string? Iban, string? Titular, Guid? BancoPagoId, string? BancoPago,
-    bool Pagable, string? Motivo, bool Transferible, string? MotivoTransferencia, bool Bloqueado = false);
+    bool Pagable, string? Motivo, bool Transferible, string? MotivoTransferencia, bool Bloqueado = false,
+    bool Confirmable = true, string? MotivoConfirming = null, MedioPago Medio = MedioPago.NoIndicado, string? FormaPago = null);
 
 /// <summary>El banco propio de la empresa desde el que se le paga a un proveedor (de sus condiciones en la empresa).</summary>
 internal sealed record BancoPagoProveedor(Guid Id, string Alias, string Iban);
@@ -55,12 +59,13 @@ internal sealed record BancoPagoProveedor(Guid Id, string Alias, string Iban);
 /// A dónde y desde dónde se le paga un gasto: la cuenta del proveedor, su banco propio y los motivos por los que no
 /// puede ir en una remesa (<see cref="Motivo"/>) o no por transferencia SEPA (<see cref="MotivoTransferencia"/>).
 /// </summary>
-internal sealed record DestinoPago(string Nombre, CuentaPredeterminadaDto? Cuenta, BancoPagoProveedor? Banco, string? Motivo, string? MotivoTransferencia, bool Bloqueado);
+internal sealed record DestinoPago(string Nombre, CuentaPredeterminadaDto? Cuenta, BancoPagoProveedor? Banco, string? Motivo, string? MotivoTransferencia, bool Bloqueado,
+    string? MotivoConfirming = null, MedioPago Medio = MedioPago.NoIndicado, string? FormaPago = null);
 
 /// <summary>Lo que se necesita para decidir a dónde y desde dónde se paga a cada proveedor.</summary>
 internal sealed record DependenciasPago(
     IConsultaProveedores Proveedores, IConsultaCuentasTerceros Cuentas, ControlBloqueosTercero? Bloqueos,
-    ICondicionesTerceros? Condiciones, IRepositorioCuentasBancarias? Bancos);
+    ICondicionesTerceros? Condiciones, IRepositorioCuentasBancarias? Bancos, IConsultaFormasPago? FormasPago = null);
 
 /// <summary>Una remesa de pagos preparada: la cuenta de cargo, los pagos y lo que se dejó fuera (con el motivo).</summary>
 internal sealed record PagosPreparados(EmpresaDto Empresa, CuentaCargoPago Cargo, List<PagoProveedor> Lista, List<string> Omitidos);
@@ -123,6 +128,15 @@ internal static class Pagos
             ? []
             : await d.Bancos.ListarAsync(empresaId, ct).ConfigureAwait(false);
 
+        var formas = new Dictionary<Guid, FormaPagoDto?>();
+        if (d.FormasPago is not null)
+        {
+            foreach (var fp in gastos.Where(g => g.FormaPagoId is not null).Select(g => g.FormaPagoId!.Value).Distinct())
+            {
+                formas[fp] = await d.FormasPago.ObtenerAsync(fp, ct).ConfigureAwait(false);
+            }
+        }
+
         var bloqueos = new Dictionary<Guid, string?>();
         var destinos = new Dictionary<Guid, DestinoPago>();
         foreach (var gasto in gastos)
@@ -147,16 +161,32 @@ internal static class Pagos
             }
 
             var bloqueado = motivo is not null;
+
+            // Medio de pago: el de la forma de pago del gasto o, si no lo dice, el habitual del proveedor. Un recibo
+            // domiciliado, efectivo, cheque… no sale en un fichero bancario; confirming y transferencia, cada uno en el suyo.
+            var forma = gasto.FormaPagoId is { } fpId ? formas.GetValueOrDefault(fpId) : null;
+            var medio = forma is { Medio: not MedioPago.NoIndicado } ? forma.Medio
+                : proveedor is not null ? (MedioPago)(int)proveedor.FormaPago
+                : MedioPago.NoIndicado;
+            var deDonde = forma is { Medio: not MedioPago.NoIndicado } ? $"forma de pago «{forma.Nombre}»" : "medio habitual del proveedor";
+            if (motivo is null && MediosPago.MotivoSinFicheroPago(medio) is { } sinFichero)
+            {
+                motivo = $"{sinFichero[..^1]} ({deDonde}).";
+            }
+
             if (motivo is null && banco is not null && ibanCargo is not null && !string.Equals(banco.Iban, ibanCargo, StringComparison.Ordinal))
             {
                 motivo = $"se le paga desde {banco.Alias} ({CuentaIban.Formatear(banco.Iban)}): va en una remesa de esa cuenta.";
             }
 
-            var motivoTransferencia = cuenta is null ? "el proveedor no tiene cuenta para pagarle (pestaña Bancos)."
+            var motivoTransferencia = !MediosPago.AdmiteTransferencia(medio) ? $"se le paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por transferencia."
+                : cuenta is null ? "el proveedor no tiene cuenta para pagarle (pestaña Bancos)."
                 : !CuentaIban.EsValido(cuenta.Iban) ? $"el IBAN {CuentaIban.Formatear(cuenta.Iban)} de {nombre} no es válido; corrígelo en su pestaña Bancos."
                 : !CuentaIban.EsSepa(cuenta.Iban) ? $"la cuenta {CuentaIban.Formatear(cuenta.Iban)} de {nombre} no es de la zona SEPA."
                 : null;
-            destinos[gasto.Id] = new DestinoPago(nombre, cuenta, banco, motivo, motivoTransferencia, bloqueado);
+            var motivoConfirming = MediosPago.AdmiteConfirming(medio) ? null
+                : $"se le paga por {MediosPago.EnFrase(medio)} ({deDonde}), no por confirming.";
+            destinos[gasto.Id] = new DestinoPago(nombre, cuenta, banco, motivo, motivoTransferencia, bloqueado, motivoConfirming, medio, forma?.Nombre);
         }
 
         return destinos;
@@ -164,7 +194,7 @@ internal static class Pagos
 
     public static async Task<Resultado<PagosPreparados>> RecopilarAsync(
         Guid empresaId, GenerarPagosComando comando, IConsultaGastos gastos, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
-        DependenciasPago dependencias, bool exigeIban, CancellationToken ct)
+        DependenciasPago dependencias, bool transferencia, CancellationToken ct)
     {
         if (comando.GastoIds is null || comando.GastoIds.Count == 0)
         {
@@ -217,7 +247,7 @@ internal static class Pagos
         foreach (var (gasto, pendiente) in aPagar)
         {
             var destino = destinos[gasto.Id];
-            var motivo = destino.Motivo ?? (exigeIban ? destino.MotivoTransferencia : null);
+            var motivo = destino.Motivo ?? (transferencia ? destino.MotivoTransferencia : destino.MotivoConfirming);
             if (motivo is not null)
             {
                 omitidos.Add($"{gasto.Concepto}: {motivo}");
@@ -252,13 +282,13 @@ public sealed class CarteraPagable
 
     public CarteraPagable(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IConsultaTesoreria tesoreria,
         IConsultaCuentasTerceros cuentas, IReloj reloj, ControlBloqueosTercero? bloqueos = null, ICondicionesTerceros? condiciones = null,
-        IRepositorioCuentasBancarias? bancos = null)
+        IRepositorioCuentasBancarias? bancos = null, IConsultaFormasPago? formasPago = null)
     {
         _gastos = gastos;
         _empresas = empresas;
         _tesoreria = tesoreria;
         _reloj = reloj;
-        _dependencias = new DependenciasPago(proveedores, cuentas, bloqueos, condiciones, bancos);
+        _dependencias = new DependenciasPago(proveedores, cuentas, bloqueos, condiciones, bancos, formasPago);
     }
 
     /// <summary>
@@ -315,7 +345,8 @@ public sealed class CarteraPagable
                 g.Id, g.Concepto, g.NumeroFacturaProveedor, g.ProveedorId, destino.Nombre, g.Fecha,
                 abiertos[0].Fecha, abiertos.Count, totalPlazos, abiertos[0].Fecha < hoy, Redondeo.Dos(abiertos.Sum(v => v.Pendiente)),
                 destino.Cuenta is { } c ? CuentaIban.Formatear(c.Iban) : null, destino.Cuenta?.Titular, destino.Banco?.Id, destino.Banco?.Alias,
-                destino.Motivo is null, destino.Motivo, destino.Motivo is null && destino.MotivoTransferencia is null, destino.MotivoTransferencia, destino.Bloqueado);
+                destino.Motivo is null, destino.Motivo, destino.Motivo is null && destino.MotivoTransferencia is null, destino.MotivoTransferencia, destino.Bloqueado,
+                destino.Motivo is null && destino.MotivoConfirming is null, destino.MotivoConfirming, destino.Medio, destino.FormaPago);
         })
         .OrderBy(x => x.Vence).ThenBy(x => x.ProveedorNombre, StringComparer.CurrentCultureIgnoreCase).ToList();
         return Resultado.Ok<IReadOnlyList<GastoPagableDto>>(lista);

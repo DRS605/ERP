@@ -24,8 +24,8 @@ internal sealed class ReferenciasCondicionesTercero : IReferenciasCondicionesTer
         _plan = plan;
     }
 
-    public async Task<bool> FormaPagoExisteAsync(Guid empresaId, Guid formaPagoId, CancellationToken ct = default) =>
-        (await _formasPago.ListarAsync(empresaId, incluirInactivas: true, ct).ConfigureAwait(false)).Any(f => f.Id == formaPagoId);
+    public async Task<AlxorCore.Nucleo.Comun.UsoFormaPago?> UsoFormaPagoAsync(Guid empresaId, Guid formaPagoId, CancellationToken ct = default) =>
+        (await _formasPago.ListarAsync(empresaId, incluirInactivas: true, ct).ConfigureAwait(false)).FirstOrDefault(f => f.Id == formaPagoId)?.Uso;
 
     public async Task<bool> CuentaBancariaEmpresaActivaAsync(Guid empresaId, Guid cuentaId, CancellationToken ct = default) =>
         await _cuentas.ObtenerAsync(empresaId, cuentaId, ct).ConfigureAwait(false) is { Activa: true };

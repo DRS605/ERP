@@ -56,8 +56,9 @@ en `/productos/importar` (columnas *nombre*, *código/ean*, *precio*, *iva*, *ti
 ## Proveedores
 
 `Proveedor` { Nombre, NifFiscal opcional, Email, Direccion, PorcentajeIrpfDefecto, **ClaveRetencion**,
-**FormaPago** (forma de pago habitual: transferencia, domiciliación, efectivo, tarjeta, pagaré,
-confirming u otro), Activo }. CRUD en `/proveedores` (escritura con permiso `gasto.gestionar`). Los
+**FormaPago** (medio de pago habitual: transferencia, domiciliación, efectivo, tarjeta, pagaré,
+confirming, cheque, compensación u otro; decide en qué fichero se le paga un gasto cuya forma no dice
+medio, ver [formas de pago](formas-pago.md)), Activo }. CRUD en `/proveedores` (escritura con permiso `gasto.gestionar`). Los
 usa el módulo Gastos para enlazar cada gasto a un proveedor y copiar su nombre y su NIF.
 
 `ClaveRetencion` (opcional, columna `clave_retencion`) es la clave con la que se declara lo que se le

@@ -34,6 +34,12 @@ public enum FormaPago
 
     /// <summary>Otra forma de pago.</summary>
     Otro = 7,
+
+    /// <summary>Cheque.</summary>
+    Cheque = 8,
+
+    /// <summary>Compensación de saldos (no se le paga: se compensa con lo que nos debe).</summary>
+    Compensacion = 9,
 }
 
 /// <summary>

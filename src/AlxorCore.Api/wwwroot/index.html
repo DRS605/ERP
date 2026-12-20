@@ -1970,6 +1970,9 @@
     const REM_LINEA={Incluida:'<span class="pill part">Incluido</span>',Devuelta:'<span class="pill neg">Devuelto</span>',Anulada:'<span class="pill neg">Anulado</span>'};
     function remFiltrar(){ _remFormato=val("rem_fmt"); _remHasta=val("rem_hasta"); _remCargo=val("rem_cargo"); _remBanco=val("rem_banco"); vRemesa(); }
     function pagFiltrar(){ _pagBanco=val("pag_banco"); _pagHasta=val("pag_hasta"); _pagFecha=val("pag_fecha"); vRemesa(); }
+    const MEDIOS_SIN_FICHERO=["Domiciliacion","Efectivo","Tarjeta","Cheque","Pagare","Compensacion"];
+    // «se cobra por transferencia (forma de pago «X»), no con recibo domiciliado.» → «Se cobra por transferencia».
+    function situacionCobroRemesa(motivo){ const m=/^se cobra por ([^(]+?) \(/.exec(motivo||""); return m?"Se cobra por "+m[1]:"Sin domiciliación"; }
     async function vRemesa(){
       view('<div class="muted">Cargando…</div>');
       const bancos=await api("/tesoreria/cuentas-bancarias/opciones").then(b=>(b||[]).filter(x=>x.activa)).catch(()=>[]);
@@ -1992,7 +1995,7 @@
       const filas=(vencs||[]).map(v=>{
         const bloqueado=!v.domiciliable||v.remesaNumero!=null;
         const estado=v.remesaNumero!=null?`<span class="pill part">En remesa nº ${v.remesaNumero}</span>`
-          :(!v.domiciliable?`<span class="pill wait" title="${cpEscapar(v.motivo||"")}">Sin domiciliación</span>`:`<span class="pill ok">Remesable</span>`);
+          :(!v.domiciliable?`<span class="pill wait" title="${cpEscapar(v.motivo||"")}">${situacionCobroRemesa(v.motivo)}</span>`:`<span class="pill ok">Remesable</span>`);
         const plazo=v.totalPlazos>1?` · plazo ${v.numero}/${v.totalPlazos}`:"";
         // SEPA: mandato con el que se domicilia (referencia, esquema y secuencia del adeudo); Cuaderno 19: la cuenta de cargo.
         const domiciliacion=sepa?(v.mandatoReferencia?`<span class="mono">${cpEscapar(v.mandatoReferencia)}</span> · ${cpEscapar(v.esquema||"")} <span class="pill">${cpEscapar(v.secuencia||"")}</span>`:"—"):(v.iban?`<span class="mono">${cpEscapar(v.iban)}</span>`:"—");
@@ -2017,8 +2020,10 @@
         const vence=g.vencido?`<strong style="color:var(--neg)">${fdate(g.vence)}</strong>`:fdate(g.vence);
         const banco=g.bancoPago?` <span class="pill" title="Banco propio fijado en sus condiciones de esta empresa">${cpEscapar(g.bancoPago)}</span>`:"";
         const cuenta=g.iban?`<span class="mono" title="${cpEscapar(g.titular||"")}">${cpEscapar(g.iban)}</span>`:"—";
-        const estado=!g.pagable?`<span class="pill ${g.bloqueado?"neg":"wait"}" title="${cpEscapar(g.motivo||"")}">${g.bloqueado?"Pagos bloqueados":"Otro banco de cargo"}</span>`
-          :(!g.transferible?`<span class="pill wait" title="${cpEscapar(g.motivoTransferencia||"")}">Solo confirming</span>`:`<span class="pill ok">Pagable</span>`);
+        // El medio de la forma de pago (o el habitual del proveedor) decide en qué fichero va: recibo, pagaré, efectivo… en ninguno.
+        const estado=!g.pagable?`<span class="pill ${g.bloqueado?"neg":"wait"}" title="${cpEscapar(g.motivo||"")}">${g.bloqueado?"Pagos bloqueados":(MEDIOS_SIN_FICHERO.includes(g.medio)?"Se paga por "+(MEDIOS_FP[g.medio]||"").toLowerCase():"Otro banco de cargo")}</span>`
+          :(!g.transferible?`<span class="pill wait" title="${cpEscapar(g.motivoTransferencia||"")}">Solo confirming</span>`
+          :(g.confirmable===false?`<span class="pill wait" title="${cpEscapar(g.motivoConfirming||"")}">Solo transferencia</span>`:`<span class="pill ok">Pagable</span>`));
         return `<tr><td><input type="checkbox" class="pag_chk" value="${g.gastoId}" style="width:auto"${g.pagable?"":" disabled"}/></td><td><strong>${cpEscapar(g.concepto)}</strong>${fra}</td><td>${cpEscapar(g.proveedorNombre||"—")}${banco}</td><td>${vence}${plazos}</td><td class="num"><strong>${eur(g.pendiente)}</strong></td><td>${cuenta}</td><td>${estado}</td></tr>`; }).join("");
       const cuerpoPago=opcionesPago+((gastos&&gastos.length)
         ?`<table><thead><tr><th></th><th>Concepto</th><th>Proveedor</th><th>Vence</th><th class="num">Pendiente</th><th>Cuenta del proveedor</th><th>Estado</th></tr></thead><tbody>${gfilas}</tbody></table>`
@@ -2708,7 +2713,7 @@
     }
     async function modalEditarGasto(id){
       const g=await api("/gastos/"+id).catch(()=>null); if(!g){ toast("No se pudo cargar el gasto.","err"); return; }
-      const [provs,claves,formas]=await Promise.all([api("/proveedores").catch(()=>[]),clavesRetencion(),api("/formas-pago").catch(()=>[])]);
+      const [provs,claves,formas]=await Promise.all([api("/proveedores").catch(()=>[]),clavesRetencion(),api("/formas-pago?uso=pagos").catch(()=>[])]);
       _cacheFormasPago=(formas||[]).filter(f=>f.activo||f.id===g.formaPagoId);
       const opts=`<option value="">— Texto libre —</option>`+provs.map(p=>`<option value="${p.id}"${p.id===g.proveedorId?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
       abrir("Editar gasto · "+cpEscapar(g.concepto),
@@ -5631,47 +5636,24 @@
       catch(e){ toast(e.message,"err"); vAjustes(); }
     }
     let _cacheFormasPago=[];
+    // Medio y uso de una forma de pago (como en la app React).
+    const MEDIOS_FP={NoIndicado:"Sin indicar",Transferencia:"Transferencia",Domiciliacion:"Recibo domiciliado",Confirming:"Confirming",Pagare:"Pagaré",Efectivo:"Efectivo",Tarjeta:"Tarjeta",Cheque:"Cheque",Compensacion:"Compensación",Otro:"Otro"};
+    const USOS_FP={Ambos:"Cobros y pagos",Cobros:"Cobros",Pagos:"Pagos"};
+    // El maestro se edita en la ficha React (código, medio, uso, plazos o porcentaje por plazo, fin de mes y prueba de vencimientos).
     async function panelFormasPagoHtml(){
-      const formas=await api("/formas-pago").catch(()=>[]);
-      _cacheFormasPago=formas;
-      const comp=f=>{
-        const venc=f.generaVencimiento?(f.resumenPlazos||(f.diasVencimiento>0?(f.diasVencimiento+" días"):"contado")):"sin vencimiento";
-        const pago=f.registrarPagoAutomatico?'<span class="pill ok" style="margin-left:6px">registra el pago</span>':"";
-        return `${venc}${pago}`;
-      };
-      const filas=formas.map(f=>`<tr><td><strong>${f.nombre}</strong></td><td class="muted">${comp(f)}</td>
-        <td class="right" style="white-space:nowrap">
-          <button class="btn small ghost" onclick='modalFormaPago(${JSON.stringify(f)})'>Editar</button>
-          <button class="btn small ghost" onclick="eliminarFormaPago('${f.id}')" title="Desactivar">✕</button></td></tr>`).join("");
+      const formas=await api("/formas-pago?inactivas=true").catch(()=>[]);
+      _cacheFormasPago=formas.filter(f=>f.activo);
+      const filas=formas.map(f=>`<tr style="cursor:pointer" onclick="modalFormaPago('${f.id}')"><td class="mono">${cpEscapar(f.codigo||"—")}</td>
+        <td><strong>${cpEscapar(f.nombre)}</strong>${f.activo?"":' <span class="pill neg">Inactiva</span>'}</td>
+        <td>${MEDIOS_FP[f.medio]||"Sin indicar"}</td><td><span class="pill">${USOS_FP[f.uso]||"Cobros y pagos"}</span></td>
+        <td>${cpEscapar(f.resumenPlazos||"")}</td><td>${f.registrarPagoAutomatico?'<span class="pill ok">Se da por cobrado o pagado</span>':"—"}</td>
+        <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalFormaPago('${f.id}')">Editar</button></td></tr>`).join("");
       const cuerpo=formas.length
-        ? `<table><thead><tr><th>Forma de pago</th><th>Comportamiento</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+        ? `<table><thead><tr><th>Código</th><th>Forma de pago</th><th>Medio</th><th>Uso</th><th>Vencimientos</th><th>Al emitir</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         : vacio("cobros","Sin formas de pago","Crea modalidades como «Contado (pagado)» o «Transferencia 30 días». Las que no generan vencimiento y registran el pago dejan el documento saldado al momento.");
-      const intro=``;
-      return panel("Formas de pago",intro+cuerpo,`<button class="btn small" onclick="modalFormaPago()">+ Nueva forma de pago</button>`);
+      return panel("Formas de pago",cuerpo,`<button class="btn small" onclick="modalFormaPago()">+ Nueva forma de pago</button>`);
     }
-    function modalFormaPago(f){
-      abrir(f?"Editar forma de pago":"Nueva forma de pago",`
-        <label>Nombre</label><input id="fp_nombre" placeholder="Ej. Contado (pagado), Transferencia 30 días"/>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_venc" type="checkbox" style="width:auto" onchange="document.getElementById('fp_dias_box').style.display=this.checked?'block':'none'"/> Genera vencimiento (documento aplazado)<span class="tip" data-tip="Si no genera vencimiento, el documento se considera al contado (sin saldo pendiente).">i</span></label>
-        <div id="fp_dias_box" style="display:none;margin-top:8px">
-          <div class="grid2"><div><label>Días hasta el 1er vencimiento<span class="tip" data-tip="Días desde la fecha del documento hasta el primer vencimiento.">i</span></label><input id="fp_dias" type="number" value="30"/></div><div><label>Nº de plazos<span class="tip" data-tip="En cuántos vencimientos se reparte el importe. 1 = pago único; 3 con 30 días entre plazos = 30/60/90.">i</span></label><input id="fp_plazos" type="number" min="1" max="36" value="1" oninput="document.getElementById('fp_entre_box').style.display=Number(this.value)>1?'block':'none'"/></div></div>
-          <div class="grid2"><div id="fp_entre_box" style="display:none"><label>Días entre plazos<span class="tip" data-tip="Separación entre vencimientos consecutivos (p. ej. 30 para 30/60/90).">i</span></label><input id="fp_entre" type="number" value="30"/></div><div><label>Día de pago fijo<span class="tip" data-tip="Mueve cada vencimiento a ese día del mes (1–31). Vacío = sin ajuste.">i</span></label><input id="fp_diafijo" type="number" min="1" max="31" placeholder="—"/></div></div>
-        </div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fp_pago" type="checkbox" style="width:auto"/> Registrar el pago automáticamente (documento ya pagado)<span class="tip" data-tip="Al emitir, se registra el cobro/pago por el total y queda saldado. Si lo registras a mano, déjalo desmarcado para no duplicarlo.">i</span></label>`,
-        async()=>{
-          const genera=document.getElementById("fp_venc").checked;
-          const plazos=genera?Math.max(1,Number(val("fp_plazos")||1)):1;
-          const diafijo=val("fp_diafijo");
-          const b=JSON.stringify({nombre:val("fp_nombre"),generaVencimiento:genera,diasVencimiento:genera?Number(val("fp_dias")||0):0,registrarPagoAutomatico:document.getElementById("fp_pago").checked,numeroPlazos:plazos,diasEntrePlazos:plazos>1?Number(val("fp_entre")||0):0,diaPagoFijo:diafijo?Number(diafijo):null});
-          await api("/formas-pago"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
-          toast("Forma de pago guardada.","ok"); vAjustes();
-        });
-      if(f){ rellenar({fp_nombre:f.nombre,fp_dias:f.diasVencimiento||30,fp_plazos:f.numeroPlazos||1,fp_entre:f.diasEntrePlazos||30,fp_diafijo:f.diaPagoFijo||""}); document.getElementById("fp_venc").checked=!!f.generaVencimiento; document.getElementById("fp_dias_box").style.display=f.generaVencimiento?"block":"none"; document.getElementById("fp_entre_box").style.display=(f.numeroPlazos||1)>1?"block":"none"; document.getElementById("fp_pago").checked=!!f.registrarPagoAutomatico; }
-    }
-    async function eliminarFormaPago(id){
-      if(!confirm("¿Desactivar esta forma de pago?"))return;
-      try{ await api("/formas-pago/"+id,{method:"DELETE"}); toast("Forma de pago desactivada.","ok"); vAjustes(); }catch(e){ toast(e.message,"err"); }
-    }
+    function modalFormaPago(id){ abrirFichaReact("forma-pago", id||null); }
     function formaPagoSel(idSel,selected){
       const opts=[`<option value="">— Según cliente/proveedor —</option>`].concat((_cacheFormasPago||[]).map(f=>`<option value="${f.id}"${f.id===selected?" selected":""}>${f.nombre}</option>`)).join("");
       return `<select id="${idSel}">${opts}</select>`;
@@ -6499,7 +6481,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
       const f={fr, previa, cambio:false, entidad};
@@ -6522,7 +6504,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio) refrescarTerceros(f.entidad);
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){
@@ -6774,7 +6756,7 @@
     function ponerIvaCompra(id,codigo){ const sel=document.getElementById(id); if(!sel||!codigo) return;
       if(![...sel.options].some(o=>o.value===codigo)) sel.insertAdjacentHTML("beforeend",`<option value="${cpEscapar(codigo)}">${cpEscapar(codigo)}</option>`);
       sel.value=codigo; }
-    async function modalGasto(){ const [provs,formas,,acts,claves,tiposIva]=await Promise.all([api("/proveedores"),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[]),clavesRetencion(),api("/tipos-iva").catch(()=>[])]); _cacheFormasPago=formas;
+    async function modalGasto(){ const [provs,formas,,acts,claves,tiposIva]=await Promise.all([api("/proveedores"),api("/formas-pago?uso=pagos").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[]),clavesRetencion(),api("/tipos-iva").catch(()=>[])]); _cacheFormasPago=formas;
       window._cacheProvGasto=provs; window._tiposIvaGasto=tiposIva;
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
@@ -6795,7 +6777,7 @@
       if(p) ponerIvaCompra("g_iva",ivaCompraProveedor(p,window._tiposIvaGasto)||"IVA21");
       const clave=document.getElementById("g_clave"); if(clave) clave.value=(p&&p.claveRetencion)||"G01";
       const nif=document.getElementById("g_nif"); if(nif) nif.value=p?(p.nifFiscal||p.nifIva||""):""; }
-    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
+    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));

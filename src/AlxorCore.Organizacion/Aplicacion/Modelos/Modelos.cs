@@ -4,11 +4,19 @@ using AlxorCore.Organizacion.Dominio;
 namespace AlxorCore.Organizacion.Aplicacion.Modelos;
 
 /// <summary>Vista completa de una empresa.</summary>
-/// <summary>Vista de una forma de pago (modalidad: contado, aplazada…).</summary>
-public sealed record FormaPagoDto(Guid Id, string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico, bool Activo, int NumeroPlazos, int DiasEntrePlazos, int? DiaPagoFijo, string ResumenPlazos)
+/// <summary>
+/// Vista de una forma de pago (modalidad: contado, aplazada…): su código, el medio con que se cobra o paga, para
+/// qué se usa (cobros, pagos o ambos), los plazos (iguales o por tramos con porcentaje) y si van a fin de mes.
+/// </summary>
+public sealed record FormaPagoDto(Guid Id, string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico, bool Activo, int NumeroPlazos, int DiasEntrePlazos, int? DiaPagoFijo, string ResumenPlazos,
+    string Codigo = "", MedioPago Medio = MedioPago.NoIndicado, UsoFormaPago Uso = UsoFormaPago.Ambos, bool FinDeMes = false, IReadOnlyList<TramoVencimiento>? Tramos = null)
 {
+    /// <summary>Etiqueta del medio («Recibo domiciliado», «Transferencia»…).</summary>
+    public string MedioEtiqueta => MediosPago.Etiqueta(Medio);
+
     public static FormaPagoDto Desde(AlxorCore.Organizacion.Dominio.FormaPago f) =>
-        new(f.Id, f.Nombre, f.GeneraVencimiento, f.DiasVencimiento, f.RegistrarPagoAutomatico, f.Activo, f.NumeroPlazos, f.DiasEntrePlazos, f.DiaPagoFijo, f.ResumenPlazos);
+        new(f.Id, f.Nombre, f.GeneraVencimiento, f.DiasVencimiento, f.RegistrarPagoAutomatico, f.Activo, f.NumeroPlazos, f.DiasEntrePlazos, f.DiaPagoFijo, f.ResumenPlazos,
+            f.Codigo, f.Medio, f.Uso, f.FinDeMes, f.Tramos);
 }
 
 public sealed record EmpresaDto(
