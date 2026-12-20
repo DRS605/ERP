@@ -95,11 +95,15 @@ public static class EndpointsTerceros
         var proveedores = rutas.MapGroup("/proveedores").WithTags("Proveedores");
 
         proveedores.MapGet("", ListarProvAsync)
-            .WithSummary("Lista los proveedores de la empresa activa.")
+            .WithSummary("Lista los proveedores y acreedores del grupo; ?clase=proveedor|acreedor y ?tipoAcreedor=Profesional… filtran.")
             .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapGet("/buscar", BuscarProvAsync)
-            .WithSummary("Busca proveedores por texto (nombre, NIF, email) con paginación.")
+            .WithSummary("Busca proveedores por texto (nombre, NIF, email) con paginación; ?clase=proveedor|acreedor y ?tipoAcreedor= filtran.")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        proveedores.MapGet("/tipos-acreedor", () => Results.Ok(TiposAcreedor.Catalogo))
+            .WithSummary("Tipos de acreedor con su cuenta de gasto habitual y la parte fiscal que se propone (IVA, retención de persona física y de sociedad, clave).")
             .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapGet("/{id:guid}", ObtenerProvAsync)
@@ -417,27 +421,54 @@ public static class EndpointsTerceros
         return (await caso.EjecutarAsync(id, datos, datos.Activo, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> ListarProvAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarProveedores caso, CancellationToken ct)
+    private static async Task<IResult> ListarProvAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarProveedores caso,
+        string? clase, TipoAcreedor? tipoAcreedor, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var claseValida = ClaseProveedor(clase);
+        if (claseValida.EsFallo)
+        {
+            return ResultadosHttp.AProblema(claseValida.Error);
+        }
+
+        var acreedores = claseValida.Valor;
         var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
-        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false));
+        var lista = await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
+        return Results.Ok(lista
+            .Where(p => acreedores is null || p.EsAcreedor == acreedores)
+            .Where(p => tipoAcreedor is null || p.TipoAcreedor == tipoAcreedor)
+            .ToList());
     }
 
+    /// <summary>clase = proveedor | acreedor (vacío = todos): true solo acreedores, false solo proveedores de la actividad.</summary>
+    private static Resultado<bool?> ClaseProveedor(string? clase) => clase?.Trim().ToUpperInvariant() switch
+    {
+        null or "" => Resultado.Ok<bool?>(null),
+        "ACREEDOR" or "ACREEDORES" => Resultado.Ok<bool?>(true),
+        "PROVEEDOR" or "PROVEEDORES" => Resultado.Ok<bool?>(false),
+        _ => Resultado.Fallo<bool?>(Error.Validacion("proveedor.clase_invalida", "La clase es «proveedor» o «acreedor».")),
+    };
+
     private static async Task<IResult> BuscarProvAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProveedores caso,
-        string? texto, bool? incluirInactivos, int? pagina, int? tamanoPagina, CancellationToken ct)
+        string? texto, bool? incluirInactivos, int? pagina, int? tamanoPagina, string? clase, TipoAcreedor? tipoAcreedor, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var claseValida = ClaseProveedor(clase);
+        if (claseValida.EsFallo)
+        {
+            return ResultadosHttp.AProblema(claseValida.Error);
+        }
+
         var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
-        var filtro = new FiltroTerceros(texto, incluirInactivos ?? false, permitidas);
+        var filtro = new FiltroTerceros(texto, incluirInactivos ?? false, permitidas, claseValida.Valor, tipoAcreedor);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
     }
 
@@ -484,16 +515,26 @@ public static class EndpointsTerceros
         var filas = new List<FilaImportacionProveedor>();
         foreach (var fila in LectorCsv.Parsear(peticion.Contenido ?? string.Empty))
         {
+            // Con tipo de acreedor, lo fiscal que la fila deja vacío se toma de su propuesta (TiposAcreedor).
+            var nif = fila.Campo("nif", "cif", "dni", "nif fiscal");
+            var tipoAcreedor = ImportacionCsv.TipoAcreedor(fila.Campo("tipo acreedor", "tipo de acreedor"));
+            var propuesta = tipoAcreedor is { } tipo && Enum.IsDefined(tipo) ? TiposAcreedor.Proponer(tipo, nif) : null;
+            var irpf = fila.Campo("irpf", "retencion");
+            var regimen = fila.Campo("regimen iva", "regimen de iva", "regimen");
+            var iva = fila.Campo("iva", "tipo iva", "iva por defecto", "codigo iva");
             var datos = new DatosProveedor(
                 Nombre: fila.Campo("nombre", "razon social", "proveedor") ?? string.Empty,
-                NifFiscal: fila.Campo("nif", "cif", "dni", "nif fiscal"),
+                NifFiscal: nif,
                 Email: fila.Campo("email", "correo", "e-mail"),
                 Calle: fila.Campo("direccion", "calle"),
                 CodigoPostal: fila.Campo("cp", "codigo postal"),
                 Poblacion: fila.Campo("poblacion", "ciudad", "localidad"),
                 Provincia: fila.Campo("provincia"),
                 Pais: fila.Campo("pais", "codigo pais"),
-                PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")),
+                PorcentajeIrpfDefecto: irpf is not null ? ImportacionCsv.Numero(irpf) : propuesta?.PorcentajeIrpf ?? 0m,
+                ClaveRetencion: fila.Campo("clave retencion", "clave de retencion") ?? propuesta?.ClaveRetencion,
+                EsAcreedor: ImportacionCsv.Si(fila.Campo("acreedor", "es acreedor")) || tipoAcreedor is not null,
+                TipoAcreedor: tipoAcreedor,
                 NifIva: fila.Campo("nif iva", "nif-iva", "nif intracomunitario", "vat"),
                 Codigo: fila.Campo("codigo", "cod", "codigo proveedor"),
                 NombreComercial: fila.Campo("nombre comercial", "alias"),
@@ -505,8 +546,8 @@ public static class EndpointsTerceros
                 Incoterm: fila.Campo("incoterm"),
                 PlazoEntregaDias: fila.Campo("plazo entrega", "plazo de entrega", "dias entrega") is { Length: > 0 } plazo ? (int)ImportacionCsv.Numero(plazo) : null,
                 PedidoMinimo: fila.Campo("pedido minimo", "importe minimo") is { Length: > 0 } minimo ? ImportacionCsv.Numero(minimo) : null,
-                RegimenIva: ImportacionCsv.RegimenIvaProveedor(fila.Campo("regimen iva", "regimen de iva", "regimen")),
-                CodigoIvaDefecto: ImportacionCsv.CodigoIva(fila.Campo("iva", "tipo iva", "iva por defecto", "codigo iva")),
+                RegimenIva: regimen is not null ? ImportacionCsv.RegimenIvaProveedor(regimen) : propuesta?.RegimenIva ?? RegimenIvaProveedor.General,
+                CodigoIvaDefecto: iva is not null ? ImportacionCsv.CodigoIva(iva) : propuesta?.CodigoIvaDefecto,
                 CriterioCaja: ImportacionCsv.Si(fila.Campo("criterio caja", "criterio de caja", "recc")),
                 ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")));
             filas.Add(new FilaImportacionProveedor(fila.Numero, datos));

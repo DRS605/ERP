@@ -29,12 +29,21 @@ const OTRO = {
 const PROVEEDOR = {
   id: "p1", codigo: "3", nombre: "Mercados Levante SA", nombreComercial: null, nifFiscal: "A58818501", nifIva: null, email: null,
   calle: "", codigoPostal: "", poblacion: "Valencia", provincia: "", pais: "ES", porcentajeIrpfDefecto: 0, claveRetencion: null,
-  activo: true, esAcreedor: false, formaPago: "Transferencia", formaPagoDefectoId: null, limiteRiesgo: null, iban: null, tipo: null,
+  activo: true, esAcreedor: false, tipoAcreedor: null, formaPago: "Transferencia", formaPagoDefectoId: null, limiteRiesgo: null, iban: null, tipo: null,
   actividadNegocioId: null, sujetoId: "s1",
   // T5a: condiciones de compra, notas y parte fiscal.
   descuentoProntoPago: 0, portes: "NoAplica", incoterm: null, transportistaHabitualId: null, plazoEntregaDias: null, pedidoMinimo: null,
   observacionesDocumentos: null, observaciones: null, regimenIva: "General", codigoIvaDefecto: null, criterioCaja: false, excluirModelo347: false,
 };
+
+// T5b: tipos de acreedor con su propuesta fiscal (GET /proveedores/tipos-acreedor).
+const TIPOS_ACREEDOR = [
+  { tipo: "Servicios", nombre: "Servicios", descripcion: "Mantenimiento, limpieza…", cuentaGasto: "629", regimenIva: "General", codigoIvaDefecto: null, irpfPersonaFisica: 0, irpfEntidad: 0, claveRetencion: null },
+  { tipo: "Profesional", nombre: "Profesional independiente", descripcion: "Abogados, asesores…", cuentaGasto: "623", regimenIva: "General", codigoIvaDefecto: null, irpfPersonaFisica: 15, irpfEntidad: 0, claveRetencion: "G01" },
+  { tipo: "Arrendador", nombre: "Arrendador de inmueble", descripcion: "Alquiler de local…", cuentaGasto: "621", regimenIva: "General", codigoIvaDefecto: null, irpfPersonaFisica: 19, irpfEntidad: 19, claveRetencion: "ARR" },
+  { tipo: "Suministros", nombre: "Suministros", descripcion: "Luz, agua…", cuentaGasto: "628", regimenIva: "General", codigoIvaDefecto: null, irpfPersonaFisica: 0, irpfEntidad: 0, claveRetencion: null },
+  { tipo: "Aseguradora", nombre: "Aseguradora", descripcion: "Primas de seguros", cuentaGasto: "625", regimenIva: "Exento", codigoIvaDefecto: null, irpfPersonaFisica: 0, irpfEntidad: 0, claveRetencion: null },
+];
 
 // T5a: catálogo de IVA de la empresa (el IVA por defecto del proveedor se elige entre los de la clase de su régimen).
 const TIPOS_IVA = [
@@ -106,6 +115,7 @@ function respuesta(ruta: string) {
   if (ruta === "/impuestos/claves-retencion") return Promise.resolve([{ codigo: "H02", nombre: "Agricultura", modelo: 111 }]);
   if (ruta === "/tipos-iva") return Promise.resolve(TIPOS_IVA);
   if (ruta === "/transportistas") return Promise.resolve([{ id: "tr1", nombre: "Transportes Turia", activo: true }]);
+  if (ruta === "/proveedores/tipos-acreedor") return Promise.resolve(TIPOS_ACREEDOR);
   if (ruta.endsWith("/siguiente-codigo")) return Promise.resolve({ codigo: "14" });
   if (ruta.startsWith("/sujetos/identificar")) return Promise.resolve(identificacion);
   if (ruta === "/sujetos/s1/contactabilidad") return Promise.resolve(CONTACTO_S1);
@@ -661,7 +671,7 @@ describe("Ficha de proveedor con pestañas", () => {
     expect(ruta).toBe("/proveedores/p1");
     expect(cuerpo).toMatchObject({ esAcreedor: true, formaPago: "Confirming", nifFiscal: "A58818501" });
     expect(cuerpo).not.toHaveProperty("iban");
-    expect(Object.keys(cuerpo)).toHaveLength(31);
+    expect(Object.keys(cuerpo)).toHaveLength(32);
   });
 
   it("guarda las condiciones de compra, las notas y la parte fiscal", async () => {
@@ -736,6 +746,79 @@ describe("Ficha de proveedor con pestañas", () => {
     montar(<Proveedores />);
     expect(await screen.findByText("Mercados Levante SA")).toBeInTheDocument();
     expect(screen.getByText("Proveedor", { selector: ".pill" })).toBeInTheDocument();
+  });
+
+  it("al elegir el tipo de acreedor propone su parte fiscal según el NIF y la guarda", async () => {
+    montar(<Proveedores />);
+    await screen.findByText("Mercados Levante SA");
+    fireEvent.click(screen.getByText("+ Nuevo proveedor"));
+    cambiar("Razón social o nombre y apellidos", "Laura Gómez Asesora");
+    cambiar("NIF", "12345678Z");
+    expect(screen.queryByLabelText("Tipo de acreedor")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
+    cambiar("Tipo de acreedor", "Profesional");
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Propuesto en Fiscal: Retención del 15 % (G01) · IVA general. Su gasto suele ir a la cuenta 623.",
+    );
+    fireEvent.click(pestana("Fiscal"));
+    expect((screen.getByLabelText("Retención IRPF por defecto (%)") as HTMLInputElement).value).toBe("15");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/proveedores", expect.anything()));
+    const [, cuerpo] = post.mock.calls.find(([r]) => r === "/proveedores") as [string, Record<string, unknown>];
+    expect(cuerpo).toMatchObject({ esAcreedor: true, tipoAcreedor: "Profesional", porcentajeIrpfDefecto: 15, claveRetencion: "G01", regimenIva: "General" });
+  });
+
+  it("a una sociedad no le propone retención; un seguro va exento; si deja de ser acreedor se quita el tipo", async () => {
+    montar(<Proveedores />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
+    cambiar("Tipo de acreedor", "Profesional");
+    expect(screen.getByRole("status")).toHaveTextContent("Sin retención · IVA general");
+    cambiar("Tipo de acreedor", "Aseguradora");
+    expect(screen.getByRole("status")).toHaveTextContent("Sin retención · exento de IVA");
+    fireEvent.click(pestana("Fiscal"));
+    expect((screen.getByLabelText("Régimen de IVA") as HTMLSelectElement).value).toBe("Exento");
+
+    fireEvent.click(pestana("Datos"));
+    fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
+    expect(screen.queryByLabelText("Tipo de acreedor")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/proveedores/p1", expect.anything()));
+    const [, cuerpo] = put.mock.calls.find(([r]) => r === "/proveedores/p1") as [string, Record<string, unknown>];
+    expect(cuerpo).toMatchObject({ esAcreedor: false, tipoAcreedor: null, regimenIva: "Exento" });
+  });
+
+  it("la lista de acreedores filtra por clase y por tipo, y da de alta acreedores", async () => {
+    const LOCAL = { ...PROVEEDOR, id: "p2", codigo: "4", nombre: "Locales Centro SL", nifFiscal: "B12345674", esAcreedor: true, tipoAcreedor: "Arrendador", sujetoId: "s2" };
+    const LUZ = { ...PROVEEDOR, id: "p3", codigo: "5", nombre: "Eléctrica del Turia", nifFiscal: null, esAcreedor: true, tipoAcreedor: "Suministros", sujetoId: null };
+    get.mockImplementation((ruta: string) => (ruta === "/proveedores" ? Promise.resolve([PROVEEDOR, LOCAL, LUZ]) : respuesta(ruta)));
+    montar(<Proveedores clase="acreedor" />);
+
+    expect(await screen.findByRole("heading", { name: "Acreedores" })).toBeInTheDocument();
+    expect(await screen.findByText("Locales Centro SL")).toBeInTheDocument();
+    expect(screen.queryByText("Mercados Levante SA")).not.toBeInTheDocument();
+    expect(await screen.findByText("Acreedor · Arrendador de inmueble")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Acreedores 2" })).toHaveAttribute("aria-pressed", "true");
+
+    cambiar("Filtrar por tipo de acreedor", "Suministros");
+    expect(screen.getByText("Eléctrica del Turia")).toBeInTheDocument();
+    expect(screen.queryByText("Locales Centro SL")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Proveedores 1" }));
+    expect(screen.getByText("Mercados Levante SA")).toBeInTheDocument();
+    expect(screen.queryByText("Eléctrica del Turia")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Filtrar por tipo de acreedor")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Todos 3" }));
+    expect(screen.getByText("Locales Centro SL")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Acreedores 2" }));
+    fireEvent.click(screen.getByText("+ Nuevo acreedor"));
+    expect(screen.getByLabelText("Acreedor (servicios y gastos)")).toBeChecked();
+    expect(screen.getByLabelText("Tipo de acreedor")).toBeInTheDocument();
   });
 });
 

@@ -65,7 +65,8 @@ retiene: `G01`…`G03`, `H01`…`H04` (111 y 190) o `ARR` (alquiler, 115); vací
 clave que no existe da 400 `retencion.clave_invalida`. Ver
 [modelos de retenciones](modelos-retenciones-irpf.md).
 
-La ficha lleva además sus **condiciones de compra** y su **parte fiscal** (T5a, sección siguiente).
+La ficha lleva además sus **condiciones de compra** y su **parte fiscal** (T5a, sección siguiente) y, si
+es acreedor, su **tipo de acreedor** con la propuesta fiscal (T5b).
 
 ## Proveedor: condiciones de compra y parte fiscal (T5a)
 
@@ -166,7 +167,7 @@ habitual que ya no existe en el maestro se descarta.
   - el gasto propone IVA y retención del proveedor;
   - la factura de un pedido, también;
   - el pedido enseña las condiciones que tomará de la ficha y pide confirmación si no llega al mínimo.
-  - La ficha clásica de proveedor no muestra estos campos (se retira en T5b), pero no los borra: su PUT es parcial.
+  - La ficha clásica de proveedor no muestra estos campos (se retira en T5c), pero no los borra: su PUT es parcial.
 
 ### Persistencia y tests
 
@@ -199,6 +200,95 @@ habitual que ya no existe en el maestro se descarta.
   - `fichas-terceros.test.tsx`: pestañas, envío de todo, régimen que filtra el IVA y quita el criterio de caja, plazo fuera de rango;
   - `proveedor-compra.test.tsx`: regla de IVA, gasto, pedido con condiciones y mínimo, factura del pedido.
 - **UI clásica:** `clasica/proveedorCompra.test.ts`.
+
+## Acreedores: tipo y propuesta fiscal (T5b)
+
+Un acreedor (proveedor con `EsAcreedor`, cuenta 410) lleva ahora su **tipo**: qué le presta a la
+empresa. El tipo clasifica los acreedores en la lista y, al elegirlo, **propone su parte fiscal**:
+régimen e IVA por defecto, retención de IRPF y su clave. Es una propuesta: lo que se cambie a mano en
+la pestaña Fiscal manda.
+
+### Catálogo
+
+`TipoAcreedor` y `TiposAcreedor.Catalogo` (dominio de Terceros):
+
+| Tipo (`TipoAcreedor`) | Nombre | Cuenta de gasto | Régimen / IVA | Retención persona física | Retención sociedad | Clave |
+|---|---|---|---|---|---|---|
+| `Servicios` | Servicios | 629 | General | 0 | 0 | — |
+| `Profesional` | Profesional independiente | 623 | General | 15 % | 0 | G01 |
+| `Arrendador` | Arrendador de inmueble | 621 | General | 19 % | 19 % | ARR (115) |
+| `Suministros` | Suministros | 628 | General | 0 | 0 | — |
+| `Transportista` | Transportista | 624 | General | 0 | 0 | — |
+| `Comisionista` | Comisionista o agente comercial | 623 | General | 15 % | 0 | G01 |
+| `Aseguradora` | Aseguradora | 625 | Exento | 0 | 0 | — |
+| `Financiera` | Entidad financiera | 626 | Exento | 0 | 0 | — |
+| `Administracion` | Administración pública | 631 | General, IVA `NOSUJETO` | 0 | 0 | — |
+
+- **Persona física o sociedad** (`TiposAcreedor.RetieneComoPersonaFisica`): se aplica la retención de
+  persona física con un NIF de DNI, NIE o K/L/M, y con el de una entidad en atribución de rentas (CIF
+  que empieza por E, comunidad de bienes, o J, sociedad civil). Con el de una sociedad, sin NIF o con
+  uno extranjero se aplica la de sociedad.
+- Sin retención no se propone clave. Al transportista autónomo en módulos se le retiene el 1 % (H01):
+  lo dice la descripción del tipo, pero no se propone porque depende de su régimen de IRPF.
+- La **cuenta de gasto** es orientativa: hoy se muestra en la ficha («su gasto suele ir a la cuenta
+  623»). Los gastos se siguen contabilizando por su categoría y las reglas de contabilización; usarla
+  como cuenta por defecto llega con las condiciones por empresa (T6).
+
+### Reglas
+
+- El tipo solo se guarda en un acreedor: si se desmarca «Acreedor», el tipo se borra
+  (`Proveedor.EstablecerAcreedor`). Un proveedor no acreedor que llega con tipo lo ignora.
+- Un tipo fuera del catálogo da 400 `proveedor.tipo_acreedor_invalido` y la ficha no cambia. Un texto
+  que no es un tipo («Fontanero») da 400 `peticion.json_invalido`.
+- El PUT de la ficha sigue siendo parcial: si no se envía `tipoAcreedor`, se conserva.
+
+### API
+
+- `GET /proveedores/tipos-acreedor` (permiso `compra.leer`): el catálogo con nombre, descripción,
+  cuenta, régimen, IVA, retenciones y clave. Las dos pantallas calculan la propuesta con él.
+- `ProveedorDto` y `DatosProveedor` llevan `tipoAcreedor` (`"Profesional"`, `"Arrendador"`…; `null` si no tiene).
+- `GET /proveedores?clase=&tipoAcreedor=` y `GET /proveedores/buscar?clase=&tipoAcreedor=&texto=`:
+  `clase` admite `proveedor` o `acreedor` (también en plural); otra cosa da 400
+  `proveedor.clase_invalida`. `tipoAcreedor` deja solo los acreedores de ese tipo.
+- **Importación CSV** (`POST /proveedores/importar`): columnas `tipo acreedor` (servicios, profesional,
+  arrendador o alquiler, suministros, transportista, comisionista o agente, aseguradora o seguros,
+  financiera o banco, administración), `acreedor` (sí/no) y `clave retencion`. Una fila con tipo es
+  acreedor aunque no lo diga. Las columnas de IRPF (`irpf` o `retencion`), clave, régimen e IVA que
+  vengan vacías toman la propuesta del tipo; las que traen valor mandan. Un tipo desconocido es un error
+  de esa fila.
+
+### Pantallas
+
+- **React:**
+  - nueva entrada **Acreedores** en el menú (`/acreedores`): la misma lista de proveedores filtrada.
+    La lista lleva un selector «Todos · Proveedores · Acreedores» con sus cuentas y, en acreedores, un
+    filtro por tipo;
+  - la columna Clase dice «Acreedor · Profesional independiente»; el buscador también encuentra por tipo;
+  - desde Acreedores, «+ Nuevo acreedor» abre la ficha ya marcada como acreedor;
+  - en la pestaña **Datos**, junto a la casilla «Acreedor», el desplegable **Tipo de acreedor**. Al
+    elegirlo rellena la pestaña Fiscal y lo dice en una nota: «Propuesto en Fiscal: Retención del 15 %
+    (G01) · IVA general. Su gasto suele ir a la cuenta 623.»;
+  - el antiguo «Tipo de proveedor» (maestro de tipos de tercero) se llama ahora **Categoría (tipo de
+    tercero)**, para no confundirlo.
+- **UI clásica:** la lista de proveedores filtra por clase y por tipo de acreedor, y la etiqueta de
+  clase muestra el tipo. La ficha clásica no lo edita: se retira en T5c.
+- **Datos demo:** la asesora es un acreedor profesional (15 %, G01). Se añaden un arrendador (Inmuebles
+  Ruzafa, 19 %, ARR), cuyos alquileres llevan su retención, y una eléctrica (Suministros).
+
+### Persistencia y tests
+
+- Columna `tipo_acreedor` (texto, hasta 20, nula) en `terceros.proveedor`. Migración
+  `ProveedorTipoAcreedor`, probada ida y vuelta.
+- **Unitarios:** `TipoAcreedorTests` (catálogo, cuentas, persona física o sociedad, propuestas, tipo que
+  se borra al dejar de ser acreedor, tipo inválido).
+- **Integración:**
+  - `AcreedoresTests`: catálogo, ficha y PUT parcial, tipo inválido, filtros de lista y búsqueda,
+    importación con propuesta;
+  - `ProveedorCompraFiscalTests`: una empresa que aún no ha abierto Tipos de IVA acepta los códigos estándar.
+- **React:**
+  - `acreedores.test.ts`: regla de persona física y texto de la propuesta;
+  - `fichas-terceros.test.tsx`: propuesta al elegir el tipo, sociedad sin retención, aseguradora
+    exenta, desmarcar quita el tipo, lista de acreedores con filtro y alta.
 
 ## Sujetos (identidad fiscal raíz) y roles
 
@@ -953,7 +1043,8 @@ proveedor es `40000007` y el de un acreedor `41000007`. El enum contable `TipoTe
 valor `Acreedor` (raíz 410) y la ficha, el listado y la subcuenta usan 400 o 410 según la marca.
 
 - **Ficha**: casilla «Es acreedor (cuenta 410…)»; la cuenta derivada y la subcuenta cambian en vivo.
-- **Listado**: columna «Clase» (Proveedor / Acreedor).
+- **Listado**: columna «Clase» (Proveedor / Acreedor, con su tipo).
+- **Tipo de acreedor** y propuesta fiscal: ver [Acreedores: tipo y propuesta fiscal (T5b)](#acreedores-tipo-y-propuesta-fiscal-t5b).
 
 Migración `ProveedorAcreedor` (columna `es_acreedor`).
 

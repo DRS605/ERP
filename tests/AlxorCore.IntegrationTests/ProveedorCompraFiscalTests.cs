@@ -274,6 +274,25 @@ public sealed class ProveedorCompraFiscalTests : IClassFixture<FabricaApiPruebas
     }
 
     [Fact]
+    public async Task Una_empresa_que_aun_no_ha_abierto_tipos_de_iva_acepta_los_codigos_estandar()
+    {
+        // El catálogo de la empresa se siembra al listarlo; antes, sus códigos estándar ya valen.
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+
+        var id = await CrearAsync(c, new { Nombre = "Ayuntamiento de Valencia", EsAcreedor = true, CodigoIvaDefecto = "NOSUJETO" });
+        var otro = await CrearAsync(c, new { Nombre = "Huerta Ruiz", NifFiscal = "11111111H", RegimenIva = "Agricultura", CodigoIvaDefecto = "REAGP105" });
+
+        (await c.GetFromJsonAsync<ProveedorResp>($"/proveedores/{id}"))!.CodigoIvaDefecto.Should().Be("NOSUJETO");
+        (await c.GetFromJsonAsync<ProveedorResp>($"/proveedores/{otro}"))!.CodigoIvaDefecto.Should().Be("REAGP105");
+        var gasto = await GastoAsync(c, new { Concepto = "Tasa de basuras", Fecha = "2026-03-01", BaseImponible = 120m, ProveedorId = id });
+        gasto.CodigoIva.Should().Be("NOSUJETO");
+        gasto.CuotaIva.Should().Be(0m);
+        var r = await c.PostAsJsonAsync("/proveedores", new { Nombre = "Raro SL", CodigoIvaDefecto = "IVA99" });
+        r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await CodigoAsync(r)).Should().Be("proveedor.iva_desconocido");
+    }
+
+    [Fact]
     public async Task La_importacion_lee_las_condiciones_y_la_parte_fiscal_y_rechaza_lo_incoherente()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);

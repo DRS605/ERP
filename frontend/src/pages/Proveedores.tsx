@@ -9,7 +9,8 @@ import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujet
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES_COMPRA } from "../lib/comercioExterior";
 import { clasesIvaProveedor, ivaDeCompra, REGIMENES_IVA_PROVEEDOR, useTiposIvaEmpresa } from "../lib/regimenIva";
-import type { CondicionPortes, Opcion, Proveedor, RegimenIvaProveedor } from "../lib/tipos";
+import { proponerAcreedor, textoPropuesta } from "../lib/acreedores";
+import type { CondicionPortes, DescripcionTipoAcreedor, Opcion, Proveedor, RegimenIvaProveedor, TipoAcreedor } from "../lib/tipos";
 
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
 
@@ -35,6 +36,7 @@ interface Formulario {
   tipo: string;
   actividadNegocioId: string;
   esAcreedor: boolean;
+  tipoAcreedor: TipoAcreedor | "";
   calle: string;
   codigoPostal: string;
   poblacion: string;
@@ -61,7 +63,7 @@ interface Formulario {
 }
 
 const vacio: Formulario = {
-  codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "", esAcreedor: false,
+  codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "", esAcreedor: false, tipoAcreedor: "",
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
   formaPago: "NoIndicada", formaPagoDefectoId: "", limiteRiesgo: "", porcentajeIrpfDefecto: "0", claveRetencion: "",
   descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", transportistaHabitualId: "", plazoEntregaDias: "", pedidoMinimo: "",
@@ -78,6 +80,7 @@ function desde(p: Proveedor): Formulario {
     tipo: p.tipo ?? "",
     actividadNegocioId: p.actividadNegocioId ?? "",
     esAcreedor: !!p.esAcreedor,
+    tipoAcreedor: p.tipoAcreedor ?? "",
     calle: p.calle ?? "",
     codigoPostal: p.codigoPostal ?? "",
     poblacion: p.poblacion ?? "",
@@ -122,6 +125,7 @@ function cuerpo(f: Formulario) {
     tipo: texto(f.tipo),
     actividadNegocioId: ref(f.actividadNegocioId),
     esAcreedor: f.esAcreedor,
+    tipoAcreedor: f.esAcreedor && f.tipoAcreedor ? f.tipoAcreedor : null,
     calle: texto(f.calle),
     codigoPostal: texto(f.codigoPostal),
     poblacion: texto(f.poblacion),
@@ -148,8 +152,22 @@ function cuerpo(f: Formulario) {
   };
 }
 
-export function Proveedores() {
+/** Qué muestra la lista: todos, solo proveedores de la actividad o solo acreedores. */
+type Clase = "todos" | "proveedores" | "acreedores";
+
+const CLASES: { valor: Clase; etiqueta: string }[] = [
+  { valor: "todos", etiqueta: "Todos" },
+  { valor: "proveedores", etiqueta: "Proveedores" },
+  { valor: "acreedores", etiqueta: "Acreedores" },
+];
+
+/** Proveedores y acreedores; con clase="acreedor" (ruta /acreedores) abre filtrada en los acreedores. */
+export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}) {
   const toast = useToast();
+  const [clase, setClase] = useState<Clase>(claseInicial === "acreedor" ? "acreedores" : "todos");
+  const [filtroTipo, setFiltroTipo] = useState<TipoAcreedor | "">("");
+  const [tiposAcreedor, setTiposAcreedor] = useState<DescripcionTipoAcreedor[]>([]);
+  const [propuesta, setPropuesta] = useState("");
   const [proveedores, setProveedores] = useState<Proveedor[] | null>(null);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -176,6 +194,7 @@ export function Proveedores() {
     lista<Opcion>("/formas-pago").then(setFormasPago);
     lista<Opcion>("/transportistas").then(setTransportistas);
     lista<Opcion>("/tipos-tercero").then((t) => setTipos(t.filter((x) => x.ambito !== "Cliente")));
+    lista<DescripcionTipoAcreedor>("/proveedores/tipos-acreedor").then(setTiposAcreedor);
   }, []);
 
   const identificacion = useIdentificacion(abierta ? form.nifFiscal : "", abierta ? form.nifIva : "", form.pais);
@@ -204,10 +223,36 @@ export function Proveedores() {
       };
     });
   }
+  // Deja de ser acreedor: su tipo se descarta (un proveedor de la actividad no lo tiene).
+  function setEsAcreedor(si: boolean) {
+    setForm((f) => ({ ...f, esAcreedor: si, tipoAcreedor: si ? f.tipoAcreedor : "" }));
+    if (!si) setPropuesta("");
+  }
+  // Elegir el tipo propone su parte fiscal (régimen, IVA, retención y clave) según su NIF; se puede cambiar en Fiscal.
+  function setTipoAcreedor(tipo: TipoAcreedor | "") {
+    const descripcion = tiposAcreedor.find((t) => t.tipo === tipo);
+    if (!descripcion) {
+      set("tipoAcreedor", "");
+      setPropuesta("");
+      return;
+    }
+    const p = proponerAcreedor(descripcion, form.nifFiscal);
+    setForm((f) => ({
+      ...f,
+      tipoAcreedor: descripcion.tipo,
+      regimenIva: p.regimenIva,
+      codigoIvaDefecto: p.codigoIvaDefecto ?? "",
+      criterioCaja: p.regimenIva === "General" ? f.criterioCaja : false,
+      porcentajeIrpfDefecto: String(p.porcentajeIrpf),
+      claveRetencion: p.claveRetencion ?? "",
+    }));
+    setPropuesta(`Propuesto en Fiscal: ${textoPropuesta(p)}. Su gasto suele ir a la cuenta ${descripcion.cuentaGasto}.`);
+  }
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
 
   function abrirNuevo() {
-    setForm(vacio);
+    setForm({ ...vacio, esAcreedor: clase === "acreedores" });
+    setPropuesta("");
     setEditando(null);
     setSiguienteCodigo("");
     api.get<{ codigo: string }>("/proveedores/siguiente-codigo").then((r) => setSiguienteCodigo(r?.codigo ?? "")).catch(() => setSiguienteCodigo(""));
@@ -217,6 +262,7 @@ export function Proveedores() {
 
   function abrirEdicion(p: Proveedor) {
     setForm(desde(p));
+    setPropuesta("");
     setEditando(p);
     setApertura((a) => a + 1);
     setAbierta(true);
@@ -271,20 +317,30 @@ export function Proveedores() {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar el contacto.";
       if (!editando && guardado?.id) setEditando(guardado);
       cargar();
-      throw new ErrorFicha(editando ? mensaje : `Proveedor dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
+      throw new ErrorFicha(editando ? mensaje : `${form.esAcreedor ? "Acreedor" : "Proveedor"} dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
     }
     setAbierta(false);
-    toast(editando ? "Proveedor guardado." : "Proveedor dado de alta.", "ok");
+    const quien = form.esAcreedor ? "Acreedor" : "Proveedor";
+    toast(editando ? `${quien} guardado.` : `${quien} dado de alta.`, "ok");
     cargar();
   }
 
+  const nombreTipo = useCallback((t: TipoAcreedor | null | undefined) => (t ? tiposAcreedor.find((x) => x.tipo === t)?.nombre ?? t : null), [tiposAcreedor]);
+  const deLaClase = useMemo(
+    () =>
+      (proveedores ?? []).filter((p) =>
+        clase === "todos" ? true : clase === "acreedores" ? p.esAcreedor && (!filtroTipo || p.tipoAcreedor === filtroTipo) : !p.esAcreedor,
+      ),
+    [proveedores, clase, filtroTipo],
+  );
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!proveedores || !q) return proveedores ?? [];
-    return proveedores.filter((p) =>
-      [p.codigo, p.nombre, p.nombreComercial, p.nifFiscal, p.nifIva, p.poblacion, p.email].some((v) => (v ?? "").toLowerCase().includes(q)),
+    if (!q) return deLaClase;
+    return deLaClase.filter((p) =>
+      [p.codigo, p.nombre, p.nombreComercial, p.nifFiscal, p.nifIva, p.poblacion, p.email, nombreTipo(p.tipoAcreedor)].some((v) => (v ?? "").toLowerCase().includes(q)),
     );
-  }, [proveedores, busqueda]);
+  }, [deLaClase, busqueda, nombreTipo]);
+  const cuantos = (c: Clase) => (proveedores ?? []).filter((p) => (c === "todos" ? true : c === "acreedores" ? p.esAcreedor : !p.esAcreedor)).length;
 
   const columnas: Columna<Proveedor>[] = [
     { clave: "codigo", titulo: "Código", render: (p) => (p.codigo ? <span className="mono">{p.codigo}</span> : "—") },
@@ -292,7 +348,11 @@ export function Proveedores() {
     { clave: "comercial", titulo: "Nombre comercial", render: (p) => p.nombreComercial || "—" },
     { clave: "nif", titulo: "NIF", render: (p) => <span className="mono">{p.nifFiscal ?? p.nifIva ?? "—"}</span> },
     { clave: "pob", titulo: "Población", render: (p) => p.poblacion || "—" },
-    { clave: "clase", titulo: "Clase", render: (p) => (p.esAcreedor ? <span className="pill">Acreedor</span> : <span className="pill">Proveedor</span>) },
+    {
+      clave: "clase",
+      titulo: "Clase",
+      render: (p) => <span className="pill">{p.esAcreedor ? (p.tipoAcreedor ? `Acreedor · ${nombreTipo(p.tipoAcreedor)}` : "Acreedor") : "Proveedor"}</span>,
+    },
     { clave: "irpf", titulo: "IRPF", numerica: true, render: (p) => (p.porcentajeIrpfDefecto ? `${p.porcentajeIrpfDefecto}% · ${p.claveRetencion ?? "G01"}` : "—") },
   ];
 
@@ -334,7 +394,7 @@ export function Proveedores() {
             <Campo etiqueta="País" id="pr_pais_datos">
               <SelectorPais id="pr_pais_datos" valor={form.pais} onCambio={(v) => set("pais", v)} />
             </Campo>
-            <Campo etiqueta="Tipo de proveedor" id="pr_tipo">
+            <Campo etiqueta="Categoría (tipo de tercero)" id="pr_tipo">
               <select id="pr_tipo" value={form.tipo} onChange={(e) => set("tipo", e.target.value)}>
                 <option value="">Sin tipo</option>
                 {activos(tipos).map((t) => (
@@ -346,6 +406,27 @@ export function Proveedores() {
             <Campo etiqueta="Actividad de negocio" id="pr_act">
               <SelectorMaestro id="pr_act" valor={form.actividadNegocioId} opciones={actividades} onCambio={(v) => set("actividadNegocioId", v)} vacioTexto="Todas las actividades" />
             </Campo>
+            <div className="campo campo-casilla">
+              <label className="casilla" htmlFor="pr_acreedor">
+                <input id="pr_acreedor" type="checkbox" checked={form.esAcreedor} onChange={(e) => setEsAcreedor(e.target.checked)} />
+                Acreedor (servicios y gastos)
+              </label>
+            </div>
+            {form.esAcreedor && (
+              <Campo etiqueta="Tipo de acreedor" id="pr_tipoacr">
+                <select id="pr_tipoacr" value={form.tipoAcreedor} onChange={(e) => setTipoAcreedor(e.target.value as TipoAcreedor | "")}>
+                  <option value="">Sin indicar</option>
+                  {tiposAcreedor.map((t) => (
+                    <option key={t.tipo} value={t.tipo} title={t.descripcion}>{t.nombre}</option>
+                  ))}
+                </select>
+              </Campo>
+            )}
+            {form.esAcreedor && propuesta && (
+              <div className="campo ancho-4">
+                <div className="aviso" role="status">{propuesta}</div>
+              </div>
+            )}
             <Campo etiqueta="Domicilio" id="pr_calle" ancho={6}>
               <input id="pr_calle" value={form.calle} onChange={(e) => set("calle", e.target.value)} />
             </Campo>
@@ -358,12 +439,6 @@ export function Proveedores() {
             <Campo etiqueta="Provincia" id="pr_prov">
               <input id="pr_prov" value={form.provincia} onChange={(e) => set("provincia", e.target.value)} />
             </Campo>
-            <div className="campo campo-casilla">
-              <label className="casilla" htmlFor="pr_acreedor">
-                <input id="pr_acreedor" type="checkbox" checked={form.esAcreedor} onChange={(e) => set("esAcreedor", e.target.checked)} />
-                Acreedor (servicios y gastos)
-              </label>
-            </div>
           </div>
           <AvisoIdentidad identificacion={identificacion} idFicha={editando?.id} nombre={form.nombre} onUsarNombre={(n) => set("nombre", n)} />
         </>
@@ -525,10 +600,25 @@ export function Proveedores() {
   return (
     <div>
       <div className="cabecera-lista">
-        <h1>Proveedores y acreedores</h1>
+        <h1>{clase === "acreedores" ? "Acreedores" : clase === "proveedores" ? "Proveedores" : "Proveedores y acreedores"}</h1>
         <div className="acciones-lista">
+          <div className="segmentado" role="group" aria-label="Clase">
+            {CLASES.map((c) => (
+              <button key={c.valor} type="button" className={clase === c.valor ? "activo" : ""} aria-pressed={clase === c.valor} onClick={() => { setClase(c.valor); setFiltroTipo(""); }}>
+                {c.etiqueta} <span className="cuenta">{cuantos(c.valor)}</span>
+              </button>
+            ))}
+          </div>
+          {clase === "acreedores" && (
+            <select aria-label="Filtrar por tipo de acreedor" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value as TipoAcreedor | "")}>
+              <option value="">Todos los tipos</option>
+              {tiposAcreedor.map((t) => (
+                <option key={t.tipo} value={t.tipo}>{t.nombre}</option>
+              ))}
+            </select>
+          )}
           <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          <button className="btn small" onClick={abrirNuevo}>+ Nuevo proveedor</button>
+          <button className="btn small" onClick={abrirNuevo}>{clase === "acreedores" ? "+ Nuevo acreedor" : "+ Nuevo proveedor"}</button>
         </div>
       </div>
 
@@ -542,7 +632,13 @@ export function Proveedores() {
             filas={filtrados}
             claveFila={(p) => p.id}
             onFila={abrirEdicion}
-            vacio={busqueda ? "Ningún proveedor coincide con la búsqueda." : "Aún no hay proveedores. Crea el primero."}
+            vacio={
+              busqueda || filtroTipo
+                ? "Ninguno coincide con la búsqueda."
+                : clase === "acreedores"
+                  ? "Aún no hay acreedores. Da de alta el primero."
+                  : "Aún no hay proveedores. Crea el primero."
+            }
           />
         </div>
       )}

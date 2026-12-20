@@ -11,7 +11,12 @@ namespace AlxorCore.Terceros.Aplicacion;
 /// resultado a las actividades de negocio que el usuario puede ver en la pantalla (más los terceros
 /// sin actividad, visibles siempre); <c>null</c> = sin restricción por actividad (ve todas).
 /// </summary>
-public sealed record FiltroTerceros(string? Texto = null, bool IncluirInactivos = false, IReadOnlyCollection<Guid>? ActividadesPermitidas = null);
+/// <summary>
+/// Filtro de búsqueda de terceros. <paramref name="EsAcreedor"/> y <paramref name="TipoAcreedor"/> solo se aplican a
+/// proveedores: true = solo acreedores, false = solo proveedores de la actividad; el tipo deja los acreedores de ese tipo.
+/// </summary>
+public sealed record FiltroTerceros(string? Texto = null, bool IncluirInactivos = false, IReadOnlyCollection<Guid>? ActividadesPermitidas = null,
+    bool? EsAcreedor = null, Dominio.TipoAcreedor? TipoAcreedor = null);
 
 /// <summary>Vista de un cliente.</summary>
 public sealed record ClienteDto(

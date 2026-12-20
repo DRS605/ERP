@@ -103,6 +103,8 @@ export interface Proveedor {
   claveRetencion: string | null;
   activo: boolean;
   esAcreedor: boolean;
+  /** Qué presta, si es acreedor (servicios, profesional, arrendador…). */
+  tipoAcreedor?: TipoAcreedor | null;
   formaPago?: string;
   formaPagoDefectoId?: string | null;
   limiteRiesgo?: number | null;
@@ -135,6 +137,34 @@ export interface Proveedor {
   criterioCaja?: boolean;
   /** Sus facturas no entran en el modelo 347. */
   excluirModelo347?: boolean;
+}
+
+/** Tipo de acreedor (mismos valores que TipoAcreedor del servidor). */
+export type TipoAcreedor =
+  | "Servicios"
+  | "Profesional"
+  | "Arrendador"
+  | "Suministros"
+  | "Transportista"
+  | "Comisionista"
+  | "Aseguradora"
+  | "Financiera"
+  | "Administracion";
+
+/** Un tipo de acreedor y su propuesta fiscal (GET /proveedores/tipos-acreedor). */
+export interface DescripcionTipoAcreedor {
+  tipo: TipoAcreedor;
+  nombre: string;
+  descripcion: string;
+  /** Cuenta de gasto del PGC donde suele ir lo que se le paga (623, 621…). */
+  cuentaGasto: string;
+  regimenIva: RegimenIvaProveedor;
+  codigoIvaDefecto: string | null;
+  /** Retención a persona física o entidad en atribución de rentas. */
+  irpfPersonaFisica: number;
+  /** Retención a una sociedad. */
+  irpfEntidad: number;
+  claveRetencion: string | null;
 }
 
 /** Régimen de IVA de las compras a un proveedor (mismos valores que RegimenIvaProveedor del servidor). */

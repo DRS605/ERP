@@ -106,6 +106,32 @@ public static class ImportacionCsv
             : (Terceros.Dominio.RegimenIvaProveedor)(-1);
     }
 
+    /// <summary>
+    /// Tipo de acreedor: «servicios», «profesional», «arrendador»/«alquiler», «suministros»,
+    /// «transportista»/«transporte», «comisionista»/«agente», «aseguradora»/«seguros», «financiera»/«banco»,
+    /// «administración» (basta el principio, sin importar tildes). Vacío = sin tipo; un valor que no encaja
+    /// devuelve un tipo inexistente para que la fila se rechace con el motivo.
+    /// </summary>
+    public static Terceros.Dominio.TipoAcreedor? TipoAcreedor(string? valor)
+    {
+        var v = LectorCsv.Normalizar(valor ?? string.Empty).ToUpperInvariant();
+        if (v.Length == 0)
+        {
+            return null;
+        }
+
+        return v.StartsWith("SERVIC", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Servicios
+            : v.StartsWith("PROFES", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Profesional
+            : v.StartsWith("ARREND", StringComparison.Ordinal) || v.StartsWith("ALQUIL", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Arrendador
+            : v.StartsWith("SUMINIS", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Suministros
+            : v.StartsWith("TRANSPOR", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Transportista
+            : v.StartsWith("COMISION", StringComparison.Ordinal) || v.StartsWith("AGENTE", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Comisionista
+            : v.StartsWith("ASEGUR", StringComparison.Ordinal) || v.StartsWith("SEGURO", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Aseguradora
+            : v.StartsWith("FINANC", StringComparison.Ordinal) || v.StartsWith("BANC", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Financiera
+            : v.StartsWith("ADMINIS", StringComparison.Ordinal) ? Terceros.Dominio.TipoAcreedor.Administracion
+            : (Terceros.Dominio.TipoAcreedor)(-1);
+    }
+
     /// <summary>Normaliza un valor de IVA (21, "21%", "IVA21") al código del catálogo (IVA21…).</summary>
     public static string? CodigoIva(string? valor)
     {

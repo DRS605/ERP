@@ -506,9 +506,49 @@ textarea {
   align-items: center;
   flex: 1 1 260px;
   justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.acciones-lista .buscador {
+  min-width: 200px;
 }
 .acciones-lista .btn {
   white-space: nowrap;
+}
+.acciones-lista select {
+  width: auto;
+  max-width: 240px;
+}
+/* Filtro de pocas opciones excluyentes en la cabecera de una lista (Todos · Proveedores · Acreedores). */
+.segmentado {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+  flex: none;
+}
+.segmentado button {
+  border: 0;
+  background: transparent;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.segmentado button + button {
+  border-left: 1px solid var(--line);
+}
+.segmentado button.activo {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.segmentado .cuenta {
+  font-weight: 500;
+  opacity: 0.75;
+  margin-left: 2px;
 }
 .tarjeta-lista {
   background: var(--surface);

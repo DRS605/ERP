@@ -258,9 +258,12 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
     public async Task<IvaResuelto?> ResolverAsync(Guid empresaId, string codigo, CancellationToken ct = default)
     {
         var t = await ObtenerPorCodigoAsync(empresaId, codigo, ct).ConfigureAwait(false);
-        return t is null
-            ? null
-            : new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura);
+        if (t is not null)
+        {
+            return new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura);
+        }
+
+        return await DelCatalogoEstandarAsync(empresaId, codigo, ct).ConfigureAwait(false);
     }
 
     // Puerto básico de Núcleo (solo el número): misma búsqueda en el catálogo de la empresa. Implementación
@@ -268,8 +271,32 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
     async Task<AlxorCore.Nucleo.Aplicacion.IvaBasico?> AlxorCore.Nucleo.Aplicacion.IResolverIvaBasico.ResolverAsync(
         Guid empresaId, string codigo, CancellationToken ct)
     {
-        var t = await ObtenerPorCodigoAsync(empresaId, codigo, ct).ConfigureAwait(false);
+        var t = await ResolverAsync(empresaId, codigo, ct).ConfigureAwait(false);
         return t is null ? null : new AlxorCore.Nucleo.Aplicacion.IvaBasico(t.Codigo, t.Porcentaje, t.RecargoEquivalencia);
+    }
+
+    /// <summary>
+    /// Una empresa cuyo catálogo aún no se ha sembrado (se siembra al abrir Tipos de IVA) tendrá el estándar:
+    /// mientras tanto, sus códigos (NOSUJETO, REAGP12, INTRA…) se resuelven con él. Con el catálogo ya
+    /// sembrado manda el de la empresa: un código que borró o no tiene no existe.
+    /// </summary>
+    private async Task<IvaResuelto?> DelCatalogoEstandarAsync(Guid empresaId, string codigo, CancellationToken ct)
+    {
+        if (await _contexto.TiposIva.AnyAsync(t => t.EmpresaId == empresaId, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var c = codigo.Trim().ToUpperInvariant();
+        foreach (var p in TipoIva.Predeterminados)
+        {
+            if (p.Codigo == c)
+            {
+                return new IvaResuelto(p.Codigo, p.Porcentaje, p.Recargo, p.Clase, p.Clase.Repercute() ? p.Porcentaje : 0m, p.Mencion);
+            }
+        }
+
+        return null;
     }
 }
 

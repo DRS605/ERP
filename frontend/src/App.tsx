@@ -72,7 +72,8 @@ export function App() {
       <Route element={autenticado ? <Shell /> : <Navigate to="/login" replace />}>
         <Route path="/inicio" element={<Inicio />} />
         <Route path="/clientes" element={<Clientes />} />
-        <Route path="/proveedores" element={<Proveedores />} />
+        <Route path="/proveedores" element={<Proveedores key="proveedores" />} />
+        <Route path="/acreedores" element={<Proveedores key="acreedores" clase="acreedor" />} />
         <Route path="/comerciales" element={<Comerciales />} />
         <Route path="/transportistas" element={<Transportistas />} />
         <Route path="/zonas-reparto" element={<ZonasReparto />} />

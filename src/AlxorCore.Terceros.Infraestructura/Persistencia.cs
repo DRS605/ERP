@@ -271,6 +271,7 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.NombreComercial).HasColumnName("nombre_comercial").HasMaxLength(Proveedor.LongitudMaximaNombreComercial);
         builder.Property(p => p.Codigo).HasColumnName("codigo").HasMaxLength(Proveedor.LongitudMaximaCodigo);
         builder.Property(p => p.EsAcreedor).HasColumnName("es_acreedor").IsRequired();
+        builder.Property(p => p.TipoAcreedor).HasColumnName("tipo_acreedor").HasMaxLength(20).HasConversion<string>();
         builder.Property(p => p.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
         builder.Property(p => p.Email).HasColumnName("email").HasMaxLength(254);
         builder.OwnsOne(p => p.Direccion, d =>
@@ -383,6 +384,16 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         if (!filtro.IncluirInactivos)
         {
             consulta = consulta.Where(p => p.Activo);
+        }
+
+        if (filtro.EsAcreedor is { } acreedor)
+        {
+            consulta = consulta.Where(p => p.EsAcreedor == acreedor);
+        }
+
+        if (filtro.TipoAcreedor is { } tipoAcreedor)
+        {
+            consulta = consulta.Where(p => p.TipoAcreedor == tipoAcreedor);
         }
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))

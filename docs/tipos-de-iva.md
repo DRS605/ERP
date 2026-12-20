@@ -83,6 +83,13 @@ predeterminado si está vacío: `IVA21`, `IVA10`, `IVA4`, `IVA0` (Exento), `NOSU
 propios (por ejemplo un tipo `OSS` de clase `VentanillaUnicaOSS` con el porcentaje del país de
 destino). No se duplica en consultas posteriores.
 
+Mientras una empresa **no tiene ningún tipo** (nadie ha abierto aún Tipos de IVA), quien resuelve un
+código (`ITiposIvaRepositorio.ResolverAsync`, y con él la ficha de proveedor, los gastos y las
+facturas) lo busca en ese conjunto predeterminado. Así `NOSUJETO`, `REAGP12` o `IVA10` se aceptan
+desde el primer día, por ejemplo al importar proveedores o al proponer el IVA de un acreedor de la
+Administración. Un código que no está en el conjunto sigue dando su error (`proveedor.iva_desconocido`).
+En cuanto la empresa tiene algún tipo, solo cuenta su catálogo.
+
 ## API
 
 - `GET /tipos-iva` — lista (y siembra si procede). Requiere autenticación.

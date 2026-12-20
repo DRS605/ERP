@@ -225,21 +225,26 @@ def main():
                     "regimenIva": "Intracomunitario", "incoterm": "FCA", "portes": "Debidos", "plazoEntregaDias": 21,
                     "observacionesDocumentos": "Indicar el nº de máquina en cada pedido de recambios."}),
         ("asesora", {"nombre": "Laura Gómez Asesora Fiscal", "nifFiscal": "22222222J", "esAcreedor": True,
-                     "porcentajeIrpfDefecto": 15, "claveRetencion": "G01"}),
+                     "tipoAcreedor": "Profesional", "porcentajeIrpfDefecto": 15, "claveRetencion": "G01"}),
+        ("arrendador", {"nombre": "Inmuebles Ruzafa SL", "nifFiscal": "B46123451", "esAcreedor": True,
+                        "tipoAcreedor": "Arrendador", "porcentajeIrpfDefecto": 19, "claveRetencion": "ARR"}),
+        ("electrica", {"nombre": "Eléctrica del Turia SA", "nifFiscal": "A46111118", "esAcreedor": True,
+                       "tipoAcreedor": "Suministros"}),
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
                         "porcentajeIrpfDefecto": 2, "claveRetencion": "H02"}),
     ]:
         proveedores[clave] = llamar("POST", "/proveedores", datos)["id"]
-    paso("4 proveedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), asesora con IRPF 15 % y agricultor en REAGP")
+    paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
+         "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros")
 
     # 8) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     print("Gastos")
     gastos = [
-        (1, "Alquiler oficina enero", 400, "IVA21", None),
-        (2, "Suministros", 120, "IVA21", None),
+        (1, "Alquiler oficina enero", 400, None, "arrendador"),
+        (2, "Suministros", 120, None, "electrica"),
         (3, "Software (suscripciones)", 90, "IVA21", None),
         (3, "Recambios de la envasadora", 850, None, "muller"),
-        (4, "Alquiler oficina abril", 400, "IVA21", None),
+        (4, "Alquiler oficina abril", 400, None, "arrendador"),
         (4, "Naranja para zumo (campaña)", 1200, None, "agricultor"),
         (5, "Material de oficina", 65, None, "papeleria"),
         (6, "Asesoría trimestral", 180, None, "asesora"),
@@ -258,7 +263,7 @@ def main():
             cuerpo["numeroFacturaProveedor"] = f"{mes:02d}-{n_gastos + 1:03d}"
         llamar("POST", "/gastos", cuerpo)
         n_gastos += 1
-    paso(f"{n_gastos} gastos (4 de proveedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su IRPF)")
+    paso(f"{n_gastos} gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retención: 15 %, 19 % ARR, 2 %)")
 
     # 9) Una factura recurrente (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

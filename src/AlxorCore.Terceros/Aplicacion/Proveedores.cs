@@ -16,7 +16,8 @@ public sealed record ProveedorDto(
     string? ClaveRetencion = null, string? NombreComercial = null, DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null,
     decimal DescuentoProntoPago = 0m, CondicionPortes Portes = CondicionPortes.NoAplica, string? Incoterm = null, Guid? TransportistaHabitualId = null,
     int? PlazoEntregaDias = null, decimal? PedidoMinimo = null, string? ObservacionesDocumentos = null, string? Observaciones = null,
-    RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false)
+    RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false,
+    TipoAcreedor? TipoAcreedor = null)
 {
     /// <summary>Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto).</summary>
     public static ProveedorDto Desde(Proveedor p, string? iban = null) => new(
@@ -25,7 +26,7 @@ public sealed record ProveedorDto(
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
         p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn,
         p.DescuentoProntoPago, p.Portes, p.Incoterm, p.TransportistaHabitualId, p.PlazoEntregaDias, p.PedidoMinimo, p.ObservacionesDocumentos, p.Observaciones,
-        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347);
+        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -86,7 +87,8 @@ public sealed record DatosProveedor(
     RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General,
     string? CodigoIvaDefecto = null,
     bool CriterioCaja = false,
-    bool ExcluirModelo347 = false);
+    bool ExcluirModelo347 = false,
+    TipoAcreedor? TipoAcreedor = null);
 
 /// <summary>
 /// Condiciones de compra, notas y datos fiscales de la ficha (T5a), comunes al alta y a la edición. El IVA por
@@ -170,7 +172,12 @@ public sealed class CrearProveedor
         proveedor.Valor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         proveedor.Valor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         proveedor.Valor.EstablecerActividad(datos.ActividadNegocioId);
-        proveedor.Valor.EstablecerEsAcreedor(datos.EsAcreedor);
+        var acreedor = proveedor.Valor.EstablecerAcreedor(datos.EsAcreedor, datos.TipoAcreedor);
+        if (acreedor.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(acreedor.Error);
+        }
+
         var clave = proveedor.Valor.EstablecerClaveRetencion(datos.ClaveRetencion);
         if (clave.EsFallo)
         {
@@ -262,7 +269,12 @@ public sealed class ActualizarProveedor
         proveedor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         proveedor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         proveedor.EstablecerActividad(datos.ActividadNegocioId);
-        proveedor.EstablecerEsAcreedor(datos.EsAcreedor);
+        var acreedor = proveedor.EstablecerAcreedor(datos.EsAcreedor, datos.TipoAcreedor);
+        if (acreedor.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(acreedor.Error);
+        }
+
         var clave = proveedor.EstablecerClaveRetencion(datos.ClaveRetencion);
         if (clave.EsFallo)
         {

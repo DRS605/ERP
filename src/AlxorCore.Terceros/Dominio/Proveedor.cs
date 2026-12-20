@@ -95,6 +95,12 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// </summary>
     public bool EsAcreedor { get; private set; }
 
+    /// <summary>
+    /// Tipo de acreedor (<see cref="Dominio.TipoAcreedor"/>): servicios, profesional, arrendador… Solo lo tiene un
+    /// acreedor; null = sin indicar o no es acreedor.
+    /// </summary>
+    public TipoAcreedor? TipoAcreedor { get; private set; }
+
     public string? NifFiscal { get; private set; }
 
     public string? Email { get; private set; }
@@ -337,7 +343,32 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     }
 
     /// <summary>Marca el proveedor como acreedor (cuenta 410) o como proveedor de la actividad (cuenta 400).</summary>
-    public void EstablecerEsAcreedor(bool esAcreedor) => EsAcreedor = esAcreedor;
+    public void EstablecerEsAcreedor(bool esAcreedor)
+    {
+        EsAcreedor = esAcreedor;
+        if (!esAcreedor)
+        {
+            TipoAcreedor = null;
+        }
+    }
+
+    /// <summary>
+    /// Fija si es acreedor y de qué tipo. Un proveedor de la actividad no tiene tipo de acreedor: si no es
+    /// acreedor, el tipo se descarta. Un tipo que no existe da <c>proveedor.tipo_acreedor_invalido</c> y no
+    /// cambia nada.
+    /// </summary>
+    public Resultado EstablecerAcreedor(bool esAcreedor, TipoAcreedor? tipo)
+    {
+        if (tipo is { } t && !Enum.IsDefined(t))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.tipo_acreedor_invalido",
+                "El tipo de acreedor no es válido: servicios, profesional, arrendador, suministros, transportista, comisionista, aseguradora, financiera o administración."));
+        }
+
+        EsAcreedor = esAcreedor;
+        TipoAcreedor = esAcreedor ? tipo : null;
+        return Resultado.Ok();
+    }
 
     public void EstablecerTipo(string? tipo)
     {

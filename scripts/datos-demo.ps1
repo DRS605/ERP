@@ -222,18 +222,20 @@ Write-Host "Proveedores"
 $proveedores = @{}
 $proveedores.papeleria = (Call POST "/proveedores" @{ nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00." }).id
 $proveedores.muller = (Call POST "/proveedores" @{ nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
-$proveedores.asesora = (Call POST "/proveedores" @{ nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
+$proveedores.asesora = (Call POST "/proveedores" @{ nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
+$proveedores.arrendador = (Call POST "/proveedores" @{ nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR" }).id
+$proveedores.electrica = (Call POST "/proveedores" @{ nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros" }).id
 $proveedores.agricultor = (Call POST "/proveedores" @{ nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H02" }).id
-Paso "4 proveedores: criterio de caja con pedido minimo, intracomunitario (INTRA), asesora con IRPF 15 % y agricultor en REAGP"
+Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros"
 
 # 8) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 Write-Host "Gastos"
 $gastos = @(
-    @(1, "Alquiler oficina enero", 400, "IVA21", $null),
-    @(2, "Suministros", 120, "IVA21", $null),
+    @(1, "Alquiler oficina enero", 400, $null, "arrendador"),
+    @(2, "Suministros", 120, $null, "electrica"),
     @(3, "Software (suscripciones)", 90, "IVA21", $null),
     @(3, "Recambios de la envasadora", 850, $null, "muller"),
-    @(4, "Alquiler oficina abril", 400, "IVA21", $null),
+    @(4, "Alquiler oficina abril", 400, $null, "arrendador"),
     @(4, "Naranja para zumo (campana)", 1200, $null, "agricultor"),
     @(5, "Material de oficina", 65, $null, "papeleria"),
     @(6, "Asesoria trimestral", 180, $null, "asesora"),
@@ -253,7 +255,7 @@ foreach ($g in $gastos) {
     Call POST "/gastos" $cuerpo | Out-Null
     $nGastos++
 }
-Paso "$nGastos gastos (4 de proveedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su IRPF)"
+Paso "$nGastos gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retencion: 15 %, 19 % ARR, 2 %)"
 
 # 9) Una factura recurrente (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

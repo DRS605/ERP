@@ -955,6 +955,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(80)")
                         .HasColumnName("tipo");
 
+                    b.Property<string>("TipoAcreedor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_acreedor");
+
                     b.Property<Guid?>("TransportistaHabitualId")
                         .HasColumnType("uuid")
                         .HasColumnName("transportista_habitual_id");

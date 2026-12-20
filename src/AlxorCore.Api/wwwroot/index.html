@@ -2305,6 +2305,8 @@
         document.getElementById("modalOk").textContent="Copiar enlace";
       }catch(e){ toast(e.message,"err"); }
     }
+    // Tipos de acreedor (TipoAcreedor del servidor) con su nombre, para la lista y sus filtros.
+    const TIPOS_ACREEDOR={Servicios:"Servicios",Profesional:"Profesional independiente",Arrendador:"Arrendador de inmueble",Suministros:"Suministros",Transportista:"Transportista",Comisionista:"Comisionista o agente comercial",Aseguradora:"Aseguradora",Financiera:"Entidad financiera",Administracion:"Administración pública"};
     async function vProveedores() {
       view('<div class="muted">Cargando…</div>');
       const [subs,subsA]=await Promise.all([api("/contabilidad/subcuentas?tipo=Proveedor").catch(()=>[]),api("/contabilidad/subcuentas?tipo=Acreedor").catch(()=>[])]);
@@ -2314,9 +2316,11 @@
       listaServidor({
         clave:"proveedores", endpoint:"/proveedores/buscar", titulo:"Proveedores", claseTabla:"lista-limpia",
         acciones:`<div style="display:flex;gap:10px"><button class="btn small ghost" onclick="modalImportar('proveedores')">↥ Importar CSV</button><button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button></div>`,
-        filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"}],
+        filtros:[{id:"pv_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"240px",ph:"Código, nombre, NIF o email…"},
+          {id:"pv_clase",param:"clase",tipo:"select",label:"Clase",opciones:[["","Proveedores y acreedores"],["proveedor","Proveedores"],["acreedor","Acreedores"]]},
+          {id:"pv_tacr",param:"tipoAcreedor",tipo:"select",label:"Tipo de acreedor",opciones:[["","Todos los tipos"],...Object.entries(TIPOS_ACREEDOR)]}],
         cabecera:`<tr><th>Código</th><th>Nombre</th><th>Clase</th><th>NIF</th><th>Forma de pago</th><th>Email</th><th class="num">IRPF</th><th>Cuenta</th><th></th></tr>`,
-        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?'<span class="pill wait">Acreedor</span>':'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${mapa[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
+        fila:p=>`<tr><td class="mono"><strong>${p.codigo||"—"}</strong></td><td><strong>${p.nombre}</strong></td><td>${p.esAcreedor?`<span class="pill wait">Acreedor${p.tipoAcreedor?" · "+(TIPOS_ACREEDOR[p.tipoAcreedor]||p.tipoAcreedor):""}</span>`:'<span class="pill ok">Proveedor</span>'}</td><td class="muted">${p.nifFiscal||"—"}</td><td class="muted">${pago(p.formaPago)}</td><td class="muted">${p.email||"—"}</td><td class="num">${p.porcentajeIrpfDefecto>0?p.porcentajeIrpfDefecto+"%":"—"}</td><td class="muted mono">${mapa[p.id]||"—"}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Condiciones de pago en esta empresa" onclick="modalCondiciones('proveedores','${p.id}','${(p.nombre||'').replace(/['\\]/g,'')}')">Condiciones</button> <button class="btn small secondary" onclick="editarProveedor('${p.id}')">Editar</button></td></tr>`,
         vacio:["proveedores","Sin proveedores todavía","Da de alta a tus proveedores para asociarlos a tus gastos.",`<button class="btn small" onclick="modalProveedor()">+ Nuevo proveedor</button>`],
       });
     }

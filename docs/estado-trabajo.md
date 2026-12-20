@@ -660,13 +660,44 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - idioma y divisa del proveedor (Compras);
     - autorrepercusión del ISP/intracomunitario en el 303 y la clave del 349 (Impuestos);
     - que el pedido de compra imponga el plazo o el mínimo más allá del aviso (Compras);
-    - la ficha clásica de proveedor, que se retira en T5b.
+    - la ficha clásica de proveedor, que se retira en T5c.
   - *Tests:*
     - unitarios: `ProveedorCompraFiscalTests` (29), `IvaDeCompraTests` (16) y `SiiRecibidasTests`
       (clave por proveedor);
     - integración: `ProveedorCompraFiscalTests` (18);
     - React: `fichas-terceros.test.tsx` y `proveedor-compra.test.tsx`;
     - UI clásica: `proveedorCompra.test.ts`.
+- **T5b · Tipos de acreedor con propuesta fiscal y lista de acreedores.**
+  - *Antes:*
+    - un acreedor era solo un proveedor con la casilla «Es acreedor» (cuenta 410);
+    - nada decía si era un profesional, un arrendador o una aseguradora, y su retención y su IVA había
+      que saberlos y ponerlos a mano;
+    - los acreedores no tenían lista propia ni filtro.
+  - *Ahora:*
+    - **tipo de acreedor** (servicios, profesional, arrendador, suministros, transportista,
+      comisionista, aseguradora, entidad financiera, Administración) con su cuenta de gasto orientativa;
+    - al elegirlo se **propone la parte fiscal**: 15 % y G01 al profesional o comisionista persona
+      física (DNI, NIE, comunidad de bienes o sociedad civil), 19 % y ARR al arrendador, exento a la
+      aseguradora y al banco, IVA no sujeto a la Administración;
+    - el tipo se borra si deja de ser acreedor; un tipo inválido da `proveedor.tipo_acreedor_invalido`;
+    - `GET /proveedores/tipos-acreedor` y filtros `clase` y `tipoAcreedor` en la lista y en la búsqueda;
+    - importación CSV con `tipo acreedor`, `acreedor` y `clave retencion`; la propuesta rellena lo vacío;
+    - React: menú **Acreedores**, selector Todos/Proveedores/Acreedores con cuentas, filtro por tipo,
+      «+ Nuevo acreedor», tipo en la pestaña Datos con la nota de lo propuesto; «Tipo de proveedor» pasa
+      a llamarse «Categoría (tipo de tercero)»;
+    - UI clásica: la lista filtra por clase y tipo;
+    - demo: asesora profesional, arrendador con alquileres al 19 % y eléctrica de suministros;
+    - una empresa que aún no ha abierto Tipos de IVA acepta los códigos estándar (`NOSUJETO`,
+      `REAGP12`…): antes se rechazaban como `proveedor.iva_desconocido`;
+    - migración `ProveedorTipoAcreedor`, probada ida y vuelta.
+  - *Fuera de T5b, a propósito:*
+    - que la cuenta de gasto del tipo sea la cuenta por defecto al contabilizar sus gastos (T6);
+    - la subcuenta contable y los campos personalizados en la ficha React y la retirada de las fichas
+      clásicas de cliente y proveedor (T5c).
+  - *Tests:*
+    - unitarios: `TipoAcreedorTests`;
+    - integración: `AcreedoresTests` (5) y `ProveedorCompraFiscalTests` (+1, catálogo de IVA sin sembrar);
+    - React: `acreedores.test.ts` (12) y `fichas-terceros.test.tsx` (+3).
 
 ## Hecho y pusheado (últimos incrementos)
 

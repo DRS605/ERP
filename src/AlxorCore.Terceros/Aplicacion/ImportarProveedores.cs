@@ -57,6 +57,21 @@ public sealed class ImportarProveedores
                 continue;
             }
 
+            // Acreedor y su tipo, y clave de retención (la del tipo de acreedor si la fila no la trae).
+            var acreedor = proveedor.Valor.EstablecerAcreedor(d.EsAcreedor, d.TipoAcreedor);
+            if (acreedor.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, acreedor.Error.Mensaje));
+                continue;
+            }
+
+            var clave = proveedor.Valor.EstablecerClaveRetencion(d.ClaveRetencion);
+            if (clave.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, clave.Error.Mensaje));
+                continue;
+            }
+
             // Condiciones de compra, notas y datos fiscales, con las mismas reglas que la ficha.
             var condiciones = await CondicionesProveedor.AplicarAsync(proveedor.Valor, d, _contexto, _resolverIva, ct).ConfigureAwait(false);
             if (condiciones.EsFallo)
