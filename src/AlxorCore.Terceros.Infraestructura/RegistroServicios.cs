@@ -130,9 +130,11 @@ public static class RegistroServicios
 
         servicios.AddScoped<IRepositorioTransportistas, RepositorioTransportistas>();
         servicios.AddScoped<ListarTransportistas>();
-        servicios.AddScoped<CrearTransportista>();
-        servicios.AddScoped<ActualizarTransportista>();
-        servicios.AddScoped<EliminarTransportista>();
+        servicios.AddScoped<ObtenerTransportista>();
+        servicios.AddScoped<FichaTransportistas>();
+        servicios.AddScoped<BajasTransportistas>();
+        servicios.AddScoped<UsoTransportistas>();
+        servicios.AddScoped<SiguienteCodigoTransportista>();
         servicios.AddScoped<PropuestaTransportista>();
 
         return servicios;

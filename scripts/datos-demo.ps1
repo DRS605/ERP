@@ -181,11 +181,29 @@ if ($sujetos[2]) {
     $null = Call POST "/sujetos/$($sujetos[2])/mandatos" @{ esquema = "B2B"; tipo = "Recurrente"; fechaFirma = $firma; notas = "El cliente lo registro en su banco (B2B)." }
 }
 Paso "2 mandatos SEPA firmados (CORE y B2B)"
-# Reparto: dos transportistas y tres rutas con sus dias. Bar La Plaza y el Ayuntamiento van en la ruta del
-# Bajo Aragon por su ficha; Talleres Ebro, en la del Ebro, y su nave de Cuarte, como direccion de envio.
+# Reparto: tres transportistas y tres rutas con sus dias. Transportes Bajo Aragon (carretera) lleva su flota
+# frigorifica y sus conductores para la carta de porte y factura los portes con su ficha de acreedor (mismo NIF,
+# mismo sujeto); Ebro Express es una agencia y el reparto propio va con la furgoneta de la casa. Bar La Plaza y el
+# Ayuntamiento van en la ruta del Bajo Aragon por su ficha; Talleres Ebro, en la del Ebro, y su nave de Cuarte,
+# como direccion de envio.
 Write-Host "Reparto"
-$tba = (Call POST "/transportistas" @{ nombre = "Transportes Bajo Aragon SL"; codigo = "TBA"; nifFiscal = "B44123453"; telefono = "978 830 100"; email = "trafico@tbajoaragon.example" }).id
-$ebx = (Call POST "/transportistas" @{ nombre = "Logistica Ebro Express SA"; codigo = "EBX"; nifFiscal = "A50123454"; telefono = "976 500 200"; email = "operaciones@ebroexpress.example" }).id
+$acreedorTba = (Call POST "/proveedores" @{ nombre = "Transportes Bajo Aragon SL"; nifFiscal = "B44123453"; esAcreedor = $true; tipoAcreedor = "Transportista";
+    codigoIvaDefecto = "IVA21"; codigoPostal = "44600"; poblacion = "Alcaniz"; formaPagoDefectoId = $formas["transferencia30"] }).id
+$tba = (Call POST "/transportistas" @{ nombre = "Transportes Bajo Aragon SL"; codigo = "TBA"; nifFiscal = "B44123453"; tipo = "Carretera"; autorizacion = "MDP-4412345";
+    telefono = "978 830 100"; email = "trafico@tbajoaragon.example"; proveedorId = $acreedorTba;
+    calle = "Poligono Las Horcas, parcela 7"; codigoPostal = "44600"; poblacion = "Alcaniz";
+    vehiculos = @(
+        @{ matricula = "4521 KBD"; tipo = "Tractora"; marcaModelo = "Volvo FH 500"; taraKg = 8200; mmaKg = 18000 },
+        @{ matricula = "R-1837-BCF"; tipo = "Semirremolque"; marcaModelo = "Lamberet SR2 frigorifico"; taraKg = 8900; mmaKg = 36000; refrigerado = $true },
+        @{ matricula = "7310 JHL"; tipo = "Rigido"; marcaModelo = "Iveco Eurocargo 120"; taraKg = 5600; mmaKg = 12000; refrigerado = $true });
+    conductores = @(
+        @{ nombre = "Javier Lahoz Pina"; documento = "12345678Z"; telefono = "629 410 220"; permiso = "C+E, CAP" },
+        @{ nombre = "Ion Popescu"; documento = "X1234567L"; telefono = "631 220 118"; permiso = "C, CAP" }) }).id
+$ebx = (Call POST "/transportistas" @{ nombre = "Logistica Ebro Express SA"; codigo = "EBX"; nifFiscal = "A50123454"; tipo = "Agencia"; telefono = "976 500 200";
+    email = "operaciones@ebroexpress.example"; calle = "Plataforma Logistica PLAZA, calle Osca 4"; codigoPostal = "50197"; poblacion = "Zaragoza" }).id
+$null = Call POST "/transportistas" @{ nombre = "Reparto propio"; codigo = "PROPIO"; tipo = "Propio";
+    vehiculos = @(@{ matricula = "2468 LMN"; tipo = "Furgoneta"; marcaModelo = "Renault Master"; taraKg = 2100; mmaKg = 3500 });
+    conductores = @(@{ nombre = "Andres Gil Blasco"; documento = "87654321X"; telefono = "650 300 400"; permiso = "B" }) }
 $rutaBa = (Call POST "/zonas-reparto" @{ nombre = "Ruta Bajo Aragon"; codigo = "R1"; diasReparto = @(1, 3, 5); orden = 1; transportistaId = $tba;
     observaciones = "Salida a las 7:30 desde el muelle 2. Avisar al cliente la vispera." }).id
 $rutaEbro = (Call POST "/zonas-reparto" @{ nombre = "Ruta Valle del Ebro"; codigo = "R2"; diasReparto = @(2, 4); orden = 2; transportistaId = $ebx;
@@ -199,7 +217,7 @@ if ($sujetos[2]) {
         provincia = "Zaragoza"; pais = "ES"; predeterminada = $true; contacto = "Jefe de almacen"; telefono = "976 503 040";
         observaciones = "Descarga de 8:00 a 13:00 por el muelle trasero."; zonaRepartoId = $rutaEbro }) }
 }
-Paso "2 transportistas y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
+Paso "3 transportistas (carretera con flota frigorifica, conductores y acreedor de portes; agencia; medios propios) y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

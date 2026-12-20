@@ -271,23 +271,61 @@ public static class EndpointsTerceros
             contexto.GrupoId is null
                 ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
                 : Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, soloActivos ?? false, ct).ConfigureAwait(false)))
-            .WithSummary("Lista los transportistas del grupo.")
+            .WithSummary("Lista los transportistas del grupo con su flota, conductores y cuántas rutas, clientes y proveedores los usan; ?soloActivos=true quita los de baja.")
             .RequierePermiso(Permisos.ClienteLeer);
-        transportistas.MapPost("", async (DatosTransportista datos, IContextoEmpresa contexto, CrearTransportista caso, CancellationToken ct) =>
+
+        transportistas.MapGet("/siguiente-codigo", async (IContextoEmpresa contexto, SiguienteCodigoTransportista caso, CancellationToken ct) =>
             contexto.GrupoId is null
                 ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-                : (await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false)).ACreado("/transportistas"))
-            .WithSummary("Crea un transportista.")
+                : Results.Ok(new { codigo = await caso.EjecutarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) }))
+            .WithSummary("Código que se le daría a un transportista nuevo si no se indica otro.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        transportistas.MapGet("/{id:guid}", async (Guid id, ObtenerTransportista caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Ficha de un transportista: identificación, acreedor de portes, vehículos y conductores.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        transportistas.MapPost("", async (DatosTransportista datos, IContextoEmpresa contexto, FichaTransportistas caso, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is null)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var r = await caso.CrearAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false);
+                return r.EsCorrecto ? r.ACreado($"/transportistas/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Da de alta un transportista (agencia, transportista por carretera o medios propios): sujeto + rol, como clientes y proveedores.")
             .RequierePermiso(Permisos.EmpresaAjustes);
-        transportistas.MapPut("/{id:guid}", async (Guid id, DatosTransportista datos, IContextoEmpresa contexto, ActualizarTransportista caso, CancellationToken ct) =>
-            contexto.GrupoId is null
-                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-                : (await caso.EjecutarAsync(contexto.GrupoId.Value, id, datos, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Actualiza un transportista.")
+
+        transportistas.MapPut("/{id:guid}", ActualizarTransportistaAsync)
+            .WithSummary("Modifica un transportista: los campos que no se envían se conservan; si se envían vehículos o conductores, la lista sustituye a la anterior.")
             .RequierePermiso(Permisos.EmpresaAjustes);
-        transportistas.MapDelete("/{id:guid}", async (Guid id, EliminarTransportista caso, CancellationToken ct) =>
-            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
-            .WithSummary("Elimina un transportista.")
+
+        transportistas.MapPost("/{id:guid}/baja", async (Guid id, BajasTransportistas caso, CancellationToken ct) =>
+            (await caso.CambiarEstadoAsync(id, false, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja al transportista: deja de proponerse en documentos nuevos y conserva su histórico.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        transportistas.MapPost("/{id:guid}/reactivar", async (Guid id, BajasTransportistas caso, CancellationToken ct) =>
+            (await caso.CambiarEstadoAsync(id, true, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a dar de alta al transportista dado de baja.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        transportistas.MapDelete("/{id:guid}", async (Guid id, BajasTransportistas caso, CancellationToken ct) =>
+            (await caso.EliminarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Elimina el transportista si no se ha usado; si cubre rutas, es habitual de algún tercero o figura en documentos responde 409 transportista.en_uso (se puede dar de baja).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        transportistas.MapGet("/{id:guid}/uso", async (Guid id, UsoTransportistas caso, CancellationToken ct) =>
+            (await caso.ListarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Rutas que cubre y clientes y proveedores que lo tienen como transportista habitual.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        transportistas.MapPost("/{id:guid}/traspasar", async (Guid id, PeticionTraspasoTransportista p, UsoTransportistas caso, CancellationToken ct) =>
+            (await caso.TraspasarAsync(id, p.DestinoId, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Pasa a otro transportista (o deja sin transportista) sus rutas y los clientes y proveedores que lo tienen como habitual; los documentos hechos no cambian.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         var tipos = rutas.MapGroup("/tipos-tercero").WithTags("Tipos de tercero");
@@ -409,8 +447,25 @@ public static class EndpointsTerceros
     /// <summary>Cuerpo para crear o editar un tipo de tercero.</summary>
     public sealed record PeticionTipoTercero(string Nombre, AmbitoCategoria Ambito, bool Activo = true);
 
+    /// <summary>Transportista al que se pasan las rutas y los habituales (null: a ninguno).</summary>
+    public sealed record PeticionTraspasoTransportista(Guid? DestinoId);
+
     /// <summary>Clientes que se pasan a otro comercial (null: a ninguno) y cuáles (null o vacío: todos).</summary>
     public sealed record PeticionTraspasoClientes(Guid? DestinoId, IReadOnlyList<Guid>? ClienteIds = null);
+
+    private static async Task<IResult> ActualizarTransportistaAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerTransportista obtener, IOptions<JsonOptions> json,
+        IContextoEmpresa contexto, FichaTransportistas caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var fusion = await ActualizacionParcial.FusionarAsync<TransportistaDto, DatosTransportista>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        return fusion.EsFallo
+            ? ResultadosHttp.AProblema(fusion.Error)
+            : (await caso.ActualizarAsync(contexto.GrupoId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> ActualizarComercialAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerComercial obtener, IOptions<JsonOptions> json,
         IContextoEmpresa contexto, FichaComerciales caso, CancellationToken ct)

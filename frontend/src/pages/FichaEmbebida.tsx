@@ -1,5 +1,6 @@
-// Ficha de cliente, de proveedor, de comercial, de forma de pago o de zona de reparto sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo},
-// /ficha/proveedor/{id|nuevo}[?acreedor=1], /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo} y /ficha/zona-reparto/{id|nuevo}, con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
+// Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto o de transportista sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo},
+// /ficha/proveedor/{id|nuevo}[?acreedor=1], /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo} y
+// /ficha/transportista/{id|nuevo}, con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
 import { useEffect, useState } from "react";
@@ -17,10 +18,13 @@ import { FichaComercial } from "./FichaComercial";
 import type { Comercial } from "../lib/comerciales";
 import { FichaZona } from "./FichaZona";
 import type { Zona } from "../lib/zonas";
+import { FichaTransportista } from "./FichaTransportista";
+import type { Transportista } from "../lib/transportistas";
 import { siguienteCodigo } from "./FormasPago";
 
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
+  transportista: "/transportistas",
 };
 
 export function FichaEmbebida() {
@@ -35,7 +39,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | null | undefined>(alta ? null : undefined);
   const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
   // Alta de una forma de pago: el código que tomará si no se escribe otro.
   const [codigoSiguiente, setCodigoSiguiente] = useState<string | undefined>();
@@ -55,7 +59,7 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
@@ -114,6 +118,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "zona-reparto") {
     return <FichaZona {...comun} zona={tercero as Zona | null} onGuardado={(z, mensaje) => terminar("guardada", mensaje, z?.id)} />;
+  }
+  if (entidad === "transportista") {
+    return <FichaTransportista {...comun} transportista={tercero as Transportista | null} onGuardado={(t, mensaje) => terminar("guardada", mensaje, t?.id)} />;
   }
   if (entidad === "comercial") {
     const desde = consulta.get("desde");

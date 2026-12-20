@@ -70,7 +70,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/acreedores/:id?", element: <Proveedores key="acreedores" clase="acreedor" /> },
   { path: "/comerciales/:id?", element: <Comerciales /> },
   { path: "/comisiones", element: <Comisiones /> },
-  { path: "/transportistas", element: <Transportistas /> },
+  { path: "/transportistas/:id?", element: <Transportistas /> },
   { path: "/zonas-reparto/:id?", element: <ZonasReparto /> },
   { path: "/tipos-tercero", element: <TiposTercero /> },
   { path: "/agricultores/:id?", element: <Agricultores /> },

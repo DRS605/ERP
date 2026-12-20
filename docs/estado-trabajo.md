@@ -1119,6 +1119,34 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     `zonas-reparto.test.tsx` (9) y `ContactoSujeto.test.ts` (+1).
   - *Sigue:* T7c2, transportistas completos (sujeto, acreedor de portes, vehículos, conductores, ficha y
     carta de porte).
+- **T7c2a · Transportistas completos.**
+  - *Antes:*
+    - el transportista era nombre, código, NIF, teléfono y email, sin clase, domicilio ni autorización;
+    - sin sujeto: el mismo NIF que su ficha de acreedor no compartía contacto ni bancos;
+    - sin vehículos ni conductores: la carta de porte se rellenaba a mano;
+    - se podía borrar aunque lo usaran clientes, rutas o documentos, y uno de baja se seguía poniendo en
+      documentos nuevos; modal clásico sin pestañas.
+  - *Ahora:*
+    - **Dominio**: código correlativo único, clase (agencia, carretera, medios propios), autorización de
+      transporte, teléfono y email de tráfico, domicilio, **acreedor de portes** (ha de ser acreedor; no con
+      medios propios), rol del **sujeto** por NIF; **vehículos** (matrícula normalizada, clase, marca, tara,
+      MMA y carga útil, frigorífico, en uso) y **conductores** (DNI/NIE validado, teléfono, permisos).
+    - **Uso y traspaso**: rutas que cubre y clientes y proveedores que lo tienen como habitual; pasar todo a
+      otro o a ninguno.
+    - **Bajas**: eliminar solo si nadie lo usa (409 con dónde); de baja no se propone ni se omite como habitual
+      del proveedor, y se rechaza en factura, pedido de venta, pedido de compra y en el albarán con otro que el
+      del pedido (lo ya pedido se sirve y factura).
+    - **API** `GET /transportistas/{id}`, `/siguiente-codigo`, `/{id}/uso`, `/{id}/traspasar`, `/baja`,
+      `/reactivar`; PUT parcial.
+    - **Pantallas**: React lista (filtro por clase, búsqueda por matrícula) y ficha con pestañas (Datos,
+      Contacto, Personas, Vehículos, Conductores, Rutas y clientes, Notas); la clásica lista y abre la ficha.
+    - **Demo**: transportista por carretera con acreedor de portes, flota frigorífica y dos conductores; una
+      agencia; reparto con medios propios.
+    - Migración `TransportistaCompleto` con relleno (códigos, sujetos por NIF, fecha de baja).
+  - *Tests:* unitarios `TransportistaTests` (17); integración `TransportistasEndpointsTests` (9); React
+    `transportistas.test.tsx` (10), `ficha-embebida.test.tsx` (+1) y `terceros.test.tsx`.
+  - *Sigue:* T7c2b, carta de porte con transportista, vehículo, remolque y conductor elegidos de la ficha, y su
+    PDF.
 
 ## Hecho y pusheado (últimos incrementos)
 

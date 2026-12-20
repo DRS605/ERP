@@ -1183,6 +1183,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Autorizacion")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("autorizacion");
+
                     b.Property<string>("Codigo")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -1197,13 +1202,17 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("FechaBaja")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_baja");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
 
                     b.Property<string>("NifFiscal")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
                         .HasColumnName("nif_fiscal");
 
                     b.Property<string>("Nombre")
@@ -1212,16 +1221,41 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(150)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
+                    b.Property<Guid?>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
                     b.Property<string>("Telefono")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("telefono");
 
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("tipo");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("GrupoId", "Nombre")
+                    b.HasIndex("SujetoId")
+                        .HasDatabaseName("ix_transportista_sujeto");
+
+                    b.HasIndex("GrupoId", "Codigo")
                         .IsUnique()
-                        .HasDatabaseName("ux_transportista_grupo_nombre");
+                        .HasDatabaseName("ux_transportista_grupo_codigo");
+
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_transportista_grupo_nombre");
 
                     b.ToTable("transportista", "terceros");
                 });
@@ -1668,6 +1702,168 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
 
                     b.Navigation("Direccion")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.Transportista", b =>
+                {
+                    b.OwnsOne("AlxorCore.Nucleo.Comun.Direccion", "Direccion", b1 =>
+                        {
+                            b1.Property<Guid>("TransportistaId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Calle")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_calle");
+
+                            b1.Property<string>("CodigoPostal")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_cp");
+
+                            b1.Property<string>("Pais")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasDefaultValue("ES")
+                                .HasColumnName("direccion_pais");
+
+                            b1.Property<string>("Poblacion")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_poblacion");
+
+                            b1.Property<string>("Provincia")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_provincia");
+
+                            b1.HasKey("TransportistaId");
+
+                            b1.ToTable("transportista", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TransportistaId");
+                        });
+
+                    b.OwnsMany("AlxorCore.Terceros.Dominio.ConductorTransportista", "Conductores", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<bool>("Activo")
+                                .HasColumnType("boolean")
+                                .HasColumnName("activo");
+
+                            b1.Property<string>("Documento")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("documento");
+
+                            b1.Property<string>("Nombre")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("nombre");
+
+                            b1.Property<string>("Permiso")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("permiso");
+
+                            b1.Property<string>("Telefono")
+                                .HasMaxLength(30)
+                                .HasColumnType("character varying(30)")
+                                .HasColumnName("telefono");
+
+                            b1.Property<Guid>("transportista_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("transportista_id")
+                                .HasDatabaseName("ix_transportista_conductor_transportista");
+
+                            b1.ToTable("transportista_conductor", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("transportista_id");
+                        });
+
+                    b.OwnsMany("AlxorCore.Terceros.Dominio.VehiculoTransportista", "Vehiculos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<bool>("Activo")
+                                .HasColumnType("boolean")
+                                .HasColumnName("activo");
+
+                            b1.Property<string>("MarcaModelo")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("marca_modelo");
+
+                            b1.Property<string>("Matricula")
+                                .IsRequired()
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("matricula");
+
+                            b1.Property<int?>("MmaKg")
+                                .HasColumnType("integer")
+                                .HasColumnName("mma_kg");
+
+                            b1.Property<bool>("Refrigerado")
+                                .HasColumnType("boolean")
+                                .HasColumnName("refrigerado");
+
+                            b1.Property<int?>("TaraKg")
+                                .HasColumnType("integer")
+                                .HasColumnName("tara_kg");
+
+                            b1.Property<string>("Tipo")
+                                .IsRequired()
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
+                                .HasColumnName("tipo");
+
+                            b1.Property<Guid>("transportista_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("transportista_id", "Matricula")
+                                .IsUnique()
+                                .HasDatabaseName("ux_transportista_vehiculo_matricula");
+
+                            b1.ToTable("transportista_vehiculo", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("transportista_id");
+                        });
+
+                    b.Navigation("Conductores");
+
+                    b.Navigation("Direccion")
+                        .IsRequired();
+
+                    b.Navigation("Vehiculos");
                 });
 #pragma warning restore 612, 618
         }

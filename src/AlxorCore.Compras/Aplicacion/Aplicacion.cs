@@ -287,7 +287,13 @@ public sealed class CrearPedido
         // Cabecera de gestión y logística del pedido (dimensiones informativas; el albarán la hereda). Lo que
         // el comando deja sin indicar (null, o portes «sin indicar») lo pone la ficha del proveedor: Incoterm,
         // portes, transportista habitual y observaciones para sus pedidos. Una cadena vacía deja el pedido sin ello.
-        var (transportistaId, transportistaNombre) = await TransportistaAsync(comando, ficha, ct).ConfigureAwait(false);
+        var (transportistaId, transportistaNombre, transportistaDeBaja) = await TransportistaAsync(comando, ficha, ct).ConfigureAwait(false);
+        if (transportistaDeBaja is not null)
+        {
+            return Resultado.Fallo<PedidoDto>(Error.Validacion("pedido.transportista_de_baja",
+                $"El transportista «{transportistaDeBaja}» está de baja: elige otro o deja el pedido sin transportista."));
+        }
+
         var portes = comando.Portes == PortesCompra.NoAplica && ficha is not null ? (PortesCompra)(int)ficha.Portes : comando.Portes;
         pedido.Valor.EstablecerAlmacen(comando.AlmacenId, comando.AlmacenNombre);
         pedido.Valor.EstablecerExpedicion(comando.Incoterm ?? ficha?.Incoterm, transportistaId, transportistaNombre, portes);
@@ -309,8 +315,9 @@ public sealed class CrearPedido
     }
 
     // El transportista del comando (por id o solo por nombre) o, si no indica ninguno, el habitual del proveedor,
-    // con su nombre del maestro cuando no viene. El habitual que ya no existe en el maestro se descarta.
-    private async Task<(Guid? Id, string? Nombre)> TransportistaAsync(CrearPedidoComando comando, ProveedorDto? ficha, CancellationToken ct)
+    // con su nombre del maestro cuando no viene. El habitual que ya no existe en el maestro, o que está de baja,
+    // se descarta; uno indicado que está de baja se devuelve como DeBaja (con su nombre) para rechazar el pedido.
+    private async Task<(Guid? Id, string? Nombre, string? DeBaja)> TransportistaAsync(CrearPedidoComando comando, ProveedorDto? ficha, CancellationToken ct)
     {
         var id = comando.TransportistaId is { } t && t != Guid.Empty ? t : (Guid?)null;
         var nombre = string.IsNullOrWhiteSpace(comando.TransportistaNombre) ? null : comando.TransportistaNombre;
@@ -321,18 +328,26 @@ public sealed class CrearPedido
             habitual = true;
         }
 
-        if (id is { } tr && nombre is null && _transportistas is not null)
+        if (id is { } tr && _transportistas is not null)
         {
             var transportista = await _transportistas.ObtenerPorIdAsync(tr, ct).ConfigureAwait(false);
-            if (transportista is not null)
+            if (transportista is { Activo: false })
             {
-                return (tr, transportista.Nombre);
+                return habitual ? (null, null, null) : (null, null, transportista.Nombre);
             }
 
-            return habitual ? (null, null) : (tr, null);
+            if (nombre is null)
+            {
+                if (transportista is not null)
+                {
+                    return (tr, transportista.Nombre, null);
+                }
+
+                return habitual ? (null, null, null) : (tr, null, null);
+            }
         }
 
-        return (id, nombre);
+        return (id, nombre, null);
     }
 }
 
@@ -479,11 +494,14 @@ public sealed class RecibirMercancia
     private readonly IAsignacionVentas? _asignacionVentas;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros? _condiciones;
+    private readonly IRepositorioTransportistas? _transportistas;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
         EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos,
-        IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null)
+        IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
+        IRepositorioTransportistas? transportistas = null)
     {
+        _transportistas = transportistas;
         _bloqueos = bloqueos;
         _condiciones = condiciones;
         _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad;
@@ -511,6 +529,14 @@ public sealed class RecibirMercancia
             && await _bloqueos.ProveedorAsync(proveedorId, ProcesoBloqueado.RecepcionesCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
             return Resultado.Fallo<AlbaranDto>(bloqueo);
+        }
+
+        // Otro transportista que el del pedido no puede estar de baja (el del pedido sigue trayéndolo).
+        if (comando.TransportistaId is { } trRecepcion && trRecepcion != pedido.TransportistaId && _transportistas is not null
+            && await _transportistas.ObtenerPorIdAsync(trRecepcion, ct).ConfigureAwait(false) is { Activo: false } deBaja)
+        {
+            return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.transportista_de_baja",
+                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el del pedido."));
         }
 
         var registro = pedido.RegistrarRecepcion(recepciones);

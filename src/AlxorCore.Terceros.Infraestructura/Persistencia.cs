@@ -592,16 +592,64 @@ internal sealed class ConfiguracionTransportista : IEntityTypeConfiguration<Tran
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(t => t.GrupoId).HasColumnName("grupo_id").IsRequired();
-        builder.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(Transportista.LongitudMaximaNombre).IsRequired();
         builder.Property(t => t.Codigo).HasColumnName("codigo").HasMaxLength(Transportista.LongitudMaximaCodigo);
-        builder.Property(t => t.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(20);
+        builder.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(Transportista.LongitudMaximaNombre).IsRequired();
+        builder.Property(t => t.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(Transportista.LongitudMaximaNif);
+        builder.Property(t => t.SujetoId).HasColumnName("sujeto_id");
+        builder.Property(t => t.Tipo).HasColumnName("tipo").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(t => t.Telefono).HasColumnName("telefono").HasMaxLength(Transportista.LongitudMaximaTelefono);
-        builder.Property(t => t.Email).HasColumnName("email").HasMaxLength(254);
+        builder.Property(t => t.Email).HasColumnName("email").HasMaxLength(Transportista.LongitudMaximaEmail);
+        builder.OwnsOne(t => t.Direccion, d =>
+        {
+            d.Property(x => x.Calle).HasColumnName("direccion_calle").HasMaxLength(200).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.CodigoPostal).HasColumnName("direccion_cp").HasMaxLength(10).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.Poblacion).HasColumnName("direccion_poblacion").HasMaxLength(120).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.Provincia).HasColumnName("direccion_provincia").HasMaxLength(120).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.Pais).HasColumnName("direccion_pais").HasMaxLength(2).IsRequired().HasDefaultValue("ES");
+        });
+        builder.Navigation(t => t.Direccion).IsRequired();
+        builder.Property(t => t.Autorizacion).HasColumnName("autorizacion").HasMaxLength(Transportista.LongitudMaximaAutorizacion);
+        builder.Property(t => t.ProveedorId).HasColumnName("proveedor_id");
+        builder.Property(t => t.Observaciones).HasColumnName("observaciones").HasMaxLength(Transportista.LongitudMaximaObservaciones);
         builder.Property(t => t.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(t => t.FechaBaja).HasColumnName("fecha_baja");
         builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.OwnsMany(t => t.Vehiculos, v =>
+        {
+            v.ToTable("transportista_vehiculo");
+            v.WithOwner().HasForeignKey("transportista_id");
+            v.HasKey(x => x.Id);
+            v.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            v.Property(x => x.Matricula).HasColumnName("matricula").HasMaxLength(VehiculoTransportista.LongitudMaximaMatricula).IsRequired();
+            v.Property(x => x.Tipo).HasColumnName("tipo").HasMaxLength(15).HasConversion<string>().IsRequired();
+            v.Property(x => x.MarcaModelo).HasColumnName("marca_modelo").HasMaxLength(VehiculoTransportista.LongitudMaximaMarcaModelo);
+            v.Property(x => x.TaraKg).HasColumnName("tara_kg");
+            v.Property(x => x.MmaKg).HasColumnName("mma_kg");
+            v.Property(x => x.Refrigerado).HasColumnName("refrigerado").IsRequired();
+            v.Property(x => x.Activo).HasColumnName("activo").IsRequired();
+            v.Ignore(x => x.CargaUtilKg);
+            v.HasIndex("transportista_id", nameof(VehiculoTransportista.Matricula)).IsUnique().HasDatabaseName("ux_transportista_vehiculo_matricula");
+        });
+        builder.Navigation(t => t.Vehiculos).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.OwnsMany(t => t.Conductores, c =>
+        {
+            c.ToTable("transportista_conductor");
+            c.WithOwner().HasForeignKey("transportista_id");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            c.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(ConductorTransportista.LongitudMaximaNombre).IsRequired();
+            c.Property(x => x.Documento).HasColumnName("documento").HasMaxLength(ConductorTransportista.LongitudMaximaDocumento);
+            c.Property(x => x.Telefono).HasColumnName("telefono").HasMaxLength(ConductorTransportista.LongitudMaximaTelefono);
+            c.Property(x => x.Permiso).HasColumnName("permiso").HasMaxLength(ConductorTransportista.LongitudMaximaPermiso);
+            c.Property(x => x.Activo).HasColumnName("activo").IsRequired();
+            c.HasIndex("transportista_id").HasDatabaseName("ix_transportista_conductor_transportista");
+        });
+        builder.Navigation(t => t.Conductores).UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        builder.HasIndex(t => new { t.GrupoId, t.Nombre }).IsUnique().HasDatabaseName("ux_transportista_grupo_nombre");
+        builder.HasIndex(t => new { t.GrupoId, t.Codigo }).IsUnique().HasDatabaseName("ux_transportista_grupo_codigo");
+        builder.HasIndex(t => new { t.GrupoId, t.Nombre }).HasDatabaseName("ix_transportista_grupo_nombre");
+        builder.HasIndex(t => t.SujetoId).HasDatabaseName("ix_transportista_sujeto");
         builder.Ignore(t => t.EventosDominio);
     }
 }
@@ -609,8 +657,13 @@ internal sealed class ConfiguracionTransportista : IEntityTypeConfiguration<Tran
 internal sealed class RepositorioTransportistas : IRepositorioTransportistas
 {
     private readonly TercerosDbContext _contexto;
+    private readonly AlxorCore.Nucleo.Aplicacion.IFormatoCodigos _formato;
 
-    public RepositorioTransportistas(TercerosDbContext contexto) => _contexto = contexto;
+    public RepositorioTransportistas(TercerosDbContext contexto, AlxorCore.Nucleo.Aplicacion.IFormatoCodigos formato)
+    {
+        _contexto = contexto;
+        _formato = formato;
+    }
 
     public async Task<IReadOnlyList<Transportista>> ListarAsync(Guid grupoId, bool soloActivos, CancellationToken ct = default)
     {
@@ -626,8 +679,88 @@ internal sealed class RepositorioTransportistas : IRepositorioTransportistas
     public Task<Transportista?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Transportistas.SingleOrDefaultAsync(t => t.Id == id, ct);
 
-    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Transportistas.AnyAsync(t => EF.Functions.ILike(t.Nombre, nombre) && (exceptoId == null || t.Id != exceptoId), ct);
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default)
+    {
+        // Comparación exacta sin distinguir mayúsculas: los comodines del ILIKE se escapan.
+        var patron = nombre.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+        return _contexto.Transportistas.AnyAsync(t => EF.Functions.ILike(t.Nombre, patron, "\\") && (exceptoId == null || t.Id != exceptoId), ct);
+    }
+
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Transportistas.AnyAsync(t => t.Codigo == codigo && (exceptoId == null || t.Id != exceptoId), ct);
+
+    public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        var codigos = await _contexto.Transportistas.Where(t => t.Codigo != null).Select(t => t.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        long maximo = 0;
+        foreach (var cod in codigos)
+        {
+            if (long.TryParse(cod, out var n) && n > maximo)
+            {
+                maximo = n;
+            }
+        }
+
+        // El correlativo no puede chocar con un código alfanumérico que ya sea un número formateado.
+        var siguiente = maximo + 1;
+        string candidato;
+        do
+        {
+            candidato = await _formato.FormatearAsync(grupoId, "transportista", siguiente++, ct).ConfigureAwait(false);
+        }
+        while (codigos.Contains(candidato, StringComparer.Ordinal));
+
+        return candidato;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, UsoMaestroTransportista>> UsosAsync(CancellationToken ct = default)
+    {
+        var rutas = await _contexto.ZonasReparto.AsNoTracking().Where(z => z.TransportistaId != null)
+            .GroupBy(z => z.TransportistaId!.Value).Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N, ct).ConfigureAwait(false);
+        var clientes = await _contexto.Clientes.AsNoTracking().Where(c => c.TransportistaHabitualId != null)
+            .GroupBy(c => c.TransportistaHabitualId!.Value).Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N, ct).ConfigureAwait(false);
+        var proveedores = await _contexto.Proveedores.AsNoTracking().Where(p => p.TransportistaHabitualId != null)
+            .GroupBy(p => p.TransportistaHabitualId!.Value).Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N, ct).ConfigureAwait(false);
+        return rutas.Keys.Concat(clientes.Keys).Concat(proveedores.Keys).Distinct()
+            .ToDictionary(id => id, id => new UsoMaestroTransportista(rutas.GetValueOrDefault(id), clientes.GetValueOrDefault(id), proveedores.GetValueOrDefault(id)));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> NombresAcreedoresAsync(IReadOnlyCollection<Guid> proveedorIds, CancellationToken ct = default)
+    {
+        if (proveedorIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        var ids = proveedorIds.ToList();
+        return await _contexto.Proveedores.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, Nombre = p.NombreComercial ?? p.Nombre })
+            .ToDictionaryAsync(x => x.Id, x => x.Nombre, ct).ConfigureAwait(false);
+    }
+
+    public async Task<UsoTransportistaDto> UsoAsync(Guid transportistaId, CancellationToken ct = default)
+    {
+        var zonas = await _contexto.ZonasReparto.AsNoTracking().Where(z => z.TransportistaId == transportistaId).ToListAsync(ct).ConfigureAwait(false);
+        var rutas = zonas.OrderBy(z => z.Orden).ThenBy(z => z.Nombre, StringComparer.CurrentCultureIgnoreCase)
+            .Select(z => new RutaDeTransportistaDto(z.Id, z.Codigo, z.Nombre, z.DiasEnTexto(), z.Activa)).ToList();
+        var clientes = await _contexto.Clientes.AsNoTracking().Where(c => c.TransportistaHabitualId == transportistaId)
+            .OrderBy(c => c.Nombre)
+            .Select(c => new TerceroDeTransportistaDto(c.Id, c.Codigo, c.NombreComercial ?? c.Nombre, c.Direccion.Poblacion == "" ? null : c.Direccion.Poblacion, c.Activo))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var proveedores = await _contexto.Proveedores.AsNoTracking().Where(p => p.TransportistaHabitualId == transportistaId)
+            .OrderBy(p => p.Nombre)
+            .Select(p => new TerceroDeTransportistaDto(p.Id, p.Codigo, p.NombreComercial ?? p.Nombre, p.Direccion.Poblacion == "" ? null : p.Direccion.Poblacion, p.Activo))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return new UsoTransportistaDto(rutas, clientes, proveedores);
+    }
+
+    public async Task<AsignadosTransportista> AsignadosAsync(Guid transportistaId, CancellationToken ct = default) =>
+        new(await _contexto.ZonasReparto.Where(z => z.TransportistaId == transportistaId).ToListAsync(ct).ConfigureAwait(false),
+            await _contexto.Clientes.Where(c => c.TransportistaHabitualId == transportistaId).ToListAsync(ct).ConfigureAwait(false),
+            await _contexto.Proveedores.Where(p => p.TransportistaHabitualId == transportistaId).ToListAsync(ct).ConfigureAwait(false));
 
     public void Agregar(Transportista transportista) => _contexto.Transportistas.Add(transportista);
 
@@ -1042,7 +1175,7 @@ internal sealed class RepositorioSujetos : IRepositorioSujetos, IConsultaSujetos
     }
 }
 
-/// <summary>Fichas (roles) de un sujeto: clientes, proveedores, agricultores y comerciales que apuntan a él.</summary>
+/// <summary>Fichas (roles) de un sujeto: clientes, proveedores, agricultores, comerciales y transportistas que apuntan a él.</summary>
 internal sealed class RepositorioRolesSujeto : IRolesSujeto
 {
     private readonly TercerosDbContext _contexto;
@@ -1058,12 +1191,14 @@ internal sealed class RepositorioRolesSujeto : IRolesSujeto
         await _contexto.Proveedores.Where(p => p.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
         await _contexto.Agricultores.Where(a => a.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
         await _contexto.Comerciales.Where(c => c.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
+        await _contexto.Transportistas.Where(t => t.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
 
         var roles = new List<IRolDeSujeto>();
         roles.AddRange(_contexto.Clientes.Local.Where(c => c.SujetoId == sujetoId));
         roles.AddRange(_contexto.Proveedores.Local.Where(p => p.SujetoId == sujetoId));
         roles.AddRange(_contexto.Agricultores.Local.Where(a => a.SujetoId == sujetoId));
         roles.AddRange(_contexto.Comerciales.Local.Where(c => c.SujetoId == sujetoId));
+        roles.AddRange(_contexto.Transportistas.Local.Where(t => t.SujetoId == sujetoId));
         return roles;
     }
 
@@ -1078,6 +1213,8 @@ internal sealed class RepositorioRolesSujeto : IRolesSujeto
             .Select(a => new RolSujetoDto("agricultor", a.Id, a.Codigo, a.Nombre, a.NombreComercial, a.Activo)).ToListAsync(ct).ConfigureAwait(false));
         vista.AddRange(await _contexto.Comerciales.AsNoTracking().Where(c => c.SujetoId == sujetoId)
             .Select(c => new RolSujetoDto("comercial", c.Id, c.Codigo, c.Nombre, null, c.Activo)).ToListAsync(ct).ConfigureAwait(false));
+        vista.AddRange(await _contexto.Transportistas.AsNoTracking().Where(t => t.SujetoId == sujetoId)
+            .Select(t => new RolSujetoDto("transportista", t.Id, t.Codigo, t.Nombre, null, t.Activo)).ToListAsync(ct).ConfigureAwait(false));
         return vista;
     }
 }

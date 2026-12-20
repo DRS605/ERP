@@ -197,16 +197,16 @@ public sealed class BajasTercerosTests : IClassFixture<FabricaApiPruebas>
     }
 
     /// <summary>
-    /// Guardia: toda columna de la base de datos que referencia a un cliente o proveedor está en el mapa de
+    /// Guardia: toda columna de la base de datos que referencia a un cliente, proveedor, comercial o transportista está en el mapa de
     /// referencias (o declarada propia del tercero). Si un módulo nuevo añade una, esta prueba obliga a mapearla; si
     /// no, se podría borrar un tercero que ese módulo usa.
     /// </summary>
     [Fact]
-    public async Task Toda_columna_que_referencia_a_un_cliente_o_proveedor_esta_en_el_mapa()
+    public async Task Toda_columna_que_referencia_a_un_maestro_esta_en_el_mapa()
     {
         using var ambito = _fabrica.Services.CreateScope();
         var db = ambito.ServiceProvider.GetRequiredService<AlxorCore.Organizacion.Infraestructura.Persistencia.OrganizacionDbContext>();
-        var patrones = new[] { @"(^|_)cliente(_destino)?_id$", @"(^|_)proveedor(_habitual)?_id$", @"^tercero_id$" };
+        var patrones = new[] { @"(^|_)cliente(_destino)?_id$", @"(^|_)proveedor(_habitual)?_id$", @"^tercero_id$", @"(^|_)comercial_id$", @"(^|_)transportista(_habitual)?_id$" };
         var columnas = await db.Database.SqlQueryRaw<string>("""
             SELECT table_schema || '.' || table_name || '.' || column_name AS "Value"
             FROM information_schema.columns
@@ -218,7 +218,7 @@ public sealed class BajasTercerosTests : IClassFixture<FabricaApiPruebas>
             .Where(c => patrones.Any(p => System.Text.RegularExpressions.Regex.IsMatch(c.Split('.')[2], p)))
             .Where(c => !mapeadas.Contains(c))
             .OrderBy(c => c, StringComparer.Ordinal).ToList();
-        sinMapear.Should().BeEmpty("cada referencia a un cliente o proveedor debe estar en ReferenciasRegistros.Mapa (impide borrar) o en Propias");
+        sinMapear.Should().BeEmpty("cada referencia a un cliente, proveedor, comercial o transportista debe estar en ReferenciasRegistros.Mapa (impide borrar) o en Propias");
 
         // Y a la inversa: todo lo mapeado existe (una errata en el mapa haría fallar la función SQL).
         var existentes = columnas.ToHashSet();

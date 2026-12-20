@@ -1,138 +1,130 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { FichaEnPagina } from "../components/Ficha";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
+import { nombreTipoTransportista, TIPOS_TRANSPORTISTA, type TipoTransportista, type Transportista } from "../lib/transportistas";
+import { FichaTransportista } from "./FichaTransportista";
 
-interface Transportista {
-  id: string;
-  nombre: string;
-  codigo: string | null;
-  nifFiscal: string | null;
-  telefono: string | null;
-  email: string | null;
-  activo: boolean;
-}
+type Filtro = "todos" | TipoTransportista;
 
-interface Form {
-  nombre: string;
-  codigo: string;
-  nifFiscal: string;
-  telefono: string;
-  email: string;
-  activo: boolean;
-}
-const vacio: Form = { nombre: "", codigo: "", nifFiscal: "", telefono: "", email: "", activo: true };
+const CORTO: Record<TipoTransportista, string> = { Agencia: "Agencias", Carretera: "Carretera", Propio: "Medios propios" };
 
+/** Transportistas del grupo: código, clase, NIF, teléfono de tráfico, acreedor de portes, flota, conductores y uso. */
 export function Transportistas() {
   const toast = useToast();
-  const [lista, setLista] = useState<Transportista[] | null>(null);
+  const [transportistas, setTransportistas] = useState<Transportista[] | null>(null);
   const [error, setError] = useState("");
-  const [editando, setEditando] = useState<Transportista | null>(null);
-  const [abierto, setAbierto] = useState(false);
-  const [form, setForm] = useState<Form>(vacio);
+  const [busqueda, setBusqueda] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [verBajas, setVerBajas] = useState(false);
 
   const cargar = useCallback(() => {
-    api.get<Transportista[]>("/transportistas").then(setLista).catch((e: Error) => setError(e.message));
+    api.get<Transportista[]>("/transportistas").then(setTransportistas).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(cargar, [cargar]);
 
-  function abrirNuevo() {
-    setForm(vacio);
-    setEditando(null);
-    setAbierto(true);
-  }
-  function abrirEdicion(t: Transportista) {
-    setForm({ nombre: t.nombre, codigo: t.codigo ?? "", nifFiscal: t.nifFiscal ?? "", telefono: t.telefono ?? "", email: t.email ?? "", activo: t.activo });
-    setEditando(t);
-    setAbierto(true);
-  }
-  async function guardar() {
-    const cuerpo = {
-      nombre: form.nombre.trim(),
-      codigo: form.codigo.trim() || null,
-      nifFiscal: form.nifFiscal.trim() || null,
-      telefono: form.telefono.trim() || null,
-      email: form.email.trim() || null,
-      activo: form.activo,
-    };
-    if (editando) await api.put(`/transportistas/${editando.id}`, cuerpo);
-    else await api.post("/transportistas", cuerpo);
-    setAbierto(false);
-    toast("Transportista guardado.", "ok");
-    cargar();
-  }
-  async function eliminar() {
-    if (!editando || !window.confirm(`¿Eliminar «${editando.nombre}»?`)) return;
-    try {
-      await api.del(`/transportistas/${editando.id}`);
-      setAbierto(false);
-      toast("Transportista eliminado.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo eliminar.", "err");
-    }
-  }
+  // La ficha se abre a página completa con su dirección (/transportistas/{id}, /transportistas/nuevo).
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(transportistas, {
+    cargar: (id) => api.get<Transportista>(`/transportistas/${id}`),
+    alFallar: (m) => toast(m, "err"),
+  });
+
+  const visibles = useMemo(() => (transportistas ?? []).filter((t) => (verBajas || t.activo) && (filtro === "todos" || t.tipo === filtro)), [transportistas, verBajas, filtro]);
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return visibles;
+    return visibles.filter((t) =>
+      [t.codigo, t.nombre, t.nifFiscal, t.telefono, t.email, t.poblacion, t.proveedor, t.autorizacion, ...t.vehiculos.map((v) => v.matricula)]
+        .some((v) => (v ?? "").toLowerCase().includes(q)),
+    );
+  }, [visibles, busqueda]);
+  const cuantos = (f: Filtro) => (transportistas ?? []).filter((t) => (verBajas || t.activo) && (f === "todos" || t.tipo === f)).length;
+  const bajas = (transportistas ?? []).filter((t) => !t.activo).length;
 
   const columnas: Columna<Transportista>[] = [
-    { clave: "codigo", titulo: "Código", render: (t) => (t.codigo ? <strong className="mono">{t.codigo}</strong> : <span className="muted">—</span>) },
-    { clave: "nombre", titulo: "Nombre", render: (t) => <strong>{t.nombre}</strong> },
-    { clave: "nif", titulo: "NIF", render: (t) => <span className="mono muted">{t.nifFiscal ?? "—"}</span> },
-    { clave: "tel", titulo: "Teléfono", render: (t) => t.telefono ?? <span className="muted">—</span> },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (t) => (t.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
+    { clave: "codigo", titulo: "Código", render: (t) => (t.codigo ? <span className="mono">{t.codigo}</span> : "—") },
+    {
+      clave: "nombre",
+      titulo: "Transportista",
+      valor: (t) => t.nombre,
+      render: (t) => (
+        <>
+          <strong>{t.nombre}</strong>
+          {!t.activo && <span className="pill err marca-baja">De baja</span>}
+        </>
+      ),
+    },
+    { clave: "tipo", titulo: "Clase", filtro: "opciones", valor: (t) => nombreTipoTransportista(t.tipo), render: (t) => <span className="pill">{nombreTipoTransportista(t.tipo)}</span> },
+    { clave: "nif", titulo: "NIF", render: (t) => <span className="mono">{t.nifFiscal ?? "—"}</span> },
+    { clave: "telefono", titulo: "Teléfono de tráfico", render: (t) => t.telefono ?? "—" },
+    { clave: "acreedor", titulo: "Factura los portes", valor: (t) => t.proveedor ?? "", render: (t) => (t.tipo === "Propio" ? "Medios propios" : t.proveedor ?? "—") },
+    { clave: "vehiculos", titulo: "Vehículos", numerica: true, valor: (t) => t.vehiculos.filter((v) => v.activo).length, render: (t) => t.vehiculos.filter((v) => v.activo).length },
+    { clave: "conductores", titulo: "Conductores", numerica: true, valor: (t) => t.conductores.filter((c) => c.activo).length, render: (t) => t.conductores.filter((c) => c.activo).length },
+    { clave: "rutas", titulo: "Rutas", numerica: true, render: (t) => t.rutas },
+    { clave: "clientes", titulo: "Clientes", numerica: true, render: (t) => t.clientes },
   ];
+  // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
+  const tabla = useTabla(columnas, filtrados);
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Transportistas</h1>
-        <button className="btn small" onClick={abrirNuevo}>+ Nuevo transportista</button>
-      </div>
-
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {lista === null && !error && <p className="muted">Cargando…</p>}
-
-      {lista && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["transportista", "transportistas"]} columnas={columnas} filas={lista} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Aún no hay transportistas." />
-        </div>
-      )}
-
-      {abierto && (
-        <Modal titulo={editando ? `Editar ${editando.nombre}` : "Nuevo transportista"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
-          <label htmlFor="tr_nombre">Nombre</label>
-          <input id="tr_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="tr_codigo">Código</label>
-              <input id="tr_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="tr_nif">NIF</label>
-              <input id="tr_nif" value={form.nifFiscal} onChange={(e) => setForm({ ...form, nifFiscal: e.target.value })} />
+    <>
+      <RutaFicha base="/transportistas" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaTransportista
+            key={ficha.apertura}
+            transportista={ficha.registro}
+            pestana={ficha.consulta.get("pestana") ?? undefined}
+            onCerrar={cerrar}
+            onGuardado={(_, mensaje) => {
+              cerrar();
+              toast(mensaje, "ok");
+              cargar();
+            }}
+            onCambio={cargar}
+          />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Transportistas</h1>
+            <div className="acciones-lista">
+              <div className="segmentado" role="group" aria-label="Clase de transportista">
+                {(["todos", ...TIPOS_TRANSPORTISTA.map((t) => t.valor)] as Filtro[]).map((f) => (
+                  <button key={f} type="button" className={filtro === f ? "activo" : ""} aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
+                    {f === "todos" ? "Todos" : CORTO[f]} <span className="cuenta">{cuantos(f)}</span>
+                  </button>
+                ))}
+              </div>
+              <input className="buscador" type="search" aria-label="Buscar transportistas" placeholder="Buscar" value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)} />
+              {(bajas > 0 || verBajas) && (
+                <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
+                  {verBajas ? "Mostrando bajas" : "Incluir bajas"} <span className="cuenta">{bajas}</span>
+                </button>
+              )}
+              <button className="btn small" onClick={() => abrir(null)}>+ Nuevo transportista</button>
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="tr_tel">Teléfono</label>
-              <input id="tr_tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="tr_email">Email</label>
-              <input id="tr_email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            </div>
-          </div>
-          {editando && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-                <input type="checkbox" style={{ width: "auto" }} checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} />
-                Activo
-              </label>
-              <button type="button" className="btn small secondary" onClick={eliminar} style={{ color: "var(--neg)" }}>Eliminar</button>
+
+          {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+          {transportistas === null && !error && <p className="muted">Cargando…</p>}
+
+          {transportistas && (
+            <div className="tarjeta-lista">
+              <DataTable
+                tabla={tabla}
+                nombres={["transportista", "transportistas"]}
+                claveFila={(t) => t.id}
+                onFila={(t) => abrir(t)}
+                vacio={busqueda || filtro !== "todos" ? "Ninguno coincide con la búsqueda." : "Aún no hay transportistas. Da de alta el primero."}
+              />
             </div>
           )}
-        </Modal>
+        </div>
       )}
-    </div>
+    </>
   );
 }

@@ -1588,18 +1588,94 @@ Migraciones `ZonasReparto` (tabla `zona_reparto` y columna `cliente.zona_reparto
 `ZonasRutasReparto` (`dias_reparto` como máscara, convirtiendo el `dia_reparto` anterior;
 `transportista_id`, `observaciones` y `direccion_sujeto.zona_reparto_id`).
 
-## Transportistas
+## Transportistas (T7c2a)
 
-Maestro de **transportistas** (agencias/empresas de transporte) del grupo, para elegir quién reparte en
-albaranes, envíos y cartas de porte, y asignar un transportista **habitual** a cada cliente.
+Maestro de **transportistas** del grupo: quién mueve la mercancía en pedidos, albaranes, facturas y cartas de
+porte, el habitual de cada cliente y proveedor y el de cada ruta de reparto. Es un **rol del sujeto** (D4):
+con NIF comparte identidad, contacto y bancos con el resto de fichas del mismo NIF (por ejemplo, su ficha de
+acreedor).
 
-- **Entidad `Transportista`** (por grupo): nombre único, código corto opcional (p. ej. «SEUR»), NIF,
-  teléfono, email y estado activo.
-- **Asignación**: la ficha de cliente guarda `TransportistaHabitualId` (desplegable «Transportista habitual»).
-- **Pantalla**: *Datos maestros → Transportistas*.
+- **Entidad `Transportista`** (por grupo):
+  - **código** en mayúsculas (hasta 20), único en el grupo; sin código se le da el **siguiente correlativo**
+    con el formato de códigos de la empresa (`IFormatoCodigos`, clave `transportista`);
+  - **razón social o nombre** (hasta 150), único sin distinguir mayúsculas;
+  - **NIF** (compactado: «b-1234.5678» → «B12345678») que lo enlaza a su **sujeto**; sin NIF, sujeto «sin
+    identificar» propio;
+  - **clase** (`TipoTransportista`): `Agencia` (agencia o paquetería), `Carretera` (transporte por carretera)
+    o `Propio` (medios propios);
+  - **autorización de transporte** (tarjeta MDP/MDL, hasta 30), **teléfono y email de tráfico**, **domicilio**
+    (calle, CP con provincia, población, país) y **observaciones** (hasta 2.000);
+  - **acreedor de portes** (`ProveedorId`): la ficha de proveedor con la que factura los portes; ha de existir
+    y ser de tipo acreedor; con **medios propios** no cabe (nadie factura los portes);
+  - **vehículos** (hasta 200): matrícula normalizada (sin espacios ni guiones, en mayúsculas, 4–12, con algún
+    dígito) única en el transportista, clase (`Furgoneta`, `Rigido`, `Tractora`, `Semirremolque`,
+    `Remolque`), marca y modelo, **tara** y **MMA** en kg (0–100.000, MMA ≥ tara) con la **carga útil**
+    calculada, **frigorífico** y **en uso**;
+  - **conductores** (hasta 200): nombre y apellidos, **DNI, NIE o pasaporte** (los españoles se validan con su
+    letra; sin repetir), teléfono, permiso y certificados (p. ej. «C+E, CAP») y **en activo**;
+  - **alta/baja** con fecha de baja.
+  - Errores de la ficha: `transportista.nombre_vacio`, `nombre_largo`, `tipo_invalido`, `acreedor_propio`,
+    `nif_largo`, `telefono_largo`, `email_invalido`, `autorizacion_larga`, `observaciones_largas`,
+    `codigo_largo`, `codigo_repetido` (409), `duplicado`, `acreedor_no_existe`, `no_es_acreedor`; de la
+    flota: `vehiculo_sin_matricula`, `matricula_invalida`, `matricula_repetida`, `vehiculo_tipo_invalido`,
+    `vehiculo_peso_invalido`, `vehiculo_mma_menor`, `vehiculo_marca_larga`, `demasiados_vehiculos`,
+    `conductor_sin_nombre`, `conductor_nombre_largo`, `conductor_documento_largo`,
+    `conductor_documento_invalido`, `conductor_repetido`, `conductor_telefono_largo`,
+    `conductor_permiso_largo`, `demasiados_conductores`.
+- **Edición parcial**: el PUT solo cambia lo que trae; sin `vehiculos` o `conductores` se conservan. Los que
+  llegan con su `id` mantienen el id, para que lo que los cite siga apuntando a ellos.
+- **Uso**: rutas de reparto que cubre y clientes y proveedores que lo tienen como **habitual**
+  (`GET /transportistas/{id}/uso`). **Traspaso** de todo a otro transportista de alta, o a ninguno
+  (`transportista.traspaso_mismo`, `traspaso_destino`, `traspaso_de_baja`).
+- **Bajas** (como cliente y proveedor):
+  - **eliminar** solo si no está en ningún documento ni lo tiene asignado nadie: si no, 409
+    `transportista.en_uso` diciendo dónde (habituales, rutas, facturas, albaranes y pedidos de venta y de
+    compra) y se ofrece darlo de baja. Al eliminarlo se borran sus vehículos y conductores. La ficha de
+    acreedor de portes no se puede eliminar mientras un transportista la use;
+  - **de baja**: no se propone (habitual del cliente, ruta), se omite como habitual del proveedor y se
+    rechaza si se indica en un documento nuevo: `factura.transportista_de_baja`,
+    `pedido_venta.transportista_de_baja`, `pedido.transportista_de_baja` (compra), y en el albarán de
+    venta o de compra otro que el del pedido (`albaranventa.transportista_de_baja`,
+    `albaran.transportista_de_baja`). Lo ya pedido con él se sigue sirviendo, recibiendo y facturando.
+- **Pantallas**:
+  - React *Ventas → Transportistas*: lista con filtro por clase (Todos, Agencias, Carretera, Medios
+    propios), búsqueda (también por matrícula), «Incluir bajas», código, clase, NIF, teléfono de tráfico,
+    acreedor de portes, vehículos, conductores, rutas y clientes.
+  - **Ficha** con pestañas **Datos** (código, nombre, NIF con aviso de identidad compartida, clase,
+    autorización, teléfono de tráfico, «Factura los portes como» con «Usar su ficha de acreedor» o «Crear su
+    ficha de acreedor» y domicilio), **Contacto**, **Personas**, **Vehículos**, **Conductores**, **Rutas y
+    clientes** (con «Pasar todo a») y **Notas**; Dar de baja / Reactivar y Eliminar.
+  - La interfaz clásica lista los transportistas y abre esta ficha.
 
 ### API
 
-- `GET /transportistas?soloActivos=` · `POST /transportistas` · `PUT /transportistas/{id}` · `DELETE /transportistas/{id}`.
+- `GET /transportistas?soloActivos=` — lista con acreedor, flota y uso (`rutas`, `clientes`,
+  `proveedores`).
+- `GET /transportistas/siguiente-codigo` — `{codigo}` que tomaría uno nuevo.
+- `GET /transportistas/{id}` · `POST /transportistas` · `PUT /transportistas/{id}` (parcial) — cuerpo
+  `{codigo, nombre, nifFiscal, tipo, autorizacion, telefono, email, calle, codigoPostal, poblacion,
+  provincia, pais, proveedorId, observaciones, activo, vehiculos: [{id, matricula, tipo, marcaModelo,
+  taraKg, mmaKg, refrigerado, activo}], conductores: [{id, nombre, documento, telefono, permiso,
+  activo}]}`.
+- `POST /transportistas/{id}/baja` · `POST /transportistas/{id}/reactivar` · `DELETE /transportistas/{id}`.
+- `GET /transportistas/{id}/uso` · `POST /transportistas/{id}/traspasar` — `{destinoId}` (null = ninguno).
+- Leer: permiso de lectura de clientes; escribir: ajustes de empresa.
 
-Migración `Transportistas` (tabla `transportista` y columna `cliente.transportista_habitual_id`).
+### Persistencia
+
+Migraciones `Transportistas` (tabla `transportista` y `cliente.transportista_habitual_id`) y
+`TransportistaCompleto`: columnas `sujeto_id`, `tipo` (por defecto `Carretera`), `direccion_*`,
+`autorizacion`, `proveedor_id`, `observaciones`, `fecha_baja`; tablas `transportista_vehiculo` (matrícula
+única por transportista) y `transportista_conductor`; código único por grupo. El relleno
+(`RellenoTransportistas`, en todas las empresas) pasa los códigos a mayúsculas, deja el más antiguo de cada
+código repetido, da correlativos a los que no tienen, crea o enlaza el sujeto por NIF (y deja el NIF
+compactado), crea un sujeto sin identificar para los que no tienen NIF y pone la fecha de baja de los
+inactivos.
+
+### Tests
+
+Unitarios `TransportistaTests` (17: alta y normalización, validaciones, medios propios frente a acreedor,
+código, baja, vehículos, conductores con DNI y NIE, ids conservados, identidad del sujeto); integración
+`TransportistasEndpointsTests` (9: alta completa, correlativo y duplicados, flota y PUT parcial, acreedor de
+portes, sujeto compartido, en uso y bajas, traspaso, traspaso a ninguno y bajas en documentos); React
+`transportistas.test.tsx` (10) y la ficha embebida.

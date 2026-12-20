@@ -99,6 +99,28 @@ describe("Ficha embebida en la interfaz clásica", () => {
     expect(screen.getByRole("tab", { name: /^Datos/ })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("abre el transportista en la pestaña pedida y el alta propone su código", async () => {
+    get.mockImplementation((ruta: string) =>
+      ruta === "/transportistas/t1"
+        ? Promise.resolve({
+            id: "t1", codigo: "TBA", nombre: "Transportes Bajo Aragón SL", nifFiscal: null, sujetoId: "s1", tipo: "Carretera", telefono: null, email: null,
+            calle: null, codigoPostal: null, poblacion: null, provincia: null, pais: "ES", autorizacion: null, proveedorId: null, proveedor: null,
+            observaciones: null, activo: true, fechaBaja: null, creadoEn: null, actualizadoEn: null,
+            vehiculos: [{ id: "v1", matricula: "1234BCD", tipo: "Tractora", marcaModelo: null, taraKg: null, mmaKg: null, cargaUtilKg: null, refrigerado: false, activo: true }],
+            conductores: [], rutas: 0, clientes: 0, proveedores: 0,
+          })
+        : respuesta(ruta),
+    );
+    abrir("/ficha/transportista/t1?pestana=vehiculos");
+    expect(await screen.findByRole("dialog", { name: /Transportes Bajo Aragón SL/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Vehículos/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Matrícula del vehículo 1")).toHaveValue("1234BCD");
+    cleanup();
+
+    abrir("/ficha/transportista/nuevo");
+    expect(await screen.findByText("Código 14")).toBeInTheDocument();
+  });
+
   it("si no se puede abrir lo dice y el botón cierra el marco", async () => {
     abrir("/ficha/cliente/c404");
     expect(await screen.findByRole("alert")).toHaveTextContent("No existe el cliente.");

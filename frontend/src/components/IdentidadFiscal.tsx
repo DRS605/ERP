@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 
-export type RolTercero = "cliente" | "proveedor" | "acreedor" | "agricultor" | "comercial";
+export type RolTercero = "cliente" | "proveedor" | "acreedor" | "agricultor" | "comercial" | "transportista";
 
 /** Una ficha que comparte NIF (y razón social) con la que se edita. */
 export interface RolSujeto {
@@ -120,7 +120,7 @@ export function useIdentificacion(nif: string, nifIva: string, pais: string, pau
   return resultado;
 }
 
-const ETIQUETA_ROL: Record<RolTercero, string> = { cliente: "cliente", proveedor: "proveedor", acreedor: "acreedor", agricultor: "agricultor", comercial: "comercial" };
+const ETIQUETA_ROL: Record<RolTercero, string> = { cliente: "cliente", proveedor: "proveedor", acreedor: "acreedor", agricultor: "agricultor", comercial: "comercial", transportista: "transportista" };
 
 function describir(r: RolSujeto) {
   const nombre = r.nombreComercial ? ` (${r.nombreComercial})` : "";

@@ -91,6 +91,14 @@ public sealed class ZonaReparto : RaizAgregadoGrupo<Guid>
         return r.EsFallo ? Resultado.Fallo<ZonaReparto>(r.Error) : Resultado.Ok(zona);
     }
 
+    /// <summary>Cambia solo el transportista que cubre la ruta (traspaso de un transportista a otro; null = ninguno).</summary>
+    public void CambiarTransportista(Guid? transportistaId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        TransportistaId = transportistaId is { } t && t != Guid.Empty ? t : null;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
     public Resultado Actualizar(DatosFichaZona datos, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(datos);

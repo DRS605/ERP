@@ -191,11 +191,21 @@ public sealed class CrearPedidoVenta
             return (comercialId, comercialNombre, propuesto?.Id, propuesto?.Nombre, null);
         }
 
-        if (transportistaId is { } tr && string.IsNullOrWhiteSpace(transportistaNombre))
+        if (transportistaId is { } tr)
         {
+            // Un transportista de baja no entra en un pedido nuevo.
             var transportista = await _transportistas.ObtenerPorIdAsync(tr, ct).ConfigureAwait(false);
-            transportistaId = transportista is null ? null : tr;
-            transportistaNombre = transportista?.Nombre;
+            if (transportista is { Activo: false })
+            {
+                return (null, null, null, null, Error.Validacion("pedido_venta.transportista_de_baja",
+                    $"El transportista «{transportista.Nombre}» está de baja: elige otro o deja el pedido sin transportista."));
+            }
+
+            if (string.IsNullOrWhiteSpace(transportistaNombre))
+            {
+                transportistaId = transportista is null ? null : tr;
+                transportistaNombre = transportista?.Nombre;
+            }
         }
 
         return (comercialId, comercialNombre, transportistaId, transportistaNombre, null);
@@ -512,11 +522,13 @@ public sealed class EntregarPedido
     private readonly DespacharSalida _despacharSalida;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
+    private readonly IRepositorioTransportistas? _transportistas;
 
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
         IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida,
-        ControlBloqueosTercero bloqueos, IReloj reloj)
+        ControlBloqueosTercero bloqueos, IReloj reloj, IRepositorioTransportistas? transportistas = null)
     {
+        _transportistas = transportistas;
         _bloqueos = bloqueos;
         _pedidos = pedidos;
         _albaranes = albaranes;
@@ -547,6 +559,14 @@ public sealed class EntregarPedido
         if (await _bloqueos.ClienteAsync(pedido.ClienteId, ProcesoBloqueado.AlbaranesVenta, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
             return Resultado.Fallo<AlbaranVentaDto>(bloqueo);
+        }
+
+        // Otro transportista que el del pedido no puede estar de baja (el del pedido sigue sirviéndolo).
+        if (comando.TransportistaId is { } trEntrega && trEntrega != pedido.TransportistaId && _transportistas is not null
+            && await _transportistas.ObtenerPorIdAsync(trEntrega, ct).ConfigureAwait(false) is { Activo: false } deBaja)
+        {
+            return Resultado.Fallo<AlbaranVentaDto>(Error.Validacion("albaranventa.transportista_de_baja",
+                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el del pedido."));
         }
 
         var registro = pedido.RegistrarEntrega(entregas);

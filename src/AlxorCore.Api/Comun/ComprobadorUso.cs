@@ -38,6 +38,7 @@ public static class ReferenciasRegistros
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
                 ("terceros.comercial.proveedor_id", "un comercial que factura sus comisiones con esta ficha"),
+                ("terceros.transportista.proveedor_id", "un transportista que factura sus portes con esta ficha"),
                 ("catalogo.producto.proveedor_habitual_id", "artículos de los que es proveedor habitual"),
                 ("catalogo.familia.proveedor_habitual_id", "familias de las que es proveedor habitual"),
                 ("catalogo.proveedor_articulo.proveedor_id", "artículos que sirve (proveedores del artículo)"),
@@ -57,6 +58,17 @@ public static class ReferenciasRegistros
                 ("analitica.objetivo_venta.comercial_id", "objetivos de venta"),
                 ("facturacion.liquidacion_comisiones.comercial_id", "liquidaciones de comisiones"),
             ],
+            [TiposRegistro.Transportista] =
+            [
+                ("terceros.cliente.transportista_habitual_id", "clientes que lo tienen como habitual (pásalos antes a otro transportista)"),
+                ("terceros.proveedor.transportista_habitual_id", "proveedores que lo tienen como habitual"),
+                ("terceros.zona_reparto.transportista_id", "rutas de reparto que cubre"),
+                ("facturacion.factura.transportista_id", "facturas"),
+                ("facturacion.albaran_venta.transportista_id", "albaranes de venta"),
+                ("facturacion.pedido_venta.transportista_id", "pedidos de venta"),
+                ("compras.pedido_compra.transportista_id", "pedidos de compra"),
+                ("compras.albaran_compra.transportista_id", "albaranes de compra"),
+            ],
         };
 
     /// <summary>
@@ -70,6 +82,9 @@ public static class ReferenciasRegistros
         // Las comisiones particulares de un cliente se quitan al eliminar el cliente; las del comercial van con él.
         "terceros.comercial_comision.cliente_id",
         "terceros.comercial_comision.comercial_id",
+        // Los vehículos y conductores del transportista van con él.
+        "terceros.transportista_vehiculo.transportista_id",
+        "terceros.transportista_conductor.transportista_id",
     ];
 }
 

@@ -985,6 +985,38 @@ html.embebida body {
   white-space: nowrap;
   width: 1%;
 }
+/* Tablas editables de la flota (vehículos y conductores): cabeceras en una línea, clases enteras, kilos sin partir. */
+.tabla-flota th {
+  white-space: nowrap;
+}
+.tabla-flota th,
+.tabla-flota td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.tabla-flota th.num,
+.tabla-flota td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.tabla-flota select {
+  min-width: 10.5em;
+}
+.tabla-flota td input.mono {
+  min-width: 7em;
+}
+.tabla-flota td input.num {
+  width: 5.5em;
+  min-width: 5.5em;
+}
+.tabla-flota .col-texto input {
+  width: 100%;
+  min-width: 7.5em;
+}
+.tabla-flota .col-marca {
+  text-align: center;
+  width: 1%;
+}
 .acciones-fila .btn + .btn {
   margin-left: 6px;
 }

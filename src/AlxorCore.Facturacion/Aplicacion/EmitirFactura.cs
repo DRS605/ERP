@@ -512,6 +512,13 @@ public sealed class EmitirFactura
         var transportista = comando.TransportistaId is { } trid
             ? await _transportistas.ObtenerPorIdAsync(trid, ct).ConfigureAwait(false)
             : await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
+        // Un transportista de baja no se elige para una venta nueva (sí sigue en la factura de un pedido hecho con él).
+        if (comando.TransportistaId is not null && transportista is { Activo: false } && comando.PedidoOrigenId is null)
+        {
+            return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.transportista_de_baja",
+                $"El transportista «{transportista.Nombre}» está de baja: elige otro o deja la factura sin transportista."));
+        }
+
         var transportistaId = transportista?.Id;
         var transportistaNombre = transportista?.Nombre;
 

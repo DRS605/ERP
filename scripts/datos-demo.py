@@ -206,13 +206,34 @@ def main():
     if sujetos[2]:
         llamar("POST", f"/sujetos/{sujetos[2]}/mandatos", {"esquema": "B2B", "tipo": "Recurrente", "fechaFirma": firma, "notas": "El cliente lo registró en su banco (B2B)."})
     paso("2 mandatos SEPA firmados (CORE y B2B)")
-    # Reparto: dos transportistas y tres rutas con sus días. Bar La Plaza y el Ayuntamiento van en la ruta del
-    # Bajo Aragón por su ficha; Talleres Ebro, en la del Ebro, y su nave de Cuarte, como dirección de envío.
+    # Reparto: tres transportistas y tres rutas con sus días. Transportes Bajo Aragón (carretera) lleva su flota
+    # frigorífica y sus conductores para la carta de porte y factura los portes con su ficha de acreedor (mismo NIF,
+    # mismo sujeto); Ebro Express es una agencia y el reparto propio va con la furgoneta de la casa. Bar La Plaza y el
+    # Ayuntamiento van en la ruta del Bajo Aragón por su ficha; Talleres Ebro, en la del Ebro, y su nave de Cuarte,
+    # como dirección de envío.
     print("Reparto")
-    tba = llamar("POST", "/transportistas", {"nombre": "Transportes Bajo Aragón SL", "codigo": "TBA", "nifFiscal": "B44123453",
-                                              "telefono": "978 830 100", "email": "trafico@tbajoaragon.example"})["id"]
-    ebx = llamar("POST", "/transportistas", {"nombre": "Logística Ebro Express SA", "codigo": "EBX", "nifFiscal": "A50123454",
-                                              "telefono": "976 500 200", "email": "operaciones@ebroexpress.example"})["id"]
+    acreedor_tba = llamar("POST", "/proveedores", {"nombre": "Transportes Bajo Aragón SL", "nifFiscal": "B44123453", "esAcreedor": True,
+                                                   "tipoAcreedor": "Transportista", "codigoIvaDefecto": "IVA21", "codigoPostal": "44600",
+                                                   "poblacion": "Alcañiz", "formaPagoDefectoId": formas["transferencia30"]})["id"]
+    tba = llamar("POST", "/transportistas", {
+        "nombre": "Transportes Bajo Aragón SL", "codigo": "TBA", "nifFiscal": "B44123453", "tipo": "Carretera", "autorizacion": "MDP-4412345",
+        "telefono": "978 830 100", "email": "trafico@tbajoaragon.example", "proveedorId": acreedor_tba,
+        "calle": "Polígono Las Horcas, parcela 7", "codigoPostal": "44600", "poblacion": "Alcañiz",
+        "vehiculos": [
+            {"matricula": "4521 KBD", "tipo": "Tractora", "marcaModelo": "Volvo FH 500", "taraKg": 8200, "mmaKg": 18000},
+            {"matricula": "R-1837-BCF", "tipo": "Semirremolque", "marcaModelo": "Lamberet SR2 frigorífico", "taraKg": 8900, "mmaKg": 36000, "refrigerado": True},
+            {"matricula": "7310 JHL", "tipo": "Rigido", "marcaModelo": "Iveco Eurocargo 120", "taraKg": 5600, "mmaKg": 12000, "refrigerado": True},
+        ],
+        "conductores": [
+            {"nombre": "Javier Lahoz Pina", "documento": "12345678Z", "telefono": "629 410 220", "permiso": "C+E, CAP"},
+            {"nombre": "Ion Popescu", "documento": "X1234567L", "telefono": "631 220 118", "permiso": "C, CAP"},
+        ]})["id"]
+    ebx = llamar("POST", "/transportistas", {"nombre": "Logística Ebro Express SA", "codigo": "EBX", "nifFiscal": "A50123454", "tipo": "Agencia",
+                                              "telefono": "976 500 200", "email": "operaciones@ebroexpress.example",
+                                              "calle": "Plataforma Logística PLAZA, calle Osca 4", "codigoPostal": "50197", "poblacion": "Zaragoza"})["id"]
+    llamar("POST", "/transportistas", {"nombre": "Reparto propio", "codigo": "PROPIO", "tipo": "Propio",
+                                       "vehiculos": [{"matricula": "2468 LMN", "tipo": "Furgoneta", "marcaModelo": "Renault Master", "taraKg": 2100, "mmaKg": 3500}],
+                                       "conductores": [{"nombre": "Andrés Gil Blasco", "documento": "87654321X", "telefono": "650 300 400", "permiso": "B"}]})
     ruta_ba = llamar("POST", "/zonas-reparto", {"nombre": "Ruta Bajo Aragón", "codigo": "R1", "diasReparto": [1, 3, 5], "orden": 1,
                                                  "transportistaId": tba, "observaciones": "Salida a las 7:30 desde el muelle 2. Avisar al cliente la víspera."})["id"]
     ruta_ebro = llamar("POST", "/zonas-reparto", {"nombre": "Ruta Valle del Ebro", "codigo": "R2", "diasReparto": [2, 4], "orden": 2,
@@ -229,7 +250,8 @@ def main():
              "contacto": "Jefe de almacén", "telefono": "976 503 040", "observaciones": "Descarga de 8:00 a 13:00 por el muelle trasero.",
              "zonaRepartoId": ruta_ebro},
         ]})
-    paso("2 transportistas y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
+    paso("3 transportistas (carretera con flota frigorífica, conductores y acreedor de portes; agencia; medios propios) y "
+         "3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
 
     # 6) Artículos, con su familia (la que decide la comisión de cada línea).
     print("Artículos")
