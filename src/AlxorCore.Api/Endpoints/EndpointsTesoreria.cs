@@ -148,6 +148,10 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Devuelve un adeudo (rechazado o devuelto por el banco): deshace su cobro si lo tenía y libera el vencimiento.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
+        rutas.MapGet("/tesoreria/pagos/pendientes", GastosPagablesAsync)
+            .WithTags("Tesorería").WithSummary("Gastos pendientes de pago para remesar (?cuenta= banco propio de cargo, ?hasta= primer vencimiento): a qué cuenta se le paga a cada proveedor y si puede ir en la remesa.")
+            .RequierePermiso(Permisos.PagoRegistrar);
+
         rutas.MapPost("/tesoreria/transferencias", TransferenciasAsync)
             .WithTags("Tesorería").WithSummary("Genera una remesa de transferencias SEPA (pain.001 / Cuaderno 34) para pagar los gastos indicados.")
             .RequierePermiso(Permisos.PagoRegistrar);
@@ -214,6 +218,11 @@ public static class EndpointsTesoreria
         var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
         return resultado.AOk();
     }
+
+    private static async Task<IResult> GastosPagablesAsync(Guid? cuenta, DateOnly? hasta, IContextoEmpresa contexto, CarteraPagable caso, CancellationToken ct) =>
+        contexto.EmpresaId is null
+            ? SinEmpresaRemesa()
+            : (await caso.ListarAsync(contexto.EmpresaId.Value, cuenta, hasta, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> ListarRemesasAsync(IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
         contexto.EmpresaId is null ? SinEmpresaRemesa() : Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));

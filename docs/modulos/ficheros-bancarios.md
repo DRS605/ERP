@@ -29,13 +29,40 @@ El ciclo de la remesa (cobrar, devolver un adeudo, anular, volver a descargar) e
 ## Pagos a proveedores — Transferencias SEPA (pain.001 / Cuaderno 34.14)
 
 `GenerarTransferenciasSepa` produce el fichero `pain.001.001.03` de transferencias para pagar el
-pendiente de los gastos indicados. Requiere IBAN de la empresa (ordenante) y la cuenta del proveedor
-(beneficiario): su **cuenta predeterminada para pagos**, que es una cuenta de su sujeto (ver «Cuentas
-bancarias del tercero» en `terceros.md`). El beneficiario (`Cdtr/Nm`) es el **titular** de la cuenta si
-se ha indicado y, si no, el nombre del proveedor; su banco (`CdtrAgt`) va con el **BIC** de la cuenta, o
-`NOTPROVIDED` si no se conoce. Omite, con el motivo, los gastos ya pagados y los de proveedores sin
-cuenta, con IBAN inválido o con una cuenta fuera de la zona SEPA.
-`POST /tesoreria/transferencias` con `{ gastoIds, fechaPago? }`.
+pendiente de los gastos indicados.
+
+- **Ordenante (cuenta de cargo, T6c2b).** El **banco propio elegido** (`cuentaBancariaId`, ha de ser
+  una cuenta bancaria activa de la empresa; si no, 400 `pagos.cuenta_cargo_no_valida`) o, sin elegir,
+  el IBAN de los datos de cobro de la empresa. Su banco (`DbtrAgt`) va con el BIC de la cuenta o, si no
+  lo tiene escrito, el de la entidad de su IBAN; `NOTPROVIDED` si no se conoce. La respuesta trae
+  `ibanCargo`.
+- **Beneficiario.** La cuenta que fijan las **condiciones del proveedor en la empresa**
+  (`CuentaBancariaSujetoId`) o, si no, su **cuenta predeterminada para pagos**; ambas son cuentas de su
+  sujeto (ver «Cuentas bancarias del tercero» en `terceros.md`). `Cdtr/Nm` es el **titular** de la
+  cuenta si se ha indicado y, si no, el nombre del proveedor; `CdtrAgt` lleva el **BIC** de la cuenta,
+  o `NOTPROVIDED`.
+- **Lo que queda fuera, con el motivo** (`omitidos`; si no queda ninguno, 400 `pagos.sin_pagos`):
+  - los gastos **anulados** o **pendientes de aprobación** (solo se paga lo registrado) y los ya pagados;
+  - los de proveedores con los **pagos bloqueados** (bloqueo `Pagos` o total, T6b);
+  - los de proveedores que tienen fijado **otro banco propio** en sus condiciones
+    (`CuentaBancariaEmpresaId`): «se le paga desde {banco}: va en una remesa de esa cuenta»;
+  - los de proveedores sin cuenta, con IBAN inválido o con una cuenta fuera de la zona SEPA.
+
+`POST /tesoreria/transferencias` con `{ gastoIds, fechaPago?, cuentaBancariaId? }`.
+
+### Qué se puede pagar — `GET /tesoreria/pagos/pendientes`
+
+Lista para elegir los pagos de una remesa (`?cuenta=` banco de cargo, `?hasta=` primer vencimiento).
+Por cada gasto registrado con pago pendiente:
+
+- concepto, factura del proveedor y proveedor;
+- `vence`: su **primer plazo pendiente** (lo pagado salda los primeros), `plazosPendientes` de
+  `totalPlazos`, `vencido` y el `pendiente` total;
+- la cuenta a la que se le pagaría (`iban` formateado y `titular`) y su banco propio (`bancoPago`);
+- `pagable` + `motivo` (pagos bloqueados → `bloqueado`, u otro banco propio) y `transferible` +
+  `motivoTransferencia` (sin cuenta SEPA válida: solo por confirming).
+
+Ordenada por vencimiento y proveedor. Permiso `pago.registrar`.
 
 ## UI
 
@@ -49,7 +76,14 @@ En **Tesorería → Remesas SEPA** (las dos UI):
 - **Remesas generadas**: lista con estado; el detalle (con el mandato y la secuencia de cada adeudo)
   permite descargar de nuevo el fichero, marcarla cobrada (con fecha de abono), anularla y devolver un
   adeudo con su motivo.
-- **Pagos a proveedores**: transferencias SEPA y confirming.
+- **Pagos a proveedores**: transferencias SEPA y confirming desde el **banco de cargo** elegido (de
+  entrada, el predeterminado), con corte «Vencen hasta» y fecha de pago. Cada gasto enseña su primer
+  vencimiento (en rojo si ya venció, con los plazos que quedan), la **cuenta del proveedor** a la que se
+  le paga y su banco propio. Lo que no se puede pagar desde ese banco sale con el motivo y sin poder
+  marcarse: «Pagos bloqueados», «Otro banco de cargo»; «Sin cuenta SEPA» (React) o «Solo confirming»
+  (clásica) cuando solo cabe el confirming. El resultado dice en qué cuenta se carga. Desde la lista de
+  *Pagos* (clásica), las acciones «Transferencia SEPA» y «Confirming» pagan con el banco predeterminado
+  y enumeran lo que quedó fuera y por qué.
 
 El fichero se descarga para subirlo al banco. Las acciones en masa de *Facturas* y *Cobros* generan
 también remesas guardadas (con todos los plazos pendientes de las facturas elegidas).
@@ -67,8 +101,11 @@ presentador y del ordenante sale del identificador de acreedor (`ES97000B1234567
 
 `GenerarConfirming` produce el fichero de confirming (cabecera 01, detalle 02 por proveedor/factura,
 totales 09) para que el banco gestione el pago a proveedores. `POST /tesoreria/confirming` con
-`{ gastoIds }`. No exige IBAN del proveedor (el banco gestiona la adhesión), pero incluye su cuenta
-predeterminada para pagos si la tiene, con el titular de la cuenta como beneficiario.
+`{ gastoIds, fechaPago?, cuentaBancariaId? }`. La cuenta del ordenante en la cabecera es la del banco de
+cargo elegido (o el IBAN de los datos de cobro), como en las transferencias, y deja fuera lo mismo salvo
+la falta de cuenta: no exige IBAN del proveedor (el banco gestiona la adhesión), pero incluye la cuenta
+a la que se le paga (la de sus condiciones o su predeterminada) si la tiene, con el titular de la
+cuenta como beneficiario.
 
 > **Aviso**: el Cuaderno 19 clásico y el Confirming (C68) son formatos heredados de ancho fijo cuyos
 > offsets pueden variar por entidad. Están implementados como **mejor esfuerzo** con la estructura
@@ -90,6 +127,12 @@ derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
   remesa y entre remesas, OOFF consumido), separación CORE/B2B, mandatos sin firma, caducados o de baja,
   modificaciones (`OrgnlMndtId`, `OrgnlDbtrAcct`, `SMNDA`), identificador de acreedor inválido y NIF +
   sufijo del C19.
+- **Integración**: `PagosCondicionesTests` (6, T6c2b) — se paga a la cuenta de las condiciones desde el
+  banco elegido (ordenante y BIC en el `pain.001`, cabecera del confirming), sin banco elegido el cargo es
+  el IBAN de cobro, banco propio del proveedor (solo desde esa cuenta), pagos bloqueados y gastos
+  anulados fuera, cuenta de cargo no válida (400), y la lista de pagables (primer plazo, `hasta`, sin
+  cuenta = solo confirming, lo pagado ya no sale).
+- **Unitarios**: `CuentaCargoPagoTests` (3) — BIC escrito, deducido del IBAN o desconocido.
 - **Integración**: la remesa de transferencias genera un `pain.001` con los proveedores con cuenta
   (con su BIC y el titular como beneficiario) y omite los que no la tienen; el Cuaderno 19 clásico produce registros de 162 posiciones (5180…5980);
   el Confirming produce cabecera 01 + detalle + totales 09 de 100 posiciones.

@@ -35,7 +35,9 @@ contabilizar* en vez de asentarse al instante. El contable dispone de un **panel
   queda pendiente y los demás se contabilizan igualmente. La respuesta es
   `{ contabilizados, errores: [{ id, referencia, codigo, mensaje }] }`;
 - ve **por qué** no se contabilizó un documento: el pendiente guarda su `ultimoError` (también cuando
-  falla la contabilización automática) y lo limpia al contabilizarlo.
+  falla la contabilización automática) y lo limpia al contabilizarlo;
+- ve y cambia la **cuenta de gasto o de ingreso** con la que se asentará (`cuentaResultado`; vacía = la
+  de las reglas) con `PUT /contabilidad/pendientes/{id}/cuenta` (ver «Cuenta de gasto del proveedor»).
 
 La referencia del pendiente de un gasto es `Fra. {nº de la factura del proveedor} · {concepto}`.
 Referencia y clasificación se recortan a 80 caracteres y el tercero a 200 al crear el pendiente
@@ -81,6 +83,38 @@ que sustituye; si la rebaja, los importes del documento son negativos y cada apu
 columna contraria (un Debe de −48,40 en la 430 es un Haber de 48,40), así que el asiento sigue
 cuadrando y sin importes negativos. Anular una factura o un ticket ya asentados genera el
 **contrasiento** (origen `Anulacion`); si aún estaban pendientes, el documento pendiente se cancela.
+
+## Cuenta de gasto del proveedor (T6c2b)
+
+Las condiciones del proveedor en la empresa pueden fijar su **cuenta de gasto** (grupos 6 o 2, de 3 a 12
+dígitos). El gasto, el gasto aprobado más tarde y el albarán de compra contabilizado la mandan en
+`DocumentoContabilizable.CuentaResultado`, que el pendiente guarda (`documento_pendiente.cuenta_resultado`).
+Al construir el asiento, una cuenta fijada **manda sobre las reglas**; sin ella, deciden las reglas.
+
+Una cuenta fijada que aún no está en el plan **se da de alta al contabilizar**:
+
+- si cuelga de una cuenta del plan (la más larga de la que es prefijo), se crea como subcuenta con el
+  nombre «{nombre de la madre} · {proveedor}» (p. ej. `62900077` «Otros servicios · Asesoría Norte»);
+- si su cuenta de tres dígitos es del **PGC** de los grupos 2 o 6 (`PlanGeneralContable`, con los
+  nombres oficiales), se crea esa cuenta y, si es más larga, la subcuenta (p. ej. `625` «Primas de
+  seguros» y `62500001` «Primas de seguros · Mutua Agraria»);
+- si no es ninguna de las dos, el pendiente no se contabiliza (`contabilizacion.cuenta_inexistente`) y
+  dice por qué.
+
+Por eso las condiciones solo aceptan cuentas que existen o pueden darse de alta (`PlanContable.Admite`),
+y la lista para elegirlas es `GET /contabilidad/cuentas-gasto`: las de los grupos 6 y 2 del plan
+(`enPlan: true`) más las del plan básico y las del PGC que aún no están (`enPlan: false`).
+
+**El contable decide al final.** En el panel de pendientes cada documento enseña su cuenta («Según
+reglas» si no tiene) y la cambia mientras está pendiente:
+
+- `PUT /contabilidad/pendientes/{id}/cuenta` con `{ cuenta }` (`null` o vacía la quita);
+- mal escrita (no son de 3 a 12 dígitos) → 400 `pendiente.cuenta_invalida`;
+- que no existe ni puede darse de alta → 400 `pendiente.cuenta_inexistente`;
+- ya contabilizado → 409 `pendiente.ya_contabilizado`; de otra empresa o inexistente → 404.
+
+La factura de compra que regulariza un albarán contabilizado sigue saldando la `4009` por lo ya
+reconocido: la cuenta de gasto solo recibe la base restante, así que el gasto no se duplica.
 
 ## Reglas de contabilización (cuenta por familia / tipo)
 
@@ -341,6 +375,8 @@ en `config_contabilidad` guardan solo la personalización (`null` = PGC).
 | `PUT` | `/contabilidad/raices-tercero` | `contabilidad.gestionar` | Personaliza las raíces contables de tercero (deben extender la raíz PGC). |
 | `GET` | `/contabilidad/pendientes` | `contabilidad.leer` | Documentos pendientes de contabilizar (panel). |
 | `PUT` | `/contabilidad/pendientes/{id}/fecha-registro` | `contabilidad.gestionar` | Cambia la fecha de registro de un pendiente. **204** |
+| `PUT` | `/contabilidad/pendientes/{id}/cuenta` | `contabilidad.gestionar` | Fija o quita la cuenta de gasto/ingreso de un pendiente (T6c2b). **200** con el pendiente. |
+| `GET` | `/contabilidad/cuentas-gasto` | `contabilidad.leer` | Cuentas para elegir la cuenta de gasto: grupos 6 y 2 del plan y las del plan básico y el PGC que se dan de alta al contabilizar. |
 | `POST` | `/contabilidad/pendientes/contabilizar` | `contabilidad.gestionar` | Contabiliza los pendientes indicados. **200** con `contabilizados` y `errores` (los que no se pudieron, con su motivo). |
 | `GET` | `/contabilidad/reglas` | `contabilidad.leer` | Reglas de contabilización (cuenta por familia/tipo). |
 | `POST` | `/contabilidad/reglas` | `contabilidad.gestionar` | Crea una regla. **201** |
@@ -410,6 +446,12 @@ informes).
   gastos a ingresos; el **balance de situación** cuadra incluyendo el resultado en el patrimonio neto;
   el **cierre** genera regularización + cierre en el ejercicio y apertura en el siguiente; y no se puede
   cerrar dos veces ni asentar en un ejercicio ya cerrado.
+- **Cuenta de gasto del proveedor (T6c2b)**: unitarios `CuentaResultadoTests` (22: la cuenta del pendiente,
+  cambiarla o quitarla, mal escrita, ya contabilizado, `CuentaOPadre`, `Admite` y el catálogo del PGC);
+  integración `CuentaGastoAsientoTests` (8: gasto en la cuenta del proveedor con alta de 625 y de la
+  subcuenta de 629, sin cuenta manda la regla, contabilización automática, las condiciones solo admiten
+  cuentas posibles, el contable la cambia o la quita, albarán de compra en la cuenta del proveedor, y gasto
+  aprobado después).
 
 ## Subcuentas de tercero (código contable siguiente)
 

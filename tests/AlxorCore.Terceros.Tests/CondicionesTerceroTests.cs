@@ -102,6 +102,19 @@ public class CondicionesTerceroTests
     }
 
     [Fact]
+    public void La_cuenta_de_gasto_tiene_como_mucho_los_12_digitos_de_una_cuenta_del_plan()
+    {
+        // El plan contable admite códigos de hasta 12 dígitos: una cuenta de gasto más larga no podría darse de alta.
+        var p = Nuevas(TipoTercero.Proveedor);
+        CondicionesTerceroEmpresa.LongitudMaximaCuentaGasto.Should().Be(12);
+        p.Establecer(null, 0, null, null, null, "629000000001", Reloj).EsCorrecto.Should().BeTrue();
+        p.CuentaGasto.Should().Be("629000000001");
+
+        p.Establecer(null, 0, null, null, null, "6290000000001", Reloj).Error.Codigo.Should().Be("condiciones.cuenta_gasto_invalida");
+        p.CuentaGasto.Should().Be("629000000001");
+    }
+
+    [Fact]
     public void Un_cliente_no_tiene_cuenta_de_gasto()
     {
         Nuevas().Establecer(null, 0, null, null, null, "62900000", Reloj).Error.Codigo.Should().Be("condiciones.cuenta_gasto_solo_proveedor");

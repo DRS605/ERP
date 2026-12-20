@@ -590,9 +590,9 @@ guarda esa capa por empresa y tercero. Lo que se deja vacío lo toma de la ficha
 | `FormaPagoId` | Forma de cobro (cliente) o de pago (proveedor) en esta empresa | Factura y gasto (vencimientos, T6c2a) |
 | `DiasVencimiento` (0 a 365) | Días hasta el vencimiento cuando la forma no los fija | Factura y gasto |
 | `DiaPago1/2/3` (1 a 31, hasta tres) | Días de cobro o de pago del mes: cada vencimiento pasa al siguiente | Factura y gasto (`PlazosPago.Resolver`) |
-| `CuentaBancariaSujetoId` | Cuenta del tercero (de su pestaña Bancos) por la que se le cobra o se le paga | Remesa SEPA y C19 (mandato de esa cuenta); pagos (T6c2) |
-| `CuentaBancariaEmpresaId` | Banco propio por el que se le gira | Remesa: solo entra en la remesa de ese banco |
-| `CuentaGasto` (solo proveedor) | Cuenta de gasto por defecto, grupos 6 o 2, de 3 a 15 dígitos | Asiento del gasto (T6c2) |
+| `CuentaBancariaSujetoId` | Cuenta del tercero (de su pestaña Bancos) por la que se le cobra o se le paga | Remesa SEPA y C19 (mandato de esa cuenta); transferencias y confirming (T6c2b) |
+| `CuentaBancariaEmpresaId` | Banco propio por el que se le gira o se le paga | Remesas de cobro y de pago: solo entra en las de ese banco (T6c2b) |
+| `CuentaGasto` (solo proveedor) | Cuenta de gasto por defecto, grupos 6 o 2, de 3 a 12 dígitos, que exista o pueda darse de alta en el plan | Asiento del gasto y del albarán de compra (T6c2b) |
 
 Lo que ya no está y por qué:
 
@@ -703,7 +703,17 @@ Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
 > - **T6c2a (hecho)**: los gastos tienen vencimientos con la forma, los días y los días de pago del
 >   proveedor en la empresa; cartera de pago y previsión plazo a plazo. Ver
 >   [Gastos · Vencimientos](gastos.md#vencimientos-t6c2a).
-> - **T6c2b**: pagos con la cuenta y el banco propio, y la cuenta de gasto en el asiento.
+> - **T6c2b (hecho)**: transferencias y confirming pagan a la cuenta de sus condiciones, solo desde su
+>   banco propio si lo tiene y nunca con los pagos bloqueados; la cuenta de gasto va al asiento del gasto
+>   y del albarán de compra. Ver [Ficheros bancarios](ficheros-bancarios.md) y
+>   [Contabilidad · Cuenta de gasto del proveedor](contabilidad.md#cuenta-de-gasto-del-proveedor-t6c2b).
+>
+> **La cuenta de gasto** se valida contra el plan: ha de existir en el plan de la empresa o en el plan
+> básico, colgar de una cuenta suya o ser de una cuenta de tres dígitos del PGC de los grupos 2 o 6
+> (`PlanGeneralContable`). Si no, 400 `condiciones.cuenta_gasto_fuera_del_plan`. Mal escrita (no son de
+> 3 a 12 dígitos de los grupos 6 o 2), 400 `condiciones.cuenta_gasto_invalida`. El desplegable de la
+> pestaña Empresa sale de `GET /contabilidad/cuentas-gasto` y marca las que «se dan de alta en el plan al
+> contabilizar»; una subcuenta escrita a mano dice de qué cuenta cuelga.
 
 ## Bloqueos y avisos de tercero (Inc TER1, completado en T6b)
 
@@ -1176,9 +1186,10 @@ conserva tal cual (no se pierde el dato). La vuelta atrás devuelve a cada ficha
 - **Remesas SEPA**: el recibo se domicilia en la cuenta del **mandato** vigente del cliente (ver
   «Mandatos SEPA» más abajo), con su BIC y su titular como deudor; un IBAN inválido o fuera de SEPA deja
   el recibo fuera con el motivo. El Cuaderno 19 clásico usa la cuenta predeterminada de cobros.
-- **Transferencias SEPA y confirming**: el pago va a la cuenta predeterminada de pagos del proveedor,
-  con su **BIC** (`CdtrAgt`; `NOTPROVIDED` si no se conoce) y el **titular** como beneficiario. Se
-  omite, con el motivo, el pago sin cuenta, con IBAN inválido o fuera de SEPA.
+- **Transferencias SEPA y confirming**: el pago va a la cuenta de las condiciones del proveedor en la
+  empresa o, si no fijan ninguna, a su cuenta predeterminada de pagos, con su **BIC** (`CdtrAgt`;
+  `NOTPROVIDED` si no se conoce) y el **titular** como beneficiario. Se omite, con el motivo, el pago sin
+  cuenta, con IBAN inválido o fuera de SEPA (T6c2b).
 - **Regla «IBAN obligatorio»** de la personalización de campos: se aplica al guardar la pestaña Bancos
   para cada rol del sujeto (el acreedor sigue la regla del proveedor).
 

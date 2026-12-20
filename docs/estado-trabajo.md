@@ -823,6 +823,48 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
       `factura-proveedor.test.tsx` ajustado (el PUT lleva la forma);
     - clásica `vencimientosGasto.test.ts` (3).
   - *Sigue:* T6c2b, pagos con la cuenta y el banco propio del proveedor, y la cuenta de gasto en el asiento.
+- **T6c2b · Pagos con la cuenta y el banco propio del proveedor; cuenta de gasto en el asiento.**
+  - *Antes:*
+    - las transferencias y el confirming metían gastos **anulados** y **pendientes de aprobación**, y
+      pagaban a proveedores con los pagos bloqueados si se marcaban;
+    - siempre pagaban a la cuenta predeterminada del proveedor, aunque sus condiciones en la empresa
+      fijaran otra, y desde el IBAN de los datos de cobro (con `NOTPROVIDED` como banco ordenante);
+    - el banco propio del proveedor no contaba en los pagos;
+    - la remesa de pagos no decía a qué cuenta se pagaba ni por qué algo no se podía pagar;
+    - la cuenta de gasto de las condiciones no llegaba al asiento; además admitía 15 dígitos (el plan, 12)
+      y cuentas que no existían, como la 625 que propone el tipo de acreedor «Aseguradora», que el plan
+      básico no trae.
+  - *Ahora:*
+    - **Pagos** (`Pagos.cs`):
+      - solo lo registrado y pendiente; el beneficiario es la cuenta de las condiciones o la predeterminada;
+      - el **banco de cargo** es el elegido (`cuentaBancariaId`, activo de la empresa) o el IBAN de cobro;
+        el ordenante lleva su BIC (escrito o deducido del IBAN) y la respuesta trae `ibanCargo`;
+      - fuera, con el motivo, lo bloqueado y lo que se paga desde otro banco propio.
+    - **`GET /tesoreria/pagos/pendientes`** (`CarteraPagable`): primer plazo pendiente, cuenta del proveedor,
+      banco propio, pagable/transferible con su motivo; `?cuenta=` y `?hasta=`.
+    - **Cuenta de gasto en el asiento**: gasto, gasto aprobado después y albarán de compra la mandan en
+      `CuentaResultado`; el pendiente la guarda (migración `CuentaResultadoPendiente`) y manda sobre las
+      reglas. Si no está en el plan, se da de alta al contabilizar: subcuenta de la que cuelga o cuenta del
+      PGC de los grupos 2 y 6 (`PlanGeneralContable`, nombres oficiales) más la subcuenta.
+    - **Validación**: las condiciones solo aceptan cuentas que existen o pueden darse de alta
+      (`condiciones.cuenta_gasto_fuera_del_plan`) y de 3 a 12 dígitos. `GET /contabilidad/cuentas-gasto`
+      para elegirlas.
+    - **El contable** ve y cambia la cuenta de cada pendiente: `PUT /contabilidad/pendientes/{id}/cuenta`.
+    - **Pantallas.**
+      - React: Remesas → «Pagos a proveedores» con banco de cargo, «Vencen hasta», cuenta del proveedor y
+        situación (pagos bloqueados, otro banco de cargo, sin cuenta SEPA); la pestaña Empresa de la ficha
+        del proveedor ofrece las cuentas del plan y del PGC y explica las que se darán de alta.
+      - Clásica: el panel de pagos de Remesas igual (banco de cargo, vencen hasta, fecha de pago, cuenta y
+        estado); las acciones de la lista de Pagos pagan con el banco predeterminado y dicen qué quedó
+        fuera; la columna «Cuenta» en «Pendientes de contabilizar».
+  - *Tests:*
+    - unitarios Contabilidad `CuentaResultadoTests` (22), Tesorería `CuentaCargoPagoTests` (3), Terceros
+      `CondicionesTerceroTests` (+1);
+    - integración `PagosCondicionesTests` (6) y `CuentaGastoAsientoTests` (8);
+    - React `tesoreria2.test.tsx` (remesa de pagos rehecha: 2) y `condiciones-empresa.test.tsx` (12, ajustado);
+    - clásica `pagosCondiciones.test.ts` (5).
+  - *Sigue:* T7 (formas de pago, maestros auxiliares, comercial/zona/transportista/tipos/agricultor e
+    informes de terceros).
 
 ## Hecho y pusheado (últimos incrementos)
 

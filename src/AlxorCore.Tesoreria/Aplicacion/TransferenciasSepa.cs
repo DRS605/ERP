@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -10,60 +11,65 @@ using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
 
-/// <summary>Resultado de generar una remesa de transferencias/pagos (SEPA o confirming).</summary>
-public sealed record RemesaPagoDto(string Fichero, string NombreArchivo, int NumeroPagos, decimal Total, IReadOnlyList<string> Omitidos);
+/// <summary>
+/// Resultado de generar una remesa de transferencias SEPA. <paramref name="IbanCargo"/> es la cuenta de la empresa
+/// desde la que se paga (formateada).
+/// </summary>
+public sealed record RemesaPagoDto(string Fichero, string NombreArchivo, int NumeroPagos, decimal Total, IReadOnlyList<string> Omitidos, string? IbanCargo = null);
 
-/// <summary>Datos para generar una remesa de pagos a proveedores desde los gastos indicados.</summary>
-public sealed record GenerarPagosComando(IReadOnlyList<Guid> GastoIds, DateOnly? FechaPago = null);
+/// <summary>
+/// Datos para generar una remesa de pagos a proveedores desde los gastos indicados. <paramref name="CuentaBancariaId"/>
+/// es el banco propio desde el que se paga (vacío = el IBAN de los datos de cobro de la empresa): los proveedores
+/// que tienen fijado otro banco propio en sus condiciones se quedan fuera.
+/// </summary>
+public sealed record GenerarPagosComando(IReadOnlyList<Guid> GastoIds, DateOnly? FechaPago = null, Guid? CuentaBancariaId = null);
 
 /// <summary>
 /// Genera una <b>remesa de transferencias SEPA</b> (<c>pain.001.001.03</c>, equivalente al Cuaderno
-/// 34.14) para pagar a los proveedores el importe pendiente de los gastos indicados. Necesita el IBAN
-/// de la empresa (ordenante) y la cuenta predeterminada para pagos de cada proveedor (beneficiario: su
-/// titular, IBAN y BIC si se conoce); omite (informando) los que no la tengan, con un IBAN no válido o
-/// fuera de la zona SEPA, o ya estén pagados.
+/// 34.14) para pagar a los proveedores el importe pendiente de los gastos indicados. El ordenante es el banco
+/// propio elegido (o el IBAN de los datos de cobro de la empresa); el beneficiario, la cuenta de las condiciones
+/// del proveedor en la empresa o su predeterminada para pagos (su titular, IBAN y BIC si se conoce). Omite
+/// (informando) los que no tengan cuenta, con un IBAN no válido o fuera de la zona SEPA, con los pagos
+/// bloqueados, que se pagan desde otro banco propio, anulados, pendientes de aprobación o ya pagados.
 /// </summary>
 public sealed class GenerarTransferenciasSepa
 {
     private static readonly XNamespace Ns = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03";
 
     private readonly IConsultaGastos _gastos;
-    private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
     private readonly IRepositorioMovimientos _movimientos;
-    private readonly IConsultaCuentasTerceros _cuentas;
-    private readonly ControlBloqueosTercero _bloqueos;
+    private readonly DependenciasPago _dependencias;
     private readonly IReloj _reloj;
 
     public GenerarTransferenciasSepa(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
-        IConsultaCuentasTerceros cuentas, ControlBloqueosTercero bloqueos, IReloj reloj)
+        IConsultaCuentasTerceros cuentas, ControlBloqueosTercero bloqueos, IReloj reloj, ICondicionesTerceros? condiciones = null,
+        IRepositorioCuentasBancarias? bancos = null)
     {
-        _bloqueos = bloqueos;
         _gastos = gastos;
-        _proveedores = proveedores;
         _empresas = empresas;
         _movimientos = movimientos;
-        _cuentas = cuentas;
+        _dependencias = new DependenciasPago(proveedores, cuentas, bloqueos, condiciones, bancos);
         _reloj = reloj;
     }
 
     public async Task<Resultado<RemesaPagoDto>> EjecutarAsync(Guid empresaId, GenerarPagosComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, _cuentas, exigeIban: true, ct, _bloqueos).ConfigureAwait(false);
+        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _empresas, _movimientos, _dependencias, exigeIban: true, ct).ConfigureAwait(false);
         if (recogida.EsFallo)
         {
             return Resultado.Fallo<RemesaPagoDto>(recogida.Error);
         }
 
-        var (empresa, pagos, omitidos) = recogida.Valor;
+        var (empresa, cargo, pagos, omitidos) = recogida.Valor;
         var fechaPago = comando.FechaPago ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime).AddDays(1);
-        var xml = Construir(empresa.RazonSocial, empresa.Iban!, fechaPago, pagos);
+        var xml = Construir(empresa.RazonSocial, cargo, fechaPago, pagos);
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe));
-        return Resultado.Ok(new RemesaPagoDto(xml, $"transferencias-{fechaPago:yyyyMMdd}.xml", pagos.Count, total, omitidos));
+        return Resultado.Ok(new RemesaPagoDto(xml, $"transferencias-{fechaPago:yyyyMMdd}.xml", pagos.Count, total, omitidos, CuentaIban.Formatear(cargo.Iban)));
     }
 
-    private string Construir(string ordenanteNombre, string ordenanteIban, DateOnly fechaPago, IReadOnlyList<PagoProveedor> pagos)
+    private string Construir(string ordenanteNombre, CuentaCargoPago cargo, DateOnly fechaPago, IReadOnlyList<PagoProveedor> pagos)
     {
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe)).ToString("F2", CultureInfo.InvariantCulture);
         var numero = pagos.Count.ToString(CultureInfo.InvariantCulture);
@@ -103,8 +109,10 @@ public sealed class GenerarTransferenciasSepa
                         new XElement(Ns + "PmtTpInf", new XElement(Ns + "SvcLvl", new XElement(Ns + "Cd", "SEPA"))),
                         new XElement(Ns + "ReqdExctnDt", fechaPago.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
                         new XElement(Ns + "Dbtr", new XElement(Ns + "Nm", Limitar(ordenanteNombre, 70))),
-                        new XElement(Ns + "DbtrAcct", new XElement(Ns + "Id", new XElement(Ns + "IBAN", ordenanteIban))),
-                        new XElement(Ns + "DbtrAgt", new XElement(Ns + "FinInstnId", new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED")))),
+                        new XElement(Ns + "DbtrAcct", new XElement(Ns + "Id", new XElement(Ns + "IBAN", cargo.Iban))),
+                        new XElement(Ns + "DbtrAgt", new XElement(Ns + "FinInstnId", cargo.Bic is { } bic
+                            ? new XElement(Ns + "BIC", bic)
+                            : new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED")))),
                         transacciones))));
 
         return documento.Declaration + Environment.NewLine + documento.ToString();

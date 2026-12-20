@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -84,7 +85,8 @@ internal static class TextoAeat
 
 /// <summary>Resultado de generar un fichero bancario de ancho fijo (CSB/AEB).</summary>
 /// <param name="RemesaId">Remesa de adeudos guardada (solo en el Cuaderno 19).</param>
-public sealed record FicheroCsbDto(string Fichero, string NombreArchivo, int NumeroRegistros, decimal Total, IReadOnlyList<string> Omitidos, Guid? RemesaId = null, int? RemesaNumero = null);
+public sealed record FicheroCsbDto(string Fichero, string NombreArchivo, int NumeroRegistros, decimal Total, IReadOnlyList<string> Omitidos, Guid? RemesaId = null, int? RemesaNumero = null,
+    string? IbanCargo = null);
 
 /// <summary>
 /// Genera el <b>Cuaderno 19 clásico</b> (adeudos por domiciliación, texto AEB de 162 posiciones). Es un
@@ -164,43 +166,42 @@ public sealed class GenerarCuaderno19
 
 /// <summary>
 /// Genera un fichero de <b>Confirming (Cuaderno 68)</b> para que el banco gestione el pago a los
-/// proveedores de los gastos indicados (texto AEB de 100 posiciones). Formato heredado y dependiente
-/// de la entidad: valídalo con el servicio de pruebas de tu banco antes de usarlo en producción.
+/// proveedores de los gastos indicados (texto AEB de 100 posiciones), con cargo en el banco propio elegido
+/// (o el IBAN de los datos de cobro) y a la cuenta de las condiciones de cada proveedor o su predeterminada
+/// para pagos. Formato heredado y dependiente de la entidad: valídalo con el servicio de pruebas de tu banco
+/// antes de usarlo en producción.
 /// </summary>
 public sealed class GenerarConfirming
 {
     private const int Longitud = 100;
 
     private readonly IConsultaGastos _gastos;
-    private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
     private readonly IRepositorioMovimientos _movimientos;
-    private readonly IConsultaCuentasTerceros _cuentas;
-    private readonly ControlBloqueosTercero _bloqueos;
+    private readonly DependenciasPago _dependencias;
     private readonly IReloj _reloj;
 
     public GenerarConfirming(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
-        IConsultaCuentasTerceros cuentas, ControlBloqueosTercero bloqueos, IReloj reloj)
+        IConsultaCuentasTerceros cuentas, ControlBloqueosTercero bloqueos, IReloj reloj, ICondicionesTerceros? condiciones = null,
+        IRepositorioCuentasBancarias? bancos = null)
     {
-        _bloqueos = bloqueos;
         _gastos = gastos;
-        _proveedores = proveedores;
         _empresas = empresas;
         _movimientos = movimientos;
-        _cuentas = cuentas;
+        _dependencias = new DependenciasPago(proveedores, cuentas, bloqueos, condiciones, bancos);
         _reloj = reloj;
     }
 
     public async Task<Resultado<FicheroCsbDto>> EjecutarAsync(Guid empresaId, GenerarPagosComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, _cuentas, exigeIban: false, ct, _bloqueos).ConfigureAwait(false);
+        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _empresas, _movimientos, _dependencias, exigeIban: false, ct).ConfigureAwait(false);
         if (recogida.EsFallo)
         {
             return Resultado.Fallo<FicheroCsbDto>(recogida.Error);
         }
 
-        var (empresa, pagos, omitidos) = recogida.Valor;
+        var (empresa, cargo, pagos, omitidos) = recogida.Valor;
         var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var fecha = (comando.FechaPago ?? hoy.AddDays(1)).ToString("ddMMyy", CultureInfo.InvariantCulture);
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe));
@@ -209,7 +210,7 @@ public sealed class GenerarConfirming
         var lineas = new List<string>
         {
             // Registro de cabecera (tipo 01).
-            new RegistroCsb().Alfa("01", 2).Alfa("68", 2).Alfa(nif, 12).Alfa(empresa.RazonSocial, 40).Alfa(fecha, 6).Alfa(empresa.Iban, 34).Construir(Longitud),
+            new RegistroCsb().Alfa("01", 2).Alfa("68", 2).Alfa(nif, 12).Alfa(empresa.RazonSocial, 40).Alfa(fecha, 6).Alfa(cargo.Iban, 34).Construir(Longitud),
         };
 
         foreach (var p in pagos)
@@ -227,6 +228,6 @@ public sealed class GenerarConfirming
         lineas.Add(new RegistroCsb().Alfa("09", 2).Alfa("68", 2).Importe(total, 14).Num(pagos.Count, 8).Espacios(74).Construir(Longitud));
 
         var fichero = string.Join("\r\n", lineas) + "\r\n";
-        return Resultado.Ok(new FicheroCsbDto(fichero, $"confirming-{hoy:yyyyMMdd}.txt", pagos.Count, total, omitidos));
+        return Resultado.Ok(new FicheroCsbDto(fichero, $"confirming-{hoy:yyyyMMdd}.txt", pagos.Count, total, omitidos, IbanCargo: CuentaIban.Formatear(cargo.Iban)));
     }
 }

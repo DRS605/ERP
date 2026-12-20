@@ -74,6 +74,7 @@ public static class RegistroServicios
         servicios.AddScoped<GestionRemesas>();
         servicios.AddScoped<GenerarRemesaSepa>();
         servicios.AddScoped<GenerarTransferenciasSepa>();
+        servicios.AddScoped<CarteraPagable>();
         servicios.AddScoped<GenerarCuaderno19>();
         servicios.AddScoped<GenerarConfirming>();
 

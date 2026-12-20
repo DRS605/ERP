@@ -146,6 +146,7 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.ProductoId).HasColumnName("producto_id");
         builder.Property(d => d.Familia).HasColumnName("familia").HasMaxLength(80);
         builder.Property(d => d.TipoTercero).HasColumnName("tipo_tercero").HasMaxLength(80);
+        builder.Property(d => d.CuentaResultado).HasColumnName("cuenta_resultado").HasMaxLength(DocumentoPendiente.LongitudMaximaCuenta);
         builder.Property(d => d.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(d => d.AsientoId).HasColumnName("asiento_id");
         builder.Property(d => d.UltimoError).HasColumnName("ultimo_error").HasMaxLength(DocumentoPendiente.LongitudMaximaError);

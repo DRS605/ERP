@@ -34,7 +34,7 @@ public interface ICondicionesTerceros
 
 /// <summary>
 /// Puerto: comprueba las referencias de las condiciones por empresa que viven en otros módulos (la forma de
-/// pago en Organización y el banco propio en Tesorería). Lo implementa el host.
+/// pago en Organización, el banco propio en Tesorería y la cuenta de gasto en Contabilidad). Lo implementa el host.
 /// </summary>
 public interface IReferenciasCondicionesTercero
 {
@@ -43,4 +43,10 @@ public interface IReferenciasCondicionesTercero
 
     /// <summary>Si la cuenta bancaria es de la empresa y está activa.</summary>
     Task<bool> CuentaBancariaEmpresaActivaAsync(Guid empresaId, Guid cuentaId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Por qué la cuenta de gasto no sirve en el plan contable de la empresa, o null si existe o cuelga de una
+    /// cuenta suya (en ese caso la subcuenta se da de alta al contabilizar el primer documento).
+    /// </summary>
+    Task<string?> RevisarCuentaGastoAsync(Guid empresaId, string codigo, CancellationToken ct = default);
 }

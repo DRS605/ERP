@@ -478,12 +478,14 @@ public sealed class RecibirMercancia
     private readonly IEntradaInventarioCompras? _inventario;
     private readonly IAsignacionVentas? _asignacionVentas;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly ICondicionesTerceros? _condiciones;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
         EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos,
-        IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null)
+        IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null)
     {
         _bloqueos = bloqueos;
+        _condiciones = condiciones;
         _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad;
         _encolarSalida = encolarSalida; _despacharSalida = despacharSalida;
         _reloj = reloj; _inventario = inventario; _asignacionVentas = asignacionVentas;
@@ -551,9 +553,13 @@ public sealed class RecibirMercancia
         var baseAlbaran = recepciones.Sum(r => r.Cantidad * pedido.Lineas.Single(l => l.Id == r.LineaPedidoId).PrecioUnitario);
         if (baseAlbaran > 0m)
         {
+            // Con la cuenta de gasto de las condiciones del proveedor en la empresa, si la fijan (la misma que usará su factura).
+            var cuentaGasto = pedido.ProveedorId is { } provId && _condiciones is not null
+                ? (await _condiciones.ProveedorAsync(empresaId, provId, ct).ConfigureAwait(false))?.CuentaGasto
+                : null;
             _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
                 SentidoContable.Compra, OrigenesContabilizacion.AlbaranCompra, albaran.Valor.Id, albaran.Valor.NumeroCompleto,
-                pedido.ProveedorId, pedido.ProveedorTexto, fecha, baseAlbaran, "IVA21", 0m, 0m, 0m, baseAlbaran));
+                pedido.ProveedorId, pedido.ProveedorTexto, fecha, baseAlbaran, "IVA21", 0m, 0m, 0m, baseAlbaran, CuentaResultado: cuentaGasto));
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

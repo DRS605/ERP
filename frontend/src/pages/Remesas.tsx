@@ -15,29 +15,16 @@ interface Vencimiento {
 }
 /** Cuenta bancaria de la empresa en la que se puede abonar la remesa. */
 interface BancoPropio { id: string; alias: string; iban: string; banco: string | null; predeterminada: boolean; activa: boolean; }
-/** Un plazo pendiente de pago de un gasto (cartera de pago). */
-interface PlazoPago { gastoId: string; concepto: string; numeroFacturaProveedor: string | null; proveedorNombre: string; numero: number; totalPlazos: number; fecha: string; pendiente: number; diasVencido: number; }
-/** Un gasto con pago pendiente: se paga entero; «vence» es su primer plazo pendiente. */
-interface DocPago { id: string; etiqueta: string; sub: string; vence: string; plazos: number; totalPlazos: number; vencido: boolean; pendiente: number; }
-
-/** Agrupa los plazos pendientes por gasto, por orden de vencimiento. */
-function porGasto(plazos: PlazoPago[]): DocPago[] {
-  const docs = new Map<string, DocPago>();
-  for (const p of plazos) {
-    const d = docs.get(p.gastoId);
-    if (d) {
-      d.pendiente = Math.round((d.pendiente + p.pendiente) * 100) / 100;
-      d.plazos += 1;
-      d.vencido = d.vencido || p.diasVencido > 0;
-      if (p.fecha < d.vence) d.vence = p.fecha;
-    } else {
-      docs.set(p.gastoId, {
-        id: p.gastoId, etiqueta: p.concepto, sub: [p.proveedorNombre || "—", p.numeroFacturaProveedor ? `Fra. ${p.numeroFacturaProveedor}` : ""].filter(Boolean).join(" · "),
-        vence: p.fecha, plazos: 1, totalPlazos: p.totalPlazos, vencido: p.diasVencido > 0, pendiente: p.pendiente,
-      });
-    }
-  }
-  return [...docs.values()].sort((a, b) => a.vence.localeCompare(b.vence));
+/**
+ * Un gasto con pago pendiente (se paga entero; «vence» es su primer plazo pendiente), con la cuenta del proveedor a la que
+ * se le pagaría y si se puede pagar desde el banco de cargo elegido: «motivo» si no (pagos bloqueados o se le paga desde
+ * otro banco propio), «motivoTransferencia» si no tiene una cuenta SEPA válida (el confirming sí lo admite).
+ */
+interface GastoPagable {
+  gastoId: string; concepto: string; numeroFacturaProveedor: string | null; proveedorId: string | null; proveedorNombre: string;
+  fechaGasto: string; vence: string; plazosPendientes: number; totalPlazos: number; vencido: boolean; pendiente: number;
+  iban: string | null; titular: string | null; bancoPagoId: string | null; bancoPago: string | null;
+  pagable: boolean; motivo: string | null; transferible: boolean; motivoTransferencia: string | null; bloqueado?: boolean;
 }
 interface LineaRemesa {
   id: string; descripcion: string; clienteNombre: string; fechaVencimiento: string; fechaCargo: string; importe: number;
@@ -51,7 +38,7 @@ interface Remesa {
   cuentaBancariaId?: string | null; ibanAbono?: string | null;
 }
 
-interface Fichero { fichero: string; nombreArchivo: string; numero: number; total: number; omitidos: string[]; }
+interface Fichero { fichero: string; nombreArchivo: string; numero: number; total: number; omitidos: string[]; ibanCargo?: string | null; }
 
 type Pestana = "adeudos" | "remesas" | "pagos";
 
@@ -99,7 +86,7 @@ export function Remesas() {
   const [motivo, setMotivo] = useState("");
   const [fechaAbono, setFechaAbono] = useState("");
   // Pagos (gastos).
-  const [gastos, setGastos] = useState<DocPago[] | null>(null);
+  const [gastos, setGastos] = useState<GastoPagable[] | null>(null);
 
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [fechaOp, setFechaOp] = useState(hoy());
@@ -109,6 +96,8 @@ export function Remesas() {
   const [bancos, setBancos] = useState<BancoPropio[]>([]);
   // Banco propio en el que se abonan los adeudos: el predeterminado de la empresa hasta que se elija otro.
   const [bancoAbono, setBancoAbono] = useState<string | null>(null);
+  // Banco propio desde el que se pagan los gastos (ordenante): también el predeterminado hasta que se elija otro.
+  const [bancoCargo, setBancoCargo] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Fichero | null>(null);
   const [error, setError] = useState("");
 
@@ -125,19 +114,24 @@ export function Remesas() {
   }, []);
 
   const cargarPagos = useCallback(() => {
-    api.get<{ vencimientos: PlazoPago[] }>("/informes/cartera-pagos")
-      .then((c) => setGastos(porGasto(c.vencimientos ?? [])))
-      .catch((e: Error) => setError(e.message));
-  }, []);
+    if (bancoCargo === null) return;
+    const q = new URLSearchParams();
+    if (bancoCargo) q.set("cuenta", bancoCargo);
+    if (hasta) q.set("hasta", hasta);
+    const qs = q.toString();
+    api.get<GastoPagable[]>(`/tesoreria/pagos/pendientes${qs ? `?${qs}` : ""}`).then(setGastos).catch((e: Error) => setError(e.message));
+  }, [bancoCargo, hasta]);
 
   useEffect(() => {
     api.get<BancoPropio[]>("/tesoreria/cuentas-bancarias/opciones")
       .then((b) => {
         const activos = (b ?? []).filter((x) => x.activa);
         setBancos(activos);
-        setBancoAbono((actual) => actual ?? activos.find((x) => x.predeterminada)?.id ?? "");
+        const predeterminado = activos.find((x) => x.predeterminada)?.id ?? "";
+        setBancoAbono((actual) => actual ?? predeterminado);
+        setBancoCargo((actual) => actual ?? predeterminado);
       })
-      .catch(() => setBancoAbono((actual) => actual ?? ""));
+      .catch(() => { setBancoAbono((actual) => actual ?? ""); setBancoCargo((actual) => actual ?? ""); });
   }, []);
   useEffect(() => { cargarVencimientos(); }, [cargarVencimientos]);
   useEffect(() => { cargarRemesas(); }, [cargarRemesas]);
@@ -155,15 +149,18 @@ export function Remesas() {
   const esquemaRemesa = formato === "sepa" ? esquema : "";
   const libreEn = useCallback((v: Vencimiento) => seleccionable(v) && delEsquema(v, esquemaRemesa), [esquemaRemesa]);
   const elegibles = useMemo(() => (vencimientos ?? []).filter(libreEn), [vencimientos, libreEn]);
+  // Un gasto se puede pagar en el fichero si es pagable desde ese banco y, en transferencia, si el proveedor tiene cuenta SEPA.
+  const pagableEn = useCallback((g: GastoPagable) => g.pagable && (formato !== "transferencia" || g.transferible), [formato]);
+  const gastosLibres = useMemo(() => (gastos ?? []).filter(pagableEn), [gastos, pagableEn]);
   const totalSel = useMemo(() => (pestana === "adeudos"
     ? (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).reduce((s, v) => s + v.pendiente, 0)
-    : (gastos ?? []).filter((g) => sel.has(g.id)).reduce((s, g) => s + g.pendiente, 0)), [pestana, vencimientos, gastos, sel]);
+    : (gastos ?? []).filter((g) => sel.has(g.gastoId)).reduce((s, g) => s + g.pendiente, 0)), [pestana, vencimientos, gastos, sel]);
 
   function alternar(id: string) {
     setSel((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   }
   function todos() {
-    const ids = pestana === "adeudos" ? elegibles.map(claveVenc) : (gastos ?? []).map((g) => g.id);
+    const ids = pestana === "adeudos" ? elegibles.map(claveVenc) : gastosLibres.map((g) => g.gastoId);
     setSel((prev) => (prev.size === ids.length ? new Set() : new Set(ids)));
   }
 
@@ -183,13 +180,13 @@ export function Remesas() {
           r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroRegistros, total: d.total, omitidos: d.omitidos };
         }
       } else {
-        const ids = [...sel];
+        const cuerpo = { gastoIds: [...sel], fechaPago: fechaOp || null, cuentaBancariaId: bancoCargo || null };
         if (formato === "transferencia") {
-          const d = await api.post<{ fichero: string; nombreArchivo: string; numeroPagos: number; total: number; omitidos: string[] }>("/tesoreria/transferencias", { gastoIds: ids, fechaPago: fechaOp || null });
-          r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroPagos, total: d.total, omitidos: d.omitidos };
+          const d = await api.post<{ fichero: string; nombreArchivo: string; numeroPagos: number; total: number; omitidos: string[]; ibanCargo?: string | null }>("/tesoreria/transferencias", cuerpo);
+          r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroPagos, total: d.total, omitidos: d.omitidos, ibanCargo: d.ibanCargo };
         } else {
-          const d = await api.post<{ fichero: string; nombreArchivo: string; numeroRegistros: number; total: number; omitidos: string[] }>("/tesoreria/confirming", { gastoIds: ids, fechaPago: fechaOp || null });
-          r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroRegistros, total: d.total, omitidos: d.omitidos };
+          const d = await api.post<{ fichero: string; nombreArchivo: string; numeroRegistros: number; total: number; omitidos: string[]; ibanCargo?: string | null }>("/tesoreria/confirming", cuerpo);
+          r = { fichero: d.fichero, nombreArchivo: d.nombreArchivo, numero: d.numeroRegistros, total: d.total, omitidos: d.omitidos, ibanCargo: d.ibanCargo };
         }
       }
     } catch (e) {
@@ -203,7 +200,7 @@ export function Remesas() {
       descargar(r.nombreArchivo, r.fichero);
       toast(`Fichero generado: ${r.numero} operaciones.`, "ok");
     }
-    if (pestana === "adeudos") { cargarVencimientos(); cargarRemesas(); }
+    if (pestana === "adeudos") { cargarVencimientos(); cargarRemesas(); } else cargarPagos();
   }
 
   // --- Remesas generadas ---------------------------------------------------------------------
@@ -296,6 +293,15 @@ export function Remesas() {
               </select>
             </div>
           )}
+          {pestana === "pagos" && (
+            <div>
+              <label htmlFor="re_cargo">Banco de cargo</label>
+              <select id="re_cargo" value={bancoCargo ?? ""} onChange={(e) => { setBancoCargo(e.target.value); setSel(new Set()); }}>
+                <option value="">El IBAN de los datos de cobro</option>
+                {bancos.map((b) => (<option key={b.id} value={b.id}>{b.alias} · {b.iban}</option>))}
+              </select>
+            </div>
+          )}
           {pestana === "adeudos" && formato === "sepa" && (
             <div>
               <label htmlFor="re_esquema">Esquema</label>
@@ -306,12 +312,10 @@ export function Remesas() {
               </select>
             </div>
           )}
-          {pestana === "adeudos" && (
-            <div>
-              <label htmlFor="re_hasta">Vencen hasta</label>
-              <input id="re_hasta" type="date" value={hasta} onChange={(e) => { setHasta(e.target.value); setSel(new Set()); }} />
-            </div>
-          )}
+          <div>
+            <label htmlFor="re_hasta">Vencen hasta</label>
+            <input id="re_hasta" type="date" value={hasta} onChange={(e) => { setHasta(e.target.value); setSel(new Set()); }} />
+          </div>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
             <span className="pill">{sel.size} seleccionados · {eur(totalSel)}</span>
             <button className="btn" onClick={generar} disabled={sel.size === 0}>Generar fichero</button>
@@ -462,32 +466,50 @@ export function Remesas() {
           {gastos === null && !error && <p className="muted">Cargando…</p>}
           {gastos && gastos.length === 0 && <p className="muted">No hay gastos pendientes de pago.</p>}
           {gastos && gastos.length > 0 && (
-            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}>
+            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "auto", maxHeight: 520 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                 <thead>
                   <tr style={{ color: "var(--muted)", textAlign: "left" }}>
                     <th style={{ ...cabecera, width: 36 }}>
-                      <input type="checkbox" aria-label="Seleccionar todos" checked={sel.size === gastos.length && gastos.length > 0} onChange={todos} />
+                      <input type="checkbox" aria-label="Seleccionar todos" checked={sel.size > 0 && sel.size === gastosLibres.length} onChange={todos} disabled={gastosLibres.length === 0} />
                     </th>
                     <th style={cabecera}>Concepto</th>
                     <th style={cabecera}>Proveedor</th>
                     <th style={cabecera}>Vence</th>
                     <th style={{ ...cabecera, textAlign: "right" }}>Pendiente</th>
+                    <th style={cabecera}>Cuenta del proveedor</th>
+                    <th style={cabecera}>Situación</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {gastos.map((d) => (
-                    <tr key={d.id} style={{ borderTop: "1px solid var(--line)", cursor: "pointer" }} onClick={() => alternar(d.id)}>
-                      <td style={celda}><input type="checkbox" checked={sel.has(d.id)} onChange={() => alternar(d.id)} onClick={(e) => e.stopPropagation()} aria-label={`Seleccionar ${d.etiqueta}`} /></td>
-                      <td style={celda}><strong>{d.etiqueta}</strong></td>
-                      <td style={celda}>{d.sub}</td>
-                      <td style={celda}>
-                        <span style={d.vencido ? { color: "var(--neg)", fontWeight: 600 } : undefined}>{fecha(d.vence)}</span>
-                        {d.totalPlazos > 1 && <span className="muted" style={{ fontSize: 12 }}> · {d.plazos} de {d.totalPlazos} plazos</span>}
-                      </td>
-                      <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(d.pendiente)}</td>
-                    </tr>
-                  ))}
+                  {gastos.map((g) => {
+                    const libre = pagableEn(g);
+                    return (
+                      <tr key={g.gastoId} style={{ borderTop: "1px solid var(--line)", cursor: libre ? "pointer" : "default", opacity: libre ? 1 : 0.75 }} onClick={() => libre && alternar(g.gastoId)}>
+                        <td style={celda}>
+                          <input type="checkbox" checked={sel.has(g.gastoId)} disabled={!libre} onChange={() => alternar(g.gastoId)} onClick={(e) => e.stopPropagation()} aria-label={`Seleccionar ${g.concepto}`} />
+                        </td>
+                        <td style={celda}>
+                          <strong>{g.concepto}</strong>
+                          {g.numeroFacturaProveedor && <span className="muted"> · Fra. {g.numeroFacturaProveedor}</span>}
+                        </td>
+                        <td style={celda}>
+                          {g.proveedorNombre || "—"}
+                          {g.bancoPago && <span className="pill" title="Banco propio fijado en sus condiciones de esta empresa"> {g.bancoPago}</span>}
+                        </td>
+                        <td style={celda}>
+                          <span style={g.vencido ? { color: "var(--neg)", fontWeight: 600 } : undefined}>{fecha(g.vence)}</span>
+                          {g.totalPlazos > 1 && <span className="muted" style={{ fontSize: 12 }}> · {g.plazosPendientes} de {g.totalPlazos} plazos</span>}
+                        </td>
+                        <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(g.pendiente)}</td>
+                        <td style={{ ...celda, whiteSpace: "nowrap" }}>{g.iban ? <span className="mono" title={g.titular ?? undefined}>{g.iban}</span> : "—"}</td>
+                        <td style={{ ...celda, whiteSpace: "nowrap" }}>
+                          {!g.pagable && <span className={g.bloqueado ? "pill err" : "pill warn"} title={g.motivo ?? undefined}>{g.bloqueado ? "Pagos bloqueados" : "Otro banco de cargo"}</span>}
+                          {g.pagable && !g.transferible && <span className={formato === "transferencia" ? "pill err" : "pill"} title={g.motivoTransferencia ?? undefined}>Sin cuenta SEPA</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -500,7 +522,10 @@ export function Remesas() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div>
               <strong>{resultado.nombreArchivo}</strong>
-              <div className="muted" style={{ fontSize: 13 }}>{resultado.numero} operaciones · {eur(resultado.total)}</div>
+              <div className="muted" style={{ fontSize: 13 }}>
+                {resultado.numero} operaciones · {eur(resultado.total)}
+                {resultado.ibanCargo && <> · cargo en <span className="mono">{resultado.ibanCargo}</span></>}
+              </div>
             </div>
             <button className="btn small secondary" onClick={() => descargar(resultado.nombreArchivo, resultado.fichero)}>Descargar de nuevo</button>
           </div>

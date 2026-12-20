@@ -26,7 +26,8 @@ public sealed class CondicionesTerceroEmpresa : RaizAgregadoEmpresa<Guid>
     public const int DiasMaximos = 365;
     public const int MaximoDiasPago = 3;
     public const int LongitudMinimaCuentaGasto = 3;
-    public const int LongitudMaximaCuentaGasto = 15;
+    /// <summary>Lo más largo que admite un código del plan contable (la columna guarda hasta 15 por compatibilidad).</summary>
+    public const int LongitudMaximaCuentaGasto = 12;
 
     private CondicionesTerceroEmpresa(Guid id)
         : base(id, Guid.Empty)

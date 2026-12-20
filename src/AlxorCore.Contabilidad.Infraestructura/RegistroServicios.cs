@@ -94,6 +94,8 @@ public static class RegistroServicios
         servicios.AddScoped<CambiarRaicesTercero>();
         servicios.AddScoped<ListarPendientesContabilizar>();
         servicios.AddScoped<CambiarFechaRegistro>();
+        servicios.AddScoped<CambiarCuentaResultadoPendiente>();
+        servicios.AddScoped<ListarCuentasGasto>();
         servicios.AddScoped<ContabilizarPendientes>();
 
         // Sustituye al contabilizador por defecto (Recepción): ahora decide según el modo de la

@@ -75,6 +75,18 @@ previsión de tesorería y las pantallas de pagos.
 **Compatibilidad.** La migración `VencimientosGasto` pone a los gastos ya registrados un plazo único por
 el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fecha`.
 
+## Pago y contabilización con las condiciones del proveedor (T6c2b)
+
+- **Cómo se le paga.** Las transferencias SEPA y el confirming pagan el gasto a la cuenta que fijan las
+  condiciones del proveedor en la empresa (o a su predeterminada para pagos) y solo desde su banco propio
+  si tiene uno fijado. Un gasto **anulado** o **pendiente de aprobación** no entra en ninguna remesa de
+  pago, y tampoco el de un proveedor con los pagos bloqueados. La lista de lo que se puede pagar es
+  `GET /tesoreria/pagos/pendientes`; ver [Ficheros bancarios](ficheros-bancarios.md).
+- **Con qué cuenta se asienta.** El gasto lleva al pendiente de contabilizar la **cuenta de gasto** de
+  las condiciones del proveedor (también cuando se aprueba más tarde), que manda sobre las reglas y se da
+  de alta en el plan si hace falta; ver
+  [Contabilidad · Cuenta de gasto del proveedor](contabilidad.md#cuenta-de-gasto-del-proveedor-t6c2b).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |

@@ -54,6 +54,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         ProductoId = d.ProductoId;
         Familia = d.Familia is null ? null : Recortar(d.Familia, LongitudMaximaClasificacion);
         TipoTercero = d.TipoTercero is null ? null : Recortar(d.TipoTercero, LongitudMaximaClasificacion);
+        CuentaResultado = string.IsNullOrWhiteSpace(d.CuentaResultado) ? null : Recortar(d.CuentaResultado, LongitudMaximaCuenta);
         Estado = EstadoContabilizacion.Pendiente;
         CreadoEn = ahora;
     }
@@ -106,6 +107,12 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     /// <summary>Tipo/categoría del tercero (si aplica), para elegir la cuenta contable.</summary>
     public string? TipoTercero { get; private set; }
 
+    /// <summary>
+    /// Cuenta de gasto o ingreso fijada para este documento (la de las condiciones del proveedor en la empresa, o la
+    /// que ponga el contable): manda sobre las reglas de contabilización. Null = la de las reglas.
+    /// </summary>
+    public string? CuentaResultado { get; private set; }
+
     public EstadoContabilizacion Estado { get; private set; }
 
     public Guid? AsientoId { get; private set; }
@@ -126,6 +133,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
 
     public const int LongitudMaximaClasificacion = 80;
 
+    /// <summary>Longitud máxima de <see cref="CuentaResultado"/> (la de un código de cuenta del plan).</summary>
+    public const int LongitudMaximaCuenta = Cuenta.LongitudMaximaCodigo;
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public static DocumentoPendiente Crear(Guid empresaId, DocumentoContabilizable d, DateTimeOffset ahora)
@@ -142,6 +152,28 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         }
 
         FechaRegistro = fecha;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Fija la cuenta de gasto o ingreso de este documento (null o vacía = la de las reglas de contabilización). Solo
+    /// mientras está pendiente; que exista en el plan lo comprueba quien la cambia.
+    /// </summary>
+    public Resultado CambiarCuentaResultado(string? cuenta)
+    {
+        if (Estado != EstadoContabilizacion.Pendiente)
+        {
+            return Resultado.Fallo(Error.Conflicto("pendiente.ya_contabilizado", "El documento ya está contabilizado."));
+        }
+
+        var codigo = string.IsNullOrWhiteSpace(cuenta) ? null : cuenta.Trim();
+        if (codigo is not null && (codigo.Length is < 3 or > LongitudMaximaCuenta || !codigo.All(char.IsAsciiDigit)))
+        {
+            return Resultado.Fallo(Error.Validacion("pendiente.cuenta_invalida",
+                $"La cuenta «{codigo}» no es válida: han de ser de 3 a {LongitudMaximaCuenta} dígitos."));
+        }
+
+        CuentaResultado = codigo;
         return Resultado.Ok();
     }
 

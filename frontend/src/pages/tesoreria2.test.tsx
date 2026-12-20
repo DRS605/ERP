@@ -47,21 +47,76 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
     await waitFor(() => expect(post).toHaveBeenCalledWith("/pagos", expect.objectContaining({ gastoId: "g1", importe: 60.5 })));
   });
 
-  it("La remesa de pagos agrupa los plazos por gasto y lo ordena por su primer vencimiento", async () => {
-    get.mockImplementation((r: string) => Promise.resolve(r === "/informes/cartera-pagos" ? CARTERA_PAGOS : []));
-    post.mockResolvedValue({ fichero: "<xml/>", nombreArchivo: "pagos.xml", numeroPagos: 2, total: 181, omitidos: [] });
+  it("La remesa de pagos lista los gastos pagables con la cuenta del proveedor y paga desde el banco de cargo elegido", async () => {
+    const BANCOS = [
+      { id: "b1", alias: "Cajamar", iban: "ES21 3058 0000 0000 0000 0001", banco: "Cajamar", predeterminada: true, activa: true },
+      { id: "b2", alias: "Santander", iban: "ES68 0049 0000 0000 0000 0002", banco: "Santander", predeterminada: false, activa: true },
+    ];
+    const base = { proveedorId: "p1", fechaGasto: "2026-11-01", titular: null, bancoPagoId: null, bancoPago: null, pagable: true, motivo: null, transferible: true, motivoTransferencia: null };
+    const PENDIENTES = [
+      { ...base, gastoId: "g1", concepto: "Factura luz", numeroFacturaProveedor: "E-55", proveedorNombre: "Endesa", vence: "2026-12-01", plazosPendientes: 2, totalPlazos: 2, vencido: true, pendiente: 121, iban: "ES91 2100 0418 4502 0005 1332" },
+      { ...base, gastoId: "g2", concepto: "Gasoil", numeroFacturaProveedor: null, proveedorId: "p2", proveedorNombre: "Repsol", vence: "2026-12-25", plazosPendientes: 1, totalPlazos: 1, vencido: false, pendiente: 60, iban: null, transferible: false, motivoTransferencia: "Repsol no tiene una cuenta bancaria para pagarle." },
+      { ...base, gastoId: "g3", concepto: "Seguro", numeroFacturaProveedor: null, proveedorId: "p3", proveedorNombre: "Mapfre", vence: "2026-12-28", plazosPendientes: 1, totalPlazos: 1, vencido: false, pendiente: 300, iban: "ES79 2100 0813 6101 2345 6789", bancoPagoId: "b2", bancoPago: "Santander", pagable: false, motivo: "Mapfre: se le paga desde Santander (ES68 …): va en una remesa de esa cuenta." },
+      { ...base, gastoId: "g4", concepto: "Alquiler", numeroFacturaProveedor: null, proveedorId: "p4", proveedorNombre: "Inmo", vence: "2026-12-30", plazosPendientes: 1, totalPlazos: 1, vencido: false, pendiente: 500, iban: "ES66 2100 0418 4012 3456 7891", pagable: false, bloqueado: true, motivo: "Inmo tiene los pagos bloqueados: litigio." },
+    ];
+    get.mockImplementation((r: string) => Promise.resolve(
+      r === "/tesoreria/cuentas-bancarias/opciones" ? BANCOS : r.startsWith("/tesoreria/pagos/pendientes") ? PENDIENTES : []));
+    post.mockResolvedValue({ fichero: "<xml/>", nombreArchivo: "pagos.xml", numeroPagos: 1, total: 121, omitidos: [], ibanCargo: "ES21 3058 0000 0000 0000 0001" });
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:x");
+    globalThis.URL.revokeObjectURL = vi.fn();
     montar(Remesas);
     fireEvent.click(await screen.findByRole("button", { name: "Pagos a proveedores" }));
 
-    const filas = await screen.findAllByRole("row");
-    const datos = filas.slice(1).map((f) => f.textContent);
-    expect(datos).toHaveLength(2);
-    expect(datos[0]).toContain("Factura luz");
-    expect(datos[0]).toContain("01/12/2026");
-    expect(datos[0]).toContain("2 de 2 plazos");
-    expect(datos[0]).toMatch(/121,00\s€/);
-    expect(datos[1]).toContain("Gasoil");
-    expect(datos[1]).toContain("Repsol");
+    // Carga la lista del banco predeterminado (el ordenante) y la ofrece como banco de cargo.
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/tesoreria/pagos/pendientes?cuenta=b1"));
+    expect((screen.getByLabelText("Banco de cargo") as HTMLSelectElement).value).toBe("b1");
+    const filas = (await screen.findAllByRole("row")).slice(1);
+    expect(filas).toHaveLength(4);
+    expect(filas[0].textContent).toContain("Factura luz");
+    expect(filas[0].textContent).toContain("Fra. E-55");
+    expect(filas[0].textContent).toContain("2 de 2 plazos");
+    expect(filas[0].textContent).toContain("ES91 2100 0418 4502 0005 1332");
+    expect(filas[0].textContent).toMatch(/121,00\s€/);
+    // En transferencia no se puede pagar a quien no tiene cuenta SEPA, ni a quien se paga desde otro banco o tiene los pagos bloqueados.
+    expect(screen.getByLabelText("Seleccionar Gasoil")).toBeDisabled();
+    expect(screen.getByText("Sin cuenta SEPA")).toHaveAttribute("title", "Repsol no tiene una cuenta bancaria para pagarle.");
+    expect(screen.getByLabelText("Seleccionar Seguro")).toBeDisabled();
+    expect(screen.getByText("Otro banco de cargo")).toHaveAttribute("title", expect.stringContaining("se le paga desde Santander"));
+    expect(filas[2].textContent).toContain("Santander");
+    expect(screen.getByLabelText("Seleccionar Alquiler")).toBeDisabled();
+    expect(screen.getByText("Pagos bloqueados")).toBeInTheDocument();
+
+    // «Todos» solo marca los pagables en este formato.
+    fireEvent.click(screen.getByLabelText("Seleccionar todos"));
+    expect(screen.getByText(/1 seleccionados/)).toHaveTextContent(/121,00\s€/);
+    fireEvent.click(screen.getByText("Generar fichero"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/transferencias", expect.objectContaining({ gastoIds: ["g1"], cuentaBancariaId: "b1" })));
+    expect(await screen.findByText("ES21 3058 0000 0000 0000 0001")).toBeInTheDocument();
+    expect(screen.getByText(/cargo en/)).toBeInTheDocument();
+
+    // En confirming el que no tiene cuenta sí se puede pagar (el banco le paga de otra forma).
+    fireEvent.change(screen.getByLabelText("Formato"), { target: { value: "confirming" } });
+    expect(screen.getByLabelText("Seleccionar Gasoil")).not.toBeDisabled();
+    expect(screen.getByLabelText("Seleccionar Seguro")).toBeDisabled();
+  });
+
+  it("La remesa de pagos recarga la lista al cambiar el banco de cargo y filtra por vencimiento", async () => {
+    const BANCOS = [
+      { id: "b1", alias: "Cajamar", iban: "ES21 3058 0000 0000 0000 0001", banco: null, predeterminada: true, activa: true },
+      { id: "b2", alias: "Santander", iban: "ES68 0049 0000 0000 0000 0002", banco: null, predeterminada: false, activa: true },
+    ];
+    get.mockImplementation((r: string) => Promise.resolve(r === "/tesoreria/cuentas-bancarias/opciones" ? BANCOS : []));
+    montar(Remesas);
+    fireEvent.click(await screen.findByRole("button", { name: "Pagos a proveedores" }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/tesoreria/pagos/pendientes?cuenta=b1"));
+    expect(await screen.findByText("No hay gastos pendientes de pago.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Banco de cargo"), { target: { value: "b2" } });
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/tesoreria/pagos/pendientes?cuenta=b2"));
+    fireEvent.change(screen.getByLabelText("Vencen hasta"), { target: { value: "2026-12-31" } });
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/tesoreria/pagos/pendientes?cuenta=b2&hasta=2026-12-31"));
+    fireEvent.change(screen.getByLabelText("Banco de cargo"), { target: { value: "" } });
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/tesoreria/pagos/pendientes?hasta=2026-12-31"));
   });
 
   it("Financiación muestra el cuadro de amortización y paga la siguiente cuota", async () => {

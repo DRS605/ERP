@@ -1964,16 +1964,22 @@
     /* ---------- Remesas de adeudos (SEPA Norma 19 / Cuaderno 19), por vencimiento ---------- */
     // _remBanco: banco propio en el que se abona (null = aún sin elegir: el predeterminado; "" = el IBAN de los datos de cobro).
     let _remFormato="SepaXml", _remHasta="", _remCargo="", _remSel=null, _remBanco=null;
+    // _pagBanco: banco propio desde el que se paga a los proveedores (null = el predeterminado; "" = el IBAN de los datos de cobro).
+    let _pagBanco=null, _pagHasta="", _pagFecha="";
     const REM_ESTADO={Generada:'<span class="pill wait">Generada</span>',Cobrada:'<span class="pill ok">Cobrada</span>',Anulada:'<span class="pill neg">Anulada</span>'};
     const REM_LINEA={Incluida:'<span class="pill part">Incluido</span>',Devuelta:'<span class="pill neg">Devuelto</span>',Anulada:'<span class="pill neg">Anulado</span>'};
     function remFiltrar(){ _remFormato=val("rem_fmt"); _remHasta=val("rem_hasta"); _remCargo=val("rem_cargo"); _remBanco=val("rem_banco"); vRemesa(); }
+    function pagFiltrar(){ _pagBanco=val("pag_banco"); _pagHasta=val("pag_hasta"); _pagFecha=val("pag_fecha"); vRemesa(); }
     async function vRemesa(){
       view('<div class="muted">Cargando…</div>');
       const bancos=await api("/tesoreria/cuentas-bancarias/opciones").then(b=>(b||[]).filter(x=>x.activa)).catch(()=>[]);
       if(_remBanco===null || (_remBanco && !bancos.some(b=>b.id===_remBanco))) _remBanco=(bancos.find(b=>b.predeterminada)||{}).id||"";
+      if(_pagBanco===null || (_pagBanco && !bancos.some(b=>b.id===_pagBanco))) _pagBanco=(bancos.find(b=>b.predeterminada)||{}).id||"";
+      // Pagos: gastos registrados con pago pendiente, la cuenta del proveedor y si se le puede pagar desde ese banco de cargo.
+      const qp="/tesoreria/pagos/pendientes"+[_pagBanco?`cuenta=${_pagBanco}`:"",_pagHasta?`hasta=${_pagHasta}`:""].filter(Boolean).map((x,i)=>(i?"&":"?")+x).join("");
       // Con un banco elegido, quien tiene fijado otro banco propio en sus condiciones queda fuera (con el motivo).
       const q=`/tesoreria/remesas/vencimientos?formato=${_remFormato}`+(_remHasta?`&hasta=${_remHasta}`:"")+(_remBanco?`&cuenta=${_remBanco}`:"");
-      const [vencs,remesas,gastos,emp]=await Promise.all([api(q).catch(e=>{ toast(e.message,"err"); return []; }),api("/tesoreria/remesas").catch(()=>[]),api("/gastos").catch(()=>[]),api("/empresas/actual").catch(()=>null)]);
+      const [vencs,remesas,gastos,emp]=await Promise.all([api(q).catch(e=>{ toast(e.message,"err"); return []; }),api("/tesoreria/remesas").catch(()=>[]),api(qp).catch(e=>{ toast(e.message,"err"); return []; }),api("/empresas/actual").catch(()=>null)]);
       if(emp){ empresa.iban=emp.iban; empresa.identificadorAcreedor=emp.identificadorAcreedor; }
       const sepa=_remFormato==="SepaXml";
       const aviso=((!_remBanco&&!empresa.iban)||!empresa.identificadorAcreedor)?`<div style="background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin-bottom:14px">Configura primero el <strong>${_remBanco?"identificador de acreedor":"IBAN e identificador de acreedor"}</strong> de la empresa en <a onclick="ir('ajustes')" style="cursor:pointer;text-decoration:underline">Ajustes → Datos de cobro</a>.</div>`:"";
@@ -1999,11 +2005,24 @@
       const cuerpoRemesas=(remesas&&remesas.length)
         ?`<table><thead><tr><th>Remesa</th><th>Creada</th><th>Formato</th><th>Cargo</th><th class="num">Adeudos</th><th class="num">Total</th><th>Estado</th></tr></thead><tbody>${rfilas}</tbody></table><div id="rem_det"></div>`
         :vacio("cobros","Aún no hay remesas","Cada remesa que generes queda aquí para descargarla de nuevo, marcarla cobrada o devolver adeudos.");
-      // Pagos a proveedores (transferencias SEPA / Cuaderno 34).
-      const gfilas=(gastos||[]).map(g=>`<tr><td><input type="checkbox" class="pag_chk" value="${g.id}" style="width:auto"/></td><td><strong>${g.concepto}</strong></td><td>${g.proveedorTexto||'—'}</td><td class="muted">${fdate(g.fecha)}</td><td class="num"><strong>${eur(g.total)}</strong></td></tr>`).join("");
-      const cuerpoPago=(gastos&&gastos.length)?`<table><thead><tr><th></th><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th class="num">Total</th></tr></thead><tbody>${gfilas}</tbody></table>
-        `
-        :vacio("pagos","Sin gastos","Registra gastos de proveedores para poder pagarlos por transferencia.");
+      // Pagos a proveedores (transferencias SEPA pain.001 / Cuaderno 34, confirming Cuaderno 68): se paga a la cuenta del
+      // proveedor (la de sus condiciones en esta empresa o su predeterminada para pagos) desde el banco de cargo elegido.
+      const opcionesPago=`<div class="grid3" style="margin:6px 0 12px">
+        <div><label for="pag_banco">Banco de cargo</label><select id="pag_banco" onchange="pagFiltrar()"><option value="">El IBAN de los datos de cobro</option>${bancos.map(b=>`<option value="${b.id}"${b.id===_pagBanco?" selected":""}>${cpEscapar(b.alias)} · ${cpEscapar(b.iban)}</option>`).join("")}</select></div>
+        <div><label for="pag_hasta">Vencen hasta</label><input id="pag_hasta" type="date" value="${_pagHasta}" onchange="pagFiltrar()"/></div>
+        <div><label for="pag_fecha">Fecha de pago</label><input id="pag_fecha" type="date" value="${_pagFecha}" onchange="_pagFecha=this.value"/></div></div>`;
+      const gfilas=(gastos||[]).map(g=>{
+        const fra=g.numeroFacturaProveedor?` <span class="muted">· Fra. ${cpEscapar(g.numeroFacturaProveedor)}</span>`:"";
+        const plazos=g.totalPlazos>1?` <span class="muted">· ${g.plazosPendientes} de ${g.totalPlazos} plazos</span>`:"";
+        const vence=g.vencido?`<strong style="color:var(--neg)">${fdate(g.vence)}</strong>`:fdate(g.vence);
+        const banco=g.bancoPago?` <span class="pill" title="Banco propio fijado en sus condiciones de esta empresa">${cpEscapar(g.bancoPago)}</span>`:"";
+        const cuenta=g.iban?`<span class="mono" title="${cpEscapar(g.titular||"")}">${cpEscapar(g.iban)}</span>`:"—";
+        const estado=!g.pagable?`<span class="pill ${g.bloqueado?"neg":"wait"}" title="${cpEscapar(g.motivo||"")}">${g.bloqueado?"Pagos bloqueados":"Otro banco de cargo"}</span>`
+          :(!g.transferible?`<span class="pill wait" title="${cpEscapar(g.motivoTransferencia||"")}">Solo confirming</span>`:`<span class="pill ok">Pagable</span>`);
+        return `<tr><td><input type="checkbox" class="pag_chk" value="${g.gastoId}" style="width:auto"${g.pagable?"":" disabled"}/></td><td><strong>${cpEscapar(g.concepto)}</strong>${fra}</td><td>${cpEscapar(g.proveedorNombre||"—")}${banco}</td><td>${vence}${plazos}</td><td class="num"><strong>${eur(g.pendiente)}</strong></td><td>${cuenta}</td><td>${estado}</td></tr>`; }).join("");
+      const cuerpoPago=opcionesPago+((gastos&&gastos.length)
+        ?`<table><thead><tr><th></th><th>Concepto</th><th>Proveedor</th><th>Vence</th><th class="num">Pendiente</th><th>Cuenta del proveedor</th><th>Estado</th></tr></thead><tbody>${gfilas}</tbody></table>`
+        :vacio("pagos","Sin pagos pendientes","No hay gastos registrados con pago pendiente que venzan en ese plazo."));
       const accPago=(gastos&&gastos.length)?`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="generarConfirming()" title="Confirming Cuaderno 68, a validar con el banco">Confirming (C68)</button><button class="btn small" onclick="generarTransferencias()">Generar transferencias SEPA</button></div>`:"";
       view(panel("Adeudos a clientes (cobros por vencimiento)",cuerpoCobro,accCobro)
         +panel("Remesas generadas",cuerpoRemesas)
@@ -2064,9 +2083,9 @@
       const ids=[...document.querySelectorAll(".pag_chk:checked")].map(c=>c.value);
       if(!ids.length){ toast("Marca al menos un gasto","err"); return; }
       try{
-        const r=await api("/tesoreria/transferencias",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+        const r=await api("/tesoreria/transferencias",{method:"POST",body:JSON.stringify({gastoIds:ids,fechaPago:val("pag_fecha")||null,cuentaBancariaId:_pagBanco||null})});
         descargarTexto(r.fichero,r.nombreArchivo,"application/xml");
-        let msg=`Transferencias generadas: ${r.numeroPagos} pago(s), ${eur(r.total)}.`;
+        let msg=`Transferencias generadas: ${r.numeroPagos} pago(s), ${eur(r.total)}`+(r.ibanCargo?` con cargo en ${r.ibanCargo}.`:".");
         if(r.omitidos&&r.omitidos.length){ msg+=` ${r.omitidos.length} omitido(s).`; alert("Gastos omitidos:\n\n"+r.omitidos.join("\n")); }
         toast(msg,"ok");
       }catch(e){ toast(e.message,"err"); } }
@@ -2074,9 +2093,9 @@
       const ids=[...document.querySelectorAll(".pag_chk:checked")].map(c=>c.value);
       if(!ids.length){ toast("Marca al menos un gasto","err"); return; }
       try{
-        const r=await api("/tesoreria/confirming",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+        const r=await api("/tesoreria/confirming",{method:"POST",body:JSON.stringify({gastoIds:ids,fechaPago:val("pag_fecha")||null,cuentaBancariaId:_pagBanco||null})});
         descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
-        toast(`Confirming generado: ${r.numeroRegistros} pago(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
+        toast(`Confirming generado: ${r.numeroRegistros} pago(s), ${eur(r.total)}`+(r.ibanCargo?` con cargo en ${r.ibanCargo}`:"")+". Valídalo con tu banco.","ok");
         if(r.omitidos&&r.omitidos.length) alert("Gastos omitidos:\n\n"+r.omitidos.join("\n"));
       }catch(e){ toast(e.message,"err"); } }
     function descargarTexto(contenido,nombre,tipo){
@@ -2654,17 +2673,24 @@
       toast(`${ok} pago(s) registrado(s)`+(err?`, ${err} con error`:"")+".",err?"neg":"ok");
       vPagos();
     }
+    // Desde la lista de pagos se paga con el banco propio predeterminado (como en Remesas); sin él, con el IBAN de los datos de cobro.
+    async function _bancoCargoPredeterminado(){
+      const bancos=await api("/tesoreria/cuentas-bancarias/opciones").catch(()=>[]);
+      return ((bancos||[]).find(b=>b.activa&&b.predeterminada)||{}).id||null;
+    }
     async function pagosTransferenciaSel(clave){
       const ids=_pagosGastoIdsSel(clave); if(!ids.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
-      try{ const r=await api("/tesoreria/transferencias",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+      try{ const r=await api("/tesoreria/transferencias",{method:"POST",body:JSON.stringify({gastoIds:ids,cuentaBancariaId:await _bancoCargoPredeterminado()})});
         descargarTexto(r.fichero,r.nombreArchivo,"application/xml");
-        toast(`Transferencias SEPA: ${r.numeroPagos} pago(s), ${eur(r.total)}`+(r.omitidos?.length?`; ${r.omitidos.length} omitido(s) sin IBAN`:"")+". Valídalo con tu banco.","ok");
+        toast(`Transferencias SEPA: ${r.numeroPagos} pago(s), ${eur(r.total)}`+(r.ibanCargo?` con cargo en ${r.ibanCargo}`:"")+(r.omitidos?.length?`; ${r.omitidos.length} fuera`:"")+". Valídalo con tu banco.","ok");
+        if(r.omitidos?.length) alert("Fuera del fichero:\n\n"+r.omitidos.join("\n"));
       }catch(e){ toast(e.message,"err"); } }
     async function pagosConfirmingSel(clave){
       const ids=_pagosGastoIdsSel(clave); if(!ids.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
-      try{ const r=await api("/tesoreria/confirming",{method:"POST",body:JSON.stringify({gastoIds:ids})});
+      try{ const r=await api("/tesoreria/confirming",{method:"POST",body:JSON.stringify({gastoIds:ids,cuentaBancariaId:await _bancoCargoPredeterminado()})});
         descargarTexto(r.fichero,r.nombreArchivo,"text/plain");
-        toast(`Confirming (C68): ${r.numeroRegistros} pago(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
+        toast(`Confirming (C68): ${r.numeroRegistros} pago(s), ${eur(r.total)}`+(r.ibanCargo?` con cargo en ${r.ibanCargo}`:"")+(r.omitidos?.length?`; ${r.omitidos.length} fuera`:"")+". Valídalo con tu banco.","ok");
+        if(r.omitidos?.length) alert("Fuera del fichero:\n\n"+r.omitidos.join("\n"));
       }catch(e){ toast(e.message,"err"); } }
     async function pagosAnularSel(clave){
       const sel=gridSeleccion(clave).filter(r=>r.gestado==="Registrado");
@@ -3369,15 +3395,21 @@
       let panelPend="";
       if(modo==="Completo"){
         if(_cachePendientes.length){
+          // Cuenta de gasto / ingreso del documento: vacía = la que digan las reglas; fijada (p. ej. la cuenta de gasto del
+          // proveedor en esta empresa) se usa tal cual y, si no existe aún en el plan, se da de alta al contabilizar.
+          const ctasGasto=_cachePendientes.some(p=>p.sentido!=="Venta")?await api("/contabilidad/cuentas-gasto").catch(()=>[]):[];
+          const ctasIngreso=(cuentas||[]).filter(c=>String(c.codigo).startsWith("7"));
+          const opcionesCta=l=>l.map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre||"")}${c.enPlan===false?" · se da de alta al contabilizar":""}</option>`).join("");
           const filas=_cachePendientes.map((p,i)=>`<tr>
             <td style="width:34px"><input type="checkbox" class="pend-chk" data-id="${p.id}" checked style="width:auto;margin:0"/></td>
             <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${p.sentido}</span> <strong>${p.referencia}</strong><div class="muted" style="font-size:12px">${p.terceroNombre||''} · ${p.origenTipo}</div>${p.ultimoError?`<div style="font-size:12px;color:var(--neg)">No se pudo contabilizar: ${cpEscapar(p.ultimoError)}</div>`:''}</td>
             <td class="muted">${fdate(p.fechaDocumento)}</td>
             <td><input type="date" value="${p.fechaRegistro}" onchange="cambiarFechaRegPend('${p.id}',this.value)" style="width:auto;padding:6px 8px;font-size:13px"/></td>
+            <td><input aria-label="Cuenta de ${p.sentido==="Venta"?"ingreso":"gasto"} de ${cpEscapar(p.referencia)}" class="mono" value="${cpEscapar(p.cuentaResultado||"")}" placeholder="Según reglas" maxlength="12" inputmode="numeric" list="${p.sentido==="Venta"?"pend_ctas_ingreso":"pend_ctas_gasto"}" onchange="cambiarCuentaPend('${p.id}',this)" style="width:130px;padding:6px 8px;font-size:13px"/></td>
             <td class="num"><strong>${eur(p.total)}</strong></td></tr>`).join("");
           panelPend=panel("Pendientes de contabilizar ("+_cachePendientes.length+")",
-            `
-             <table><thead><tr><th style="width:34px"></th><th>Documento</th><th>Fecha doc.</th><th>Fecha registro</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`,
+            `<datalist id="pend_ctas_gasto">${opcionesCta(ctasGasto)}</datalist><datalist id="pend_ctas_ingreso">${opcionesCta(ctasIngreso)}</datalist>
+             <table><thead><tr><th style="width:34px"></th><th>Documento</th><th>Fecha doc.</th><th>Fecha registro</th><th title="Cuenta de gasto (compras) o de ingreso (ventas) del asiento">Cuenta</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`,
             `<button class="btn small" onclick="contabilizarPendientes()">Contabilizar seleccionados</button>`);
         } else {
           panelPend=panel("Pendientes de contabilizar",vacio("informes","Nada pendiente","Cuando emitas facturas o registres gastos aparecerán aquí para contabilizar."));
@@ -3829,6 +3861,15 @@
           acreedores:norm(val('raiz_acre')), trabajadores:norm(val('raiz_trab'))})});
         toast("Raíces contables actualizadas.","ok"); vContabilidad();
       }catch(e){ toast(e.message,"err"); }
+    }
+    async function cambiarCuentaPend(id,el){
+      const cuenta=(el.value||"").trim();
+      if(cuenta && !/^\d{3,12}$/.test(cuenta)){ toast("La cuenta son de 3 a 12 dígitos (vacía: la de las reglas).","err"); return; }
+      try{ const r=await api("/contabilidad/pendientes/"+id+"/cuenta",{method:"PUT",body:JSON.stringify({cuenta:cuenta||null})});
+        el.value=r.cuentaResultado||"";
+        const p=_cachePendientes.find(x=>x.id===id); if(p) p.cuentaResultado=r.cuentaResultado;
+        toast(r.cuentaResultado?`Se contabilizará en la cuenta ${r.cuentaResultado}.`:"Se contabilizará con la cuenta de las reglas.","ok");
+      }catch(e){ toast(e.message,"err"); const p=_cachePendientes.find(x=>x.id===id); el.value=(p&&p.cuentaResultado)||""; }
     }
     async function cambiarFechaRegPend(id,fecha){
       try{ await api("/contabilidad/pendientes/"+id+"/fecha-registro",{method:"PUT",body:JSON.stringify({fecha})});

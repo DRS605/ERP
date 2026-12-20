@@ -218,6 +218,11 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("CuentaResultado")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("cuenta_resultado");
+
                     b.Property<decimal>("CuotaIva")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva");

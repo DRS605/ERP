@@ -24,6 +24,9 @@ public sealed record RaicesTerceroPeticion(string? Clientes, string? Proveedores
 /// <summary>Petición para cambiar la fecha de registro de un documento pendiente.</summary>
 public sealed record CambiarFechaRegistroPeticion(DateOnly Fecha);
 
+/// <summary>Cuenta de gasto o ingreso de un documento pendiente (vacía = la de las reglas de contabilización).</summary>
+public sealed record CambiarCuentaPendientePeticion(string? Cuenta);
+
 /// <summary>Petición para contabilizar varios documentos pendientes de una vez.</summary>
 public sealed record ContabilizarPendientesPeticion(IReadOnlyList<Guid> Ids);
 
@@ -59,6 +62,10 @@ public static class EndpointsContabilidad
 
         grupo.MapGet("/cuentas", ListarCuentasAsync)
             .WithSummary("Lista el plan de cuentas de la empresa.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapGet("/cuentas-gasto", (IContextoEmpresa contexto, ListarCuentasGasto caso, CancellationToken ct) => CuentasGastoAsync(contexto, caso, ct))
+            .WithSummary("Cuentas para elegir la cuenta de gasto de un proveedor: las de los grupos 6 y 2 del plan y las del PGC que aún no están en él (se dan de alta al contabilizar).")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
         grupo.MapGet("/diario", DiarioAsync)
@@ -189,6 +196,11 @@ public static class EndpointsContabilidad
             .WithSummary("Cambia la fecha de registro de un documento pendiente (típico en recibidas).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
+        grupo.MapPut("/pendientes/{id:guid}/cuenta", CuentaPendienteAsync)
+            .WithSummary("Cambia la cuenta de gasto o ingreso de un documento pendiente (vacía = la de las reglas). Ha de existir en el plan o colgar de una cuenta suya.")
+            .Produces<DocumentoPendienteDto>()
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
         grupo.MapPost("/pendientes/contabilizar", ContabilizarPendientesAsync)
             .WithSummary("Contabiliza los documentos pendientes indicados. Los que no se pueden contabilizar se quedan pendientes y se devuelven en «errores» con su motivo.")
             .Produces<ResultadoLoteContabilizacion>()
@@ -234,6 +246,11 @@ public static class EndpointsContabilidad
     }
 
     private static int Ejercicio(int? ejercicio, IReloj reloj) => ejercicio ?? reloj.AhoraUtc.Year;
+
+    private static async Task<IResult> CuentasGastoAsync(IContextoEmpresa contexto, ListarCuentasGasto caso, CancellationToken ct) =>
+        contexto.EmpresaId is null
+            ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+            : Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
 
     private static async Task<IResult> ListarCuentasAsync(IContextoEmpresa contexto, ListarCuentas caso, CancellationToken ct)
     {
@@ -593,6 +610,14 @@ public static class EndpointsContabilidad
 
         var resultado = await caso.EjecutarAsync(id, peticion.Fecha, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? Results.NoContent() : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    private static async Task<IResult> CuentaPendienteAsync(Guid id, CambiarCuentaPendientePeticion peticion, IContextoEmpresa contexto, CambiarCuentaResultadoPendiente caso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(peticion);
+        return contexto.EmpresaId is null
+            ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+            : (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, peticion.Cuenta, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ContabilizarPendientesAsync(ContabilizarPendientesPeticion peticion, IContextoEmpresa contexto, ContabilizarPendientes caso, CancellationToken ct)

@@ -11,13 +11,14 @@ public sealed record DocumentoPendienteDto(
     Guid? TerceroId, string TerceroNombre, DateOnly FechaDocumento, DateOnly FechaRegistro,
     decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total,
     string? Familia, string? TipoTercero, string Estado, Guid? AsientoId,
-    decimal CuotaRecargo = 0m, string? UltimoError = null)
+    decimal CuotaRecargo = 0m, string? UltimoError = null, string? CuentaResultado = null)
 {
     public static DocumentoPendienteDto Desde(DocumentoPendiente d) => new(
         d.Id, d.Sentido.ToString(), d.OrigenTipo, d.OrigenId, d.Referencia, d.TerceroId, d.TerceroNombre,
         d.FechaDocumento, d.FechaRegistro, d.BaseImponible, d.CuotaIva, d.RetencionIrpf, d.Total,
-        d.Familia, d.TipoTercero, d.Estado.ToString(), d.AsientoId, d.CuotaRecargo, d.UltimoError);
+        d.Familia, d.TipoTercero, d.Estado.ToString(), d.AsientoId, d.CuotaRecargo, d.UltimoError, d.CuentaResultado);
 }
+
 
 /// <summary>Un documento del lote que no se pudo contabilizar y por qué.</summary>
 public sealed record ErrorContabilizacion(Guid Id, string Referencia, string Codigo, string Mensaje);
@@ -88,8 +89,25 @@ public sealed class PosterDocumento
             return Resultado.Fallo<Asiento>(periodo.Error);
         }
 
-        var cuentaResultado = await _resolver.CuentaResultadoAsync(doc.EmpresaId, doc.Sentido, doc.Familia, doc.TipoTercero, ct).ConfigureAwait(false);
         var concepto = doc.Referencia + (string.IsNullOrWhiteSpace(doc.TerceroNombre) ? "" : " · " + doc.TerceroNombre);
+        await SembradorPlan.AsegurarAsync(doc.EmpresaId, _cuentas, ct).ConfigureAwait(false);
+
+        // Cuenta de gasto o ingreso: la fijada en el documento (condiciones del proveedor o el contable) o la de las reglas.
+        string cuentaResultado;
+        if (doc.CuentaResultado is { } fijada)
+        {
+            var cuenta = await AsegurarCuentaFijadaAsync(doc, fijada, ct).ConfigureAwait(false);
+            if (cuenta.EsFallo)
+            {
+                return Resultado.Fallo<Asiento>(cuenta.Error);
+            }
+
+            cuentaResultado = cuenta.Valor;
+        }
+        else
+        {
+            cuentaResultado = await _resolver.CuentaResultadoAsync(doc.EmpresaId, doc.Sentido, doc.Familia, doc.TipoTercero, ct).ConfigureAwait(false);
+        }
 
         // Cuenta del tercero: su subcuenta individual si la tiene asignada; si no, la raíz genérica
         // (430 clientes / 400 proveedores). Así el mayor y el balance muestran el saldo por tercero.
@@ -108,7 +126,6 @@ public sealed class PosterDocumento
             ? LineasVenta(doc, cuentaResultado, cuentaTercero, concepto)
             : LineasCompra(doc, cuentaResultado, cuentaTercero, concepto);
 
-        await SembradorPlan.AsegurarAsync(doc.EmpresaId, _cuentas, ct).ConfigureAwait(false);
         var ejercicio = doc.FechaRegistro.Year;
         var numero = await _asientos.SiguienteNumeroAsync(doc.EmpresaId, ejercicio, ct).ConfigureAwait(false);
         var origen = doc.Sentido == SentidoContable.Venta ? "Venta" : "Compra";
@@ -116,6 +133,57 @@ public sealed class PosterDocumento
     }
 
     public void Agregar(Asiento asiento) => _asientos.Agregar(asiento);
+
+    // La cuenta fijada ha de estar en el plan. Si no está pero cuelga de una cuenta suya (p. ej. 62900001 de la 629), se
+    // da de alta como subcuenta con el nombre de la cuenta madre y del tercero; si su cuenta de tres dígitos es del PGC
+    // (grupos 2 y 6) y no está, se da de alta también con su nombre oficial. Si no, el documento no se contabiliza.
+    private async Task<Resultado<string>> AsegurarCuentaFijadaAsync(DocumentoPendiente doc, string codigo, CancellationToken ct)
+    {
+        var plan = await _cuentas.CodigosExistentesAsync(doc.EmpresaId, ct).ConfigureAwait(false);
+        if (plan.Contains(codigo))
+        {
+            return Resultado.Ok(codigo);
+        }
+
+        string nombreMadre;
+        if (PlanContable.CuentaOPadre(plan, codigo) is { } madre)
+        {
+            nombreMadre = (await _cuentas.ListarAsync(doc.EmpresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Codigo == madre)?.Nombre
+                ?? PlanBasico.Cuentas.Where(c => c.Codigo == madre).Select(c => c.Nombre).FirstOrDefault()
+                ?? madre;
+        }
+        else if (codigo.Length >= 3 && PlanGeneralContable.CuentasGastoEInversion.TryGetValue(codigo[..3], out var oficial))
+        {
+            var cuenta3 = Cuenta.Crear(doc.EmpresaId, codigo[..3], oficial);
+            if (cuenta3.EsFallo)
+            {
+                return Resultado.Fallo<string>(cuenta3.Error);
+            }
+
+            _cuentas.Agregar(cuenta3.Valor);
+            if (codigo.Length == 3)
+            {
+                return Resultado.Ok(codigo);
+            }
+
+            nombreMadre = oficial;
+        }
+        else
+        {
+            return Resultado.Fallo<string>(Error.Validacion("contabilizacion.cuenta_inexistente",
+                $"La cuenta {codigo} de este documento no existe en el plan contable ni cuelga de ninguna de sus cuentas: créala o cambia la cuenta del documento."));
+        }
+
+        var nombre = string.IsNullOrWhiteSpace(doc.TerceroNombre) ? nombreMadre : $"{nombreMadre} · {doc.TerceroNombre}";
+        var nueva = Cuenta.Crear(doc.EmpresaId, codigo, nombre.Length > Cuenta.LongitudMaximaNombre ? nombre[..Cuenta.LongitudMaximaNombre] : nombre);
+        if (nueva.EsFallo)
+        {
+            return Resultado.Fallo<string>(nueva.Error);
+        }
+
+        _cuentas.Agregar(nueva.Valor);
+        return Resultado.Ok(codigo);
+    }
 
     public Task GuardarAsync(CancellationToken ct) => _unidad.GuardarCambiosAsync(ct);
 
@@ -623,6 +691,47 @@ public sealed class CambiarFechaRegistro
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
+    }
+}
+
+/// <summary>
+/// Cambia la cuenta de gasto o ingreso de un documento pendiente (vacía = la de las reglas). Ha de existir en el plan
+/// contable o colgar de una cuenta suya (la subcuenta se da de alta al contabilizarlo).
+/// </summary>
+public sealed class CambiarCuentaResultadoPendiente
+{
+    private readonly IRepositorioDocumentosPendientes _pendientes;
+    private readonly IRepositorioCuentas _cuentas;
+    private readonly IUnidadDeTrabajoContabilidad _unidad;
+
+    public CambiarCuentaResultadoPendiente(IRepositorioDocumentosPendientes pendientes, IRepositorioCuentas cuentas, IUnidadDeTrabajoContabilidad unidad)
+    {
+        _pendientes = pendientes; _cuentas = cuentas; _unidad = unidad;
+    }
+
+    public async Task<Resultado<DocumentoPendienteDto>> EjecutarAsync(Guid empresaId, Guid id, string? cuenta, CancellationToken ct = default)
+    {
+        var doc = await _pendientes.ObtenerAsync(id, ct).ConfigureAwait(false);
+        if (doc is null || doc.EmpresaId != empresaId)
+        {
+            return Resultado.Fallo<DocumentoPendienteDto>(Error.NoEncontrado("pendiente.no_encontrado", "No se encontró el documento pendiente."));
+        }
+
+        var r = doc.CambiarCuentaResultado(cuenta);
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<DocumentoPendienteDto>(r.Error);
+        }
+
+        if (doc.CuentaResultado is { } codigo
+            && !PlanContable.Admite(await _cuentas.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false), codigo))
+        {
+            return Resultado.Fallo<DocumentoPendienteDto>(Error.Validacion("pendiente.cuenta_inexistente",
+                $"La cuenta {codigo} no existe en el plan contable ni cuelga de ninguna de sus cuentas."));
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(DocumentoPendienteDto.Desde(doc));
     }
 }
 

@@ -359,7 +359,7 @@ public sealed class RegistrarGasto
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
             SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
             g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
-            BaseReconocidaPendiente: comando.BaseReconocidaPendiente));
+            BaseReconocidaPendiente: comando.BaseReconocidaPendiente, CuentaResultado: condiciones?.CuentaGasto));
 
         _gastos.Agregar(g);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -449,6 +449,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
     private readonly DespacharSalidaGastos _despacharSalida;
     private readonly IConsultaProveedores _proveedores;
     private readonly IReloj _reloj;
+    private readonly ICondicionesTerceros? _condiciones;
 
     public AplicadorResolucionGastos(
         IRepositorioGastos gastos,
@@ -456,7 +457,8 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         EncolarSalidaGastos encolarSalida,
         DespacharSalidaGastos despacharSalida,
         IConsultaProveedores proveedores,
-        IReloj reloj)
+        IReloj reloj,
+        ICondicionesTerceros? condiciones = null)
     {
         _gastos = gastos;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -464,6 +466,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         _despacharSalida = despacharSalida;
         _proveedores = proveedores;
         _reloj = reloj;
+        _condiciones = condiciones;
     }
 
     public async Task AplicarAsync(Guid empresaId, string tipoDocumento, Guid documentoId, bool aprobada, CancellationToken ct = default)
@@ -492,17 +495,21 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
             return;
         }
 
-        // Ahora sí es efectivo: se contabiliza (en la misma transacción que el cambio de estado).
+        // Ahora sí es efectivo: se contabiliza (en la misma transacción que el cambio de estado), con la cuenta de gasto
+        // de las condiciones del proveedor en la empresa si la fijan.
         string? tipoTercero = null;
+        string? cuentaGasto = null;
         if (gasto.ProveedorId is { } pid)
         {
             var proveedor = await _proveedores.ObtenerAsync(pid, ct).ConfigureAwait(false);
             tipoTercero = proveedor?.Tipo;
+            cuentaGasto = _condiciones is null ? null : (await _condiciones.ProveedorAsync(empresaId, pid, ct).ConfigureAwait(false))?.CuentaGasto;
         }
 
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
             SentidoContable.Compra, OrigenesContabilizacion.Gasto, gasto.Id, GastoDto.Referencia(gasto.NumeroFacturaProveedor, gasto.Concepto), gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
-            gasto.Fecha, gasto.BaseImponible, gasto.CodigoIva, gasto.CuotaIva, gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.Total, TipoTercero: tipoTercero));
+            gasto.Fecha, gasto.BaseImponible, gasto.CodigoIva, gasto.CuotaIva, gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.Total, TipoTercero: tipoTercero,
+            CuentaResultado: cuentaGasto));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);

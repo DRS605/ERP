@@ -196,6 +196,12 @@ public sealed class GuardarCondicionesTercero
             return Resultado.Fallo(Error.Validacion("condiciones.banco_propio_no_valido", "El banco propio elegido no es una cuenta activa de esta empresa."));
         }
 
+        if (tipo == TipoTercero.Proveedor && !string.IsNullOrWhiteSpace(datos.CuentaGasto)
+            && await _referencias.RevisarCuentaGastoAsync(empresaId, datos.CuentaGasto.Trim(), ct).ConfigureAwait(false) is { } motivo)
+        {
+            return Resultado.Fallo(Error.Validacion("condiciones.cuenta_gasto_fuera_del_plan", motivo));
+        }
+
         return Resultado.Ok();
     }
 }

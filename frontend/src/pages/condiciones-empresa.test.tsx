@@ -59,9 +59,10 @@ const SERIES = [
   { id: "s-f", tipoDocumento: "PedidoCompra", ejercicio: 2026, prefijo: "PCX", siguienteNumero: 1 },
 ];
 const PLAN = [
-  { id: "k1", codigo: "6000000", nombre: "Compras de mercaderías", grupo: 6 },
-  { id: "k2", codigo: "6290001", nombre: "Envases y embalajes", grupo: 6 },
-  { id: "k3", codigo: "4300001", nombre: "Mercados Levante SA", grupo: 4 },
+  { codigo: "600", nombre: "Compras de mercaderías", enPlan: true },
+  { codigo: "625", nombre: "Primas de seguros", enPlan: false },
+  { codigo: "629", nombre: "Otros servicios", enPlan: true },
+  { codigo: "6290001", nombre: "Envases y embalajes", enPlan: true },
 ];
 
 let condicionesCliente: Record<string, unknown>;
@@ -85,7 +86,7 @@ function respuesta(ruta: string) {
   if (ruta === "/tesoreria/cuentas-bancarias/opciones") return Promise.resolve(BANCOS_PROPIOS);
   if (ruta === "/series") return Promise.resolve(SERIES);
   if (ruta === "/series/asignaciones") return Promise.resolve(asignaciones);
-  if (ruta === "/contabilidad/cuentas") return Promise.resolve(PLAN);
+  if (ruta === "/contabilidad/cuentas-gasto") return Promise.resolve(PLAN);
   if (ruta.startsWith("/sujetos/") && ruta.endsWith("/bancos")) return Promise.resolve({ sujetoId: "s1", cuentas, fichas: [] });
   if (ruta.startsWith("/sujetos/") && ruta.endsWith("/contactabilidad")) return Promise.resolve({ sujetoId: "s1", emails: [], contactos: [], direcciones: [], fichas: [] });
   if (ruta.startsWith("/sujetos/identificar")) return Promise.resolve(null);
@@ -250,8 +251,12 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
     expect(within(ficha).getByLabelText("Pedidos de compra")).toBeInTheDocument();
     expect(within(ficha).queryByLabelText("Facturas")).not.toBeInTheDocument();
 
-    // La lista del plan: solo grupos 6 y 2.
-    await waitFor(() => expect(ficha.querySelectorAll("#pr_emp_gasto_lista option")).toHaveLength(2));
+    // La lista de cuentas de gasto: las del plan y las del PGC que aún no están (se dan de alta al contabilizar).
+    await waitFor(() => expect(ficha.querySelectorAll("#pr_emp_gasto_lista option")).toHaveLength(4));
+    cambiar(ficha, "Cuenta de gasto por defecto", "625");
+    expect(within(ficha).getByText("Primas de seguros · se da de alta en el plan al contabilizar", { selector: "p" })).toBeInTheDocument();
+    cambiar(ficha, "Cuenta de gasto por defecto", "62900077");
+    expect(within(ficha).getByText("Subcuenta de 629 · Otros servicios: se da de alta al contabilizar", { selector: "p" })).toBeInTheDocument();
     cambiar(ficha, "Cuenta de gasto por defecto", "6290001");
     expect(within(ficha).getByText("Envases y embalajes", { selector: "p" })).toBeInTheDocument();
     cambiar(ficha, "Día 1", "15");
@@ -274,7 +279,7 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
     const ficha = await abrir(<Proveedores />, "Envases del Turia SL");
     cambiar(ficha, "Cuenta de gasto por defecto", "4300001");
     guardar(ficha);
-    expect(await within(ficha).findByText("La cuenta de gasto son de 3 a 15 dígitos de los grupos 6 (gastos) o 2 (inmovilizado).")).toBeInTheDocument();
+    expect(await within(ficha).findByText("La cuenta de gasto son de 3 a 12 dígitos de los grupos 6 (gastos) o 2 (inmovilizado).")).toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
   });
 
@@ -283,7 +288,7 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
     const ficha = await abrir(<Proveedores />, "Envases del Turia SL");
     expect(within(ficha).getByLabelText("Cuenta de gasto por defecto")).toBeInTheDocument();
     await waitFor(() => expect(get.mock.calls.some((c) => c[0] === "/proveedores/p1/condiciones")).toBe(true));
-    expect(get.mock.calls.some((c) => c[0] === "/contabilidad/cuentas")).toBe(false);
+    expect(get.mock.calls.some((c) => c[0] === "/contabilidad/cuentas-gasto")).toBe(false);
   });
 });
 

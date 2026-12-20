@@ -951,7 +951,8 @@ internal sealed class ConfiguracionCondicionesTercero : IEntityTypeConfiguration
         builder.Property(c => c.DiaPago3).HasColumnName("dia_pago_3").IsRequired();
         builder.Property(c => c.CuentaBancariaSujetoId).HasColumnName("cuenta_bancaria_sujeto_id");
         builder.Property(c => c.CuentaBancariaEmpresaId).HasColumnName("cuenta_bancaria_empresa_id");
-        builder.Property(c => c.CuentaGasto).HasColumnName("cuenta_gasto").HasMaxLength(CondicionesTerceroEmpresa.LongitudMaximaCuentaGasto);
+        // La columna es de 15 (como se creó); el dominio solo admite hasta 12, lo que cabe en el plan contable.
+        builder.Property(c => c.CuentaGasto).HasColumnName("cuenta_gasto").HasMaxLength(15);
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 

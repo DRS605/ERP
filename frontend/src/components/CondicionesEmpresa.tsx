@@ -46,9 +46,11 @@ interface AsignacionApi {
   prefijo: string;
 }
 
+/** Cuenta para elegir como cuenta de gasto: del plan de la empresa o del PGC (se da de alta al contabilizar). */
 interface CuentaPlan {
   codigo: string;
   nombre: string;
+  enPlan?: boolean;
 }
 
 /** Documentos que toman la serie del tercero, por rol (los que numeran con su serie si la tiene). */
@@ -112,8 +114,8 @@ export function revisarCondiciones(f: FormCondiciones, rol: RolCondiciones): str
     if (Number.isNaN(d) || d < 1 || d > 31) return `El día de ${rol === "cliente" ? "cobro" : "pago"} «${v.trim()}» no es un día del mes (1 a 31).`;
   }
   const gasto = f.cuentaGasto.trim();
-  if (rol === "proveedor" && gasto !== "" && !/^[62]\d{2,14}$/.test(gasto)) {
-    return "La cuenta de gasto son de 3 a 15 dígitos de los grupos 6 (gastos) o 2 (inmovilizado).";
+  if (rol === "proveedor" && gasto !== "" && !/^[62]\d{2,11}$/.test(gasto)) {
+    return "La cuenta de gasto son de 3 a 12 dígitos de los grupos 6 (gastos) o 2 (inmovilizado).";
   }
   return null;
 }
@@ -161,8 +163,8 @@ export function useCondicionesEmpresa(rol: RolCondiciones, terceroId: string | n
       })
       .catch(() => setPrefijos({}));
     if (rol === "proveedor" && sesion.tienePermiso("contabilidad.leer")) {
-      api.get<CuentaPlan[]>("/contabilidad/cuentas")
-        .then((l) => setPlan((l ?? []).filter((c) => /^[62]/.test(c.codigo))))
+      api.get<CuentaPlan[]>("/contabilidad/cuentas-gasto")
+        .then((l) => setPlan(l ?? []))
         .catch(() => setPlan([]));
     }
   }, [rol]);
@@ -273,7 +275,11 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
   const elegidaPerdida = !!form.cuentaSujetoId && cuentasSujeto.length > 0 && !guardadas.some((c) => c.id === form.cuentaSujetoId);
   const diasPago = [...new Set(form.dias.map((d) => d.trim()).filter((d) => /^\d+$/.test(d) && +d >= 1 && +d <= 31).map(Number))].sort((a, b) => a - b);
   const bancoElegido = bancos.find((b) => b.id === form.bancoPropioId);
-  const cuentaPlan = plan.find((c) => c.codigo === form.cuentaGasto.trim());
+  // La cuenta elegida o, si es una subcuenta que aún no existe, la cuenta de la que cuelga (se dará de alta al contabilizar).
+  const codigoGasto = form.cuentaGasto.trim();
+  const cuentaPlan = plan.find((c) => c.codigo === codigoGasto);
+  const madreGasto = cuentaPlan || codigoGasto.length <= 3 ? undefined
+    : plan.filter((c) => codigoGasto.startsWith(c.codigo)).sort((a, b) => b.codigo.length - a.codigo.length)[0];
   const p = `${prefijo}_emp`;
 
   return (
@@ -356,7 +362,7 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
           <h3 className="seccion-ficha">Contabilidad</h3>
           <fieldset className="rejilla" disabled={!puede}>
             <Campo etiqueta="Cuenta de gasto por defecto" id={`${p}_gasto`} ancho={2}>
-              <input id={`${p}_gasto`} className="mono" inputMode="numeric" maxLength={15} list={`${p}_gasto_lista`} value={form.cuentaGasto}
+              <input id={`${p}_gasto`} className="mono" inputMode="numeric" maxLength={12} list={`${p}_gasto_lista`} value={form.cuentaGasto}
                 onChange={(e) => estado.set("cuentaGasto", e.target.value)} />
               <datalist id={`${p}_gasto_lista`}>
                 {plan.map((c) => (
@@ -364,7 +370,8 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
                 ))}
               </datalist>
             </Campo>
-            {cuentaPlan && <p className="nota-campo nota-lado">{cuentaPlan.nombre}</p>}
+            {cuentaPlan && <p className="nota-campo nota-lado">{cuentaPlan.nombre}{cuentaPlan.enPlan === false ? " · se da de alta en el plan al contabilizar" : ""}</p>}
+            {madreGasto && <p className="nota-campo nota-lado">Subcuenta de {madreGasto.codigo} · {madreGasto.nombre}: se da de alta al contabilizar</p>}
           </fieldset>
         </>
       )}

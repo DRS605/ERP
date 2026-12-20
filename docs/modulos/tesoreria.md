@@ -29,6 +29,8 @@ del **saldo** de cada documento.
 | `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. **204** |
 | `GET` | `/facturas/{id}/saldo` | permiso `factura.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/gastos/{id}/saldo` | permiso `gasto.leer` | Total, liquidado, pendiente y estado. |
+| `GET` | `/tesoreria/pagos/pendientes?cuenta=&hasta=` | permiso `pago.registrar` | Gastos que se pueden pagar desde un banco de cargo: primer plazo, cuenta del proveedor y motivo de lo que no (T6c2b; ver `ficheros-bancarios.md`). |
+| `POST` | `/tesoreria/transferencias` · `/tesoreria/confirming` | permiso `pago.registrar` | Ficheros de pago desde el banco de cargo elegido (`cuentaBancariaId`), a la cuenta de las condiciones del proveedor. |
 | `POST` | `/tesoreria/conciliacion` | permiso `cobro.registrar` | Lee un extracto Norma 43 y propone casaciones. |
 | `POST` | `/tesoreria/remesa` | permiso `cobro.registrar` | Genera y guarda una remesa de adeudos SEPA (pain.008 / Norma 19), un adeudo por vencimiento. |
 | `POST` | `/tesoreria/cuaderno19` | permiso `cobro.registrar` | Igual, en Cuaderno 19 clásico (CSB). |

@@ -28,6 +28,8 @@ public static class OrigenesContabilizacion
 /// de compra). Los módulos de negocio los envían a la <see cref="IColaContabilizacion"/> sin conocer
 /// el módulo de Contabilidad. <see cref="CuotaRecargo"/> es el recargo de equivalencia repercutido
 /// (ventas a minoristas en ese régimen): forma parte de <see cref="Total"/> y va a su propia cuenta.
+/// <see cref="CuentaResultado"/> es la cuenta de gasto o ingreso que fija el tercero (la cuenta de gasto de las
+/// condiciones del proveedor en la empresa): si la trae, manda sobre las reglas de contabilización.
 /// </summary>
 public sealed record DocumentoContabilizable(
     SentidoContable Sentido,
@@ -47,7 +49,8 @@ public sealed record DocumentoContabilizable(
     string? Familia = null,
     string? TipoTercero = null,
     decimal BaseReconocidaPendiente = 0m,
-    decimal CuotaRecargo = 0m);
+    decimal CuotaRecargo = 0m,
+    string? CuentaResultado = null);
 
 /// <summary>
 /// Cola de contabilización: recibe los documentos contabilizables y los deja <b>pendientes</b> de que
