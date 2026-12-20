@@ -87,7 +87,7 @@ export function Roles() {
 
   const columnas: Columna<Rol>[] = [
     { clave: "nombre", titulo: "Rol", render: (r) => <strong>{r.nombre}</strong> },
-    { clave: "tipo", titulo: "Tipo", render: (r) => (r.esSistema ? <span className="pill">Sistema</span> : <span className="pill ok">Personalizado</span>) },
+    { clave: "tipo", titulo: "Tipo", filtro: "opciones", render: (r) => (r.esSistema ? <span className="pill">Sistema</span> : <span className="pill ok">Personalizado</span>) },
     { clave: "permisos", titulo: "Permisos", numerica: true, render: (r) => r.permisos.length },
   ];
 
@@ -102,8 +102,8 @@ export function Roles() {
       {roles === null && !error && <p className="muted">Cargando…</p>}
 
       {roles && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={roles} claveFila={(r) => r.codigo} onFila={abrirRol} vacio="Sin roles." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["rol", "roles"]} columnas={columnas} filas={roles} claveFila={(r) => r.codigo} onFila={abrirRol} vacio="Sin roles." />
         </div>
       )}
 

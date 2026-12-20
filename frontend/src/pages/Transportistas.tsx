@@ -79,7 +79,7 @@ export function Transportistas() {
     { clave: "nombre", titulo: "Nombre", render: (t) => <strong>{t.nombre}</strong> },
     { clave: "nif", titulo: "NIF", render: (t) => <span className="mono muted">{t.nifFiscal ?? "—"}</span> },
     { clave: "tel", titulo: "Teléfono", render: (t) => t.telefono ?? <span className="muted">—</span> },
-    { clave: "estado", titulo: "Estado", render: (t) => (t.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (t) => (t.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
   ];
 
   return (
@@ -93,8 +93,8 @@ export function Transportistas() {
       {lista === null && !error && <p className="muted">Cargando…</p>}
 
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lista} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Aún no hay transportistas." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["transportista", "transportistas"]} columnas={columnas} filas={lista} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Aún no hay transportistas." />
         </div>
       )}
 

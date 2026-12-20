@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { TIPOS_COMERCIAL, type Comercial, type TipoComercial } from "../lib/comerciales";
 import type { Periodo } from "../lib/comisiones";
 import { FichaEnPagina } from "../components/Ficha";
@@ -58,25 +58,27 @@ export function Comerciales() {
     {
       clave: "nombre",
       titulo: "Nombre",
-      render: (c) => (
+      valor: (c) => c.nombre, render: (c) => (
         <>
           <strong>{c.nombre}</strong>
           {!c.activo && <span className="pill err marca-baja">De baja</span>}
         </>
       ),
     },
-    { clave: "tipo", titulo: "Clase", render: (c) => <span className="pill">{c.tipo === "Agente" ? "Agente" : "Vendedor"}</span> },
+    { clave: "tipo", titulo: "Clase", filtro: "opciones", render: (c) => <span className="pill">{c.tipo === "Agente" ? "Agente" : "Vendedor"}</span> },
     { clave: "nif", titulo: "NIF", render: (c) => <span className="mono">{c.nifFiscal ?? "—"}</span> },
     { clave: "responsable", titulo: "Depende de", render: (c) => c.responsable ?? "—" },
     { clave: "comision", titulo: "Comisión", numerica: true, render: (c) => porcentaje(c.comisionPorcentaje) },
     { clave: "clientes", titulo: "Clientes", numerica: true, render: (c) => c.numClientes ?? 0 },
   ];
+  // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
+  const tabla = useTabla(columnas, filtrados);
 
   return (
     <>
       <RutaFicha base="/comerciales" {...ruta} />
       {ficha ? (
-        <FichaEnPagina {...navegacion(filtrados)}>
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
           <FichaComercial
             key={ficha.apertura}
             comercial={ficha.registro}
@@ -120,8 +122,8 @@ export function Comerciales() {
           {comerciales && (
             <div className="tarjeta-lista">
               <DataTable
-                columnas={columnas}
-                filas={filtrados}
+                tabla={tabla}
+                nombres={["comercial", "comerciales"]}
                 claveFila={(c) => c.id}
                 onFila={abrirEdicion}
                 vacio={busqueda || filtro !== "todos" ? "Ninguno coincide con la búsqueda." : "Aún no hay comerciales. Da de alta el primero."}

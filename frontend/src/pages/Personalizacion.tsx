@@ -57,9 +57,9 @@ export function Personalizacion() {
     { clave: "orden", titulo: "#", numerica: true, render: (c) => String(c.orden) },
     { clave: "etiqueta", titulo: "Etiqueta", render: (c) => <strong>{c.etiqueta}</strong> },
     { clave: "clave", titulo: "Clave", render: (c) => <span className="mono muted">{c.clave}</span> },
-    { clave: "tipo", titulo: "Tipo", render: (c) => (TIPOS.find((t) => t[0] === c.tipo)?.[1] ?? c.tipo) },
-    { clave: "oblig", titulo: "Obligatorio", render: (c) => (c.obligatorio ? <span className="pill">Sí</span> : "—") },
-    { clave: "activo", titulo: "Estado", render: (c) => (c.activo ? <span className="pill ok">Activo</span> : <span className="pill">Inactivo</span>) },
+    { clave: "tipo", titulo: "Tipo", filtro: "opciones", render: (c) => (TIPOS.find((t) => t[0] === c.tipo)?.[1] ?? c.tipo) },
+    { clave: "oblig", titulo: "Obligatorio", filtro: "opciones", render: (c) => (c.obligatorio ? <span className="pill">Sí</span> : "—") },
+    { clave: "activo", titulo: "Estado", filtro: "opciones", render: (c) => (c.activo ? <span className="pill ok">Activo</span> : <span className="pill">Inactivo</span>) },
   ];
 
   return (
@@ -79,8 +79,8 @@ export function Personalizacion() {
 
       {campos === null && !error && <p className="muted">Cargando…</p>}
       {campos && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={campos} claveFila={(c) => c.id} onFila={abrirEditar} vacio="No hay campos personalizados en esta entidad." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["campo", "campos"]} exportarComo="campos-personalizados" columnas={cols} filas={campos} claveFila={(c) => c.id} onFila={abrirEditar} vacio="No hay campos personalizados en esta entidad." />
         </div>
       )}
 

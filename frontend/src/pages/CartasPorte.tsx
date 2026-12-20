@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
+import { cantidad } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import type { Cliente } from "../lib/tipos";
@@ -79,8 +80,8 @@ export function CartasPorte() {
     { clave: "num", titulo: "Número", render: (c) => <strong className="mono">{c.numeroCompleto}</strong> },
     { clave: "dest", titulo: "Destinatario", render: (c) => c.destinatarioNombre },
     { clave: "destino", titulo: "Destino", render: (c) => c.lugarDestino || "—" },
-    { clave: "bultos", titulo: "Bultos", numerica: true, render: (c) => c.totalBultos },
-    { clave: "peso", titulo: "Peso (kg)", numerica: true, render: (c) => c.totalPesoKg },
+    { clave: "bultos", titulo: "Bultos", suma: (t) => cantidad(t), numerica: true, render: (c) => c.totalBultos },
+    { clave: "peso", titulo: "Peso (kg)", suma: (t) => cantidad(t), numerica: true, render: (c) => c.totalPesoKg },
     { clave: "pdf", titulo: "", render: (c) => <a className="btn small ghost" href={`/cartas-porte/${c.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PDF</a> },
   ];
 
@@ -95,8 +96,8 @@ export function CartasPorte() {
       {cartas === null && !error && <p className="muted">Cargando…</p>}
 
       {cartas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={cartas} claveFila={(c) => c.id} vacio="Aún no hay cartas de porte." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["carta de porte", "cartas de porte"]} columnas={columnas} filas={cartas} claveFila={(c) => c.id} vacio="Aún no hay cartas de porte." />
         </div>
       )}
 

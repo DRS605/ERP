@@ -1035,6 +1035,42 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     (página completa, anterior/siguiente, Ctrl S) e informes (`?categoria`, `?informe`). Suite React
     completa en verde (426) y clásica sin cambios.
   - *Sigue:* UI-1c, listas (filtros por columna, orden, suma de lo visible y vista rápida).
+- **UI-1c1 · Listas: orden, filtros por columna, totales, exportación y teclado.**
+  - *Antes:* las 41 listas React eran una tabla fija en el orden del servidor; sin filtros por columna,
+    sin recuento, sin totales y sin exportar (salvo el buscador general de algunas pantallas).
+  - *Ahora (tabla común `components/DataTable.tsx`, lógica pura en `lib/tabla.ts`):*
+    - **Orden** al pulsar la cabecera: de menor a mayor, de mayor a menor y como llega (`aria-sort`).
+      Importes como números, fechas como fechas, textos sin tildes ni mayúsculas y con los números en su
+      orden natural (F-9 antes que F-10); los vacíos, siempre al final.
+    - **Fila de filtros** («Filtrar»): texto que contiene; importes con `> 1000`, `<= 0`, `<> 0`,
+      `100..500`; fechas por día, mes (`03/2026`) o año, con las mismas comparaciones y rangos;
+      desplegable con los valores que hay en las columnas de estado, situación, tipo, clase, medio o uso.
+      Lo que no se entiende se marca en rojo y no filtra. Al recoger la fila se quitan los filtros;
+      «Quitar filtros» los borra sin recogerla.
+    - **Recuento** («12 facturas», «4 de 12 facturas») y **totales del pie** sobre lo que se ve: total en
+      facturas, presupuestos, pedidos de venta y compra, facturas recurrentes; base y total en gastos;
+      pendiente en cobros y pagos; base en el buzón de facturas; adeudos y total en remesas; saldo de
+      cuentas bancarias; capital, cuota y pendiente en financiación; adquisición, amortizado y valor neto
+      en inmovilizado; presupuesto, coste y desviación en proyectos; bultos y peso en cartas de porte;
+      superficie de las fincas.
+    - **Exportar** a CSV lo que se ve, en su orden (separador «;», coma decimal y fechas dd/mm/aaaa para
+      Excel en español; sin las columnas de botones).
+    - **Teclado**: la lista es una sola parada de tabulador; ↑ ↓ Inicio Fin Re Pág/Av Pág recorren las
+      filas e Intro abre.
+    - Artículos avisa cuando la búsqueda trae solo los primeros 200 de más.
+    - En clientes, proveedores, acreedores, comerciales, formas de pago y agricultores el orden y los
+      filtros **se conservan al abrir una ficha y volver**, y anterior/siguiente de la ficha recorre las
+      filas en el orden y con los filtros que se ven.
+    - Preparada la **vista rápida** (panel lateral con el resumen de la fila, que sigue a las flechas;
+      Escape la cierra; doble clic, Intro o «Abrir ficha» abren la ficha), que estrenan clientes y
+      proveedores en UI-1c2.
+  - *Tests:* `lib/tabla.test.tsx` (14: texto de una celda, números y fechas en español, orden, gramática
+    de los filtros, CSV y recuento), `DataTable.test.tsx` (10: orden en los tres sentidos, filtros de
+    texto, importe, fecha y estado con recuento y totales, filtro no válido, exportación, teclado, vista
+    rápida, `useTabla`, sin herramientas), facturas (totales tras filtrar por estado y fecha) y fichas de
+    terceros (orden y filtros que marcan anterior/siguiente y se conservan). Suite React en verde (450).
+  - *Sigue:* UI-1c2, vista rápida de clientes (contacto, riesgo, ventas del ejercicio y últimas
+    facturas) y de proveedores.
 
 ## Hecho y pusheado (últimos incrementos)
 

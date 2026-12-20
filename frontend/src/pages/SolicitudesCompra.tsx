@@ -55,7 +55,7 @@ export function SolicitudesCompra() {
     { clave: "prov", titulo: "Proveedor sugerido", render: (s) => s.proveedorSugerido || "—" },
     { clave: "lineas", titulo: "Líneas", numerica: true, render: (s) => String(s.lineas.length) },
     { clave: "notas", titulo: "Notas", render: (s) => s.notas || "—" },
-    { clave: "estado", titulo: "Estado", render: (s) => estadoPill(s.estado) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (s) => estadoPill(s.estado) },
   ];
 
   return (
@@ -67,8 +67,8 @@ export function SolicitudesCompra() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={lista} claveFila={(s) => s.id} onFila={setDetalle} vacio="No hay solicitudes de compra." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["solicitud", "solicitudes"]} exportarComo="solicitudes-compra" columnas={cols} filas={lista} claveFila={(s) => s.id} onFila={setDetalle} vacio="No hay solicitudes de compra." />
         </div>
       )}
 

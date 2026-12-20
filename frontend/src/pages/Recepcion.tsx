@@ -126,8 +126,8 @@ export function Recepcion() {
     { clave: "archivo", titulo: "Documento", render: (r) => (<span><strong>{r.nombreArchivo}</strong>{r.asuntoCorreo && <div className="muted" style={{ fontSize: 12 }}>{r.asuntoCorreo}</div>}</span>) },
     { clave: "prov", titulo: "Proveedor", render: (r) => r.proveedorTexto ?? <span className="muted">Por revisar</span> },
     { clave: "num", titulo: "Nº factura", render: (r) => r.numeroFactura ?? <span className="muted">—</span> },
-    { clave: "base", titulo: "Base", numerica: true, render: (r) => (r.baseImponible != null ? eur(r.baseImponible) : <span className="muted">—</span>) },
-    { clave: "estado", titulo: "Estado", render: (r) => estadoPill(r.estado) },
+    { clave: "base", titulo: "Base", suma: (t) => eur(t), numerica: true, render: (r) => (r.baseImponible != null ? eur(r.baseImponible) : <span className="muted">—</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado) },
   ];
 
   const yaCerrada = sel && (sel.estado === "Contabilizada" || sel.estado === "Rechazada");
@@ -140,8 +140,8 @@ export function Recepcion() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="El buzón está vacío. Las facturas de proveedor llegan por correo o subida." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["documento", "documentos"]} exportarComo="facturas-recibidas" columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="El buzón está vacío. Las facturas de proveedor llegan por correo o subida." />
         </div>
       )}
 

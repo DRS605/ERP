@@ -59,8 +59,8 @@ export function TiposTercero() {
 
   const columnas: Columna<TipoTercero>[] = [
     { clave: "nombre", titulo: "Nombre", render: (t) => <strong>{t.nombre}</strong> },
-    { clave: "ambito", titulo: "Ámbito", render: (t) => AMBITOS.find((a) => a.valor === t.ambito)?.etiqueta ?? t.ambito },
-    { clave: "estado", titulo: "Estado", render: (t) => (t.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
+    { clave: "ambito", titulo: "Ámbito", filtro: "opciones", render: (t) => AMBITOS.find((a) => a.valor === t.ambito)?.etiqueta ?? t.ambito },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (t) => (t.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
   ];
 
   return (
@@ -74,8 +74,8 @@ export function TiposTercero() {
       {tipos === null && !error && <p className="muted">Cargando…</p>}
 
       {tipos && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={tipos} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Aún no hay tipos de tercero." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["tipo", "tipos"]} exportarComo="tipos-tercero" columnas={columnas} filas={tipos} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Aún no hay tipos de tercero." />
         </div>
       )}
 

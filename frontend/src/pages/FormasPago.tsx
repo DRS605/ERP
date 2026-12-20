@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { etiquetaMedio, etiquetaUso, type FormaPago } from "../lib/formasPago";
 import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
@@ -57,24 +57,26 @@ export function FormasPago() {
     {
       clave: "nombre",
       titulo: "Nombre",
-      render: (f) => (
+      valor: (f) => f.nombre, render: (f) => (
         <>
           <strong>{f.nombre}</strong>
           {!f.activo && <span className="pill err marca-baja">Inactiva</span>}
         </>
       ),
     },
-    { clave: "medio", titulo: "Medio", render: (f) => etiquetaMedio(f.medio) },
-    { clave: "uso", titulo: "Uso", render: (f) => <span className="pill">{etiquetaUso(f.uso)}</span> },
+    { clave: "medio", titulo: "Medio", filtro: "opciones", render: (f) => etiquetaMedio(f.medio) },
+    { clave: "uso", titulo: "Uso", filtro: "opciones", render: (f) => <span className="pill">{etiquetaUso(f.uso)}</span> },
     { clave: "plazos", titulo: "Vencimientos", render: (f) => f.resumenPlazos },
-    { clave: "auto", titulo: "Al emitir", render: (f) => (f.registrarPagoAutomatico ? <span className="pill ok">Se da por cobrado o pagado</span> : "—") },
+    { clave: "auto", titulo: "Al emitir", filtro: "opciones", valor: (f) => (f.registrarPagoAutomatico ? "Sí" : "No"), render: (f) => (f.registrarPagoAutomatico ? <span className="pill ok">Se da por cobrado o pagado</span> : "—") },
   ];
+  // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
+  const tabla = useTabla(columnas, filtradas);
 
   return (
     <>
       <RutaFicha base="/formas-pago" {...ruta} />
       {ficha ? (
-        <FichaEnPagina {...navegacion(filtradas)}>
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
           <FichaFormaPago
             key={ficha.apertura}
             forma={ficha.registro}
@@ -116,8 +118,8 @@ export function FormasPago() {
           {formas && (
             <div className="tarjeta-lista">
               <DataTable
-                columnas={columnas}
-                filas={filtradas}
+                tabla={tabla}
+                nombres={["forma de pago", "formas de pago"]}
                 claveFila={(f) => f.id}
                 onFila={abrir}
                 vacio={busqueda || filtro !== "todas" ? "Ninguna coincide con la búsqueda." : "Aún no hay formas de pago. Crea la primera."}

@@ -426,6 +426,30 @@ describe("Ficha de cliente con pestañas", () => {
     expect(await screen.findByRole("region", { name: nombre! })).toBeInTheDocument();
   });
 
+  it("el orden y los filtros de la lista marcan el anterior y el siguiente y se conservan al volver de la ficha", async () => {
+    montar(<Clientes />);
+    await screen.findByText("Bar La Plaza");
+    const razon = screen.getByRole("columnheader", { name: /Razón social/ });
+    fireEvent.click(within(razon).getByRole("button"));
+    expect(razon).toHaveAttribute("aria-sort", "ascending");
+    fireEvent.click(screen.getByText("Bar La Plaza"));
+    expect(within(screen.getByRole("region", { name: "Bar La Plaza" })).getByText("1 de 2")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("region")).getByRole("button", { name: "Registro siguiente" }));
+    expect(await screen.findByRole("region", { name: "Plataforma Norte" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("region")).getByRole("button", { name: "Cancelar" }));
+
+    expect(await screen.findByRole("columnheader", { name: /Razón social/ })).toHaveAttribute("aria-sort", "ascending");
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+    fireEvent.change(screen.getByLabelText("Filtrar Población"), { target: { value: "valen" } });
+    expect(screen.getByText("1 de 2 clientes")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Mercados Levante SA"));
+    // Con el filtro solo se ve este: no hay anterior ni siguiente.
+    expect(within(screen.getByRole("region", { name: "Plataforma Norte" })).queryByRole("button", { name: "Registro siguiente" })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("region")).getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByLabelText("Filtrar Población")).toHaveValue("valen");
+    expect(screen.queryByText("Bar La Plaza")).not.toBeInTheDocument();
+  });
+
   it("Ctrl S guarda la ficha abierta", async () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Bar La Plaza"));

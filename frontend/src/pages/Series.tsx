@@ -60,7 +60,7 @@ export function Series() {
   const etiqueta = (t: TipoDocumento) => TIPOS.find((x) => x.valor === t)?.etiqueta ?? t;
 
   const columnas: Columna<Serie>[] = [
-    { clave: "tipo", titulo: "Tipo de documento", render: (s) => <strong>{etiqueta(s.tipoDocumento)}</strong> },
+    { clave: "tipo", titulo: "Tipo de documento", filtro: "opciones", render: (s) => <strong>{etiqueta(s.tipoDocumento)}</strong> },
     { clave: "ej", titulo: "Ejercicio", numerica: true, render: (s) => s.ejercicio },
     { clave: "prefijo", titulo: "Prefijo", render: (s) => <span className="mono">{s.prefijo || "—"}</span> },
     { clave: "sig", titulo: "Siguiente nº", numerica: true, render: (s) => s.siguienteNumero },
@@ -77,8 +77,8 @@ export function Series() {
       {series === null && !error && <p className="muted">Cargando…</p>}
 
       {series && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={series} claveFila={(s) => s.id} vacio="Aún no hay series. Crea una por tipo de documento y ejercicio." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["serie", "series"]} columnas={columnas} filas={series} claveFila={(s) => s.id} vacio="Aún no hay series. Crea una por tipo de documento y ejercicio." />
         </div>
       )}
 

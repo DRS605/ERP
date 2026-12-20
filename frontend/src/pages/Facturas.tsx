@@ -347,8 +347,8 @@ export function Facturas() {
     { clave: "num", titulo: "Número", render: (f) => <strong className="mono">{f.numeroCompleto}</strong> },
     { clave: "cliente", titulo: "Cliente", render: (f) => f.clienteNombre },
     { clave: "fecha", titulo: "Emisión", render: (f) => fecha(f.fechaEmision) },
-    { clave: "estado", titulo: "Estado", render: (f) => estadoPill(f.estado) },
-    { clave: "total", titulo: "Total", numerica: true, render: (f) => <strong>{eur(f.total)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (f) => estadoPill(f.estado) },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (f) => <strong>{eur(f.total)}</strong> },
   ];
 
   return (
@@ -361,8 +361,8 @@ export function Facturas() {
       {facturas === null && !error && <p className="muted">Cargando…</p>}
 
       {facturas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={facturas} claveFila={(f) => f.id} onFila={abrir} vacio="Aún no hay facturas." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["factura", "facturas"]} columnas={columnas} filas={facturas} claveFila={(f) => f.id} onFila={abrir} vacio="Aún no hay facturas." />
         </div>
       )}
 

@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
+import { fechaIso } from "../lib/tabla";
 import { Modal } from "../components/Modal";
 import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
 import type { RegimenIvaProveedor } from "../lib/tipos";
@@ -217,7 +218,7 @@ export function Gastos() {
   const columnas: Columna<Gasto>[] = [
     { clave: "fecha", titulo: "Fecha", render: (g) => fecha(g.fecha) },
     {
-      clave: "vence", titulo: "Vence", render: (g) => {
+      clave: "vence", titulo: "Vence", valor: (g) => fechaIso((g.vencimientos ?? [])[0]?.fecha ?? g.fechaVencimiento ?? g.fecha), render: (g) => {
         const plazos = g.vencimientos ?? [];
         return (
           <div>
@@ -243,10 +244,10 @@ export function Gastos() {
         </div>
       ),
     },
-    { clave: "base", titulo: "Base", numerica: true, render: (g) => eur(g.baseImponible) },
+    { clave: "base", titulo: "Base", suma: (t) => eur(t), numerica: true, render: (g) => eur(g.baseImponible) },
     { clave: "iva", titulo: "IVA", numerica: true, render: (g) => `${g.porcentajeIva}%` },
-    { clave: "total", titulo: "Total", numerica: true, render: (g) => <strong>{eur(g.total)}</strong> },
-    { clave: "estado", titulo: "Estado", render: (g) => <span className={`pill ${ESTADOS[g.estado]?.clase ?? "ok"}`}>{ESTADOS[g.estado]?.texto ?? g.estado}</span> },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (g) => <strong>{eur(g.total)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (g) => <span className={`pill ${ESTADOS[g.estado]?.clase ?? "ok"}`}>{ESTADOS[g.estado]?.texto ?? g.estado}</span> },
   ];
 
   return (
@@ -258,8 +259,8 @@ export function Gastos() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {gastos === null && !error && <p className="muted">Cargando…</p>}
       {gastos && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={gastos} claveFila={(g) => g.id} onFila={setDetalle} vacio="Aún no hay gastos." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["gasto", "gastos"]} columnas={columnas} filas={gastos} claveFila={(g) => g.id} onFila={setDetalle} vacio="Aún no hay gastos." />
         </div>
       )}
 

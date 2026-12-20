@@ -95,7 +95,7 @@ export function CuentasBancarias() {
     { clave: "alias", titulo: "Alias", render: (c) => (<span><strong>{c.alias}</strong>{c.predeterminada && <span className="pill ok" style={{ marginLeft: 8 }}>Predeterminada</span>}</span>) },
     { clave: "iban", titulo: "IBAN", render: (c) => <span className="mono muted">{c.iban}</span> },
     { clave: "banco", titulo: "Banco", render: (c) => c.banco ?? <span className="muted">—</span> },
-    { clave: "saldo", titulo: "Saldo", numerica: true, render: (c) => <strong>{eur(c.saldoActual)}</strong> },
+    { clave: "saldo", titulo: "Saldo", suma: (t) => eur(t), numerica: true, render: (c) => <strong>{eur(c.saldoActual)}</strong> },
   ];
 
   return (
@@ -107,8 +107,8 @@ export function CuentasBancarias() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {cuentas === null && !error && <p className="muted">Cargando…</p>}
       {cuentas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay cuentas bancarias." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["cuenta", "cuentas"]} exportarComo="cuentas-bancarias" columnas={columnas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay cuentas bancarias." />
         </div>
       )}
 

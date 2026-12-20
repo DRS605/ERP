@@ -189,8 +189,8 @@ export function PedidosCompra() {
     { clave: "num", titulo: "Nº", render: (p) => <strong className="mono">{p.numeroCompleto}</strong> },
     { clave: "prov", titulo: "Proveedor", render: (p) => quienEs(p) },
     { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fecha) },
-    { clave: "total", titulo: "Total", numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
-    { clave: "estado", titulo: "Estado", render: (p) => estadoPill(p.estado) },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (p) => estadoPill(p.estado) },
   ];
 
   return (
@@ -202,8 +202,8 @@ export function PedidosCompra() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {pedidos === null && !error && <p className="muted">Cargando…</p>}
       {pedidos && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={pedidos} claveFila={(p) => p.id} onFila={setDetalle} vacio="No hay pedidos de compra." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["pedido", "pedidos"]} exportarComo="pedidos-compra" columnas={cols} filas={pedidos} claveFila={(p) => p.id} onFila={setDetalle} vacio="No hay pedidos de compra." />
         </div>
       )}
 

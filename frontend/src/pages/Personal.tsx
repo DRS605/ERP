@@ -40,7 +40,7 @@ export function Personal() {
     { clave: "nombre", titulo: "Nombre", render: (p) => <strong>{p.nombre}</strong> },
     { clave: "puesto", titulo: "Puesto", render: (p) => p.puesto || "—" },
     { clave: "tarifa", titulo: "Tarifa/hora", numerica: true, render: (p) => eur(p.tarifaHora) },
-    { clave: "activo", titulo: "Estado", render: (p) => (p.activo ? <span className="pill ok">Activo</span> : <span className="pill">Baja</span>) },
+    { clave: "activo", titulo: "Estado", filtro: "opciones", render: (p) => (p.activo ? <span className="pill ok">Activo</span> : <span className="pill">Baja</span>) },
   ];
 
   return (
@@ -52,8 +52,8 @@ export function Personal() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={lista} claveFila={(p) => p.id} onFila={abrirEditar} vacio="No hay personal registrado." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["persona", "personas"]} exportarComo="personal" columnas={cols} filas={lista} claveFila={(p) => p.id} onFila={abrirEditar} vacio="No hay personal registrado." />
         </div>
       )}
 

@@ -65,10 +65,10 @@ export function FacturasRecurrentes() {
   const cols: Columna<Resumen>[] = [
     { clave: "nombre", titulo: "Nombre", render: (r) => <strong>{r.nombre}</strong> },
     { clave: "cli", titulo: "Cliente", render: (r) => r.clienteNombre },
-    { clave: "per", titulo: "Periodicidad", render: (r) => r.periodicidad },
+    { clave: "per", titulo: "Periodicidad", filtro: "opciones", render: (r) => r.periodicidad },
     { clave: "prox", titulo: "Próxima emisión", render: (r) => fecha(r.proximaEmision) },
-    { clave: "total", titulo: "Total", numerica: true, render: (r) => eur(r.total) },
-    { clave: "estado", titulo: "Estado", render: (r) => (r.activa ? <span className="pill ok">Activa</span> : <span className="pill">Pausada</span>) },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (r) => eur(r.total) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => (r.activa ? <span className="pill ok">Activa</span> : <span className="pill">Pausada</span>) },
     { clave: "acc", titulo: "", render: (r) => <button className="btn small ghost" onClick={(e) => { e.stopPropagation(); cambiarEstado(r); }}>{r.activa ? "Pausar" : "Activar"}</button> },
   ];
 
@@ -84,8 +84,8 @@ export function FacturasRecurrentes() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={lista} claveFila={(r) => r.id} vacio="No hay facturas recurrentes." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["factura recurrente", "facturas recurrentes"]} columnas={cols} filas={lista} claveFila={(r) => r.id} vacio="No hay facturas recurrentes." />
         </div>
       )}
 

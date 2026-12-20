@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { Campo, ErrorFicha, Ficha, FichaEnPagina, SelectorMaestro } from "../components/Ficha";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
@@ -214,10 +214,12 @@ export function Agricultores() {
     { clave: "comercial", titulo: "Explotación", render: (a) => a.nombreComercial || "—" },
     { clave: "nif", titulo: "NIF", render: (a) => <span className="mono">{a.nifFiscal ?? "—"}</span> },
     { clave: "pob", titulo: "Población", render: (a) => a.poblacion || "—" },
-    { clave: "socio", titulo: "Socio", render: (a) => (a.esSocio ? <span className="pill ok">Socio {a.numeroSocio ?? ""}</span> : "—") },
+    { clave: "socio", titulo: "Socio", valor: (a) => (a.esSocio ? a.numeroSocio || "Socio" : null), render: (a) => (a.esSocio ? <span className="pill ok">Socio {a.numeroSocio ?? ""}</span> : "—") },
     { clave: "irpf", titulo: "IRPF", numerica: true, render: (a) => (a.porcentajeIrpfDefecto ? `${a.porcentajeIrpfDefecto}%` : "—") },
-    { clave: "estado", titulo: "Estado", render: (a) => (a.activo === false ? <span className="pill err">De baja</span> : <span className="pill ok">Activo</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (a) => (a.activo === false ? <span className="pill err">De baja</span> : <span className="pill ok">Activo</span>) },
   ];
+  // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
+  const tabla = useTabla(columnas, filtrados);
 
   const titulo = editando ? editando.nombreComercial || editando.nombre : "Nuevo agricultor";
   const subtitulo = editando ? (
@@ -349,7 +351,7 @@ export function Agricultores() {
     <>
       <RutaFicha base="/agricultores" {...ruta} />
       {ficha ? (
-        <FichaEnPagina {...navegacion(filtrados)}>
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
           <Ficha key={ficha.apertura} titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={cerrar} inicial={ficha.consulta.get("pestana") ?? undefined} />
         </FichaEnPagina>
       ) : (
@@ -368,8 +370,8 @@ export function Agricultores() {
           {lista && (
             <div className="tarjeta-lista">
               <DataTable
-                columnas={columnas}
-                filas={filtrados}
+                tabla={tabla}
+                nombres={["agricultor", "agricultores"]}
                 claveFila={(a) => a.id}
                 onFila={abrirEdicion}
                 vacio={busqueda ? "Ningún agricultor coincide con la búsqueda." : "Aún no hay agricultores ni socios. Da de alta el primero."}

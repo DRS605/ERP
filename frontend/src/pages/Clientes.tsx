@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { ESTADOS_RIESGO } from "../components/RiesgoCliente";
 import { MarcaBloqueo, tieneBloqueo, useBloqueosVigentes } from "../components/BloqueosTercero";
 import { eur } from "../lib/format";
@@ -54,11 +54,11 @@ export function Clientes() {
     { clave: "comercial", titulo: "Nombre comercial", render: (c) => c.nombreComercial || "—" },
     { clave: "nif", titulo: "NIF", render: (c) => <span className="mono">{c.nifFiscal ?? c.nifIva ?? "—"}</span> },
     { clave: "poblacion", titulo: "Población", render: (c) => c.poblacion || "—" },
-    { clave: "re", titulo: "Recargo eq.", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
+    { clave: "re", titulo: "Recargo eq.", filtro: "opciones", render: (c) => (c.recargoEquivalencia ? <span className="pill warn">Sí</span> : "—") },
     {
       clave: "riesgo",
       titulo: "Riesgo",
-      render: (c) => {
+      filtro: "numero", valor: (c) => riesgos.get(c.id)?.riesgo ?? null, render: (c) => {
         const r = riesgos.get(c.id);
         if (!r) return "—";
         const estado = ESTADOS_RIESGO[r.estado];
@@ -74,7 +74,7 @@ export function Clientes() {
     {
       clave: "estado",
       titulo: "Estado",
-      render: (c) => (
+      filtro: "opciones", valor: (c) => (c.activo === false ? "De baja" : c.esPotencial ? "Potencial" : "Activo"), render: (c) => (
         <span className="marcas">
           {c.activo === false ? <span className="pill err">De baja</span> : c.esPotencial ? <span className="pill warn">Potencial</span> : <span className="pill ok">Activo</span>}
           {c.sujetoId && <MarcaBloqueo rol="cliente" lista={bloqueos.get(c.sujetoId) ?? []} />}
@@ -82,12 +82,14 @@ export function Clientes() {
       ),
     },
   ];
+  // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
+  const tabla = useTabla(columnas, filtrados);
 
   return (
     <>
       <RutaFicha base="/clientes" {...ruta} />
       {ficha ? (
-        <FichaEnPagina {...navegacion(filtrados)}>
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
           <FichaCliente
             key={ficha.apertura}
             cliente={ficha.registro}
@@ -125,8 +127,8 @@ export function Clientes() {
           {clientes && (
             <div className="tarjeta-lista">
               <DataTable
-                columnas={columnas}
-                filas={filtrados}
+                tabla={tabla}
+                nombres={["cliente", "clientes"]}
                 claveFila={(c) => c.id}
                 onFila={abrirEdicion}
                 vacio={

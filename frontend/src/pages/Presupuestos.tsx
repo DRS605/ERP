@@ -138,8 +138,8 @@ export function Presupuestos() {
     { clave: "cliente", titulo: "Cliente", render: (r) => r.clienteNombre },
     { clave: "fecha", titulo: "Fecha", render: (r) => fecha(r.fecha) },
     { clave: "validez", titulo: "Validez", render: (r) => fecha(r.validez) },
-    { clave: "estado", titulo: "Estado", render: (r) => estadoPill(r.estado, r.pedidoVentaId) },
-    { clave: "total", titulo: "Total", numerica: true, render: (r) => <strong>{eur(r.total)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado, r.pedidoVentaId) },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (r) => <strong>{eur(r.total)}</strong> },
   ];
 
   const pendiente = detalle && detalle.estado !== "Aceptado" && detalle.estado !== "Rechazado" && detalle.estado !== "Facturado";
@@ -153,8 +153,8 @@ export function Presupuestos() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="Aún no hay presupuestos." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["presupuesto", "presupuestos"]} columnas={columnas} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="Aún no hay presupuestos." />
         </div>
       )}
 

@@ -63,8 +63,8 @@ export function Cobros() {
     { clave: "cliente", titulo: "Cliente", render: (v) => v.clienteNombre },
     { clave: "plazo", titulo: "Plazo", render: (v) => (v.totalPlazos > 1 ? `${v.numero}/${v.totalPlazos}` : "—") },
     { clave: "venc", titulo: "Vencimiento", render: (v) => fecha(v.fecha) },
-    { clave: "tramo", titulo: "Situación", render: (v) => tramoPill(v) },
-    { clave: "pend", titulo: "Pendiente", numerica: true, render: (v) => <strong>{eur(v.pendiente)}</strong> },
+    { clave: "tramo", titulo: "Situación", filtro: "opciones", valor: (v) => (v.diasVencido > 0 ? "Vencido" : "Al día"), render: (v) => tramoPill(v) },
+    { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, render: (v) => <strong>{eur(v.pendiente)}</strong> },
   ];
 
   return (
@@ -76,8 +76,8 @@ export function Cobros() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {cartera === null && !error && <p className="muted">Cargando…</p>}
       {cartera && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={cartera.vencimientos} claveFila={(v) => `${v.facturaId}-${v.numero}`} onFila={abrirCobro} vacio="No hay cobros pendientes." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["vencimiento", "vencimientos"]} exportarComo="cobros-pendientes" columnas={columnas} filas={cartera.vencimientos} claveFila={(v) => `${v.facturaId}-${v.numero}`} onFila={abrirCobro} vacio="No hay cobros pendientes." />
         </div>
       )}
 

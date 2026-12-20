@@ -53,7 +53,7 @@ export function CentrosCoste() {
   const columnas: Columna<CentroCoste>[] = [
     { clave: "codigo", titulo: "Código", render: (c) => <strong className="mono">{c.codigo}</strong> },
     { clave: "nombre", titulo: "Nombre", render: (c) => c.nombre },
-    { clave: "estado", titulo: "Estado", render: (c) => (c.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (c) => (c.activo ? <span className="pill ok">Activo</span> : <span className="muted">Inactivo</span>) },
   ];
 
   return (
@@ -67,8 +67,8 @@ export function CentrosCoste() {
       {centros === null && !error && <p className="muted">Cargando…</p>}
 
       {centros && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={centros} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay centros de coste." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["centro de coste", "centros de coste"]} columnas={columnas} filas={centros} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay centros de coste." />
         </div>
       )}
 

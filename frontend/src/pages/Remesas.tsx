@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { eur, fecha } from "../lib/format";
+import { eur, fecha, cantidad } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { etiquetaMedio, type MedioPago } from "../lib/formasPago";
 
@@ -254,10 +254,10 @@ export function Remesas() {
     { clave: "num", titulo: "Nº", render: (r) => <strong>{r.numero}</strong> },
     { clave: "fecha", titulo: "Generada", render: (r) => fecha(r.creadoEn.slice(0, 10)) },
     { clave: "cargo", titulo: "Primer cargo", render: (r) => (r.fechaCargo ? fecha(r.fechaCargo) : "—") },
-    { clave: "formato", titulo: "Formato", render: (r) => (r.formato === "SepaXml" ? `SEPA ${r.esquema}` : "Cuaderno 19") },
-    { clave: "adeudos", titulo: "Adeudos", numerica: true, render: (r) => (r.devueltos > 0 ? `${r.numeroAdeudos} (${r.devueltos} dev.)` : String(r.numeroAdeudos)) },
-    { clave: "total", titulo: "Total", numerica: true, render: (r) => eur(r.total) },
-    { clave: "estado", titulo: "Estado", render: (r) => estadoRemesa(r.estado) },
+    { clave: "formato", titulo: "Formato", filtro: "opciones", render: (r) => (r.formato === "SepaXml" ? `SEPA ${r.esquema}` : "Cuaderno 19") },
+    { clave: "adeudos", titulo: "Adeudos", suma: (t) => cantidad(t), numerica: true, render: (r) => (r.devueltos > 0 ? `${r.numeroAdeudos} (${r.devueltos} dev.)` : String(r.numeroAdeudos)) },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (r) => eur(r.total) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoRemesa(r.estado) },
   ];
 
   const formatos = pestana === "adeudos"
@@ -402,8 +402,8 @@ export function Remesas() {
         <>
           {remesas === null && !error && <p className="muted">Cargando…</p>}
           {remesas && (
-            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" }}>
-              <DataTable columnas={colsRemesas} filas={remesas} claveFila={(r) => r.id} onFila={(r) => abrirRemesa(r.id)} vacio="Aún no se ha generado ninguna remesa de adeudos." />
+            <div className="tarjeta-lista">
+              <DataTable nombres={["remesa", "remesas"]} columnas={colsRemesas} filas={remesas} claveFila={(r) => r.id} onFila={(r) => abrirRemesa(r.id)} vacio="Aún no se ha generado ninguna remesa de adeudos." />
             </div>
           )}
           {detalle && (

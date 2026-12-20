@@ -93,10 +93,10 @@ export function Proyectos() {
     { clave: "num", titulo: "Nº", render: (p) => <strong className="mono">{p.ejercicio}/{p.numero}</strong> },
     { clave: "nombre", titulo: "Proyecto", render: (p) => <strong>{p.nombre}</strong> },
     { clave: "cli", titulo: "Cliente", render: (p) => p.clienteNombre || (p.clienteId ? nombreCli.get(p.clienteId) : "") || "—" },
-    { clave: "pres", titulo: "Presupuesto", numerica: true, render: (p) => eur(p.presupuesto) },
-    { clave: "coste", titulo: "Coste real", numerica: true, render: (p) => eur(p.costeReal) },
-    { clave: "desv", titulo: "Desviación", numerica: true, render: (p) => <span style={{ color: p.desviacion < 0 ? "var(--neg)" : undefined }}>{eur(p.desviacion)}</span> },
-    { clave: "estado", titulo: "Estado", render: (p) => estadoPill(p.estado) },
+    { clave: "pres", titulo: "Presupuesto", suma: (t) => eur(t), numerica: true, render: (p) => eur(p.presupuesto) },
+    { clave: "coste", titulo: "Coste real", suma: (t) => eur(t), numerica: true, render: (p) => eur(p.costeReal) },
+    { clave: "desv", titulo: "Desviación", suma: (t) => eur(t), numerica: true, render: (p) => <span style={{ color: p.desviacion < 0 ? "var(--neg)" : undefined }}>{eur(p.desviacion)}</span> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (p) => estadoPill(p.estado) },
   ];
 
   return (
@@ -118,8 +118,8 @@ export function Proyectos() {
 
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={lista} claveFila={(p) => p.id} onFila={(p) => verDetalle(p.id)} vacio="No hay proyectos." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["proyecto", "proyectos"]} columnas={cols} filas={lista} claveFila={(p) => p.id} onFila={(p) => verDetalle(p.id)} vacio="No hay proyectos." />
         </div>
       )}
 

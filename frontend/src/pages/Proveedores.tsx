@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { DataTable, type Columna } from "../components/DataTable";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { MarcaBloqueo, tieneBloqueo, useBloqueosVigentes } from "../components/BloqueosTercero";
 import type { DescripcionTipoAcreedor, Proveedor, TipoAcreedor } from "../lib/tipos";
 import { FichaEnPagina } from "../components/Ficha";
@@ -72,7 +72,7 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
     {
       clave: "nombre",
       titulo: "Razón social",
-      render: (p) => (
+      valor: (p) => p.nombre, render: (p) => (
         <>
           <strong>{p.nombre}</strong>
           {p.activo === false && <span className="pill err marca-baja">De baja</span>}
@@ -86,16 +86,18 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
     {
       clave: "clase",
       titulo: "Clase",
-      render: (p) => <span className="pill">{p.esAcreedor ? (p.tipoAcreedor ? `Acreedor · ${nombreTipo(p.tipoAcreedor)}` : "Acreedor") : "Proveedor"}</span>,
+      filtro: "opciones", render: (p) => <span className="pill">{p.esAcreedor ? (p.tipoAcreedor ? `Acreedor · ${nombreTipo(p.tipoAcreedor)}` : "Acreedor") : "Proveedor"}</span>,
     },
     { clave: "irpf", titulo: "IRPF", numerica: true, render: (p) => (p.porcentajeIrpfDefecto ? `${p.porcentajeIrpfDefecto}% · ${p.claveRetencion ?? "G01"}` : "—") },
   ];
+  // Orden y filtros de la tabla: se conservan al abrir una ficha y marcan el anterior y el siguiente.
+  const tabla = useTabla(columnas, filtrados);
 
   return (
     <>
       <RutaFicha base={base} {...ruta} />
       {ficha ? (
-        <FichaEnPagina {...navegacion(filtrados)}>
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
           <FichaProveedor
             key={ficha.apertura}
             proveedor={ficha.registro}
@@ -150,8 +152,8 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
           {proveedores && (
             <div className="tarjeta-lista">
               <DataTable
-                columnas={columnas}
-                filas={filtrados}
+                tabla={tabla}
+                nombres={clase === "acreedores" ? ["acreedor", "acreedores"] : ["proveedor", "proveedores"]}
                 claveFila={(p) => p.id}
                 onFila={abrirEdicion}
                 vacio={

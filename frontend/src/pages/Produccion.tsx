@@ -66,7 +66,7 @@ export function Produccion() {
     { clave: "prod", titulo: "Artículo", render: (o) => <strong>{o.productoNombre}</strong> },
     { clave: "cant", titulo: "Cantidad", numerica: true, render: (o) => cantidad(o.cantidad) },
     { clave: "fecha", titulo: "Fecha", render: (o) => fecha(o.fecha) },
-    { clave: "estado", titulo: "Estado", render: (o) => estadoPill(o.estado) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (o) => estadoPill(o.estado) },
   ];
 
   return (
@@ -78,8 +78,8 @@ export function Produccion() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {ordenes === null && !error && <p className="muted">Cargando…</p>}
       {ordenes && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={ordenes} claveFila={(o) => o.id} onFila={verDetalle} vacio="No hay órdenes de fabricación." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["orden", "órdenes"]} exportarComo="ordenes-fabricacion" columnas={cols} filas={ordenes} claveFila={(o) => o.id} onFila={verDetalle} vacio="No hay órdenes de fabricación." />
         </div>
       )}
 

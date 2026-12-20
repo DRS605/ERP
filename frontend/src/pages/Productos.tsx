@@ -199,15 +199,14 @@ export function Productos() {
         <button className={incluirInactivos ? "btn small ghost" : "btn small secondary"} onClick={() => setIncluirInactivos((v) => !v)}>
           {incluirInactivos ? "Mostrando inactivos" : "Incluir inactivos"}
         </button>
-        {pagina && <span className="muted" style={{ fontSize: 12.5, marginLeft: "auto" }}>{pagina.total} artículo{pagina.total === 1 ? "" : "s"}</span>}
       </div>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {productos === null && !error && <p className="muted">Cargando…</p>}
 
       {productos && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={productos} claveFila={(p) => p.id} onFila={abrirEdicion} vacio="Sin artículos." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["artículo", "artículos"]} totalEnServidor={pagina?.total} columnas={columnas} filas={productos} claveFila={(p) => p.id} onFila={abrirEdicion} vacio="Sin artículos." />
         </div>
       )}
 

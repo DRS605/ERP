@@ -133,8 +133,8 @@ export function TiposIva() {
     { clave: "codigo", titulo: "Código", render: (t) => <strong className="mono">{t.codigo}</strong> },
     { clave: "nombre", titulo: "Nombre", render: (t) => t.nombre },
     { clave: "pct", titulo: "%", numerica: true, render: (t) => (t.repercute ? `${t.porcentaje}%` : "—") },
-    { clave: "clase", titulo: "Clase", render: (t) => CLASES.find((c) => c.valor === t.clase)?.etiqueta ?? t.clase },
-    { clave: "estado", titulo: "Estado", render: (t) => (t.activo ? <span className="pill">Activo</span> : <span className="muted">Inactivo</span>) },
+    { clave: "clase", titulo: "Clase", filtro: "opciones", render: (t) => CLASES.find((c) => c.valor === t.clase)?.etiqueta ?? t.clase },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (t) => (t.activo ? <span className="pill">Activo</span> : <span className="muted">Inactivo</span>) },
   ];
 
   return (
@@ -148,8 +148,8 @@ export function TiposIva() {
       {tipos === null && !error && <p className="muted">Cargando…</p>}
 
       {tipos && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={tipos} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Sin tipos de IVA." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["tipo de IVA", "tipos de IVA"]} exportarComo="tipos-iva" columnas={columnas} filas={tipos} claveFila={(t) => t.id} onFila={abrirEdicion} vacio="Sin tipos de IVA." />
         </div>
       )}
 

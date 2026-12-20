@@ -75,7 +75,7 @@ export function Contabilidad() {
     { clave: "num", titulo: "Nº", numerica: true, render: (a) => <strong className="mono">{a.numero}</strong> },
     { clave: "fecha", titulo: "Fecha", render: (a) => fecha(a.fecha) },
     { clave: "concepto", titulo: "Concepto", render: (a) => a.concepto },
-    { clave: "origen", titulo: "Origen", render: (a) => <span className="pill">{a.origen}</span> },
+    { clave: "origen", titulo: "Origen", filtro: "opciones", render: (a) => <span className="pill">{a.origen}</span> },
     { clave: "total", titulo: "Importe", numerica: true, render: (a) => <strong>{eur(a.total)}</strong> },
   ];
   const colCuentas: Columna<Cuenta>[] = [
@@ -100,15 +100,15 @@ export function Contabilidad() {
 
       {tab === "diario" && (
         diario === null ? <p className="muted">Cargando…</p> : (
-          <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-            <DataTable columnas={colDiario} filas={diario} claveFila={(a) => a.id} onFila={setAsiento} vacio="El diario está vacío." />
+          <div className="tarjeta-lista">
+            <DataTable nombres={["asiento", "asientos"]} exportarComo="diario" columnas={colDiario} filas={diario} claveFila={(a) => a.id} onFila={setAsiento} vacio="El diario está vacío." />
           </div>
         )
       )}
       {tab === "cuentas" && (
         cuentas === null ? <p className="muted">Cargando…</p> : (
-          <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-            <DataTable columnas={colCuentas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirMayor} vacio="Sin cuentas en el plan contable." />
+          <div className="tarjeta-lista">
+            <DataTable nombres={["cuenta", "cuentas"]} exportarComo="plan-de-cuentas" columnas={colCuentas} filas={cuentas} claveFila={(c) => c.id} onFila={abrirMayor} vacio="Sin cuentas en el plan contable." />
           </div>
         )
       )}

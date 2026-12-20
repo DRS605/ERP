@@ -84,7 +84,7 @@ export function Agro() {
     { clave: "nombre", titulo: "Nombre", render: (f) => f.nombre },
     { clave: "prov", titulo: "Provincia", render: (f) => f.provincia || "—" },
     { clave: "sigpac", titulo: "Ref. SIGPAC", render: (f) => f.referenciaSigpac || "—" },
-    { clave: "sup", titulo: "Superficie (ha)", numerica: true, render: (f) => (f.superficieHa != null ? cantidad(f.superficieHa) : "—") },
+    { clave: "sup", titulo: "Superficie (ha)", suma: (t) => cantidad(t), numerica: true, render: (f) => (f.superficieHa != null ? cantidad(f.superficieHa) : "—") },
   ];
   const colsPartidas: Columna<Partida>[] = [
     { clave: "codigo", titulo: "Código", render: (p) => <strong className="mono">{p.codigo}</strong> },
@@ -112,14 +112,14 @@ export function Agro() {
       </div>
 
       {tab === "fincas" && (fincas === null ? <p className="muted">Cargando…</p> : (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={colsFincas} filas={fincas} claveFila={(f) => f.id} vacio="No hay fincas registradas." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["finca", "fincas"]} columnas={colsFincas} filas={fincas} claveFila={(f) => f.id} vacio="No hay fincas registradas." />
         </div>
       ))}
 
       {tab === "partidas" && (partidas === null ? <p className="muted">Cargando…</p> : (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={colsPartidas} filas={partidas} claveFila={(p) => p.id} onFila={verPartida} vacio="No hay partidas de campo." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["partida", "partidas"]} columnas={colsPartidas} filas={partidas} claveFila={(p) => p.id} onFila={verPartida} vacio="No hay partidas de campo." />
         </div>
       ))}
 

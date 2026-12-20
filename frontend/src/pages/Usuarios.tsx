@@ -70,8 +70,8 @@ export function Usuarios() {
   const columnas: Columna<Miembro>[] = [
     { clave: "nombre", titulo: "Usuario", render: (m) => (<span><strong>{m.nombre || m.email}</strong>{m.esYo && <span className="pill" style={{ marginLeft: 8 }}>Tú</span>}</span>) },
     { clave: "email", titulo: "Email", render: (m) => <span className="muted">{m.email}</span> },
-    { clave: "rol", titulo: "Rol", render: (m) => m.rolNombre },
-    { clave: "estado", titulo: "Estado", render: (m) => (m.estado === "Activa" ? <span className="pill ok">Activo</span> : <span className="pill warn">{m.estado}</span>) },
+    { clave: "rol", titulo: "Rol", filtro: "opciones", render: (m) => m.rolNombre },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (m) => (m.estado === "Activa" ? <span className="pill ok">Activo</span> : <span className="pill warn">{m.estado}</span>) },
   ];
 
   return (
@@ -85,8 +85,8 @@ export function Usuarios() {
       {miembros === null && !error && <p className="muted">Cargando…</p>}
 
       {miembros && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={miembros} claveFila={(m) => m.usuarioId} onFila={abrirGestion} vacio="Sin usuarios." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["usuario", "usuarios"]} columnas={columnas} filas={miembros} claveFila={(m) => m.usuarioId} onFila={abrirGestion} vacio="Sin usuarios." />
         </div>
       )}
 

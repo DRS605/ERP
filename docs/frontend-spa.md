@@ -71,6 +71,32 @@ En producción se sirve el build ya compilado; basta con `dotnet run` en la API.
 - `useConsulta()` lee la consulta de la dirección (vacía sin router): `?pestana=` en las fichas,
   `?categoria=`/`?informe=` en Informes.
 
+## Listas (UI-1c)
+
+Todas las listas usan `components/DataTable.tsx`; la lógica sin React (valor de cada celda, orden,
+filtros, CSV) está en `lib/tabla.ts`.
+
+- **Columna** (`Columna<T>`): `clave`, `titulo`, `render` y, si hace falta:
+  - `numerica` (alinea a la derecha y filtra como importe);
+  - `valor(fila)`: con qué se ordena, filtra, suma y exporta. Sin él se usa el **texto que se ve** en la
+    celda (los elementos HTML; los componentes no se recorren): «1.272,00 €» y «21%» como números en las
+    columnas numéricas, «01/09/2026» como fecha y «—» como vacío. Hace falta cuando la celda junta varias
+    cosas (nombre con la marca «De baja», vencimiento con «2 plazos») o lo que se ve no es el dato (riesgo
+    con límite);
+  - `filtro`: `"opciones"` para un desplegable con los valores presentes (estados, tipos), `"numero"`,
+    `"fecha"`, `"texto"` o `false`; sin él se deduce (número, fecha si todos lo son, texto);
+  - `suma(total)`: pinta el total de lo que se ve en el pie (`(t) => eur(t)`);
+  - `sinOrden`, `sinExportar`. Una columna **sin título** (botones de la fila) no ordena, no filtra ni se
+    exporta.
+- **Tabla**: `columnas`, `filas`, `claveFila`, `onFila`, `vacio`, `nombres={["factura", "facturas"]}`
+  (recuento y nombre del CSV), `exportarComo`, `totalEnServidor` (lista que trae solo una parte),
+  `sinHerramientas`, `vistaRapida(fila)` y `etiquetaFila(fila)`.
+- **`useTabla(columnas, filas)`** en la página, y `<DataTable tabla={tabla} …>`, cuando la página necesita
+  las filas como se ven (`tabla.visibles`) o conservar orden y filtros mientras la lista no está montada:
+  así lo hacen las listas con ficha a página completa (`<FichaEnPagina {...navegacion(tabla.visibles)}>`).
+- Con `vistaRapida`, el clic en una fila abre el panel lateral y el doble clic, Intro o «Abrir ficha»
+  abren la ficha; sin ella, el clic abre la ficha como siempre.
+
 ## Pantallas migradas en esta entrega
 
 - **Login** con selección de empresa.
@@ -85,7 +111,8 @@ En producción se sirve el build ya compilado; basta con `dotnet run` en la API.
 - **`format`**: euros con separador de miles y decimal, fechas ISO→DD/MM/AAAA, cantidades.
 - **`api`**: añade el Bearer, serializa el cuerpo, no añade cabecera sin token, lanza `ApiError` con
   `status`, y no parsea en `204`.
-- **`DataTable`**: estado vacío, render de filas y clic de fila.
+- **`DataTable`** y **`lib/tabla`**: estado vacío y clic de fila; orden, filtros por columna (texto,
+  importes, fechas, opciones y no válidos), recuento, totales, CSV, teclado, vista rápida y `useTabla`.
 
 ### Pruebas de la interfaz clásica
 

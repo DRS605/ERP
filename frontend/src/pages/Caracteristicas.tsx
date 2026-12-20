@@ -68,7 +68,7 @@ export function Caracteristicas() {
   const columnas: Columna<Caracteristica>[] = [
     { clave: "nombre", titulo: "Característica", render: (c) => <strong>{c.nombre}</strong> },
     { clave: "valores", titulo: "Valores", render: (c) => (c.valores.length ? c.valores.join(" · ") : <span className="muted">—</span>) },
-    { clave: "estado", titulo: "Estado", render: (c) => (c.activa ? <span className="pill ok">Activa</span> : <span className="muted">Inactiva</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (c) => (c.activa ? <span className="pill ok">Activa</span> : <span className="muted">Inactiva</span>) },
   ];
 
   return (
@@ -82,8 +82,8 @@ export function Caracteristicas() {
       {lista === null && !error && <p className="muted">Cargando…</p>}
 
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lista} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay características." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["característica", "características"]} columnas={columnas} filas={lista} claveFila={(c) => c.id} onFila={abrirEdicion} vacio="Aún no hay características." />
         </div>
       )}
 

@@ -67,8 +67,8 @@ export function Divisas() {
       {filas === null && !error && <p className="muted">Cargando…</p>}
 
       {filas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={filas} claveFila={(d) => d.codigo} vacio="Sin divisas." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["divisa", "divisas"]} columnas={columnas} filas={filas} claveFila={(d) => d.codigo} vacio="Sin divisas." />
         </div>
       )}
     </div>

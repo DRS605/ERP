@@ -91,10 +91,10 @@ export function Inmovilizado() {
   const cols: Columna<Inmovilizado>[] = [
     { clave: "codigo", titulo: "Código", render: (i) => <strong className="mono">{i.codigo}</strong> },
     { clave: "desc", titulo: "Descripción", render: (i) => i.descripcion },
-    { clave: "valor", titulo: "Adquisición", numerica: true, render: (i) => eur(i.valorAdquisicion) },
-    { clave: "amort", titulo: "Amortizado", numerica: true, render: (i) => eur(i.amortizacionAcumulada) },
-    { clave: "vnc", titulo: "Valor neto", numerica: true, render: (i) => <strong>{eur(i.valorNetoContable)}</strong> },
-    { clave: "estado", titulo: "Estado", render: (i) => estadoPill(i.estado) },
+    { clave: "valor", titulo: "Adquisición", suma: (t) => eur(t), numerica: true, render: (i) => eur(i.valorAdquisicion) },
+    { clave: "amort", titulo: "Amortizado", suma: (t) => eur(t), numerica: true, render: (i) => eur(i.amortizacionAcumulada) },
+    { clave: "vnc", titulo: "Valor neto", suma: (t) => eur(t), numerica: true, render: (i) => <strong>{eur(i.valorNetoContable)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (i) => estadoPill(i.estado) },
   ];
 
   return (
@@ -110,8 +110,8 @@ export function Inmovilizado() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={lista} claveFila={(i) => i.id} onFila={verCuadro} vacio="No hay elementos de inmovilizado." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["elemento", "elementos"]} exportarComo="inmovilizado" columnas={cols} filas={lista} claveFila={(i) => i.id} onFila={verCuadro} vacio="No hay elementos de inmovilizado." />
         </div>
       )}
 

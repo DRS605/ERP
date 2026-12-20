@@ -1470,16 +1470,185 @@ button.enlace {
 [data-theme="dark"] .cabecera-filas{color:var(--muted)}
 
 /* Tabla de datos (listas) — estilo B */
-.tabla-datos{width:100%;border-collapse:collapse;font-size:13px}
-.tabla-datos th{text-align:left;padding:7px 12px;background:var(--band);color:#3b4757;font-weight:700;font-size:12.5px;border-bottom:1px solid var(--line);white-space:nowrap}
-.tabla-datos th.num{text-align:right}
-.tabla-datos td{padding:7px 12px;border-bottom:1px solid #e3e8ee}
-.tabla-datos tr.clicable{cursor:pointer}
-.tabla-datos tr.clicable:hover td{background:#f5f8fc}
-.tabla-datos td.vacio{padding:18px 12px;color:var(--muted)}
-[data-theme="dark"] .tabla-datos th{color:var(--muted)}
-[data-theme="dark"] .tabla-datos td{border-bottom-color:var(--line)}
-[data-theme="dark"] .tabla-datos tr.clicable:hover td{background:rgba(255,255,255,.04)}
+/* Listas (UI-1c): barra con recuento, filtros y exportación; orden por columna; fila de filtros; totales; vista rápida. */
+.tabla-lista {
+  min-width: 0;
+}
+.barra-tabla {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.recuento {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.barra-tabla .pill {
+  margin-right: auto;
+}
+.barra-tabla-acciones {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tabla-desplazable {
+  overflow-x: auto;
+  min-width: 0;
+}
+.tabla-datos {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tabla-datos th {
+  text-align: left;
+  padding: 7px 12px;
+  background: var(--band);
+  color: #3b4757;
+  font-weight: 700;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.tabla-datos th.num {
+  text-align: right;
+}
+.tabla-datos td {
+  padding: 7px 12px;
+  border-bottom: 1px solid #e3e8ee;
+}
+.tabla-datos tr.clicable {
+  cursor: pointer;
+}
+.tabla-datos tr.clicable:hover td {
+  background: #f5f8fc;
+}
+.tabla-datos tr.fila:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.tabla-datos tr.seleccionada td {
+  background: var(--accent-soft);
+}
+.tabla-datos tr.seleccionada td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.tabla-datos td.vacio {
+  padding: 18px 12px;
+  color: var(--muted);
+}
+/* Cabecera que ordena: el título es un botón; la flecha solo se marca en la columna ordenada. */
+.orden-columna {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.orden-columna:hover {
+  color: var(--ink);
+}
+.flecha-orden {
+  font-size: 10px;
+  opacity: 0.35;
+}
+.orden-columna.activa .flecha-orden {
+  opacity: 1;
+  color: var(--accent-ink);
+}
+.tabla-datos th.num .orden-columna {
+  flex-direction: row-reverse;
+}
+.fila-filtros th {
+  padding: 5px 8px;
+  background: var(--surface);
+  font-weight: 400;
+}
+.fila-filtros input,
+.fila-filtros select {
+  min-height: 27px;
+  padding: 3px 7px;
+  font-size: 12.5px;
+  min-width: 70px;
+}
+.fila-filtros th.num input {
+  text-align: right;
+}
+.fila-filtros input[aria-invalid="true"] {
+  border-color: var(--neg);
+  box-shadow: 0 0 0 2px rgba(192, 57, 43, 0.15);
+}
+.tabla-datos tfoot td {
+  padding: 8px 12px;
+  background: var(--band);
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* Vista rápida: la tabla a la izquierda y el resumen de la fila a la derecha. */
+.tabla-con-vista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.vista-rapida {
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+}
+.vista-rapida-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.vista-rapida-cuerpo {
+  padding: 12px 14px;
+  font-size: 13px;
+  flex: 1;
+}
+.vista-rapida-pie {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 860px) {
+  .tabla-con-vista {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vista-rapida {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .barra-tabla {
+    flex-wrap: wrap;
+  }
+}
+[data-theme="dark"] .tabla-datos th {
+  color: var(--muted);
+}
+[data-theme="dark"] .tabla-datos td {
+  border-bottom-color: var(--line);
+}
+[data-theme="dark"] .tabla-datos tr.clicable:hover td {
+  background: rgba(255, 255, 255, 0.04);
+}
 
 
 /* -------------------------------------------------------------- Ficha a página completa (estilo B) */

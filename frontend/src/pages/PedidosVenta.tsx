@@ -123,8 +123,8 @@ export function PedidosVenta() {
     { clave: "num", titulo: "Número", render: (p) => <strong className="mono">{p.numeroCompleto}</strong> },
     { clave: "cliente", titulo: "Cliente", render: (p) => p.clienteNombre },
     { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fecha) },
-    { clave: "estado", titulo: "Estado", render: (p) => estadoPill(p.estado) },
-    { clave: "total", titulo: "Total", numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (p) => estadoPill(p.estado) },
+    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
   ];
 
   const abierto = detalle && detalle.estado !== "Cancelado" && detalle.estado !== "Facturado";
@@ -139,8 +139,8 @@ export function PedidosVenta() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lista} claveFila={(p) => p.id} onFila={abrir} vacio="Aún no hay pedidos de venta." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["pedido", "pedidos"]} exportarComo="pedidos-venta" columnas={columnas} filas={lista} claveFila={(p) => p.id} onFila={abrir} vacio="Aún no hay pedidos de venta." />
         </div>
       )}
 

@@ -76,9 +76,9 @@ export function ZonasReparto() {
   const columnas: Columna<Zona>[] = [
     { clave: "codigo", titulo: "Código", render: (z) => (z.codigo ? <strong className="mono">{z.codigo}</strong> : <span className="muted">—</span>) },
     { clave: "nombre", titulo: "Zona / ruta", render: (z) => <strong>{z.nombre}</strong> },
-    { clave: "dia", titulo: "Día de reparto", render: (z) => (z.diaReparto ? DIAS[z.diaReparto] : <span className="muted">—</span>) },
+    { clave: "dia", titulo: "Día de reparto", filtro: "opciones", render: (z) => (z.diaReparto ? DIAS[z.diaReparto] : <span className="muted">—</span>) },
     { clave: "orden", titulo: "Orden", numerica: true, render: (z) => z.orden },
-    { clave: "estado", titulo: "Estado", render: (z) => (z.activa ? <span className="pill ok">Activa</span> : <span className="muted">Inactiva</span>) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (z) => (z.activa ? <span className="pill ok">Activa</span> : <span className="muted">Inactiva</span>) },
   ];
 
   return (
@@ -92,8 +92,8 @@ export function ZonasReparto() {
       {zonas === null && !error && <p className="muted">Cargando…</p>}
 
       {zonas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={zonas} claveFila={(z) => z.id} onFila={abrirEdicion} vacio="Aún no hay zonas de reparto." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["zona", "zonas"]} exportarComo="zonas-reparto" columnas={columnas} filas={zonas} claveFila={(z) => z.id} onFila={abrirEdicion} vacio="Aún no hay zonas de reparto." />
         </div>
       )}
 

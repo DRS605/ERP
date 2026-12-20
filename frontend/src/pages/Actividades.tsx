@@ -64,8 +64,8 @@ export function Actividades() {
       {actividades === null && !error && <p className="muted">Cargando…</p>}
 
       {actividades && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={actividades} claveFila={(a) => a.id} onFila={abrirEdicion} vacio="Aún no hay actividades. Crea la primera." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["actividad", "actividades"]} columnas={columnas} filas={actividades} claveFila={(a) => a.id} onFila={abrirEdicion} vacio="Aún no hay actividades. Crea la primera." />
         </div>
       )}
 

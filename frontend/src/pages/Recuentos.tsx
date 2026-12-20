@@ -86,7 +86,7 @@ export function Recuentos() {
     { clave: "desc", titulo: "Descripción", render: (r) => r.descripcion || "—" },
     { clave: "prog", titulo: "Contadas", numerica: true, render: (r) => `${r.contadas}/${r.lineas}` },
     { clave: "dif", titulo: "Diferencia neta", numerica: true, render: (r) => cantidad(r.diferenciaNeta) },
-    { clave: "estado", titulo: "Estado", render: (r) => estadoPill(r.estado) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado) },
   ];
 
   return (
@@ -98,8 +98,8 @@ export function Recuentos() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={lista} claveFila={(r) => r.id} onFila={(r) => verDetalle(r.id)} vacio="No hay recuentos. Abre uno para empezar a contar." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["recuento", "recuentos"]} columnas={cols} filas={lista} claveFila={(r) => r.id} onFila={(r) => verDetalle(r.id)} vacio="No hay recuentos. Abre uno para empezar a contar." />
         </div>
       )}
 

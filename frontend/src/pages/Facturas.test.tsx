@@ -139,3 +139,32 @@ describe("Facturas (detalle con el contenido legal)", () => {
     expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();
   });
 });
+
+describe("Facturas: la lista ordena, filtra y suma lo que se ve (UI-1c)", () => {
+  const VARIAS = [
+    ...FACTURAS,
+    { ...FACTURAS[0], id: "f2", numeroCompleto: "FA2026/000002", clienteNombre: "Bodegas Sur", fechaEmision: "2026-11-15", estado: "Cobrada", total: 1210.5 },
+    { ...FACTURAS[0], id: "f3", numeroCompleto: "FA2026/000003", clienteNombre: "Agrícola Norte", fechaEmision: "2026-12-10", estado: "Emitida", total: 60 },
+  ];
+  beforeEach(() => {
+    get.mockReset();
+    get.mockImplementation((ruta: string) => (ruta === "/facturas" ? Promise.resolve(VARIAS) : respuesta(ruta)));
+  });
+
+  it("suma el total de las facturas que quedan tras filtrar por estado y por fecha", async () => {
+    montar();
+    await screen.findByText("FA2026/000003");
+    expect(screen.getByText("3 facturas")).toBeInTheDocument();
+    expect(screen.getByText("1.391,50 €")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
+    fireEvent.change(screen.getByLabelText("Filtrar Estado"), { target: { value: "Emitida" } });
+    expect(screen.getByText("2 de 3 facturas")).toBeInTheDocument();
+    expect(screen.getByText("181,00 €")).toBeInTheDocument();
+    expect(screen.queryByText("Bodegas Sur")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filtrar Emisión"), { target: { value: ">= 05/12/2026" } });
+    expect(screen.getByText("1 de 3 facturas")).toBeInTheDocument();
+    expect(screen.getByText("Agrícola Norte")).toBeInTheDocument();
+  });
+});

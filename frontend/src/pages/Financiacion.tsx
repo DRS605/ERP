@@ -109,14 +109,14 @@ export function Financiacion() {
 
   const columnas: Columna<Financiacion>[] = [
     { clave: "desc", titulo: "Descripción", render: (f) => <strong>{f.descripcion}</strong> },
-    { clave: "tipo", titulo: "Tipo", render: (f) => f.tipo },
+    { clave: "tipo", titulo: "Tipo", filtro: "opciones", render: (f) => f.tipo },
     { clave: "entidad", titulo: "Entidad", render: (f) => f.entidad || "—" },
-    { clave: "capital", titulo: "Capital", numerica: true, render: (f) => eur(f.capital) },
-    { clave: "cuota", titulo: "Cuota", numerica: true, render: (f) => eur(f.cuotaPeriodica) },
+    { clave: "capital", titulo: "Capital", suma: (t) => eur(t), numerica: true, render: (f) => eur(f.capital) },
+    { clave: "cuota", titulo: "Cuota", suma: (t) => eur(t), numerica: true, render: (f) => eur(f.cuotaPeriodica) },
     { clave: "prog", titulo: "Pagadas", numerica: true, render: (f) => `${f.cuotasPagadas}/${f.numeroCuotas}` },
     { clave: "prox", titulo: "Próxima", render: (f) => (f.proximaCuota ? fecha(f.proximaCuota) : "—") },
-    { clave: "pend", titulo: "Pendiente", numerica: true, render: (f) => <strong>{eur(f.pendienteActual)}</strong> },
-    { clave: "estado", titulo: "Estado", render: (f) => estadoPill(f.estado) },
+    { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, render: (f) => <strong>{eur(f.pendienteActual)}</strong> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (f) => estadoPill(f.estado) },
   ];
 
   return (
@@ -131,8 +131,8 @@ export function Financiacion() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
       {lista && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lista} claveFila={(f) => f.id} onFila={verCuadro} vacio="No hay préstamos ni leasing registrados." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["operación", "operaciones"]} exportarComo="financiacion" columnas={columnas} filas={lista} claveFila={(f) => f.id} onFila={verCuadro} vacio="No hay préstamos ni leasing registrados." />
         </div>
       )}
 

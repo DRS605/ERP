@@ -56,7 +56,7 @@ export function Almacenes() {
   const cols: Columna<Almacen>[] = [
     { clave: "codigo", titulo: "Código", render: (a) => <strong className="mono">{a.codigo}</strong> },
     { clave: "nombre", titulo: "Nombre", render: (a) => a.nombre },
-    { clave: "activo", titulo: "Estado", render: (a) => (a.activo ? <span className="pill ok">Activo</span> : <span className="pill">Inactivo</span>) },
+    { clave: "activo", titulo: "Estado", filtro: "opciones", render: (a) => (a.activo ? <span className="pill ok">Activo</span> : <span className="pill">Inactivo</span>) },
     {
       clave: "esCompartido", titulo: "Ámbito", render: (a) => (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -82,8 +82,8 @@ export function Almacenes() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {almacenes === null && !error && <p className="muted">Cargando…</p>}
       {almacenes && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={cols} filas={almacenes} claveFila={(a) => a.id} onFila={abrir} vacio="No hay almacenes." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["almacén", "almacenes"]} columnas={cols} filas={almacenes} claveFila={(a) => a.id} onFila={abrir} vacio="No hay almacenes." />
         </div>
       )}
 

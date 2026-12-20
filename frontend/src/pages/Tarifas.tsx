@@ -139,8 +139,8 @@ function Listado({ tarifas, error, onAbrir, onCambio }: { tarifas: Tarifa[] | nu
       {tarifas === null && !error && <p className="muted">Cargando…</p>}
 
       {tarifas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={tarifas} claveFila={(t) => t.id} onFila={onAbrir} vacio="Sin tarifas. Crea una para fijar precios por artículo." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["tarifa", "tarifas"]} columnas={columnas} filas={tarifas} claveFila={(t) => t.id} onFila={onAbrir} vacio="Sin tarifas. Crea una para fijar precios por artículo." />
         </div>
       )}
 
@@ -261,8 +261,8 @@ function Detalle({ tarifa, onVolver, onCambio }: { tarifa: Tarifa; onVolver: () 
 
       {lineas === null && <p className="muted">Cargando…</p>}
       {lineas && (
-        <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          <DataTable columnas={columnas} filas={lineas} claveFila={(l) => l.id} vacio="Esta tarifa aún no tiene precios. Añade artículos." />
+        <div className="tarjeta-lista">
+          <DataTable nombres={["precio", "precios"]} exportarComo="precios-tarifa" columnas={columnas} filas={lineas} claveFila={(l) => l.id} vacio="Esta tarifa aún no tiene precios. Añade artículos." />
         </div>
       )}
 
