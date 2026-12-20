@@ -103,6 +103,7 @@ def main():
     # 3) Clientes.
     print("Clientes")
     clientes = []
+    sujetos = []
     for nombre, nif, email, irpf in [
         ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0),
         ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15),
@@ -112,6 +113,7 @@ def main():
     ]:
         c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf})
         clientes.append(c["id"])
+        sujetos.append(c.get("sujetoId"))
     paso(f"{len(clientes)} clientes")
     # Riesgo: límites de crédito con el motivo de cada cambio y un aval bancario que respalda a Talleres Ebro.
     llamar("PUT", f"/clientes/{clientes[0]}/limite-riesgo", {"limite": 20000, "motivo": "Alta del cliente: contrato anual de consultoría"})
@@ -122,6 +124,17 @@ def main():
     ]})
     llamar("PUT", f"/clientes/{clientes[3]}/limite-riesgo", {"limite": 600, "motivo": "Hostelería: límite prudente hasta tener historial de pagos"})
     paso("3 clientes con límite de riesgo, 1 con aval")
+    # Bancos: cuentas del sujeto; la predeterminada para cobros es la de domiciliación de sus recibos.
+    if sujetos[0]:
+        llamar("PUT", f"/sujetos/{sujetos[0]}/bancos", {"cuentas": [
+            {"iban": "ES91 2100 0418 4502 0005 1332", "predeterminadaCobros": True, "predeterminadaPagos": True},
+            {"iban": "ES70 0049 1500 0105 1234 5678", "notas": "Cuenta para anticipos"},
+        ]})
+    if sujetos[2]:
+        llamar("PUT", f"/sujetos/{sujetos[2]}/bancos", {"cuentas": [
+            {"iban": "ES43 3058 0099 0627 1234 5678", "titular": "Talleres Ebro SA", "predeterminadaCobros": True, "predeterminadaPagos": True},
+        ]})
+    paso("2 clientes con cuentas bancarias (entidad y BIC propuestos por el IBAN)")
 
     # 4) Artículos.
     print("Artículos")

@@ -496,7 +496,8 @@ public static class EndpointsTerceros
                 PorcentajeIrpfDefecto: ImportacionCsv.Numero(fila.Campo("irpf")),
                 NifIva: fila.Campo("nif iva", "nif-iva", "nif intracomunitario", "vat"),
                 Codigo: fila.Campo("codigo", "cod", "codigo proveedor"),
-                NombreComercial: fila.Campo("nombre comercial", "alias"));
+                NombreComercial: fila.Campo("nombre comercial", "alias"),
+                Iban: fila.Campo("iban", "cuenta bancaria", "cuenta"));
             filas.Add(new FilaImportacionProveedor(fila.Numero, datos));
         }
 
@@ -576,6 +577,7 @@ public static class EndpointsTerceros
                 NifIva: fila.Campo("nif iva", "nif-iva", "nif intracomunitario", "vat"),
                 Codigo: fila.Campo("codigo", "cod", "codigo cliente"),
                 NombreComercial: fila.Campo("nombre comercial", "alias"),
+                Iban: fila.Campo("iban", "cuenta bancaria", "cuenta"),
                 EsPotencial: ImportacionCsv.Si(fila.Campo("potencial", "cliente potencial")),
                 Observaciones: fila.Campo("observaciones", "notas"),
                 ObservacionesDocumentos: fila.Campo("observaciones documentos", "notas documentos"),

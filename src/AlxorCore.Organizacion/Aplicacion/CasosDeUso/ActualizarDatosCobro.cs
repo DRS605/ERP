@@ -32,7 +32,12 @@ public sealed class ActualizarDatosCobro
             return Resultado.Fallo<EmpresaDto>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        empresa.EstablecerDatosCobro(comando.Iban, comando.IdentificadorAcreedor, _reloj);
+        var r = empresa.EstablecerDatosCobro(comando.Iban, comando.IdentificadorAcreedor, _reloj);
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<EmpresaDto>(r.Error);
+        }
+
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(EmpresaDto.Desde(empresa));
     }

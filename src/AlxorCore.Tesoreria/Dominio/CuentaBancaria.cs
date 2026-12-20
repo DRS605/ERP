@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -10,7 +10,7 @@ namespace AlxorCore.Tesoreria.Dominio;
 /// alias para poder referenciarla desde remesas, pagos, conciliación o financiación. Una empresa puede
 /// tener varias; se puede marcar una como predeterminada.
 /// </summary>
-public sealed partial class CuentaBancaria : RaizAgregadoEmpresa<Guid>
+public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaAlias = 80;
     public const int LongitudMaximaBanco = 80;
@@ -81,35 +81,38 @@ public sealed partial class CuentaBancaria : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<CuentaBancaria>(Error.Validacion("cuenta.alias_largo", $"El alias no puede superar {LongitudMaximaAlias} caracteres."));
         }
 
-        var ibanNormalizado = NormalizarIban(iban);
-        if (!IbanTieneFormato(ibanNormalizado))
+        var datos = Revisar(iban, bic, banco, ibanActual: null);
+        if (datos.EsFallo)
         {
-            return Resultado.Fallo<CuentaBancaria>(Error.Validacion("cuenta.iban_invalido", "El IBAN no tiene un formato válido."));
+            return Resultado.Fallo<CuentaBancaria>(datos.Error);
         }
 
-        var bicLimpio = string.IsNullOrWhiteSpace(bic) ? null : bic.Trim().ToUpperInvariant();
-        var bancoLimpio = string.IsNullOrWhiteSpace(banco) ? null : banco.Trim();
-        if (bancoLimpio is { Length: > LongitudMaximaBanco })
-        {
-            bancoLimpio = bancoLimpio[..LongitudMaximaBanco];
-        }
-
+        var (ibanNormalizado, bicLimpio, bancoLimpio) = datos.Valor;
         var cuenta = new CuentaBancaria(Guid.NewGuid(), empresaId, aliasLimpio, ibanNormalizado, bicLimpio, bancoLimpio, predeterminada, reloj.AhoraUtc);
         return Resultado.Ok(cuenta);
     }
 
     public Resultado Actualizar(string? alias, string? iban, string? bic, string? banco)
     {
-        var actualizada = Crear(EmpresaId, alias, iban, bic, banco, Predeterminada, new RelojFijo(CreadoEn));
-        if (actualizada.EsFallo)
+        var aliasLimpio = (alias ?? string.Empty).Trim();
+        if (aliasLimpio.Length == 0)
         {
-            return Resultado.Fallo(actualizada.Error);
+            return Resultado.Fallo(Error.Validacion("cuenta.alias_vacio", "Indica un alias para la cuenta (p. ej. «Cuenta principal BBVA»)."));
         }
 
-        Alias = actualizada.Valor.Alias;
-        Iban = actualizada.Valor.Iban;
-        Bic = actualizada.Valor.Bic;
-        Banco = actualizada.Valor.Banco;
+        if (aliasLimpio.Length > LongitudMaximaAlias)
+        {
+            return Resultado.Fallo(Error.Validacion("cuenta.alias_largo", $"El alias no puede superar {LongitudMaximaAlias} caracteres."));
+        }
+
+        var datos = Revisar(iban, bic, banco, Iban);
+        if (datos.EsFallo)
+        {
+            return Resultado.Fallo(datos.Error);
+        }
+
+        Alias = aliasLimpio;
+        (Iban, Bic, Banco) = datos.Valor;
         return Resultado.Ok();
     }
 
@@ -118,17 +121,32 @@ public sealed partial class CuentaBancaria : RaizAgregadoEmpresa<Guid>
     public void Activar(bool valor) => Activa = valor;
 
     /// <summary>Normaliza un IBAN: sin espacios y en mayúsculas.</summary>
-    public static string NormalizarIban(string? iban) => (iban ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+    public static string NormalizarIban(string? iban) => CuentaIban.Normalizar(iban) ?? string.Empty;
 
-    private static bool IbanTieneFormato(string iban) => iban.Length is >= 15 and <= 34 && RegexIban().IsMatch(iban);
-
-    [GeneratedRegex("^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")]
-    private static partial Regex RegexIban();
-
-    private sealed class RelojFijo : IReloj
+    // IBAN con sus dígitos de control (regla única de CuentaIban), BIC bien formado y, si faltan, banco y
+    // BIC tomados de la lista de entidades. Un IBAN ya guardado que no cambia no se vuelve a validar.
+    private static Resultado<(string Iban, string? Bic, string? Banco)> Revisar(string? iban, string? bic, string? banco, string? ibanActual)
     {
-        private readonly DateTimeOffset _ahora;
-        public RelojFijo(DateTimeOffset ahora) => _ahora = ahora;
-        public DateTimeOffset AhoraUtc => _ahora;
+        var normalizado = CuentaIban.Normalizar(iban);
+        var revisado = ibanActual is not null && normalizado == ibanActual ? Resultado.Ok(ibanActual) : CuentaIban.Exigir(iban);
+        if (revisado.EsFallo)
+        {
+            return Resultado.Fallo<(string, string?, string?)>(revisado.Error);
+        }
+
+        var bicRevisado = CodigoBic.Revisar(bic);
+        if (bicRevisado.EsFallo)
+        {
+            return Resultado.Fallo<(string, string?, string?)>(bicRevisado.Error);
+        }
+
+        var conocida = EntidadesBancarias.DeIban(revisado.Valor);
+        var bancoLimpio = string.IsNullOrWhiteSpace(banco) ? conocida?.Nombre : banco.Trim();
+        if (bancoLimpio is { Length: > LongitudMaximaBanco })
+        {
+            bancoLimpio = bancoLimpio[..LongitudMaximaBanco];
+        }
+
+        return Resultado.Ok((revisado.Valor, bicRevisado.Valor ?? conocida?.Bic, bancoLimpio));
     }
 }

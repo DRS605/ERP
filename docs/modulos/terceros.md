@@ -10,8 +10,9 @@ lleva `empresa_id`, con filtro global y RLS).
 `Cliente` { Nombre (obligatorio; razón social, común a las fichas del mismo NIF), **NombreComercial**
 (propio de la ficha), NifFiscal (opcional, texto — admite clientes extranjeros), Email,
 Direccion, PorcentajeIrpfDefecto (0–60 %, se prerrellena al facturar), **RecargoEquivalencia**
-(minorista: todas sus facturas, tickets y rectificativas llevan el recargo; ver `facturacion.md`), **Iban / MandatoReferencia /
-MandatoFecha** (opcionales, para domiciliar sus recibos en una remesa SEPA), **Tipo** (categoría
+(minorista: todas sus facturas, tickets y rectificativas llevan el recargo; ver `facturacion.md`), **MandatoReferencia /
+MandatoFecha** (opcionales, para domiciliar sus recibos en una remesa SEPA; el IBAN es una cuenta del
+sujeto, ver «Cuentas bancarias del tercero (T4a)»), **Tipo** (categoría
 opcional del cliente, usada por las reglas de contabilización), Activo }. El proveedor incorpora
 igualmente un campo **Tipo** (categoría para elegir la cuenta de gasto).
 
@@ -255,7 +256,7 @@ propios: su email (de facturación en el cliente) y su domicilio.
 | Emails por documento | `EmailSujeto` (1:N) | email válido (`nombre@dominio.tld`, dominio en minúsculas, máx. 254); **uso** General · Facturas · Presupuestos · Pedidos · Albaranes · Pagos; «a quién corresponde»; sin repetir email+uso |
 | Personas de contacto | `ContactoSujeto` (1:N) | nombre obligatorio; cargo, **departamento**, teléfono, móvil, email (validados), **notas**; una sola **principal** |
 | Direcciones | `DireccionSujeto` (1:N) | uso Envío · Facturación · Fiscal · Otra; calle, CP, población, provincia, país; **persona que recibe**, **teléfono** y **horario/instrucciones de entrega**; una **predeterminada** por uso; no puede estar vacía |
-| Cuentas bancarias | `CuentaBancariaSujeto` (1:N) | sin cambios en T2 (se completa en T4) |
+| Cuentas bancarias | `CuentaBancariaSujeto` (1:N) | completadas en T4a (ver «Cuentas bancarias del tercero») |
 | Email y domicilio de la ficha | `Cliente`/`Proveedor`/`Agricultor` | se validan **al darlos de alta o cambiarlos**; una ficha antigua con datos mal se puede seguir editando |
 
 **Código postal español.** Son 5 cifras y las dos primeras (01–52) son la provincia del INE. Al guardar
@@ -540,6 +541,104 @@ El detalle está en `riesgo.md`. En la ficha:
 **Tests:** `CreditoClienteTests` (unitarios), `RiesgoClienteEndpointsTests` (integración) y
 `riesgo-cliente.test.tsx` (React).
 
+## Cuentas bancarias del tercero (T4a)
+
+Las cuentas son del **sujeto** (la identidad fiscal) y las comparten todas sus fichas del mismo NIF: si
+un NIF es a la vez cliente, proveedor y agricultor, sus cuentas se dan de alta una vez y las ven las
+tres fichas. Antes cada ficha guardaba su propio IBAN y el sujeto tenía otra lista sin relación con
+ellos; ahora hay una sola fuente.
+
+`CuentaBancariaSujeto` { Iban, Bic, Entidad, Titular, **PredeterminadaCobros**, **PredeterminadaPagos**,
+**Activa**, Notas }:
+
+- **IBAN validado de verdad**: longitud del país, dígitos de control ISO 13616 (módulo 97) y, en los
+  españoles, los dos dígitos de control del CCC. Se guarda sin espacios y se enseña en grupos de cuatro.
+  Errores con el motivo: «El IBAN «ES76 …» no es válido: los dígitos de control no cuadran. Revisa que
+  esté bien copiado.» (`CuentaIban` en `AlxorCore.Nucleo.Comun`, el mismo que usa Tesorería para las
+  cuentas propias y Organización para el IBAN de cobro de la empresa).
+- **Banco y BIC** se proponen a partir del IBAN para ~50 entidades españolas (`EntidadesBancarias`);
+  lo escrito a mano manda. El BIC debe tener 8 u 11 caracteres.
+- **Titular**, si la cuenta no está a nombre del propio tercero: va como beneficiario en las
+  transferencias.
+- **Una predeterminada por uso**: *cobros* (la que se domicilia en las remesas) y *pagos* (la de las
+  transferencias y el confirming). Pueden ser la misma. Si no hay ninguna marcada, la primera activa
+  pasa a serlo. Una cuenta **de baja** no puede ser predeterminada.
+- Un IBAN **no se repite** en el mismo sujeto (índice único `ux_cuenta_bancaria_sujeto_iban`).
+- Cuentas **fuera de SEPA** (p. ej. Suiza o Arabia Saudí) se pueden guardar, pero no se domicilian ni
+  se pagan por transferencia SEPA.
+
+### El IBAN de las fichas
+
+`Cliente`, `Proveedor` y `Agricultor` ya no guardan IBAN. El campo `iban` de su API sigue existiendo
+(para la UI clásica, la importación CSV y las integraciones) y es una **proyección**:
+
+- **Leer**: el cliente devuelve su cuenta predeterminada para **cobros**; el proveedor y el agricultor,
+  la de **pagos**.
+- **Escribir** (alta, edición, importación): ese IBAN pasa a ser la predeterminada de su uso; si el
+  sujeto ya lo tenía, se reutiliza esa cuenta (y se reactiva si estaba de baja). Un IBAN vacío no toca
+  nada.
+- Un IBAN que ya estaba guardado y no cambia no se vuelve a validar: una ficha con un IBAN antiguo mal
+  escrito se puede seguir editando; la pestaña Bancos lo marca como **IBAN erróneo** para corregirlo.
+
+### Migración `CuentasBancariasSujetoCompletas`
+
+Pasa los IBAN de las fichas a cuentas del sujeto sin perder ninguno (probada ida y vuelta):
+
+1. Normaliza IBAN y BIC de las cuentas existentes, copia la antigua marca única de predeterminada a
+   cobros y pagos y borra las que no tenían IBAN.
+2. Junta las cuentas repetidas del mismo sujeto (se queda la más antigua y suma sus marcas).
+3. Crea la cuenta de cada IBAN de cliente, proveedor y agricultor que el sujeto aún no tuviera.
+4. El IBAN del cliente pasa a ser la predeterminada de cobros; el del proveedor (o, si no hay, el del
+   agricultor), la de pagos.
+5. Deja como mucho una predeterminada por uso y completa la que falte con la primera activa.
+
+Después borra las columnas `iban` de `cliente`, `proveedor` y `agricultor`. Un IBAN antiguo inválido se
+conserva tal cual (no se pierde el dato). La vuelta atrás devuelve a cada ficha su IBAN.
+
+### Dónde se usan
+
+- **Remesas SEPA**: el recibo se domicilia en la cuenta predeterminada de cobros; un IBAN inválido o
+  fuera de SEPA deja el recibo fuera con el motivo. (Mandatos por cuenta, titular y BIC del deudor en la
+  remesa: T4b.)
+- **Transferencias SEPA y confirming**: el pago va a la cuenta predeterminada de pagos del proveedor,
+  con su **BIC** (`CdtrAgt`; `NOTPROVIDED` si no se conoce) y el **titular** como beneficiario. Se
+  omite, con el motivo, el pago sin cuenta, con IBAN inválido o fuera de SEPA.
+- **Regla «IBAN obligatorio»** de la personalización de campos: se aplica al guardar la pestaña Bancos
+  para cada rol del sujeto (el acreedor sigue la regla del proveedor).
+
+### API
+
+- `GET /sujetos/{id}/bancos` — cuentas del sujeto (con `ibanFormateado`, `esSepa`, `ibanValido`) y las
+  fichas que las comparten.
+- `PUT /sujetos/{id}/bancos` `{ cuentas: [...] }` — guarda la lista completa de una vez: con `id` se
+  modifica, sin `id` se crea, la que no viene se borra. Si una cuenta falla no se guarda ninguna
+  (`cuenta.iban_invalido`, `cuenta.bic_invalido`, `cuenta.iban_repetido`,
+  `cuenta.predeterminada_repetida`, `cuenta.baja_predeterminada`).
+- `GET /comprobar-iban?iban=` — valida un IBAN y devuelve el formateado, el país, si es SEPA y el banco
+  y BIC propuestos (la ficha lo llama al salir del campo).
+- Siguen `GET/POST /sujetos/{id}/cuentas-bancarias` y `PUT/DELETE /sujetos/cuentas-bancarias/{bid}`
+  para una cuenta suelta (la pantalla clásica de Sujetos).
+
+### Pantallas
+
+- **Pestaña Bancos** de las fichas React de cliente, proveedor y agricultor: tabla de cuentas (IBAN,
+  banco, BIC, titular, uso) y editor de la cuenta abierta. El IBAN se comprueba al salir del campo
+  (error en el propio campo y banco y BIC propuestos). Avisa de que las cuentas son comunes a las otras
+  fichas del NIF. En el alta, la primera cuenta queda como predeterminada para el uso de la ficha; si
+  el NIF ya existía, se cargan sus cuentas y no se quita ninguna.
+- En la ficha de cliente, debajo de las cuentas, la **referencia y fecha del mandato SEPA** (hasta que
+  T4b los convierta en mandatos por cuenta).
+- **UI clásica → Sujetos**: la ficha del sujeto lista las cuentas con banco, BIC, titular y uso, y su
+  editor tiene los mismos campos (antes una edición borraba las notas y las marcas).
+
+### Tests
+
+`CuentaBancariaTests` (validación de IBAN y BIC, entidad propuesta, marcas y bajas),
+`BancosSujetoEndpointsTests` (guardado completo, errores sin guardar nada, proyección del IBAN en las
+fichas que comparten NIF, agricultor, regla de obligatorio, comprobar-iban, importación CSV,
+transferencia con BIC y titular, IBAN de la empresa), `BancosSujeto.test.ts` y
+`fichas-terceros.test.tsx` (React).
+
 ## Código de cliente y proveedor
 
 Cada cliente y proveedor tiene un **código** propio, único por grupo, que es la parte significativa de
@@ -634,8 +733,8 @@ se apoyarán en este maestro). Se modela como agregado propio, en paralelo a Cli
 un mismo NIF pueda ser a la vez agricultor y, p. ej., cliente sin duplicar su identidad (`SujetoId`).
 
 - **Entidad `Agricultor`** (por grupo):
-  - Datos fiscales: nombre (obligatorio), NIF (texto, opcional), email, dirección e **IBAN** (para
-    abonarle anticipos y liquidaciones).
+  - Datos fiscales: nombre (obligatorio), NIF (texto, opcional), email y domicilio. El **IBAN** para
+    abonarle anticipos y liquidaciones es su cuenta predeterminada para pagos (T4a).
   - **IRPF agrario por defecto** (0–60 %), que se prerrellenará en anticipos y liquidaciones.
   - **Código** único por grupo (autonumerado y editable), parte significativa de la cuenta contable con
     **raíz 400** (acreedor por compra de mercancía agrícola): el código `7` → cuenta `40000007`.
@@ -644,6 +743,10 @@ un mismo NIF pueda ser a la vez agricultor y, p. ej., cliente sin duplicar su id
   - Clasificación opcional por **actividad de negocio** (visibilidad por área, igual que proveedores).
 - **Pantalla**: *Datos maestros → Agricultores / Socios* (crear, editar, activar/desactivar, borrar) con
   búsqueda por nombre, código, NIF, nº de socio o email.
+- **Ficha React con pestañas** (T4a): Datos (código, nombre, explotación, NIF validado, país, IRPF,
+  domicilio, actividad, activo), Socio, Contacto, Personas, Direcciones y Bancos. Muestra los campos que
+  la pantalla anterior tenía en el dominio pero no enseñaba (código, domicilio, país, actividad, fecha de
+  alta y activo).
 
 ### API
 

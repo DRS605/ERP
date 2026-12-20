@@ -67,11 +67,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
 
-                    b.Property<string>("Iban")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
-                        .HasColumnName("iban");
-
                     b.Property<string>("NifFiscal")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -286,11 +281,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
-
-                    b.Property<string>("Iban")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
-                        .HasColumnName("iban");
 
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
@@ -578,6 +568,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
                     b.Property<DateTimeOffset>("ActualizadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
@@ -591,6 +585,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("Entidad")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("entidad");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
@@ -601,9 +600,18 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(34)")
                         .HasColumnName("iban");
 
-                    b.Property<bool>("Predeterminada")
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
+
+                    b.Property<bool>("PredeterminadaCobros")
                         .HasColumnType("boolean")
-                        .HasColumnName("predeterminada");
+                        .HasColumnName("predeterminada_cobros");
+
+                    b.Property<bool>("PredeterminadaPagos")
+                        .HasColumnType("boolean")
+                        .HasColumnName("predeterminada_pagos");
 
                     b.Property<Guid>("SujetoId")
                         .HasColumnType("uuid")
@@ -616,8 +624,9 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SujetoId")
-                        .HasDatabaseName("ix_cuenta_bancaria_sujeto_sujeto");
+                    b.HasIndex("SujetoId", "Iban")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cuenta_bancaria_sujeto_iban");
 
                     b.ToTable("cuenta_bancaria_sujeto", "terceros");
                 });
@@ -786,11 +795,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
-
-                    b.Property<string>("Iban")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
-                        .HasColumnName("iban");
 
                     b.Property<decimal?>("LimiteRiesgo")
                         .HasColumnType("numeric(14,2)")

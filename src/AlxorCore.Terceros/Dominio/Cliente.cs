@@ -40,7 +40,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = Direccion.Vacia;
     }
 
-    private Cliente(Guid id, Guid grupoId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, bool recargoEquivalencia, string? iban, string? mandatoReferencia, DateOnly? mandatoFecha, string? nifIva, DateTimeOffset ahora)
+    private Cliente(Guid id, Guid grupoId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, bool recargoEquivalencia, string? mandatoReferencia, DateOnly? mandatoFecha, string? nifIva, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         Nombre = nombre;
@@ -49,7 +49,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = direccion;
         PorcentajeIrpfDefecto = irpf;
         RecargoEquivalencia = recargoEquivalencia;
-        Iban = NormalizarIban(iban);
         MandatoReferencia = Normalizar(mandatoReferencia);
         MandatoFecha = mandatoFecha;
         NifIva = NormalizarIva(nifIva);
@@ -85,9 +84,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>El cliente está en régimen de recargo de equivalencia (minorista): al facturarle se aplica por defecto.</summary>
     public bool RecargoEquivalencia { get; private set; }
 
-    /// <summary>IBAN del cliente para domiciliar sus recibos (adeudos SEPA). Opcional.</summary>
-    public string? Iban { get; private set; }
-
     /// <summary>Referencia única del mandato de domiciliación firmado por el cliente. Opcional.</summary>
     public string? MandatoReferencia { get; private set; }
 
@@ -99,9 +95,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// «DE123456789». Su presencia marca al cliente como operador intracomunitario (modelo 349).
     /// </summary>
     public string? NifIva { get; private set; }
-
-    /// <summary>¿Tiene los datos necesarios para domiciliar (IBAN, mandato y fecha)?</summary>
-    public bool DomiciliacionCompleta => !string.IsNullOrWhiteSpace(Iban) && !string.IsNullOrWhiteSpace(MandatoReferencia) && MandatoFecha is not null;
 
     /// <summary>
     /// Tipo o categoría del cliente (p. ej. «Nacional», «Intracomunitario», «Minorista»). Sirve para
@@ -529,7 +522,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         decimal porcentajeIrpfDefecto,
         IReloj reloj,
         bool recargoEquivalencia = false,
-        string? iban = null,
         string? mandatoReferencia = null,
         DateOnly? mandatoFecha = null,
         string? nifIva = null)
@@ -550,12 +542,12 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         }
 
         var cliente = new Cliente(
-            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, recargoEquivalencia, iban, mandatoReferencia, mandatoFecha, nifIva, reloj.AhoraUtc);
+            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, recargoEquivalencia, mandatoReferencia, mandatoFecha, nifIva, reloj.AhoraUtc);
         cliente.RegistrarEvento(new ClienteCreado(cliente.Id, grupoId, reloj.AhoraUtc));
         return Resultado.Ok(cliente);
     }
 
-    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, IReloj reloj, bool recargoEquivalencia = false, string? iban = null, string? mandatoReferencia = null, DateOnly? mandatoFecha = null, string? nifIva = null)
+    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, IReloj reloj, bool recargoEquivalencia = false, string? mandatoReferencia = null, DateOnly? mandatoFecha = null, string? nifIva = null)
     {
         ArgumentNullException.ThrowIfNull(direccion);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -578,7 +570,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = contacto.Valor.Direccion;
         PorcentajeIrpfDefecto = porcentajeIrpfDefecto;
         RecargoEquivalencia = recargoEquivalencia;
-        Iban = NormalizarIban(iban);
         MandatoReferencia = Normalizar(mandatoReferencia);
         MandatoFecha = mandatoFecha;
         NifIva = NormalizarIva(nifIva);
@@ -617,9 +608,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Texto libre: sin espacios sobrantes al principio y al final, con los saltos de línea de Windows unificados.</summary>
     private static string? Texto(string? valor) =>
         string.IsNullOrWhiteSpace(valor) ? null : valor.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-
-    private static string? NormalizarIban(string? iban) =>
-        string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
     private static string? NormalizarIva(string? nifIva) =>
         string.IsNullOrWhiteSpace(nifIva) ? null : nifIva.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();

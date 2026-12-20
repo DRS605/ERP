@@ -28,11 +28,6 @@ public sealed record EmailSujetoDto(Guid Id, Guid SujetoId, string Email, UsoCor
     public static EmailSujetoDto Desde(EmailSujeto e) => new(e.Id, e.SujetoId, e.Email, e.Uso, e.Descripcion);
 }
 
-public sealed record CuentaBancariaSujetoDto(Guid Id, Guid SujetoId, string Iban, string? Bic, string? Titular, bool Predeterminada)
-{
-    public static CuentaBancariaSujetoDto Desde(CuentaBancariaSujeto c) => new(c.Id, c.SujetoId, c.Iban, c.Bic, c.Titular, c.Predeterminada);
-}
-
 /// <summary>
 /// Todo el contacto de un sujeto, común a sus fichas: teléfonos y web, emails por uso, personas de
 /// contacto y direcciones. <see cref="Fichas"/> son las fichas que lo comparten (para avisar al editar).
@@ -60,8 +55,6 @@ public sealed record DatosContactoSujeto(string? Nombre, string? Cargo = null, s
 
 /// <summary>Datos de un email con su uso. <see cref="Id"/> solo cuenta al guardar el bloque completo.</summary>
 public sealed record DatosEmailSujeto(string? Email, UsoCorreo Uso = UsoCorreo.General, string? Descripcion = null, Guid? Id = null);
-
-public sealed record DatosCuentaBancariaSujeto(string? Iban, string? Bic = null, string? Titular = null, bool Predeterminada = false);
 
 /// <summary>
 /// Bloque completo de contacto de un sujeto para guardarlo de una vez (pestañas Contacto, Personas y
@@ -703,77 +696,5 @@ public sealed class DestinatariosTercero : IDestinatariosCorreo
         }
 
         return Ordenar(emailFicha, origenFicha, emails, contactos, uso);
-    }
-}
-
-/// <summary>Gestiona las cuentas bancarias de un sujeto.</summary>
-public sealed class CuentasBancariasSujeto
-{
-    private readonly IRepositorioContactabilidad _repo;
-    private readonly IRepositorioSujetos _sujetos;
-    private readonly IUnidadDeTrabajoTerceros _uow;
-    private readonly IReloj _reloj;
-
-    public CuentasBancariasSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IUnidadDeTrabajoTerceros uow, IReloj reloj)
-    {
-        _repo = repo;
-        _sujetos = sujetos;
-        _uow = uow;
-        _reloj = reloj;
-    }
-
-    public async Task<IReadOnlyList<CuentaBancariaSujetoDto>> ListarAsync(Guid sujetoId, CancellationToken ct = default) =>
-        (await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false)).Select(CuentaBancariaSujetoDto.Desde).ToList();
-
-    public async Task<Resultado<CuentaBancariaSujetoDto>> CrearAsync(Guid sujetoId, DatosCuentaBancariaSujeto datos, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(datos);
-        var sujeto = await _sujetos.ObtenerPorIdAsync(sujetoId, ct).ConfigureAwait(false);
-        if (sujeto is null)
-        {
-            return Resultado.Fallo<CuentaBancariaSujetoDto>(Error.NoEncontrado("sujeto.no_encontrado", "El sujeto no existe."));
-        }
-
-        var r = CuentaBancariaSujeto.Crear(sujeto.GrupoId, sujetoId, datos.Iban, datos.Bic, datos.Titular, datos.Predeterminada, _reloj);
-        if (r.EsFallo)
-        {
-            return Resultado.Fallo<CuentaBancariaSujetoDto>(r.Error);
-        }
-
-        _repo.AgregarCuenta(r.Valor);
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CuentaBancariaSujetoDto.Desde(r.Valor));
-    }
-
-    public async Task<Resultado<CuentaBancariaSujetoDto>> ActualizarAsync(Guid id, DatosCuentaBancariaSujeto datos, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(datos);
-        var c = await _repo.CuentaAsync(id, ct).ConfigureAwait(false);
-        if (c is null)
-        {
-            return Resultado.Fallo<CuentaBancariaSujetoDto>(Error.NoEncontrado("cuenta.no_encontrada", "La cuenta no existe."));
-        }
-
-        var r = c.Actualizar(datos.Iban, datos.Bic, datos.Titular, datos.Predeterminada, _reloj);
-        if (r.EsFallo)
-        {
-            return Resultado.Fallo<CuentaBancariaSujetoDto>(r.Error);
-        }
-
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CuentaBancariaSujetoDto.Desde(c));
-    }
-
-    public async Task<Resultado> EliminarAsync(Guid id, CancellationToken ct = default)
-    {
-        var c = await _repo.CuentaAsync(id, ct).ConfigureAwait(false);
-        if (c is null)
-        {
-            return Resultado.Fallo(Error.NoEncontrado("cuenta.no_encontrada", "La cuenta no existe."));
-        }
-
-        _repo.EliminarCuenta(c);
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok();
     }
 }

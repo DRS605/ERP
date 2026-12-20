@@ -221,14 +221,28 @@ public sealed class Empresa : RaizAgregado<Guid>
         datos.Length >= 8 && datos[0] == 0x89 && datos[1] == 0x50 && datos[2] == 0x4E && datos[3] == 0x47
         && datos[4] == 0x0D && datos[5] == 0x0A && datos[6] == 0x1A && datos[7] == 0x0A;
 
-    /// <summary>Fija los datos de cobro por domiciliación (IBAN de ingreso e identificador del acreedor SEPA).</summary>
-    public void EstablecerDatosCobro(string? iban, string? identificadorAcreedor, IReloj reloj)
+    /// <summary>
+    /// Fija los datos de cobro por domiciliación (IBAN de ingreso e identificador del acreedor SEPA). El
+    /// IBAN se valida con la regla única (dígitos de control); uno ya guardado que no cambia no se revalida.
+    /// </summary>
+    public Resultado EstablecerDatosCobro(string? iban, string? identificadorAcreedor, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
-        Iban = string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+        var normalizado = CuentaIban.Normalizar(iban);
+        if (normalizado is not null && normalizado != Iban)
+        {
+            var revisado = CuentaIban.Revisar(normalizado);
+            if (revisado.EsFallo)
+            {
+                return Resultado.Fallo(revisado.Error);
+            }
+        }
+
+        Iban = normalizado;
         IdentificadorAcreedor = string.IsNullOrWhiteSpace(identificadorAcreedor) ? null : identificadorAcreedor.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
         ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
     }
 
     /// <summary>Fija el método de valoración de la empresa (parámetro de implantación).</summary>

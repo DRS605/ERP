@@ -19,8 +19,9 @@ public sealed record GenerarPagosComando(IReadOnlyList<Guid> GastoIds, DateOnly?
 /// <summary>
 /// Genera una <b>remesa de transferencias SEPA</b> (<c>pain.001.001.03</c>, equivalente al Cuaderno
 /// 34.14) para pagar a los proveedores el importe pendiente de los gastos indicados. Necesita el IBAN
-/// de la empresa (ordenante) y el de cada proveedor (beneficiario); omite (informando) los que no lo
-/// tengan o ya estén pagados.
+/// de la empresa (ordenante) y la cuenta predeterminada para pagos de cada proveedor (beneficiario: su
+/// titular, IBAN y BIC si se conoce); omite (informando) los que no la tengan, con un IBAN no válido o
+/// fuera de la zona SEPA, o ya estén pagados.
 /// </summary>
 public sealed class GenerarTransferenciasSepa
 {
@@ -30,21 +31,24 @@ public sealed class GenerarTransferenciasSepa
     private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IConsultaCuentasTerceros _cuentas;
     private readonly IReloj _reloj;
 
-    public GenerarTransferenciasSepa(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IReloj reloj)
+    public GenerarTransferenciasSepa(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
+        IConsultaCuentasTerceros cuentas, IReloj reloj)
     {
         _gastos = gastos;
         _proveedores = proveedores;
         _empresas = empresas;
         _movimientos = movimientos;
+        _cuentas = cuentas;
         _reloj = reloj;
     }
 
     public async Task<Resultado<RemesaPagoDto>> EjecutarAsync(Guid empresaId, GenerarPagosComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, exigeIban: true, ct).ConfigureAwait(false);
+        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, _cuentas, exigeIban: true, ct).ConfigureAwait(false);
         if (recogida.EsFallo)
         {
             return Resultado.Fallo<RemesaPagoDto>(recogida.Error);
@@ -68,8 +72,10 @@ public sealed class GenerarTransferenciasSepa
             Ns + "CdtTrfTxInf",
             new XElement(Ns + "PmtId", new XElement(Ns + "EndToEndId", Limitar(p.Referencia, 35))),
             new XElement(Ns + "Amt", new XElement(Ns + "InstdAmt", new XAttribute("Ccy", "EUR"), p.Importe.ToString("F2", CultureInfo.InvariantCulture))),
-            new XElement(Ns + "CdtrAgt", new XElement(Ns + "FinInstnId", new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED")))),
-            new XElement(Ns + "Cdtr", new XElement(Ns + "Nm", Limitar(p.ProveedorNombre, 70))),
+            new XElement(Ns + "CdtrAgt", new XElement(Ns + "FinInstnId", string.IsNullOrWhiteSpace(p.Bic)
+                ? new XElement(Ns + "Othr", new XElement(Ns + "Id", "NOTPROVIDED"))
+                : new XElement(Ns + "BIC", p.Bic))),
+            new XElement(Ns + "Cdtr", new XElement(Ns + "Nm", Limitar(p.Beneficiario, 70))),
             new XElement(Ns + "CdtrAcct", new XElement(Ns + "Id", new XElement(Ns + "IBAN", p.Iban!))),
             new XElement(Ns + "RmtInf", new XElement(Ns + "Ustrd", Limitar(p.Concepto, 140)))));
 

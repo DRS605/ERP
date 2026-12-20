@@ -81,7 +81,6 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         });
         builder.Property(c => c.PorcentajeIrpfDefecto).HasColumnName("irpf_defecto").HasColumnType("numeric(5,2)").IsRequired();
         builder.Property(c => c.RecargoEquivalencia).HasColumnName("recargo_equivalencia").IsRequired();
-        builder.Property(c => c.Iban).HasColumnName("iban").HasMaxLength(34);
         builder.Property(c => c.MandatoReferencia).HasColumnName("mandato_referencia").HasMaxLength(35);
         builder.Property(c => c.MandatoFecha).HasColumnName("mandato_fecha");
         builder.Property(c => c.NifIva).HasColumnName("nif_iva").HasMaxLength(20);
@@ -180,7 +179,13 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
     public async Task<ClienteDto?> ObtenerAsync(Guid clienteId, CancellationToken ct = default)
     {
         var cliente = await _contexto.Clientes.SingleOrDefaultAsync(c => c.Id == clienteId, ct).ConfigureAwait(false);
-        return cliente is null ? null : ClienteDto.Desde(cliente);
+        if (cliente is null)
+        {
+            return null;
+        }
+
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, [cliente.SujetoId], UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
+        return ClienteDto.Desde(cliente, CuentasPredeterminadas.De(ibanes, cliente.SujetoId));
     }
 
     async Task<CreditoClienteDto?> IConsultaCreditoClientes.ObtenerAsync(Guid clienteId, DateOnly hoy, CancellationToken ct)
@@ -206,7 +211,8 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
         var clientes = await consulta.OrderBy(c => c.Nombre).ToListAsync(ct).ConfigureAwait(false);
-        return clientes.Select(ClienteDto.Desde).ToList();
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, clientes.Select(c => c.SujetoId), UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
+        return clientes.Select(c => ClienteDto.Desde(c, CuentasPredeterminadas.De(ibanes, c.SujetoId))).ToList();
     }
 
     public async Task<PaginaResultado<ClienteDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
@@ -238,7 +244,8 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
             .OrderBy(c => c.Nombre)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
             .ToListAsync(ct).ConfigureAwait(false);
-        return PaginaResultado<ClienteDto>.Crear(clientes.Select(ClienteDto.Desde).ToList(), total, paginacion);
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, clientes.Select(c => c.SujetoId), UsoCuentaBancaria.Cobros, ct).ConfigureAwait(false);
+        return PaginaResultado<ClienteDto>.Crear(clientes.Select(c => ClienteDto.Desde(c, CuentasPredeterminadas.De(ibanes, c.SujetoId))).ToList(), total, paginacion);
     }
 
     // Visibilidad por actividad (área Ventas): null => sin restricción; con conjunto => solo esas
@@ -284,7 +291,6 @@ internal sealed class ConfiguracionProveedor : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.FormaPagoDefectoId).HasColumnName("forma_pago_defecto_id");
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(p => p.LimiteRiesgo).HasColumnName("limite_riesgo").HasColumnType("numeric(14,2)");
-        builder.Property(p => p.Iban).HasColumnName("iban").HasMaxLength(34);
         builder.Property(p => p.ClaveRetencion).HasColumnName("clave_retencion").HasMaxLength(3);
         builder.Property(p => p.SujetoId).HasColumnName("sujeto_id");
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
@@ -335,7 +341,13 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
     public async Task<ProveedorDto?> ObtenerAsync(Guid proveedorId, CancellationToken ct = default)
     {
         var proveedor = await _contexto.Proveedores.SingleOrDefaultAsync(p => p.Id == proveedorId, ct).ConfigureAwait(false);
-        return proveedor is null ? null : ProveedorDto.Desde(proveedor);
+        if (proveedor is null)
+        {
+            return null;
+        }
+
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, [proveedor.SujetoId], UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        return ProveedorDto.Desde(proveedor, CuentasPredeterminadas.De(ibanes, proveedor.SujetoId));
     }
 
     public async Task<IReadOnlyList<ProveedorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)
@@ -349,7 +361,8 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
         var proveedores = await consulta.OrderBy(p => p.Nombre).ToListAsync(ct).ConfigureAwait(false);
-        return proveedores.Select(ProveedorDto.Desde).ToList();
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, proveedores.Select(p => p.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        return proveedores.Select(p => ProveedorDto.Desde(p, CuentasPredeterminadas.De(ibanes, p.SujetoId))).ToList();
     }
 
     public async Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
@@ -381,7 +394,8 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
             .OrderBy(p => p.Nombre)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
             .ToListAsync(ct).ConfigureAwait(false);
-        return PaginaResultado<ProveedorDto>.Crear(proveedores.Select(ProveedorDto.Desde).ToList(), total, paginacion);
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, proveedores.Select(p => p.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        return PaginaResultado<ProveedorDto>.Crear(proveedores.Select(p => ProveedorDto.Desde(p, CuentasPredeterminadas.De(ibanes, p.SujetoId))).ToList(), total, paginacion);
     }
 
     // Visibilidad por actividad (área Compras): null => sin restricción; con conjunto => solo esas
@@ -420,7 +434,6 @@ internal sealed class ConfiguracionAgricultor : IEntityTypeConfiguration<Agricul
             d.Property(x => x.Pais).HasColumnName("direccion_pais").HasMaxLength(2);
         });
         builder.Property(a => a.PorcentajeIrpfDefecto).HasColumnName("irpf_defecto").HasColumnType("numeric(5,2)").IsRequired();
-        builder.Property(a => a.Iban).HasColumnName("iban").HasMaxLength(34);
         builder.Property(a => a.EsSocio).HasColumnName("es_socio").IsRequired();
         builder.Property(a => a.NumeroSocio).HasColumnName("numero_socio").HasMaxLength(Agricultor.LongitudMaximaNumeroSocio);
         builder.Property(a => a.FechaAlta).HasColumnName("fecha_alta");
@@ -475,7 +488,13 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
     public async Task<AgricultorDto?> ObtenerAsync(Guid agricultorId, CancellationToken ct = default)
     {
         var agricultor = await _contexto.Agricultores.SingleOrDefaultAsync(a => a.Id == agricultorId, ct).ConfigureAwait(false);
-        return agricultor is null ? null : AgricultorDto.Desde(agricultor);
+        if (agricultor is null)
+        {
+            return null;
+        }
+
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, [agricultor.SujetoId], UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        return AgricultorDto.Desde(agricultor, CuentasPredeterminadas.De(ibanes, agricultor.SujetoId));
     }
 
     public async Task<IReadOnlyList<AgricultorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)
@@ -489,7 +508,8 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
         var agricultores = await consulta.OrderBy(a => a.Nombre).ToListAsync(ct).ConfigureAwait(false);
-        return agricultores.Select(AgricultorDto.Desde).ToList();
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, agricultores.Select(a => a.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        return agricultores.Select(a => AgricultorDto.Desde(a, CuentasPredeterminadas.De(ibanes, a.SujetoId))).ToList();
     }
 
     public async Task<PaginaResultado<AgricultorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
@@ -522,7 +542,8 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
             .OrderBy(a => a.Nombre)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
             .ToListAsync(ct).ConfigureAwait(false);
-        return PaginaResultado<AgricultorDto>.Crear(agricultores.Select(AgricultorDto.Desde).ToList(), total, paginacion);
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, agricultores.Select(a => a.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        return PaginaResultado<AgricultorDto>.Crear(agricultores.Select(a => AgricultorDto.Desde(a, CuentasPredeterminadas.De(ibanes, a.SujetoId))).ToList(), total, paginacion);
     }
 
     private static IQueryable<Agricultor> FiltrarPorActividad(IQueryable<Agricultor> consulta, IReadOnlyCollection<Guid>? actividadesPermitidas)
@@ -1037,13 +1058,19 @@ internal sealed class ConfiguracionCuentaBancariaSujeto : IEntityTypeConfigurati
         builder.Property(c => c.Id).HasColumnName("id");
         builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id").IsRequired();
-        builder.Property(c => c.Iban).HasColumnName("iban").HasMaxLength(34).IsRequired();
+        builder.Property(c => c.Iban).HasColumnName("iban").HasMaxLength(CuentaIban.LongitudMaxima).IsRequired();
         builder.Property(c => c.Bic).HasColumnName("bic").HasMaxLength(11);
+        builder.Property(c => c.Entidad).HasColumnName("entidad").HasMaxLength(CuentaBancariaSujeto.LongitudMaximaEntidad);
         builder.Property(c => c.Titular).HasColumnName("titular").HasMaxLength(CuentaBancariaSujeto.LongitudMaximaTitular);
-        builder.Property(c => c.Predeterminada).HasColumnName("predeterminada").IsRequired();
+        builder.Property(c => c.PredeterminadaCobros).HasColumnName("predeterminada_cobros").IsRequired();
+        builder.Property(c => c.PredeterminadaPagos).HasColumnName("predeterminada_pagos").IsRequired();
+        builder.Property(c => c.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(c => c.Notas).HasColumnName("notas").HasMaxLength(CuentaBancariaSujeto.LongitudMaximaNotas);
+        builder.Ignore(c => c.IbanFormateado);
+        builder.Ignore(c => c.EsSepa);
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
-        builder.HasIndex(c => c.SujetoId).HasDatabaseName("ix_cuenta_bancaria_sujeto_sujeto");
+        builder.HasIndex(c => new { c.SujetoId, c.Iban }).IsUnique().HasDatabaseName("ux_cuenta_bancaria_sujeto_iban");
         builder.Ignore(c => c.EventosDominio);
     }
 }
@@ -1067,7 +1094,7 @@ internal sealed class ConfiguracionEmailSujeto : IEntityTypeConfiguration<EmailS
     }
 }
 
-internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad
+internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, IConsultaCuentasTerceros
 {
     private readonly TercerosDbContext _c;
 
@@ -1092,10 +1119,52 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad
     public void EliminarEmail(EmailSujeto e) => _c.EmailsSujeto.Remove(e);
 
     public async Task<IReadOnlyList<CuentaBancariaSujeto>> CuentasAsync(Guid sujetoId, CancellationToken ct = default) =>
-        await _c.CuentasBancariasSujeto.Where(x => x.SujetoId == sujetoId).OrderByDescending(x => x.Predeterminada).ToListAsync(ct).ConfigureAwait(false);
+        await _c.CuentasBancariasSujeto.Where(x => x.SujetoId == sujetoId).OrderBy(x => x.CreadoEn).ThenBy(x => x.Iban).ToListAsync(ct).ConfigureAwait(false);
     public Task<CuentaBancariaSujeto?> CuentaAsync(Guid id, CancellationToken ct = default) => _c.CuentasBancariasSujeto.SingleOrDefaultAsync(x => x.Id == id, ct);
     public void AgregarCuenta(CuentaBancariaSujeto c) => _c.CuentasBancariasSujeto.Add(c);
     public void EliminarCuenta(CuentaBancariaSujeto c) => _c.CuentasBancariasSujeto.Remove(c);
+
+    public async Task<IReadOnlyDictionary<Guid, CuentaPredeterminadaDto>> PredeterminadasAsync(IReadOnlyCollection<Guid> sujetoIds, UsoCuentaBancaria uso, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(sujetoIds);
+        if (sujetoIds.Count == 0)
+        {
+            return new Dictionary<Guid, CuentaPredeterminadaDto>();
+        }
+
+        var ids = sujetoIds.Distinct().ToList();
+        var cuentas = await CuentasPredeterminadas.Consulta(_c, ids, uso).AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        return cuentas.GroupBy(c => c.SujetoId).ToDictionary(g => g.Key, g => Vista(g.First()));
+
+        static CuentaPredeterminadaDto Vista(CuentaBancariaSujeto c)
+        {
+            var conocida = EntidadesBancarias.DeIban(c.Iban);
+            return new(c.SujetoId, c.Id, c.Iban, c.Bic ?? conocida?.Bic, c.Entidad ?? conocida?.Nombre, c.Titular);
+        }
+    }
+}
+
+/// <summary>Cuenta predeterminada de cada sujeto para un uso (el IBAN que muestran las fichas y que usan cobros y pagos).</summary>
+internal static class CuentasPredeterminadas
+{
+    public static IQueryable<CuentaBancariaSujeto> Consulta(TercerosDbContext c, IReadOnlyCollection<Guid> sujetoIds, UsoCuentaBancaria uso) =>
+        c.CuentasBancariasSujeto.Where(x => sujetoIds.Contains(x.SujetoId) && x.Activa
+            && (uso == UsoCuentaBancaria.Cobros ? x.PredeterminadaCobros : x.PredeterminadaPagos));
+
+    public static async Task<IReadOnlyDictionary<Guid, string>> IbanesAsync(TercerosDbContext c, IEnumerable<Guid?> sujetoIds, UsoCuentaBancaria uso, CancellationToken ct)
+    {
+        var ids = sujetoIds.Where(s => s is not null).Select(s => s!.Value).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        var filas = await Consulta(c, ids, uso).AsNoTracking().Select(x => new { x.SujetoId, x.Iban }).ToListAsync(ct).ConfigureAwait(false);
+        return filas.GroupBy(f => f.SujetoId).ToDictionary(g => g.Key, g => g.First().Iban);
+    }
+
+    public static string? De(IReadOnlyDictionary<Guid, string> ibanes, Guid? sujetoId) =>
+        sujetoId is { } s && ibanes.TryGetValue(s, out var iban) ? iban : null;
 }
 
 /// <summary>Adapta el overlay de condiciones de terceros al puerto de cobro que consume Facturación.</summary>

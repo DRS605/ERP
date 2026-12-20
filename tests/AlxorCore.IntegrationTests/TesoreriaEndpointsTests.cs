@@ -193,7 +193,7 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
         var c1 = (await (await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "BBVA principal", Iban = "ES9121000418450200051332", Banco = "BBVA" })).Content.ReadFromJsonAsync<CuentaBancoResp>())!;
-        var c2 = (await (await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Santander", Iban = "ES7921000813610123456780", Banco = "Santander" })).Content.ReadFromJsonAsync<CuentaBancoResp>())!;
+        var c2 = (await (await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Santander", Iban = "ES7000491500010512345678", Banco = "Santander" })).Content.ReadFromJsonAsync<CuentaBancoResp>())!;
 
         (await cliente.PutAsJsonAsync($"/tesoreria/cuentas-bancarias/{c1.Id}/saldo", new { Saldo = 10000m })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await cliente.PutAsJsonAsync($"/tesoreria/cuentas-bancarias/{c2.Id}/saldo", new { Saldo = 5000m })).StatusCode.Should().Be(HttpStatusCode.OK);

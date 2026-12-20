@@ -18,13 +18,15 @@ public sealed class ImportarProveedores
 {
     private readonly IRepositorioProveedores _proveedores;
     private readonly IdentidadTerceros _identidad;
+    private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProveedores(IRepositorioProveedores proveedores, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ImportarProveedores(IRepositorioProveedores proveedores, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
         _identidad = identidad;
+        _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -49,6 +51,14 @@ public sealed class ImportarProveedores
                 continue;
             }
 
+            // El IBAN importado será la cuenta de pago del proveedor: se comprueba ya.
+            var iban = CuentaIban.Revisar(d.Iban);
+            if (iban.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, iban.Error.Mensaje));
+                continue;
+            }
+
             var identificacion = IdentificacionFiscal.Clasificar(d.NifFiscal, d.NifIva, d.Pais);
             if (identificacion.EsFallo)
             {
@@ -68,6 +78,8 @@ public sealed class ImportarProveedores
 
         if (!previsualizar && validos.Count > 0)
         {
+            // Un sujeto con dos filas en el lote toma la cuenta de la primera.
+            var conCuenta = new HashSet<Guid>();
             foreach (var (proveedor, d, codigo) in validos)
             {
                 proveedor.EstablecerNombreComercial(d.NombreComercial);
@@ -75,6 +87,15 @@ public sealed class ImportarProveedores
                 if (identidad.EsFallo)
                 {
                     throw new InvalidOperationException(identidad.Error.Mensaje); // ya validado arriba
+                }
+
+                if (!string.IsNullOrWhiteSpace(d.Iban) && proveedor.SujetoId is { } sujetoId && conCuenta.Add(sujetoId))
+                {
+                    var cuenta = await _cuentas.AplicarIbanDeFichaAsync(grupoId, sujetoId, d.Iban, UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+                    if (cuenta.EsFallo)
+                    {
+                        throw new InvalidOperationException(cuenta.Error.Mensaje); // ya validado arriba
+                    }
                 }
 
                 proveedor.EstablecerCodigoExacto(codigo ?? await _proveedores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false));

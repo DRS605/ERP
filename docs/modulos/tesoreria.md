@@ -112,7 +112,9 @@ inicial. Requiere:
 
 - En la **empresa** (Organización): IBAN de ingreso e **identificador de acreedor** SEPA
   (Ajustes → Datos de cobro).
-- En cada **cliente** (Terceros): IBAN y, para SEPA, **referencia de mandato** y fecha de firma.
+- En cada **cliente** (Terceros): su cuenta predeterminada para **cobros** (una cuenta del sujeto con
+  IBAN válido de la zona SEPA; ver «Cuentas bancarias del tercero» en `terceros.md`) y, para SEPA,
+  **referencia de mandato** y fecha de firma.
 
 **Selección.** `POST /tesoreria/remesa` (o `/tesoreria/cuaderno19`) acepta:
 
@@ -130,7 +132,8 @@ propio plazo y el resto de cobros se reparte FIFO.
 
 **Fuera de la remesa** (con su motivo, en `omitidas`/`omitidos`): documento ya cobrado, plazo que ya va
 en otra remesa viva («ya está en la remesa nº N»), plazo que vence después del corte, plazo
-inexistente, o cliente sin IBAN/mandato. Si no queda ningún adeudo, 409.
+inexistente, cliente sin cuenta o sin mandato, o cuenta con IBAN inválido o fuera de SEPA (este último
+solo en SEPA XML). Si no queda ningún adeudo, 409.
 
 **Remesa guardada** (`RemesaAdeudos`, numerada por empresa). Guarda formato, esquema, secuencia, el
 fichero generado y una línea por adeudo (documento, plazo, cliente, vencimiento, cargo, importe,

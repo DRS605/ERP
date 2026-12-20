@@ -57,6 +57,8 @@ export default defineConfig({
       "/centros-coste": "http://localhost:5080",
       "/caracteristicas": "http://localhost:5080",
       "/agricultores": "http://localhost:5080",
+      "/sujetos": "http://localhost:5080",
+      "/comprobar-iban": "http://localhost:5080",
       "/series": "http://localhost:5080",
       "/divisas": "http://localhost:5080",
       "/tipos-cambio": "http://localhost:5080",

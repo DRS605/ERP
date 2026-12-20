@@ -165,7 +165,7 @@ export function pestanaDeError(mensaje: string, porDefecto = "datos"): string {
   const m = mensaje.toLowerCase();
   if (m.startsWith("persona de contacto")) return "personas";
   if (m.startsWith("dirección")) return "direcciones";
-  if (m.includes("iban") || m.includes("mandato") || m.includes("bic")) return "bancos";
+  if (m.includes("iban") || m.includes("mandato") || m.includes("bic") || m.startsWith("cuenta") || m.startsWith("la cuenta") || m.includes("predeterminada para")) return "bancos";
   if (m.includes("dir3") || m.includes("irpf") || m.includes("retención") || m.includes("recargo")
     || m.includes("régimen de iva") || m.includes("intracomunitario") || m.includes("exportación") || m.includes("347")) return "fiscal";
   if (m.includes("código postal") || m.includes("provincia")) return "datos";

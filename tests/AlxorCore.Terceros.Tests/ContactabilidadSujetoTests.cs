@@ -42,18 +42,6 @@ public class ContactabilidadSujetoTests
     }
 
     [Fact]
-    public void Cuenta_normaliza_iban_y_rechaza_corto()
-    {
-        var ok = CuentaBancariaSujeto.Crear(Grupo, Suj, "es76 2100 0418 4502 0005 1332", "caixesbbxxx", "Cliente SL", true, Reloj);
-        ok.EsCorrecto.Should().BeTrue();
-        ok.Valor.Iban.Should().Be("ES7621000418450200051332");
-        ok.Valor.Bic.Should().Be("CAIXESBBXXX");
-
-        CuentaBancariaSujeto.Crear(Grupo, Suj, "ES12", null, null, false, Reloj).EsFallo.Should().BeTrue();
-        CuentaBancariaSujeto.Crear(Grupo, Suj, "  ", null, null, false, Reloj).EsFallo.Should().BeTrue();
-    }
-
-    [Fact]
     public void Direccion_de_envio_con_quien_recibe_telefono_e_instrucciones()
     {
         var d = DireccionSujeto.Crear(Grupo, Suj, UsoDireccion.Envio, "Almacén El Ejido", Direccion.Crear("Ctra. de Almerimar km 2", "04 711", "El Ejido", null), true, Reloj,

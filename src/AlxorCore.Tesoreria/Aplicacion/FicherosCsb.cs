@@ -175,21 +175,24 @@ public sealed class GenerarConfirming
     private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IConsultaCuentasTerceros _cuentas;
     private readonly IReloj _reloj;
 
-    public GenerarConfirming(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IReloj reloj)
+    public GenerarConfirming(IConsultaGastos gastos, IConsultaProveedores proveedores, IConsultaEmpresas empresas, IRepositorioMovimientos movimientos,
+        IConsultaCuentasTerceros cuentas, IReloj reloj)
     {
         _gastos = gastos;
         _proveedores = proveedores;
         _empresas = empresas;
         _movimientos = movimientos;
+        _cuentas = cuentas;
         _reloj = reloj;
     }
 
     public async Task<Resultado<FicheroCsbDto>> EjecutarAsync(Guid empresaId, GenerarPagosComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, exigeIban: false, ct).ConfigureAwait(false);
+        var recogida = await Pagos.RecopilarAsync(empresaId, comando, _gastos, _proveedores, _empresas, _movimientos, _cuentas, exigeIban: false, ct).ConfigureAwait(false);
         if (recogida.EsFallo)
         {
             return Resultado.Fallo<FicheroCsbDto>(recogida.Error);
@@ -212,7 +215,7 @@ public sealed class GenerarConfirming
             // Registro de detalle de proveedor/factura (tipo 02).
             lineas.Add(new RegistroCsb()
                 .Alfa("02", 2).Alfa(nif, 12)
-                .Alfa(p.ProveedorNombre, 40)
+                .Alfa(p.Beneficiario, 40)
                 .Alfa(p.Iban, 24)
                 .Importe(p.Importe, 12)
                 .Alfa(p.Concepto, 10).Construir(Longitud));

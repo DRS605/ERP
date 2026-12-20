@@ -11,8 +11,8 @@ public sealed record AgricultorCreado(Guid AgricultorId, Guid GrupoId, DateTimeO
 /// <summary>
 /// Agricultor (o socio) que entrega mercancía a la empresa para su manipulado y comercialización. Es el
 /// origen de la cadena agro-comercial: a él se le <b>recepciona</b> género, se le pagan <b>anticipos</b> y
-/// se le <b>liquida</b> el resultado de la venta. Guarda los datos necesarios para pagarle (IBAN, IRPF
-/// agrario) y, cuando es <see cref="EsSocio"/>, su condición y número de socio en la cooperativa/S.A.T.
+/// se le <b>liquida</b> el resultado de la venta. Guarda los datos necesarios para pagarle (IRPF
+/// agrario; sus cuentas bancarias están en su sujeto) y, cuando es <see cref="EsSocio"/>, su condición y número de socio en la cooperativa/S.A.T.
 /// El identificador fiscal es opcional y se acepta como texto.
 /// </summary>
 public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
@@ -30,7 +30,7 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Direccion = Direccion.Vacia;
     }
 
-    private Agricultor(Guid id, Guid grupoId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, string? iban, DateTimeOffset ahora)
+    private Agricultor(Guid id, Guid grupoId, string nombre, string? nifFiscal, string? email, Direccion direccion, decimal irpf, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         Nombre = nombre;
@@ -38,7 +38,6 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Email = email;
         Direccion = direccion;
         PorcentajeIrpfDefecto = irpf;
-        Iban = NormalizarIban(iban);
         Activo = true;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
@@ -67,9 +66,6 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     /// <summary>Retención de IRPF agrario por defecto (0–60 %). Se prerrellena en anticipos y liquidaciones.</summary>
     public decimal PorcentajeIrpfDefecto { get; private set; }
-
-    /// <summary>IBAN del agricultor para abonarle anticipos y liquidaciones. Opcional.</summary>
-    public string? Iban { get; private set; }
 
     /// <summary>¿Es <b>socio</b> de la cooperativa/S.A.T. (frente a un agricultor no socio que solo entrega género)?</summary>
     public bool EsSocio { get; private set; }
@@ -161,8 +157,7 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         string? email,
         Direccion direccion,
         decimal porcentajeIrpfDefecto,
-        IReloj reloj,
-        string? iban = null)
+        IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(direccion);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -180,12 +175,12 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         }
 
         var agricultor = new Agricultor(
-            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, iban, reloj.AhoraUtc);
+            Guid.NewGuid(), grupoId, nombre!.Trim(), Normalizar(nifFiscal), contacto.Valor.Email, contacto.Valor.Direccion, porcentajeIrpfDefecto, reloj.AhoraUtc);
         agricultor.RegistrarEvento(new AgricultorCreado(agricultor.Id, grupoId, reloj.AhoraUtc));
         return Resultado.Ok(agricultor);
     }
 
-    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, IReloj reloj, string? iban = null)
+    public Resultado Actualizar(string? nombre, string? nifFiscal, string? email, Direccion direccion, decimal porcentajeIrpfDefecto, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(direccion);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -207,7 +202,6 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         Email = contacto.Valor.Email;
         Direccion = contacto.Valor.Direccion;
         PorcentajeIrpfDefecto = porcentajeIrpfDefecto;
-        Iban = NormalizarIban(iban);
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
@@ -239,7 +233,4 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     }
 
     private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
-
-    private static string? NormalizarIban(string? iban) =>
-        string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 }

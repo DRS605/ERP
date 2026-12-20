@@ -20,11 +20,13 @@ El ciclo de la remesa (cobrar, devolver un adeudo, anular, volver a descargar) e
 ## Pagos a proveedores — Transferencias SEPA (pain.001 / Cuaderno 34.14)
 
 `GenerarTransferenciasSepa` produce el fichero `pain.001.001.03` de transferencias para pagar el
-pendiente de los gastos indicados. Requiere IBAN de la empresa (ordenante) y de cada proveedor
-(beneficiario); omite los gastos ya pagados o de proveedores sin IBAN.
+pendiente de los gastos indicados. Requiere IBAN de la empresa (ordenante) y la cuenta del proveedor
+(beneficiario): su **cuenta predeterminada para pagos**, que es una cuenta de su sujeto (ver «Cuentas
+bancarias del tercero» en `terceros.md`). El beneficiario (`Cdtr/Nm`) es el **titular** de la cuenta si
+se ha indicado y, si no, el nombre del proveedor; su banco (`CdtrAgt`) va con el **BIC** de la cuenta, o
+`NOTPROVIDED` si no se conoce. Omite, con el motivo, los gastos ya pagados y los de proveedores sin
+cuenta, con IBAN inválido o con una cuenta fuera de la zona SEPA.
 `POST /tesoreria/transferencias` con `{ gastoIds, fechaPago? }`.
-
-El proveedor incorpora un campo **IBAN** (`terceros.proveedor.iban`, migración `ProveedorIban`).
 
 ## UI
 
@@ -51,7 +53,8 @@ remesa. `POST /tesoreria/cuaderno19` con el mismo cuerpo (sin esquema ni secuenc
 
 `GenerarConfirming` produce el fichero de confirming (cabecera 01, detalle 02 por proveedor/factura,
 totales 09) para que el banco gestione el pago a proveedores. `POST /tesoreria/confirming` con
-`{ gastoIds }`. No exige IBAN del proveedor (el banco gestiona la adhesión), pero lo incluye si está.
+`{ gastoIds }`. No exige IBAN del proveedor (el banco gestiona la adhesión), pero incluye su cuenta
+predeterminada para pagos si la tiene, con el titular de la cuenta como beneficiario.
 
 > **Aviso**: el Cuaderno 19 clásico y el Confirming (C68) son formatos heredados de ancho fijo cuyos
 > offsets pueden variar por entidad. Están implementados como **mejor esfuerzo** con la estructura
@@ -69,6 +72,6 @@ derecha; importes en céntimos; mayúsculas sin acentos conservando la Ñ).
   por SEPA ni por C19, plazo suelto y después el resto, corte por fecha, anular libera, cobrar +
   devolver, cobro de remesa no borrable a mano, cobrar tras un cobro manual (409), factura en remesa no
   anulable, motivo sin mandato, C19 guardado por bloques.
-- **Integración**: la remesa de transferencias genera un `pain.001` con los proveedores con IBAN y
-  omite los que no lo tienen; el Cuaderno 19 clásico produce registros de 162 posiciones (5180…5980);
+- **Integración**: la remesa de transferencias genera un `pain.001` con los proveedores con cuenta
+  (con su BIC y el titular como beneficiario) y omite los que no la tienen; el Cuaderno 19 clásico produce registros de 162 posiciones (5180…5980);
   el Confirming produce cabecera 01 + detalle + totales 09 de 100 posiciones.

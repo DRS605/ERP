@@ -123,6 +123,16 @@ public static class EndpointsSujetos
         sujetos.MapDelete("/contactos/{cid:guid}", async (Guid cid, ContactosSujeto caso, CancellationToken ct) => (await caso.EliminarAsync(cid, ct).ConfigureAwait(false)).ASinContenido())
             .WithSummary("Elimina un contacto.").RequierePermiso(Permisos.ClienteGestionar);
 
+        sujetos.MapGet("/{id:guid}/bancos", async (Guid id, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.ObtenerAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Pestaña Bancos: cuentas del sujeto (IBAN, entidad, BIC, titular, predeterminadas para cobros y pagos) y las fichas que las comparten.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        sujetos.MapPut("/{id:guid}/bancos", GuardarBancosAsync)
+            .WithSummary("Guarda todas las cuentas del sujeto de una vez (alta, cambio y baja); valida el IBAN y deriva entidad y BIC.")
+            .RequierePermiso(Permisos.ClienteGestionar);
+        rutas.MapGet("/comprobar-iban", (string? iban) => Results.Ok(ComprobacionIbanDto.Comprobar(iban)))
+            .WithTags("Sujetos")
+            .WithSummary("Comprueba un IBAN (dígitos de control) y devuelve su formato, país, entidad y BIC si se conocen.")
+            .RequireAuthorization();
         sujetos.MapGet("/{id:guid}/cuentas-bancarias", async (Guid id, CuentasBancariasSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))
             .WithSummary("Cuentas bancarias de un sujeto.").RequierePermiso(Permisos.ClienteLeer);
         sujetos.MapPost("/{id:guid}/cuentas-bancarias", async (Guid id, DatosCuentaBancariaSujeto datos, CuentasBancariasSujeto caso, CancellationToken ct) => (await caso.CrearAsync(id, datos, ct).ConfigureAwait(false)).AOk())
@@ -141,6 +151,33 @@ public static class EndpointsSujetos
             .WithSummary("Levanta (desactiva) un bloqueo de tercero.").RequierePermiso(Permisos.ClienteGestionar);
 
         return rutas;
+    }
+
+    // La pestaña Bancos guarda fuera de la ficha: si alguna ficha del sujeto exige IBAN en la empresa
+    // activa, tiene que quedar al menos una cuenta activa (será la predeterminada para cobros y pagos).
+    private static async Task<IResult> GuardarBancosAsync(
+        Guid id, DatosBancosSujeto datos, IContextoEmpresa contexto, CuentasBancariasSujeto caso, ValidarCamposEstandar validar, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is Guid empresaId)
+        {
+            var actual = await caso.ObtenerAsync(id, ct).ConfigureAwait(false);
+            if (actual.EsFallo)
+            {
+                return ResultadosHttp.AProblema(actual.Error);
+            }
+
+            var iban = datos?.Cuentas?.FirstOrDefault(c => c.Activa && !string.IsNullOrWhiteSpace(c.Iban))?.Iban;
+            foreach (var entidad in actual.Valor.Fichas.Select(f => f.Rol == "acreedor" ? "proveedor" : f.Rol).Distinct(StringComparer.Ordinal))
+            {
+                var regla = await validar.ComprobarCampoAsync(empresaId, entidad, "iban", iban, ct).ConfigureAwait(false);
+                if (regla.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(regla.Error);
+                }
+            }
+        }
+
+        return (await caso.GuardarAsync(id, datos ?? new DatosBancosSujeto(null), ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> CrearBloqueoAsync(Guid sujetoId, DatosBloqueoTercero datos, IContextoEmpresa contexto, CrearBloqueoTercero caso, CancellationToken ct)

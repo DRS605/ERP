@@ -134,8 +134,6 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Límite de riesgo (compromiso de pago) con el proveedor. Null = sin límite. Editable.</summary>
     public decimal? LimiteRiesgo { get; private set; }
 
-    /// <summary>IBAN del proveedor para pagarle por transferencia/confirming. Opcional.</summary>
-    public string? Iban { get; private set; }
 
     /// <summary>
     /// Sujeto (persona física/jurídica) del que este proveedor es un <i>rol</i>. Permite que un mismo
@@ -196,10 +194,6 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     /// <summary>Fija el límite de riesgo del proveedor (null o negativo = sin límite).</summary>
     public void EstablecerLimiteRiesgo(decimal? limite) => LimiteRiesgo = limite is > 0m ? limite : null;
-
-    /// <summary>Fija el IBAN del proveedor (se normaliza; vacío = sin IBAN).</summary>
-    public void EstablecerIban(string? iban) =>
-        Iban = string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
     /// <summary>Fija el nombre comercial (vacío = sin nombre comercial).</summary>
     public void EstablecerNombreComercial(string? nombreComercial)

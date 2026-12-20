@@ -5,6 +5,7 @@ import { DataTable, type Columna } from "../components/DataTable";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
+import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { ESTADOS_RIESGO, PestanaAvales, PestanaRiesgo, useRiesgoCliente } from "../components/RiesgoCliente";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
@@ -38,7 +39,6 @@ interface Formulario {
   dir3OficinaContable: string;
   dir3OrganoGestor: string;
   dir3UnidadTramitadora: string;
-  iban: string;
   mandatoReferencia: string;
   mandatoFecha: string;
   esPotencial: boolean;
@@ -57,7 +57,7 @@ const vacio: Formulario = {
   comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
-  iban: "", mandatoReferencia: "", mandatoFecha: "",
+  mandatoReferencia: "", mandatoFecha: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", observaciones: "", observacionesDocumentos: "",
   regimenIva: "General", excluirModelo347: false,
 };
@@ -88,7 +88,6 @@ function desde(c: Cliente): Formulario {
     dir3OficinaContable: c.dir3OficinaContable ?? "",
     dir3OrganoGestor: c.dir3OrganoGestor ?? "",
     dir3UnidadTramitadora: c.dir3UnidadTramitadora ?? "",
-    iban: c.iban ?? "",
     mandatoReferencia: c.mandatoReferencia ?? "",
     mandatoFecha: c.mandatoFecha ?? "",
     esPotencial: !!c.esPotencial,
@@ -137,7 +136,6 @@ function cuerpo(f: Formulario) {
     dir3OficinaContable: f.esAdministracionPublica ? texto(f.dir3OficinaContable) : null,
     dir3OrganoGestor: f.esAdministracionPublica ? texto(f.dir3OrganoGestor) : null,
     dir3UnidadTramitadora: f.esAdministracionPublica ? texto(f.dir3UnidadTramitadora) : null,
-    iban: texto(f.iban),
     mandatoReferencia: texto(f.mandatoReferencia),
     mandatoFecha: texto(f.mandatoFecha),
     esPotencial: f.esPotencial,
@@ -199,6 +197,7 @@ export function Clientes() {
   // Teléfonos, emails, personas y direcciones son del sujeto: el de la ficha o, en un alta, el que ya tiene ese NIF.
   const sujetoContacto = !abierta ? null : editando ? editando.sujetoId : identificacion?.valido ? identificacion.sujeto?.id : null;
   const contacto = useContactoSujeto(sujetoContacto, apertura);
+  const bancos = useBancosSujeto(sujetoContacto, apertura);
   const riesgo = useRiesgoCliente(abierta ? editando?.id : null, apertura);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
@@ -231,15 +230,31 @@ export function Clientes() {
     if (Number.isNaN(prontoPago) || prontoPago < 0 || prontoPago > 100) throw new ErrorFicha("El descuento por pronto pago va de 0 a 100 %.", "comercial");
     const fallo = contacto.revisar();
     if (fallo) throw new ErrorFicha(fallo.mensaje, fallo.pestana);
+    const falloBancos = bancos.revisar();
+    if (falloBancos) throw new ErrorFicha(falloBancos.mensaje, falloBancos.pestana);
+
+    // Las cuentas son del sujeto: al editar se guardan antes que la ficha (su IBAN de domiciliación es la
+    // cuenta predeterminada para cobros); en un alta, la ficha lleva ese IBAN y después se guardan todas.
+    const mismoSujeto = !!editando && (editando.nifFiscal ?? "") === form.nifFiscal.trim() && (editando.nifIva ?? "") === form.nifIva.trim();
+    if (editando && mismoSujeto) await guardarBancosDeFicha(bancos, editando.sujetoId);
 
     let guardado: Cliente | undefined;
     try {
       guardado = editando
         ? await api.put<Cliente>(`/clientes/${editando.id}`, cuerpo(form))
-        : await api.post<Cliente>("/clientes", { ...cuerpo(form), ...riesgo.cuerpoAlta() });
+        : await api.post<Cliente>("/clientes", { ...cuerpo(form), iban: ibanPredeterminado(bancos.filas, "cobros"), ...riesgo.cuerpoAlta() });
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
       throw new ErrorFicha(mensaje, /riesgo/i.test(mensaje) ? "riesgo" : pestanaDeError(mensaje));
+    }
+    if (!mismoSujeto) {
+      await guardarBancosDeFicha(bancos, guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto, editando ? undefined : {
+        que: "Cliente",
+        alFallar: () => {
+          if (guardado?.id) setEditando(guardado);
+          cargar();
+        },
+      });
     }
     const id = guardado?.id ?? editando?.id;
     try {
@@ -511,17 +526,24 @@ export function Clientes() {
       id: "bancos",
       titulo: "Bancos",
       contenido: (
-        <div className="rejilla">
-          <Campo etiqueta="IBAN para domiciliar recibos" id="c_iban" ancho={6}>
-            <input id="c_iban" className="mono" value={form.iban} onChange={(e) => set("iban", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Referencia del mandato SEPA" id="c_mandato" ancho={4}>
-            <input id="c_mandato" className="mono" value={form.mandatoReferencia} onChange={(e) => set("mandatoReferencia", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Fecha de firma del mandato" id="c_mfecha">
-            <input id="c_mfecha" type="date" value={form.mandatoFecha} onChange={(e) => set("mandatoFecha", e.target.value)} />
-          </Campo>
-        </div>
+        <>
+          <PestanaBancos
+            bancos={bancos}
+            prefijo="c"
+            idFicha={editando?.id}
+            uso="cobros"
+            sinCuentas="Sin cuentas: sus recibos no se pueden domiciliar. Añade la cuenta en la que pagará."
+          />
+          <h3 className="seccion-ficha">Mandato SEPA de domiciliación</h3>
+          <div className="rejilla">
+            <Campo etiqueta="Referencia del mandato" id="c_mandato" ancho={4}>
+              <input id="c_mandato" className="mono" maxLength={35} value={form.mandatoReferencia} onChange={(e) => set("mandatoReferencia", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Fecha de firma" id="c_mfecha">
+              <input id="c_mfecha" type="date" value={form.mandatoFecha} onChange={(e) => set("mandatoFecha", e.target.value)} />
+            </Campo>
+          </div>
+        </>
       ),
     },
     {

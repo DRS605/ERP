@@ -4,19 +4,28 @@ using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
 
-/// <summary>Un pago a un proveedor (línea de una remesa de transferencias o de confirming).</summary>
-public sealed record PagoProveedor(string Referencia, string ProveedorNombre, string? Iban, decimal Importe, string Concepto);
+/// <summary>
+/// Un pago a un proveedor (línea de una remesa de transferencias o de confirming). La cuenta es la
+/// predeterminada para pagos de su sujeto; <paramref name="Titular"/> es el nombre que figura como
+/// beneficiario (el titular de la cuenta o, si no lo tiene, el del proveedor).
+/// </summary>
+public sealed record PagoProveedor(string Referencia, string ProveedorNombre, string? Iban, decimal Importe, string Concepto, string? Bic = null, string? Titular = null)
+{
+    /// <summary>Nombre del beneficiario en el fichero.</summary>
+    public string Beneficiario => string.IsNullOrWhiteSpace(Titular) ? ProveedorNombre : Titular;
+}
 
 /// <summary>Recopila los pagos pendientes a proveedores para las remesas de pago. Compartido.</summary>
 internal static class Pagos
 {
     public static async Task<Resultado<(EmpresaDto Empresa, List<PagoProveedor> Lista, List<string> Omitidos)>> RecopilarAsync(
         Guid empresaId, GenerarPagosComando comando, IConsultaGastos gastos, IConsultaProveedores proveedores,
-        IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, bool exigeIban, CancellationToken ct)
+        IConsultaEmpresas empresas, IRepositorioMovimientos movimientos, IConsultaCuentasTerceros cuentas, bool exigeIban, CancellationToken ct)
     {
         if (comando.GastoIds is null || comando.GastoIds.Count == 0)
         {
@@ -54,14 +63,24 @@ internal static class Pagos
             }
 
             var proveedor = gasto.ProveedorId is { } pid ? await proveedores.ObtenerAsync(pid, ct).ConfigureAwait(false) : null;
-            if (exigeIban && (proveedor is null || string.IsNullOrWhiteSpace(proveedor.Iban)))
+            var cuenta = proveedor?.SujetoId is { } sujetoId
+                ? (await cuentas.PredeterminadasAsync([sujetoId], UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false)).GetValueOrDefault(sujetoId)
+                : null;
+            var nombre = proveedor?.Nombre ?? gasto.ProveedorTexto ?? gasto.Concepto;
+            if (exigeIban)
             {
-                omitidos.Add($"{gasto.Concepto}: el proveedor no tiene IBAN.");
-                continue;
+                var motivo = cuenta is null ? "el proveedor no tiene cuenta para pagarle (pestaña Bancos)."
+                    : !CuentaIban.EsValido(cuenta.Iban) ? $"el IBAN {CuentaIban.Formatear(cuenta.Iban)} de {nombre} no es válido; corrígelo en su pestaña Bancos."
+                    : !CuentaIban.EsSepa(cuenta.Iban) ? $"la cuenta {CuentaIban.Formatear(cuenta.Iban)} de {nombre} no es de la zona SEPA."
+                    : null;
+                if (motivo is not null)
+                {
+                    omitidos.Add($"{gasto.Concepto}: {motivo}");
+                    continue;
+                }
             }
 
-            var nombre = proveedor?.Nombre ?? gasto.ProveedorTexto ?? gasto.Concepto;
-            lista.Add(new PagoProveedor(gastoId.ToString("N")[..12], nombre, proveedor?.Iban, pendiente, gasto.Concepto));
+            lista.Add(new PagoProveedor(gastoId.ToString("N")[..12], nombre, cuenta?.Iban, pendiente, gasto.Concepto, cuenta?.Bic, cuenta?.Titular));
         }
 
         if (lista.Count == 0)

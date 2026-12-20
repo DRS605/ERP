@@ -5,6 +5,7 @@ import { DataTable, type Columna } from "../components/DataTable";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
+import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import type { Opcion, Proveedor } from "../lib/tipos";
 
@@ -43,13 +44,12 @@ interface Formulario {
   limiteRiesgo: string;
   porcentajeIrpfDefecto: string;
   claveRetencion: string;
-  iban: string;
 }
 
 const vacio: Formulario = {
   codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "", esAcreedor: false,
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
-  formaPago: "NoIndicada", formaPagoDefectoId: "", limiteRiesgo: "", porcentajeIrpfDefecto: "0", claveRetencion: "", iban: "",
+  formaPago: "NoIndicada", formaPagoDefectoId: "", limiteRiesgo: "", porcentajeIrpfDefecto: "0", claveRetencion: "",
 };
 
 function desde(p: Proveedor): Formulario {
@@ -73,7 +73,6 @@ function desde(p: Proveedor): Formulario {
     limiteRiesgo: p.limiteRiesgo == null ? "" : String(p.limiteRiesgo),
     porcentajeIrpfDefecto: String(p.porcentajeIrpfDefecto ?? 0),
     claveRetencion: p.claveRetencion ?? "",
-    iban: p.iban ?? "",
   };
 }
 
@@ -103,7 +102,6 @@ function cuerpo(f: Formulario) {
     limiteRiesgo: f.limiteRiesgo.trim() === "" ? null : numero(f.limiteRiesgo),
     porcentajeIrpfDefecto: numero(f.porcentajeIrpfDefecto) || 0,
     claveRetencion: texto(f.claveRetencion),
-    iban: texto(f.iban),
   };
 }
 
@@ -139,6 +137,7 @@ export function Proveedores() {
   // Teléfonos, emails, personas y direcciones son del sujeto: el de la ficha o, en un alta, el que ya tiene ese NIF.
   const sujetoContacto = !abierta ? null : editando ? editando.sujetoId : identificacion?.valido ? identificacion.sujeto?.id : null;
   const contacto = useContactoSujeto(sujetoContacto, apertura);
+  const bancos = useBancosSujeto(sujetoContacto, apertura);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
@@ -168,14 +167,32 @@ export function Proveedores() {
     if (form.limiteRiesgo.trim() !== "" && (Number.isNaN(riesgo) || riesgo < 0)) throw new ErrorFicha("El límite de crédito debe ser un importe positivo.", "pago");
     const fallo = contacto.revisar();
     if (fallo) throw new ErrorFicha(fallo.mensaje, fallo.pestana);
+    const falloBancos = bancos.revisar();
+    if (falloBancos) throw new ErrorFicha(falloBancos.mensaje, falloBancos.pestana);
+
+    // Las cuentas son del sujeto: al editar se guardan antes que la ficha (su IBAN para pagarle es la
+    // cuenta predeterminada para pagos); en un alta, la ficha lleva ese IBAN y después se guardan todas.
+    const mismoSujeto = !!editando && (editando.nifFiscal ?? "") === form.nifFiscal.trim() && (editando.nifIva ?? "") === form.nifIva.trim();
+    if (editando && mismoSujeto) await guardarBancosDeFicha(bancos, editando.sujetoId);
 
     let guardado: Proveedor | undefined;
     try {
-      guardado = editando ? await api.put<Proveedor>(`/proveedores/${editando.id}`, cuerpo(form)) : await api.post<Proveedor>("/proveedores", cuerpo(form));
+      guardado = editando
+        ? await api.put<Proveedor>(`/proveedores/${editando.id}`, cuerpo(form))
+        : await api.post<Proveedor>("/proveedores", { ...cuerpo(form), iban: ibanPredeterminado(bancos.filas, "pagos") });
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
       const pestana = pestanaDeError(mensaje);
       throw new ErrorFicha(mensaje, pestana === "comercial" ? "pago" : pestana);
+    }
+    if (!mismoSujeto) {
+      await guardarBancosDeFicha(bancos, guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto, editando ? undefined : {
+        que: "Proveedor",
+        alFallar: () => {
+          if (guardado?.id) setEditando(guardado);
+          cargar();
+        },
+      });
     }
     try {
       await contacto.guardar(guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto);
@@ -351,11 +368,13 @@ export function Proveedores() {
       id: "bancos",
       titulo: "Bancos",
       contenido: (
-        <div className="rejilla">
-          <Campo etiqueta="IBAN para pagarle por transferencia" id="pr_iban" ancho={6}>
-            <input id="pr_iban" className="mono" value={form.iban} onChange={(e) => set("iban", e.target.value)} />
-          </Campo>
-        </div>
+        <PestanaBancos
+          bancos={bancos}
+          prefijo="pr"
+          idFicha={editando?.id}
+          uso="pagos"
+          sinCuentas="Sin cuentas: no se le puede pagar por transferencia. Añade la cuenta en la que cobra."
+        />
       ),
     },
   ];

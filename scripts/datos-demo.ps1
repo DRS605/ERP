@@ -101,9 +101,11 @@ $clientesDef = @(
     @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0 }
 )
 $clientes = @()
+$sujetos = @()
 foreach ($c in $clientesDef) {
     $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf }
     $clientes += $r.id
+    $sujetos += $r.sujetoId
 }
 Paso "$($clientes.Count) clientes"
 # Riesgo: limites de credito con el motivo de cada cambio y un aval bancario que respalda a Talleres Ebro.
@@ -113,6 +115,17 @@ $null = Call PUT "/clientes/$($clientes[2])/limite-riesgo" @{ limite = 9000; mot
 $null = Call PUT "/clientes/$($clientes[2])/avales" @{ avales = @(@{ entidad = "Banco Demo (aval bancario)"; importe = 5000; referencia = "AV-2026-014"; fechaVencimiento = "$((Get-Date).Year + 1)-12-31" }) }
 $null = Call PUT "/clientes/$($clientes[3])/limite-riesgo" @{ limite = 600; motivo = "Hosteleria: limite prudente hasta tener historial de pagos" }
 Paso "3 clientes con limite de riesgo, 1 con aval"
+# Bancos: cuentas del sujeto; la predeterminada para cobros es la de domiciliacion de sus recibos.
+if ($sujetos[0]) {
+    $null = Call PUT "/sujetos/$($sujetos[0])/bancos" @{ cuentas = @(
+        @{ iban = "ES91 2100 0418 4502 0005 1332"; predeterminadaCobros = $true; predeterminadaPagos = $true },
+        @{ iban = "ES70 0049 1500 0105 1234 5678"; notas = "Cuenta para anticipos" }) }
+}
+if ($sujetos[2]) {
+    $null = Call PUT "/sujetos/$($sujetos[2])/bancos" @{ cuentas = @(
+        @{ iban = "ES43 3058 0099 0627 1234 5678"; titular = "Talleres Ebro SA"; predeterminadaCobros = $true; predeterminadaPagos = $true }) }
+}
+Paso "2 clientes con cuentas bancarias (entidad y BIC propuestos por el IBAN)"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

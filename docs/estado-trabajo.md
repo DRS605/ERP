@@ -533,6 +533,51 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - React: `riesgo-cliente.test.tsx`, `api.test.ts`, y los ajustes de `fichas-terceros.test.tsx`,
       `ventas.test.tsx` y `Facturas.test.tsx`.
 
+- **T4a · Cuentas bancarias del tercero.**
+  - *Antes:*
+    - el IBAN estaba en dos sitios sin relación: un campo en cada ficha (cliente, proveedor,
+      agricultor) y una lista de cuentas del sujeto que nada usaba;
+    - solo se comprobaba la longitud: un IBAN con los dígitos de control mal pasaba y el banco
+      devolvía la remesa;
+    - sin banco, una única marca de predeterminada para cobrar y pagar, y sin titular ni BIC en las
+      transferencias (`NOTPROVIDED` siempre);
+    - la ficha de agricultor era un formulario plano que no enseñaba código, domicilio, país,
+      actividad ni fecha de alta.
+  - *Ahora:*
+    - **una sola fuente**: las cuentas son del sujeto y las comparten todas sus fichas; el `iban` de la
+      API de cada ficha es la cuenta predeterminada de su uso (cobros para el cliente, pagos para
+      proveedor y agricultor) y escribirlo crea o reutiliza esa cuenta;
+    - **IBAN validado** (longitud por país, módulo 97 y control del CCC español) con el motivo del
+      error; **banco y BIC propuestos** desde el IBAN; titular, notas y baja;
+    - **predeterminada por uso** (cobros y pagos), sin IBAN repetidos en el sujeto;
+    - migración que pasa los IBAN de las fichas a cuentas sin perder ninguno (incluidos los inválidos
+      y los de varias fichas del mismo NIF), probada ida y vuelta;
+    - **transferencias SEPA y confirming** con la cuenta de pagos, su BIC y el titular como
+      beneficiario; remesas y transferencias dejan fuera, con motivo, las cuentas inválidas o fuera de
+      SEPA;
+    - el IBAN de las cuentas propias (Tesorería) y el de cobro de la empresa usan la misma validación;
+    - API `GET/PUT /sujetos/{id}/bancos` (guardado completo y atómico) y `GET /comprobar-iban`; la regla
+      «IBAN obligatorio» se aplica al guardar las cuentas; importación CSV de clientes y proveedores con
+      IBAN validado;
+    - React: pestaña **Bancos** en cliente, proveedor y agricultor (comprobación al salir del campo,
+      banco y BIC propuestos, aviso de cuentas compartidas); **ficha de agricultor con pestañas**;
+    - UI clásica: la ficha del sujeto enseña banco, BIC, titular y uso, y su edición ya no borra notas
+      ni marcas;
+    - demo: un cliente con dos cuentas (una con notas) y otro con titular distinto.
+  - *Fuera de T4a, a propósito:*
+    - mandatos SEPA por cuenta (CORE/B2B, secuencia, caducidad, impreso) y titular y BIC del deudor en
+      la remesa (T4b);
+    - cuenta elegida por empresa del grupo en lugar de `IbanDomiciliacion` (condiciones por empresa,
+      T6);
+    - maestro editable de entidades bancarias (T7).
+  - *Tests:*
+    - unitarios: `CuentaBancariaTests` (IBAN, BIC, entidad, marcas, bajas), y ajustes de
+      `AgricultorTests` y `ContactabilidadSujetoTests`;
+    - integración: `BancosSujetoEndpointsTests` (14) y ajustes de `ContactabilidadSujetoEndpointsTests`
+      y `TesoreriaEndpointsTests`;
+    - React: `BancosSujeto.test.ts` (21) y `fichas-terceros.test.tsx` (pestaña Bancos, altas con y sin
+      NIF existente, errores).
+
 ## Hecho y pusheado (últimos incrementos)
 
 - Facturación/Catálogo: **Tarifa en las líneas de venta** — al emitir, una línea con artículo y sin

@@ -12,18 +12,17 @@ public class AgricultorTests
     private static readonly Guid Grupo = Guid.NewGuid();
 
     private static Agricultor Crear(string nombre = "Finca El Olivar", decimal irpf = 2m) =>
-        Agricultor.Crear(Grupo, nombre, "12345678Z", "socio@demo.es", Direccion.Vacia, irpf, Reloj, "  ES12 3456 7890 1234 5678 9012 ").Valor;
+        Agricultor.Crear(Grupo, nombre, "12345678Z", "socio@demo.es", Direccion.Vacia, irpf, Reloj).Valor;
 
     [Fact]
-    public void Crear_recorta_nombre_normaliza_iban_y_queda_activo()
+    public void Crear_recorta_nombre_y_queda_activo()
     {
-        var r = Agricultor.Crear(Grupo, "  Finca El Olivar  ", " 12345678Z ", "  socio@demo.es ", Direccion.Vacia, 2m, Reloj, "es12 3456 7890 1234 5678 9012");
+        var r = Agricultor.Crear(Grupo, "  Finca El Olivar  ", " 12345678Z ", "  socio@demo.es ", Direccion.Vacia, 2m, Reloj);
 
         r.EsCorrecto.Should().BeTrue();
         r.Valor.Nombre.Should().Be("Finca El Olivar");
         r.Valor.NifFiscal.Should().Be("12345678Z");
         r.Valor.Email.Should().Be("socio@demo.es");
-        r.Valor.Iban.Should().Be("ES1234567890123456789012");
         r.Valor.PorcentajeIrpfDefecto.Should().Be(2m);
         r.Valor.Activo.Should().BeTrue();
         r.Valor.EsSocio.Should().BeFalse();
@@ -104,12 +103,11 @@ public class AgricultorTests
     {
         var a = Crear();
 
-        var r = a.Actualizar("Finca Nueva", "87654321X", "nuevo@demo.es", Direccion.Vacia, 1m, Reloj, "ES9121000418450200051332");
+        var r = a.Actualizar("Finca Nueva", "87654321X", "nuevo@demo.es", Direccion.Vacia, 1m, Reloj);
 
         r.EsCorrecto.Should().BeTrue();
         a.Nombre.Should().Be("Finca Nueva");
         a.NifFiscal.Should().Be("87654321X");
-        a.Iban.Should().Be("ES9121000418450200051332");
         a.PorcentajeIrpfDefecto.Should().Be(1m);
     }
 

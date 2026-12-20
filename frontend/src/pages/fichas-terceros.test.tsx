@@ -50,6 +50,22 @@ const CONTACTO_S1 = {
 };
 const CONTACTO_S2 = { sujetoId: "s2", telefono: null, movil: null, fax: null, web: null, emails: [], contactos: [], direcciones: [], fichas: [{ rol: "cliente", id: "c2", codigo: "13", nombre: "Bar La Plaza", nombreComercial: null, activo: true }] };
 
+// T4a: cuentas bancarias del sujeto (una para cobrarle y otra para pagarle).
+const BANCOS_S1 = {
+  sujetoId: "s1",
+  cuentas: [
+    {
+      id: "b1", iban: "ES9121000418450200051332", ibanFormateado: "ES91 2100 0418 4502 0005 1332", bic: "CAIXESBBXXX", entidad: "CaixaBank", titular: null,
+      predeterminadaCobros: true, predeterminadaPagos: false, activa: true, notas: null, esSepa: true, ibanValido: true,
+    },
+    {
+      id: "b2", iban: "ES7000491500010512345678", ibanFormateado: "ES70 0049 1500 0105 1234 5678", bic: "BSCHESMMXXX", entidad: "Banco Santander", titular: "Levante Pagos SL",
+      predeterminadaCobros: false, predeterminadaPagos: true, activa: true, notas: null, esSepa: true, ibanValido: true,
+    },
+  ],
+  fichas: FICHAS_S1,
+};
+
 let identificacion: unknown = null;
 
 function respuesta(ruta: string) {
@@ -64,6 +80,16 @@ function respuesta(ruta: string) {
   if (ruta.startsWith("/sujetos/identificar")) return Promise.resolve(identificacion);
   if (ruta === "/sujetos/s1/contactabilidad") return Promise.resolve(CONTACTO_S1);
   if (ruta === "/sujetos/s2/contactabilidad") return Promise.resolve(CONTACTO_S2);
+  if (ruta === "/sujetos/s1/bancos") return Promise.resolve(BANCOS_S1);
+  if (ruta === "/sujetos/s2/bancos") return Promise.resolve({ sujetoId: "s2", cuentas: [], fichas: CONTACTO_S2.fichas });
+  if (ruta.startsWith("/comprobar-iban")) {
+    const iban = decodeURIComponent(ruta.split("iban=")[1] ?? "").replace(/\s/g, "").toUpperCase();
+    return Promise.resolve(
+      iban === "ES4330580099062712345678"
+        ? { valido: true, iban, formateado: "ES43 3058 0099 0627 1234 5678", pais: "ES", esSepa: true, entidad: "Cajamar Caja Rural", bic: "CCRIES2AXXX", error: null }
+        : { valido: false, iban, formateado: null, pais: "ES", esSepa: false, entidad: null, bic: null, error: `El IBAN «${iban}» no es válido: los dígitos de control no cuadran.` },
+    );
+  }
   return Promise.resolve([]);
 }
 
@@ -120,8 +146,14 @@ describe("Ficha de cliente con pestañas", () => {
     expect(screen.queryByLabelText("Límite de riesgo (€)")).not.toBeInTheDocument();
 
     fireEvent.click(pestana("Bancos"));
-    expect((screen.getByLabelText("IBAN para domiciliar recibos") as HTMLInputElement).value).toBe("ES9121000418450200051332");
-    expect((screen.getByLabelText("Referencia del mandato SEPA") as HTMLInputElement).value).toBe("MND-12");
+    const fila = (await screen.findByText("ES91 2100 0418 4502 0005 1332")).closest("tr") as HTMLElement;
+    expect(within(fila).getByText("CaixaBank")).toBeInTheDocument();
+    expect(within(fila).getByText("Cobros")).toBeInTheDocument();
+    const otra = screen.getByText("ES70 0049 1500 0105 1234 5678").closest("tr") as HTMLElement;
+    expect(within(otra).getByText("Levante Pagos SL")).toBeInTheDocument();
+    expect(within(otra).getByText("Pagos")).toBeInTheDocument();
+    expect(screen.getByText(/Común a todas las fichas de este NIF \(proveedor 3\)/)).toBeInTheDocument();
+    expect((screen.getByLabelText("Referencia del mandato") as HTMLInputElement).value).toBe("MND-12");
   });
 
   it("los DIR3 solo aparecen si es Administración pública", async () => {
@@ -146,13 +178,15 @@ describe("Ficha de cliente con pestañas", () => {
     expect(ruta).toBe("/clientes/c1");
     expect(cuerpo).toMatchObject({
       comercialId: "co2", nombre: "Mercados Levante SA", nombreComercial: "Plataforma Norte", nifFiscal: "A58818501",
-      calle: "Av. del Puerto 1", iban: "ES9121000418450200051332", mandatoFecha: "2026-01-15", zonaRepartoId: "z1", tipo: "Mayorista",
+      calle: "Av. del Puerto 1", mandatoFecha: "2026-01-15", zonaRepartoId: "z1", tipo: "Mayorista",
     });
+    // El IBAN no va en la ficha: es la cuenta predeterminada para cobros del sujeto (pestaña Bancos).
+    expect(cuerpo).not.toHaveProperty("iban");
     // El límite de riesgo no va con la ficha: se cambia en su pestaña, con su motivo.
     expect(cuerpo).not.toHaveProperty("limiteRiesgo");
     expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
     expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false });
-    expect(Object.keys(cuerpo)).toHaveLength(35);
+    expect(Object.keys(cuerpo)).toHaveLength(34);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {
@@ -166,6 +200,60 @@ describe("Ficha de cliente con pestañas", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Indica la razón social");
     expect(pestana("Datos")).toHaveAttribute("aria-selected", "true");
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("un alta lleva el IBAN predeterminado y después completa la cuenta que creó con lo escrito en Bancos", async () => {
+    post.mockResolvedValue({ id: "c9", sujetoId: "s9" });
+    get.mockImplementation((ruta: string) =>
+      ruta === "/sujetos/s9/bancos"
+        ? Promise.resolve({
+            sujetoId: "s9",
+            cuentas: [{ id: "b9", iban: "ES4330580099062712345678", ibanFormateado: "ES43 3058 0099 0627 1234 5678", bic: "CCRIES2AXXX", entidad: "Cajamar Caja Rural", titular: null, predeterminadaCobros: true, predeterminadaPagos: true, activa: true, notas: null, esSepa: true, ibanValido: true }],
+            fichas: [],
+          })
+        : respuesta(ruta),
+    );
+    montar(<Clientes />);
+    await screen.findByText("Mercados Levante SA");
+    fireEvent.click(screen.getByText("+ Nuevo cliente"));
+    cambiar("Razón social o nombre y apellidos", "Frutas del Turia SL");
+    fireEvent.click(pestana("Bancos"));
+    fireEvent.click(screen.getByText("+ Añadir cuenta"));
+    cambiar("IBAN", "ES4330580099062712345678");
+    cambiar("Titular (si no es el propio tercero)", "Juan Turia");
+    fireEvent.click(screen.getByText("+ Añadir cuenta"));
+    cambiar("IBAN", "ES7000491500010512345678");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith("/clientes", expect.objectContaining({ nombre: "Frutas del Turia SL", iban: "ES4330580099062712345678" }));
+    const [ruta, bancos] = put.mock.calls.find((c) => c[0].endsWith("/bancos")) as [string, { cuentas: Record<string, unknown>[] }];
+    expect(ruta).toBe("/sujetos/s9/bancos");
+    expect(bancos.cuentas).toEqual([
+      expect.objectContaining({ id: "b9", iban: "ES4330580099062712345678", titular: "Juan Turia", predeterminadaCobros: true, predeterminadaPagos: true }),
+      expect.objectContaining({ id: null, iban: "ES7000491500010512345678", predeterminadaCobros: false, predeterminadaPagos: false }),
+    ]);
+  });
+
+  it("un alta con un NIF que ya tiene cuentas las muestra y la ficha nueva no quita ninguna", async () => {
+    identificacion = {
+      valido: true, mensaje: null, tipoPersona: "Juridica", tipoIdentificador: "Nif", identificador: "A58818501", paisEmisor: "ES",
+      sujeto: { id: "s1", nombreCompleto: "Mercados Levante SA" }, roles: FICHAS_S1,
+    };
+    post.mockResolvedValue({ id: "c9", sujetoId: "s1" });
+    montar(<Clientes />);
+    await screen.findByText("Mercados Levante SA");
+    fireEvent.click(screen.getByText("+ Nuevo cliente"));
+    cambiar("Razón social o nombre y apellidos", "Mercados Levante SA");
+    cambiar("NIF", "A58818501");
+    await screen.findByRole("status");
+    fireEvent.click(pestana("Bancos"));
+    expect(await screen.findByText("ES70 0049 1500 0105 1234 5678")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Guardar"));
+
+    // Sin tocar Bancos, el alta lleva el IBAN de cobros que ya tenía y no reescribe sus cuentas.
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/clientes", expect.objectContaining({ iban: "ES9121000418450200051332" })));
+    expect(put.mock.calls.filter((c) => c[0].endsWith("/bancos"))).toEqual([]);
   });
 
   it("un NIF incorrecto se marca en el campo y no deja guardar", async () => {
@@ -209,13 +297,47 @@ describe("Ficha de cliente con pestañas", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/clientes", expect.objectContaining({ nombre: "Mercados Levante SA", nombreComercial: "Plataforma Sur", nifFiscal: "A58818501" })));
   });
 
-  it("si el servidor rechaza el IBAN, salta a la pestaña Bancos con el motivo", async () => {
-    put.mockRejectedValue(new Error("El IBAN no es válido."));
+  it("si el servidor rechaza una cuenta, salta a la pestaña Bancos y la abre, sin guardar la ficha", async () => {
+    put.mockImplementation((ruta: string) =>
+      ruta.endsWith("/bancos")
+        ? Promise.reject(new Error("Cuenta ES91 2100 0418 4502 0005 1332: el BIC «CAIX» no es válido: debe tener 8 u 11 caracteres."))
+        : Promise.resolve({}),
+    );
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Bancos"));
+    const fila = (await screen.findByText("ES91 2100 0418 4502 0005 1332")).closest("tr") as HTMLElement;
+    fireEvent.click(within(fila).getByText("Editar"));
+    cambiar("BIC / SWIFT", "CAIX");
+    fireEvent.click(within(fila).getByText("Cerrar"));
+    fireEvent.click(pestana("Datos"));
+    fireEvent.click(screen.getByText("Guardar"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("el BIC «CAIX» no es válido");
+    expect(pestana("Bancos")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Editando la cuenta ES91 2100 0418 4502 0005 1332")).toBeInTheDocument();
+    expect(put.mock.calls.map((c) => c[0])).toEqual(["/sujetos/s1/bancos"]);
+  });
+
+  it("un IBAN mal escrito se marca al salir del campo y no deja guardar", async () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.click(pestana("Bancos"));
+    expect(await screen.findByText(/Sin cuentas: sus recibos no se pueden domiciliar/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("+ Añadir cuenta"));
+    cambiar("IBAN", "ES76 2100 0418 4502 0005 1332");
+    fireEvent.blur(screen.getByLabelText("IBAN"));
+    await waitFor(() => expect(screen.getByLabelText("IBAN")).toHaveAttribute("aria-invalid", "true"));
+    expect(screen.getByText("IBAN erróneo")).toBeInTheDocument();
+    // La primera cuenta de un cliente queda como predeterminada para cobrarle y para pagarle.
+    expect(screen.getByLabelText("Predeterminada para cobrarle (domiciliar sus recibos)")).toBeChecked();
+    expect(screen.getByLabelText("Predeterminada para pagarle (transferencias y confirming)")).toBeChecked();
+
+    fireEvent.click(pestana("Datos"));
     fireEvent.click(screen.getByText("Guardar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("El IBAN no es válido.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("El IBAN «ES7621000418450200051332» no es válido");
     expect(pestana("Bancos")).toHaveAttribute("aria-selected", "true");
+    expect(put).not.toHaveBeenCalled();
   });
 
   it("las flechas cambian de pestaña y Escape cierra la ficha", async () => {
@@ -369,14 +491,30 @@ describe("Ficha de proveedor con pestañas", () => {
     expect((screen.getByLabelText("Medio de pago") as HTMLSelectElement).value).toBe("Transferencia");
     cambiar("Medio de pago", "Confirming");
     fireEvent.click(pestana("Bancos"));
-    cambiar("IBAN para pagarle por transferencia", "ES9121000418450200051332");
+    await screen.findByText("ES70 0049 1500 0105 1234 5678");
+    fireEvent.click(screen.getByText("+ Añadir cuenta"));
+    cambiar("IBAN", "es43 3058 0099 0627 1234 5678");
+    fireEvent.blur(screen.getByLabelText("IBAN"));
+    await waitFor(() => expect((screen.getByLabelText("Banco") as HTMLInputElement).value).toBe("Cajamar Caja Rural"));
+    expect((screen.getByLabelText("BIC / SWIFT") as HTMLInputElement).value).toBe("CCRIES2AXXX");
+    expect((screen.getByLabelText("IBAN") as HTMLInputElement).value).toBe("ES43 3058 0099 0627 1234 5678");
+    fireEvent.click(screen.getByLabelText("Predeterminada para pagarle (transferencias y confirming)"));
     fireEvent.click(screen.getByText("Guardar"));
 
-    await waitFor(() => expect(put).toHaveBeenCalled());
-    const [ruta, cuerpo] = put.mock.calls[0] as [string, Record<string, unknown>];
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    // Primero las cuentas del sujeto (la nueva pasa a ser la de pagos y la anterior deja de serlo) y después la ficha.
+    const [rutaBancos, bancos] = put.mock.calls[0] as [string, { cuentas: Record<string, unknown>[] }];
+    expect(rutaBancos).toBe("/sujetos/s1/bancos");
+    expect(bancos.cuentas).toEqual([
+      expect.objectContaining({ id: "b1", iban: "ES9121000418450200051332", predeterminadaCobros: true, predeterminadaPagos: false }),
+      expect.objectContaining({ id: "b2", iban: "ES7000491500010512345678", titular: "Levante Pagos SL", predeterminadaPagos: false }),
+      expect.objectContaining({ id: null, iban: "ES4330580099062712345678", entidad: "Cajamar Caja Rural", bic: "CCRIES2AXXX", predeterminadaPagos: true }),
+    ]);
+    const [ruta, cuerpo] = put.mock.calls[1] as [string, Record<string, unknown>];
     expect(ruta).toBe("/proveedores/p1");
-    expect(cuerpo).toMatchObject({ esAcreedor: true, formaPago: "Confirming", iban: "ES9121000418450200051332", nifFiscal: "A58818501" });
-    expect(Object.keys(cuerpo)).toHaveLength(20);
+    expect(cuerpo).toMatchObject({ esAcreedor: true, formaPago: "Confirming", nifFiscal: "A58818501" });
+    expect(cuerpo).not.toHaveProperty("iban");
+    expect(Object.keys(cuerpo)).toHaveLength(19);
   });
 
   it("la lista distingue proveedores y acreedores", async () => {

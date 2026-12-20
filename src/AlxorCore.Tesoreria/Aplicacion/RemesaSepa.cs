@@ -247,6 +247,16 @@ internal sealed record DocumentoRemesable(
             return formato == FormatoRemesa.SepaXml ? "el cliente no tiene IBAN y mandato de domiciliación." : "el cliente no tiene IBAN.";
         }
 
+        if (!CuentaIban.EsValido(cliente.Iban))
+        {
+            return $"el IBAN {CuentaIban.Formatear(cliente.Iban)} del cliente no es válido; corrígelo en su pestaña Bancos.";
+        }
+
+        if (formato == FormatoRemesa.SepaXml && !CuentaIban.EsSepa(cliente.Iban))
+        {
+            return $"la cuenta {CuentaIban.Formatear(cliente.Iban)} del cliente no es de la zona SEPA.";
+        }
+
         if (formato == FormatoRemesa.SepaXml && (string.IsNullOrWhiteSpace(cliente.MandatoReferencia) || cliente.MandatoFecha is null))
         {
             return "el cliente no tiene IBAN y mandato de domiciliación.";

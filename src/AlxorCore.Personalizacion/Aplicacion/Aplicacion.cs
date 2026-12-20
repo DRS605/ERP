@@ -450,4 +450,23 @@ public sealed class ValidarCamposEstandar
 
         return Resultado.Ok();
     }
+
+    /// <summary>
+    /// Comprueba un único campo de serie (p. ej. el IBAN cuando se guarda desde la pestaña Bancos, fuera
+    /// de la ficha): falla solo si la empresa lo marcó obligatorio y llega vacío.
+    /// </summary>
+    public async Task<Resultado> ComprobarCampoAsync(Guid empresaId, string? entidad, string clave, string? valor, CancellationToken ct = default)
+    {
+        var ent = EntidadesPersonalizables.Normalizar(entidad);
+        if (ent is null || !string.IsNullOrWhiteSpace(valor))
+        {
+            return Resultado.Ok();
+        }
+
+        var obligatorio = (await _repositorio.ListarReglasEstandarAsync(empresaId, ent, ct).ConfigureAwait(false))
+            .Any(r => r.Obligatorio && string.Equals(r.Clave, clave, StringComparison.Ordinal));
+        return obligatorio
+            ? Resultado.Fallo(Error.Validacion("campo_estandar.obligatorio", $"El campo «{CamposEstandarCatalogo.Etiqueta(ent, clave)}» es obligatorio en esta empresa."))
+            : Resultado.Ok();
+    }
 }

@@ -15,7 +15,7 @@ public sealed class ContactabilidadSujetoEndpointsTests : IClassFixture<FabricaA
     private sealed record IdDto(Guid Id);
     private sealed record DireccionDto(Guid Id, string Uso, string? Nombre, string Poblacion, bool Predeterminada);
     private sealed record ContactoDto(Guid Id, string Nombre, string? Cargo, string? Email, bool Principal);
-    private sealed record CuentaDto(Guid Id, string Iban, string? Bic, bool Predeterminada);
+    private sealed record CuentaDto(Guid Id, string Iban, string? Bic, bool PredeterminadaCobros, bool PredeterminadaPagos);
 
     private async Task<Guid> SujetoAsync(HttpClient cli, string nif)
     {
@@ -62,9 +62,11 @@ public sealed class ContactabilidadSujetoEndpointsTests : IClassFixture<FabricaA
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var sid = await SujetoAsync(cli, "B10000003");
 
-        var crear = await cli.PostAsJsonAsync($"/sujetos/{sid}/cuentas-bancarias", new { Iban = "es76 2100 0418 4502 0005 1332", Bic = "CAIXESBBXXX", Predeterminada = true });
+        var crear = await cli.PostAsJsonAsync($"/sujetos/{sid}/cuentas-bancarias", new { Iban = "es91 2100 0418 4502 0005 1332", Bic = "CAIXESBBXXX", PredeterminadaCobros = true });
         var c = await crear.Content.ReadFromJsonAsync<CuentaDto>();
-        c!.Iban.Should().Be("ES7621000418450200051332");
+        c!.Iban.Should().Be("ES9121000418450200051332");
+        c.PredeterminadaCobros.Should().BeTrue();
+        c.PredeterminadaPagos.Should().BeTrue("es la única cuenta: vale para los dos usos");
     }
 
     [Fact]

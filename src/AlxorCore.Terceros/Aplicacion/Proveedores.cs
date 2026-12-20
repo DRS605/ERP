@@ -13,10 +13,11 @@ public sealed record ProveedorDto(
     decimal PorcentajeIrpfDefecto, bool Activo, FormaPago FormaPago, string? NifIva, string? Tipo, Guid? FormaPagoDefectoId, decimal? LimiteRiesgo, string? Iban, Guid? ActividadNegocioId = null, bool EsAcreedor = false, Guid? SujetoId = null,
     string? ClaveRetencion = null, string? NombreComercial = null, DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null)
 {
-    public static ProveedorDto Desde(Proveedor p) => new(
+    /// <summary>Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto).</summary>
+    public static ProveedorDto Desde(Proveedor p, string? iban = null) => new(
         p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
         p.Direccion.Calle, p.Direccion.CodigoPostal, p.Direccion.Poblacion, p.Direccion.Provincia, p.Direccion.Pais,
-        p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, p.Iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
+        p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
         p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn);
 }
 
@@ -74,14 +75,17 @@ public sealed class CrearProveedor
     private readonly IRepositorioProveedores _proveedores;
     private readonly IRepositorioCategoriasTercero _categorias;
     private readonly IdentidadTerceros _identidad;
+    private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
         _categorias = categorias;
         _identidad = identidad;
+        _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -106,7 +110,6 @@ public sealed class CrearProveedor
         proveedor.Valor.EstablecerTipo(datos.Tipo);
         proveedor.Valor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         proveedor.Valor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
-        proveedor.Valor.EstablecerIban(datos.Iban);
         proveedor.Valor.EstablecerActividad(datos.ActividadNegocioId);
         proveedor.Valor.EstablecerEsAcreedor(datos.EsAcreedor);
         var clave = proveedor.Valor.EstablecerClaveRetencion(datos.ClaveRetencion);
@@ -122,6 +125,12 @@ public sealed class CrearProveedor
             return Resultado.Fallo<ProveedorDto>(identidad.Error);
         }
 
+        var iban = await _cuentas.AplicarIbanDeFichaAsync(grupoId, proveedor.Valor.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        if (iban.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(iban.Error);
+        }
+
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _proveedores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _proveedores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
         {
@@ -131,7 +140,7 @@ public sealed class CrearProveedor
         proveedor.Valor.EstablecerCodigoExacto(codigo);
         _proveedores.Agregar(proveedor.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ProveedorDto.Desde(proveedor.Valor));
+        return Resultado.Ok(ProveedorDto.Desde(proveedor.Valor, iban.Valor));
     }
 }
 
@@ -141,14 +150,17 @@ public sealed class ActualizarProveedor
     private readonly IRepositorioProveedores _proveedores;
     private readonly IRepositorioCategoriasTercero _categorias;
     private readonly IdentidadTerceros _identidad;
+    private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
         _categorias = categorias;
         _identidad = identidad;
+        _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -180,7 +192,6 @@ public sealed class ActualizarProveedor
         proveedor.EstablecerTipo(datos.Tipo);
         proveedor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         proveedor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
-        proveedor.EstablecerIban(datos.Iban);
         proveedor.EstablecerActividad(datos.ActividadNegocioId);
         proveedor.EstablecerEsAcreedor(datos.EsAcreedor);
         var clave = proveedor.EstablecerClaveRetencion(datos.ClaveRetencion);
@@ -196,6 +207,12 @@ public sealed class ActualizarProveedor
             return Resultado.Fallo<ProveedorDto>(identidad.Error);
         }
 
+        var iban = await _cuentas.AplicarIbanDeFichaAsync(proveedor.GrupoId, proveedor.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        if (iban.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(iban.Error);
+        }
+
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? proveedor.Codigo ?? await _proveedores.SiguienteCodigoAsync(proveedor.GrupoId, ct).ConfigureAwait(false);
         if (codigo != proveedor.Codigo && await _proveedores.ExisteCodigoAsync(proveedor.GrupoId, codigo, proveedorId, ct).ConfigureAwait(false))
         {
@@ -204,7 +221,7 @@ public sealed class ActualizarProveedor
 
         proveedor.EstablecerCodigoExacto(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ProveedorDto.Desde(proveedor));
+        return Resultado.Ok(ProveedorDto.Desde(proveedor, iban.Valor));
     }
 }
 

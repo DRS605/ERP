@@ -14,10 +14,11 @@ public sealed record AgricultorDto(
     Guid? ActividadNegocioId, bool Activo, Guid? SujetoId = null, string? NombreComercial = null,
     DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null)
 {
-    public static AgricultorDto Desde(Agricultor a) => new(
+    /// <summary>Vista del agricultor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto).</summary>
+    public static AgricultorDto Desde(Agricultor a, string? iban = null) => new(
         a.Id, a.Nombre, a.Codigo, a.NifFiscal, a.Email,
         a.Direccion.Calle, a.Direccion.CodigoPostal, a.Direccion.Poblacion, a.Direccion.Provincia, a.Direccion.Pais,
-        a.PorcentajeIrpfDefecto, a.Iban, a.EsSocio, a.NumeroSocio, a.FechaAlta, a.ActividadNegocioId, a.Activo,
+        a.PorcentajeIrpfDefecto, iban, a.EsSocio, a.NumeroSocio, a.FechaAlta, a.ActividadNegocioId, a.Activo,
         a.SujetoId, a.NombreComercial, a.CreadoEn, a.ActualizadoEn);
 }
 
@@ -73,13 +74,15 @@ public sealed class CrearAgricultor
 {
     private readonly IRepositorioAgricultores _agricultores;
     private readonly IdentidadTerceros _identidad;
+    private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearAgricultor(IRepositorioAgricultores agricultores, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public CrearAgricultor(IRepositorioAgricultores agricultores, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _agricultores = agricultores;
         _identidad = identidad;
+        _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -89,7 +92,7 @@ public sealed class CrearAgricultor
         ArgumentNullException.ThrowIfNull(datos);
 
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
-        var agricultor = Agricultor.Crear(grupoId, datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.Iban);
+        var agricultor = Agricultor.Crear(grupoId, datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj);
         if (agricultor.EsFallo)
         {
             return Resultado.Fallo<AgricultorDto>(agricultor.Error);
@@ -106,6 +109,12 @@ public sealed class CrearAgricultor
             return Resultado.Fallo<AgricultorDto>(identidad.Error);
         }
 
+        var iban = await _cuentas.AplicarIbanDeFichaAsync(grupoId, agricultor.Valor.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        if (iban.EsFallo)
+        {
+            return Resultado.Fallo<AgricultorDto>(iban.Error);
+        }
+
         var codigo = Cliente.NormalizarCodigo(datos.Codigo) ?? await _agricultores.SiguienteCodigoAsync(grupoId, ct).ConfigureAwait(false);
         if (await _agricultores.ExisteCodigoAsync(grupoId, codigo, null, ct).ConfigureAwait(false))
         {
@@ -115,7 +124,7 @@ public sealed class CrearAgricultor
         agricultor.Valor.EstablecerCodigoExacto(codigo);
         _agricultores.Agregar(agricultor.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(AgricultorDto.Desde(agricultor.Valor));
+        return Resultado.Ok(AgricultorDto.Desde(agricultor.Valor, iban.Valor));
     }
 }
 
@@ -124,13 +133,15 @@ public sealed class ActualizarAgricultor
 {
     private readonly IRepositorioAgricultores _agricultores;
     private readonly IdentidadTerceros _identidad;
+    private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarAgricultor(IRepositorioAgricultores agricultores, IdentidadTerceros identidad, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ActualizarAgricultor(IRepositorioAgricultores agricultores, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
     {
         _agricultores = agricultores;
         _identidad = identidad;
+        _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -147,7 +158,7 @@ public sealed class ActualizarAgricultor
 
         var nifAnterior = agricultor.NifFiscal;
         var direccion = Direccion.Crear(datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais);
-        var r = agricultor.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj, datos.Iban);
+        var r = agricultor.Actualizar(datos.Nombre, datos.NifFiscal, datos.Email, direccion, datos.PorcentajeIrpfDefecto, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<AgricultorDto>(r.Error);
@@ -164,6 +175,12 @@ public sealed class ActualizarAgricultor
             return Resultado.Fallo<AgricultorDto>(identidad.Error);
         }
 
+        var iban = await _cuentas.AplicarIbanDeFichaAsync(agricultor.GrupoId, agricultor.SujetoId ?? Guid.Empty, datos.Iban, UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        if (iban.EsFallo)
+        {
+            return Resultado.Fallo<AgricultorDto>(iban.Error);
+        }
+
         if (!activo)
         {
             agricultor.Desactivar(_reloj);
@@ -177,7 +194,7 @@ public sealed class ActualizarAgricultor
 
         agricultor.EstablecerCodigoExacto(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(AgricultorDto.Desde(agricultor));
+        return Resultado.Ok(AgricultorDto.Desde(agricultor, iban.Valor));
     }
 }
 
