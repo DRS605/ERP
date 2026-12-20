@@ -5,6 +5,7 @@ import { eur } from "../lib/format";
 import { periodo, type LiquidacionComisiones, type Periodo, type ResumenPendiente } from "../lib/comisiones";
 import type { Comercial } from "../lib/comerciales";
 import { DetalleLiquidacion, SelectorPeriodo, TablaLiquidaciones } from "../components/LiquidacionesComisiones";
+import { FichaEnPagina } from "../components/Ficha";
 import { FichaComercial } from "./FichaComercial";
 
 const porcentaje = (n: number) => `${n.toLocaleString("es-ES", { maximumFractionDigits: 2 })} %`;
@@ -18,7 +19,8 @@ interface FichaAbierta {
 
 /**
  * Comisiones: lo pendiente de liquidar a cada comercial en el periodo (con «Liquidar», que abre su ficha en la pestaña
- * Liquidaciones) y todas las liquidaciones de la empresa, con su detalle, impreso y anulación.
+ * Liquidaciones, a página completa en esta misma pantalla, y al cerrarla vuelve aquí con todo al día) y todas las
+ * liquidaciones de la empresa, con su detalle, impreso y anulación.
  */
 export function Comisiones() {
   const toast = useToast();
@@ -57,6 +59,28 @@ export function Comisiones() {
   const visibles = (lista ?? []).filter((l) => verAnuladas || l.estado !== "Anulada");
   const emitidasPeriodo = (lista ?? []).filter((l) => l.estado === "Emitida" && l.fecha >= p.desde && l.fecha <= p.hasta);
   const liquidadoPeriodo = emitidasPeriodo.reduce((s, l) => s + l.importe, 0);
+
+  if (ficha)
+    return (
+      <FichaEnPagina>
+        <FichaComercial
+          key={ficha.apertura}
+          comercial={ficha.comercial}
+          pestana="liquidaciones"
+          periodoLiquidacion={ficha.periodo}
+          onCerrar={() => {
+            setFicha(null);
+            refrescar();
+          }}
+          onGuardado={(_, mensaje) => {
+            setFicha(null);
+            toast(mensaje, "ok");
+            refrescar();
+          }}
+          onCambio={refrescar}
+        />
+      </FichaEnPagina>
+    );
 
   return (
     <div>
@@ -132,22 +156,6 @@ export function Comisiones() {
         )}
         {abierta && <DetalleLiquidacion key={abierta} id={abierta} onCambio={refrescar} onCerrar={() => setAbierta(null)} />}
       </section>
-
-      {ficha && (
-        <FichaComercial
-          key={ficha.apertura}
-          comercial={ficha.comercial}
-          pestana="liquidaciones"
-          periodoLiquidacion={ficha.periodo}
-          onCerrar={() => { setFicha(null); refrescar(); }}
-          onGuardado={(_, mensaje) => {
-            setFicha(null);
-            toast(mensaje, "ok");
-            refrescar();
-          }}
-          onCambio={refrescar}
-        />
-      )}
     </div>
   );
 }

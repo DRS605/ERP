@@ -3,13 +3,9 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { etiquetaMedio, etiquetaUso, type FormaPago } from "../lib/formasPago";
+import { FichaEnPagina } from "../components/Ficha";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import { FichaFormaPago } from "./FichaFormaPago";
-
-/** Ficha abierta: la forma (null = alta) y un número de apertura para montarla de nuevo cada vez. */
-interface FichaAbierta {
-  forma: FormaPago | null;
-  apertura: number;
-}
 
 type FiltroUso = "todas" | "cobros" | "pagos";
 
@@ -34,7 +30,6 @@ export function FormasPago() {
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<FiltroUso>("todas");
   const [verInactivas, setVerInactivas] = useState(false);
-  const [ficha, setFicha] = useState<FichaAbierta | null>(null);
 
   // Siempre con las inactivas: su código sigue ocupado y el siguiente se calcula con todas.
   const cargar = useCallback(() => {
@@ -51,7 +46,11 @@ export function FormasPago() {
   }, [visibles, filtro, busqueda]);
   const inactivas = (formas ?? []).filter((f) => !f.activo).length;
 
-  const abrir = (forma: FormaPago | null) => setFicha((f) => ({ forma, apertura: (f?.apertura ?? 0) + 1 }));
+  // La ficha se abre a página completa con su dirección (/formas-pago/{id}, /formas-pago/nuevo).
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(formas, {
+    cargar: (id) => api.get<FormaPago>(`/formas-pago/${id}`),
+    alFallar: (m) => toast(m, "err"),
+  });
 
   const columnas: Columna<FormaPago>[] = [
     { clave: "codigo", titulo: "Código", render: (f) => <span className="mono">{f.codigo || "—"}</span> },
@@ -72,55 +71,61 @@ export function FormasPago() {
   ];
 
   return (
-    <div>
-      <div className="cabecera-lista">
-        <h1>Formas de pago</h1>
-        <div className="acciones-lista">
-          <div className="segmentado" role="group" aria-label="Uso">
-            {FILTROS.map((x) => (
-              <button key={x.valor} type="button" className={filtro === x.valor ? "activo" : ""} aria-pressed={filtro === x.valor} onClick={() => setFiltro(x.valor)}>
-                {x.etiqueta} <span className="cuenta">{visibles.filter((f) => valePara(f, x.valor)).length}</span>
-              </button>
-            ))}
-          </div>
-          <input className="buscador" type="search" aria-label="Buscar formas de pago" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          {inactivas > 0 && (
-            <button type="button" className={verInactivas ? "btn small ghost" : "btn small secondary"} aria-pressed={verInactivas} onClick={() => setVerInactivas((v) => !v)}>
-              {verInactivas ? "Mostrando inactivas" : "Incluir inactivas"} <span className="cuenta">{inactivas}</span>
-            </button>
-          )}
-          <button className="btn small" onClick={() => abrir(null)}>+ Nueva forma de pago</button>
-        </div>
-      </div>
-
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {formas === null && !error && <p className="muted">Cargando…</p>}
-
-      {formas && (
-        <div className="tarjeta-lista">
-          <DataTable
-            columnas={columnas}
-            filas={filtradas}
-            claveFila={(f) => f.id}
-            onFila={abrir}
-            vacio={busqueda || filtro !== "todas" ? "Ninguna coincide con la búsqueda." : "Aún no hay formas de pago. Crea la primera."}
+    <>
+      <RutaFicha base="/formas-pago" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(filtradas)}>
+          <FichaFormaPago
+            key={ficha.apertura}
+            forma={ficha.registro}
+            siguienteCodigo={siguienteCodigo(formas ?? [])}
+            inicial={ficha.consulta.get("pestana") ?? undefined}
+            onCerrar={cerrar}
+            onGuardado={(_, mensaje) => {
+              cerrar();
+              toast(mensaje, "ok");
+              cargar();
+            }}
           />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Formas de pago</h1>
+            <div className="acciones-lista">
+              <div className="segmentado" role="group" aria-label="Uso">
+                {FILTROS.map((x) => (
+                  <button key={x.valor} type="button" className={filtro === x.valor ? "activo" : ""} aria-pressed={filtro === x.valor} onClick={() => setFiltro(x.valor)}>
+                    {x.etiqueta} <span className="cuenta">{visibles.filter((f) => valePara(f, x.valor)).length}</span>
+                  </button>
+                ))}
+              </div>
+              <input className="buscador" type="search" aria-label="Buscar formas de pago" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+              {inactivas > 0 && (
+                <button type="button" className={verInactivas ? "btn small ghost" : "btn small secondary"} aria-pressed={verInactivas} onClick={() => setVerInactivas((v) => !v)}>
+                  {verInactivas ? "Mostrando inactivas" : "Incluir inactivas"} <span className="cuenta">{inactivas}</span>
+                </button>
+              )}
+              <button className="btn small" onClick={() => abrir(null)}>+ Nueva forma de pago</button>
+            </div>
+          </div>
+
+          {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+          {formas === null && !error && <p className="muted">Cargando…</p>}
+
+          {formas && (
+            <div className="tarjeta-lista">
+              <DataTable
+                columnas={columnas}
+                filas={filtradas}
+                claveFila={(f) => f.id}
+                onFila={abrir}
+                vacio={busqueda || filtro !== "todas" ? "Ninguna coincide con la búsqueda." : "Aún no hay formas de pago. Crea la primera."}
+              />
+            </div>
+          )}
         </div>
       )}
-
-      {ficha && (
-        <FichaFormaPago
-          key={ficha.apertura}
-          forma={ficha.forma}
-          siguienteCodigo={siguienteCodigo(formas ?? [])}
-          onCerrar={() => setFicha(null)}
-          onGuardado={(_, mensaje) => {
-            setFicha(null);
-            toast(mensaje, "ok");
-            cargar();
-          }}
-        />
-      )}
-    </div>
+    </>
   );
 }

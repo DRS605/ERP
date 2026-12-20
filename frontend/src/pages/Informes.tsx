@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
+import { useConsulta } from "../lib/ruta";
 import { Modal } from "../components/Modal";
 import { ReportGrid, exportarCsv, columnasPdf, filasTexto, type ColumnaInforme } from "../components/ReportGrid";
 
@@ -183,9 +184,23 @@ async function descargarFichero(ruta: string, nombre: string) {
   descargarBlob(await resp.blob(), nombre);
 }
 
+/** Informe que pide la dirección: ?informe=modelo-303, o ?categoria=fiscal (el primero de Fiscal · AEAT, «Modelos oficiales»). */
+function informeDeConsulta(informe: string, categoria: string): string | undefined {
+  const d = CATALOGO.find((x) => x.clave === informe) ?? (categoria === "fiscal" ? CATALOGO.find((x) => x.categoria === "Fiscal · AEAT") : undefined);
+  return d?.clave;
+}
+
 export function Informes() {
   const toast = useToast();
-  const [claveSel, setClaveSel] = useState("ventas-cliente");
+  const consulta = useConsulta();
+  const informePedido = consulta.get("informe") ?? "";
+  const categoriaPedida = consulta.get("categoria") ?? "";
+  const [claveSel, setClaveSel] = useState(() => informeDeConsulta(informePedido, categoriaPedida) ?? "ventas-cliente");
+  // La pantalla sigue viva en su pestaña: un enlace nuevo del menú cambia de informe.
+  useEffect(() => {
+    const clave = informeDeConsulta(informePedido, categoriaPedida);
+    if (clave) setClaveSel(clave);
+  }, [informePedido, categoriaPedida]);
   const [filtros, setFiltros] = useState<Filtros>(filtrosIniciales());
   const [dto, setDto] = useState<Resp | null>(null);
   const [filas, setFilas] = useState<Row[] | null>(null);

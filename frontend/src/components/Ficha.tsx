@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Opcion } from "../lib/tipos";
+import { usePestanaVisible, useTituloPestana } from "./PestanasTrabajo";
 
 export interface Pestana {
   id: string;
@@ -34,28 +35,84 @@ interface Props {
   acciones?: ReactNode;
 }
 
+/** La ficha se abre como página completa (en la interfaz React) y no como diálogo (marco de la clásica). */
+export interface FichaComoPagina {
+  /** Registro anterior y siguiente de la lista, en su orden. */
+  anterior?: () => void;
+  siguiente?: () => void;
+  /** «3 de 12». */
+  posicion?: string;
+}
+
+const ContextoPagina = createContext<FichaComoPagina | null>(null);
+
+/** Muestra las fichas que contiene a página completa, con su navegación por la lista. */
+export function FichaEnPagina({ children, ...navegacion }: FichaComoPagina & { children: ReactNode }) {
+  const marca = useRef<HTMLSpanElement>(null);
+  const contenedor = () => marca.current?.closest<HTMLElement>(".pantalla-pestana") ?? null;
+
+  // La ficha se ve desde arriba; al cerrarla, la lista vuelve a donde estaba.
+  useLayoutEffect(() => {
+    const zona = contenedor();
+    if (!zona) return;
+    const y = zona.scrollTop;
+    zona.scrollTop = 0;
+    return () => {
+      requestAnimationFrame(() => {
+        zona.scrollTop = y;
+      });
+    };
+  }, []);
+  // Al pasar al registro anterior o siguiente, también desde arriba.
+  useLayoutEffect(() => {
+    const zona = contenedor();
+    if (zona) zona.scrollTop = 0;
+  }, [navegacion.posicion]);
+
+  return (
+    <ContextoPagina.Provider value={navegacion}>
+      <span ref={marca} hidden />
+      {children}
+    </ContextoPagina.Provider>
+  );
+}
+
 /**
- * Ficha de un maestro (cliente, proveedor…): diálogo ancho de altura fija con pestañas, para que cada
- * bloque de datos quepa sin desplazarse por un formulario interminable. Pie con las acciones del registro a la
- * izquierda (terciarias), «Cancelar» (secundario) y «Guardar» (principal); si al guardar falla, muestra el
- * motivo y salta a la pestaña del campo.
+ * Ficha de un maestro (cliente, proveedor…) con pestañas, para que cada bloque de datos quepa sin un formulario
+ * interminable. En la interfaz React es una página completa: cabecera fija con el nombre, la navegación por la
+ * lista y los botones (acciones del registro, «Cancelar», «Guardar» con Ctrl S), las pestañas en columna a la
+ * izquierda y el bloque elegido a la derecha. Abierta desde la clásica es un diálogo ancho de altura fija con el
+ * pie de botones. Si al guardar falla, muestra el motivo y salta a la pestaña del campo.
  */
 export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones }: Props) {
-  const [activa, setActiva] = useState(inicial ?? pestanas[0]?.id ?? "");
+  const pagina = useContext(ContextoPagina);
+  // La pestaña pedida (de un enlace, ?pestana=…) solo si existe en esta ficha.
+  const [activa, setActiva] = useState(() => (inicial && pestanas.some((p) => p.id === inicial) ? inicial : (pestanas[0]?.id ?? "")));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const base = useId();
   const botones = useRef<Record<string, HTMLButtonElement | null>>({});
+  const guardarRef = useRef<() => void>(() => undefined);
+  useTituloPestana(pagina ? titulo : "");
+  // Con varias pestañas de trabajo montadas, los atajos solo valen en la ficha que se ve.
+  const visible = usePestanaVisible();
 
   useEffect(() => {
     function alPulsar(e: globalThis.KeyboardEvent) {
-      if (e.key === "Escape") onCerrar();
+      if (!visible) return;
+      // Escape cierra el diálogo; en la página no (se perderían los cambios de un descuido).
+      if (e.key === "Escape" && !pagina) onCerrar();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        guardarRef.current();
+      }
     }
     window.addEventListener("keydown", alPulsar);
     return () => window.removeEventListener("keydown", alPulsar);
-  }, [onCerrar]);
+  }, [onCerrar, pagina, visible]);
 
   async function guardar() {
+    if (guardando) return;
     setGuardando(true);
     setError(null);
     try {
@@ -66,16 +123,93 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
       setGuardando(false);
     }
   }
+  guardarRef.current = () => void guardar();
 
   function moverCon(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const atras = pagina ? "ArrowUp" : "ArrowLeft";
+    const adelante = pagina ? "ArrowDown" : "ArrowRight";
+    if (e.key !== atras && e.key !== adelante) return;
+    e.preventDefault();
     const i = pestanas.findIndex((p) => p.id === activa);
-    const siguiente = pestanas[(i + (e.key === "ArrowRight" ? 1 : pestanas.length - 1)) % pestanas.length];
+    const siguiente = pestanas[(i + (e.key === adelante ? 1 : pestanas.length - 1)) % pestanas.length];
     setActiva(siguiente.id);
     botones.current[siguiente.id]?.focus();
   }
 
   const actual = pestanas.find((p) => p.id === activa) ?? pestanas[0];
+
+  const lista = (
+    <div
+      className={pagina ? "pestanas pestanas-columna" : "pestanas"}
+      role="tablist"
+      aria-label={`Secciones de ${titulo}`}
+      aria-orientation={pagina ? "vertical" : "horizontal"}
+      onKeyDown={moverCon}
+    >
+      {pestanas.map((p) => (
+        <button
+          key={p.id}
+          ref={(b) => {
+            botones.current[p.id] = b;
+          }}
+          type="button"
+          role="tab"
+          id={`${base}-tab-${p.id}`}
+          aria-selected={p.id === actual?.id}
+          aria-controls={`${base}-panel-${p.id}`}
+          tabIndex={p.id === actual?.id ? 0 : -1}
+          className="pestana"
+          onClick={() => setActiva(p.id)}
+        >
+          {p.titulo}
+          {p.conError && <span className="marca-error" aria-label="con errores" />}
+        </button>
+      ))}
+    </div>
+  );
+
+  const panel = (
+    <div className={pagina ? "ficha-pagina-panel" : "ficha-cuerpo"} role="tabpanel" id={`${base}-panel-${actual?.id}`} aria-labelledby={`${base}-tab-${actual?.id}`}>
+      {actual?.contenido}
+    </div>
+  );
+
+  const botonGuardar = (
+    <button className="btn small" onClick={() => void guardar()} disabled={guardando} aria-keyshortcuts="Control+S">
+      {guardando ? "Guardando…" : textoGuardar}
+      {pagina && !guardando && <kbd aria-hidden="true">Ctrl S</kbd>}
+    </button>
+  );
+
+  if (pagina) {
+    return (
+      <section className="ficha-pagina" aria-label={titulo}>
+        <header className="ficha-pagina-cabecera">
+          <div className="ficha-pagina-titulo">
+            <h1>{titulo}</h1>
+            {subtitulo && <div className="ficha-subtitulo">{subtitulo}</div>}
+          </div>
+          <div className="ficha-pagina-botones">
+            {(pagina.anterior || pagina.siguiente) && (
+              <div className="navegacion-registros">
+                <button type="button" className="btn small secondary" onClick={pagina.anterior} disabled={!pagina.anterior} aria-label="Registro anterior">‹</button>
+                {pagina.posicion && <span className="posicion">{pagina.posicion}</span>}
+                <button type="button" className="btn small secondary" onClick={pagina.siguiente} disabled={!pagina.siguiente} aria-label="Registro siguiente">›</button>
+              </div>
+            )}
+            {acciones && <div className="ficha-acciones">{acciones}</div>}
+            <button className="btn secondary small" onClick={onCerrar}>Cancelar</button>
+            {botonGuardar}
+          </div>
+        </header>
+        {error && <p className="ficha-pagina-error" role="alert">{error}</p>}
+        <div className="ficha-pagina-cuerpo">
+          {lista}
+          {panel}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="ficha-fondo">
@@ -88,37 +222,14 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
           <button className="btn small secondary" onClick={onCerrar} aria-label="Cerrar">✕</button>
         </div>
 
-        <div className="pestanas" role="tablist" aria-label={`Secciones de ${titulo}`} onKeyDown={moverCon}>
-          {pestanas.map((p) => (
-            <button
-              key={p.id}
-              ref={(b) => {
-                botones.current[p.id] = b;
-              }}
-              type="button"
-              role="tab"
-              id={`${base}-tab-${p.id}`}
-              aria-selected={p.id === actual?.id}
-              aria-controls={`${base}-panel-${p.id}`}
-              tabIndex={p.id === actual?.id ? 0 : -1}
-              className="pestana"
-              onClick={() => setActiva(p.id)}
-            >
-              {p.titulo}
-              {p.conError && <span className="marca-error" aria-label="con errores" />}
-            </button>
-          ))}
-        </div>
-
-        <div className="ficha-cuerpo" role="tabpanel" id={`${base}-panel-${actual?.id}`} aria-labelledby={`${base}-tab-${actual?.id}`}>
-          {actual?.contenido}
-        </div>
+        {lista}
+        {panel}
 
         <div className="ficha-pie">
           {acciones && <div className="ficha-acciones">{acciones}</div>}
           {error && <span className="ficha-error" role="alert">{error}</span>}
           <button className="btn secondary small" onClick={onCerrar}>Cancelar</button>
-          <button className="btn small" onClick={guardar} disabled={guardando}>{guardando ? "Guardando…" : textoGuardar}</button>
+          {botonGuardar}
         </div>
       </div>
     </div>

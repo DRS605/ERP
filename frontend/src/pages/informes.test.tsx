@@ -8,6 +8,7 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 
 import { Informes } from "./Informes";
+import { MemoryRouter } from "react-router-dom";
 
 function montar() {
   return render(<ProveedorToast><Informes /></ProveedorToast>);
@@ -168,5 +169,25 @@ describe("Informes: hub de reporting", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("Informes desde el menú (UI-1b)", () => {
+  beforeEach(() => {
+    get.mockReset();
+    get.mockResolvedValue([]);
+  });
+
+  it("«Modelos oficiales» (?categoria=fiscal) abre el primero de Fiscal · AEAT", () => {
+    render(<MemoryRouter initialEntries={["/informes?categoria=fiscal"]}><ProveedorToast><Informes /></ProveedorToast></MemoryRouter>);
+    expect(screen.getByRole("heading", { level: 1, name: "Libro registro de IVA" })).toBeInTheDocument();
+  });
+
+  it("?informe= abre ese informe; sin consulta, el de ventas por cliente", () => {
+    const { unmount } = render(<MemoryRouter initialEntries={["/informes?informe=modelo-303"]}><ProveedorToast><Informes /></ProveedorToast></MemoryRouter>);
+    expect(screen.getByRole("heading", { level: 1, name: "Modelo 303 · IVA trimestral" })).toBeInTheDocument();
+    unmount();
+    montar();
+    expect(screen.getByRole("heading", { level: 1, name: "Ventas por cliente" })).toBeInTheDocument();
   });
 });

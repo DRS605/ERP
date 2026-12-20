@@ -172,7 +172,7 @@ describe("Ficha de cliente con pestañas", () => {
 
     const pestanas = screen.getAllByRole("tab").map((t) => t.textContent);
     expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Riesgo", "Avales", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
-    expect(screen.getByRole("dialog", { name: "Plataforma Norte" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Plataforma Norte" })).toBeInTheDocument();
     expect((screen.getByLabelText("Nombre comercial") as HTMLInputElement).value).toBe("Plataforma Norte");
     expect((screen.getByLabelText("NIF") as HTMLInputElement).value).toBe("A58818501");
     expect((screen.getByLabelText("Domicilio") as HTMLInputElement).value).toBe("Av. del Puerto 1");
@@ -391,16 +391,46 @@ describe("Ficha de cliente con pestañas", () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  it("las flechas cambian de pestaña y Escape cierra la ficha", async () => {
+  it("a página completa: pestañas en columna con flechas arriba/abajo; Escape no la cierra y Cancelar vuelve a la lista", async () => {
     montar(<Clientes />);
     fireEvent.click(await screen.findByText("Bar La Plaza"));
-    fireEvent.keyDown(pestana("Datos"), { key: "ArrowRight" });
+    const ficha = screen.getByRole("region", { name: "Bar La Plaza" });
+    expect(within(ficha).getByRole("tablist")).toHaveAttribute("aria-orientation", "vertical");
+    // La lista no se pinta debajo: la ficha ocupa la pantalla.
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    fireEvent.keyDown(pestana("Datos"), { key: "ArrowDown" });
     expect(pestana("Contacto")).toHaveAttribute("aria-selected", "true");
-    fireEvent.keyDown(pestana("Contacto"), { key: "ArrowLeft" });
-    fireEvent.keyDown(pestana("Datos"), { key: "ArrowLeft" });
+    fireEvent.keyDown(pestana("Contacto"), { key: "ArrowUp" });
+    fireEvent.keyDown(pestana("Datos"), { key: "ArrowUp" });
     expect(pestana("Notas")).toHaveAttribute("aria-selected", "true");
+    // Escape no tira lo escrito por un descuido.
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Bar La Plaza" })).toBeInTheDocument();
+    fireEvent.click(within(ficha).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(await screen.findByText("Mercados Levante SA")).toBeInTheDocument();
+  });
+
+  it("anterior y siguiente recorren las filas que se ven en la lista, con la posición", async () => {
+    montar(<Clientes />);
+    const filas = (await screen.findAllByRole("row")).slice(1);
+    fireEvent.click(within(filas[0]).getAllByRole("cell")[1]);
+    const primera = screen.getByRole("region");
+    const nombre = primera.getAttribute("aria-label");
+    expect(within(primera).getByText(`1 de ${filas.length}`)).toBeInTheDocument();
+    expect(within(primera).getByRole("button", { name: "Registro anterior" })).toBeDisabled();
+    fireEvent.click(within(primera).getByRole("button", { name: "Registro siguiente" }));
+    await waitFor(() => expect(screen.getByRole("region")).not.toHaveAttribute("aria-label", nombre!));
+    expect(within(screen.getByRole("region")).getByText(`2 de ${filas.length}`)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("region")).getByRole("button", { name: "Registro anterior" }));
+    expect(await screen.findByRole("region", { name: nombre! })).toBeInTheDocument();
+  });
+
+  it("Ctrl S guarda la ficha abierta", async () => {
+    montar(<Clientes />);
+    fireEvent.click(await screen.findByText("Bar La Plaza"));
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringMatching(/^\/clientes\//), expect.anything()));
   });
 });
 
@@ -473,7 +503,7 @@ describe("Condiciones de venta, notas y cliente potencial (T3a)", () => {
     fireEvent.click(screen.getByText("Bar La Plaza"));
     const casilla = screen.getByLabelText(/Cliente potencial/) as HTMLInputElement;
     expect(casilla.checked).toBe(true);
-    expect(within(screen.getByRole("dialog")).getByText("Potencial")).toBeInTheDocument();
+    expect(within(screen.getByRole("region")).getByText("Potencial")).toBeInTheDocument();
 
     fireEvent.click(casilla);
     fireEvent.click(screen.getByText("Guardar"));
@@ -852,7 +882,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
     fireEvent.click(pestana("Contacto"));
     await waitFor(() => expect((screen.getByLabelText("Teléfono") as HTMLInputElement).value).toBe("963 00 00 00"));
     fireEvent.click(screen.getByText("Guardar"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region")).not.toBeInTheDocument());
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0][0]).toBe("/clientes/c1");
   });
@@ -928,7 +958,7 @@ describe("Contacto del tercero (común a las fichas del mismo NIF)", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("el email «luis@» no es válido");
     expect(pestana("Personas")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("region")).toBeInTheDocument();
     // Se abre el editor de esa persona, con lo que se había escrito, para corregirlo.
     expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("luis@");
     expect(put.mock.calls.map(([r]) => r)).toEqual(["/clientes/c2", "/sujetos/s2/contactabilidad"]);

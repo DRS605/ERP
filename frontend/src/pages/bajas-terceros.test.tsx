@@ -59,7 +59,7 @@ const pestana = (nombre: string) => screen.getByRole("tab", { name: new RegExp(`
 async function abrirCliente() {
   montar(<Clientes />);
   fireEvent.click(await screen.findByText("Mercados Levante SA"));
-  return screen.findByRole("dialog", { name: "Mercados Levante SA" });
+  return screen.findByRole("region", { name: "Mercados Levante SA" });
 }
 
 beforeEach(() => {
@@ -102,7 +102,7 @@ describe("Baja de un cliente desde su ficha", () => {
     await screen.findByRole("alertdialog");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(screen.getByRole("dialog", { name: "Mercados Levante SA" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Mercados Levante SA" })).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe("Eliminar un cliente", () => {
     fireEvent.click(within(confirmar).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => expect(del).toHaveBeenCalledWith("/clientes/c1"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
     expect(await screen.findByText("Cliente eliminado.")).toBeTruthy();
   });
 
@@ -188,7 +188,7 @@ describe("Registro de la ficha", () => {
     fireEvent.click(within(ficha).getByRole("button", { name: "Cancelar" }));
 
     fireEvent.click(screen.getByRole("button", { name: "+ Nuevo cliente" }));
-    const nuevo = await screen.findByRole("dialog", { name: "Nuevo cliente" });
+    const nuevo = await screen.findByRole("region", { name: "Nuevo cliente" });
     fireEvent.click(pestana("Notas"));
     expect(within(nuevo).queryByText("Registro")).toBeNull();
     expect(within(nuevo).queryByRole("button", { name: "Eliminar" })).toBeNull();
@@ -224,7 +224,7 @@ describe("Listas con bajas", () => {
   it("acreedor: la baja usa su ruta y sus textos", async () => {
     montar(<Proveedores clase="acreedor" />);
     fireEvent.click(await screen.findByText("Asesoría Turia"));
-    const ficha = await screen.findByRole("dialog", { name: "Asesoría Turia" });
+    const ficha = await screen.findByRole("region", { name: "Asesoría Turia" });
     fireEvent.click(within(ficha).getByRole("button", { name: "Dar de baja" }));
     const confirmar = await screen.findByRole("alertdialog");
     expect(confirmar.textContent).toContain("pedidos de compra y facturas de gasto nuevos");

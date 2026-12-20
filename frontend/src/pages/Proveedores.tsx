@@ -4,13 +4,9 @@ import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { MarcaBloqueo, tieneBloqueo, useBloqueosVigentes } from "../components/BloqueosTercero";
 import type { DescripcionTipoAcreedor, Proveedor, TipoAcreedor } from "../lib/tipos";
+import { FichaEnPagina } from "../components/Ficha";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import { FichaProveedor } from "./FichaProveedor";
-
-/** Ficha abierta: el proveedor (null = alta) y un número de apertura para montarla de nuevo cada vez. */
-interface FichaAbierta {
-  proveedor: Proveedor | null;
-  apertura: number;
-}
 
 /** Qué muestra la lista: todos, solo proveedores de la actividad o solo acreedores. */
 type Clase = "todos" | "proveedores" | "acreedores";
@@ -30,7 +26,6 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
   const [proveedores, setProveedores] = useState<Proveedor[] | null>(null);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
-  const [ficha, setFicha] = useState<FichaAbierta | null>(null);
   const [verBajas, setVerBajas] = useState(false);
   const [soloBloqueados, setSoloBloqueados] = useState(false);
 
@@ -44,8 +39,14 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
     api.get<DescripcionTipoAcreedor[]>("/proveedores/tipos-acreedor").then((t) => setTiposAcreedor(t ?? [])).catch(() => setTiposAcreedor([]));
   }, []);
 
-  const abrirNuevo = () => setFicha((f) => ({ proveedor: null, apertura: (f?.apertura ?? 0) + 1 }));
-  const abrirEdicion = (p: Proveedor) => setFicha((f) => ({ proveedor: p, apertura: (f?.apertura ?? 0) + 1 }));
+  // La ficha se abre a página completa con su dirección (/proveedores/{id}, /acreedores/nuevo…).
+  const base = claseInicial === "acreedor" ? "/acreedores" : "/proveedores";
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(proveedores, {
+    cargar: (id) => api.get<Proveedor>(`/proveedores/${id}`),
+    alFallar: (m) => toast(m, "err"),
+  });
+  const abrirNuevo = () => abrir(null);
+  const abrirEdicion = (p: Proveedor) => abrir(p);
 
   const nombreTipo = useCallback((t: TipoAcreedor | null | undefined) => (t ? tiposAcreedor.find((x) => x.tipo === t)?.nombre ?? t : null), [tiposAcreedor]);
   const deLaClase = useMemo(
@@ -91,76 +92,82 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
   ];
 
   return (
-    <div>
-      <div className="cabecera-lista">
-        <h1>{clase === "acreedores" ? "Acreedores" : clase === "proveedores" ? "Proveedores" : "Proveedores y acreedores"}</h1>
-        <div className="acciones-lista">
-          <div className="segmentado" role="group" aria-label="Clase">
-            {CLASES.map((c) => (
-              <button key={c.valor} type="button" className={clase === c.valor ? "activo" : ""} aria-pressed={clase === c.valor} onClick={() => { setClase(c.valor); setFiltroTipo(""); }}>
-                {c.etiqueta} <span className="cuenta">{cuantos(c.valor)}</span>
-              </button>
-            ))}
-          </div>
-          {clase === "acreedores" && (
-            <select aria-label="Filtrar por tipo de acreedor" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value as TipoAcreedor | "")}>
-              <option value="">Todos los tipos</option>
-              {tiposAcreedor.map((t) => (
-                <option key={t.tipo} value={t.tipo}>{t.nombre}</option>
-              ))}
-            </select>
-          )}
-          <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          {(conBloqueo.length > 0 || soloBloqueados) && (
-            <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
-              Con bloqueo <span className="cuenta">{conBloqueo.length}</span>
-            </button>
-          )}
-          <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
-            {verBajas ? "Mostrando bajas" : "Incluir bajas"}
-          </button>
-          <button className="btn small" onClick={abrirNuevo}>{clase === "acreedores" ? "+ Nuevo acreedor" : "+ Nuevo proveedor"}</button>
-        </div>
-      </div>
-
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {proveedores === null && !error && <p className="muted">Cargando…</p>}
-
-      {proveedores && (
-        <div className="tarjeta-lista">
-          <DataTable
-            columnas={columnas}
-            filas={filtrados}
-            claveFila={(p) => p.id}
-            onFila={abrirEdicion}
-            vacio={
-              busqueda || filtroTipo
-                ? "Ninguno coincide con la búsqueda."
-                : soloBloqueados
-                  ? "Ninguno tiene bloqueos ni avisos vigentes."
-                : clase === "acreedores"
-                  ? "Aún no hay acreedores. Da de alta el primero."
-                  : "Aún no hay proveedores. Crea el primero."
-            }
+    <>
+      <RutaFicha base={base} {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(filtrados)}>
+          <FichaProveedor
+            key={ficha.apertura}
+            proveedor={ficha.registro}
+            acreedor={clase === "acreedores"}
+            tiposAcreedor={tiposAcreedor}
+            pestana={ficha.consulta.get("pestana") ?? undefined}
+            onCerrar={cerrar}
+            onGuardado={(_, mensaje) => {
+              cerrar();
+              toast(mensaje, "ok");
+              cargar();
+            }}
+            onCambio={cargar}
           />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>{clase === "acreedores" ? "Acreedores" : clase === "proveedores" ? "Proveedores" : "Proveedores y acreedores"}</h1>
+            <div className="acciones-lista">
+              <div className="segmentado" role="group" aria-label="Clase">
+                {CLASES.map((c) => (
+                  <button key={c.valor} type="button" className={clase === c.valor ? "activo" : ""} aria-pressed={clase === c.valor} onClick={() => { setClase(c.valor); setFiltroTipo(""); }}>
+                    {c.etiqueta} <span className="cuenta">{cuantos(c.valor)}</span>
+                  </button>
+                ))}
+              </div>
+              {clase === "acreedores" && (
+                <select aria-label="Filtrar por tipo de acreedor" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value as TipoAcreedor | "")}>
+                  <option value="">Todos los tipos</option>
+                  {tiposAcreedor.map((t) => (
+                    <option key={t.tipo} value={t.tipo}>{t.nombre}</option>
+                  ))}
+                </select>
+              )}
+              <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+              {(conBloqueo.length > 0 || soloBloqueados) && (
+                <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
+                  Con bloqueo <span className="cuenta">{conBloqueo.length}</span>
+                </button>
+              )}
+              <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
+                {verBajas ? "Mostrando bajas" : "Incluir bajas"}
+              </button>
+              <button className="btn small" onClick={abrirNuevo}>{clase === "acreedores" ? "+ Nuevo acreedor" : "+ Nuevo proveedor"}</button>
+            </div>
+          </div>
+
+          {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+          {proveedores === null && !error && <p className="muted">Cargando…</p>}
+
+          {proveedores && (
+            <div className="tarjeta-lista">
+              <DataTable
+                columnas={columnas}
+                filas={filtrados}
+                claveFila={(p) => p.id}
+                onFila={abrirEdicion}
+                vacio={
+                  busqueda || filtroTipo
+                    ? "Ninguno coincide con la búsqueda."
+                    : soloBloqueados
+                      ? "Ninguno tiene bloqueos ni avisos vigentes."
+                    : clase === "acreedores"
+                      ? "Aún no hay acreedores. Da de alta el primero."
+                      : "Aún no hay proveedores. Crea el primero."
+                }
+              />
+            </div>
+          )}
         </div>
       )}
-
-      {ficha && (
-        <FichaProveedor
-          key={ficha.apertura}
-          proveedor={ficha.proveedor}
-          acreedor={clase === "acreedores"}
-          tiposAcreedor={tiposAcreedor}
-          onCerrar={() => setFicha(null)}
-          onGuardado={(_, mensaje) => {
-            setFicha(null);
-            toast(mensaje, "ok");
-            cargar();
-          }}
-          onCambio={cargar}
-        />
-      )}
-    </div>
+    </>
   );
 }

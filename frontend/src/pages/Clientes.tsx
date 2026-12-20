@@ -5,14 +5,10 @@ import { DataTable, type Columna } from "../components/DataTable";
 import { ESTADOS_RIESGO } from "../components/RiesgoCliente";
 import { MarcaBloqueo, tieneBloqueo, useBloqueosVigentes } from "../components/BloqueosTercero";
 import { eur } from "../lib/format";
+import { FichaEnPagina } from "../components/Ficha";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import type { Cliente, RiesgoClienteResumen, RiesgosClientes } from "../lib/tipos";
 import { FichaCliente } from "./FichaCliente";
-
-/** Ficha abierta: el cliente (null = alta) y un número de apertura para montarla de nuevo cada vez. */
-interface FichaAbierta {
-  cliente: Cliente | null;
-  apertura: number;
-}
 
 export function Clientes() {
   const toast = useToast();
@@ -20,7 +16,6 @@ export function Clientes() {
   const [riesgos, setRiesgos] = useState<Map<string, RiesgoClienteResumen>>(new Map());
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
-  const [ficha, setFicha] = useState<FichaAbierta | null>(null);
   const [verBajas, setVerBajas] = useState(false);
   const [soloBloqueados, setSoloBloqueados] = useState(false);
 
@@ -36,8 +31,13 @@ export function Clientes() {
   const bloqueos = useBloqueosVigentes(clientes);
   const conBloqueo = useMemo(() => (clientes ?? []).filter((c) => tieneBloqueo("cliente", bloqueos, c.sujetoId)), [clientes, bloqueos]);
 
-  const abrirNuevo = () => setFicha((f) => ({ cliente: null, apertura: (f?.apertura ?? 0) + 1 }));
-  const abrirEdicion = (c: Cliente) => setFicha((f) => ({ cliente: c, apertura: (f?.apertura ?? 0) + 1 }));
+  // La ficha se abre a página completa con su dirección (/clientes/{id}, /clientes/nuevo).
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(clientes, {
+    cargar: (id) => api.get<Cliente>(`/clientes/${id}`),
+    alFallar: (m) => toast(m, "err"),
+  });
+  const abrirNuevo = () => abrir(null);
+  const abrirEdicion = (c: Cliente) => abrir(c);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -84,53 +84,59 @@ export function Clientes() {
   ];
 
   return (
-    <div>
-      <div className="cabecera-lista">
-        <h1>Clientes</h1>
-        <div className="acciones-lista">
-          <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          {(conBloqueo.length > 0 || soloBloqueados) && (
-            <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
-              Con bloqueo <span className="cuenta">{conBloqueo.length}</span>
-            </button>
-          )}
-          <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
-            {verBajas ? "Mostrando bajas" : "Incluir bajas"}
-          </button>
-          <button className="btn small" onClick={abrirNuevo}>+ Nuevo cliente</button>
-        </div>
-      </div>
-
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {clientes === null && !error && <p className="muted">Cargando…</p>}
-
-      {clientes && (
-        <div className="tarjeta-lista">
-          <DataTable
-            columnas={columnas}
-            filas={filtrados}
-            claveFila={(c) => c.id}
-            onFila={abrirEdicion}
-            vacio={
-              busqueda ? "Ningún cliente coincide con la búsqueda." : soloBloqueados ? "Ningún cliente tiene bloqueos ni avisos vigentes." : "Aún no hay clientes. Crea el primero."
-            }
+    <>
+      <RutaFicha base="/clientes" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(filtrados)}>
+          <FichaCliente
+            key={ficha.apertura}
+            cliente={ficha.registro}
+            pestana={ficha.consulta.get("pestana") ?? undefined}
+            onCerrar={cerrar}
+            onGuardado={(_, mensaje) => {
+              cerrar();
+              toast(mensaje, "ok");
+              cargar();
+            }}
+            onCambio={cargar}
           />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Clientes</h1>
+            <div className="acciones-lista">
+              <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+              {(conBloqueo.length > 0 || soloBloqueados) && (
+                <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
+                  Con bloqueo <span className="cuenta">{conBloqueo.length}</span>
+                </button>
+              )}
+              <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>
+                {verBajas ? "Mostrando bajas" : "Incluir bajas"}
+              </button>
+              <button className="btn small" onClick={abrirNuevo}>+ Nuevo cliente</button>
+            </div>
+          </div>
+
+          {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+          {clientes === null && !error && <p className="muted">Cargando…</p>}
+
+          {clientes && (
+            <div className="tarjeta-lista">
+              <DataTable
+                columnas={columnas}
+                filas={filtrados}
+                claveFila={(c) => c.id}
+                onFila={abrirEdicion}
+                vacio={
+                  busqueda ? "Ningún cliente coincide con la búsqueda." : soloBloqueados ? "Ningún cliente tiene bloqueos ni avisos vigentes." : "Aún no hay clientes. Crea el primero."
+                }
+              />
+            </div>
+          )}
         </div>
       )}
-
-      {ficha && (
-        <FichaCliente
-          key={ficha.apertura}
-          cliente={ficha.cliente}
-          onCerrar={() => setFicha(null)}
-          onGuardado={(_, mensaje) => {
-            setFicha(null);
-            toast(mensaje, "ok");
-            cargar();
-          }}
-          onCambio={cargar}
-        />
-      )}
-    </div>
+    </>
   );
 }

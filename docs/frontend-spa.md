@@ -39,12 +39,37 @@ En producción se sirve el build ya compilado; basta con `dotnet run` en la API.
 - **Sesión** (`src/lib/sesion.ts` + `auth.tsx`): login → selección de empresa → token con empresa
   activa, persistido en `localStorage`. El cambio de empresa reemite el token (aislamiento
   multiempresa, igual que en la interfaz clásica).
-- **Componentes reutilizables**: `Shell` (barra lateral + cabecera + tema + salir), `Modal`,
-  `DataTable`, y un sistema de avisos (`toast`). Todo con los **tokens de diseño** de la marca
+- **Componentes reutilizables**: `Shell` (marco por áreas, ver abajo), `Ficha` (página completa con
+  pestañas), `Modal`, `DataTable`, y un sistema de avisos (`toast`). Todo con los **tokens de diseño** de la marca
   (estilo B «Puesto de mando»: marino, ámbar y azul de enlace, letra Lato) en `src/styles/tokens.css`,
   incluido el tema oscuro. Sin frases dentro de los campos (ver `docs/decision-frontend.md`, punto 7).
 - **Formato** (`src/lib/format.ts`): euros y fechas en español, deterministas (sin depender de los
   datos de ICU del entorno).
+
+## Marco y navegación (estilo B, UI-1b)
+
+- **Rutas** en `src/rutas.tsx` (`RUTAS_PANTALLAS`); `App.tsx` solo distingue login, la ficha embebida y
+  el marco (`<Shell rutas={…}>` para cualquier otra dirección; una desconocida lleva a `/inicio`).
+- **Mapa de áreas** en `src/lib/navegacion.ts`: áreas del carril, grupos del submenú y sus entradas
+  (una pantalla puede estar en varias áreas: se queda la que eligió la persona). De ahí salen también los
+  nombres de las pestañas y la lista de «Ir a…».
+- **Pestañas de trabajo** (`components/PestanasTrabajo.tsx`): una por pantalla (la clave es el primer
+  tramo de la ruta: `/clientes` y `/clientes/{id}` comparten pestaña). Cada pestaña pinta su pantalla con
+  `useRoutes(rutas, destino)` y **sigue montada, oculta**, al pasar a otra; una restaurada de la sesión
+  no se monta hasta que se elige. Dentro de una pantalla, `usePestanaVisible()` dice si se ve (los atajos
+  de teclado solo actúan en la visible) y `useTituloPestana(titulo)` rotula su pestaña.
+- **Ir a… (Ctrl K)**: `components/BuscadorGlobal.tsx`.
+- **Fichas de una lista a página completa** (`lib/ruta.tsx`):
+  - `useFichaDeLista(lista, { cargar, completar?, alFallar? })` guarda la ficha abierta (registro o alta,
+    número de apertura y consulta) y da `abrir`, `cerrar`, `ruta` y `navegacion(filas)`;
+  - `<RutaFicha base="/clientes" {...ruta} />` la sincroniza con la dirección en los dos sentidos (va
+    siempre en la misma posición del árbol, también con la ficha abierta); fuera de un router no hace
+    nada, así las pruebas de una pantalla suelta no necesitan router;
+  - `<FichaEnPagina {...navegacion(filtrados)}>` pinta la `Ficha` a página completa con anterior/siguiente
+    y deja la lista donde estaba al cerrarla. Sin ese envoltorio (ficha embebida en la clásica) la `Ficha`
+    sigue siendo un diálogo.
+- `useConsulta()` lee la consulta de la dirección (vacía sin router): `?pestana=` en las fichas,
+  `?categoria=`/`?informe=` en Informes.
 
 ## Pantallas migradas en esta entrega
 

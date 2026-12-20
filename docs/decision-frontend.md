@@ -82,7 +82,9 @@ integrada, `npm run build` deja la SPA en `wwwroot/app` y el host .NET la sirve 
 1. Crear `frontend/src/pages/<Pantalla>.tsx` reutilizando `api` (cliente tipado), `DataTable`,
    `Modal`, `useToast` y los tokens. Sin texto auxiliar bajo el título; respetar márgenes; jerarquía
    de botones (primario/secundario).
-2. Añadir la ruta en `src/App.tsx` y la entrada de menú en `components/Shell.tsx`.
+2. Añadir la ruta en `src/rutas.tsx` y la entrada de menú en su área y grupo de `src/lib/navegacion.ts`.
+   Si la pantalla es una lista con ficha, la ruta lleva el id opcional (`/clientes/:id?`) y la ficha se
+   abre con `useFichaDeLista` + `RutaFicha` + `FichaEnPagina` (ver `docs/frontend-spa.md`).
 3. Añadir su endpoint al `proxy` de `vite.config.ts` (solo para `npm run dev`).
 4. Escribir su test en `frontend/src/pages/<Pantalla>.test.tsx` (Vitest + Testing Library).
 5. Retirar la pantalla equivalente del clásico cuando la de React la sustituya (evitar duplicado).

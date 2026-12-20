@@ -68,7 +68,7 @@ describe("Formas de pago: lista", () => {
     });
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "+ Nueva forma de pago" }));
-    const ficha = screen.getByRole("dialog", { name: "Nueva forma de pago" });
+    const ficha = screen.getByRole("region", { name: "Nueva forma de pago" });
     expect(within(ficha).getByLabelText("Código")).toHaveAttribute("placeholder", "04");
     fireEvent.change(within(ficha).getByLabelText("Nombre"), { target: { value: "Confirming mitad y mitad" } });
     fireEvent.change(within(ficha).getByLabelText("Medio de cobro o pago"), { target: { value: "Confirming" } });
@@ -111,7 +111,7 @@ describe("Formas de pago: lista", () => {
     );
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "+ Nueva forma de pago" }));
-    const ficha = screen.getByRole("dialog");
+    const ficha = screen.getByRole("region");
     fireEvent.change(within(ficha).getByLabelText("Nombre"), { target: { value: "Mala" } });
     fireEvent.click(within(ficha).getByRole("button", { name: "Guardar" }));
     expect(await within(ficha).findByRole("alert")).toHaveTextContent("suman 90 %");
@@ -121,7 +121,7 @@ describe("Formas de pago: lista", () => {
   it("sin nombre no se guarda y se queda en Datos", async () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "+ Nueva forma de pago" }));
-    const ficha = screen.getByRole("dialog");
+    const ficha = screen.getByRole("region");
     fireEvent.click(within(ficha).getByRole("tab", { name: "Vencimientos" }));
     fireEvent.click(within(ficha).getByRole("button", { name: "Guardar" }));
     expect(await within(ficha).findByRole("alert")).toHaveTextContent("nombre");
@@ -135,7 +135,7 @@ describe("Formas de pago: lista", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     montar();
     fireEvent.click(await screen.findByText("Anticipo 30 %"));
-    let ficha = screen.getByRole("dialog", { name: "Anticipo 30 %" });
+    let ficha = screen.getByRole("region", { name: "Anticipo 30 %" });
     fireEvent.click(within(ficha).getByRole("tab", { name: "Vencimientos" }));
     expect(within(ficha).getByRole("button", { name: "Porcentaje por plazo" })).toHaveAttribute("aria-pressed", "true");
     expect(within(ficha).getByLabelText("Porcentaje del plazo 1")).toHaveValue("30");
@@ -145,7 +145,7 @@ describe("Formas de pago: lista", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Incluir inactivas/ }));
     fireEvent.click(screen.getByText("Cheque antiguo"));
-    ficha = screen.getByRole("dialog", { name: "Cheque antiguo" });
+    ficha = screen.getByRole("region", { name: "Cheque antiguo" });
     fireEvent.click(within(ficha).getByRole("button", { name: "Reactivar" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/formas-pago/f4", { activo: true }));
   });

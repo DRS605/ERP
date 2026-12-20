@@ -177,7 +177,7 @@ describe("Pantalla Comisiones", () => {
     expect(screen.getByRole("table", { name: "Liquidaciones de comisiones" })).toBeTruthy();
 
     fireEvent.click(within(tabla).getByRole("button", { name: "Liquidar a Agencia Sur" }));
-    const ficha = await screen.findByRole("dialog");
+    const ficha = await screen.findByRole("region");
     await waitFor(() => expect(within(ficha).getByRole("tab", { name: "Liquidaciones" }).getAttribute("aria-selected")).toBe("true"));
     expect(await within(ficha).findByRole("table", { name: "Comisiones pendientes" })).toBeTruthy();
   });

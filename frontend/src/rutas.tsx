@@ -1,0 +1,129 @@
+// Pantallas de la interfaz React. El marco (Shell) las pinta dentro de sus pestañas de trabajo, cada una con su
+// propia dirección; las listas con ficha llevan el id opcional (/clientes, /clientes/{id}, /clientes/nuevo).
+import type { RouteObject } from "react-router-dom";
+import { Inicio } from "./pages/Inicio";
+import { Clientes } from "./pages/Clientes";
+import { Proveedores } from "./pages/Proveedores";
+import { Comerciales } from "./pages/Comerciales";
+import { Comisiones } from "./pages/Comisiones";
+import { Transportistas } from "./pages/Transportistas";
+import { ZonasReparto } from "./pages/ZonasReparto";
+import { TiposTercero } from "./pages/TiposTercero";
+import { Agricultores } from "./pages/Agricultores";
+import { Familias } from "./pages/Familias";
+import { Productos } from "./pages/Productos";
+import { Tarifas } from "./pages/Tarifas";
+import { FormasPago } from "./pages/FormasPago";
+import { CentrosCoste } from "./pages/CentrosCoste";
+import { Caracteristicas } from "./pages/Caracteristicas";
+import { Series } from "./pages/Series";
+import { Divisas } from "./pages/Divisas";
+import { Usuarios } from "./pages/Usuarios";
+import { Roles } from "./pages/Roles";
+import { Actividades } from "./pages/Actividades";
+import { Facturas } from "./pages/Facturas";
+import { Presupuestos } from "./pages/Presupuestos";
+import { PedidosVenta } from "./pages/PedidosVenta";
+import { Gastos } from "./pages/Gastos";
+import { Recepcion } from "./pages/Recepcion";
+import { CuentasBancarias } from "./pages/CuentasBancarias";
+import { Cobros } from "./pages/Cobros";
+import { Pagos } from "./pages/Pagos";
+import { Remesas } from "./pages/Remesas";
+import { Conciliacion } from "./pages/Conciliacion";
+import { PrevisionTesoreria } from "./pages/PrevisionTesoreria";
+import { Financiacion } from "./pages/Financiacion";
+import { Contabilidad } from "./pages/Contabilidad";
+import { Almacenes } from "./pages/Almacenes";
+import { Stock } from "./pages/Stock";
+import { Recuentos } from "./pages/Recuentos";
+import { Caducidades } from "./pages/Caducidades";
+import { PedidosCompra } from "./pages/PedidosCompra";
+import { SolicitudesCompra } from "./pages/SolicitudesCompra";
+import { Aprovisionamiento } from "./pages/Aprovisionamiento";
+import { Proyectos } from "./pages/Proyectos";
+import { Produccion } from "./pages/Produccion";
+import { Personal } from "./pages/Personal";
+import { Aprobaciones } from "./pages/Aprobaciones";
+import { Inmovilizado } from "./pages/Inmovilizado";
+import { Analisis } from "./pages/Analisis";
+import { ObjetivosVenta } from "./pages/ObjetivosVenta";
+import { Empresa } from "./pages/Empresa";
+import { Parametros } from "./pages/Parametros";
+import { Modulos } from "./pages/Modulos";
+import { Personalizacion } from "./pages/Personalizacion";
+import { Integraciones } from "./pages/Integraciones";
+import { Auditoria } from "./pages/Auditoria";
+import { Implantacion } from "./pages/Implantacion";
+import { Avisos } from "./pages/Avisos";
+import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
+import { Consolidacion } from "./pages/Consolidacion";
+import { Agro } from "./pages/Agro";
+import { Informes } from "./pages/Informes";
+import { CartasPorte } from "./pages/CartasPorte";
+import { TiposIva } from "./pages/TiposIva";
+
+export const RUTAS_PANTALLAS: RouteObject[] = [
+  { path: "/inicio", element: <Inicio /> },
+  { path: "/clientes/:id?", element: <Clientes /> },
+  { path: "/proveedores/:id?", element: <Proveedores key="proveedores" /> },
+  { path: "/acreedores/:id?", element: <Proveedores key="acreedores" clase="acreedor" /> },
+  { path: "/comerciales/:id?", element: <Comerciales /> },
+  { path: "/comisiones", element: <Comisiones /> },
+  { path: "/transportistas", element: <Transportistas /> },
+  { path: "/zonas-reparto", element: <ZonasReparto /> },
+  { path: "/tipos-tercero", element: <TiposTercero /> },
+  { path: "/agricultores/:id?", element: <Agricultores /> },
+  { path: "/familias", element: <Familias /> },
+  { path: "/productos", element: <Productos /> },
+  { path: "/tarifas", element: <Tarifas /> },
+  { path: "/formas-pago/:id?", element: <FormasPago /> },
+  { path: "/centros-coste", element: <CentrosCoste /> },
+  { path: "/caracteristicas", element: <Caracteristicas /> },
+  { path: "/series", element: <Series /> },
+  { path: "/divisas", element: <Divisas /> },
+  { path: "/usuarios", element: <Usuarios /> },
+  { path: "/roles", element: <Roles /> },
+  { path: "/actividades", element: <Actividades /> },
+  { path: "/facturas", element: <Facturas /> },
+  { path: "/presupuestos", element: <Presupuestos /> },
+  { path: "/pedidos-venta", element: <PedidosVenta /> },
+  { path: "/gastos", element: <Gastos /> },
+  { path: "/recepcion", element: <Recepcion /> },
+  { path: "/cuentas-bancarias", element: <CuentasBancarias /> },
+  { path: "/cobros", element: <Cobros /> },
+  { path: "/pagos", element: <Pagos /> },
+  { path: "/remesas", element: <Remesas /> },
+  { path: "/conciliacion", element: <Conciliacion /> },
+  { path: "/prevision-tesoreria", element: <PrevisionTesoreria /> },
+  { path: "/financiacion", element: <Financiacion /> },
+  { path: "/contabilidad", element: <Contabilidad /> },
+  { path: "/almacenes", element: <Almacenes /> },
+  { path: "/stock", element: <Stock /> },
+  { path: "/recuentos", element: <Recuentos /> },
+  { path: "/caducidades", element: <Caducidades /> },
+  { path: "/pedidos-compra", element: <PedidosCompra /> },
+  { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
+  { path: "/aprovisionamiento", element: <Aprovisionamiento /> },
+  { path: "/proyectos", element: <Proyectos /> },
+  { path: "/produccion", element: <Produccion /> },
+  { path: "/personal", element: <Personal /> },
+  { path: "/aprobaciones", element: <Aprobaciones /> },
+  { path: "/inmovilizado", element: <Inmovilizado /> },
+  { path: "/analisis", element: <Analisis /> },
+  { path: "/objetivos-venta", element: <ObjetivosVenta /> },
+  { path: "/empresa", element: <Empresa /> },
+  { path: "/parametros", element: <Parametros /> },
+  { path: "/modulos", element: <Modulos /> },
+  { path: "/personalizacion", element: <Personalizacion /> },
+  { path: "/integraciones", element: <Integraciones /> },
+  { path: "/auditoria", element: <Auditoria /> },
+  { path: "/implantacion", element: <Implantacion /> },
+  { path: "/avisos", element: <Avisos /> },
+  { path: "/facturas-recurrentes", element: <FacturasRecurrentes /> },
+  { path: "/consolidacion", element: <Consolidacion /> },
+  { path: "/agro", element: <Agro /> },
+  { path: "/informes", element: <Informes /> },
+  { path: "/cartas-porte", element: <CartasPorte /> },
+  { path: "/tipos-iva", element: <TiposIva /> },
+];

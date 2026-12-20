@@ -1,0 +1,198 @@
+// Mapa de la interfaz por áreas (estilo B «Puesto de mando»): el carril oscuro muestra las áreas y el submenú
+// las pantallas del área en grupos (Documentos, Maestros, Análisis…). Una pantalla puede estar en varias áreas
+// (Clientes en Ventas y en Maestros): se queda el área que la persona eligió si la contiene.
+
+export interface EntradaMenu {
+  a: string;
+  etiqueta: string;
+}
+
+export interface GrupoMenu {
+  titulo: string;
+  entradas: EntradaMenu[];
+}
+
+export interface Area {
+  clave: string;
+  etiqueta: string;
+  /** Rótulo del carril, cuando el nombre no cabe en 72 px. */
+  corta?: string;
+  grupos: GrupoMenu[];
+  /** Va abajo del todo en el carril (Ajustes). */
+  alPie?: boolean;
+}
+
+const e = (a: string, etiqueta: string): EntradaMenu => ({ a, etiqueta });
+
+export const AREAS: Area[] = [
+  {
+    clave: "inicio",
+    etiqueta: "Inicio",
+    grupos: [{ titulo: "Mi día", entradas: [e("/inicio", "Panel"), e("/avisos", "Avisos"), e("/aprobaciones", "Aprobaciones")] }],
+  },
+  {
+    clave: "ventas",
+    etiqueta: "Ventas",
+    grupos: [
+      {
+        titulo: "Documentos",
+        entradas: [
+          e("/presupuestos", "Presupuestos"),
+          e("/pedidos-venta", "Pedidos de venta"),
+          e("/facturas", "Facturas"),
+          e("/facturas-recurrentes", "Facturación periódica"),
+          e("/cartas-porte", "Cartas de porte"),
+        ],
+      },
+      {
+        titulo: "Maestros",
+        entradas: [
+          e("/clientes", "Clientes"),
+          e("/tarifas", "Tarifas"),
+          e("/comerciales", "Comerciales"),
+          e("/zonas-reparto", "Zonas de reparto"),
+          e("/transportistas", "Transportistas"),
+        ],
+      },
+      { titulo: "Análisis", entradas: [e("/comisiones", "Comisiones"), e("/objetivos-venta", "Objetivos de venta")] },
+    ],
+  },
+  {
+    clave: "compras",
+    etiqueta: "Compras",
+    grupos: [
+      {
+        titulo: "Documentos",
+        entradas: [
+          e("/solicitudes-compra", "Solicitudes de compra"),
+          e("/pedidos-compra", "Pedidos de compra"),
+          e("/recepcion", "Buzón de facturas"),
+          e("/gastos", "Gastos"),
+        ],
+      },
+      { titulo: "Maestros", entradas: [e("/proveedores", "Proveedores"), e("/acreedores", "Acreedores"), e("/agricultores", "Agricultores")] },
+      { titulo: "Planificación", entradas: [e("/aprovisionamiento", "Aprovisionamiento")] },
+    ],
+  },
+  {
+    clave: "almacen",
+    etiqueta: "Almacén",
+    grupos: [
+      { titulo: "Existencias", entradas: [e("/stock", "Stock"), e("/recuentos", "Recuentos"), e("/caducidades", "Caducidades")] },
+      {
+        titulo: "Maestros",
+        entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/caracteristicas", "Características"), e("/almacenes", "Almacenes")],
+      },
+      { titulo: "Producción", entradas: [e("/produccion", "Producción"), e("/agro", "Agro y trazabilidad")] },
+    ],
+  },
+  {
+    clave: "tesoreria",
+    etiqueta: "Tesorería",
+    grupos: [
+      { titulo: "Cartera", entradas: [e("/cobros", "Cobros"), e("/pagos", "Pagos"), e("/remesas", "Remesas")] },
+      { titulo: "Bancos", entradas: [e("/cuentas-bancarias", "Cuentas bancarias"), e("/conciliacion", "Conciliación"), e("/financiacion", "Financiación")] },
+      { titulo: "Análisis", entradas: [e("/prevision-tesoreria", "Previsión de tesorería")] },
+    ],
+  },
+  {
+    clave: "contabilidad",
+    etiqueta: "Contabilidad",
+    corta: "Contab.",
+    grupos: [
+      { titulo: "Contabilidad", entradas: [e("/contabilidad", "Diario y plan de cuentas"), e("/inmovilizado", "Inmovilizado")] },
+      { titulo: "Analítica", entradas: [e("/centros-coste", "Centros de coste"), e("/analisis", "Análisis por centro"), e("/proyectos", "Proyectos")] },
+      { titulo: "Grupo", entradas: [e("/consolidacion", "Consolidación de grupo")] },
+    ],
+  },
+  {
+    clave: "impuestos",
+    etiqueta: "Impuestos",
+    grupos: [
+      { titulo: "Configuración", entradas: [e("/tipos-iva", "Tipos de IVA"), e("/series", "Series de facturación")] },
+      { titulo: "Modelos", entradas: [e("/informes?categoria=fiscal", "Modelos oficiales")] },
+    ],
+  },
+  {
+    clave: "informes",
+    etiqueta: "Informes",
+    grupos: [{ titulo: "Informes", entradas: [e("/informes", "Catálogo de informes")] }],
+  },
+  {
+    clave: "maestros",
+    etiqueta: "Maestros",
+    grupos: [
+      {
+        titulo: "Terceros",
+        entradas: [
+          e("/clientes", "Clientes"),
+          e("/proveedores", "Proveedores"),
+          e("/acreedores", "Acreedores"),
+          e("/agricultores", "Agricultores"),
+          e("/comerciales", "Comerciales"),
+          e("/transportistas", "Transportistas"),
+          e("/zonas-reparto", "Zonas de reparto"),
+          e("/tipos-tercero", "Tipos de tercero"),
+          e("/personal", "Personal"),
+        ],
+      },
+      { titulo: "Cobros y pagos", entradas: [e("/formas-pago", "Formas de pago"), e("/divisas", "Divisas")] },
+      { titulo: "Artículos", entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/tarifas", "Tarifas")] },
+    ],
+  },
+  {
+    clave: "ajustes",
+    etiqueta: "Ajustes",
+    alPie: true,
+    grupos: [
+      { titulo: "Empresa", entradas: [e("/empresa", "Datos de la empresa"), e("/parametros", "Parámetros"), e("/modulos", "Módulos"), e("/series", "Series")] },
+      { titulo: "Personas", entradas: [e("/usuarios", "Usuarios"), e("/roles", "Roles"), e("/actividades", "Actividades")] },
+      {
+        titulo: "Sistema",
+        entradas: [
+          e("/personalizacion", "Campos personalizados"),
+          e("/integraciones", "Integraciones"),
+          e("/auditoria", "Auditoría"),
+          e("/implantacion", "Implantación"),
+        ],
+      },
+    ],
+  },
+];
+
+/** Primer tramo de la ruta («/clientes/c1?x» → «/clientes»). */
+export const baseDeRuta = (ruta: string) => "/" + (ruta.split("?")[0].split("/")[1] ?? "");
+
+/** Todas las pantallas, sin repetir, con el área en la que aparecen primero. */
+export const PANTALLAS: (EntradaMenu & { area: string })[] = (() => {
+  const vistas = new Map<string, EntradaMenu & { area: string }>();
+  for (const area of AREAS) {
+    for (const g of area.grupos) {
+      for (const x of g.entradas) {
+        if (!vistas.has(x.a)) vistas.set(x.a, { ...x, area: area.etiqueta });
+      }
+    }
+  }
+  return [...vistas.values()];
+})();
+
+/** Áreas que contienen la pantalla de una ruta. */
+export function areasDeRuta(ruta: string): Area[] {
+  const base = baseDeRuta(ruta);
+  return AREAS.filter((a) => a.grupos.some((g) => g.entradas.some((x) => baseDeRuta(x.a) === base)));
+}
+
+/** Nombre de la pantalla de una ruta, para la pestaña de trabajo. */
+export function nombreDePantalla(ruta: string): string {
+  const exacta = PANTALLAS.find((p) => p.a === ruta);
+  if (exacta) return exacta.etiqueta;
+  const base = baseDeRuta(ruta);
+  return PANTALLAS.find((p) => baseDeRuta(p.a) === base && !p.a.includes("?"))?.etiqueta ?? PANTALLAS.find((p) => baseDeRuta(p.a) === base)?.etiqueta ?? "Core Evolution";
+}
+
+/** Compara sin mayúsculas ni tildes. */
+export const normalizar = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();

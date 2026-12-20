@@ -1002,6 +1002,39 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     un texto de campo fuera de la lista permitida, un ejemplo («Ej.», «p. ej.»), «(opcional)» en una
     etiqueta o un paréntesis gris. Suite React y clásica completa en verde (409).
   - *Sigue:* UI-1b, estructura de React.
+- **UI-1b · Estructura de React (marco estilo B y fichas a página completa).**
+  - *Antes:* una barra lateral con 60 pantallas seguidas; una sola pantalla a la vista (al cambiar se
+    perdía lo que había: filtros, una ficha a medio editar); las fichas eran un diálogo encima de la lista,
+    sin dirección propia (no se podía enlazar ni volver con «atrás»).
+  - *Ahora:*
+    - **Marco por áreas**: carril oscuro de 72 px (Inicio, Ventas, Compras, Almacén, Tesorería,
+      Contabilidad, Impuestos, Informes, Maestros y, abajo, Ajustes) y submenú del área con sus pantallas en
+      grupos (Documentos, Maestros, Análisis…). Mapa en `frontend/src/lib/navegacion.ts`.
+    - **Pestañas de trabajo vivas**: cada pantalla abierta es una pestaña arriba y sigue montada al pasar a
+      otra (la lista con sus filtros, la ficha a medio editar, el informe con su periodo están igual al
+      volver). La lista y sus fichas comparten pestaña, que lleva el nombre de la ficha abierta. Hasta 10;
+      se recuerdan en la sesión del navegador. Volver a una pantalla por el menú recupera su ficha abierta.
+    - **Ir a… (Ctrl K)**: pantallas (sin tildes ni mayúsculas), altas directas (nuevo cliente, proveedor,
+      acreedor, comercial, forma de pago, agricultor) y fichas de clientes, proveedores y comerciales por
+      nombre, código o NIF.
+    - **Barra de estado**: empresa, ejercicio, modalidad de facturación (No VERI*FACTU / VERI*FACTU / SII)
+      y conexión. Avisos sin leer en la barra superior.
+    - **Fichas a página completa con dirección propia** (clientes, proveedores, acreedores, comerciales,
+      formas de pago y agricultores): `/clientes/{id}`, `/clientes/nuevo`; enlace directo a una pestaña con
+      `?pestana=bancos` (comerciales: `?pestana=liquidaciones&desde=…&hasta=…`). Cabecera fija con nombre,
+      anterior/siguiente por las filas que se ven en la lista («2 de 5»), acciones del registro, Cancelar y
+      Guardar (**Ctrl S**); pestañas de la ficha en columna a la izquierda (flechas arriba/abajo). Escape ya
+      no cierra la ficha (se perdían cambios por un descuido). Comisiones abre la del comercial en su propia
+      pantalla. Un id que no existe vuelve a la lista con el motivo.
+    - «Modelos oficiales» (Impuestos) abre Informes en el primero de Fiscal · AEAT (`?categoria=fiscal`;
+      también `?informe=modelo-303`).
+    - Móvil: carril estrecho, submenú desplegable, pestañas de la ficha en fila.
+  - *Tests:* `components/shell.test.tsx` (13: áreas y submenú, dirección desconocida, barra de estado,
+    Ctrl K a pantalla/alta/ficha, pestañas que conservan la pantalla y cierre, ficha con dirección,
+    enlace directo a pestaña, id inexistente, anterior/siguiente, volver por el menú); fichas de terceros
+    (página completa, anterior/siguiente, Ctrl S) e informes (`?categoria`, `?informe`). Suite React
+    completa en verde (426) y clásica sin cambios.
+  - *Sigue:* UI-1c, listas (filtros por columna, orden, suma de lo visible y vista rápida).
 
 ## Hecho y pusheado (últimos incrementos)
 

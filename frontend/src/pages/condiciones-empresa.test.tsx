@@ -98,7 +98,7 @@ const montar = (ui: React.JSX.Element) => render(<ProveedorToast>{ui}</Proveedor
 async function abrir(lista: React.JSX.Element, nombre: string) {
   montar(lista);
   fireEvent.click(await screen.findByText(nombre));
-  const ficha = await screen.findByRole("dialog", { name: nombre });
+  const ficha = await screen.findByRole("region", { name: nombre });
   fireEvent.click(within(ficha).getByRole("tab", { name: /^Empresa/ }));
   return ficha;
 }
@@ -195,7 +195,7 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
     await waitFor(() => expect(valor(ficha, "Facturas")).toBe("EXP"));
     guardar(ficha);
     await waitFor(() => expect(putsDe("/clientes/c1")).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Mercados Levante SA" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Mercados Levante SA" })).not.toBeInTheDocument());
     expect(putsDe("/clientes/c1/condiciones")).toEqual([]);
     expect(del).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();

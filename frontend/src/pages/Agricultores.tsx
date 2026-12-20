@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
-import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
+import { Campo, ErrorFicha, Ficha, FichaEnPagina, SelectorMaestro } from "../components/Ficha";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import type { Opcion } from "../lib/tipos";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 
 /** Agricultor o socio tal como lo devuelve la API (su IBAN es el de su cuenta predeterminada para pagos). */
 interface Agricultor {
@@ -108,16 +109,36 @@ export function Agricultores() {
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [editando, setEditando] = useState<Agricultor | null>(null);
-  const [abierta, setAbierta] = useState(false);
   const [form, setForm] = useState<Formulario>(vacio);
   const [siguienteCodigo, setSiguienteCodigo] = useState("");
   const [actividades, setActividades] = useState<Opcion[]>([]);
-  const [apertura, setApertura] = useState(0);
 
   const cargar = useCallback(() => {
     api.get<Agricultor[]>("/agricultores").then(setLista).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(cargar, [cargar]);
+
+  // La ficha se abre a página completa con su dirección (/agricultores/{id}, /agricultores/nuevo).
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(lista, {
+    cargar: (id) => api.get<Agricultor>(`/agricultores/${id}`),
+    alFallar: (m) => toast(m, "err"),
+  });
+  const abierta = ficha !== null;
+  const apertura = ficha?.apertura ?? 0;
+  // Cada apertura parte del registro elegido (o vacía en un alta), ya en el primer pintado de la ficha.
+  const [aperturaCargada, setAperturaCargada] = useState(0);
+  if (ficha && ficha.apertura !== aperturaCargada) {
+    setAperturaCargada(ficha.apertura);
+    setForm(ficha.registro ? desde(ficha.registro) : vacio);
+    setEditando(ficha.registro);
+    setSiguienteCodigo("");
+  }
+  const esAlta = !!ficha && !ficha.registro;
+  useEffect(() => {
+    if (!esAlta) return;
+    api.get<{ codigo: string }>("/agricultores/siguiente-codigo").then((r) => setSiguienteCodigo(r?.codigo ?? "")).catch(() => setSiguienteCodigo(""));
+  }, [esAlta, apertura]);
+
   useEffect(() => {
     api.get<Opcion[]>("/actividades").then((r) => setActividades(r ?? [])).catch(() => setActividades([]));
   }, []);
@@ -132,21 +153,8 @@ export function Agricultores() {
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
 
-  function abrirNuevo() {
-    setForm(vacio);
-    setEditando(null);
-    setSiguienteCodigo("");
-    api.get<{ codigo: string }>("/agricultores/siguiente-codigo").then((r) => setSiguienteCodigo(r?.codigo ?? "")).catch(() => setSiguienteCodigo(""));
-    setApertura((a) => a + 1);
-    setAbierta(true);
-  }
-
-  function abrirEdicion(a: Agricultor) {
-    setForm(desde(a));
-    setEditando(a);
-    setApertura((x) => x + 1);
-    setAbierta(true);
-  }
+  const abrirNuevo = () => abrir(null);
+  const abrirEdicion = (a: Agricultor) => abrir(a);
 
   async function guardar() {
     if (!form.nombre.trim()) throw new ErrorFicha("Indica el nombre y apellidos o la razón social.", "datos");
@@ -189,7 +197,7 @@ export function Agricultores() {
       alta?.alFallar();
       throw new ErrorFicha(editando ? mensaje : `Agricultor dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
     }
-    setAbierta(false);
+    cerrar();
     toast(editando ? "Agricultor guardado." : "Agricultor dado de alta.", "ok");
     cargar();
   }
@@ -338,31 +346,38 @@ export function Agricultores() {
   ];
 
   return (
-    <div>
-      <div className="cabecera-lista">
-        <h1>Agricultores y socios</h1>
-        <div className="acciones-lista">
-          <input className="buscador" type="search" aria-label="Buscar agricultores" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          <button className="btn small" onClick={abrirNuevo}>+ Nuevo agricultor</button>
-        </div>
-      </div>
+    <>
+      <RutaFicha base="/agricultores" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(filtrados)}>
+          <Ficha key={ficha.apertura} titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={cerrar} inicial={ficha.consulta.get("pestana") ?? undefined} />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Agricultores y socios</h1>
+            <div className="acciones-lista">
+              <input className="buscador" type="search" aria-label="Buscar agricultores" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+              <button className="btn small" onClick={abrirNuevo}>+ Nuevo agricultor</button>
+            </div>
+          </div>
 
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {lista === null && !error && <p className="muted">Cargando…</p>}
+          {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
+          {lista === null && !error && <p className="muted">Cargando…</p>}
 
-      {lista && (
-        <div className="tarjeta-lista">
-          <DataTable
-            columnas={columnas}
-            filas={filtrados}
-            claveFila={(a) => a.id}
-            onFila={abrirEdicion}
-            vacio={busqueda ? "Ningún agricultor coincide con la búsqueda." : "Aún no hay agricultores ni socios. Da de alta el primero."}
-          />
+          {lista && (
+            <div className="tarjeta-lista">
+              <DataTable
+                columnas={columnas}
+                filas={filtrados}
+                claveFila={(a) => a.id}
+                onFila={abrirEdicion}
+                vacio={busqueda ? "Ningún agricultor coincide con la búsqueda." : "Aún no hay agricultores ni socios. Da de alta el primero."}
+              />
+            </div>
+          )}
         </div>
       )}
-
-      {abierta && <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={() => setAbierta(false)} />}
-    </div>
+    </>
   );
 }

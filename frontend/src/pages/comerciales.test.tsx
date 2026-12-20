@@ -67,7 +67,7 @@ const pestana = (nombre: string) => screen.getByRole("tab", { name: new RegExp(`
 async function abrir(nombre: string) {
   montar();
   fireEvent.click((await screen.findAllByText(nombre))[0]);
-  return screen.findByRole("dialog");
+  return screen.findByRole("region");
 }
 
 describe("Comercial: lógica de la ficha", () => {
