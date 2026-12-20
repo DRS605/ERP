@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+// T5c: /ficha/{cliente|proveedor}/{id|nuevo} es la ficha sola que abre la interfaz clásica en un marco.
+// Dentro del marco avisa a la clásica (cerrada, guardada, cambio, sin-sesion); fuera, vuelve a la lista.
+const { get, post, put, del, archivo } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), archivo: vi.fn() }));
+vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
+const marco = vi.hoisted(() => ({ dentro: true, avisar: vi.fn() }));
+vi.mock("../lib/marco", () => ({ dentroDeMarco: () => marco.dentro, avisarMarco: marco.avisar }));
+const auth = vi.hoisted(() => ({ autenticado: true }));
+vi.mock("../lib/auth", () => ({ useAuth: () => ({ autenticado: auth.autenticado }) }));
+
+import { FichaEmbebida } from "./FichaEmbebida";
+import { ProveedorToast } from "../lib/toast";
+
+const CLIENTE = {
+  id: "c1", codigo: "12", nombre: "Mercados Levante SA", nombreComercial: null, nifFiscal: "A58818501", nifIva: null, email: "compras@levante.es",
+  calle: "", codigoPostal: "", poblacion: "Valencia", provincia: "", pais: "ES", porcentajeIrpfDefecto: 0, activo: true, recargoEquivalencia: false,
+  iban: null, tipo: null, formaPagoDefectoId: null, limiteRiesgo: null, esAdministracionPublica: false, dir3OficinaContable: null, dir3OrganoGestor: null,
+  dir3UnidadTramitadora: null, actividadNegocioId: null, comercialId: null, tarifaId: null, zonaRepartoId: null, transportistaHabitualId: null,
+  sujetoId: "s1", esPotencial: false, descuentoProntoPago: 0, portes: "NoAplica", incoterm: null, observaciones: null, observacionesDocumentos: null,
+  regimenIva: "General", excluirModelo347: false,
+};
+
+function respuesta(ruta: string) {
+  const camino = ruta.split("?")[0];
+  if (camino === "/clientes/c1") return Promise.resolve(CLIENTE);
+  if (camino === "/clientes/c404") return Promise.reject(new Error("No existe el cliente."));
+  if (camino === "/contabilidad/subcuenta-siguiente") return Promise.resolve({ tipo: "Cliente", terceroId: "", cuentaCodigo: "430", individual: false });
+  if (camino === "/contabilidad/subcuenta") return Promise.resolve({ tipo: "Cliente", terceroId: "c1", cuentaCodigo: "430", individual: false });
+  if (camino.endsWith("/siguiente-codigo")) return Promise.resolve({ codigo: "14" });
+  if (camino === "/sujetos/identificar") return Promise.resolve(null);
+  return Promise.resolve([]);
+}
+
+function abrir(ruta: string) {
+  render(
+    <ProveedorToast>
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="/ficha/:entidad/:id" element={<FichaEmbebida />} />
+          <Route path="/clientes" element={<p>Lista de clientes</p>} />
+          <Route path="/acreedores" element={<p>Lista de acreedores</p>} />
+          <Route path="/login" element={<p>Pantalla de entrada</p>} />
+        </Routes>
+      </MemoryRouter>
+    </ProveedorToast>,
+  );
+}
+
+beforeEach(() => {
+  marco.dentro = true;
+  marco.avisar.mockReset();
+  auth.autenticado = true;
+  for (const f of [get, post, put, del]) f.mockReset();
+  get.mockImplementation(respuesta);
+  put.mockImplementation((ruta: string, cuerpo: Record<string, unknown>) => Promise.resolve(ruta === "/clientes/c1" ? { ...CLIENTE, ...cuerpo } : null));
+  post.mockResolvedValue({});
+});
+
+afterEach(() => document.documentElement.classList.remove("embebida"));
+
+describe("Ficha embebida en la interfaz clásica", () => {
+  it("abre el cliente, deja el fondo transparente y avisa al cerrar", async () => {
+    abrir("/ficha/cliente/c1");
+    expect(await screen.findByRole("dialog", { name: /Mercados Levante SA/ })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/clientes/c1");
+    expect(document.documentElement.classList.contains("embebida")).toBe(true);
+
+    fireEvent.click(screen.getByText("Cancelar"));
+    expect(marco.avisar).toHaveBeenCalledWith("cerrada", { mensaje: undefined, id: undefined });
+  });
+
+  it("al guardar avisa a la clásica con el mensaje y el id", async () => {
+    abrir("/ficha/cliente/c1");
+    await screen.findByRole("dialog", { name: /Mercados Levante SA/ });
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(marco.avisar).toHaveBeenCalledWith("guardada", { mensaje: "Cliente guardado.", id: "c1" }));
+    expect(put).toHaveBeenCalledWith("/clientes/c1", expect.objectContaining({ nombre: "Mercados Levante SA" }));
+  });
+
+  it("el alta de proveedor con ?acreedor=1 nace como acreedor y no pide ningún tercero", async () => {
+    abrir("/ficha/proveedor/nuevo?acreedor=1");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect((screen.getByLabelText("Acreedor (servicios y gastos)") as HTMLInputElement).checked).toBe(true);
+    expect(get.mock.calls.map(([r]) => r)).not.toContain("/proveedores/nuevo");
+  });
+
+  it("si no se puede abrir lo dice y el botón cierra el marco", async () => {
+    abrir("/ficha/cliente/c404");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No existe el cliente.");
+    fireEvent.click(screen.getByText("Cerrar"));
+    expect(marco.avisar).toHaveBeenCalledWith("cerrada", { mensaje: undefined, id: undefined });
+  });
+
+  it("una entidad que no es cliente ni proveedor no existe", async () => {
+    abrir("/ficha/articulo/a1");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esta ficha no existe.");
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("sin sesión avisa a la clásica y no pinta nada", async () => {
+    auth.autenticado = false;
+    abrir("/ficha/cliente/c1");
+    await waitFor(() => expect(marco.avisar).toHaveBeenCalledWith("sin-sesion"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("abierta fuera del marco, al guardar vuelve a la lista con el aviso", async () => {
+    marco.dentro = false;
+    abrir("/ficha/cliente/c1");
+    await screen.findByRole("dialog", { name: /Mercados Levante SA/ });
+    expect(document.documentElement.classList.contains("embebida")).toBe(false);
+    fireEvent.click(screen.getByText("Guardar"));
+    expect(await screen.findByText("Lista de clientes")).toBeInTheDocument();
+    expect(screen.getByText("Cliente guardado.")).toBeInTheDocument();
+    expect(marco.avisar).not.toHaveBeenCalled();
+  });
+
+  it("fuera del marco y sin sesión lleva a la entrada", async () => {
+    marco.dentro = false;
+    auth.autenticado = false;
+    abrir("/ficha/cliente/c1");
+    expect(await screen.findByText("Pantalla de entrada")).toBeInTheDocument();
+  });
+});

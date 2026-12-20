@@ -167,7 +167,7 @@ habitual que ya no existe en el maestro se descarta.
   - el gasto propone IVA y retención del proveedor;
   - la factura de un pedido, también;
   - el pedido enseña las condiciones que tomará de la ficha y pide confirmación si no llega al mínimo.
-  - La ficha clásica de proveedor no muestra estos campos (se retira en T5c), pero no los borra: su PUT es parcial.
+  - La ficha de proveedor que abre la interfaz clásica es ya la React (T5c), con todos estos campos.
 
 ### Persistencia y tests
 
@@ -271,7 +271,7 @@ la pestaña Fiscal manda.
   - el antiguo «Tipo de proveedor» (maestro de tipos de tercero) se llama ahora **Categoría (tipo de
     tercero)**, para no confundirlo.
 - **UI clásica:** la lista de proveedores filtra por clase y por tipo de acreedor, y la etiqueta de
-  clase muestra el tipo. La ficha clásica no lo edita: se retira en T5c.
+  clase muestra el tipo. Su ficha es la React (T5c), que lo edita.
 - **Datos demo:** la asesora es un acreedor profesional (15 %, G01). Se añaden un arrendador (Inmuebles
   Ruzafa, 19 %, ARR), cuyos alquileres llevan su retención, y una eléctrica (Suministros).
 
@@ -363,6 +363,39 @@ de alta, pero falta corregir su subcuenta contable: …»).
   simple, sin permiso, sin acceso, letras, de otro tercero, proveedor que pasa a acreedor), datos
   adicionales (valores, obligatorio, alta, sin campos) y obligatorios de serie (email en Contacto, forma de pago en Comercial).
 - Integración `SubcuentasTercerosEndpointsTests`: la subcuenta de otro tercero no se le quita.
+
+### La interfaz clásica abre esta ficha (T5c (2))
+
+La clásica ya no tiene ficha propia de cliente ni de proveedor: «Editar», «+ Nuevo cliente», «+ Nuevo
+proveedor» y las acciones de ⌘K abren la ficha React encima de su pantalla, en un marco a pantalla
+completa (`/app/ficha/cliente/{id|nuevo}`, `/app/ficha/proveedor/{id|nuevo}`). Con la lista de
+proveedores filtrada en «Acreedores», el alta nace como acreedor (`?acreedor=1`).
+
+- **Sesión.** La clásica escribe su sesión (token, usuario y empresa) en la clave de `localStorage` que
+  lee la app React (`alxor.sesion`) y, al cerrar, la deja como estaba (la de la app React, si había una
+  abierta en otra pestaña, o ninguna).
+- **Avisos.** La ficha avisa a la clásica con `postMessage` (`{tipo:"alxor.ficha", accion, mensaje, id}`),
+  y la clásica solo atiende los de su propio origen y de ese marco:
+
+  | Acción | Cuándo | Qué hace la clásica |
+  |---|---|---|
+  | `guardada` | se guardó y se cierra | quita el marco, enseña el mensaje («Cliente guardado.») y refresca la lista |
+  | `cambio` | algo quedó guardado con la ficha abierta | refresca la lista al cerrar |
+  | `cerrada` | Cancelar, ✕ o Escape | quita el marco (y refresca si hubo `cambio`) |
+  | `sin-sesion` | la ficha no encuentra sesión | quita el marco y avisa de que la sesión ha caducado |
+
+- **Lista.** Se refresca en la misma página y con los mismos filtros, y vuelve a pedir las subcuentas
+  (columna «Cuenta»).
+- **Retirado de la clásica:** `modalCliente`, `modalProveedor` y lo que solo usaban ellas (propuesta de
+  código y cuenta, desplegable de tipo de tercero, marcas de obligatorios de cliente y proveedor). Los
+  campos que solo existían allí (subcuenta, campos personalizados, obligatorios) están en la React desde
+  T5c (1).
+- **Abierta sola** en el navegador (`/app/ficha/cliente/{id}`), al cerrar o guardar vuelve a la lista
+  React (Clientes, Proveedores o Acreedores).
+- **Tests:** clásica `fichaReact.test.ts` (5): Editar y Nuevo abren el marco con la sesión, guardar cierra,
+  avisa y refresca la cuenta, alta de acreedor, mensajes ajenos ignorados, refresco solo si hubo cambio,
+  sesión caducada, ⌘K; React `ficha-embebida.test.tsx` (8); integración `SeguridadEndpointsTests` (+1,
+  `SAMEORIGIN` y `frame-ancestors 'self'`).
 
 ## Sujetos (identidad fiscal raíz) y roles
 

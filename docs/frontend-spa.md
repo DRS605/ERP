@@ -77,6 +77,23 @@ Al poner datos de la fila en un `onclick`, el valor se escribe como literal JSON
 `onclick="f(${cpEscapar(JSON.stringify(valor))})"`. Con `'${cpEscapar(valor)}'` un apóstrofo vuelve a
 ser `'` al leer el atributo y rompe el JavaScript.
 
+## Fichas abiertas desde la interfaz clásica
+
+Cuando una pantalla clásica se retira a favor de la React pero su lista sigue en la clásica, la ficha
+React se abre encima de ella en un marco (`iframe`) del mismo origen. Primer caso: cliente y proveedor
+(T5c, ver `docs/modulos/terceros.md`).
+
+- **Ruta sin menú:** `/ficha/:entidad/:id` (`FichaEmbebida.tsx`), fuera del `Shell`. Dentro de un marco
+  pone `<html class="embebida">` (fondo transparente: se ve la pantalla clásica detrás) y avisa a la
+  clásica; abierta sola, al terminar vuelve a la lista React.
+- **Avisos** (`src/lib/marco.ts`): `avisarMarco(accion, {mensaje, id})` envía
+  `{tipo:"alxor.ficha", accion, …}` a `window.parent` solo para el propio origen. Acciones: `guardada`,
+  `cambio`, `cerrada`, `sin-sesion`.
+- **Sesión:** la clásica escribe la suya en `localStorage["alxor.sesion"]` antes de crear el marco y la
+  restaura al cerrarlo.
+- **Cabeceras:** el servidor permite enmarcar solo desde el propio origen (`X-Frame-Options: SAMEORIGIN`,
+  `Content-Security-Policy: frame-ancestors 'self'`).
+
 ## Plan de migración del resto
 
 Cada pantalla clásica se reimplementa como una página React que reutiliza el cliente API, el

@@ -31,8 +31,21 @@ public sealed class SeguridadEndpointsTests : IClassFixture<FabricaApiPruebas>
         var cli = _fabrica.CreateClient();
         var r = await cli.GetAsync(new Uri("/salud", UriKind.Relative));
         r.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
-        r.Headers.GetValues("X-Frame-Options").Should().Contain("DENY");
+        // Solo el propio origen puede enmarcar sus páginas (la interfaz clásica abre las fichas React en un marco).
+        r.Headers.GetValues("X-Frame-Options").Should().Contain("SAMEORIGIN");
         r.Headers.Contains("Referrer-Policy").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Las_paginas_solo_se_pueden_enmarcar_desde_el_propio_origen()
+    {
+        var cli = _fabrica.CreateClient();
+        foreach (var ruta in new[] { "/", "/app/ficha/cliente/nuevo", "/salud" })
+        {
+            var r = await cli.GetAsync(new Uri(ruta, UriKind.Relative));
+            r.Headers.GetValues("X-Frame-Options").Should().ContainSingle().Which.Should().Be("SAMEORIGIN", ruta);
+            r.Headers.GetValues("Content-Security-Policy").Should().ContainSingle().Which.Should().Be("frame-ancestors 'self'", ruta);
+        }
     }
 
     [Fact]

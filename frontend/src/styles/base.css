@@ -226,6 +226,24 @@ textarea {
 }
 
 /* -------------------------------------------------------------- Ficha con pestañas (maestros) */
+/* Ficha abierta dentro de la interfaz clásica (marco): fondo transparente para que se vea la pantalla de debajo. */
+html.embebida,
+html.embebida body {
+  background: transparent;
+}
+.ficha-aviso {
+  max-width: 460px;
+  height: auto;
+  grid-template-rows: auto auto;
+  padding: 22px 24px 0;
+}
+.ficha-aviso p {
+  margin: 0;
+}
+.ficha-aviso .ficha-pie {
+  padding: 16px 0;
+  border-top: 0;
+}
 .ficha-fondo {
   position: fixed;
   inset: 0;

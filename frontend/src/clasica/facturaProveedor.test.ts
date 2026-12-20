@@ -1,6 +1,6 @@
 // B0-6 en la interfaz clásica: el gasto lleva el nº y el NIF de la factura del proveedor y la clave de
-// retención; la ficha del proveedor guarda su clave; facturar un pedido pide el nº y la fecha; Informes
-// enseña el modelo 115.
+// retención; facturar un pedido pide el nº y la fecha; Informes enseña el modelo 115. (La clave en la
+// ficha del proveedor se prueba en la ficha React, factura-proveedor.test.tsx: la clásica se retiró en T5c.)
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cargarInterfazClasica, type InterfazClasica } from "../test/interfazClasica";
 
@@ -87,16 +87,6 @@ describe("Interfaz clásica: factura del proveedor y clave de retención", () =>
     await guardar();
 
     expect(cuerpoDe("POST", "/compras/pedidos/pc1/facturar")).toEqual({ codigoIva: "IVA21", porcentajeIrpf: 0, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20" });
-  });
-
-  it("la ficha del proveedor guarda su clave de retención", async () => {
-    ui.responder("/proveedores/pr1", { cuerpo: {} });
-    await ui.win.modalProveedor({ ...PROVEEDORES[0], email: null, codigo: null, formaPago: "Transferencia", activo: true });
-    expect(campo("pr_clave").value).toBe("ARR");
-    poner("pr_clave", "H02");
-    await guardar();
-
-    expect(cuerpoDe("PUT", "/proveedores/pr1")).toMatchObject({ claveRetencion: "H02" });
   });
 
   it("Informes enseña el 115 y cuenta los perceptores como número, no como euros", () => {

@@ -48,11 +48,14 @@ política de ventana fija **particionada por IP**. Superado el cupo se responde 
 
 ## Cabeceras de seguridad
 
-Un middleware añade a toda respuesta: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
-(anti-clickjacking), `Referrer-Policy: strict-origin-when-cross-origin`,
+Un middleware añade a toda respuesta: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`
+y `Content-Security-Policy: frame-ancestors 'self'` (anti-clickjacking: ninguna web de otro origen puede
+enmarcar la aplicación; la propia sí, porque la interfaz clásica abre la ficha React de cliente y de
+proveedor en un marco, ver `docs/frontend-spa.md`), `Referrer-Policy: strict-origin-when-cross-origin`,
 `Cross-Origin-Opener-Policy: same-origin` y `Permissions-Policy` (solo `camera=(self)` para el TPV; el
-resto deshabilitado). En producción se activa además **HSTS**. No se fija una **CSP** estricta todavía
-porque la interfaz clásica usa código en línea; la SPA (sin *inline*) podrá adoptarla más adelante.
+resto deshabilitado). En producción se activa además **HSTS**. La CSP solo lleva `frame-ancestors`; no se fija
+una **CSP** estricta de scripts todavía porque la interfaz clásica usa código en línea; la SPA (sin
+*inline*) podrá adoptarla más adelante.
 
 ## Identificador de correlación
 

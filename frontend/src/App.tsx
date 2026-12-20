@@ -62,6 +62,7 @@ import { Agro } from "./pages/Agro";
 import { Informes } from "./pages/Informes";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
+import { FichaEmbebida } from "./pages/FichaEmbebida";
 
 export function App() {
   const { autenticado } = useAuth();
@@ -69,6 +70,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={autenticado ? <Navigate to="/inicio" replace /> : <Login />} />
+      {/* Ficha sola, sin menú: la abre la interfaz clásica en un marco. */}
+      <Route path="/ficha/:entidad/:id" element={<FichaEmbebida />} />
       <Route element={autenticado ? <Shell /> : <Navigate to="/login" replace />}>
         <Route path="/inicio" element={<Inicio />} />
         <Route path="/clientes" element={<Clientes />} />

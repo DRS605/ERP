@@ -715,6 +715,21 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - `409 subcuenta.de_otro_tercero` al pedir la subcuenta de otro tercero.
   - *Fuera de T5c (1):* que la interfaz clásica abra esta ficha y la retirada de sus modales (T5c (2)).
   - *Tests:* React `ficha-completa.test.tsx` (15); integración `SubcuentasTercerosEndpointsTests` (+1).
+- **T5c (2) · La interfaz clásica abre la ficha React; se retiran sus fichas de cliente y proveedor.**
+  - *Antes:* la clásica tenía su propia ficha de cliente y de proveedor, más pobre (sin contactos,
+    bancos, riesgo, condiciones de compra, tipo de acreedor…), y quien trabajaba en ella no veía la React.
+  - *Ahora:*
+    - «Editar», «+ Nuevo» y ⌘K abren la ficha React encima de la pantalla clásica, en un marco a pantalla
+      completa (`/app/ficha/{cliente|proveedor}/{id|nuevo}`); con la lista en «Acreedores», el alta nace
+      como acreedor;
+    - la sesión pasa por `localStorage` y se restaura al cerrar; la ficha avisa por `postMessage`
+      (guardada, cambio, cerrada, sin sesión) y la lista se refresca en su página y con sus filtros;
+    - el servidor deja enmarcar solo desde el propio origen (`X-Frame-Options: SAMEORIGIN`,
+      `Content-Security-Policy: frame-ancestors 'self'`; antes `DENY`);
+    - fuera de la clásica: `modalCliente`, `modalProveedor` y sus ayudantes.
+  - *Tests:* clásica `fichaReact.test.ts` (5); React `ficha-embebida.test.tsx` (8); integración
+    `SeguridadEndpointsTests` (+1). Se quita la prueba clásica de la clave de retención en la ficha
+    (la cubre `factura-proveedor.test.tsx`).
 
 ## Hecho y pusheado (últimos incrementos)
 

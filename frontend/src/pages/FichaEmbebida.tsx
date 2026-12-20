@@ -1,0 +1,91 @@
+// Ficha de cliente o de proveedor sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo} y
+// /ficha/proveedor/{id|nuevo}[?acreedor=1]. La abre la interfaz clásica en un marco a pantalla completa
+// (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
+// navegador, al terminar vuelve a la lista.
+import { useEffect, useState } from "react";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api } from "../lib/cliente";
+import { useAuth } from "../lib/auth";
+import { useToast } from "../lib/toast";
+import { avisarMarco, dentroDeMarco, type AccionFicha } from "../lib/marco";
+import type { Cliente, Proveedor } from "../lib/tipos";
+import { FichaCliente } from "./FichaCliente";
+import { FichaProveedor } from "./FichaProveedor";
+
+const RUTAS: Record<string, string> = { cliente: "/clientes", proveedor: "/proveedores" };
+
+export function FichaEmbebida() {
+  const { entidad = "", id = "" } = useParams();
+  const [consulta] = useSearchParams();
+  const navegar = useNavigate();
+  const toast = useToast();
+  const { autenticado } = useAuth();
+  const enMarco = dentroDeMarco();
+  const ruta = RUTAS[entidad];
+  const alta = id === "nuevo";
+  const acreedor = consulta.get("acreedor") === "1";
+  // undefined mientras carga; null en un alta.
+  const [tercero, setTercero] = useState<Cliente | Proveedor | null | undefined>(alta ? null : undefined);
+  const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
+
+  // En el marco, el fondo es transparente: se ve la pantalla de la interfaz clásica detrás.
+  useEffect(() => {
+    if (!enMarco) return;
+    document.documentElement.classList.add("embebida");
+    return () => document.documentElement.classList.remove("embebida");
+  }, [enMarco]);
+
+  useEffect(() => {
+    if (enMarco && !autenticado) avisarMarco("sin-sesion");
+  }, [enMarco, autenticado]);
+
+  useEffect(() => {
+    if (!ruta || alta || !autenticado) return;
+    let vigente = true;
+    api
+      .get<Cliente | Proveedor>(`${ruta}/${id}`)
+      .then((t) => vigente && setTercero(t))
+      .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
+    return () => {
+      vigente = false;
+    };
+  }, [ruta, id, alta, autenticado]);
+
+  function terminar(accion: AccionFicha, mensaje?: string, idGuardado?: string) {
+    if (enMarco) {
+      avisarMarco(accion, { mensaje, id: idGuardado });
+      return;
+    }
+    if (mensaje) toast(mensaje, "ok");
+    navegar(entidad === "proveedor" && (acreedor || (tercero as Proveedor | null)?.esAcreedor) ? "/acreedores" : ruta ?? "/inicio");
+  }
+
+  if (!autenticado) return enMarco ? null : <Navigate to="/login" replace />;
+
+  if (error) {
+    return (
+      <div className="ficha-fondo">
+        <div className="ficha ficha-aviso" role="alertdialog" aria-label="No se pudo abrir la ficha">
+          <p role="alert">{error}</p>
+          <div className="ficha-pie">
+            <button className="btn small" onClick={() => terminar("cerrada")}>Cerrar</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (tercero === undefined) return <div className="ficha-fondo" aria-busy="true" />;
+
+  const comun = {
+    onCerrar: () => terminar("cerrada"),
+    onCambio: () => {
+      if (enMarco) avisarMarco("cambio");
+    },
+  };
+  return entidad === "cliente" ? (
+    <FichaCliente {...comun} cliente={tercero as Cliente | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />
+  ) : (
+    <FichaProveedor {...comun} proveedor={tercero as Proveedor | null} acreedor={acreedor} onGuardado={(p, mensaje) => terminar("guardada", mensaje, p?.id)} />
+  );
+}
