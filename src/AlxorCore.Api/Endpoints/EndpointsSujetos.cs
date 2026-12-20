@@ -64,7 +64,7 @@ public static class EndpointsSujetos
             .RequierePermiso(Permisos.GastoGestionar);
 
         rutas.MapGet("/clientes/{id:guid}/condiciones", (Guid id, ObtenerCondicionesTercero caso, CancellationToken ct) => CondicionesAsync(TipoTercero.Cliente, id, caso, ct))
-            .WithSummary("Condiciones del cliente en la empresa activa (cuenta, forma de cobro, días, IBAN).")
+            .WithSummary("Condiciones del cliente en la empresa activa (forma de cobro, días, días de pago, cuenta por la que se le cobra y banco propio).")
             .RequierePermiso(Permisos.ClienteLeer);
 
         rutas.MapPut("/clientes/{id:guid}/condiciones", (Guid id, DatosCondicionesTercero datos, IContextoEmpresa contexto, GuardarCondicionesTercero caso, CancellationToken ct) => GuardarCondicionesAsync(TipoTercero.Cliente, id, datos, contexto, caso, ct))
@@ -72,7 +72,7 @@ public static class EndpointsSujetos
             .RequierePermiso(Permisos.ClienteGestionar);
 
         rutas.MapGet("/proveedores/{id:guid}/condiciones", (Guid id, ObtenerCondicionesTercero caso, CancellationToken ct) => CondicionesAsync(TipoTercero.Proveedor, id, caso, ct))
-            .WithSummary("Condiciones del proveedor en la empresa activa (cuenta, forma de pago, días, IBAN).")
+            .WithSummary("Condiciones del proveedor en la empresa activa (forma de pago, días, días de pago, cuenta por la que se le paga, banco propio y cuenta de gasto).")
             .RequierePermiso(Permisos.CompraLeer);
 
         rutas.MapPut("/proveedores/{id:guid}/condiciones", (Guid id, DatosCondicionesTercero datos, IContextoEmpresa contexto, GuardarCondicionesTercero caso, CancellationToken ct) => GuardarCondicionesAsync(TipoTercero.Proveedor, id, datos, contexto, caso, ct))

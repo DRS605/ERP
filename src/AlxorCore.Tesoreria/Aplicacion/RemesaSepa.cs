@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -26,7 +27,9 @@ public sealed record VencimientoSeleccionado(TipoDocumentoTesoreria Tipo, Guid D
 /// <paramref name="FechaCobro"/> es la fecha de cargo más temprana: un vencimiento posterior se carga en su
 /// fecha. <paramref name="Esquema"/> = CORE o B2B: en SEPA solo entran los adeudos con un mandato de ese
 /// esquema (vacío = automático: B2B si todos lo son, si no CORE). <paramref name="Secuencia"/> ya no se usa en
-/// SEPA: la secuencia de cada adeudo sale de su mandato (FRST, RCUR u OOFF).
+/// SEPA: la secuencia de cada adeudo sale de su mandato (FRST, RCUR u OOFF). <paramref name="CuentaBancariaId"/>
+/// es el banco propio en el que se abona (vacío = el IBAN de los datos de cobro de la empresa): los clientes
+/// que tienen fijado otro banco propio en sus condiciones se quedan fuera.
 /// </summary>
 public sealed record GenerarRemesaComando(
     IReadOnlyList<Guid>? FacturaIds = null,
@@ -35,7 +38,8 @@ public sealed record GenerarRemesaComando(
     string? Secuencia = null,
     IReadOnlyList<Guid>? CarteraIds = null,
     IReadOnlyList<VencimientoSeleccionado>? Vencimientos = null,
-    DateOnly? VencimientoHasta = null);
+    DateOnly? VencimientoHasta = null,
+    Guid? CuentaBancariaId = null);
 
 /// <summary>Un adeudo vivo (incluido) en alguna remesa: ocupa su vencimiento.</summary>
 public sealed record LineaRemesaViva(TipoDocumentoTesoreria Tipo, Guid DocumentoId, int NumeroVencimiento, decimal Importe, Guid? MovimientoId, Guid RemesaId, int RemesaNumero, EstadoRemesa EstadoRemesa);
@@ -96,10 +100,19 @@ public static class RepartoVencimientos
 /// <param name="Esquema">CORE o B2B (el del mandato).</param>
 /// <param name="Secuencia">Con qué secuencia iría: FRST (primer adeudo del mandato), RCUR u OOFF (mandato único).</param>
 /// <param name="Iban">Cuenta en la que se cargaría (la del mandato).</param>
+/// <param name="BancoPropioId">Banco propio por el que se le cobra en esta empresa (sus condiciones), si lo tiene fijado.</param>
+/// <param name="BancoPropio">Alias de ese banco propio.</param>
 public sealed record VencimientoRemesableDto(
     string Tipo, Guid DocumentoId, int Numero, int TotalPlazos, string Referencia, Guid? ClienteId, string ClienteNombre,
     DateOnly FechaVencimiento, decimal Importe, decimal Pendiente, bool Domiciliable, string? Motivo, Guid? RemesaId, int? RemesaNumero,
-    string? MandatoReferencia = null, string? Esquema = null, string? Secuencia = null, string? Iban = null);
+    string? MandatoReferencia = null, string? Esquema = null, string? Secuencia = null, string? Iban = null,
+    Guid? BancoPropioId = null, string? BancoPropio = null);
+
+/// <summary>El banco propio de la empresa por el que se le cobra a un cliente (de sus condiciones en la empresa).</summary>
+internal sealed record BancoPropioRemesa(Guid Id, string Alias, string Iban);
+
+/// <summary>La cuenta de la empresa en la que se abona una remesa.</summary>
+internal sealed record CuentaAbonoRemesa(Guid? Id, string Iban, string? Bic);
 
 /// <summary>
 /// Cartera remesable: los vencimientos de cobro (facturas emitidas y cartera inicial de clientes) con lo
@@ -115,12 +128,19 @@ public sealed class CarteraRemesable
     private readonly IConsultaMandatosSepa? _mandatos;
     private readonly IReloj? _reloj;
     private readonly ControlBloqueosTercero? _bloqueos;
+    private readonly ICondicionesTerceros? _condiciones;
+    private readonly IConsultaCuentasTerceros? _cuentasTerceros;
+    private readonly IRepositorioCuentasBancarias? _bancos;
 
     public CarteraRemesable(IConsultaFacturas facturas, IConsultaClientes clientes, IConsultaTesoreria movimientos,
         IRepositorioCarteraInicial cartera, IRepositorioRemesas remesas, IConsultaMandatosSepa? mandatos = null, IReloj? reloj = null,
-        ControlBloqueosTercero? bloqueos = null)
+        ControlBloqueosTercero? bloqueos = null, ICondicionesTerceros? condiciones = null, IConsultaCuentasTerceros? cuentasTerceros = null,
+        IRepositorioCuentasBancarias? bancos = null)
     {
         _bloqueos = bloqueos;
+        _condiciones = condiciones;
+        _cuentasTerceros = cuentasTerceros;
+        _bancos = bancos;
         _facturas = facturas;
         _clientes = clientes;
         _movimientos = movimientos;
@@ -130,8 +150,12 @@ public sealed class CarteraRemesable
         _reloj = reloj;
     }
 
-    /// <summary>Vencimientos pendientes de cobro de toda la empresa (para elegir qué remesar).</summary>
-    public async Task<IReadOnlyList<VencimientoRemesableDto>> ListarAsync(Guid empresaId, DateOnly? hasta, FormatoRemesa formato, CancellationToken ct = default)
+    /// <summary>
+    /// Vencimientos pendientes de cobro de toda la empresa (para elegir qué remesar). Con <paramref name="cuentaBancariaId"/>
+    /// (el banco propio en el que se va a abonar) los de clientes que se cobran por otro banco salen como no domiciliables.
+    /// </summary>
+    public async Task<IReadOnlyList<VencimientoRemesableDto>> ListarAsync(Guid empresaId, DateOnly? hasta, FormatoRemesa formato, Guid? cuentaBancariaId = null,
+        CancellationToken ct = default)
     {
         var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.ClienteId is not null && string.Equals(f.Estado, "Emitida", StringComparison.OrdinalIgnoreCase) && f.Total > 0m)
@@ -141,8 +165,11 @@ public sealed class CarteraRemesable
 
         var docs = await CalcularAsync(empresaId, facturas, cartera, formato, ct).ConfigureAwait(false);
         var hoy = DateOnly.FromDateTime((_reloj?.AhoraUtc ?? DateTimeOffset.UtcNow).UtcDateTime);
+        var ibanAbono = cuentaBancariaId is { } cid && _bancos is not null
+            ? CuentaIban.Normalizar((await _bancos.ObtenerAsync(empresaId, cid, ct).ConfigureAwait(false))?.Iban)
+            : null;
         return docs.Where(d => d.Omision is null)
-            .SelectMany(d => d.Vencimientos.Select(v => d.Vista(v, hoy)))
+            .SelectMany(d => d.Vencimientos.Select(v => d.Vista(v, hoy, ibanAbono)))
             .Where(v => v.Pendiente > 0m && (hasta is null || v.FechaVencimiento <= hasta))
             .OrderBy(v => v.FechaVencimiento).ThenBy(v => v.ClienteNombre, StringComparer.CurrentCulture).ThenBy(v => v.Referencia, StringComparer.Ordinal)
             .ToList();
@@ -221,6 +248,8 @@ public sealed class CarteraRemesable
             }
         }
 
+        resultado = await AplicarCondicionesAsync(empresaId, resultado, ct).ConfigureAwait(false);
+
         // Clientes bloqueados para cobros (o para todo): sus vencimientos no se giran; los avisos se anotan.
         if (_bloqueos is not null)
         {
@@ -243,6 +272,47 @@ public sealed class CarteraRemesable
             .GroupBy(m => m.SujetoId).ToDictionary(g => g.Key, g => (IReadOnlyList<MandatoSepaDto>)g.ToList());
         return resultado.Select(d => d.Cliente?.SujetoId is { } s && mandatos.TryGetValue(s, out var ms) ? d with { Mandatos = ms } : d).ToList();
     }
+
+    // Condiciones del cliente en esta empresa: la cuenta por la que se le cobra (si sigue activa y es suya) y el
+    // banco propio por el que se le gira (si es una cuenta activa de la empresa).
+    private async Task<List<DocumentoRemesable>> AplicarCondicionesAsync(Guid empresaId, List<DocumentoRemesable> documentos, CancellationToken ct)
+    {
+        var clienteIds = documentos.Where(d => d.Cliente is not null && d.ClienteId is not null).Select(d => d.ClienteId!.Value).Distinct().ToList();
+        if (_condiciones is null || clienteIds.Count == 0)
+        {
+            return documentos;
+        }
+
+        var condiciones = await _condiciones.ClientesAsync(empresaId, clienteIds, ct).ConfigureAwait(false);
+        if (condiciones.Count == 0)
+        {
+            return documentos;
+        }
+
+        var cuentaIds = condiciones.Values.Where(c => c.CuentaBancariaSujetoId is not null).Select(c => c.CuentaBancariaSujetoId!.Value).ToList();
+        var cuentas = _cuentasTerceros is null
+            ? null
+            : await _cuentasTerceros.ActivasAsync(cuentaIds, ct).ConfigureAwait(false);
+        var bancos = _bancos is null || condiciones.Values.All(c => c.CuentaBancariaEmpresaId is null)
+            ? []
+            : await _bancos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+
+        return documentos.Select(d =>
+        {
+            if (d.ClienteId is not { } id || !condiciones.TryGetValue(id, out var c))
+            {
+                return d;
+            }
+
+            var cuenta = c.CuentaBancariaSujetoId is { } cid && cuentas is not null && cuentas.TryGetValue(cid, out var cc) && cc.SujetoId == d.Cliente!.SujetoId ? cc : null;
+            var banco = c.CuentaBancariaEmpresaId is { } bid ? bancos.FirstOrDefault(b => b.Id == bid && b.Activa) : null;
+            return d with
+            {
+                CuentaCobro = cuenta,
+                BancoPropio = banco is null ? null : new BancoPropioRemesa(banco.Id, banco.Alias, CuentaIban.Normalizar(banco.Iban) ?? banco.Iban),
+            };
+        }).ToList();
+    }
 }
 
 /// <summary>Un documento de cobro (factura o partida de cartera) con sus vencimientos y su situación.</summary>
@@ -255,6 +325,15 @@ internal sealed record DocumentoRemesable(
 
     /// <summary>Bloqueo del cliente para cobros (su mensaje), si lo tiene: entonces no se domicilia.</summary>
     public string? Bloqueo { get; init; }
+
+    /// <summary>La cuenta del cliente por la que se le cobra en esta empresa (sus condiciones); null = la predeterminada.</summary>
+    public CuentaPredeterminadaDto? CuentaCobro { get; init; }
+
+    /// <summary>El banco propio por el que se le cobra en esta empresa (sus condiciones); null = cualquiera.</summary>
+    public BancoPropioRemesa? BancoPropio { get; init; }
+
+    /// <summary>El IBAN en el que se le carga en Cuaderno 19: el de sus condiciones o el predeterminado para cobros.</summary>
+    private string? IbanCuaderno19 => CuentaCobro?.Iban ?? Cliente?.Iban;
 
     public static DocumentoRemesable Omitido(TipoDocumentoTesoreria tipo, Guid id, string referencia, string motivo) =>
         new(tipo, id, referencia, null, string.Empty, null, motivo, FormatoRemesa.SepaXml, [], []);
@@ -276,40 +355,51 @@ internal sealed record DocumentoRemesable(
 
     /// <summary>
     /// Con qué se domicilia un cargo en <paramref name="cargo"/>: en SEPA, el mandato vigente del cliente (del
-    /// <paramref name="esquema"/> pedido); en Cuaderno 19, su cuenta predeterminada para cobros. Con motivo si no se puede.
+    /// <paramref name="esquema"/> pedido, preferiblemente el de la cuenta de sus condiciones); en Cuaderno 19, la
+    /// cuenta de sus condiciones o su predeterminada para cobros. Si se abona en <paramref name="ibanAbono"/> y el
+    /// cliente se cobra por otro banco propio, no entra. Con motivo si no se puede.
     /// </summary>
-    public EleccionMandato Domiciliacion(DateOnly cargo, EsquemaMandato? esquema)
+    public EleccionMandato Domiciliacion(DateOnly cargo, EsquemaMandato? esquema, string? ibanAbono = null)
     {
         if (Bloqueo is not null)
         {
             return new EleccionMandato(null, Bloqueo);
         }
 
+        if (ibanAbono is not null && BancoPropio is { } banco && !string.Equals(banco.Iban, ibanAbono, StringComparison.Ordinal))
+        {
+            return new EleccionMandato(null, $"se le cobra por {banco.Alias} ({CuentaIban.Formatear(banco.Iban)}): va en una remesa de esa cuenta.");
+        }
+
         if (Formato == FormatoRemesa.SepaXml)
         {
             return Cliente is null
                 ? new EleccionMandato(null, "el cliente no existe o no tiene mandato SEPA de domiciliación.")
-                : MandatosSepa.Elegir(Mandatos, cargo, esquema);
+                : MandatosSepa.Elegir(Mandatos, cargo, esquema, CuentaCobro?.CuentaId);
         }
 
-        if (Cliente is null || string.IsNullOrWhiteSpace(Cliente.Iban))
+        if (Cliente is null || string.IsNullOrWhiteSpace(IbanCuaderno19))
         {
             return new EleccionMandato(null, "el cliente no tiene IBAN.");
         }
 
-        return !CuentaIban.EsValido(Cliente.Iban)
-            ? new EleccionMandato(null, $"el IBAN {CuentaIban.Formatear(Cliente.Iban)} del cliente no es válido; corrígelo en su pestaña Bancos.")
+        return !CuentaIban.EsValido(IbanCuaderno19)
+            ? new EleccionMandato(null, $"el IBAN {CuentaIban.Formatear(IbanCuaderno19)} del cliente no es válido; corrígelo en su pestaña Bancos.")
             : new EleccionMandato(null, null);
     }
 
-    public VencimientoRemesableDto Vista(PendienteVencimiento v, DateOnly hoy)
+    /// <summary>El IBAN en el que se carga un adeudo: el del mandato en SEPA; en Cuaderno 19, el de sus condiciones o su predeterminado.</summary>
+    public string? IbanCargo(MandatoSepaDto? mandato) => mandato?.Iban ?? (Formato == FormatoRemesa.Cuaderno19 ? CuentaIban.Normalizar(IbanCuaderno19) : null);
+
+    public VencimientoRemesableDto Vista(PendienteVencimiento v, DateOnly hoy, string? ibanAbono = null)
     {
         var viva = Viva(v.Numero);
-        var e = Domiciliacion(v.Fecha > hoy ? v.Fecha : hoy, null);
+        var e = Domiciliacion(v.Fecha > hoy ? v.Fecha : hoy, null, ibanAbono);
         var m = e.Mandato;
-        var iban = m?.IbanFormateado ?? (Formato == FormatoRemesa.Cuaderno19 && Cliente?.Iban is { } i ? CuentaIban.Formatear(i) : null);
+        var iban = m?.IbanFormateado ?? (IbanCargo(null) is { } i ? CuentaIban.Formatear(i) : null);
         return new VencimientoRemesableDto(Tipo.ToString(), DocumentoId, v.Numero, TotalPlazos, Referencia, ClienteId, ClienteNombre, v.Fecha, v.Importe,
-            v.Pendiente, e.Motivo is null, e.Motivo, viva?.RemesaId, viva?.RemesaNumero, m?.Referencia, m?.CodigoEsquema, m?.SiguienteSecuencia, iban);
+            v.Pendiente, e.Motivo is null, e.Motivo, viva?.RemesaId, viva?.RemesaNumero, m?.Referencia, m?.CodigoEsquema, m?.SiguienteSecuencia, iban,
+            BancoPropio?.Id, BancoPropio?.Alias);
     }
 }
 
@@ -320,11 +410,11 @@ internal sealed record AdeudoFichero(
     AdeudoRemesa Adeudo, string Iban, string? MandatoReferencia, DateOnly? MandatoFecha, string Concepto,
     string? Bic = null, string? Deudor = null, string? Secuencia = null, ModificacionMandato? Modificacion = null);
 
-/// <summary>Datos de la empresa necesarios para cobrar por domiciliación.</summary>
-internal sealed record AcreedorRemesa(string RazonSocial, string Nif, string Iban, string IdentificadorAcreedor)
+/// <summary>Datos de la empresa necesarios para cobrar por domiciliación (con la cuenta en la que se abona).</summary>
+internal sealed record AcreedorRemesa(string RazonSocial, string Nif, string Iban, string IdentificadorAcreedor, string? BicCuenta = null)
 {
-    /// <summary>BIC del banco de la empresa (si se conoce por su IBAN).</summary>
-    public string? Bic => EntidadesBancarias.DeIban(Iban)?.Bic;
+    /// <summary>BIC del banco de la empresa: el de su cuenta o, si no lo tiene escrito, el que corresponde a su IBAN.</summary>
+    public string? Bic => string.IsNullOrWhiteSpace(BicCuenta) ? EntidadesBancarias.DeIban(Iban)?.Bic : BicCuenta.Trim();
 
     /// <summary>Lo que el Cuaderno 19 llama «NIF + sufijo» (12): sale del identificador de acreedor SEPA.</summary>
     public string NifSufijo =>
@@ -351,9 +441,12 @@ public sealed class GenerarRemesaAdeudos
     private readonly IRepositorioRemesas _remesas;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
+    private readonly IRepositorioCuentasBancarias? _bancos;
 
-    public GenerarRemesaAdeudos(CarteraRemesable cartera, IConsultaEmpresas empresas, IRepositorioRemesas remesas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+    public GenerarRemesaAdeudos(CarteraRemesable cartera, IConsultaEmpresas empresas, IRepositorioRemesas remesas, IUnidadDeTrabajoTesoreria unidad, IReloj reloj,
+        IRepositorioCuentasBancarias? bancos = null)
     {
+        _bancos = bancos;
         _cartera = cartera;
         _empresas = empresas;
         _remesas = remesas;
@@ -384,7 +477,24 @@ public sealed class GenerarRemesaAdeudos
             return Resultado.Fallo<RemesaPreparada>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        if (string.IsNullOrWhiteSpace(empresa.Iban) || string.IsNullOrWhiteSpace(empresa.IdentificadorAcreedor))
+        // Cuenta en la que se abona: el banco propio elegido o, si no, el IBAN de los datos de cobro de la empresa.
+        CuentaAbonoRemesa? abono = null;
+        if (comando.CuentaBancariaId is { } cuentaId && cuentaId != Guid.Empty)
+        {
+            var cuenta = _bancos is null ? null : await _bancos.ObtenerAsync(empresaId, cuentaId, ct).ConfigureAwait(false);
+            if (cuenta is null || !cuenta.Activa)
+            {
+                return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.cuenta_abono_no_valida", "La cuenta de abono elegida no es una cuenta bancaria activa de la empresa."));
+            }
+
+            abono = new CuentaAbonoRemesa(cuenta.Id, CuentaIban.Normalizar(cuenta.Iban) ?? cuenta.Iban, cuenta.Bic);
+        }
+        else if (!string.IsNullOrWhiteSpace(empresa.Iban))
+        {
+            abono = new CuentaAbonoRemesa(null, CuentaIban.Normalizar(empresa.Iban) ?? empresa.Iban, null);
+        }
+
+        if (abono is null || string.IsNullOrWhiteSpace(empresa.IdentificadorAcreedor))
         {
             return Resultado.Fallo<RemesaPreparada>(Error.Validacion("remesa.empresa_sin_datos_cobro", "Configura el IBAN y el identificador de acreedor de la empresa (Ajustes → Datos de cobro)."));
         }
@@ -489,7 +599,7 @@ public sealed class GenerarRemesaAdeudos
         EsquemaMandato? esquema = null;
         if (formato == FormatoRemesa.SepaXml)
         {
-            var esquemas = candidatos.Select(c => c.Documento.Domiciliacion(c.Cargo, null).Mandato?.Esquema).Where(e => e is not null).ToList();
+            var esquemas = candidatos.Select(c => c.Documento.Domiciliacion(c.Cargo, null, abono.Iban).Mandato?.Esquema).Where(e => e is not null).ToList();
             esquema = esquemaPedido.Valor ?? (esquemas.Count > 0 && esquemas.All(e => e == EsquemaMandato.B2B) ? EsquemaMandato.B2B : EsquemaMandato.Core);
         }
 
@@ -497,7 +607,7 @@ public sealed class GenerarRemesaAdeudos
         var fallidos = new List<(Candidato C, string Motivo)>();
         foreach (var c in candidatos)
         {
-            var e = c.Documento.Domiciliacion(c.Cargo, esquema);
+            var e = c.Documento.Domiciliacion(c.Cargo, esquema, abono.Iban);
             if (e.Motivo is not null)
             {
                 fallidos.Add((c, e.Motivo));
@@ -567,7 +677,7 @@ public sealed class GenerarRemesaAdeudos
                 identificadores.Add(identificador);
             }
 
-            var iban = m?.Iban ?? CuentaIban.Normalizar(d.Cliente!.Iban)!;
+            var iban = d.IbanCargo(m)!;
             var concepto = d.Tipo == TipoDocumentoTesoreria.Factura ? $"Factura {c.Texto}" : c.Texto;
             adeudos.Add(new AdeudoFichero(
                 new AdeudoRemesa(d.Tipo, d.DocumentoId, c.Vencimiento.Numero, d.TotalPlazos, d.Referencia, d.ClienteId, d.ClienteNombre, c.Vencimiento.Fecha, c.Cargo,
@@ -589,7 +699,8 @@ public sealed class GenerarRemesaAdeudos
             return Resultado.Fallo<RemesaPreparada>(remesa.Error);
         }
 
-        var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, empresa.Iban!, empresa.IdentificadorAcreedor!);
+        remesa.Valor.EstablecerCuentaAbono(abono.Id, abono.Iban);
+        var acreedor = new AcreedorRemesa(empresa.RazonSocial, empresa.Nif, abono.Iban, empresa.IdentificadorAcreedor!, abono.Bic);
         return Resultado.Ok(new RemesaPreparada(remesa.Valor, acreedor, adeudos, omitidas));
     }
 

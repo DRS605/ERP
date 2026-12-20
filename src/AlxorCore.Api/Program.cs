@@ -76,6 +76,7 @@ builder.Services.AgregarModuloAnalitica(builder.Configuration);
 // que solo registraba en el log; debe registrarse tras los módulos para ser el resuelto.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, AlxorCore.Api.Comun.PublicadorEventosIntegraciones>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCore.Api.Comun.ComprobadorUso>();
+builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IReferenciasCondicionesTercero, AlxorCore.Api.Comun.ReferenciasCondicionesTercero>();
 
 // Avisos de la operación (p. ej. el aviso puesto en la ficha de un tercero): viajan en la cabecera X-Avisos.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IAvisosPeticion, AlxorCore.Nucleo.Aplicacion.AvisosPeticion>();

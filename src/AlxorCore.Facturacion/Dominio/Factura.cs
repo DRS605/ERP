@@ -317,13 +317,14 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
 
     /// <summary>
     /// Genera los vencimientos repartiendo el total de la factura según la forma de pago (días al primer
-    /// plazo, número de plazos, días entre plazos y día de pago fijo). Se llama tras emitir, con el total
-    /// ya calculado; deja también <see cref="FechaVencimiento"/> en la fecha del último plazo.
+    /// plazo, número de plazos y días entre plazos) y los días de pago del cliente (cada plazo se mueve al
+    /// siguiente de esos días). Se llama tras emitir, con el total ya calculado; deja también
+    /// <see cref="FechaVencimiento"/> en la fecha del último plazo.
     /// </summary>
-    public void GenerarVencimientos(bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo)
+    public void GenerarVencimientos(bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago)
     {
         _vencimientos.Clear();
-        var calc = CalendarioVencimientos.Calcular(Total, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diaPagoFijo);
+        var calc = CalendarioVencimientos.CalcularConDiasPago(Total, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago);
         var n = 1;
         foreach (var v in calc)
         {

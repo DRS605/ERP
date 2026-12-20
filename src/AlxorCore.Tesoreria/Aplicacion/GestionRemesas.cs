@@ -24,7 +24,7 @@ public sealed record LineaRemesaDto(
 public sealed record RemesaDto(
     Guid Id, int Numero, string Formato, string Esquema, string Secuencia, string Estado, string NombreArchivo, DateTimeOffset CreadoEn,
     DateOnly? FechaCargo, DateOnly? FechaCobro, int NumeroAdeudos, int Devueltos, decimal Total, DateTimeOffset? AnuladaEn, string? MotivoAnulacion,
-    IReadOnlyList<LineaRemesaDto>? Lineas)
+    IReadOnlyList<LineaRemesaDto>? Lineas, Guid? CuentaBancariaId = null, string? IbanAbono = null)
 {
     public static RemesaDto Desde(RemesaAdeudos r, bool detalle) => new(
         r.Id, r.Numero, r.Formato.ToString(), r.Esquema, r.Secuencia, r.Estado.ToString(), r.NombreArchivo, r.CreadoEn,
@@ -32,7 +32,8 @@ public sealed record RemesaDto(
         r.Lineas.Count(l => l.Estado != EstadoLineaRemesa.Devuelta), r.Lineas.Count(l => l.Estado == EstadoLineaRemesa.Devuelta), r.Total,
         r.AnuladaEn, r.MotivoAnulacion,
         detalle ? r.Lineas.OrderBy(l => l.FechaCargo).ThenBy(l => l.ClienteNombre, StringComparer.CurrentCulture).ThenBy(l => l.Referencia, StringComparer.Ordinal)
-            .ThenBy(l => l.NumeroVencimiento).Select(LineaRemesaDto.Desde).ToList() : null);
+            .ThenBy(l => l.NumeroVencimiento).Select(LineaRemesaDto.Desde).ToList() : null,
+        r.CuentaBancariaId, r.IbanAbono is null ? null : CuentaIban.Formatear(r.IbanAbono));
 }
 
 /// <summary>El fichero de una remesa, para volver a descargarlo.</summary>

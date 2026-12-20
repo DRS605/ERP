@@ -152,6 +152,57 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
     })));
   });
 
+  it("Remesas: se abonan en el banco propio predeterminado o el elegido, y quien se cobra por otro banco queda fuera", async () => {
+    Object.defineProperty(URL, "createObjectURL", { value: vi.fn(() => "blob:x"), configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+    const BANCOS = [
+      { id: "bp1", alias: "Santander", iban: "ES91 0049 1500 0512 3456 7892", banco: "Santander", predeterminada: true, activa: true },
+      { id: "bp2", alias: "Sabadell", iban: "ES80 0081 0216 7300 0123 4567", banco: "Sabadell", predeterminada: false, activa: true },
+      { id: "bp3", alias: "Cerrada", iban: "ES12 0000 0000 0000 0000 0000", banco: null, predeterminada: false, activa: false },
+    ];
+    const venc = (doc: string, extra: object = {}) => ({ tipo: "Factura", documentoId: doc, numero: 1, totalPlazos: 1, referencia: `FA2026/${doc}`,
+      clienteNombre: `Cliente ${doc}`, fechaVencimiento: "2027-01-10", pendiente: 100, domiciliable: true, motivo: null, remesaId: null, remesaNumero: null,
+      mandatoReferencia: `MND-${doc}`, esquema: "CORE", secuencia: "FRST", ...extra });
+    get.mockImplementation((r: string) => {
+      if (r === "/tesoreria/cuentas-bancarias/opciones") return Promise.resolve(BANCOS);
+      if (r.startsWith("/tesoreria/remesas/vencimientos")) {
+        const enSabadell = r.includes("cuenta=bp2");
+        return Promise.resolve([
+          venc("f1"),
+          venc("f2", enSabadell
+            ? { bancoPropioId: "bp1", bancoPropio: "Santander", domiciliable: false, motivo: "se le cobra por Santander: va en una remesa de esa cuenta." }
+            : { bancoPropioId: "bp1", bancoPropio: "Santander" }),
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    post.mockResolvedValue({ ficheroXml: "<Document/>", nombreArchivo: "remesa-0007.xml", numeroAdeudos: 1, total: 100, omitidas: [] });
+    montar(Remesas);
+
+    expect(await screen.findByText("MND-f2")).toBeInTheDocument();
+    const banco = screen.getByLabelText("Banco de abono") as HTMLSelectElement;
+    await waitFor(() => expect(banco.value).toBe("bp1"));
+    expect(Array.from(banco.options).map((o) => o.textContent)).toEqual([
+      "El IBAN de los datos de cobro", "Santander · ES91 0049 1500 0512 3456 7892", "Sabadell · ES80 0081 0216 7300 0123 4567",
+    ]);
+    expect(get.mock.calls.some((c) => String(c[0]).startsWith("/tesoreria/remesas/vencimientos") && String(c[0]).includes("cuenta=bp1"))).toBe(true);
+    // Sin cuenta elegida todavía no se pide la lista (no se mostraría una que luego cambia).
+    expect(get.mock.calls.some((c) => String(c[0]).startsWith("/tesoreria/remesas/vencimientos") && !String(c[0]).includes("cuenta="))).toBe(false);
+    expect(screen.getByText("Santander", { selector: ".pill" })).toBeInTheDocument();
+
+    fireEvent.change(banco, { target: { value: "bp2" } });
+    expect(await screen.findByText("Sin domiciliación")).toHaveAttribute("title", "se le cobra por Santander: va en una remesa de esa cuenta.");
+    expect(screen.getByLabelText("Seleccionar FA2026/f2 plazo 1")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Seleccionar todos"));
+    fireEvent.click(screen.getByText("Generar fichero"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tesoreria/remesa", expect.objectContaining({
+      cuentaBancariaId: "bp2", vencimientos: [{ tipo: "Factura", documentoId: "f1", numero: 1 }],
+    })));
+
+    fireEvent.change(banco, { target: { value: "" } });
+    await waitFor(() => expect(get.mock.calls.some((c) => String(c[0]) === "/tesoreria/remesas/vencimientos?formato=SepaXml")).toBe(true));
+  });
+
   it("Remesas generadas: abre una remesa, devuelve un adeudo con su motivo y la marca cobrada", async () => {
     const linea = (id: string, estado = "Incluida") => ({ id, descripcion: `FA2026/000001 · plazo ${id}/3`, clienteNombre: "ACME SL", fechaVencimiento: "2027-01-01",
       fechaCargo: "2027-01-01", importe: 121, identificadorAdeudo: `FA2026/000001-${id}`, estado, movimientoId: null, motivoDevolucion: estado === "Devuelta" ? "AM04" : null,

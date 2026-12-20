@@ -252,6 +252,8 @@ internal sealed class ConfiguracionRemesa : IEntityTypeConfiguration<RemesaAdeud
         b.Property(r => r.FechaCobro).HasColumnName("fecha_cobro");
         b.Property(r => r.AnuladaEn).HasColumnName("anulada_en");
         b.Property(r => r.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(LineaRemesaAdeudo.LongitudMaximaMotivo);
+        b.Property(r => r.CuentaBancariaId).HasColumnName("cuenta_bancaria_id");
+        b.Property(r => r.IbanAbono).HasColumnName("iban_abono").HasMaxLength(34);
         b.HasIndex(r => new { r.EmpresaId, r.Numero }).IsUnique().HasDatabaseName("ux_remesa_adeudos_numero");
         b.Ignore(r => r.Total);
         b.Ignore(r => r.LineasIncluidas);

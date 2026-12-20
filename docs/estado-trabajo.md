@@ -765,6 +765,36 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - integración `BloqueoTerceroTests` (13, antes 3);
     - React `bloqueos-terceros.test.tsx` (12) y `api.test.ts` (+2);
     - clásica `bloqueosTerceros.test.ts` (5).
+- **T6c1 · Condiciones por empresa, lado cobro.**
+  - *Antes:*
+    - las condiciones por empresa tenían un IBAN suelto, una cuenta contable suelta y un único día fijo;
+    - la factura solo usaba la forma, los días y el día fijo, y nada más las consumía;
+    - el modal clásico era la única pantalla.
+  - *Ahora:*
+    - **Modelo único.**
+      - Campos: forma, días hasta el vencimiento, hasta tres días de pago del mes, cuenta del tercero (de su pestaña Bancos), banco propio y cuenta de gasto (proveedor, grupos 6 o 2).
+      - La migración traslada los datos: el IBAN pasa a ser una cuenta del sujeto, sin duplicar la que ya tenía, y la cuenta contable pasa a ser su subcuenta si nadie más la usa.
+      - `ICondicionesTerceros` en el Núcleo para los demás módulos.
+    - **Factura.** Los vencimientos multiplazo se llevan a los días de pago; al contado no se mueven.
+    - **Remesa SEPA y C19.**
+      - Se cobra por la cuenta elegida y con su mandato.
+      - Se abona en el banco propio elegido, que queda guardado en la remesa.
+      - Quien se cobra por otro banco queda fuera, con el motivo.
+      - Endpoint nuevo `/tesoreria/cuentas-bancarias/opciones`.
+    - **Pantallas.**
+      - Pestaña «Empresa» en las fichas React de cliente y proveedor, con las series de sus documentos.
+      - `?pestana=empresa` para abrirla desde «Condiciones» en la clásica; el modal se ha retirado.
+      - «Banco de abono» en Remesas, en React y en la clásica.
+  - *Tests:*
+    - unitarios Terceros `CondicionesTerceroTests` (13) y Facturación `VencimientoDiasPagoTests` (11);
+    - integración:
+      - `CondicionesTerceroEndpointsTests` (9);
+      - `VencimientoDesdeCondicionesTests` (7);
+      - `CondicionesRemesaTests` (4);
+      - `CuentasBancariasEndpointsTests` (+2);
+    - React `condiciones-empresa.test.tsx` (12), `tesoreria2` (+1) y `ficha-embebida` (+1);
+    - clásica `condicionesEmpresa.test.ts` (5).
+  - *Sigue:* T6c2, el lado pago (vencimientos de gastos, pagos con la cuenta y el banco propio, cuenta de gasto en el asiento).
 
 ## Hecho y pusheado (últimos incrementos)
 

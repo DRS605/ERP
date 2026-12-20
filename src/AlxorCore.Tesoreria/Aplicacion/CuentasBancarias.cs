@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Tesoreria.Dominio;
@@ -20,6 +21,19 @@ public interface IRepositorioCuentasBancarias
 public sealed record CuentaBancariaDto(Guid Id, string Alias, string Iban, string? Bic, string? Banco, bool Predeterminada, bool Activa, decimal SaldoActual, DateTimeOffset? SaldoActualizadoEn)
 {
     public static CuentaBancariaDto Desde(CuentaBancaria c) => new(c.Id, c.Alias, c.Iban, c.Bic, c.Banco, c.Predeterminada, c.Activa, c.SaldoActual, c.SaldoActualizadoEn);
+}
+
+/// <summary>
+/// Una cuenta de la empresa para elegirla (banco propio de un tercero, cuenta de abono de una remesa): sin saldos,
+/// para quien no gestiona la tesorería.
+/// </summary>
+public sealed record CuentaBancariaOpcionDto(Guid Id, string Alias, string Iban, string? Banco, bool Predeterminada, bool Activa)
+{
+    public static CuentaBancariaOpcionDto Desde(CuentaBancariaDto c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new(c.Id, c.Alias, CuentaIban.Formatear(c.Iban), c.Banco, c.Predeterminada, c.Activa);
+    }
 }
 
 /// <summary>Datos para crear o editar una cuenta bancaria.</summary>

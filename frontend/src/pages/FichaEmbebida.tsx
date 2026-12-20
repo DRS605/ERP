@@ -1,5 +1,5 @@
 // Ficha de cliente o de proveedor sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo} y
-// /ficha/proveedor/{id|nuevo}[?acreedor=1]. La abre la interfaz clásica en un marco a pantalla completa
+// /ficha/proveedor/{id|nuevo}[?acreedor=1], con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
 import { useEffect, useState } from "react";
@@ -24,6 +24,7 @@ export function FichaEmbebida() {
   const ruta = RUTAS[entidad];
   const alta = id === "nuevo";
   const acreedor = consulta.get("acreedor") === "1";
+  const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
   const [tercero, setTercero] = useState<Cliente | Proveedor | null | undefined>(alta ? null : undefined);
   const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
@@ -78,6 +79,7 @@ export function FichaEmbebida() {
   if (tercero === undefined) return <div className="ficha-fondo" aria-busy="true" />;
 
   const comun = {
+    pestana,
     onCerrar: () => terminar("cerrada"),
     onCambio: () => {
       if (enMarco) avisarMarco("cambio");

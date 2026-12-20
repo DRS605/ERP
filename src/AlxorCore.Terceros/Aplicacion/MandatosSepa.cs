@@ -392,10 +392,11 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
 
     /// <summary>
     /// Elige el mandato para un cargo en <paramref name="cargo"/>: uno vigente (del <paramref name="esquema"/>
-    /// pedido, si se pide), preferiblemente el de la cuenta predeterminada para cobrarle y, si no, el firmado
-    /// más reciente. Si ninguno sirve, explica por qué con el más prometedor.
+    /// pedido, si se pide), preferiblemente el de <paramref name="cuentaPreferida"/> (la cuenta por la que se
+    /// le cobra en la empresa, según sus condiciones), si no el de la cuenta predeterminada para cobrarle y,
+    /// si no, el firmado más reciente. Si ninguno sirve, explica por qué con el más prometedor.
     /// </summary>
-    public static EleccionMandato Elegir(IReadOnlyList<MandatoSepaDto> mandatos, DateOnly cargo, EsquemaMandato? esquema = null)
+    public static EleccionMandato Elegir(IReadOnlyList<MandatoSepaDto> mandatos, DateOnly cargo, EsquemaMandato? esquema = null, Guid? cuentaPreferida = null)
     {
         ArgumentNullException.ThrowIfNull(mandatos);
         if (mandatos.Count == 0)
@@ -403,7 +404,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
             return new EleccionMandato(null, "el cliente no tiene mandato SEPA de domiciliación: créalo en su pestaña Bancos.");
         }
 
-        var vigentes = Ordenar(mandatos.Where(m => m.EstadoEn(cargo) == EstadoMandato.Vigente)).ToList();
+        var vigentes = Ordenar(mandatos.Where(m => m.EstadoEn(cargo) == EstadoMandato.Vigente), cuentaPreferida).ToList();
         var elegido = vigentes.FirstOrDefault(m => esquema is null || m.Esquema == esquema);
         if (elegido is not null)
         {
@@ -523,8 +524,9 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
             $"La cuenta {cuenta.IbanFormateado} tiene el mandato SEPA {conMandato.Referencia}: dala de baja en lugar de eliminarla, o pasa antes el mandato a otra cuenta."));
     }
 
-    private static IEnumerable<MandatoSepaDto> Ordenar(IEnumerable<MandatoSepaDto> mandatos) =>
+    private static IEnumerable<MandatoSepaDto> Ordenar(IEnumerable<MandatoSepaDto> mandatos, Guid? cuentaPreferida = null) =>
         mandatos.OrderBy(m => m.FechaBaja is null ? 0 : 1)
+            .ThenBy(m => cuentaPreferida is not null && m.CuentaId == cuentaPreferida ? 0 : 1)
             .ThenBy(m => m.CuentaPredeterminada ? 0 : 1)
             .ThenByDescending(m => m.FechaFirma ?? DateOnly.MinValue)
             .ThenByDescending(m => m.CreadoEn);

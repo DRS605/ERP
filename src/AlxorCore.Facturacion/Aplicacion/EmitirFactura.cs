@@ -93,7 +93,7 @@ public sealed class EmitirFactura
     private readonly IPagosAutomaticos _pagos;
     private readonly ControlRiesgoVenta _controlRiesgo;
     private readonly IResolverIvaEmpresa _resolverIva;
-    private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente _condicionesCobro;
+    private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
     private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
     private readonly IRepositorioComerciales _comerciales;
     private readonly IRepositorioTransportistas _transportistas;
@@ -125,7 +125,7 @@ public sealed class EmitirFactura
         IPagosAutomaticos pagos,
         ControlRiesgoVenta controlRiesgo,
         IResolverIvaEmpresa resolverIva,
-        AlxorCore.Nucleo.Aplicacion.ICondicionesCobroCliente condicionesCobro,
+        AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros condicionesTerceros,
         AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
@@ -147,7 +147,7 @@ public sealed class EmitirFactura
         _aprobaciones = aprobaciones;
         _solicitudesFactura = solicitudesFactura;
         _resolverIva = resolverIva;
-        _condicionesCobro = condicionesCobro;
+        _condicionesTerceros = condicionesTerceros;
         _precios = precios;
         _comerciales = comerciales;
         _transportistas = transportistas;
@@ -173,25 +173,16 @@ public sealed class EmitirFactura
     /// hay <paramref name="diaFijo"/> (1-31) la traslada a ese día del mes (el de ese mes si aún no ha
     /// pasado, o el del mes siguiente), ajustando los meses más cortos. Habitual en domiciliaciones.
     /// </summary>
-    public static DateOnly CalcularVencimiento(DateOnly fechaEmision, int dias, int diaFijo)
-    {
-        var baseVenc = fechaEmision.AddDays(Math.Max(0, dias));
-        if (diaFijo is < 1 or > 31)
-        {
-            return baseVenc;
-        }
+    public static DateOnly CalcularVencimiento(DateOnly fechaEmision, int dias, int diaFijo) =>
+        CalcularVencimiento(fechaEmision, dias, diaFijo is >= 1 and <= 31 ? [diaFijo] : null);
 
-        var dia = Math.Min(diaFijo, DateTime.DaysInMonth(baseVenc.Year, baseVenc.Month));
-        var candidato = new DateOnly(baseVenc.Year, baseVenc.Month, dia);
-        if (candidato < baseVenc)
-        {
-            var siguiente = baseVenc.AddMonths(1);
-            var dia2 = Math.Min(diaFijo, DateTime.DaysInMonth(siguiente.Year, siguiente.Month));
-            candidato = new DateOnly(siguiente.Year, siguiente.Month, dia2);
-        }
-
-        return candidato;
-    }
+    /// <summary>
+    /// Fecha de vencimiento: <paramref name="fechaEmision"/> + <paramref name="dias"/>, llevada al siguiente de
+    /// los <paramref name="diasPago"/> del mes (el mismo día si lo es; si ya pasaron todos, el primero del mes
+    /// siguiente). Sin días de pago, la fecha queda tal cual.
+    /// </summary>
+    public static DateOnly CalcularVencimiento(DateOnly fechaEmision, int dias, IReadOnlyCollection<int>? diasPago) =>
+        CalendarioVencimientos.AjustarADiasPago(fechaEmision.AddDays(Math.Max(0, dias)), diasPago);
 
     public Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, CancellationToken ct = default)
         => EjecutarAsync(empresaId, comando, Guid.Empty, ct);
@@ -334,9 +325,9 @@ public sealed class EmitirFactura
         var fechaOperacion = comando.FechaOperacion ?? fechaEmision;
 
         // Forma de pago: la indicada, la de las condiciones del cliente en esta empresa, o su habitual.
-        // Las condiciones por empresa (overlay de Terceros) también aportan el plazo y el día fijo de
-        // vencimiento. Determina el vencimiento y si el cobro se registra en el acto («ya pagado»).
-        var condiciones = await _condicionesCobro.ObtenerAsync(empresaId, cliente.Id, ct).ConfigureAwait(false);
+        // Las condiciones por empresa (overlay de Terceros) también aportan el plazo y los días de pago del
+        // mes. Determina el vencimiento y si el cobro se registra en el acto («ya pagado»).
+        var condiciones = await _condicionesTerceros.ClienteAsync(empresaId, cliente.Id, ct).ConfigureAwait(false);
         var formaPagoId = comando.FormaPagoId ?? condiciones?.FormaPagoId ?? cliente.FormaPagoDefectoId;
         FormaPagoDto? formaPago = formaPagoId is { } fpid
             ? await _formasPago.ObtenerAsync(fpid, ct).ConfigureAwait(false)
@@ -344,15 +335,19 @@ public sealed class EmitirFactura
         var diasVencimiento = formaPago is not null
             ? (formaPago.GeneraVencimiento ? formaPago.DiasVencimiento : 0)
             : (condiciones is { DiasVencimiento: > 0 } ? condiciones.DiasVencimiento : Math.Max(0, comando.DiasVencimiento ?? 0));
-        var fechaVencimiento = CalcularVencimiento(fechaEmision, diasVencimiento, condiciones?.DiaVencimientoFijo ?? 0);
+        // Días de pago: los del cliente en esta empresa mandan sobre el día fijo de la forma de pago. Una
+        // forma al contado no se mueve; sin forma de pago, tener días de pago ya es cobrar a vencimiento.
+        IReadOnlyCollection<int>? diasPago = formaPago is { GeneraVencimiento: false } ? null
+            : condiciones is { DiasPago.Count: > 0 } ? condiciones.DiasPago
+            : formaPago?.DiaPagoFijo is { } diaForma ? [diaForma] : null;
+        var fechaVencimiento = CalcularVencimiento(fechaEmision, diasVencimiento, diasPago);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? cliente.PorcentajeIrpfDefecto;
 
-        // Plazos de la forma de pago (para generar los vencimientos de la cartera multiplazo). El día de
-        // pago fijo lo aporta la forma de pago o, si no, el overlay de condiciones del cliente.
-        var generaVencimiento = formaPago?.GeneraVencimiento ?? (diasVencimiento > 0);
+        // Plazos de la forma de pago (para generar los vencimientos de la cartera multiplazo); cada plazo se
+        // lleva a los mismos días de pago.
+        var generaVencimiento = formaPago?.GeneraVencimiento ?? (diasVencimiento > 0 || diasPago is { Count: > 0 });
         var numeroPlazos = formaPago?.NumeroPlazos ?? 1;
         var diasEntrePlazos = formaPago?.DiasEntrePlazos ?? 0;
-        var diaPagoFijo = formaPago?.DiaPagoFijo ?? (condiciones is { DiaVencimientoFijo: > 0 } ? condiciones.DiaVencimientoFijo : (int?)null);
 
         // La actividad de negocio se hereda del cliente, salvo que se indique una en el comando
         // (el acceso del usuario a esa actividad lo valida la capa de API antes de llegar aquí).
@@ -421,7 +416,7 @@ public sealed class EmitirFactura
                 diasVencimiento = 0;
                 numeroPlazos = 1;
                 diasEntrePlazos = 0;
-                diaPagoFijo = null;
+                diasPago = null;
                 fechaVencimiento = fechaEmision;
             }
         }
@@ -478,7 +473,7 @@ public sealed class EmitirFactura
 
         factura.Valor.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, transportistaId, transportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
         factura.Valor.EstablecerProntoPago(prontoPago);
-        factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diaPagoFijo);
+        factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diasPago);
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);
 

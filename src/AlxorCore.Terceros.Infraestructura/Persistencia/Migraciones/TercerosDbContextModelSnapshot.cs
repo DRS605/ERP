@@ -460,14 +460,30 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
-                    b.Property<string>("CuentaContable")
+                    b.Property<Guid?>("CuentaBancariaEmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_bancaria_empresa_id");
+
+                    b.Property<Guid?>("CuentaBancariaSujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_bancaria_sujeto_id");
+
+                    b.Property<string>("CuentaGasto")
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)")
-                        .HasColumnName("cuenta_contable");
+                        .HasColumnName("cuenta_gasto");
 
-                    b.Property<int>("DiaVencimientoFijo")
+                    b.Property<int>("DiaPago1")
                         .HasColumnType("integer")
-                        .HasColumnName("dia_vencimiento_fijo");
+                        .HasColumnName("dia_pago_1");
+
+                    b.Property<int>("DiaPago2")
+                        .HasColumnType("integer")
+                        .HasColumnName("dia_pago_2");
+
+                    b.Property<int>("DiaPago3")
+                        .HasColumnType("integer")
+                        .HasColumnName("dia_pago_3");
 
                     b.Property<int>("DiasVencimiento")
                         .HasColumnType("integer")
@@ -481,11 +497,6 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_id");
 
-                    b.Property<string>("IbanDomiciliacion")
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)")
-                        .HasColumnName("iban_domiciliacion");
-
                     b.Property<Guid>("TerceroId")
                         .HasColumnType("uuid")
                         .HasColumnName("tercero_id");
@@ -497,6 +508,9 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("tipo");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CuentaBancariaSujetoId")
+                        .HasDatabaseName("ix_condiciones_tercero_cuenta_sujeto");
 
                     b.HasIndex("EmpresaId", "Tipo", "TerceroId")
                         .IsUnique()

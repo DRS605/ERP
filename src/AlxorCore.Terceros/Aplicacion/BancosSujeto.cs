@@ -91,6 +91,9 @@ public interface IConsultaCuentasTerceros
 {
     /// <summary>Cuenta predeterminada (activa) de cada sujeto para ese uso; los sujetos sin ella no aparecen.</summary>
     Task<IReadOnlyDictionary<Guid, CuentaPredeterminadaDto>> PredeterminadasAsync(IReadOnlyCollection<Guid> sujetoIds, UsoCuentaBancaria uso, CancellationToken ct = default);
+
+    /// <summary>Las cuentas indicadas que siguen existiendo y están activas, por su identificador (las condiciones por empresa eligen una).</summary>
+    Task<IReadOnlyDictionary<Guid, CuentaPredeterminadaDto>> ActivasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -106,10 +109,12 @@ public sealed class CuentasBancariasSujeto
     private readonly IUnidadDeTrabajoTerceros _uow;
     private readonly IReloj _reloj;
     private readonly IRepositorioMandatos? _mandatos;
+    private readonly IRepositorioCondicionesTercero? _condiciones;
 
     public CuentasBancariasSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRolesSujeto roles, IUnidadDeTrabajoTerceros uow, IReloj reloj,
-        IRepositorioMandatos? mandatos = null)
+        IRepositorioMandatos? mandatos = null, IRepositorioCondicionesTercero? condiciones = null)
     {
+        _condiciones = condiciones;
         _repo = repo;
         _sujetos = sujetos;
         _roles = roles;
@@ -202,6 +207,7 @@ public sealed class CuentasBancariasSujeto
             _repo.EliminarCuenta(sobrante);
         }
 
+        await OlvidarEnCondicionesAsync(sobrantes, ct).ConfigureAwait(false);
         CompletarPredeterminadas(finales, _reloj);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(await VistaAsync(sujetoId, ct).ConfigureAwait(false));
@@ -278,9 +284,24 @@ public sealed class CuentasBancariasSujeto
 
         var otras = (await _repo.CuentasAsync(c.SujetoId, ct).ConfigureAwait(false)).Where(x => x.Id != c.Id).ToList();
         _repo.EliminarCuenta(c);
+        await OlvidarEnCondicionesAsync([c], ct).ConfigureAwait(false);
         CompletarPredeterminadas(otras, _reloj);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
+    }
+
+    // Las condiciones por empresa que cobraban o pagaban por una cuenta que se quita vuelven a la predeterminada.
+    private async Task OlvidarEnCondicionesAsync(IReadOnlyCollection<CuentaBancariaSujeto> quitadas, CancellationToken ct)
+    {
+        if (_condiciones is null || quitadas.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var c in await _condiciones.QueUsanCuentasAsync(quitadas.Select(q => q.Id).ToList(), ct).ConfigureAwait(false))
+        {
+            c.OlvidarCuentaBancariaSujeto(_reloj);
+        }
     }
 
     /// <summary>

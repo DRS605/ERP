@@ -561,6 +561,40 @@ html.embebida body {
   align-self: end;
   padding-bottom: 6px;
 }
+/* Rejilla en un fieldset: se deshabilita entera cuando no hay permiso para editarla. */
+fieldset.rejilla {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+/* Nota que ocupa la fila entera de la rejilla, o el resto de la fila junto a su campo. */
+.rejilla > .nota-fila {
+  grid-column: 1 / -1;
+}
+.rejilla > .nota-lado {
+  grid-column: span 4;
+  align-self: end;
+}
+/* Varios controles cortos bajo una sola etiqueta (días de pago del mes). */
+.etiqueta-grupo {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 14px 0 6px;
+  font-weight: 500;
+}
+.grupo-dias {
+  display: flex;
+  gap: 8px;
+}
+.grupo-dias input {
+  width: 4.5em;
+  text-align: right;
+}
+.tabla-series select {
+  max-width: 220px;
+}
 .cabecera-lista {
   display: flex;
   justify-content: space-between;

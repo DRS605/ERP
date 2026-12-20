@@ -579,35 +579,128 @@ razón social, nombre comercial, NIF, población).
 - **React** (`fichas-terceros.test.tsx`): pestañas, cada dato en la suya, envío de todos los campos,
   NIF incorrecto, aviso de NIF compartido, salto a la pestaña del error y teclado.
 
-## Condiciones por empresa (overlay de terceros)
+## Condiciones por empresa (T6c1)
 
-El cliente/proveedor es un maestro del **grupo**, pero sus **condiciones comerciales y contables
-pueden diferir en cada empresa** del grupo (modelo Hispatec `ClientesEmpresas`/`ProveedoresEmpresa`).
-`CondicionesTerceroEmpresa` guarda esa capa por empresa para cada tercero:
+El cliente y el proveedor son maestros del **grupo**, pero cada empresa del grupo les cobra o les paga
+a su manera (modelo Hispatec `ClientesEmpresas`/`ProveedoresEmpresa`). `CondicionesTerceroEmpresa`
+guarda esa capa por empresa y tercero. Lo que se deja vacío lo toma de la ficha.
 
-- `FormaPagoId` — forma de **cobro** (cliente) o de **pago** (proveedor) por defecto en esta empresa.
-- `DiasVencimiento` (0 = usar los de la forma) y `DiaVencimientoFijo` (día del mes, habitual en
-  domiciliaciones). Son los datos con los que la **cartera** (tesorería) calcula los vencimientos.
-- `IbanDomiciliacion` — IBAN para domiciliar cobros (adeudos SEPA) o pagar por transferencia.
-- `CuentaContable` — cuenta/subcuenta del tercero en esta empresa (null = la subcuenta automática que
-  gestiona Contabilidad: 430/400 + correlativo).
+| Campo | Qué es | Quién lo usa |
+| --- | --- | --- |
+| `FormaPagoId` | Forma de cobro (cliente) o de pago (proveedor) en esta empresa | Factura (vencimientos), gasto (T6c2) |
+| `DiasVencimiento` (0 a 365) | Días hasta el vencimiento cuando la forma no los fija | Factura |
+| `DiaPago1/2/3` (1 a 31, hasta tres) | Días de cobro o de pago del mes: cada vencimiento pasa al siguiente | Factura (`CalendarioVencimientos.AjustarADiasPago`) |
+| `CuentaBancariaSujetoId` | Cuenta del tercero (de su pestaña Bancos) por la que se le cobra o se le paga | Remesa SEPA y C19 (mandato de esa cuenta); pagos (T6c2) |
+| `CuentaBancariaEmpresaId` | Banco propio por el que se le gira | Remesa: solo entra en la remesa de ese banco |
+| `CuentaGasto` (solo proveedor) | Cuenta de gasto por defecto, grupos 6 o 2, de 3 a 15 dígitos | Asiento del gasto (T6c2) |
+
+Lo que ya no está y por qué:
+
+- **El IBAN suelto** se ha quitado: la cuenta es una de las del sujeto (T4a).
+- **La cuenta contable** se ha quitado: la subcuenta es la de Contabilidad (T5c).
+- **El día fijo** se ha quitado: pasa a ser el primer día de pago.
+
+La migración `CondicionesEmpresaCompletas` traslada los datos así:
+
+- **IBAN suelto.**
+  - Si el sujeto ya tenía una cuenta con ese IBAN, las condiciones apuntan a ella.
+  - Si no, se crea la cuenta en el sujeto (predeterminada para cobros o pagos si no tenía ninguna).
+- **Cuenta contable.** Pasa a ser la subcuenta del tercero si se cumple todo esto:
+  - el código empieza por 4 y tiene más de 4 dígitos;
+  - la cuenta no es de otro tercero;
+  - el tercero no tiene ya otra subcuenta.
+
+Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
+
+### Reglas
+
+- **Días de pago.**
+  - Se guardan sin repetir y ordenados.
+  - El vencimiento se lleva al siguiente día indicado de ese mes. Si el mes es más corto, va a su último día.
+  - Si no queda ningún día en el mes, pasa al primero del mes siguiente.
+  - Lo que se cobra al contado **no se mueve**.
+- **Qué días valen.** Sin días en las condiciones, valen el día fijo de la forma de pago y los días de la forma o de las condiciones.
+- **Cuenta del tercero.**
+  - Tiene que ser suya y estar activa: `condiciones.cuenta_tercero_ajena` o `condiciones.cuenta_tercero_inactiva`.
+  - En la remesa, si la cuenta elegida tiene mandato, se usa ese mandato antes que el de la cuenta predeterminada.
+  - En el Cuaderno 19 se carga en esa cuenta.
+- **Banco propio.**
+  - Tiene que ser una cuenta activa de la empresa: `condiciones.banco_propio_no_valido`.
+  - En una remesa que se abona en otro banco, el vencimiento queda fuera con el motivo «se le cobra por {alias} ({IBAN}): va en una remesa de esa cuenta.».
+- **Forma de pago.** Tiene que existir en la empresa: `condiciones.forma_pago_no_encontrada`.
+- **Cuenta de gasto.**
+  - Solo en proveedores: `condiciones.cuenta_gasto_solo_proveedor`.
+  - Solo dígitos de los grupos 6 o 2: `condiciones.cuenta_gasto_invalida`.
+
+### Remesa: banco de abono
+
+- `POST /tesoreria/remesa` y `POST /tesoreria/cuaderno19` admiten `cuentaBancariaId`, que es la cuenta activa de la empresa en la que se abona.
+  - Sin ella, el abono va al IBAN de los datos de cobro de la empresa.
+  - La cuenta queda guardada en la remesa (`cuentaBancariaId`, `ibanAbono`), y su BIC va en el fichero.
+  - Si la cuenta no es válida, la respuesta es `remesa.cuenta_abono_no_valida`.
+- `GET /tesoreria/remesas/vencimientos?cuenta={id}` marca como no domiciliables los vencimientos que se cobran por otro banco.
+  - Cada vencimiento trae `bancoPropioId` y `bancoPropio`.
+- `GET /tesoreria/cuentas-bancarias/opciones` lista las cuentas de la empresa para elegir: alias, IBAN formateado, banco, predeterminada y activa.
+  - No trae saldos.
+  - Basta con estar autenticado en la empresa.
 
 ### API
 
-- `GET /clientes/{id}/condiciones` · `GET /proveedores/{id}/condiciones` — condiciones del tercero en
-  la **empresa activa** (vacías si aún no tiene overlay).
-- `PUT /clientes/{id}/condiciones` · `PUT /proveedores/{id}/condiciones` — fija (upsert) las
-  condiciones (permisos `cliente.gestionar` / `gasto.gestionar`).
+- `GET /clientes/{id}/condiciones` (`cliente.leer`) y `GET /proveedores/{id}/condiciones` (`compra.leer`) devuelven las condiciones en la **empresa activa**.
+  - `personalizadas: false` indica que aún no tiene ninguna.
+- `PUT /clientes/{id}/condiciones` (`cliente.gestionar`) y `PUT /proveedores/{id}/condiciones` (`gasto.gestionar`) las guardan.
+  - Cuerpo: `formaPagoId`, `diasVencimiento`, `diasPago[]`, `cuentaBancariaSujetoId`, `cuentaBancariaEmpresaId` y `cuentaGasto`.
+  - Si el tercero no existe, devuelve 404 `condiciones.tercero_no_encontrado`.
+- Otros módulos las leen con `ICondicionesTerceros`, que está en el Núcleo:
+  - `ClienteAsync` y `ProveedorAsync`;
+  - `ClientesAsync` y `ProveedoresAsync`, por lotes.
 
-Persistencia: esquema `terceros`, tabla `condiciones_tercero_empresa` (RLS por empresa; único por
-empresa+tipo+tercero), migración `CondicionesTerceroEmpresa`. **Tests**: unitarios de validación y
-normalización; integración de upsert, relectura, independencia cliente/proveedor y validación de días.
-UI: botón **«Condiciones»** en cada cliente y proveedor.
+### Pantallas
 
-> Nota: el **plan contable, los asientos y la contabilización automática de facturas** (reglas de
-> contabilización, subcuentas de tercero, pendientes, diario/mayor/balance, cuentas anuales, modelo
-> 200, cierre) ya los proporciona el módulo **Contabilidad**; este overlay es la capa de terceros que
-> lo complementa y que alimenta la cartera de tesorería.
+- **Fichas React de cliente y proveedor, pestaña «Empresa»** (después de Bancos).
+  - **Cobro o pago en {empresa}**:
+    - la forma, cuya opción vacía es «La de la ficha (…)»;
+    - los días hasta el vencimiento;
+    - los tres días del mes, con la nota de a qué días pasa cada vencimiento.
+  - **Bancos**:
+    - la cuenta del tercero, elegida entre sus cuentas activas guardadas; la opción vacía es «La predeterminada (IBAN)»;
+    - el banco propio, con la nota de qué implica;
+    - un aviso si la cuenta elegida se ha dado de baja.
+  - **Contabilidad** (solo proveedor): la cuenta de gasto, con la lista del plan (grupos 6 y 2) si se tiene `contabilidad.leer` y el nombre de la cuenta elegida.
+  - **Series de sus documentos**:
+    - cliente: pedido, albarán, factura, rectificativa y ticket;
+    - proveedor: pedido y albarán de compra;
+    - la opción vacía es «La de la empresa». Se cambian con `empresa.ajustes`, y sin ese permiso se ven, pero no se tocan.
+  - Se guarda con la ficha, después de la subcuenta y de los datos adicionales. Solo se envía lo que ha cambiado, y las series se ajustan con `/series/asignaciones`.
+  - Sin el permiso de gestión, la pestaña se ve, pero no se puede tocar.
+- **`/app/ficha/{cliente|proveedor}/{id}?pestana=empresa`** abre la ficha en esa pestaña. El botón «Condiciones» de las listas clásicas abre así la ficha React, y el modal antiguo se ha retirado.
+- **Remesas, en React y en la clásica**:
+  - selector «Banco de abono», que por defecto toma la cuenta predeterminada de la empresa;
+  - marca del banco propio en cada cliente que lo tiene;
+  - en el detalle, «abono en {IBAN}».
+
+### Persistencia y tests
+
+- **Migraciones.**
+  - `terceros.condiciones_tercero_empresa`: `dia_pago_1/2/3`, `cuenta_bancaria_sujeto_id` (con índice), `cuenta_bancaria_empresa_id` y `cuenta_gasto`. Las crea `CondicionesEmpresaCompletas`, que traslada los datos y tiene `Down`.
+  - `tesoreria.remesa_adeudos`: `cuenta_bancaria_id` e `iban_abono`, con la migración `RemesaCuentaAbono`.
+- **Tests unitarios.**
+  - `CondicionesTerceroTests` (13).
+  - `VencimientoDiasPagoTests` (11), que incluye el caso de contado.
+- **Tests de integración.**
+  - `CondicionesTerceroEndpointsTests` (9).
+  - `VencimientoDesdeCondicionesTests` (7): multiplazo con días de pago, contado y empresas distintas.
+  - `CondicionesRemesaTests` (4): cuenta y mandato del overlay, exclusión por banco propio, IBAN de abono y C19.
+  - `CuentasBancariasEndpointsTests` (+2).
+- **Tests de React.**
+  - `condiciones-empresa.test.tsx` (12).
+  - `tesoreria2.test.tsx` (+1) y `ficha-embebida.test.tsx` (+1).
+- **Tests de la interfaz clásica.** `condicionesEmpresa.test.ts` (5).
+
+> El **plan contable, los asientos y la contabilización** son del módulo Contabilidad. Estas
+> condiciones son la capa de terceros que alimenta los vencimientos y la tesorería. En T6c2, el lado
+> pago las consume del mismo modo: vencimientos de los gastos, pagos con la cuenta y el banco propio,
+> y la cuenta de gasto en el asiento.
 
 ## Bloqueos y avisos de tercero (Inc TER1, completado en T6b)
 

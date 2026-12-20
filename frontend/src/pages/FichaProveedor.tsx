@@ -12,6 +12,7 @@ import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTerc
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
+import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
 import { dia } from "../lib/format";
 import type { CondicionPortes, DescripcionTipoAcreedor, Opcion, Proveedor, RegimenIvaProveedor, TipoAcreedor } from "../lib/tipos";
 
@@ -168,9 +169,11 @@ interface Props {
   onGuardado: (proveedor: Proveedor | undefined, mensaje: string) => void;
   /** Algo quedó guardado aunque la ficha siga abierta (un alta con un fallo después): hay que refrescar. */
   onCambio: () => void;
+  /** Pestaña con la que se abre (p. ej. «empresa» desde el botón Condiciones de la interfaz clásica). */
+  pestana?: string;
 }
 
-export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tiposDados, onCerrar, onGuardado, onCambio }: Props) {
+export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tiposDados, onCerrar, onGuardado, onCambio, pestana }: Props) {
   const [tiposAcreedor, setTiposAcreedor] = useState<DescripcionTipoAcreedor[]>(tiposDados ?? []);
   const [propuesta, setPropuesta] = useState("");
   const [editando, setEditando] = useState<Proveedor | null>(proveedor);
@@ -219,6 +222,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     onCambio,
   });
   const bloqueos = useBloqueos(editando?.sujetoId);
+  const condiciones = useCondicionesEmpresa("proveedor", editando?.id, bancos.filas);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   // Tipos de IVA que puede proponer su ficha: los de la clase de su régimen (en el general, los españoles).
@@ -294,6 +298,8 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     if (falloSubcuenta) throw new ErrorFicha(falloSubcuenta.mensaje, falloSubcuenta.pestana);
     const falloAdicionales = adicionales.revisar();
     if (falloAdicionales) throw new ErrorFicha(falloAdicionales.mensaje, falloAdicionales.pestana);
+    const falloCondiciones = condiciones.revisar();
+    if (falloCondiciones) throw new ErrorFicha(falloCondiciones.mensaje, falloCondiciones.pestana);
 
     // Las cuentas son del sujeto: al editar se guardan antes que la ficha (su IBAN para pagarle es la
     // cuenta predeterminada para pagos); en un alta, la ficha lleva ese IBAN y después se guardan todas.
@@ -329,12 +335,13 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
       throw new ErrorFicha(editando ? mensaje : `${form.esAcreedor ? "Acreedor" : "Proveedor"} dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
     }
     const quien = form.esAcreedor ? "Acreedor" : "Proveedor";
-    // Subcuenta contable y campos personalizados: cuando el proveedor ya tiene id.
+    // Subcuenta contable, campos personalizados y condiciones en esta empresa: cuando el proveedor ya tiene id.
     const idProveedor = guardado?.id ?? editando?.id;
     if (idProveedor) {
       for (const [paso, pestana, que] of [
         [() => subcuenta.guardar(idProveedor, form.nombre.trim(), editando?.nombre), "fiscal", "su subcuenta contable"],
         [() => adicionales.guardar(idProveedor), "adicionales", "sus datos adicionales"],
+        [() => condiciones.guardar(idProveedor), "empresa", "sus condiciones en esta empresa"],
       ] as const) {
         try {
           await paso();
@@ -590,6 +597,19 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
         />
       ),
     },
+    {
+      id: "empresa",
+      titulo: "Empresa",
+      contenido: (
+        <PestanaCondicionesEmpresa
+          estado={condiciones}
+          prefijo="pr"
+          formasPago={formasPago}
+          formaFichaId={form.formaPagoDefectoId}
+          cuentasSujeto={bancos.filas}
+        />
+      ),
+    },
     ...(adicionales.campos.length > 0
       ? [{ id: "adicionales", titulo: "Datos adicionales", contenido: <PestanaCamposPersonalizados estado={adicionales} prefijo="pr" /> }]
       : []),
@@ -623,7 +643,8 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
 
   return (
     <>
-      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones} />
+      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones}
+        inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {baja.dialogo}
     </>
   );

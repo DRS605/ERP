@@ -10,6 +10,7 @@ import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTerc
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
+import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
@@ -165,9 +166,11 @@ interface Props {
   onGuardado: (cliente: Cliente | undefined, mensaje: string) => void;
   /** Algo quedó guardado aunque la ficha siga abierta (un alta con un fallo después): hay que refrescar. */
   onCambio: () => void;
+  /** Pestaña con la que se abre (p. ej. «empresa» desde el botón Condiciones de la interfaz clásica). */
+  pestana?: string;
 }
 
-export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props) {
+export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana }: Props) {
   const [maestros, setMaestros] = useState<Maestros>(sinMaestros);
   const [editando, setEditando] = useState<Cliente | null>(cliente);
   const [form, setForm] = useState<Formulario>(() => (cliente ? desde(cliente) : vacio));
@@ -208,6 +211,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
     onCambio,
   });
   const bloqueos = useBloqueos(editando?.sujetoId);
+  const condiciones = useCondicionesEmpresa("cliente", editando?.id, bancos.filas);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
@@ -238,6 +242,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
     if (falloSubcuenta) throw new ErrorFicha(falloSubcuenta.mensaje, falloSubcuenta.pestana);
     const falloAdicionales = adicionales.revisar();
     if (falloAdicionales) throw new ErrorFicha(falloAdicionales.mensaje, falloAdicionales.pestana);
+    const falloCondiciones = condiciones.revisar();
+    if (falloCondiciones) throw new ErrorFicha(falloCondiciones.mensaje, falloCondiciones.pestana);
 
     // Las cuentas son del sujeto: al editar se guardan antes que la ficha (su IBAN de domiciliación es la
     // cuenta predeterminada para cobros); en un alta, la ficha lleva ese IBAN y después se guardan todas.
@@ -280,12 +286,13 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
       onCambio();
       throw new ErrorFicha(editando ? mensaje : `Cliente dado de alta, pero falta corregir su contacto: ${mensaje}`, pestanaDeError(mensaje, "contacto"));
     }
-    // Subcuenta contable y campos personalizados: cuando el cliente ya tiene id.
+    // Subcuenta contable, campos personalizados y condiciones en esta empresa: cuando el cliente ya tiene id.
     const idCliente = guardado?.id ?? editando?.id;
     if (idCliente) {
       for (const [paso, pestana, que] of [
         [() => subcuenta.guardar(idCliente, form.nombre.trim(), editando?.nombre), "fiscal", "su subcuenta contable"],
         [() => adicionales.guardar(idCliente), "adicionales", "sus datos adicionales"],
+        [() => condiciones.guardar(idCliente), "empresa", "sus condiciones en esta empresa"],
       ] as const) {
         try {
           await paso();
@@ -545,6 +552,19 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
         </>
       ),
     },
+    {
+      id: "empresa",
+      titulo: "Empresa",
+      contenido: (
+        <PestanaCondicionesEmpresa
+          estado={condiciones}
+          prefijo="c"
+          formasPago={maestros.formasPago}
+          formaFichaId={form.formaPagoDefectoId}
+          cuentasSujeto={bancos.filas}
+        />
+      ),
+    },
     ...(adicionales.campos.length > 0
       ? [{ id: "adicionales", titulo: "Datos adicionales", contenido: <PestanaCamposPersonalizados estado={adicionales} prefijo="c" /> }]
       : []),
@@ -570,7 +590,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio }: Props)
 
   return (
     <>
-      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones} />
+      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones}
+        inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {baja.dialogo}
     </>
   );

@@ -76,6 +76,10 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Lista las cuentas bancarias de la empresa.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        rutas.MapGet("/tesoreria/cuentas-bancarias/opciones", OpcionesCuentasAsync)
+            .WithTags("Tesorería").WithSummary("Cuentas bancarias de la empresa para elegir una (sin saldos): banco propio de un tercero, cuenta de abono de una remesa.")
+            .RequireAuthorization();
+
         rutas.MapPost("/tesoreria/cuentas-bancarias", CrearCuentaAsync)
             .WithTags("Tesorería").WithSummary("Da de alta una cuenta bancaria.")
             .RequierePermiso(Permisos.EmpresaAjustes);
@@ -121,7 +125,7 @@ public static class EndpointsTesoreria
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapGet("/tesoreria/remesas/vencimientos", VencimientosRemesablesAsync)
-            .WithTags("Tesorería").WithSummary("Vencimientos de cobro pendientes para remesar (?hasta=, ?formato=SepaXml|Cuaderno19): si se pueden domiciliar y si ya van en una remesa.")
+            .WithTags("Tesorería").WithSummary("Vencimientos de cobro pendientes para remesar (?hasta=, ?formato=SepaXml|Cuaderno19, ?cuenta= banco propio de abono): si se pueden domiciliar y si ya van en una remesa.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         rutas.MapGet("/tesoreria/remesas/{id:guid}", ObtenerRemesaAsync)
@@ -214,10 +218,10 @@ public static class EndpointsTesoreria
     private static async Task<IResult> ListarRemesasAsync(IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
         contexto.EmpresaId is null ? SinEmpresaRemesa() : Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
 
-    private static async Task<IResult> VencimientosRemesablesAsync(DateOnly? hasta, FormatoRemesa? formato, IContextoEmpresa contexto, CarteraRemesable caso, CancellationToken ct) =>
+    private static async Task<IResult> VencimientosRemesablesAsync(DateOnly? hasta, FormatoRemesa? formato, Guid? cuenta, IContextoEmpresa contexto, CarteraRemesable caso, CancellationToken ct) =>
         contexto.EmpresaId is null
             ? SinEmpresaRemesa()
-            : Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, hasta, formato ?? FormatoRemesa.SepaXml, ct).ConfigureAwait(false));
+            : Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, hasta, formato ?? FormatoRemesa.SepaXml, cuenta, ct).ConfigureAwait(false));
 
     private static async Task<IResult> ObtenerRemesaAsync(Guid id, IContextoEmpresa contexto, GestionRemesas caso, CancellationToken ct) =>
         contexto.EmpresaId is null ? SinEmpresaRemesa() : (await caso.ObtenerAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
@@ -359,6 +363,12 @@ public static class EndpointsTesoreria
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).ASinContenido();
+    }
+
+    private static async Task<IResult> OpcionesCuentasAsync(IContextoEmpresa contexto, ListarCuentasBancarias caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        return Results.Ok((await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false)).Select(CuentaBancariaOpcionDto.Desde).ToList());
     }
 
     private static async Task<IResult> ListarCuentasAsync(IContextoEmpresa contexto, ListarCuentasBancarias caso, CancellationToken ct)

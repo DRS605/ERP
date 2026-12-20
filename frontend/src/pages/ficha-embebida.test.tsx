@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 // T5c: /ficha/{cliente|proveedor}/{id|nuevo} es la ficha sola que abre la interfaz clásica en un marco.
@@ -86,6 +86,17 @@ describe("Ficha embebida en la interfaz clásica", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect((screen.getByLabelText("Acreedor (servicios y gastos)") as HTMLInputElement).checked).toBe(true);
     expect(get.mock.calls.map(([r]) => r)).not.toContain("/proveedores/nuevo");
+  });
+
+  it("con ?pestana=empresa se abre en las condiciones en la empresa; una pestaña que no existe abre Datos", async () => {
+    abrir("/ficha/cliente/c1?pestana=empresa");
+    await screen.findByRole("dialog", { name: /Mercados Levante SA/ });
+    expect(screen.getByRole("tab", { name: /^Empresa/ })).toHaveAttribute("aria-selected", "true");
+    cleanup();
+
+    abrir("/ficha/cliente/c1?pestana=inventada");
+    await screen.findByRole("dialog", { name: /Mercados Levante SA/ });
+    expect(screen.getByRole("tab", { name: /^Datos/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("si no se puede abrir lo dice y el botón cierra el marco", async () => {

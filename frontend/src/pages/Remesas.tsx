@@ -10,7 +10,11 @@ interface Vencimiento {
   fechaVencimiento: string; pendiente: number; domiciliable: boolean; motivo: string | null; remesaId: string | null; remesaNumero: number | null;
   /** Mandato con el que se domiciliaría (SEPA): referencia, esquema (CORE/B2B) y secuencia del siguiente adeudo. */
   mandatoReferencia?: string | null; esquema?: string | null; secuencia?: string | null; iban?: string | null;
+  /** Banco propio por el que se le cobra en esta empresa (sus condiciones), si lo tiene fijado. */
+  bancoPropioId?: string | null; bancoPropio?: string | null;
 }
+/** Cuenta bancaria de la empresa en la que se puede abonar la remesa. */
+interface BancoPropio { id: string; alias: string; iban: string; banco: string | null; predeterminada: boolean; activa: boolean; }
 interface Gasto { id: string; proveedorId: string | null; proveedorTexto: string | null; concepto: string; fecha: string; total: number; estado: string; }
 interface Proveedor { id: string; nombre: string; }
 interface Saldo { pendiente: number; }
@@ -24,6 +28,7 @@ interface Remesa {
   id: string; numero: number; formato: string; esquema: string; secuencia: string; estado: string; nombreArchivo: string; creadoEn: string;
   fechaCargo: string | null; fechaCobro: string | null; numeroAdeudos: number; devueltos: number; total: number; motivoAnulacion: string | null;
   lineas?: LineaRemesa[] | null;
+  cuentaBancariaId?: string | null; ibanAbono?: string | null;
 }
 
 interface Fichero { fichero: string; nombreArchivo: string; numero: number; total: number; omitidos: string[]; }
@@ -82,14 +87,19 @@ export function Remesas() {
   const [formato, setFormato] = useState("sepa");
   // Esquema de la remesa SEPA: vacío = automático (B2B solo si todos los adeudos lo son).
   const [esquema, setEsquema] = useState("");
+  const [bancos, setBancos] = useState<BancoPropio[]>([]);
+  // Banco propio en el que se abonan los adeudos: el predeterminado de la empresa hasta que se elija otro.
+  const [bancoAbono, setBancoAbono] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Fichero | null>(null);
   const [error, setError] = useState("");
 
   const cargarVencimientos = useCallback(() => {
     const q = new URLSearchParams({ formato: formato === "cuaderno19" ? "Cuaderno19" : "SepaXml" });
     if (hasta) q.set("hasta", hasta);
+    if (bancoAbono === null) return;
+    if (bancoAbono) q.set("cuenta", bancoAbono);
     api.get<Vencimiento[]>(`/tesoreria/remesas/vencimientos?${q.toString()}`).then(setVencimientos).catch((e: Error) => setError(e.message));
-  }, [formato, hasta]);
+  }, [formato, hasta, bancoAbono]);
 
   const cargarRemesas = useCallback(() => {
     api.get<Remesa[]>("/tesoreria/remesas").then(setRemesas).catch((e: Error) => setError(e.message));
@@ -110,6 +120,15 @@ export function Remesas() {
   }, [proveedores]);
 
   useEffect(() => { api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([])); }, []);
+  useEffect(() => {
+    api.get<BancoPropio[]>("/tesoreria/cuentas-bancarias/opciones")
+      .then((b) => {
+        const activos = (b ?? []).filter((x) => x.activa);
+        setBancos(activos);
+        setBancoAbono((actual) => actual ?? activos.find((x) => x.predeterminada)?.id ?? "");
+      })
+      .catch(() => setBancoAbono((actual) => actual ?? ""));
+  }, []);
   useEffect(() => { cargarVencimientos(); }, [cargarVencimientos]);
   useEffect(() => { cargarRemesas(); }, [cargarRemesas]);
   useEffect(() => { cargarPagos(); }, [cargarPagos]);
@@ -145,7 +164,7 @@ export function Remesas() {
     try {
       if (pestana === "adeudos") {
         const elegidos = (vencimientos ?? []).filter((v) => sel.has(claveVenc(v))).map((v) => ({ tipo: v.tipo, documentoId: v.documentoId, numero: v.numero }));
-        const cuerpo = { vencimientos: elegidos, fechaCobro: fechaOp || null, esquema: esquemaRemesa || null };
+        const cuerpo = { vencimientos: elegidos, fechaCobro: fechaOp || null, esquema: esquemaRemesa || null, cuentaBancariaId: bancoAbono || null };
         if (formato === "sepa") {
           const d = await api.post<{ ficheroXml: string; nombreArchivo: string; numeroAdeudos: number; total: number; omitidas: string[] }>("/tesoreria/remesa", cuerpo);
           r = { fichero: d.ficheroXml, nombreArchivo: d.nombreArchivo, numero: d.numeroAdeudos, total: d.total, omitidos: d.omitidas };
@@ -258,6 +277,15 @@ export function Remesas() {
             <label htmlFor="re_fecha">{pestana === "adeudos" ? "Cargo no antes de" : "Fecha de pago"}</label>
             <input id="re_fecha" type="date" value={fechaOp} onChange={(e) => setFechaOp(e.target.value)} />
           </div>
+          {pestana === "adeudos" && (
+            <div>
+              <label htmlFor="re_banco">Banco de abono</label>
+              <select id="re_banco" value={bancoAbono ?? ""} onChange={(e) => { setBancoAbono(e.target.value); setSel(new Set()); }}>
+                <option value="">El IBAN de los datos de cobro</option>
+                {bancos.map((b) => (<option key={b.id} value={b.id}>{b.alias} · {b.iban}</option>))}
+              </select>
+            </div>
+          )}
           {pestana === "adeudos" && formato === "sepa" && (
             <div>
               <label htmlFor="re_esquema">Esquema</label>
@@ -312,7 +340,10 @@ export function Remesas() {
                             aria-label={`Seleccionar ${v.referencia} plazo ${v.numero}`} />
                         </td>
                         <td style={celda}><strong>{v.referencia}</strong>{v.totalPlazos > 1 && <span className="muted"> · plazo {v.numero}/{v.totalPlazos}</span>}</td>
-                        <td style={celda}>{v.clienteNombre}</td>
+                        <td style={celda}>
+                          {v.clienteNombre}
+                          {v.bancoPropio && <span className="pill" title="Banco propio fijado en sus condiciones de esta empresa"> {v.bancoPropio}</span>}
+                        </td>
                         <td style={celda}>{fecha(v.fechaVencimiento)}</td>
                         <td style={{ ...celda, textAlign: "right", fontWeight: 600 }}>{eur(v.pendiente)}</td>
                         <td style={celda}>
@@ -352,6 +383,7 @@ export function Remesas() {
                   <h2 style={{ margin: 0, fontSize: 17 }}>Remesa nº {detalle.numero} {estadoRemesa(detalle.estado)}</h2>
                   <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
                     {detalle.nombreArchivo} · {detalle.numeroAdeudos} adeudos · {eur(detalle.total)}
+                    {detalle.ibanAbono && <> · abono en <span className="mono">{detalle.ibanAbono}</span></>}
                     {detalle.fechaCobro && <> · cobrada el {fecha(detalle.fechaCobro)}</>}
                     {detalle.motivoAnulacion && <> · {detalle.motivoAnulacion}</>}
                   </div>

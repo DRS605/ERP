@@ -14,7 +14,7 @@ public static class CalendarioVencimientos
     /// Reparte <paramref name="total"/> desde <paramref name="fechaBase"/>: un vencimiento por plazo, con
     /// importe a partes iguales (el último absorbe el redondeo, de modo que la suma cuadra con el total) y
     /// la fecha ajustada al día de pago fijo si se indica. Si <paramref name="generaVencimiento"/> es
-    /// <c>false</c>, devuelve un único vencimiento al contado en la fecha base.
+    /// <c>false</c>, devuelve un único vencimiento al contado en la fecha base (sin ajustar).
     /// </summary>
     /// <param name="total">Importe total a repartir.</param>
     /// <param name="fechaBase">Fecha del documento (emisión).</param>
@@ -25,55 +25,82 @@ public static class CalendarioVencimientos
     /// <param name="diaPagoFijo">Día del mes (1–31) al que ajustar cada vencimiento, o null.</param>
     public static IReadOnlyList<Vencimiento> Calcular(
         decimal total, DateOnly fechaBase, bool generaVencimiento,
-        int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo)
-    {
-        var plazos = generaVencimiento ? Math.Max(1, numeroPlazos) : 1;
-        var lista = new List<Vencimiento>(plazos);
-        var cuota = Redondeo.Dos(total / plazos);
-        decimal acumulado = 0m;
+        int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo) =>
+        CalcularConDiasPago(total, fechaBase, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, DiasDe(diaPagoFijo));
 
-        for (var i = 0; i < plazos; i++)
+    /// <summary>
+    /// Como <see cref="Calcular"/>, pero con varios <b>días de pago</b> del mes (hasta tres, p. ej. 5, 20 y
+    /// 30): cada vencimiento se mueve al primero de esos días que no sea anterior a su fecha, y si en ese mes
+    /// ya pasaron todos, al primero del mes siguiente. Sin días, las fechas no se ajustan.
+    /// </summary>
+    public static IReadOnlyList<Vencimiento> CalcularConDiasPago(
+        decimal total, DateOnly fechaBase, bool generaVencimiento,
+        int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago)
+    {
+        var fechas = FechasConDiasPago(fechaBase, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago);
+        var lista = new List<Vencimiento>(fechas.Count);
+        var cuota = Redondeo.Dos(total / fechas.Count);
+        decimal acumulado = 0m;
+        for (var i = 0; i < fechas.Count; i++)
         {
-            var dias = generaVencimiento ? diasPrimerPlazo + (i * diasEntrePlazos) : 0;
-            var fecha = AjustarDiaFijo(fechaBase.AddDays(Math.Max(0, dias)), diaPagoFijo);
-            var importe = i == plazos - 1 ? total - acumulado : cuota;
+            var importe = i == fechas.Count - 1 ? total - acumulado : cuota;
             acumulado += importe;
-            lista.Add(new Vencimiento(fecha, importe));
+            lista.Add(new Vencimiento(fechas[i], importe));
         }
 
         return lista;
     }
 
     /// <summary>Lista de fechas de vencimiento (sin importes), útil cuando solo interesa el calendario.</summary>
-    public static IReadOnlyList<DateOnly> Fechas(DateOnly fechaBase, bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo)
+    public static IReadOnlyList<DateOnly> Fechas(DateOnly fechaBase, bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, int? diaPagoFijo) =>
+        FechasConDiasPago(fechaBase, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, DiasDe(diaPagoFijo));
+
+    /// <summary>Lista de fechas de vencimiento ajustadas a varios días de pago del mes.</summary>
+    public static IReadOnlyList<DateOnly> FechasConDiasPago(DateOnly fechaBase, bool generaVencimiento, int diasPrimerPlazo, int numeroPlazos, int diasEntrePlazos, IReadOnlyCollection<int>? diasPago)
     {
+        // Al contado no hay vencimiento que mover: se paga en la fecha del documento.
         var plazos = generaVencimiento ? Math.Max(1, numeroPlazos) : 1;
+        var dias = generaVencimiento ? DiasValidos(diasPago) : [];
         var fechas = new List<DateOnly>(plazos);
         for (var i = 0; i < plazos; i++)
         {
-            var dias = generaVencimiento ? diasPrimerPlazo + (i * diasEntrePlazos) : 0;
-            fechas.Add(AjustarDiaFijo(fechaBase.AddDays(Math.Max(0, dias)), diaPagoFijo));
+            var desplazamiento = generaVencimiento ? diasPrimerPlazo + (i * diasEntrePlazos) : 0;
+            fechas.Add(Ajustar(fechaBase.AddDays(Math.Max(0, desplazamiento)), dias));
         }
 
         return fechas;
     }
 
-    private static DateOnly AjustarDiaFijo(DateOnly fecha, int? diaPagoFijo)
+    /// <summary>
+    /// Mueve <paramref name="fecha"/> al siguiente día de pago (el mismo día si lo es). En los meses más cortos
+    /// un día que no existe pasa al último del mes (el 31 en febrero es el 28 o el 29). Sin días válidos
+    /// (1–31) devuelve la fecha tal cual.
+    /// </summary>
+    public static DateOnly AjustarADiasPago(DateOnly fecha, IReadOnlyCollection<int>? diasPago) => Ajustar(fecha, DiasValidos(diasPago));
+
+    private static int[] DiasDe(int? diaPagoFijo) => diaPagoFijo is { } d ? [d] : [];
+
+    private static List<int> DiasValidos(IReadOnlyCollection<int>? diasPago) =>
+        diasPago is null ? [] : diasPago.Where(d => d is >= 1 and <= 31).Distinct().Order().ToList();
+
+    private static DateOnly Ajustar(DateOnly fecha, List<int> dias)
     {
-        if (diaPagoFijo is not { } dia || dia is < 1 or > 31)
+        if (dias.Count == 0)
         {
             return fecha;
         }
 
         var diasMes = DateTime.DaysInMonth(fecha.Year, fecha.Month);
-        var ajustada = new DateOnly(fecha.Year, fecha.Month, Math.Min(dia, diasMes));
-        if (ajustada >= fecha)
+        foreach (var dia in dias)
         {
-            return ajustada;
+            var candidata = new DateOnly(fecha.Year, fecha.Month, Math.Min(dia, diasMes));
+            if (candidata >= fecha)
+            {
+                return candidata;
+            }
         }
 
         var siguiente = fecha.AddMonths(1);
-        var diasMesSig = DateTime.DaysInMonth(siguiente.Year, siguiente.Month);
-        return new DateOnly(siguiente.Year, siguiente.Month, Math.Min(dia, diasMesSig));
+        return new DateOnly(siguiente.Year, siguiente.Month, Math.Min(dias[0], DateTime.DaysInMonth(siguiente.Year, siguiente.Month)));
     }
 }

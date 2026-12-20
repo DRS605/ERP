@@ -44,6 +44,32 @@ public sealed class CuentasBancariasEndpointsTests : IClassFixture<FabricaApiPru
     }
 
     [Fact]
+    public async Task Las_opciones_dan_las_cuentas_para_elegir_con_el_iban_formateado()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var principal = await (await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Caixa", Iban = "ES9121000418450200051332", Banco = "CaixaBank" }))
+            .Content.ReadFromJsonAsync<CuentaResp>();
+        await cliente.PostAsJsonAsync("/tesoreria/cuentas-bancarias", new { Alias = "Caixa Popular", Iban = "ES7620770024003102575766" });
+
+        var opciones = await cliente.GetFromJsonAsync<List<CuentaResp>>("/tesoreria/cuentas-bancarias/opciones");
+
+        opciones.Should().HaveCount(2);
+        var caixa = opciones!.Single(c => c.Id == principal!.Id);
+        caixa.Iban.Should().Be("ES91 2100 0418 4502 0005 1332");
+        caixa.Banco.Should().Be("CaixaBank");
+        caixa.Predeterminada.Should().BeTrue();
+        caixa.Activa.Should().BeTrue();
+        opciones.Single(c => c.Alias == "Caixa Popular").Predeterminada.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Las_opciones_piden_una_empresa_seleccionada()
+    {
+        var cliente = await Ayudas.AutenticadoAsync(_fabrica);
+        (await cliente.GetAsync(new Uri("/tesoreria/cuentas-bancarias/opciones", UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task No_admite_un_iban_con_formato_invalido()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);

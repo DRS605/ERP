@@ -233,7 +233,20 @@ public sealed class RemesaAdeudos : RaizAgregadoEmpresa<Guid>
 
     public string? MotivoAnulacion { get; private set; }
 
+    /// <summary>Banco propio (cuenta de la empresa) en el que se abona la remesa; null si se usó el IBAN de los datos de cobro.</summary>
+    public Guid? CuentaBancariaId { get; private set; }
+
+    /// <summary>IBAN de la empresa en el que se abona la remesa (el del acreedor en el fichero).</summary>
+    public string? IbanAbono { get; private set; }
+
     public IReadOnlyList<LineaRemesaAdeudo> Lineas => _lineas.AsReadOnly();
+
+    /// <summary>Anota la cuenta de la empresa en la que se abona (la del fichero que se entrega al banco).</summary>
+    public void EstablecerCuentaAbono(Guid? cuentaBancariaId, string? iban)
+    {
+        CuentaBancariaId = cuentaBancariaId is { } id && id != Guid.Empty ? id : null;
+        IbanAbono = CuentaIban.Normalizar(iban);
+    }
 
     /// <summary>Importe de los adeudos vivos (sin los devueltos).</summary>
     public decimal Total => Redondeo.Dos(_lineas.Where(l => l.Estado != EstadoLineaRemesa.Devuelta).Sum(l => l.Importe));

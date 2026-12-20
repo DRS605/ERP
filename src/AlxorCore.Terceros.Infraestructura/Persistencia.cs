@@ -944,15 +944,20 @@ internal sealed class ConfiguracionCondicionesTercero : IEntityTypeConfiguration
         builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(c => c.Tipo).HasColumnName("tipo").HasMaxLength(15).HasConversion<string>().IsRequired();
         builder.Property(c => c.TerceroId).HasColumnName("tercero_id").IsRequired();
-        builder.Property(c => c.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(CondicionesTerceroEmpresa.LongitudMaximaCuenta);
         builder.Property(c => c.FormaPagoId).HasColumnName("forma_pago_id");
         builder.Property(c => c.DiasVencimiento).HasColumnName("dias_vencimiento").IsRequired();
-        builder.Property(c => c.DiaVencimientoFijo).HasColumnName("dia_vencimiento_fijo").IsRequired();
-        builder.Property(c => c.IbanDomiciliacion).HasColumnName("iban_domiciliacion").HasMaxLength(34);
+        builder.Property(c => c.DiaPago1).HasColumnName("dia_pago_1").IsRequired();
+        builder.Property(c => c.DiaPago2).HasColumnName("dia_pago_2").IsRequired();
+        builder.Property(c => c.DiaPago3).HasColumnName("dia_pago_3").IsRequired();
+        builder.Property(c => c.CuentaBancariaSujetoId).HasColumnName("cuenta_bancaria_sujeto_id");
+        builder.Property(c => c.CuentaBancariaEmpresaId).HasColumnName("cuenta_bancaria_empresa_id");
+        builder.Property(c => c.CuentaGasto).HasColumnName("cuenta_gasto").HasMaxLength(CondicionesTerceroEmpresa.LongitudMaximaCuentaGasto);
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         builder.HasIndex(c => new { c.EmpresaId, c.Tipo, c.TerceroId }).IsUnique().HasDatabaseName("ux_condiciones_tercero_empresa");
+        builder.HasIndex(c => c.CuentaBancariaSujetoId).HasDatabaseName("ix_condiciones_tercero_cuenta_sujeto");
+        builder.Ignore(c => c.DiasPago);
         builder.Ignore(c => c.EventosDominio);
     }
 }
@@ -965,6 +970,32 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
 
     public Task<CondicionesTerceroEmpresa?> ObtenerAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default) =>
         _contexto.CondicionesTerceros.SingleOrDefaultAsync(c => c.Tipo == tipo && c.TerceroId == terceroId, ct);
+
+    public async Task<IReadOnlyList<CondicionesTerceroEmpresa>> DeEmpresaAsync(Guid empresaId, TipoTercero tipo, IReadOnlyCollection<Guid> terceroIds, CancellationToken ct = default)
+    {
+        if (terceroIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = terceroIds.Distinct().ToList();
+        return await _contexto.CondicionesTerceros.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.Tipo == tipo && ids.Contains(c.TerceroId)).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    // Las cuentas bancarias son del sujeto (del grupo) y las condiciones de cada empresa: al quitar una cuenta
+    // hay que verla en todas las empresas del grupo.
+    public async Task<IReadOnlyList<CondicionesTerceroEmpresa>> QueUsanCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct = default)
+    {
+        if (cuentaIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = cuentaIds.Distinct().ToList();
+        return await _contexto.CondicionesTerceros.IgnoreQueryFilters()
+            .Where(c => c.CuentaBancariaSujetoId != null && ids.Contains(c.CuentaBancariaSujetoId.Value)).ToListAsync(ct).ConfigureAwait(false);
+    }
 
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
 
@@ -1181,12 +1212,25 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, 
         var ids = sujetoIds.Distinct().ToList();
         var cuentas = await CuentasPredeterminadas.Consulta(_c, ids, uso).AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
         return cuentas.GroupBy(c => c.SujetoId).ToDictionary(g => g.Key, g => Vista(g.First()));
+    }
 
-        static CuentaPredeterminadaDto Vista(CuentaBancariaSujeto c)
+    public async Task<IReadOnlyDictionary<Guid, CuentaPredeterminadaDto>> ActivasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cuentaIds);
+        if (cuentaIds.Count == 0)
         {
-            var conocida = EntidadesBancarias.DeIban(c.Iban);
-            return new(c.SujetoId, c.Id, c.Iban, c.Bic ?? conocida?.Bic, c.Entidad ?? conocida?.Nombre, c.Titular);
+            return new Dictionary<Guid, CuentaPredeterminadaDto>();
         }
+
+        var ids = cuentaIds.Distinct().ToList();
+        var cuentas = await _c.CuentasBancariasSujeto.AsNoTracking().Where(c => ids.Contains(c.Id) && c.Activa).ToListAsync(ct).ConfigureAwait(false);
+        return cuentas.ToDictionary(c => c.Id, Vista);
+    }
+
+    private static CuentaPredeterminadaDto Vista(CuentaBancariaSujeto c)
+    {
+        var conocida = EntidadesBancarias.DeIban(c.Iban);
+        return new(c.SujetoId, c.Id, c.Iban, c.Bic ?? conocida?.Bic, c.Entidad ?? conocida?.Nombre, c.Titular);
     }
 }
 
@@ -1312,17 +1356,30 @@ internal sealed class RepositorioMandatos : IRepositorioMandatos
     public void Eliminar(MandatoSepa mandato) => _c.MandatosSepa.Remove(mandato);
 }
 
-/// <summary>Adapta el overlay de condiciones de terceros al puerto de cobro que consume Facturación.</summary>
-internal sealed class AdaptadorCondicionesCobro : ICondicionesCobroCliente
+/// <summary>Publica el overlay de condiciones por empresa de clientes y proveedores para los demás módulos.</summary>
+internal sealed class AdaptadorCondicionesTerceros : ICondicionesTerceros
 {
     private readonly IRepositorioCondicionesTercero _repo;
 
-    public AdaptadorCondicionesCobro(IRepositorioCondicionesTercero repo) => _repo = repo;
+    public AdaptadorCondicionesTerceros(IRepositorioCondicionesTercero repo) => _repo = repo;
 
-    public async Task<CondicionesCobroCliente?> ObtenerAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    public async Task<CondicionesTerceroEnEmpresa?> ClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
+        (await ClientesAsync(empresaId, [clienteId], ct).ConfigureAwait(false)).GetValueOrDefault(clienteId);
+
+    public async Task<CondicionesTerceroEnEmpresa?> ProveedorAsync(Guid empresaId, Guid proveedorId, CancellationToken ct = default) =>
+        (await ProveedoresAsync(empresaId, [proveedorId], ct).ConfigureAwait(false)).GetValueOrDefault(proveedorId);
+
+    public Task<IReadOnlyDictionary<Guid, CondicionesTerceroEnEmpresa>> ClientesAsync(Guid empresaId, IReadOnlyCollection<Guid> clienteIds, CancellationToken ct = default) =>
+        DeAsync(empresaId, TipoTercero.Cliente, clienteIds, ct);
+
+    public Task<IReadOnlyDictionary<Guid, CondicionesTerceroEnEmpresa>> ProveedoresAsync(Guid empresaId, IReadOnlyCollection<Guid> proveedorIds, CancellationToken ct = default) =>
+        DeAsync(empresaId, TipoTercero.Proveedor, proveedorIds, ct);
+
+    private async Task<IReadOnlyDictionary<Guid, CondicionesTerceroEnEmpresa>> DeAsync(Guid empresaId, TipoTercero tipo, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
-        var c = await _repo.ObtenerAsync(TipoTercero.Cliente, clienteId, ct).ConfigureAwait(false);
-        return c is null ? null : new CondicionesCobroCliente(c.FormaPagoId, c.DiasVencimiento, c.DiaVencimientoFijo, c.IbanDomiciliacion);
+        var lista = await _repo.DeEmpresaAsync(empresaId, tipo, ids, ct).ConfigureAwait(false);
+        return lista.ToDictionary(c => c.TerceroId, c => new CondicionesTerceroEnEmpresa(
+            c.FormaPagoId, c.DiasVencimiento, c.DiasPago, c.CuentaBancariaSujetoId, c.CuentaBancariaEmpresaId, c.CuentaGasto));
     }
 }
 
