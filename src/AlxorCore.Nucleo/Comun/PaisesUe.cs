@@ -21,4 +21,20 @@ public static class PaisesUe
 
     /// <summary>¿Es un Estado miembro (España incluida)? Acepta GR como EL.</summary>
     public static bool Contiene(string? pais) => Codigos.Contains(Normalizar(pais));
+
+    /// <summary>
+    /// ¿Un domicilio está fuera del territorio de aplicación del IVA de la UE? Un país de fuera de la UE, o
+    /// Canarias (CP 35 y 38), Ceuta (51) y Melilla (52). Sin país se entiende España.
+    /// </summary>
+    public static bool FueraDelTerritorioIva(string? pais, string? codigoPostal)
+    {
+        var codigo = Normalizar(pais);
+        if (codigo.Length > 0 && codigo != "ES")
+        {
+            return !Contiene(codigo);
+        }
+
+        var cp = codigoPostal?.Trim() ?? string.Empty;
+        return cp.Length >= 2 && cp[..2] is "35" or "38" or "51" or "52";
+    }
 }

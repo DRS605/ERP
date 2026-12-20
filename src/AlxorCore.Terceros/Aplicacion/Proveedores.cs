@@ -1,5 +1,7 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
+using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Dominio;
@@ -11,14 +13,19 @@ public sealed record ProveedorDto(
     Guid Id, string Nombre, string? Codigo, string? NifFiscal, string? Email,
     string Calle, string CodigoPostal, string Poblacion, string Provincia, string Pais,
     decimal PorcentajeIrpfDefecto, bool Activo, FormaPago FormaPago, string? NifIva, string? Tipo, Guid? FormaPagoDefectoId, decimal? LimiteRiesgo, string? Iban, Guid? ActividadNegocioId = null, bool EsAcreedor = false, Guid? SujetoId = null,
-    string? ClaveRetencion = null, string? NombreComercial = null, DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null)
+    string? ClaveRetencion = null, string? NombreComercial = null, DateTimeOffset? CreadoEn = null, DateTimeOffset? ActualizadoEn = null,
+    decimal DescuentoProntoPago = 0m, CondicionPortes Portes = CondicionPortes.NoAplica, string? Incoterm = null, Guid? TransportistaHabitualId = null,
+    int? PlazoEntregaDias = null, decimal? PedidoMinimo = null, string? ObservacionesDocumentos = null, string? Observaciones = null,
+    RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false)
 {
     /// <summary>Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto).</summary>
     public static ProveedorDto Desde(Proveedor p, string? iban = null) => new(
         p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
         p.Direccion.Calle, p.Direccion.CodigoPostal, p.Direccion.Poblacion, p.Direccion.Provincia, p.Direccion.Pais,
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
-        p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn);
+        p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn,
+        p.DescuentoProntoPago, p.Portes, p.Incoterm, p.TransportistaHabitualId, p.PlazoEntregaDias, p.PedidoMinimo, p.ObservacionesDocumentos, p.Observaciones,
+        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -67,7 +74,55 @@ public sealed record DatosProveedor(
     string? Codigo = null,
     bool EsAcreedor = false,
     string? ClaveRetencion = null,
-    string? NombreComercial = null);
+    string? NombreComercial = null,
+    decimal DescuentoProntoPago = 0m,
+    CondicionPortes Portes = CondicionPortes.NoAplica,
+    string? Incoterm = null,
+    Guid? TransportistaHabitualId = null,
+    int? PlazoEntregaDias = null,
+    decimal? PedidoMinimo = null,
+    string? ObservacionesDocumentos = null,
+    string? Observaciones = null,
+    RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General,
+    string? CodigoIvaDefecto = null,
+    bool CriterioCaja = false,
+    bool ExcluirModelo347 = false);
+
+/// <summary>
+/// Condiciones de compra, notas y datos fiscales de la ficha (T5a), comunes al alta y a la edición. El IVA por
+/// defecto, si cambia, tiene que existir en el catálogo de la empresa activa.
+/// </summary>
+internal static class CondicionesProveedor
+{
+    public static async Task<Resultado> AplicarAsync(Proveedor proveedor, DatosProveedor datos, IContextoEmpresa? contexto, IResolverIvaBasico? resolverIva, CancellationToken ct)
+    {
+        var compra = proveedor.EstablecerCondicionesCompra(datos.DescuentoProntoPago, datos.Portes, datos.Incoterm, datos.PlazoEntregaDias, datos.PedidoMinimo, datos.ObservacionesDocumentos);
+        if (compra.EsFallo)
+        {
+            return compra;
+        }
+
+        proveedor.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
+        var notas = proveedor.EstablecerObservaciones(datos.Observaciones);
+        if (notas.EsFallo)
+        {
+            return notas;
+        }
+
+        var codigoIva = Proveedor.NormalizarCodigoIva(datos.CodigoIvaDefecto);
+        if (codigoIva is not null && codigoIva != proveedor.CodigoIvaDefecto && contexto?.EmpresaId is Guid empresaId)
+        {
+            var iva = await ResolucionIva.ResolverAsync(resolverIva, empresaId, codigoIva, ct: ct).ConfigureAwait(false);
+            if (iva.EsFallo)
+            {
+                return Resultado.Fallo(Error.Validacion("proveedor.iva_desconocido",
+                    $"El tipo de IVA «{codigoIva}» no existe en la empresa: elige uno de Tipos de IVA."));
+            }
+        }
+
+        return proveedor.EstablecerFiscal(datos.RegimenIva, codigoIva, datos.CriterioCaja, datos.ExcluirModelo347);
+    }
+}
 
 /// <summary>Caso de uso: crear un proveedor.</summary>
 public sealed class CrearProveedor
@@ -78,9 +133,11 @@ public sealed class CrearProveedor
     private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
+    private readonly IContextoEmpresa? _contexto;
+    private readonly IResolverIvaBasico? _resolverIva;
 
     public CrearProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
-        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IContextoEmpresa? contexto = null, IResolverIvaBasico? resolverIva = null)
     {
         _proveedores = proveedores;
         _categorias = categorias;
@@ -88,6 +145,8 @@ public sealed class CrearProveedor
         _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _contexto = contexto;
+        _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<ProveedorDto>> EjecutarAsync(Guid grupoId, DatosProveedor datos, CancellationToken ct = default)
@@ -119,6 +178,12 @@ public sealed class CrearProveedor
         }
 
         proveedor.Valor.EstablecerNombreComercial(datos.NombreComercial);
+        var condiciones = await CondicionesProveedor.AplicarAsync(proveedor.Valor, datos, _contexto, _resolverIva, ct).ConfigureAwait(false);
+        if (condiciones.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(condiciones.Error);
+        }
+
         var identidad = await _identidad.AsignarAsync(proveedor.Valor, esAlta: true, null, proveedor.Valor.NifIva, proveedor.Valor.Direccion.Pais, ct).ConfigureAwait(false);
         if (identidad.EsFallo)
         {
@@ -153,9 +218,11 @@ public sealed class ActualizarProveedor
     private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
+    private readonly IContextoEmpresa? _contexto;
+    private readonly IResolverIvaBasico? _resolverIva;
 
     public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
-        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IContextoEmpresa? contexto = null, IResolverIvaBasico? resolverIva = null)
     {
         _proveedores = proveedores;
         _categorias = categorias;
@@ -163,6 +230,8 @@ public sealed class ActualizarProveedor
         _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _contexto = contexto;
+        _resolverIva = resolverIva;
     }
 
     public async Task<Resultado<ProveedorDto>> EjecutarAsync(Guid proveedorId, DatosProveedor datos, CancellationToken ct = default)
@@ -201,6 +270,12 @@ public sealed class ActualizarProveedor
         }
 
         proveedor.EstablecerNombreComercial(datos.NombreComercial);
+        var condiciones = await CondicionesProveedor.AplicarAsync(proveedor, datos, _contexto, _resolverIva, ct).ConfigureAwait(false);
+        if (condiciones.EsFallo)
+        {
+            return Resultado.Fallo<ProveedorDto>(condiciones.Error);
+        }
+
         var identidad = await _identidad.AsignarAsync(proveedor, esAlta: false, nifAnterior, proveedor.NifIva, proveedor.Direccion.Pais, ct).ConfigureAwait(false);
         if (identidad.EsFallo)
         {

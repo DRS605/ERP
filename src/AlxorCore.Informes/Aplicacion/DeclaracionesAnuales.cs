@@ -41,9 +41,9 @@ public sealed record Modelo347LineaDto(
 /// <paramref name="DocumentosConRetencion"/> y <paramref name="DocumentosExtranjero"/> cuentan los
 /// documentos excluidos por cada motivo.</para>
 ///
-/// <para>También quedan fuera las facturas de los clientes marcados en su ficha como «excluir del
-/// modelo 347» (p. ej. operaciones que la gestoría declara por otra vía); las cuenta
-/// <paramref name="DocumentosExcluidosFicha"/>.</para>
+/// <para>También quedan fuera las facturas de los clientes y los gastos de los proveedores marcados en
+/// su ficha como «excluir del modelo 347» (p. ej. operaciones que la gestoría declara por otra vía); las
+/// cuenta <paramref name="DocumentosExcluidosFicha"/>.</para>
 /// </summary>
 public sealed record Modelo347Dto(
     int Anio, decimal Umbral,
@@ -212,6 +212,10 @@ public sealed class GenerarDeclaracionAnual
             else if (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva))
             {
                 extranjero++;
+            }
+            else if (ficha is { ExcluirModelo347: true })
+            {
+                excluidosFicha++;
             }
             else
             {

@@ -226,15 +226,20 @@ public sealed class CrearPedido
     private readonly IUnidadDeTrabajoCompras _unidad;
     private readonly IReloj _reloj;
 
-    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj)
+    private readonly IRepositorioTransportistas? _transportistas;
+
+    public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, IBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
+        IRepositorioTransportistas? transportistas = null)
     {
         _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
+        _transportistas = transportistas;
     }
 
     public async Task<Resultado<PedidoDto>> EjecutarAsync(Guid empresaId, CrearPedidoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
         var proveedorTexto = comando.ProveedorTexto;
+        ProveedorDto? ficha = null;
         if (comando.ProveedorId is { } provId)
         {
             var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
@@ -243,6 +248,7 @@ public sealed class CrearPedido
                 return Resultado.Fallo<PedidoDto>(Error.Validacion("pedido.proveedor_desconocido", "El proveedor indicado no existe."));
             }
 
+            ficha = proveedor;
             proveedorTexto = proveedor.Nombre;
 
             // Veta el pedido si el proveedor está bloqueado para compras en la empresa activa.
@@ -278,11 +284,15 @@ public sealed class CrearPedido
             return Resultado.Fallo<PedidoDto>(pedido.Error);
         }
 
-        // Cabecera de gestión y logística del pedido (dimensiones informativas; el albarán la hereda).
+        // Cabecera de gestión y logística del pedido (dimensiones informativas; el albarán la hereda). Lo que
+        // el comando deja sin indicar (null, o portes «sin indicar») lo pone la ficha del proveedor: Incoterm,
+        // portes, transportista habitual y observaciones para sus pedidos. Una cadena vacía deja el pedido sin ello.
+        var (transportistaId, transportistaNombre) = await TransportistaAsync(comando, ficha, ct).ConfigureAwait(false);
+        var portes = comando.Portes == PortesCompra.NoAplica && ficha is not null ? (PortesCompra)(int)ficha.Portes : comando.Portes;
         pedido.Valor.EstablecerAlmacen(comando.AlmacenId, comando.AlmacenNombre);
-        pedido.Valor.EstablecerExpedicion(comando.Incoterm, comando.TransportistaId, comando.TransportistaNombre, comando.Portes);
+        pedido.Valor.EstablecerExpedicion(comando.Incoterm ?? ficha?.Incoterm, transportistaId, transportistaNombre, portes);
         pedido.Valor.EstablecerCentroCoste(comando.CentroCosteId);
-        pedido.Valor.EstablecerObservaciones(comando.Observaciones);
+        pedido.Valor.EstablecerObservaciones(comando.Observaciones ?? ficha?.ObservacionesDocumentos);
 
         if (solicitud is not null)
         {
@@ -296,6 +306,33 @@ public sealed class CrearPedido
         _pedidos.Agregar(pedido.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(PedidoDto.Desde(pedido.Valor));
+    }
+
+    // El transportista del comando (por id o solo por nombre) o, si no indica ninguno, el habitual del proveedor,
+    // con su nombre del maestro cuando no viene. El habitual que ya no existe en el maestro se descarta.
+    private async Task<(Guid? Id, string? Nombre)> TransportistaAsync(CrearPedidoComando comando, ProveedorDto? ficha, CancellationToken ct)
+    {
+        var id = comando.TransportistaId is { } t && t != Guid.Empty ? t : (Guid?)null;
+        var nombre = string.IsNullOrWhiteSpace(comando.TransportistaNombre) ? null : comando.TransportistaNombre;
+        var habitual = false;
+        if (id is null && nombre is null && ficha?.TransportistaHabitualId is { } delProveedor)
+        {
+            id = delProveedor;
+            habitual = true;
+        }
+
+        if (id is { } tr && nombre is null && _transportistas is not null)
+        {
+            var transportista = await _transportistas.ObtenerPorIdAsync(tr, ct).ConfigureAwait(false);
+            if (transportista is not null)
+            {
+                return (tr, transportista.Nombre);
+            }
+
+            return habitual ? (null, null) : (tr, null);
+        }
+
+        return (id, nombre);
     }
 }
 

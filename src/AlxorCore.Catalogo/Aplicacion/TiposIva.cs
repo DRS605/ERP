@@ -90,8 +90,8 @@ public sealed class ListarTiposIva
 public interface IIvaPorClase
 {
     /// <summary>
-    /// El tipo activo de esa clase: el estándar (INTRA, EXPORT, IVA0, ISP…) si sigue activo; si no, el
-    /// primero por código. Null si la empresa no tiene ninguno activo de esa clase.
+    /// El tipo activo de esa clase: el estándar (INTRA, EXPORT, IVA0, ISP…; con varios, el primero del catálogo
+    /// estándar, como REAGP12) si sigue activo; si no, el primero por código. Null si la empresa no tiene ninguno activo de esa clase.
     /// </summary>
     Task<IvaResuelto?> PorClaseAsync(Guid empresaId, ClaseIva clase, CancellationToken ct = default);
 }
@@ -108,7 +108,11 @@ public sealed class IvaPorClase : IIvaPorClase
         var tipos = await _listar.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
         var deLaClase = tipos.Where(t => t.Activo && t.Clase == clase).OrderBy(t => t.Codigo, StringComparer.Ordinal).ToList();
         var estandar = TipoIva.Predeterminados.Where(p => p.Clase == clase).Select(p => p.Codigo).ToList();
-        var elegido = deLaClase.FirstOrDefault(t => estandar.Contains(t.Codigo, StringComparer.OrdinalIgnoreCase)) ?? deLaClase.FirstOrDefault();
+        // El primer estándar de la clase en el orden del catálogo (REAGP12 antes que REAGP105); si no queda
+        // ninguno activo, el primero por código.
+        var elegido = estandar
+            .Select(codigo => deLaClase.FirstOrDefault(t => string.Equals(t.Codigo, codigo, StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(t => t is not null) ?? deLaClase.FirstOrDefault();
         return elegido is null
             ? null
             : new IvaResuelto(elegido.Codigo, elegido.Porcentaje, elegido.RecargoEquivalencia, elegido.Clase,

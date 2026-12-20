@@ -1,3 +1,4 @@
+using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Gastos.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -94,7 +95,7 @@ public sealed record RegistrarGastoComando(
     Guid? ProveedorId = null,
     string? ProveedorTexto = null,
     string? CodigoIva = null,
-    decimal PorcentajeIrpf = 0m,
+    decimal? PorcentajeIrpf = null,
     DateOnly? Fecha = null,
     Guid? FormaPagoId = null,
     Guid? ActividadNegocioId = null,
@@ -106,7 +107,8 @@ public sealed record RegistrarGastoComando(
 
 /// <summary>
 /// Caso de uso: registrar un gasto. Si se indica un proveedor de la ficha, se copian su nombre, su NIF y
-/// su clave de retención (la del comando, si viene, prevalece sobre la de la ficha).
+/// su clave de retención, y lo que el comando deja sin indicar lo pone la ficha: el IVA (el de la clase de
+/// su régimen de IVA o su IVA por defecto) y la retención de IRPF. Lo indicado en el comando prevalece.
 /// </summary>
 public sealed class RegistrarGasto
 {
@@ -121,6 +123,8 @@ public sealed class RegistrarGasto
     private readonly IConsultaEmpresas _empresas;
     private readonly IFlujoAprobaciones _aprobaciones;
     private readonly IResolverIvaBasico? _resolverIva;
+    private readonly IIvaPorClase? _ivaPorClase;
+    private readonly IResolverIvaEmpresa? _ivaEmpresa;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
@@ -138,8 +142,12 @@ public sealed class RegistrarGasto
         IConsultaEmpresas empresas,
         IFlujoAprobaciones aprobaciones,
         IReloj reloj,
-        IResolverIvaBasico? resolverIva = null)
+        IResolverIvaBasico? resolverIva = null,
+        IIvaPorClase? ivaPorClase = null,
+        IResolverIvaEmpresa? ivaEmpresa = null)
     {
+        _ivaPorClase = ivaPorClase;
+        _ivaEmpresa = ivaEmpresa;
         _gastos = gastos;
         _proveedores = proveedores;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -176,6 +184,8 @@ public sealed class RegistrarGasto
         Guid? actividadNegocioId = null;
         var proveedorNif = comando.ProveedorNif;
         var claveRetencion = comando.ClaveRetencion;
+        var codigoIva = comando.CodigoIva;
+        var porcentajeIrpf = comando.PorcentajeIrpf;
         if (comando.ProveedorId is { } provId)
         {
             var proveedor = await _proveedores.ObtenerAsync(provId, ct).ConfigureAwait(false);
@@ -183,6 +193,19 @@ public sealed class RegistrarGasto
             {
                 return Resultado.Fallo<GastoDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
             }
+
+            if (string.IsNullOrWhiteSpace(codigoIva))
+            {
+                var propuesto = await IvaDeCompra.ProponerAsync(empresaId, proveedor, _ivaPorClase, _ivaEmpresa, ct).ConfigureAwait(false);
+                if (propuesto.EsFallo)
+                {
+                    return Resultado.Fallo<GastoDto>(propuesto.Error);
+                }
+
+                codigoIva = propuesto.Valor;
+            }
+
+            porcentajeIrpf ??= proveedor.PorcentajeIrpfDefecto;
 
             proveedorTexto = proveedor.Nombre;
             proveedorNif = NifDeFicha(proveedor) ?? proveedorNif;
@@ -202,13 +225,13 @@ public sealed class RegistrarGasto
         var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 
         // El IVA sale del catálogo editable de la empresa (con respaldo estatal), igual que al facturar.
-        var iva = await ResolucionIva.ResolverAsync(_resolverIva, empresaId, comando.CodigoIva, ct: ct).ConfigureAwait(false);
+        var iva = await ResolucionIva.ResolverAsync(_resolverIva, empresaId, codigoIva, ct: ct).ConfigureAwait(false);
         if (iva.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(iva.Error);
         }
 
-        var gasto = Gasto.RegistrarConTipo(empresaId, comando.ProveedorId, proveedorTexto, comando.Concepto, fecha, comando.BaseImponible, iva.Valor.Codigo, iva.Valor.Porcentaje, comando.PorcentajeIrpf, _reloj);
+        var gasto = Gasto.RegistrarConTipo(empresaId, comando.ProveedorId, proveedorTexto, comando.Concepto, fecha, comando.BaseImponible, iva.Valor.Codigo, iva.Valor.Porcentaje, porcentajeIrpf ?? 0m, _reloj);
         if (gasto.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(gasto.Error);

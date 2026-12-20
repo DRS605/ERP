@@ -7,6 +7,8 @@ using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Informes.Aplicacion;
 
@@ -37,11 +39,14 @@ public sealed class GenerarSii
     private readonly IConsultaGastos _gastos;
     private readonly IConsultaEmpresas _empresas;
 
-    public GenerarSii(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaEmpresas empresas)
+    private readonly IConsultaProveedores? _proveedores;
+
+    public GenerarSii(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaEmpresas empresas, IConsultaProveedores? proveedores = null)
     {
         _facturas = facturas;
         _gastos = gastos;
         _empresas = empresas;
+        _proveedores = proveedores;
     }
 
     public async Task<Resultado<string>> EjecutarAsync(Guid empresaId, TipoLibroSii tipo, int ejercicio, int periodo, CancellationToken ct = default)
@@ -86,7 +91,22 @@ public sealed class GenerarSii
                 return Resultado.Fallo<string>(ErrorRecibidasIncompletas(incompletos));
             }
 
-            EscribirRecibidas(w, empresa, ejercicio, periodoTexto, FacturasRecibidas.Agrupar(gastos));
+            // La clave de régimen de cada factura sale de la ficha de su proveedor (criterio de caja,
+            // adquisición intracomunitaria, REAGP); sin ficha, el régimen general.
+            var fichas = new Dictionary<Guid, ProveedorDto>();
+            if (_proveedores is not null)
+            {
+                foreach (var id in gastos.Where(g => g.ProveedorId is not null).Select(g => g.ProveedorId!.Value).Distinct())
+                {
+                    if (await _proveedores.ObtenerAsync(id, ct).ConfigureAwait(false) is { } ficha)
+                    {
+                        fichas[id] = ficha;
+                    }
+                }
+            }
+
+            EscribirRecibidas(w, empresa, ejercicio, periodoTexto,
+                FacturasRecibidas.Agrupar(gastos, g => g.ProveedorId is { } id && fichas.TryGetValue(id, out var f) ? FacturasRecibidas.ClaveRegimen(f) : "01"));
         }
 
         w.WriteEndDocument();
@@ -192,7 +212,7 @@ public sealed class GenerarSii
 
             w.WriteStartElement("FacturaRecibida", NsLr);
             w.WriteElementString("TipoFactura", NsLr, "F1");
-            w.WriteElementString("ClaveRegimenEspecialOTrascendencia", NsLr, "01");
+            w.WriteElementString("ClaveRegimenEspecialOTrascendencia", NsLr, f.ClaveRegimen);
             w.WriteElementString("ImporteTotal", NsLr, Importe(f.ImporteTotal));
             w.WriteElementString("DescripcionOperacion", NsLr, f.Descripcion);
 
@@ -288,9 +308,10 @@ public sealed record TipoIvaRecibida(decimal Porcentaje, decimal Base, decimal C
 /// Una factura recibida tal como va al SII: la identifican el NIF del proveedor, su nº y su fecha, y
 /// agrupa los gastos registrados con esos datos (uno por tipo de IVA, como los de una importación).
 /// </summary>
+/// <param name="ClaveRegimen">Clave de régimen especial o trascendencia (L3.2): 01 general, 02 REAGP, 07 criterio de caja, 09 adquisición intracomunitaria.</param>
 public sealed record FacturaRecibidaSii(
     string Nif, string Numero, DateOnly Fecha, string Proveedor, string Descripcion,
-    IReadOnlyList<TipoIvaRecibida> Tipos, decimal ImporteTotal, decimal CuotaDeducible);
+    IReadOnlyList<TipoIvaRecibida> Tipos, decimal ImporteTotal, decimal CuotaDeducible, string ClaveRegimen = "01");
 
 /// <summary>Agrupa los gastos en facturas recibidas para el SII.</summary>
 public static class FacturasRecibidas
@@ -305,7 +326,7 @@ public static class FacturasRecibidas
     /// Agrupa por (NIF, nº, fecha). Los gastos deben traer nº y NIF. El importe total es la suma de bases
     /// y cuotas (la retención de IRPF no forma parte del IVA de la factura).
     /// </summary>
-    public static IReadOnlyList<FacturaRecibidaSii> Agrupar(IEnumerable<GastoDto> gastos)
+    public static IReadOnlyList<FacturaRecibidaSii> Agrupar(IEnumerable<GastoDto> gastos, Func<GastoDto, string>? claveRegimen = null)
     {
         ArgumentNullException.ThrowIfNull(gastos);
         return gastos
@@ -322,10 +343,25 @@ public static class FacturasRecibidas
                 var descripcion = Recortar(string.Join(" · ", grupo.Select(g => g.Concepto).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct()), LongitudMaximaDescripcion);
                 return new FacturaRecibidaSii(
                     grupo.Key.Nif, grupo.Key.Numero, grupo.Key.Fecha, proveedor, descripcion.Length == 0 ? "Gasto" : descripcion, tipos,
-                    Redondeo.Dos(tipos.Sum(t => t.Base + t.Cuota)), Redondeo.Dos(tipos.Sum(t => t.Cuota)));
+                    Redondeo.Dos(tipos.Sum(t => t.Base + t.Cuota)), Redondeo.Dos(tipos.Sum(t => t.Cuota)), claveRegimen?.Invoke(primero) ?? "01");
             })
             .OrderBy(f => f.Fecha).ThenBy(f => f.Nif, StringComparer.Ordinal).ThenBy(f => f.Numero, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// Clave de régimen (L3.2) de las facturas de un proveedor según su ficha: 07 si está en el criterio de
+    /// caja, 09 si es una adquisición intracomunitaria, 02 si es un agricultor del REAGP y 01 en otro caso.
+    /// </summary>
+    public static string ClaveRegimen(ProveedorDto proveedor)
+    {
+        ArgumentNullException.ThrowIfNull(proveedor);
+        return proveedor.CriterioCaja ? "07" : proveedor.RegimenIva switch
+        {
+            RegimenIvaProveedor.Intracomunitario => "09",
+            RegimenIvaProveedor.Agricultura => "02",
+            _ => "01",
+        };
     }
 
     private static string Recortar(string texto, int maximo) => texto.Length > maximo ? texto[..maximo] : texto;

@@ -4,6 +4,9 @@ import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { INCOTERMS, PORTES_COMPRA } from "../lib/comercioExterior";
+import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
+import type { CondicionPortes, Opcion, Proveedor } from "../lib/tipos";
 
 interface LineaPedido {
   id: string; productoId: string | null; descripcion: string; cantidad: number; precioUnitario: number;
@@ -13,12 +16,12 @@ interface Pedido {
   id: string; estado: string; ejercicio: number; numero: number; numeroCompleto: string;
   proveedorId: string | null; proveedorTexto: string; fecha: string; solicitudOrigenId: string | null;
   total: number; recibidoCompleto: boolean; lineas: LineaPedido[];
+  incoterm?: string | null; portes?: CondicionPortes; transportistaId?: string | null; transportistaNombre?: string | null; observaciones?: string | null;
   /** Gastos (facturas del proveedor) que han facturado el pedido, del primero al último. */
   gastoIds?: string[];
   /** Si hay algo por facturar: lo recibido sin facturar o, si no hay recepciones, el pedido entero. */
   hayQueFacturar?: boolean;
 }
-interface Proveedor { id: string; nombre: string; }
 interface Producto { id: string; referencia: string; nombre: string; precioCompra?: number; }
 interface Almacen { id: string; nombre: string; }
 interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
@@ -27,6 +30,16 @@ interface LineaForm { productoId: string; descripcion: string; cantidad: string;
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 const lineaVacia = (): LineaForm => ({ productoId: "", descripcion: "", cantidad: "1", precioUnitario: "" });
+interface CabeceraForm {
+  proveedorId: string; proveedorTexto: string; fecha: string;
+  incoterm: string; portes: CondicionPortes; transportistaId: string; observaciones: string;
+}
+const cabeceraVacia = (): CabeceraForm => ({ proveedorId: "", proveedorTexto: "", fecha: hoy(), incoterm: "", portes: "NoAplica", transportistaId: "", observaciones: "" });
+const sumarDias = (iso: string, dias: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
 
 /** Con alguna recepción, la factura cubre solo lo recibido y aún sin facturar. */
 function conRecepciones(p: Pedido) {
@@ -48,7 +61,9 @@ export function PedidosCompra() {
   const [error, setError] = useState("");
 
   const [nuevo, setNuevo] = useState(false);
-  const [cab, setCab] = useState({ proveedorId: "", proveedorTexto: "", fecha: hoy() });
+  const [cab, setCab] = useState<CabeceraForm>(cabeceraVacia());
+  const [transportistas, setTransportistas] = useState<Opcion[]>([]);
+  const [tiposIva, setTiposIva] = useState<TipoIvaEmpresa[]>([]);
   const [lineas, setLineas] = useState<LineaForm[]>([lineaVacia()]);
 
   const [detalle, setDetalle] = useState<Pedido | null>(null);
@@ -67,9 +82,31 @@ export function PedidosCompra() {
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
     api.get<Almacen[]>("/inventario/almacenes").then(setAlmacenes).catch(() => setAlmacenes([]));
     api.get<Impuesto[]>("/impuestos").then(setImpuestos).catch(() => setImpuestos([]));
+    api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
+    api.get<Opcion[]>("/transportistas").then((t) => setTransportistas(Array.isArray(t) ? t : [])).catch(() => setTransportistas([]));
   }, [cargar]);
 
   const nombreProv = useMemo(() => new Map(proveedores.map((p) => [p.id, p.nombre])), [proveedores]);
+  const fichaProv = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);
+  const ficha = cab.proveedorId ? fichaProv.get(cab.proveedorId) : undefined;
+  const opcionesIva = useMemo(() => {
+    const catalogo = ivasDeCompra(tiposIva);
+    return catalogo.length ? catalogo : impuestos.length ? impuestos : [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }];
+  }, [tiposIva, impuestos]);
+  const nombreTransportista = (id: string) => transportistas.find((t) => t.id === id)?.nombre;
+
+  /** Al elegir el proveedor, la cabecera toma sus condiciones de compra (se pueden cambiar en este pedido). */
+  function elegirProveedor(id: string) {
+    const p = fichaProv.get(id);
+    setCab((c) => ({
+      ...c,
+      proveedorId: id,
+      incoterm: p?.incoterm ?? "",
+      portes: p?.portes ?? "NoAplica",
+      transportistaId: p?.transportistaHabitualId ?? "",
+      observaciones: p?.observacionesDocumentos ?? "",
+    }));
+  }
   const quienEs = (p: Pedido) => p.proveedorTexto || (p.proveedorId ? nombreProv.get(p.proveedorId) ?? "Proveedor" : "—");
   const prodMap = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
 
@@ -93,10 +130,15 @@ export function PedidosCompra() {
       proveedorId: cab.proveedorId || null,
       proveedorTexto: cab.proveedorId ? null : cab.proveedorTexto.trim() || null,
       fecha: cab.fecha || null,
+      // Vacío viaja vacío (no null) para que no se vuelva a tomar de la ficha lo que se ha quitado aquí.
+      incoterm: cab.incoterm,
+      portes: cab.portes,
+      transportistaId: cab.transportistaId || null,
+      observaciones: cab.observaciones.trim(),
       lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion.trim(), cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0 })),
     }).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setNuevo(false); setCab({ proveedorId: "", proveedorTexto: "", fecha: hoy() }); setLineas([lineaVacia()]);
+    setNuevo(false); setCab(cabeceraVacia()); setLineas([lineaVacia()]);
     toast("Pedido creado.", "ok"); cargar();
   }
 
@@ -107,7 +149,13 @@ export function PedidosCompra() {
     setDetalle(null); cargar();
   }
   function abrirFacturar(p: Pedido) {
-    setFacForm({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "IVA21", porcentajeIrpf: "0" });
+    // IVA e IRPF de la ficha del proveedor: el de su régimen o su IVA por defecto, y su retención.
+    const prov = p.proveedorId ? fichaProv.get(p.proveedorId) : undefined;
+    setFacForm({
+      numeroFacturaProveedor: "", fechaFactura: hoy(),
+      codigoIva: ivaDeCompra(prov, tiposIva) ?? "IVA21",
+      porcentajeIrpf: String(prov?.porcentajeIrpfDefecto ?? 0),
+    });
     setFacturando(p); setDetalle(null);
   }
   async function facturar() {
@@ -164,7 +212,7 @@ export function PedidosCompra() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="pc_prov">Proveedor</label>
-              <select id="pc_prov" value={cab.proveedorId} onChange={(e) => setCab({ ...cab, proveedorId: e.target.value })}>
+              <select id="pc_prov" value={cab.proveedorId} onChange={(e) => elegirProveedor(e.target.value)}>
                 <option value="">— Escribir proveedor —</option>
                 {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
               </select>
@@ -173,6 +221,33 @@ export function PedidosCompra() {
             <div>
               <label htmlFor="pc_fecha">Fecha</label>
               <input id="pc_fecha" type="date" value={cab.fecha} onChange={(e) => setCab({ ...cab, fecha: e.target.value })} />
+              {ficha?.plazoEntregaDias != null && cab.fecha && (
+                <div style={{ fontSize: 12.5, marginTop: 4 }}>Entrega prevista: {fecha(sumarDias(cab.fecha, ficha.plazoEntregaDias))} ({ficha.plazoEntregaDias} días)</div>
+              )}
+            </div>
+            <div>
+              <label htmlFor="pc_portes">Portes</label>
+              <select id="pc_portes" value={cab.portes} onChange={(e) => setCab({ ...cab, portes: e.target.value as CondicionPortes })}>
+                {PORTES_COMPRA.map((p) => (<option key={p.valor} value={p.valor}>{p.nombre}</option>))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pc_incoterm">Incoterm</label>
+              <select id="pc_incoterm" value={cab.incoterm} onChange={(e) => setCab({ ...cab, incoterm: e.target.value })}>
+                <option value="">Sin Incoterm</option>
+                {INCOTERMS.map((i) => (<option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre}</option>))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pc_transp">Transportista</label>
+              <select id="pc_transp" value={cab.transportistaId} onChange={(e) => setCab({ ...cab, transportistaId: e.target.value })}>
+                <option value="">{ficha?.transportistaHabitualId ? "El habitual del proveedor" : "Sin transportista"}</option>
+                {transportistas.filter((t) => t.activo !== false || t.id === cab.transportistaId).map((t) => (<option key={t.id} value={t.id}>{t.nombre}</option>))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pc_obs">Observaciones</label>
+              <input id="pc_obs" maxLength={1000} value={cab.observaciones} onChange={(e) => setCab({ ...cab, observaciones: e.target.value })} />
             </div>
           </div>
           <div style={{ marginTop: 12, marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -201,6 +276,11 @@ export function PedidosCompra() {
             </div>
           ))}
           <div style={{ textAlign: "right", fontWeight: 700, marginTop: 8 }}>Total: {eur(totalNuevo)}</div>
+          {ficha?.pedidoMinimo != null && totalNuevo > 0 && totalNuevo < ficha.pedidoMinimo && (
+            <p role="status" style={{ color: "var(--warn)", textAlign: "right", margin: "6px 0 0" }}>
+              {ficha.nombre} pide un mínimo de {eur(ficha.pedidoMinimo)} por pedido: faltan {eur(ficha.pedidoMinimo - totalNuevo)}.
+            </p>
+          )}
         </Modal>
       )}
 
@@ -215,6 +295,14 @@ export function PedidosCompra() {
               {detalle.estado !== "Cancelado" && detalle.estado !== "Facturado" && <button className="btn small ghost" onClick={() => accion(detalle, "cancelar")}>Cancelar</button>}
             </div>
           </div>
+          {(detalle.incoterm || (detalle.portes && detalle.portes !== "NoAplica") || detalle.transportistaNombre || detalle.observaciones) && (
+            <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", margin: "0 0 12px", fontSize: 13 }}>
+              {detalle.portes && detalle.portes !== "NoAplica" && (<><dt className="muted">Portes</dt><dd style={{ margin: 0 }}>{PORTES_COMPRA.find((p) => p.valor === detalle.portes)?.nombre}</dd></>)}
+              {detalle.incoterm && (<><dt className="muted">Incoterm</dt><dd style={{ margin: 0 }}>{detalle.incoterm}</dd></>)}
+              {(detalle.transportistaNombre || detalle.transportistaId) && (<><dt className="muted">Transportista</dt><dd style={{ margin: 0 }}>{detalle.transportistaNombre ?? nombreTransportista(detalle.transportistaId ?? "")}</dd></>)}
+              {detalle.observaciones && (<><dt className="muted">Observaciones</dt><dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{detalle.observaciones}</dd></>)}
+            </dl>
+          )}
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr style={{ color: "var(--muted)", textAlign: "left" }}>
@@ -262,7 +350,8 @@ export function PedidosCompra() {
             <div>
               <label htmlFor="fac_iva">IVA</label>
               <select id="fac_iva" value={facForm.codigoIva} onChange={(e) => setFacForm({ ...facForm, codigoIva: e.target.value })}>
-                {(impuestos.length ? impuestos : [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }]).map((im) => (<option key={im.codigo} value={im.codigo}>{im.nombre} ({im.porcentaje}%)</option>))}
+                {opcionesIva.map((im) => (<option key={im.codigo} value={im.codigo}>{im.nombre} ({im.porcentaje}%)</option>))}
+                {!opcionesIva.some((im) => im.codigo === facForm.codigoIva) && <option value={facForm.codigoIva}>{facForm.codigoIva}</option>}
               </select>
             </div>
             <div>

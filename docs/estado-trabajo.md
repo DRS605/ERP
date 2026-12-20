@@ -628,6 +628,45 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
       bancos con un identificador de acreedor válido;
     - React: `fichas-terceros.test.tsx` (7 de mandatos), `tesoreria2.test.tsx` (esquema y secuencia) y
       `api.test.ts` (descarga de archivos).
+- **T5a · Proveedor: condiciones de compra y parte fiscal.**
+  - *Antes:*
+    - la ficha de proveedor solo tenía identidad, contacto, bancos, forma de pago y retención;
+    - el gasto ofrecía 4 IVA fijos (21/10/4/0), sin régimen del proveedor y sin su retención;
+    - el pedido de compra no sabía nada del proveedor;
+    - el 347 y el SII trataban igual a todos los proveedores.
+  - *Ahora:*
+    - **condiciones de compra**: pronto pago, portes (pagados/debidos), Incoterm, transportista
+      habitual, plazo de entrega, pedido mínimo, observaciones para pedidos e internas;
+    - **parte fiscal**: régimen de IVA (general, intracomunitario, importación, exento, inversión del
+      sujeto pasivo, REAGP) coherente con país/NIF-IVA/territorio, IVA por defecto del catálogo, criterio
+      de caja y excluir del 347;
+    - el **gasto** toma el IVA del régimen o de la ficha (`IvaDeCompra`) y la retención de la ficha (un 0
+      explícito manda); `gasto.regimen_iva_sin_tipo` si la empresa no tiene un tipo activo de esa clase;
+    - el **pedido de compra** hereda Incoterm, portes, transportista (con nombre) y observaciones; la
+      pantalla muestra la entrega prevista y avisa del mínimo;
+    - al **facturar un pedido** se proponen el IVA y la retención del proveedor;
+    - **347** sin los proveedores excluidos; **SII de recibidas** con clave 07/09/02/01 según la ficha;
+    - `IIvaPorClase` elige el estándar por el orden del catálogo (REAGP12 antes que REAGP105);
+    - importación CSV con las columnas nuevas;
+    - React: ficha con **Compra y pago**, **Fiscal** y **Notas**; Gastos y Pedidos de compra con el IVA
+      del catálogo y los datos del proveedor;
+    - UI clásica: gasto, factura de pedido y pedido con lo de la ficha; selects de IVA y clave sin
+      combo, porque el combo no reflejaba el valor puesto desde el código;
+    - demo: cuatro proveedores (criterio de caja, intracomunitario alemán, asesora con IRPF, agricultor
+      REAGP) y gastos enlazados a ellos;
+    - migración `ProveedorCompraFiscal`, probada ida y vuelta.
+  - *Fuera de T5a, a propósito:*
+    - cuenta de gasto, días de pago y banco propio por empresa (T6);
+    - idioma y divisa del proveedor (Compras);
+    - autorrepercusión del ISP/intracomunitario en el 303 y la clave del 349 (Impuestos);
+    - que el pedido de compra imponga el plazo o el mínimo más allá del aviso (Compras);
+    - la ficha clásica de proveedor, que se retira en T5b.
+  - *Tests:*
+    - unitarios: `ProveedorCompraFiscalTests` (29), `IvaDeCompraTests` (16) y `SiiRecibidasTests`
+      (clave por proveedor);
+    - integración: `ProveedorCompraFiscalTests` (18);
+    - React: `fichas-terceros.test.tsx` y `proveedor-compra.test.tsx`;
+    - UI clásica: `proveedorCompra.test.ts`.
 
 ## Hecho y pusheado (últimos incrementos)
 

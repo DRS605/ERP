@@ -216,28 +216,46 @@ for ($i = 0; $i -lt $facturas.Count; $i++) {
 }
 Paso "$cobradas cobros (1 parcial; 2 facturas quedan pendientes en cartera)"
 
-# 7) Gastos repartidos por el anio.
+# 7) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido minimo) y
+#    regimen de IVA, que deciden el IVA y la retencion que se proponen en sus gastos y pedidos.
+Write-Host "Proveedores"
+$proveedores = @{}
+$proveedores.papeleria = (Call POST "/proveedores" @{ nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00." }).id
+$proveedores.muller = (Call POST "/proveedores" @{ nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
+$proveedores.asesora = (Call POST "/proveedores" @{ nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
+$proveedores.agricultor = (Call POST "/proveedores" @{ nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H02" }).id
+Paso "4 proveedores: criterio de caja con pedido minimo, intracomunitario (INTRA), asesora con IRPF 15 % y agricultor en REAGP"
+
+# 8) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 Write-Host "Gastos"
 $gastos = @(
-    @(1, "Alquiler oficina enero", 400),
-    @(2, "Suministros", 120),
-    @(3, "Software (suscripciones)", 90),
-    @(4, "Alquiler oficina abril", 400),
-    @(5, "Material de oficina", 65),
-    @(6, "Asesoria trimestral", 180),
-    @(7, "Publicidad online", 250),
-    @(8, "Formacion externa", 300)
+    @(1, "Alquiler oficina enero", 400, "IVA21", $null),
+    @(2, "Suministros", 120, "IVA21", $null),
+    @(3, "Software (suscripciones)", 90, "IVA21", $null),
+    @(3, "Recambios de la envasadora", 850, $null, "muller"),
+    @(4, "Alquiler oficina abril", 400, "IVA21", $null),
+    @(4, "Naranja para zumo (campana)", 1200, $null, "agricultor"),
+    @(5, "Material de oficina", 65, $null, "papeleria"),
+    @(6, "Asesoria trimestral", 180, $null, "asesora"),
+    @(7, "Publicidad online", 250, "IVA21", $null),
+    @(8, "Formacion externa", 300, "IVA21", $null)
 )
 $nGastos = 0
 foreach ($g in $gastos) {
     if ($g[0] -gt $mesActual) { continue }
     $fecha = "{0:D4}-{1:D2}-05" -f $anio, $g[0]
-    Call POST "/gastos" @{ concepto = $g[1]; baseImponible = $g[2]; codigoIva = "IVA21"; fecha = $fecha } | Out-Null
+    $cuerpo = @{ concepto = $g[1]; baseImponible = $g[2]; fecha = $fecha }
+    if ($g[3]) { $cuerpo.codigoIva = $g[3] }
+    if ($g[4]) {
+        $cuerpo.proveedorId = $proveedores[$g[4]]
+        $cuerpo.numeroFacturaProveedor = "{0:D2}-{1:D3}" -f $g[0], ($nGastos + 1)
+    }
+    Call POST "/gastos" $cuerpo | Out-Null
     $nGastos++
 }
-Paso "$nGastos gastos"
+Paso "$nGastos gastos (4 de proveedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su IRPF)"
 
-# 8) Una factura recurrente (para la vista de facturacion periodica).
+# 9) Una factura recurrente (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"
 if ($mesActual -eq 12) { $proxAnio = $anio + 1; $proxMes = 1 } else { $proxAnio = $anio; $proxMes = $mesActual + 1 }

@@ -47,6 +47,10 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     public const int LongitudMaximaTipo = 80;
     public const int LongitudMaximaCodigo = 12;
     public const decimal IrpfMaximo = 60m;
+    public const int LongitudMaximaObservaciones = 2000;
+    public const int LongitudMaximaObservacionesDocumentos = 1000;
+    public const int LongitudMaximaCodigoIva = 20;
+    public const int PlazoEntregaMaximo = 365;
 
     private Proveedor(Guid id)
         : base(id, Guid.Empty)
@@ -146,6 +150,180 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
+
+    // ---- Condiciones de compra (T5a) ----
+
+    /// <summary>Descuento por pronto pago que concede el proveedor (0–100 %).</summary>
+    public decimal DescuentoProntoPago { get; private set; }
+
+    /// <summary>Quién paga el transporte de lo que se le compra. Lo toma el pedido de compra si no indica otro.</summary>
+    public CondicionPortes Portes { get; private set; }
+
+    /// <summary>Incoterm 2020 habitual (EXW, FCA, DAP…). Lo toma el pedido de compra si no indica otro.</summary>
+    public string? Incoterm { get; private set; }
+
+    /// <summary>Transportista con el que suele llegar su mercancía. Lo toma el pedido de compra si no indica otro.</summary>
+    public Guid? TransportistaHabitualId { get; private set; }
+
+    /// <summary>Días que suele tardar en servir desde el pedido (0–365). Null = no se sabe.</summary>
+    public int? PlazoEntregaDias { get; private set; }
+
+    /// <summary>Importe mínimo de pedido que acepta (sin IVA). Null = sin mínimo.</summary>
+    public decimal? PedidoMinimo { get; private set; }
+
+    /// <summary>Texto que se copia en las observaciones de sus pedidos (instrucciones de entrega, referencias…).</summary>
+    public string? ObservacionesDocumentos { get; private set; }
+
+    /// <summary>Notas internas de la ficha: no salen en ningún documento.</summary>
+    public string? Observaciones { get; private set; }
+
+    // ---- Fiscal (T5a) ----
+
+    /// <summary>Régimen de IVA de lo que se le compra (general, intracomunitario, importación, exento, ISP o REAGP).</summary>
+    public RegimenIvaProveedor RegimenIva { get; private set; }
+
+    /// <summary>
+    /// Código del tipo de IVA que se propone en sus gastos (IVA21, IVA10, IVA4…, del catálogo de la empresa).
+    /// Null = el general, o el de la clase de su régimen si no es el general.
+    /// </summary>
+    public string? CodigoIvaDefecto { get; private set; }
+
+    /// <summary>
+    /// ¿Está acogido al régimen especial del criterio de caja (arts. 163 decies y ss. LIVA)? Sus facturas
+    /// recibidas se declaran en el SII con la clave 07 y su IVA no se deduce hasta pagarlas.
+    /// </summary>
+    public bool CriterioCaja { get; private set; }
+
+    /// <summary>¿Queda fuera del modelo 347 aunque supere el umbral (p. ej. operaciones ya declaradas en otro modelo)?</summary>
+    public bool ExcluirModelo347 { get; private set; }
+
+    /// <summary>
+    /// Fija cómo se le compra por defecto: pronto pago, portes, Incoterm, plazo de entrega, pedido mínimo y las
+    /// observaciones que se copian en sus pedidos.
+    /// </summary>
+    public Resultado EstablecerCondicionesCompra(decimal descuentoProntoPago, CondicionPortes portes, string? incoterm, int? plazoEntregaDias, decimal? pedidoMinimo,
+        string? observacionesDocumentos)
+    {
+        if (descuentoProntoPago is < 0m or > 100m)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.pronto_pago_invalido", "El descuento por pronto pago va de 0 a 100 %."));
+        }
+
+        if (!Enum.IsDefined(portes))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.portes_invalidos", "La condición de portes no es válida: sin indicar, pagados o debidos."));
+        }
+
+        var codigo = Incoterms.Normalizar(incoterm);
+        if (!Incoterms.EsValido(codigo))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.incoterm_invalido", $"«{incoterm!.Trim()}» no es un Incoterm 2020: usa {string.Join(", ", Incoterms.Todos.Keys)}."));
+        }
+
+        if (plazoEntregaDias is < 0 or > PlazoEntregaMaximo)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.plazo_entrega_invalido", $"El plazo de entrega va de 0 a {PlazoEntregaMaximo} días."));
+        }
+
+        if (pedidoMinimo is < 0m)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.pedido_minimo_invalido", "El pedido mínimo no puede ser negativo."));
+        }
+
+        var texto = Texto(observacionesDocumentos);
+        if (texto is { Length: > LongitudMaximaObservacionesDocumentos })
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.observaciones_documentos_largas",
+                $"Las observaciones para sus pedidos admiten hasta {LongitudMaximaObservacionesDocumentos} caracteres."));
+        }
+
+        DescuentoProntoPago = Math.Round(descuentoProntoPago, 2, MidpointRounding.AwayFromZero);
+        Portes = portes;
+        Incoterm = codigo;
+        PlazoEntregaDias = plazoEntregaDias;
+        PedidoMinimo = pedidoMinimo is > 0m ? Math.Round(pedidoMinimo.Value, 2, MidpointRounding.AwayFromZero) : null;
+        ObservacionesDocumentos = texto;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Transportista habitual (null o vacío = ninguno).</summary>
+    public void EstablecerTransportistaHabitual(Guid? transportistaId) =>
+        TransportistaHabitualId = transportistaId is { } t && t != Guid.Empty ? t : null;
+
+    /// <summary>Notas internas del proveedor (vacío = sin notas).</summary>
+    public Resultado EstablecerObservaciones(string? observaciones)
+    {
+        var texto = Texto(observaciones);
+        if (texto is { Length: > LongitudMaximaObservaciones })
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.observaciones_largas", $"Las observaciones admiten hasta {LongitudMaximaObservaciones} caracteres."));
+        }
+
+        Observaciones = texto;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Fija el régimen de IVA de sus compras, el IVA por defecto, el criterio de caja y si queda fuera del 347.
+    /// Se llama con el domicilio y el NIF-IVA ya puestos: el intracomunitario pide NIF-IVA y un país de la UE
+    /// distinto de España; la importación, un proveedor de fuera de la UE o de Canarias, Ceuta o Melilla; el
+    /// REAGP y el criterio de caja, un proveedor español.
+    /// </summary>
+    public Resultado EstablecerFiscal(RegimenIvaProveedor regimenIva, string? codigoIvaDefecto, bool criterioCaja, bool excluirModelo347)
+    {
+        if (!Enum.IsDefined(regimenIva))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.regimen_iva_invalido",
+                "El régimen de IVA no es válido: general, intracomunitario, importación, exento, inversión del sujeto pasivo o agricultura (REAGP)."));
+        }
+
+        var pais = PaisesUe.Normalizar(Direccion.Pais);
+        var espanol = (pais.Length == 0 || pais == "ES") && !PaisesUe.FueraDelTerritorioIva(pais, Direccion.CodigoPostal);
+        if (regimenIva == RegimenIvaProveedor.Intracomunitario)
+        {
+            var paisOperador = pais.Length > 0 ? pais : PaisesUe.Normalizar(NifIva is { Length: >= 2 } n ? n[..2] : null);
+            if (NifIva is null || paisOperador == "ES" || !PaisesUe.Contiene(paisOperador))
+            {
+                return Resultado.Fallo(Error.Validacion("proveedor.regimen_intracomunitario",
+                    "Para comprarle como intracomunitario el proveedor necesita NIF-IVA y estar en otro país de la UE."));
+            }
+        }
+
+        if (regimenIva == RegimenIvaProveedor.Importacion && !PaisesUe.FueraDelTerritorioIva(pais, Direccion.CodigoPostal))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.regimen_importacion",
+                "La importación es para proveedores de fuera de la UE o de Canarias, Ceuta o Melilla: revisa el país o el código postal."));
+        }
+
+        if (regimenIva == RegimenIvaProveedor.Agricultura && !espanol)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.regimen_agricultura",
+                "El régimen especial de la agricultura (REAGP) es para agricultores, ganaderos o pescadores de la península o Baleares."));
+        }
+
+        if (criterioCaja && (!espanol || regimenIva != RegimenIvaProveedor.General))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.criterio_caja",
+                "El criterio de caja es un régimen del IVA español: solo vale para un proveedor de la península o Baleares en régimen general."));
+        }
+
+        var codigo = NormalizarCodigoIva(codigoIvaDefecto);
+        if (codigo is not null && (codigo.Length > LongitudMaximaCodigoIva || !codigo.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.')))
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.iva_defecto_invalido",
+                $"«{codigoIvaDefecto!.Trim()}» no es un código de tipo de IVA (p. ej. IVA21, IVA10, IVA4)."));
+        }
+
+        RegimenIva = regimenIva;
+        CodigoIvaDefecto = codigo;
+        CriterioCaja = criterioCaja;
+        ExcluirModelo347 = excluirModelo347;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Código de tipo de IVA en mayúsculas y sin espacios (vacío = null).</summary>
+    public static string? NormalizarCodigoIva(string? codigo) =>
+        string.IsNullOrWhiteSpace(codigo) ? null : codigo.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
     /// <summary>Establece el tipo/categoría del proveedor (se recorta; vacío = sin tipo).</summary>
     /// <summary>Fija el código de proveedor (dígitos, sin ceros a la izquierda; vacío = sin código).</summary>
@@ -299,6 +477,10 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     }
 
     private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    /// <summary>Texto libre: sin espacios sobrantes al principio y al final, con los saltos de línea de Windows unificados.</summary>
+    private static string? Texto(string? valor) =>
+        string.IsNullOrWhiteSpace(valor) ? null : valor.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
 
     private static string? NormalizarIva(string? nifIva) =>
         string.IsNullOrWhiteSpace(nifIva) ? null : nifIva.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();

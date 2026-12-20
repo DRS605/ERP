@@ -105,7 +105,7 @@ describe("Informes: hub de reporting", () => {
     expect(screen.getByText("46")).toBeInTheDocument();
     expect(screen.getByText(/2 documentos con retención de IRPF quedan fuera/)).toBeInTheDocument();
     expect(screen.getByText(/1 documento con un tercero de fuera de España queda fuera/)).toBeInTheDocument();
-    expect(screen.getByText(/3 facturas de clientes marcados «Excluir del modelo 347» en su ficha quedan fuera/)).toBeInTheDocument();
+    expect(screen.getByText(/3 documentos de terceros marcados «Excluir del modelo 347» en su ficha quedan fuera/)).toBeInTheDocument();
     expect(screen.getByText(/1 tercero sin provincia \(Taller sin ficha\)/)).toBeInTheDocument();
   });
 

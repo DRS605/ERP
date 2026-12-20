@@ -167,11 +167,12 @@ export function pestanaDeError(mensaje: string, porDefecto = "datos"): string {
   if (m.startsWith("dirección")) return "direcciones";
   if (m.includes("iban") || m.includes("mandato") || m.includes("bic") || m.startsWith("cuenta") || m.startsWith("la cuenta") || m.includes("predeterminada para")) return "bancos";
   if (m.includes("dir3") || m.includes("irpf") || m.includes("retención") || m.includes("recargo")
-    || m.includes("régimen de iva") || m.includes("intracomunitario") || m.includes("exportación") || m.includes("347")) return "fiscal";
+    || m.includes("régimen de iva") || m.includes("intracomunitario") || m.includes("exportación") || m.includes("importación") || m.includes("347")
+    || m.includes("criterio de caja") || m.includes("reagp") || m.includes("tipo de iva")) return "fiscal";
   if (m.includes("código postal") || m.includes("provincia")) return "datos";
   if (m.includes("email") || m.includes("correo") || m.includes("teléfono") || m.includes("móvil") || m.includes("fax") || m.includes("web")) return "contacto";
   if (m.includes("observaciones")) return "notas";
   if (m.includes("riesgo") || m.includes("tarifa") || m.includes("comercial") || m.includes("forma de pago") || m.includes("zona") || m.includes("transportista")
-    || m.includes("pronto pago") || m.includes("portes") || m.includes("incoterm")) return "comercial";
+    || m.includes("pronto pago") || m.includes("portes") || m.includes("incoterm") || m.includes("plazo de entrega") || m.includes("pedido mínimo")) return "comercial";
   return porDefecto;
 }

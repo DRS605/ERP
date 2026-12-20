@@ -1,5 +1,6 @@
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Dominio;
 
@@ -10,7 +11,7 @@ public sealed record FilaImportacionProveedor(int Fila, DatosProveedor Datos);
 
 /// <summary>
 /// Caso de uso: importar proveedores por lotes (desde CSV). Valida cada fila con las mismas reglas que el
-/// alta manual (nombre, IRPF, NIF y código); en previsualización no persiste, y al confirmar da de alta
+/// alta manual (nombre, IRPF, NIF, código, condiciones de compra y datos fiscales); en previsualización no persiste, y al confirmar da de alta
 /// las filas correctas en una sola transacción, cada una con su sujeto (el del mismo NIF si ya existe) y
 /// su código (el indicado o el siguiente libre). Las filas con error se devuelven con su línea y motivo.
 /// </summary>
@@ -21,14 +22,19 @@ public sealed class ImportarProveedores
     private readonly CuentasBancariasSujeto _cuentas;
     private readonly IUnidadDeTrabajoTerceros _unidadDeTrabajo;
     private readonly IReloj _reloj;
+    private readonly IContextoEmpresa? _contexto;
+    private readonly IResolverIvaBasico? _resolverIva;
 
-    public ImportarProveedores(IRepositorioProveedores proveedores, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj)
+    public ImportarProveedores(IRepositorioProveedores proveedores, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas, IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj,
+        IContextoEmpresa? contexto = null, IResolverIvaBasico? resolverIva = null)
     {
         _proveedores = proveedores;
         _identidad = identidad;
         _cuentas = cuentas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _contexto = contexto;
+        _resolverIva = resolverIva;
     }
 
     public async Task<ResultadoImportacion> EjecutarAsync(
@@ -48,6 +54,14 @@ public sealed class ImportarProveedores
             if (proveedor.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, proveedor.Error.Mensaje));
+                continue;
+            }
+
+            // Condiciones de compra, notas y datos fiscales, con las mismas reglas que la ficha.
+            var condiciones = await CondicionesProveedor.AplicarAsync(proveedor.Valor, d, _contexto, _resolverIva, ct).ConfigureAwait(false);
+            if (condiciones.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, condiciones.Error.Mensaje));
                 continue;
             }
 

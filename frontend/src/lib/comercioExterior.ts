@@ -23,3 +23,10 @@ export const PORTES: ReadonlyArray<{ valor: CondicionPortes; nombre: string }> =
   { valor: "Pagados", nombre: "Pagados (los paga la empresa)" },
   { valor: "Debidos", nombre: "Debidos (los paga el cliente)" },
 ];
+
+/** Portes en las compras: el punto de vista es el nuestro (quien compra). */
+export const PORTES_COMPRA: ReadonlyArray<{ valor: CondicionPortes; nombre: string }> = [
+  { valor: "NoAplica", nombre: "No se indican" },
+  { valor: "Pagados", nombre: "Pagados (los paga el proveedor)" },
+  { valor: "Debidos", nombre: "Debidos (los pagamos nosotros)" },
+];

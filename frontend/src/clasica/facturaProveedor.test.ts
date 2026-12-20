@@ -80,7 +80,8 @@ describe("Interfaz clásica: factura del proveedor y clave de retención", () =>
 
   it("«Facturar pedido» envía el nº y la fecha de la factura del proveedor", async () => {
     ui.responder("/compras/pedidos/pc1/facturar", { cuerpo: {} });
-    ui.win.modalFacturarPedido("pc1");
+    await ui.win.modalFacturarPedido("pc1");
+    await ui.esperar();
     poner("fac_num", "E-7781");
     poner("fac_fecha", "2026-03-20");
     await guardar();

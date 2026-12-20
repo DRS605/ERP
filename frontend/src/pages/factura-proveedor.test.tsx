@@ -133,11 +133,13 @@ describe("Factura del proveedor y clave de retención", () => {
     fireEvent.click(await screen.findByText("Facturar lo recibido"));
     cambiar("Nº factura del proveedor", "E-7781");
     cambiar("Fecha de la factura", "2026-03-20");
+    // La retención se propone de la ficha del proveedor (19 %).
+    expect((screen.getByLabelText("IRPF (%)") as HTMLInputElement).value).toBe("19");
     cambiar("IVA", "IVA10");
     fireEvent.click(screen.getByText("Registrar factura"));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc1/facturar", {
-      codigoIva: "IVA10", porcentajeIrpf: 0, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20",
+      codigoIva: "IVA10", porcentajeIrpf: 19, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20",
     }));
   });
 });

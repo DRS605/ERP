@@ -112,7 +112,33 @@ export interface Proveedor {
   sujetoId?: string | null;
   creadoEn?: string | null;
   actualizadoEn?: string | null;
+  /** % de descuento por pronto pago que nos concede. */
+  descuentoProntoPago?: number;
+  /** Quién paga el transporte de sus envíos. */
+  portes?: CondicionPortes;
+  /** Incoterm 2020 habitual de sus envíos. */
+  incoterm?: string | null;
+  transportistaHabitualId?: string | null;
+  /** Días que tarda en servir desde el pedido. */
+  plazoEntregaDias?: number | null;
+  /** Importe mínimo que admite por pedido (null = sin mínimo). */
+  pedidoMinimo?: number | null;
+  /** Texto que se propone en las observaciones de los pedidos que se le hacen. */
+  observacionesDocumentos?: string | null;
+  /** Notas internas de la ficha. */
+  observaciones?: string | null;
+  /** Régimen de IVA de sus facturas: fuera del general fija el IVA que se propone en sus gastos. */
+  regimenIva?: RegimenIvaProveedor;
+  /** Tipo de IVA que se propone en sus gastos (null = el de su régimen o el general de la empresa). */
+  codigoIvaDefecto?: string | null;
+  /** Acogido al régimen especial del criterio de caja (clave 07 en el SII). */
+  criterioCaja?: boolean;
+  /** Sus facturas no entran en el modelo 347. */
+  excluirModelo347?: boolean;
 }
+
+/** Régimen de IVA de las compras a un proveedor (mismos valores que RegimenIvaProveedor del servidor). */
+export type RegimenIvaProveedor = "General" | "Intracomunitario" | "Importacion" | "Exento" | "InversionSujetoPasivo" | "Agricultura";
 
 /** Elemento de un maestro auxiliar para los desplegables de las fichas (comercial, tarifa, zona…). */
 export interface Opcion {

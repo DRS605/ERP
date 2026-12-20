@@ -65,6 +65,141 @@ retiene: `G01`…`G03`, `H01`…`H04` (111 y 190) o `ARR` (alquiler, 115); vací
 clave que no existe da 400 `retencion.clave_invalida`. Ver
 [modelos de retenciones](modelos-retenciones-irpf.md).
 
+La ficha lleva además sus **condiciones de compra** y su **parte fiscal** (T5a, sección siguiente).
+
+## Proveedor: condiciones de compra y parte fiscal (T5a)
+
+La ficha de proveedor guarda cómo se le compra y cómo tributa lo que se le compra. Los gastos, los
+pedidos de compra, el 347 y el SII lo toman de aquí.
+
+### Condiciones de compra
+
+| Dato | Campo | Reglas |
+|---|---|---|
+| Descuento por pronto pago | `DescuentoProntoPago` | de 0 a 100 %, con 2 decimales (`proveedor.pronto_pago_invalido`) |
+| Portes | `Portes` | `NoAplica` · `Pagados` (los paga el proveedor) · `Debidos` (los pagamos nosotros) (`proveedor.portes_invalidos`) |
+| Incoterm | `Incoterm` | Incoterm 2020, en mayúsculas; vacío = ninguno (`proveedor.incoterm_invalido`) |
+| Transportista habitual | `TransportistaHabitualId` | del maestro de transportistas; vacío = ninguno |
+| Plazo de entrega | `PlazoEntregaDias` | días de 0 a 365; vacío = sin indicar (`proveedor.plazo_entrega_invalido`) |
+| Pedido mínimo | `PedidoMinimo` | importe ≥ 0; 0 se guarda como «sin mínimo» (`proveedor.pedido_minimo_invalido`) |
+| Observaciones para pedidos | `ObservacionesDocumentos` | hasta 1000 caracteres; se proponen en sus pedidos de compra |
+| Observaciones internas | `Observaciones` | hasta 2000 caracteres; no salen en ningún documento |
+
+### Parte fiscal
+
+| Dato | Campo | Reglas |
+|---|---|---|
+| Régimen de IVA | `RegimenIva` | `General` · `Intracomunitario` · `Importacion` · `Exento` · `InversionSujetoPasivo` · `Agricultura` (REAGP) |
+| IVA por defecto | `CodigoIvaDefecto` | un código del catálogo de **Tipos de IVA** de la empresa (`proveedor.iva_desconocido` si no existe; `proveedor.iva_defecto_invalido` si no tiene forma de código) |
+| Criterio de caja | `CriterioCaja` | régimen especial del criterio de caja (RECC) del proveedor |
+| Excluir del 347 | `ExcluirModelo347` | sus facturas no entran en el modelo 347 |
+
+Coherencias que se comprueban al guardar:
+
+- **Intracomunitario:** NIF-IVA y un país de la UE distinto de España (`proveedor.regimen_intracomunitario`).
+- **Importación:** fuera del territorio IVA: fuera de la UE, o Canarias, Ceuta o Melilla por código
+  postal 35, 38, 51 o 52 (`proveedor.regimen_importacion`). La regla es `PaisesUe.FueraDelTerritorioIva`,
+  la misma que usa el régimen de exportación del cliente.
+- **Agricultura (REAGP):** un agricultor, ganadero o pescador de la península o Baleares
+  (`proveedor.regimen_agricultura`).
+- **Criterio de caja:** solo con régimen general y un proveedor español (`proveedor.criterio_caja`).
+- Si algo falla, la ficha no cambia nada.
+
+### Qué toman los documentos
+
+| Documento | Lo que se deja vacío se toma de la ficha |
+|---|---|
+| Gasto (`POST /gastos`) | el **IVA** (`IvaDeCompra`, ver abajo) y la **retención de IRPF** (`PorcentajeIrpf` ahora es opcional: sin enviar = la de la ficha; un `0` explícito = sin retención) |
+| Pedido de compra (`POST /compras/pedidos`) | Incoterm, portes, transportista (con su nombre del maestro) y observaciones |
+| Factura de un pedido (React y clásica) | la pantalla propone el IVA y la retención de la ficha |
+
+**IVA que se propone en un gasto** (`Gastos.Aplicacion.IvaDeCompra`):
+
+| Régimen | IVA propuesto |
+|---|---|
+| General | su IVA por defecto; sin él, el general de la empresa |
+| Intracomunitario | `INTRA` (clase Intracomunitario) |
+| Importación | `NOSUJETO`: la factura del proveedor extranjero no lleva IVA español; el IVA de la importación va en el DUA |
+| Exento | `IVA0` |
+| Inversión del sujeto pasivo | `ISP` |
+| Agricultura | `REAGP12` (o `REAGP105` si es su IVA por defecto) |
+
+Fuera del régimen general, su IVA por defecto solo manda si es de la **clase** del régimen. Si no, se
+toma el tipo estándar de esa clase y, si la empresa lo desactivó, el primero activo. Si la empresa no
+tiene ningún tipo activo de esa clase, el gasto se rechaza con `gasto.regimen_iva_sin_tipo`, que dice
+qué crear o reactivar en Tipos de IVA. `IIvaPorClase` elige el estándar por el orden del catálogo
+(antes, por orden alfabético; para el REAGP salía el 10,5 % en vez del 12 %).
+
+En el pedido de compra, los portes `NoAplica`, un Incoterm `null` y un transportista sin id ni nombre
+significan «lo de la ficha». Un Incoterm o unas observaciones vacíos (`""`) quedan vacíos. Un
+transportista indicado manda: si llega solo con id, su nombre se busca en el maestro. Un transportista
+habitual que ya no existe en el maestro se descarta.
+
+### Otros usos
+
+- **Modelo 347:** las compras a un proveedor «Excluir del modelo 347» quedan fuera y se cuentan en
+  `DocumentosExcluidosFicha`, igual que con los clientes.
+- **SII de recibidas:** la clave de régimen (`ClaveRegimenEspecialOTrascendencia`) sale de la ficha:
+  `07` criterio de caja, `09` adquisición intracomunitaria, `02` REAGP y `01` en otro caso
+  (`FacturasRecibidas.ClaveRegimen`).
+- **Importación CSV** (`POST /proveedores/importar`): admite `observaciones`, `observaciones documentos`,
+  `pronto pago`, `portes`, `incoterm`, `plazo entrega`, `pedido minimo`, `regimen iva` (general,
+  intracomunitario, importación, exento, ISP, REAGP/agricultura), `iva` (21, 10 %, IVA10, INTRA,
+  REAGP12…), `criterio caja` y `excluir 347`. Una fila incoherente lleva su error.
+
+### Pantallas
+
+- **Ficha React:**
+  - **Compra y pago**: además del medio y la forma de pago y el límite de crédito, pronto pago,
+    pedido mínimo, portes, Incoterm, plazo de entrega y transportista habitual;
+  - **Fiscal**: régimen de IVA, IVA por defecto (solo los tipos de la clase del régimen; en el general,
+    los españoles), retención y clave, criterio de caja (solo en régimen general) y excluir del 347. Al
+    cambiar de régimen se descarta un IVA por defecto que ya no encaja;
+  - pestaña **Notas** con las dos observaciones;
+  - la validación local (pronto pago, plazo y pedido mínimo) y los errores del servidor llevan a su pestaña.
+- **Gasto React:** el IVA se elige del catálogo de la empresa (antes solo 21/10/4/0), sin los tipos que
+  solo sirven para vender. Al elegir el proveedor se proponen su IVA y su retención, también un 0.
+- **Pedido de compra React:** la cabecera lleva portes, Incoterm, transportista y observaciones, que se
+  rellenan con los del proveedor. Muestra la entrega prevista (fecha + plazo) y avisa si el pedido no
+  llega a su mínimo. El detalle enseña la cabecera. Al facturar se proponen el IVA y la retención de la ficha.
+- **UI clásica:**
+  - el gasto propone IVA y retención del proveedor;
+  - la factura de un pedido, también;
+  - el pedido enseña las condiciones que tomará de la ficha y pide confirmación si no llega al mínimo.
+  - La ficha clásica de proveedor no muestra estos campos (se retira en T5b), pero no los borra: su PUT es parcial.
+
+### Persistencia y tests
+
+- **Persistencia:** la tabla `terceros.proveedor` gana estas columnas:
+  - `descuento_pronto_pago` numeric(5,2);
+  - `portes` (texto, `NoAplica` en los que ya existían);
+  - `incoterm`, `transportista_habitual_id`, `plazo_entrega_dias`;
+  - `pedido_minimo` numeric(14,2);
+  - `observaciones_documentos`, `observaciones`;
+  - `regimen_iva` (texto, `General`), `codigo_iva_defecto`;
+  - `criterio_caja`, `excluir_modelo_347`.
+
+  Migración `ProveedorCompraFiscal`, probada ida y vuelta.
+- **Unitarios:**
+  - `ProveedorCompraFiscalTests` (29: rangos, normalización, coherencia de cada régimen, no cambia nada si algo falla);
+  - `IvaDeCompraTests` (16);
+  - `SiiRecibidasTests` (clave de régimen por proveedor).
+- **Integración:** `ProveedorCompraFiscalTests` (18):
+  - ficha y PUT parcial;
+  - 400 con su código;
+  - IVA desconocido al crear y al editar;
+  - gasto con el IVA de la ficha o del régimen, y el explícito manda;
+  - IRPF de la ficha y 0 explícito;
+  - régimen sin tipo activo;
+  - pedido que hereda y explícito que manda;
+  - 347;
+  - SII 07/09;
+  - importación CSV.
+- **React:**
+  - `fichas-terceros.test.tsx`: pestañas, envío de todo, régimen que filtra el IVA y quita el criterio de caja, plazo fuera de rango;
+  - `proveedor-compra.test.tsx`: regla de IVA, gasto, pedido con condiciones y mínimo, factura del pedido.
+- **UI clásica:** `clasica/proveedorCompra.test.ts`.
+
 ## Sujetos (identidad fiscal raíz) y roles
 
 Hasta ahora `Cliente` y `Proveedor` eran entidades planas e independientes: el mismo NIF que compra y

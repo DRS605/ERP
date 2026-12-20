@@ -23,6 +23,15 @@ Un gasto es la factura que expidió el proveedor, así que guarda cómo la ident
   proveedor y, si tampoco, **G01**. Sin retención no hay clave. Una clave que no existe da
   `retencion.clave_invalida` (400).
 
+**IVA y retención de la ficha del proveedor (T5a).** Con un proveedor de ficha, lo que no se indica se
+toma de su ficha:
+- **`CodigoIva`** sin enviar: el que toca por su régimen de IVA (`IvaDeCompra`: su IVA por defecto en
+  el régimen general; INTRA, NOSUJETO, IVA0, ISP o REAGP12 en los demás). Si la empresa no tiene un
+  tipo activo de esa clase: `gasto.regimen_iva_sin_tipo` (400).
+- **`PorcentajeIrpf`** sin enviar: su retención por defecto. Un `0` explícito es «sin retención».
+
+Detalle en [Terceros · Proveedor: condiciones de compra y parte fiscal](terceros.md#proveedor-condiciones-de-compra-y-parte-fiscal-t5a).
+
 Una factura con varios tipos de IVA se registra como un gasto por tipo, todos con el mismo nº, NIF
 y fecha: el SII los agrupa en un registro. El **concepto** ya no lleva el nº de la factura (la
 recepción de facturas lo pone como «Factura de {proveedor}» y el pedido de compra como «Compra a

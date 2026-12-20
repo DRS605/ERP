@@ -213,27 +213,54 @@ def main():
         cobradas += 1
     paso(f"{cobradas} cobros (1 parcial; 2 facturas quedan pendientes en cartera)")
 
-    # 7) Gastos repartidos por el año.
+    # 7) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido mínimo) y
+    #    régimen de IVA, que deciden el IVA y la retención que se proponen en sus gastos y pedidos.
+    print("Proveedores")
+    proveedores = {}
+    for clave, datos in [
+        ("papeleria", {"nombre": "Papelería Turia SL", "nifFiscal": "A11111119", "email": "pedidos@papeleriaturia.example",
+                       "codigoIvaDefecto": "IVA21", "criterioCaja": True, "portes": "Pagados", "plazoEntregaDias": 2, "pedidoMinimo": 60,
+                       "observacionesDocumentos": "Entregar en recepción, de 9:00 a 14:00."}),
+        ("muller", {"nombre": "Maschinenbau Müller GmbH", "nifIva": "DE123456789", "pais": "DE", "poblacion": "Stuttgart",
+                    "regimenIva": "Intracomunitario", "incoterm": "FCA", "portes": "Debidos", "plazoEntregaDias": 21,
+                    "observacionesDocumentos": "Indicar el nº de máquina en cada pedido de recambios."}),
+        ("asesora", {"nombre": "Laura Gómez Asesora Fiscal", "nifFiscal": "22222222J", "esAcreedor": True,
+                     "porcentajeIrpfDefecto": 15, "claveRetencion": "G01"}),
+        ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
+                        "porcentajeIrpfDefecto": 2, "claveRetencion": "H02"}),
+    ]:
+        proveedores[clave] = llamar("POST", "/proveedores", datos)["id"]
+    paso("4 proveedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), asesora con IRPF 15 % y agricultor en REAGP")
+
+    # 8) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     print("Gastos")
     gastos = [
-        (1, "Alquiler oficina enero", 400, "IVA21"),
-        (2, "Suministros", 120, "IVA21"),
-        (3, "Software (suscripciones)", 90, "IVA21"),
-        (4, "Alquiler oficina abril", 400, "IVA21"),
-        (5, "Material de oficina", 65, "IVA21"),
-        (6, "Asesoría trimestral", 180, "IVA21"),
-        (7, "Publicidad online", 250, "IVA21"),
-        (8, "Formación externa", 300, "IVA21"),
+        (1, "Alquiler oficina enero", 400, "IVA21", None),
+        (2, "Suministros", 120, "IVA21", None),
+        (3, "Software (suscripciones)", 90, "IVA21", None),
+        (3, "Recambios de la envasadora", 850, None, "muller"),
+        (4, "Alquiler oficina abril", 400, "IVA21", None),
+        (4, "Naranja para zumo (campaña)", 1200, None, "agricultor"),
+        (5, "Material de oficina", 65, None, "papeleria"),
+        (6, "Asesoría trimestral", 180, None, "asesora"),
+        (7, "Publicidad online", 250, "IVA21", None),
+        (8, "Formación externa", 300, "IVA21", None),
     ]
     n_gastos = 0
-    for mes, concepto, base, iva in gastos:
+    for mes, concepto, base, iva, proveedor in gastos:
         if mes > mes_actual:
             continue
-        llamar("POST", "/gastos", {"concepto": concepto, "baseImponible": base, "codigoIva": iva, "fecha": f"{anio}-{mes:02d}-05"})
+        cuerpo = {"concepto": concepto, "baseImponible": base, "fecha": f"{anio}-{mes:02d}-05"}
+        if iva:
+            cuerpo["codigoIva"] = iva
+        if proveedor:
+            cuerpo["proveedorId"] = proveedores[proveedor]
+            cuerpo["numeroFacturaProveedor"] = f"{mes:02d}-{n_gastos + 1:03d}"
+        llamar("POST", "/gastos", cuerpo)
         n_gastos += 1
-    paso(f"{n_gastos} gastos")
+    paso(f"{n_gastos} gastos (4 de proveedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su IRPF)")
 
-    # 8) Una factura recurrente (para la vista de facturación periódica).
+    # 9) Una factura recurrente (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).
     print("Facturación periódica")

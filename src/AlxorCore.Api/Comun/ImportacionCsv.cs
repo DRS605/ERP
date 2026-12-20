@@ -89,6 +89,23 @@ public static class ImportacionCsv
             : (Terceros.Dominio.RegimenIvaCliente)(-1);
     }
 
+    /// <summary>
+    /// Régimen de IVA del proveedor: vacío o «general»; «intracomunitario»/«UE»; «importación»; «exento»;
+    /// «ISP»/«inversión del sujeto pasivo»; «REAGP»/«agricultura» (basta el principio, sin importar tildes).
+    /// Un valor que no encaja devuelve un régimen inexistente para que la fila se rechace con el motivo.
+    /// </summary>
+    public static Terceros.Dominio.RegimenIvaProveedor RegimenIvaProveedor(string? valor)
+    {
+        var v = LectorCsv.Normalizar(valor ?? string.Empty).ToUpperInvariant();
+        return v.Length == 0 || v.StartsWith("GEN", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaProveedor.General
+            : v.StartsWith("INTRA", StringComparison.Ordinal) || v == "UE" ? Terceros.Dominio.RegimenIvaProveedor.Intracomunitario
+            : v.StartsWith("IMPORT", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaProveedor.Importacion
+            : v.StartsWith("EXENT", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaProveedor.Exento
+            : v == "ISP" || v.StartsWith("INVERSION", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaProveedor.InversionSujetoPasivo
+            : v.StartsWith("REAGP", StringComparison.Ordinal) || v.StartsWith("AGRIC", StringComparison.Ordinal) ? Terceros.Dominio.RegimenIvaProveedor.Agricultura
+            : (Terceros.Dominio.RegimenIvaProveedor)(-1);
+    }
+
     /// <summary>Normaliza un valor de IVA (21, "21%", "IVA21") al código del catálogo (IVA21…).</summary>
     public static string? CodigoIva(string? valor)
     {
@@ -99,6 +116,18 @@ public static class ImportacionCsv
 
         var v = valor.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal);
         if (v.StartsWith("IVA", StringComparison.Ordinal))
+        {
+            return v;
+        }
+
+        // «Exento» es el IVA0; otro código del catálogo que no es un porcentaje (INTRA, ISP, REAGP12,
+        // NOSUJETO…) se respeta tal cual.
+        if (v.StartsWith("EXENT", StringComparison.Ordinal))
+        {
+            return "IVA0";
+        }
+
+        if (v.Any(char.IsAsciiLetter))
         {
             return v;
         }

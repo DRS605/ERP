@@ -4,6 +4,8 @@ import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
+import type { RegimenIvaProveedor } from "../lib/tipos";
 
 interface Gasto {
   id: string;
@@ -30,6 +32,8 @@ interface Proveedor {
   nifIva?: string | null;
   porcentajeIrpfDefecto?: number;
   claveRetencion?: string | null;
+  regimenIva?: RegimenIvaProveedor;
+  codigoIvaDefecto?: string | null;
 }
 interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
@@ -75,6 +79,7 @@ export function Gastos() {
   const [gastos, setGastos] = useState<Gasto[] | null>(null);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [impuestos, setImpuestos] = useState<Impuesto[]>(IVA_FALLBACK);
+  const [tiposIva, setTiposIva] = useState<TipoIvaEmpresa[]>([]);
   const [claves, setClaves] = useState<ClaveRetencion[]>([]);
   const [edicion, setEdicion] = useState<FormEdicion | null>(null);
   const [error, setError] = useState("");
@@ -89,10 +94,17 @@ export function Gastos() {
   useEffect(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
     api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
+    // El catálogo de la empresa trae también los tipos de los regímenes especiales (INTRA, ISP, REAGP…).
+    api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
     api.get<ClaveRetencion[]>("/impuestos/claves-retencion").then(setClaves).catch(() => setClaves([]));
   }, []);
 
   const porId = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);
+  const opcionesIva = useMemo(() => {
+    const catalogo = ivasDeCompra(tiposIva);
+    const lista: Impuesto[] = catalogo.length ? catalogo : impuestos;
+    return lista.some((i) => i.codigo === form.codigoIva) ? lista : [...lista, { codigo: form.codigoIva, nombre: form.codigoIva, porcentaje: 0 }];
+  }, [tiposIva, impuestos, form.codigoIva]);
   const quienEs = (g: Gasto) => g.proveedorTexto || (g.proveedorId ? porId.get(g.proveedorId)?.nombre ?? "Proveedor" : "—");
   const nifFicha = nifDe(porId.get(form.proveedorId));
   const nombreClave = (codigo: string | null) => (codigo ? claves.find((c) => c.codigo === codigo)?.nombre ?? codigo : "");
@@ -107,8 +119,10 @@ export function Gastos() {
       ...form,
       proveedorId: id,
       proveedorNif: p ? nifDe(p) : form.proveedorNif,
-      porcentajeIrpf: p && p.porcentajeIrpfDefecto ? String(p.porcentajeIrpfDefecto) : form.porcentajeIrpf,
-      claveRetencion: p?.claveRetencion ?? form.claveRetencion,
+      // De la ficha: el IVA de su régimen o su IVA por defecto (si no tiene, el general) y su retención.
+      codigoIva: p ? ivaDeCompra(p, tiposIva) ?? vacio().codigoIva : form.codigoIva,
+      porcentajeIrpf: p ? String(p.porcentajeIrpfDefecto ?? 0) : form.porcentajeIrpf,
+      claveRetencion: p ? p.claveRetencion ?? "" : form.claveRetencion,
     });
   }
   async function guardar() {
@@ -293,7 +307,7 @@ export function Gastos() {
             <div>
               <label htmlFor="g_iva">IVA</label>
               <select id="g_iva" value={form.codigoIva} onChange={(e) => setForm({ ...form, codigoIva: e.target.value })}>
-                {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
+                {opcionesIva.map((im) => (<option key={im.codigo} value={im.codigo}>{etiquetaIva(im)}</option>))}
               </select>
             </div>
             <div>
@@ -316,6 +330,11 @@ export function Gastos() {
       )}
     </div>
   );
+}
+
+/** «21 %» para los tipos ordinarios; el nombre para los demás (INTRA, ISP, REAGP…), que no se distinguen por el %. */
+function etiquetaIva(im: Impuesto) {
+  return /^IVA\d+$/.test(im.codigo) ? `${im.porcentaje}%` : `${im.codigo} · ${im.nombre}`;
 }
 
 function Tot({ etiqueta, valor, fuerte }: { etiqueta: string; valor: string; fuerte?: boolean }) {

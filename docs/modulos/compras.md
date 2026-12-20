@@ -13,7 +13,11 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    `Portes`), `CentroCosteId` y `Observaciones`, con los métodos `PedidoCompra.EstablecerAlmacen` /
    `EstablecerExpedicion` / `EstablecerCentroCoste` / `EstablecerObservaciones`. El **albarán de recepción
    la hereda**: toma del pedido cada campo que la recepción no indique (`comando.X ?? pedido.X`), de modo
-   que el dato se captura una vez en el pedido y fluye a la recepción. (La factura de compra es un gasto vía
+   que el dato se captura una vez en el pedido y fluye a la recepción. Al crear el pedido, lo que no se
+   indica (Incoterm, portes `NoAplica`, transportista, observaciones) se toma de la **ficha del
+   proveedor** (T5a, ver [Terceros](terceros.md#proveedor-condiciones-de-compra-y-parte-fiscal-t5a)); el
+   transportista lleva su nombre del maestro. La pantalla avisa si el pedido no llega al **pedido
+   mínimo** del proveedor y muestra la entrega prevista según su **plazo de entrega**. (La factura de compra es un gasto vía
    `IContabilizador`; heredar el centro de coste al gasto queda como mejora de la vía de contabilización.)
 
 2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor (con precios). Se puede crear

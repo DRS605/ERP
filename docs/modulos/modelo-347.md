@@ -19,8 +19,8 @@ modificaciones, hasta la Orden HAC/1431/2025).
   - documentos con **retención de IRPF**, emitidos o recibidos, porque van al 190 o al 180;
   - documentos con terceros de **fuera de España**: si tienen NIF-IVA de otro Estado miembro van
     al 349; si no, son exportaciones o importaciones.
-  - facturas de clientes marcados en su ficha como **«Excluir del modelo 347»** (pestaña Fiscal), para
-    los casos que la gestoría declara por otra vía.
+  - facturas de clientes y gastos de proveedores marcados en su ficha como **«Excluir del modelo
+    347»** (pestaña Fiscal), para los casos que la gestoría declara por otra vía.
   El resumen cuenta los documentos excluidos por cada motivo (`DocumentosConRetencion`,
   `DocumentosExtranjero`, `DocumentosExcluidosFicha`) y las dos pantallas lo avisan.
 - **Provincia** (`CodigoProvincia`): las dos primeras cifras del código postal de la ficha (01–52)

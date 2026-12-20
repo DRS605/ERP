@@ -497,7 +497,18 @@ public static class EndpointsTerceros
                 NifIva: fila.Campo("nif iva", "nif-iva", "nif intracomunitario", "vat"),
                 Codigo: fila.Campo("codigo", "cod", "codigo proveedor"),
                 NombreComercial: fila.Campo("nombre comercial", "alias"),
-                Iban: fila.Campo("iban", "cuenta bancaria", "cuenta"));
+                Iban: fila.Campo("iban", "cuenta bancaria", "cuenta"),
+                Observaciones: fila.Campo("observaciones", "notas"),
+                ObservacionesDocumentos: fila.Campo("observaciones documentos", "notas documentos", "observaciones pedidos"),
+                DescuentoProntoPago: ImportacionCsv.Numero(fila.Campo("pronto pago", "dto pronto pago", "descuento pronto pago")),
+                Portes: ImportacionCsv.Portes(fila.Campo("portes")),
+                Incoterm: fila.Campo("incoterm"),
+                PlazoEntregaDias: fila.Campo("plazo entrega", "plazo de entrega", "dias entrega") is { Length: > 0 } plazo ? (int)ImportacionCsv.Numero(plazo) : null,
+                PedidoMinimo: fila.Campo("pedido minimo", "importe minimo") is { Length: > 0 } minimo ? ImportacionCsv.Numero(minimo) : null,
+                RegimenIva: ImportacionCsv.RegimenIvaProveedor(fila.Campo("regimen iva", "regimen de iva", "regimen")),
+                CodigoIvaDefecto: ImportacionCsv.CodigoIva(fila.Campo("iva", "tipo iva", "iva por defecto", "codigo iva")),
+                CriterioCaja: ImportacionCsv.Si(fila.Campo("criterio caja", "criterio de caja", "recc")),
+                ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")));
             filas.Add(new FilaImportacionProveedor(fila.Numero, datos));
         }
 

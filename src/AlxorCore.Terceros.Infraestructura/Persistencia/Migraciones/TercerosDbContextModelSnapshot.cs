@@ -838,9 +838,22 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(12)")
                         .HasColumnName("codigo");
 
+                    b.Property<string>("CodigoIvaDefecto")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo_iva_defecto");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
+
+                    b.Property<bool>("CriterioCaja")
+                        .HasColumnType("boolean")
+                        .HasColumnName("criterio_caja");
+
+                    b.Property<decimal>("DescuentoProntoPago")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("descuento_pronto_pago");
 
                     b.Property<string>("Email")
                         .HasMaxLength(254)
@@ -850,6 +863,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<bool>("EsAcreedor")
                         .HasColumnType("boolean")
                         .HasColumnName("es_acreedor");
+
+                    b.Property<bool>("ExcluirModelo347")
+                        .HasColumnType("boolean")
+                        .HasColumnName("excluir_modelo_347");
 
                     b.Property<string>("FormaPago")
                         .IsRequired()
@@ -864,6 +881,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<string>("Incoterm")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("incoterm");
 
                     b.Property<decimal?>("LimiteRiesgo")
                         .HasColumnType("numeric(14,2)")
@@ -890,9 +912,39 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre_comercial");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<string>("ObservacionesDocumentos")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones_documentos");
+
+                    b.Property<decimal?>("PedidoMinimo")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("pedido_minimo");
+
+                    b.Property<int?>("PlazoEntregaDias")
+                        .HasColumnType("integer")
+                        .HasColumnName("plazo_entrega_dias");
+
                     b.Property<decimal>("PorcentajeIrpfDefecto")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("irpf_defecto");
+
+                    b.Property<string>("Portes")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("portes");
+
+                    b.Property<string>("RegimenIva")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("regimen_iva");
 
                     b.Property<Guid?>("SujetoId")
                         .HasColumnType("uuid")
@@ -902,6 +954,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("tipo");
+
+                    b.Property<Guid?>("TransportistaHabitualId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transportista_habitual_id");
 
                     b.HasKey("Id");
 

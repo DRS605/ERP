@@ -153,6 +153,9 @@ Cada registro identifica la **factura del proveedor**, no el gasto:
   `FechaExpedicionFacturaEmisor`, la fecha del gasto.
 - Los gastos con el mismo NIF, nº y fecha son **una factura** (`FacturasRecibidas.Agrupar`): un
   `DetalleIVA` por tipo, `ImporteTotal` = Σ(base + cuota) y `CuotaDeducible` = Σ cuotas.
+- `ClaveRegimenEspecialOTrascendencia` sale de la ficha del proveedor (T5a): `07` si está en el
+  criterio de caja, `09` si es una adquisición intracomunitaria, `02` si es un agricultor del REAGP y
+  `01` en otro caso o sin ficha.
 - Solo cuentan los gastos registrados. Si alguno del mes no tiene nº o NIF, **no se genera nada**:
   400 `sii.recibidas_incompletas` con los gastos a completar («dd/MM/aaaa proveedor · concepto (sin
   nº / sin NIF / sin nº ni NIF)», hasta 10 y el resto contado). Antes se inventaba el nº

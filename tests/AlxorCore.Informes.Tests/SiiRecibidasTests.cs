@@ -7,6 +7,8 @@ using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 using FluentAssertions;
 using Xunit;
 
@@ -181,5 +183,47 @@ public class SiiRecibidasTests
 
         facturas.Should().HaveCount(2);
         facturas.Single(f => f.Nif == "B11111111").Tipos.Single().Base.Should().Be(200m);
+    }
+    private static ProveedorDto Ficha(Guid id, RegimenIvaProveedor regimen, bool criterioCaja = false) =>
+        new(id, "Proveedor", "1", "B11111111", null, "", "", "", "", "ES", 0m, true, Terceros.Dominio.FormaPago.Transferencia, null, null, null, null, null,
+            RegimenIva: regimen, CriterioCaja: criterioCaja);
+
+    private sealed class FakeProveedores(params ProveedorDto[] fichas) : IConsultaProveedores
+    {
+        public Task<ProveedorDto?> ObtenerAsync(Guid proveedorId, CancellationToken ct = default) => Task.FromResult(fichas.FirstOrDefault(f => f.Id == proveedorId));
+        public Task<IReadOnlyList<ProveedorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ProveedorDto>>(fichas);
+        public Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    [Theory]
+    [InlineData(RegimenIvaProveedor.General, false, "01")]
+    [InlineData(RegimenIvaProveedor.General, true, "07")]
+    [InlineData(RegimenIvaProveedor.Intracomunitario, false, "09")]
+    [InlineData(RegimenIvaProveedor.Agricultura, false, "02")]
+    [InlineData(RegimenIvaProveedor.Exento, false, "01")]
+    [InlineData(RegimenIvaProveedor.InversionSujetoPasivo, false, "01")]
+    public void La_clave_de_regimen_sale_de_la_ficha_del_proveedor(RegimenIvaProveedor regimen, bool criterioCaja, string clave) =>
+        FacturasRecibidas.ClaveRegimen(Ficha(Guid.NewGuid(), regimen, criterioCaja)).Should().Be(clave);
+
+    [Fact]
+    public async Task Cada_factura_recibida_lleva_la_clave_de_regimen_de_su_proveedor()
+    {
+        var intra = Ficha(Guid.NewGuid(), RegimenIvaProveedor.Intracomunitario);
+        var caja = Ficha(Guid.NewGuid(), RegimenIvaProveedor.General, criterioCaja: true);
+        var gastos = new[]
+        {
+            Gasto("F-1", "DE123456789", 100m, 0m) with { ProveedorId = intra.Id },
+            Gasto("F-2", "B22222222", 100m, 21m) with { ProveedorId = caja.Id },
+            Gasto("F-3", "B33333333", 100m, 21m),
+        };
+
+        var r = await new GenerarSii(new FakeFacturas(), new FakeGastos(gastos), new FakeEmpresas(), new FakeProveedores(intra, caja))
+            .EjecutarAsync(Empresa, TipoLibroSii.Recibidas, 2026, 3);
+
+        r.EsCorrecto.Should().BeTrue();
+        var claves = XDocument.Parse(r.Valor).Descendants(Lr + "RegistroLRFacturasRecibidas")
+            .ToDictionary(x => x.Descendants(Lr + "NumSerieFacturaEmisor").Single().Value, x => x.Descendants(Lr + "ClaveRegimenEspecialOTrascendencia").Single().Value);
+        claves.Should().Equal(new Dictionary<string, string> { ["F-1"] = "09", ["F-2"] = "07", ["F-3"] = "01" });
     }
 }

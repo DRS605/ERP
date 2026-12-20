@@ -479,7 +479,7 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             }
         }
 
-        if (regimenIva == RegimenIvaCliente.Exportacion && !FueraDelTerritorioIva(pais, Direccion.CodigoPostal))
+        if (regimenIva == RegimenIvaCliente.Exportacion && !PaisesUe.FueraDelTerritorioIva(pais, Direccion.CodigoPostal))
         {
             return Resultado.Fallo(Error.Validacion("cliente.regimen_exportacion",
                 "La exportación es para clientes de fuera de la UE o de Canarias, Ceuta o Melilla: revisa el país o el código postal."));
@@ -488,21 +488,6 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         RegimenIva = regimenIva;
         ExcluirModelo347 = excluirModelo347;
         return Resultado.Ok();
-    }
-
-    /// <summary>
-    /// ¿El domicilio está fuera del territorio de aplicación del IVA de la UE? Un país de fuera de la UE,
-    /// o Canarias (CP 35 y 38), Ceuta (51) y Melilla (52).
-    /// </summary>
-    private static bool FueraDelTerritorioIva(string pais, string? codigoPostal)
-    {
-        if (pais.Length > 0 && pais != "ES")
-        {
-            return !PaisesUe.Contiene(pais);
-        }
-
-        var cp = codigoPostal?.Trim() ?? string.Empty;
-        return cp.Length >= 2 && cp[..2] is "35" or "38" or "51" or "52";
     }
 
     public static Resultado<Cliente> Crear(

@@ -7,7 +7,9 @@ import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from 
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { provinciaAlCambiarCp } from "../lib/provincias";
-import type { Opcion, Proveedor } from "../lib/tipos";
+import { INCOTERMS, PORTES_COMPRA } from "../lib/comercioExterior";
+import { clasesIvaProveedor, ivaDeCompra, REGIMENES_IVA_PROVEEDOR, useTiposIvaEmpresa } from "../lib/regimenIva";
+import type { CondicionPortes, Opcion, Proveedor, RegimenIvaProveedor } from "../lib/tipos";
 
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
 
@@ -44,12 +46,26 @@ interface Formulario {
   limiteRiesgo: string;
   porcentajeIrpfDefecto: string;
   claveRetencion: string;
+  descuentoProntoPago: string;
+  portes: CondicionPortes;
+  incoterm: string;
+  transportistaHabitualId: string;
+  plazoEntregaDias: string;
+  pedidoMinimo: string;
+  observacionesDocumentos: string;
+  observaciones: string;
+  regimenIva: RegimenIvaProveedor;
+  codigoIvaDefecto: string;
+  criterioCaja: boolean;
+  excluirModelo347: boolean;
 }
 
 const vacio: Formulario = {
   codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "", esAcreedor: false,
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
   formaPago: "NoIndicada", formaPagoDefectoId: "", limiteRiesgo: "", porcentajeIrpfDefecto: "0", claveRetencion: "",
+  descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", transportistaHabitualId: "", plazoEntregaDias: "", pedidoMinimo: "",
+  observacionesDocumentos: "", observaciones: "", regimenIva: "General", codigoIvaDefecto: "", criterioCaja: false, excluirModelo347: false,
 };
 
 function desde(p: Proveedor): Formulario {
@@ -73,12 +89,27 @@ function desde(p: Proveedor): Formulario {
     limiteRiesgo: p.limiteRiesgo == null ? "" : String(p.limiteRiesgo),
     porcentajeIrpfDefecto: String(p.porcentajeIrpfDefecto ?? 0),
     claveRetencion: p.claveRetencion ?? "",
+    descuentoProntoPago: String(p.descuentoProntoPago ?? 0),
+    portes: p.portes ?? "NoAplica",
+    incoterm: p.incoterm ?? "",
+    transportistaHabitualId: p.transportistaHabitualId ?? "",
+    plazoEntregaDias: p.plazoEntregaDias == null ? "" : String(p.plazoEntregaDias),
+    pedidoMinimo: p.pedidoMinimo == null ? "" : String(p.pedidoMinimo),
+    observacionesDocumentos: p.observacionesDocumentos ?? "",
+    observaciones: p.observaciones ?? "",
+    regimenIva: p.regimenIva ?? "General",
+    codigoIvaDefecto: p.codigoIvaDefecto ?? "",
+    criterioCaja: !!p.criterioCaja,
+    excluirModelo347: !!p.excluirModelo347,
   };
 }
 
 const texto = (v: string) => (v.trim() === "" ? null : v.trim());
+const notas = (v: string) => (v.trim() === "" ? null : v);
 const ref = (v: string) => (v === "" ? null : v);
 const numero = (v: string) => Number(v.replace(",", "."));
+/** Importe o número opcional: vacío = null. */
+const opcional = (v: string) => (v.trim() === "" ? null : numero(v));
 
 /** Cuerpo de alta o modificación: todos los campos de la ficha (la API fusiona sobre lo guardado). */
 function cuerpo(f: Formulario) {
@@ -102,6 +133,18 @@ function cuerpo(f: Formulario) {
     limiteRiesgo: f.limiteRiesgo.trim() === "" ? null : numero(f.limiteRiesgo),
     porcentajeIrpfDefecto: numero(f.porcentajeIrpfDefecto) || 0,
     claveRetencion: texto(f.claveRetencion),
+    descuentoProntoPago: numero(f.descuentoProntoPago) || 0,
+    portes: f.portes,
+    incoterm: ref(f.incoterm),
+    transportistaHabitualId: ref(f.transportistaHabitualId),
+    plazoEntregaDias: opcional(f.plazoEntregaDias),
+    pedidoMinimo: opcional(f.pedidoMinimo),
+    observacionesDocumentos: notas(f.observacionesDocumentos),
+    observaciones: notas(f.observaciones),
+    regimenIva: f.regimenIva,
+    codigoIvaDefecto: ref(f.codigoIvaDefecto),
+    criterioCaja: f.regimenIva === "General" && f.criterioCaja,
+    excluirModelo347: f.excluirModelo347,
   };
 }
 
@@ -118,7 +161,9 @@ export function Proveedores() {
   const [actividades, setActividades] = useState<Opcion[]>([]);
   const [formasPago, setFormasPago] = useState<Opcion[]>([]);
   const [tipos, setTipos] = useState<Opcion[]>([]);
+  const [transportistas, setTransportistas] = useState<Opcion[]>([]);
   const [apertura, setApertura] = useState(0);
+  const tiposIva = useTiposIvaEmpresa(abierta);
 
   const cargar = useCallback(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch((e: Error) => setError(e.message));
@@ -129,6 +174,7 @@ export function Proveedores() {
     lista<ClaveRetencion>("/impuestos/claves-retencion").then(setClaves);
     lista<Opcion>("/actividades").then(setActividades);
     lista<Opcion>("/formas-pago").then(setFormasPago);
+    lista<Opcion>("/transportistas").then(setTransportistas);
     lista<Opcion>("/tipos-tercero").then((t) => setTipos(t.filter((x) => x.ambito !== "Cliente")));
   }, []);
 
@@ -140,6 +186,24 @@ export function Proveedores() {
   const bancos = useBancosSujeto(sujetoContacto, apertura);
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
+  // Tipos de IVA que puede proponer su ficha: los de la clase de su régimen (en el general, los españoles).
+  const ivasDelRegimen = useMemo(() => {
+    const clases = clasesIvaProveedor(form.regimenIva);
+    return tiposIva.filter((t) => t.activo && clases.includes(t.clase));
+  }, [tiposIva, form.regimenIva]);
+  const ivaPropuesto = ivaDeCompra({ regimenIva: form.regimenIva, codigoIvaDefecto: null }, tiposIva);
+  function setRegimen(regimen: RegimenIvaProveedor) {
+    setForm((f) => {
+      const clases = clasesIvaProveedor(regimen);
+      const actual = tiposIva.find((t) => t.codigo === f.codigoIvaDefecto);
+      return {
+        ...f,
+        regimenIva: regimen,
+        codigoIvaDefecto: actual && !clases.includes(actual.clase) ? "" : f.codigoIvaDefecto,
+        criterioCaja: regimen === "General" ? f.criterioCaja : false,
+      };
+    });
+  }
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
 
   function abrirNuevo() {
@@ -165,6 +229,12 @@ export function Proveedores() {
     if (Number.isNaN(irpf) || irpf < 0 || irpf > 60) throw new ErrorFicha("La retención de IRPF debe estar entre 0 y 60 %.", "fiscal");
     const riesgo = numero(form.limiteRiesgo);
     if (form.limiteRiesgo.trim() !== "" && (Number.isNaN(riesgo) || riesgo < 0)) throw new ErrorFicha("El límite de crédito debe ser un importe positivo.", "pago");
+    const prontoPago = numero(form.descuentoProntoPago || "0");
+    if (Number.isNaN(prontoPago) || prontoPago < 0 || prontoPago > 100) throw new ErrorFicha("El descuento por pronto pago va de 0 a 100 %.", "pago");
+    const plazo = numero(form.plazoEntregaDias);
+    if (form.plazoEntregaDias.trim() !== "" && (!Number.isInteger(plazo) || plazo < 0 || plazo > 365)) throw new ErrorFicha("El plazo de entrega va de 0 a 365 días.", "pago");
+    const minimo = numero(form.pedidoMinimo);
+    if (form.pedidoMinimo.trim() !== "" && (Number.isNaN(minimo) || minimo < 0)) throw new ErrorFicha("El pedido mínimo debe ser un importe positivo.", "pago");
     const fallo = contacto.revisar();
     if (fallo) throw new ErrorFicha(fallo.mensaje, fallo.pestana);
     const falloBancos = bancos.revisar();
@@ -341,8 +411,35 @@ export function Proveedores() {
           <Campo etiqueta="Forma de pago (vencimientos)" id="pr_fpago" ancho={3}>
             <SelectorMaestro id="pr_fpago" valor={form.formaPagoDefectoId} opciones={formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="La de la empresa" />
           </Campo>
-          <Campo etiqueta="Límite de crédito concedido (€)" id="pr_riesgo" ancho={3}>
+          <Campo etiqueta="Dto. pronto pago (%)" id="pr_pp">
+            <input id="pr_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Límite de crédito concedido (€)" id="pr_riesgo">
             <input id="pr_riesgo" inputMode="decimal" className="num" value={form.limiteRiesgo} placeholder="Sin límite" onChange={(e) => set("limiteRiesgo", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Pedido mínimo (€)" id="pr_minimo">
+            <input id="pr_minimo" inputMode="decimal" className="num" value={form.pedidoMinimo} placeholder="Sin mínimo" onChange={(e) => set("pedidoMinimo", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Portes" id="pr_portes">
+            <select id="pr_portes" value={form.portes} onChange={(e) => set("portes", e.target.value as CondicionPortes)}>
+              {PORTES_COMPRA.map((p) => (
+                <option key={p.valor} value={p.valor}>{p.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Incoterm" id="pr_incoterm">
+            <select id="pr_incoterm" value={form.incoterm} onChange={(e) => set("incoterm", e.target.value)}>
+              <option value="">Sin Incoterm</option>
+              {INCOTERMS.map((i) => (
+                <option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Plazo de entrega (días)" id="pr_plazo">
+            <input id="pr_plazo" inputMode="numeric" className="num" value={form.plazoEntregaDias} placeholder="Sin indicar" onChange={(e) => set("plazoEntregaDias", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Transportista habitual" id="pr_transp" ancho={3}>
+            <SelectorMaestro id="pr_transp" valor={form.transportistaHabitualId} opciones={transportistas} onCambio={(v) => set("transportistaHabitualId", v)} />
           </Campo>
         </div>
       ),
@@ -352,6 +449,24 @@ export function Proveedores() {
       titulo: "Fiscal",
       contenido: (
         <div className="rejilla">
+          <Campo etiqueta="Régimen de IVA" id="pr_regimen" ancho={3}>
+            <select id="pr_regimen" value={form.regimenIva} onChange={(e) => setRegimen(e.target.value as RegimenIvaProveedor)}>
+              {REGIMENES_IVA_PROVEEDOR.map((r) => (
+                <option key={r.valor} value={r.valor}>{r.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="IVA por defecto en sus gastos" id="pr_iva" ancho={3}>
+            <select id="pr_iva" value={form.codigoIvaDefecto} onChange={(e) => set("codigoIvaDefecto", e.target.value)}>
+              <option value="">{ivaPropuesto ? `El de su régimen (${ivaPropuesto})` : "El general de la empresa"}</option>
+              {ivasDelRegimen.map((t) => (
+                <option key={t.codigo} value={t.codigo}>{t.codigo} · {t.nombre}</option>
+              ))}
+              {form.codigoIvaDefecto && !ivasDelRegimen.some((t) => t.codigo === form.codigoIvaDefecto) && (
+                <option value={form.codigoIvaDefecto}>{form.codigoIvaDefecto}</option>
+              )}
+            </select>
+          </Campo>
           <Campo etiqueta="Retención IRPF por defecto (%)" id="pr_irpf">
             <input id="pr_irpf" inputMode="decimal" className="num" value={form.porcentajeIrpfDefecto} onChange={(e) => set("porcentajeIrpfDefecto", e.target.value)} />
           </Campo>
@@ -361,6 +476,20 @@ export function Proveedores() {
               {claves.map((c) => (<option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre} (mod. {c.modelo})</option>))}
             </select>
           </Campo>
+          {form.regimenIva === "General" && (
+            <div className="campo ancho-3 campo-casilla">
+              <label className="casilla" htmlFor="pr_caja">
+                <input id="pr_caja" type="checkbox" checked={form.criterioCaja} onChange={(e) => set("criterioCaja", e.target.checked)} />
+                Criterio de caja (RECC)
+              </label>
+            </div>
+          )}
+          <div className="campo ancho-3 campo-casilla">
+            <label className="casilla" htmlFor="pr_excl347">
+              <input id="pr_excl347" type="checkbox" checked={form.excluirModelo347} onChange={(e) => set("excluirModelo347", e.target.checked)} />
+              Excluir del modelo 347
+            </label>
+          </div>
         </div>
       ),
     },
@@ -375,6 +504,20 @@ export function Proveedores() {
           uso="pagos"
           sinCuentas="Sin cuentas: no se le puede pagar por transferencia. Añade la cuenta en la que cobra."
         />
+      ),
+    },
+    {
+      id: "notas",
+      titulo: "Notas",
+      contenido: (
+        <div className="rejilla">
+          <Campo etiqueta="Observaciones internas" id="pr_obs" ancho={6}>
+            <textarea id="pr_obs" rows={4} maxLength={2000} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Observaciones para sus pedidos" id="pr_obsdoc" ancho={6}>
+            <textarea id="pr_obsdoc" rows={3} maxLength={1000} value={form.observacionesDocumentos} onChange={(e) => set("observacionesDocumentos", e.target.value)} />
+          </Campo>
+        </div>
       ),
     },
   ];

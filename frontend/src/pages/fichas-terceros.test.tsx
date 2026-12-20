@@ -31,7 +31,21 @@ const PROVEEDOR = {
   calle: "", codigoPostal: "", poblacion: "Valencia", provincia: "", pais: "ES", porcentajeIrpfDefecto: 0, claveRetencion: null,
   activo: true, esAcreedor: false, formaPago: "Transferencia", formaPagoDefectoId: null, limiteRiesgo: null, iban: null, tipo: null,
   actividadNegocioId: null, sujetoId: "s1",
+  // T5a: condiciones de compra, notas y parte fiscal.
+  descuentoProntoPago: 0, portes: "NoAplica", incoterm: null, transportistaHabitualId: null, plazoEntregaDias: null, pedidoMinimo: null,
+  observacionesDocumentos: null, observaciones: null, regimenIva: "General", codigoIvaDefecto: null, criterioCaja: false, excluirModelo347: false,
 };
+
+// T5a: catálogo de IVA de la empresa (el IVA por defecto del proveedor se elige entre los de la clase de su régimen).
+const TIPOS_IVA = [
+  { codigo: "IVA21", nombre: "IVA general", porcentaje: 21, clase: "Ordinario", activo: true },
+  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, clase: "Ordinario", activo: true },
+  { codigo: "IVA0", nombre: "Exento", porcentaje: 0, clase: "Exento", activo: true },
+  { codigo: "INTRA", nombre: "Intracomunitaria", porcentaje: 0, clase: "Intracomunitario", activo: true },
+  { codigo: "REAGP105", nombre: "REAGP ganadería y pesca", porcentaje: 10.5, clase: "AgriculturaCompensacion", activo: true },
+  { codigo: "REAGP12", nombre: "REAGP agrícola", porcentaje: 12, clase: "AgriculturaCompensacion", activo: true },
+  { codigo: "EXPORT", nombre: "Exportación", porcentaje: 0, clase: "Exportacion", activo: true },
+];
 
 // T2: contacto común del sujeto (teléfonos, emails por documento, personas y direcciones).
 const FICHAS_S1 = [
@@ -90,6 +104,8 @@ function respuesta(ruta: string) {
   if (ruta === "/formas-pago") return Promise.resolve([{ id: "fp1", nombre: "Recibo 30 días", activo: true }]);
   if (ruta === "/tipos-tercero") return Promise.resolve([{ id: "t1", nombre: "Mayorista", ambito: "Cliente", activo: true }]);
   if (ruta === "/impuestos/claves-retencion") return Promise.resolve([{ codigo: "H02", nombre: "Agricultura", modelo: 111 }]);
+  if (ruta === "/tipos-iva") return Promise.resolve(TIPOS_IVA);
+  if (ruta === "/transportistas") return Promise.resolve([{ id: "tr1", nombre: "Transportes Turia", activo: true }]);
   if (ruta.endsWith("/siguiente-codigo")) return Promise.resolve({ codigo: "14" });
   if (ruta.startsWith("/sujetos/identificar")) return Promise.resolve(identificacion);
   if (ruta === "/sujetos/s1/contactabilidad") return Promise.resolve(CONTACTO_S1);
@@ -615,7 +631,7 @@ describe("Ficha de proveedor con pestañas", () => {
   it("tiene sus pestañas propias y guarda todos los campos", async () => {
     montar(<Proveedores />);
     fireEvent.click(await screen.findByText("Mercados Levante SA"));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Compra y pago", "Fiscal", "Bancos"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Compra y pago", "Fiscal", "Bancos", "Notas"]);
 
     fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
     fireEvent.click(pestana("Compra y pago"));
@@ -645,7 +661,75 @@ describe("Ficha de proveedor con pestañas", () => {
     expect(ruta).toBe("/proveedores/p1");
     expect(cuerpo).toMatchObject({ esAcreedor: true, formaPago: "Confirming", nifFiscal: "A58818501" });
     expect(cuerpo).not.toHaveProperty("iban");
-    expect(Object.keys(cuerpo)).toHaveLength(19);
+    expect(Object.keys(cuerpo)).toHaveLength(31);
+  });
+
+  it("guarda las condiciones de compra, las notas y la parte fiscal", async () => {
+    montar(<Proveedores />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Compra y pago"));
+    cambiar("Dto. pronto pago (%)", "1,5");
+    cambiar("Portes", "Debidos");
+    expect(screen.getByRole("option", { name: "Debidos (los pagamos nosotros)" })).toBeInTheDocument();
+    cambiar("Incoterm", "FCA");
+    await screen.findByRole("option", { name: "Transportes Turia" });
+    cambiar("Transportista habitual", "tr1");
+    cambiar("Plazo de entrega (días)", "7");
+    cambiar("Pedido mínimo (€)", "300");
+    fireEvent.click(pestana("Fiscal"));
+    await screen.findByRole("option", { name: "IVA10 · IVA reducido" });
+    // En el régimen general solo se ofrecen tipos españoles (no INTRA ni EXPORT).
+    expect(screen.queryByRole("option", { name: /^INTRA/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /^EXPORT/ })).not.toBeInTheDocument();
+    cambiar("IVA por defecto en sus gastos", "IVA10");
+    fireEvent.click(screen.getByLabelText("Criterio de caja (RECC)"));
+    fireEvent.click(screen.getByLabelText("Excluir del modelo 347"));
+    fireEvent.click(pestana("Notas"));
+    cambiar("Observaciones internas", "Negociado precio 2027");
+    cambiar("Observaciones para sus pedidos", "Entregar en muelle 2");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/proveedores/p1", expect.objectContaining({
+      descuentoProntoPago: 1.5, portes: "Debidos", incoterm: "FCA", transportistaHabitualId: "tr1", plazoEntregaDias: 7, pedidoMinimo: 300,
+      regimenIva: "General", codigoIvaDefecto: "IVA10", criterioCaja: true, excluirModelo347: true,
+      observaciones: "Negociado precio 2027", observacionesDocumentos: "Entregar en muelle 2",
+    })));
+  });
+
+  it("el régimen de IVA cambia los tipos que se ofrecen, quita el criterio de caja y descarta un IVA que ya no encaja", async () => {
+    montar(<Proveedores />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Fiscal"));
+    await screen.findByRole("option", { name: "IVA10 · IVA reducido" });
+    cambiar("IVA por defecto en sus gastos", "IVA10");
+    fireEvent.click(screen.getByLabelText("Criterio de caja (RECC)"));
+
+    cambiar("Régimen de IVA", "Agricultura");
+    expect(screen.queryByLabelText("Criterio de caja (RECC)")).not.toBeInTheDocument();
+    const iva = screen.getByLabelText("IVA por defecto en sus gastos") as HTMLSelectElement;
+    expect(iva.value).toBe("");
+    expect(Array.from(iva.options).map((o) => o.textContent)).toEqual([
+      "El de su régimen (REAGP12)", "REAGP105 · REAGP ganadería y pesca", "REAGP12 · REAGP agrícola",
+    ]);
+    cambiar("IVA por defecto en sus gastos", "REAGP105");
+    fireEvent.click(screen.getByText("Guardar"));
+
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/proveedores/p1", expect.objectContaining({
+      regimenIva: "Agricultura", codigoIvaDefecto: "REAGP105", criterioCaja: false,
+    })));
+  });
+
+  it("un plazo de entrega fuera de rango no se envía y lleva a su pestaña", async () => {
+    montar(<Proveedores />);
+    fireEvent.click(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Compra y pago"));
+    cambiar("Plazo de entrega (días)", "400");
+    fireEvent.click(pestana("Datos"));
+    fireEvent.click(screen.getByText("Guardar"));
+
+    expect(await screen.findByText("El plazo de entrega va de 0 a 365 días.")).toBeInTheDocument();
+    expect(pestana("Compra y pago")).toHaveAttribute("aria-selected", "true");
+    expect(put).not.toHaveBeenCalledWith("/proveedores/p1", expect.anything());
   });
 
   it("la lista distingue proveedores y acreedores", async () => {

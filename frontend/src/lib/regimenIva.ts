@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { api } from "./cliente";
-import type { RegimenIvaCliente } from "./tipos";
+import type { RegimenIvaCliente, RegimenIvaProveedor } from "./tipos";
 
 export const REGIMENES_IVA: ReadonlyArray<{ valor: RegimenIvaCliente; nombre: string }> = [
   { valor: "General", nombre: "General (el IVA de cada artículo)" },
@@ -69,4 +69,64 @@ export function useTiposIvaEmpresa(activo: boolean): TipoIvaEmpresa[] {
     return () => { vivo = false; };
   }, [activo]);
   return tipos;
+}
+
+/** Régimen de IVA de las compras a un proveedor. */
+export const REGIMENES_IVA_PROVEEDOR: ReadonlyArray<{ valor: RegimenIvaProveedor; nombre: string }> = [
+  { valor: "General", nombre: "General (IVA español)" },
+  { valor: "Intracomunitario", nombre: "Adquisición intracomunitaria" },
+  { valor: "Importacion", nombre: "Importación (proveedor de fuera de la UE)" },
+  { valor: "Exento", nombre: "Exento (art. 20)" },
+  { valor: "InversionSujetoPasivo", nombre: "Inversión del sujeto pasivo" },
+  { valor: "Agricultura", nombre: "Agricultura (REAGP, compensación)" },
+];
+
+/** Clase de IVA de cada régimen de proveedor y sus tipos estándar por orden de preferencia (IvaDeCompra del servidor). */
+const CLASE_REGIMEN_PROVEEDOR: Record<Exclude<RegimenIvaProveedor, "General">, { clase: string; estandar: string[] }> = {
+  Intracomunitario: { clase: "Intracomunitario", estandar: ["INTRA"] },
+  Importacion: { clase: "NoSujeto", estandar: ["NOSUJETO"] },
+  Exento: { clase: "Exento", estandar: ["IVA0"] },
+  InversionSujetoPasivo: { clase: "InversionSujetoPasivo", estandar: ["ISP"] },
+  Agricultura: { clase: "AgriculturaCompensacion", estandar: ["REAGP12", "REAGP105"] },
+};
+
+/** Clases de IVA que admite el IVA por defecto de un proveedor con ese régimen. */
+export function clasesIvaProveedor(regimen: RegimenIvaProveedor | undefined | null): string[] {
+  if (!regimen || regimen === "General") return ["Ordinario", "Exento", "NoSujeto", "Importacion"];
+  return [CLASE_REGIMEN_PROVEEDOR[regimen].clase];
+}
+
+/**
+ * IVA que se propone en un gasto del proveedor, como el servidor: con régimen general su IVA por defecto
+ * (null = el general de la empresa); con otro régimen, su IVA por defecto si es de la clase del régimen y,
+ * si no, el estándar de esa clase o el primero activo por código.
+ */
+export function ivaDeCompra(
+  proveedor: { regimenIva?: RegimenIvaProveedor | null; codigoIvaDefecto?: string | null } | undefined | null,
+  tipos: readonly TipoIvaEmpresa[],
+): string | null {
+  if (!proveedor) return null;
+  const propio = proveedor.codigoIvaDefecto?.toUpperCase() ?? null;
+  if (!proveedor.regimenIva || proveedor.regimenIva === "General") return propio;
+  const { clase, estandar } = CLASE_REGIMEN_PROVEEDOR[proveedor.regimenIva];
+  const deLaClase = tipos.filter((t) => t.activo && t.clase === clase).sort((a, b) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0));
+  const mismo = (codigo: string) => deLaClase.find((t) => t.codigo.toUpperCase() === codigo);
+  const elegido = (propio ? mismo(propio) : undefined) ?? estandar.map(mismo).find(Boolean) ?? deLaClase[0];
+  return elegido?.codigo ?? propio;
+}
+
+/** Nombre del régimen de un proveedor. */
+export function nombreRegimenProveedor(regimen: RegimenIvaProveedor | undefined | null): string {
+  return REGIMENES_IVA_PROVEEDOR.find((r) => r.valor === regimen)?.nombre ?? "General";
+}
+
+/** Clases de IVA que solo se usan al vender (no salen en una factura recibida). */
+const SOLO_VENTA = ["Exportacion", "Viajeros", "VentanillaUnicaOSS"];
+
+/** Tipos activos del catálogo que caben en un gasto o factura recibida, los ordinarios primero. */
+export function ivasDeCompra(tipos: readonly TipoIvaEmpresa[]): { codigo: string; nombre: string; porcentaje: number }[] {
+  return tipos
+    .filter((t) => t.activo && !SOLO_VENTA.includes(t.clase))
+    .sort((a, b) => Number(b.clase === "Ordinario") - Number(a.clase === "Ordinario") || b.porcentaje - a.porcentaje || a.codigo.localeCompare(b.codigo))
+    .map((t) => ({ codigo: t.codigo, nombre: t.nombre, porcentaje: t.porcentaje }));
 }
