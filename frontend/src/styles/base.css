@@ -17,30 +17,35 @@ body {
   color: var(--ink);
   font-family: var(--font);
   font-size: 14px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 a {
   color: inherit;
   text-decoration: none;
 }
+/* Las cifras se alinean en columna en toda la aplicación (importes, cantidades, fechas). */
+table,
+input,
+.num {
+  font-variant-numeric: tabular-nums;
+}
 h1,
 h2,
 h3 {
-  letter-spacing: -0.015em;
   line-height: 1.25;
   font-weight: 700;
   text-wrap: balance;
 }
-/* Escala tipográfica refinada y responsive: elegante en móvil y en escritorio. */
 h1 {
-  font-size: clamp(1.25rem, 1.02rem + 0.95vw, 1.5rem);
+  font-size: 20px;
   margin-block: 0 0.6em;
 }
 h2 {
-  font-size: clamp(1.05rem, 1rem + 0.25vw, 1.2rem);
+  font-size: 16px;
 }
 h3 {
-  font-size: 0.95rem;
+  font-size: 14px;
 }
 
 /* Controles */
@@ -48,47 +53,67 @@ label {
   display: block;
   font-size: 12.5px;
   color: var(--muted);
-  margin: 14px 0 6px;
-  font-weight: 500;
+  margin: 12px 0 5px;
+  font-weight: 400;
 }
 input,
 select,
 textarea {
   width: 100%;
-  padding: 11px 13px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--surface);
-  font-size: 14px;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--field);
+  font: inherit;
+  font-size: 13.5px;
   color: var(--ink);
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
+input[type="checkbox"],
+input[type="radio"] {
+  min-height: 0;
+  accent-color: var(--accent-ink);
+}
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--accent-ink);
+  box-shadow: 0 0 0 2px rgba(29, 85, 192, 0.18);
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--band);
+  color: var(--muted);
 }
 textarea {
   font: inherit;
   line-height: 1.45;
   resize: vertical;
 }
+/* Acción principal: ámbar con texto oscuro (estilo B). Las demás, blancas con borde. */
 .btn {
   appearance: none;
-  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  border: 1px solid var(--accent-strong);
   cursor: pointer;
   font: inherit;
-  font-weight: 650;
-  padding: 11px 16px;
-  border-radius: 11px;
-  color: #fff;
-  background: linear-gradient(120deg, var(--brand1), var(--brand2));
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: var(--radius);
+  color: var(--on-accent);
+  background: var(--accent);
   transition: filter 0.15s, transform 0.05s;
 }
 .btn:hover {
-  filter: brightness(1.05);
+  filter: brightness(1.04);
 }
 .btn:active {
   transform: translateY(1px);
@@ -98,21 +123,28 @@ textarea {
   cursor: default;
 }
 .btn.small {
-  padding: 8px 12px;
+  min-height: 28px;
+  padding: 4px 10px;
   font-size: 13px;
 }
 .btn.secondary {
   background: var(--surface);
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
+}
+.btn.secondary:hover {
+  filter: none;
+  background: var(--band);
 }
 .btn.ghost {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--ink);
+  border-color: transparent;
 }
 /* Acción destructiva (anular): mismo peso que la principal, en rojo. */
 .btn.danger {
   background: var(--neg);
+  border-color: var(--neg);
   color: #fff;
 }
 /* Acción terciaria (dar de baja, eliminar en el pie de una ficha): solo texto, sin competir con Guardar. */
@@ -131,35 +163,40 @@ textarea {
   color: var(--neg);
 }
 
+/* Marca de estado: rectangular y compacta (estilo B). */
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--muted);
-  border: 1px solid var(--line);
+  min-height: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #edf0f4;
+  color: #3b4757;
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
 .pill.ok {
-  background: rgba(15, 157, 88, 0.12);
+  background: #e2f3ea;
   color: var(--pos);
-  border-color: transparent;
 }
 .pill.warn {
-  background: rgba(192, 125, 26, 0.14);
+  background: #fdf0d6;
   color: var(--warn);
-  border-color: transparent;
 }
 .pill.err {
-  background: rgba(224, 83, 61, 0.12);
+  background: #fbe4e2;
   color: var(--neg);
-  border-color: transparent;
+}
+:root[data-theme="dark"] .pill {
+  background: var(--band);
+  color: var(--ink);
 }
 .mono {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
+  font-size: 0.94em;
 }
 .muted {
   color: var(--muted);
@@ -180,9 +217,9 @@ textarea {
   grid-template-columns: 240px 1fr;
 }
 .shell-aside {
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  padding: 18px 12px;
+  background: var(--side1);
+  color: var(--side-ink);
+  padding: 18px 10px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -277,7 +314,7 @@ html.embebida body {
 .ficha {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow);
   width: min(920px, 100%);
   height: min(640px, calc(100vh - 32px));
@@ -331,7 +368,7 @@ html.embebida body {
   color: var(--ink);
 }
 .pestana[aria-selected="true"] {
-  color: var(--accent);
+  color: var(--ink);
   border-bottom-color: var(--accent);
 }
 .pestana .marca-error {
@@ -456,25 +493,33 @@ html.embebida body {
 .tabla-ficha {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 13px;
   margin-top: 8px;
 }
 .tabla-ficha th {
   text-align: left;
-  padding: 8px 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--line);
+  background: var(--band);
+  color: #3b4757;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+:root[data-theme="dark"] .tabla-ficha th {
   color: var(--muted);
-  font-weight: 600;
-  font-size: 12px;
 }
 .tabla-ficha td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 10px;
+  border-bottom: 1px solid #e3e8ee;
   vertical-align: middle;
+}
+:root[data-theme="dark"] .tabla-ficha td {
+  border-bottom-color: var(--line);
 }
 .tabla-ficha td input,
 .tabla-ficha td select {
-  padding: 8px 10px;
+  padding: 4px 8px;
+  min-height: 28px;
 }
 .tabla-ficha td .pill {
   margin-left: 8px;
@@ -653,8 +698,8 @@ fieldset.rejilla {
 /* Filtro de pocas opciones excluyentes en la cabecera de una lista (Todos · Proveedores · Acreedores). */
 .segmentado {
   display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface);
   flex: none;
@@ -662,7 +707,7 @@ fieldset.rejilla {
 .segmentado button {
   border: 0;
   background: transparent;
-  padding: 7px 12px;
+  padding: 5px 11px;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -671,11 +716,12 @@ fieldset.rejilla {
   white-space: nowrap;
 }
 .segmentado button + button {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--field-line);
 }
 .segmentado button.activo {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 .segmentado .cuenta {
   font-weight: 500;
@@ -702,7 +748,7 @@ fieldset.rejilla {
 .tarjeta-lista {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -883,7 +929,7 @@ button.enlace {
   border: 0;
   padding: 0;
   font: inherit;
-  color: var(--accent);
+  color: var(--link);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -965,3 +1011,29 @@ button.enlace {
 .tarjeta-seccion > .tabla-ficha td:last-child {
   padding-right: 16px;
 }
+
+/* Cabecera de columnas para editores de filas (líneas de asiento, mercancías…) */
+.cabecera-filas{display:grid;gap:6px;padding:0 2px 4px;font-size:12px;font-weight:700;color:#3b4757}
+[data-theme="dark"] .cabecera-filas{color:var(--muted)}
+
+/* Tabla de datos (listas) — estilo B */
+.tabla-datos{width:100%;border-collapse:collapse;font-size:13px}
+.tabla-datos th{text-align:left;padding:7px 12px;background:var(--band);color:#3b4757;font-weight:700;font-size:12.5px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tabla-datos th.num{text-align:right}
+.tabla-datos td{padding:7px 12px;border-bottom:1px solid #e3e8ee}
+.tabla-datos tr.clicable{cursor:pointer}
+.tabla-datos tr.clicable:hover td{background:#f5f8fc}
+.tabla-datos td.vacio{padding:18px 12px;color:var(--muted)}
+[data-theme="dark"] .tabla-datos th{color:var(--muted)}
+[data-theme="dark"] .tabla-datos td{border-bottom-color:var(--line)}
+[data-theme="dark"] .tabla-datos tr.clicable:hover td{background:rgba(255,255,255,.04)}
+
+/* Carril oscuro (estilo B). La estructura por áreas llega en UI-1b. */
+.shell-nav{display:flex;flex-direction:column;gap:2px}
+.shell-nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:4px;font-weight:700;font-size:13.5px;color:var(--side-ink);white-space:nowrap;box-shadow:inset 3px 0 0 transparent}
+.shell-nav a:hover{background:var(--side-hover);color:#fff;text-decoration:none}
+.shell-nav a.activo{background:var(--side-active);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+.shell-nav .punto{width:7px;height:7px;border-radius:2px;background:var(--side-muted);flex:none}
+.shell-nav a.activo .punto{background:var(--accent)}
+.shell-clasica{display:block;margin-top:18px;padding:9px 12px;font-size:12.5px;color:var(--side-muted)}
+.shell-clasica:hover{color:#fff}

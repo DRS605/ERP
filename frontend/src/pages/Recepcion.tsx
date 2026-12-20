@@ -110,7 +110,7 @@ export function Recepcion() {
   }
   async function rechazar() {
     if (!sel) return;
-    const motivo = window.prompt("Motivo del rechazo (opcional):") ?? undefined;
+    const motivo = window.prompt("Motivo del rechazo:") ?? undefined;
     try {
       await api.post(`/recepcion/facturas/${sel.id}/rechazar`, { motivo: motivo || null });
       setSel(null);
@@ -161,7 +161,7 @@ export function Recepcion() {
                 {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
               </select>
               {!rev.proveedorId && (
-                <input style={{ marginTop: 6 }} value={rev.proveedorTexto} onChange={(e) => setRev({ ...rev, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" />
+                <input style={{ marginTop: 6 }} value={rev.proveedorTexto} onChange={(e) => setRev({ ...rev, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" />
               )}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>

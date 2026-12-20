@@ -515,7 +515,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
             </select>
           </Campo>
           <Campo etiqueta="Plazo de entrega (días)" id="pr_plazo">
-            <input id="pr_plazo" inputMode="numeric" className="num" value={form.plazoEntregaDias} placeholder="Sin indicar" onChange={(e) => set("plazoEntregaDias", e.target.value)} />
+            <input id="pr_plazo" inputMode="numeric" className="num" value={form.plazoEntregaDias} onChange={(e) => set("plazoEntregaDias", e.target.value)} />
           </Campo>
           <Campo etiqueta="Transportista habitual" id="pr_transp" ancho={3}>
             <SelectorMaestro id="pr_transp" valor={form.transportistaHabitualId} opciones={transportistas} onCambio={(v) => set("transportistaHabitualId", v)} />

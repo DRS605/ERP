@@ -148,11 +148,11 @@ export function Financiacion() {
             </div>
             <div>
               <label htmlFor="fi_entidad">Entidad</label>
-              <input id="fi_entidad" value={form.entidad} onChange={(e) => setForm({ ...form, entidad: e.target.value })} placeholder="Banco" />
+              <input id="fi_entidad" value={form.entidad} onChange={(e) => setForm({ ...form, entidad: e.target.value })} />
             </div>
           </div>
           <label htmlFor="fi_desc">Descripción</label>
-          <input id="fi_desc" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} placeholder="Préstamo furgoneta" />
+          <input id="fi_desc" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="fi_capital">Capital (€)</label>

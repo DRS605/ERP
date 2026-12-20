@@ -43,13 +43,21 @@ Se descartan por ahora:
    Al cambiar un color/radio/sombra se edita **ese** fichero y se ejecuta el sync. Los estilos base
    de React (botones, inputs…) van en `base.css` y **no** se comparten: el clásico tiene los suyos.
    El conmutador de paletas en vivo del clásico (Ajustes → Apariencia) sigue funcionando: pinta
-   variables en línea sobre `<html>`, que prevalecen.
+   variables en línea sobre `<html>`, que prevalecen; la predeterminada es «Puesto de mando» (estilo B).
+   La letra es **Lato** en las dos mitades, incluida en la aplicación: React la empaqueta con
+   `@fontsource/lato` y el clásico la carga de `/fuentes.css` + `/fonts/`, que genera el mismo sync.
+   El texto en color de acento usa `--accent-ink` (azul legible); `--accent` es el ámbar de relleno.
 4. **Tema compartido.** Ambas mitades usan el mismo atributo y clave: `<html data-theme="dark">` y
    `localStorage["tema"]`. Como comparten origen, la preferencia de tema viaja entre las dos.
 5. **Navegación entre mitades.** El clásico enlaza a la nueva interfaz (“Probar la nueva interfaz”)
    y el `Shell` de React enlaza de vuelta a la clásica (“← Interfaz clásica”).
 6. **Mismo backend, misma sesión.** El React habla con los **mismos endpoints** (token Bearer en
    `localStorage`), sin API nueva. No se crean endpoints “para el front nuevo”.
+7. **Textos dentro de los campos.** Nada de ejemplos, frases ni «Opcional» dentro de un campo, ni
+   paréntesis grises en las etiquetas. Solo se admite el valor que toma el campo vacío (como dato), la
+   palabra «Buscar»/«Filtrar» en buscadores y el nombre corto del campo en editores de filas sin
+   etiqueta propia. Lo vigila `frontend/src/politicaCampos.test.ts` en las dos interfaces: un texto
+   nuevo tiene que entrar en su lista de forma consciente.
 
 ## Anti-pudrición (integración del build)
 

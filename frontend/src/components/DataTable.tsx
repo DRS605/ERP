@@ -19,14 +19,13 @@ interface Props<T> {
 export function DataTable<T>({ columnas, filas, claveFila, vacio = "Sin datos.", onFila }: Props<T>) {
   return (
     <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+      <table className="tabla-datos">
         <thead>
           <tr>
             {columnas.map((c) => (
               <th
                 key={c.clave}
                 className={c.numerica ? "num" : undefined}
-                style={{ textAlign: c.numerica ? "right" : "left", padding: "10px 12px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontWeight: 600, fontSize: 12 }}
               >
                 {c.titulo}
               </th>
@@ -36,17 +35,17 @@ export function DataTable<T>({ columnas, filas, claveFila, vacio = "Sin datos.",
         <tbody>
           {filas.length === 0 ? (
             <tr>
-              <td colSpan={columnas.length} style={{ padding: "18px 12px", color: "var(--muted)" }}>{vacio}</td>
+              <td colSpan={columnas.length} className="vacio">{vacio}</td>
             </tr>
           ) : (
             filas.map((fila) => (
               <tr
                 key={claveFila(fila)}
                 onClick={onFila ? () => onFila(fila) : undefined}
-                style={{ cursor: onFila ? "pointer" : "default", borderBottom: "1px solid var(--line)" }}
+                className={onFila ? "clicable" : undefined}
               >
                 {columnas.map((c) => (
-                  <td key={c.clave} className={c.numerica ? "num" : undefined} style={{ padding: "10px 12px" }}>
+                  <td key={c.clave} className={c.numerica ? "num" : undefined}>
                     {c.render(fila)}
                   </td>
                 ))}

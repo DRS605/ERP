@@ -342,7 +342,7 @@ export function Agricultores() {
       <div className="cabecera-lista">
         <h1>Agricultores y socios</h1>
         <div className="acciones-lista">
-          <input className="buscador" type="search" aria-label="Buscar agricultores" placeholder="Buscar por código, nombre, NIF o nº de socio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <input className="buscador" type="search" aria-label="Buscar agricultores" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
           <button className="btn small" onClick={abrirNuevo}>+ Nuevo agricultor</button>
         </div>
       </div>

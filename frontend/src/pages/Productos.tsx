@@ -185,7 +185,7 @@ export function Productos() {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 14 }}>
         <input
-          placeholder="Buscar por nombre o código…"
+          placeholder="Buscar"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           style={{ maxWidth: 280 }}
@@ -219,7 +219,7 @@ export function Productos() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="p_ref">Código / EAN</label>
-              <input id="p_ref" value={form.referencia} onChange={(e) => setForm({ ...form, referencia: e.target.value })} placeholder="Opcional" />
+              <input id="p_ref" value={form.referencia} onChange={(e) => setForm({ ...form, referencia: e.target.value })} />
             </div>
             <div>
               <label htmlFor="p_tipo">Tipo</label>
@@ -253,7 +253,7 @@ export function Productos() {
             </div>
             <div>
               <label htmlFor="p_unidad">Unidad</label>
-              <input id="p_unidad" value={form.unidad} onChange={(e) => setForm({ ...form, unidad: e.target.value })} placeholder="ud, kg, h…" />
+              <input id="p_unidad" value={form.unidad} onChange={(e) => setForm({ ...form, unidad: e.target.value })} />
             </div>
           </div>
 
@@ -264,7 +264,7 @@ export function Productos() {
             </div>
             <div>
               <label htmlFor="p_compra">Precio de compra (€)</label>
-              <input id="p_compra" type="number" step="0.0001" value={form.precioCompra} onChange={(e) => setForm({ ...form, precioCompra: e.target.value })} placeholder="Opcional" />
+              <input id="p_compra" type="number" step="0.0001" value={form.precioCompra} onChange={(e) => setForm({ ...form, precioCompra: e.target.value })} />
             </div>
           </div>
 

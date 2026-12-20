@@ -83,7 +83,7 @@ export function FormasPago() {
               </button>
             ))}
           </div>
-          <input className="buscador" type="search" aria-label="Buscar formas de pago" placeholder="Buscar por código, nombre o medio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <input className="buscador" type="search" aria-label="Buscar formas de pago" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
           {inactivas > 0 && (
             <button type="button" className={verInactivas ? "btn small ghost" : "btn small secondary"} aria-pressed={verInactivas} onClick={() => setVerInactivas((v) => !v)}>
               {verInactivas ? "Mostrando inactivas" : "Incluir inactivas"} <span className="cuenta">{inactivas}</span>

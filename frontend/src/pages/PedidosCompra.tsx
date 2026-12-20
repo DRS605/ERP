@@ -216,7 +216,7 @@ export function PedidosCompra() {
                 <option value="">— Escribir proveedor —</option>
                 {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
               </select>
-              {!cab.proveedorId && <input style={{ marginTop: 6 }} value={cab.proveedorTexto} onChange={(e) => setCab({ ...cab, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" />}
+              {!cab.proveedorId && <input style={{ marginTop: 6 }} value={cab.proveedorTexto} onChange={(e) => setCab({ ...cab, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" />}
             </div>
             <div>
               <label htmlFor="pc_fecha">Fecha</label>
@@ -262,7 +262,7 @@ export function PedidosCompra() {
                   <option value="">— Libre —</option>
                   {productos.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
                 </select>
-                <input id={`l_desc_${i}`} value={l.descripcion} onChange={(e) => setLinea(i, "descripcion", e.target.value)} placeholder="Descripción" />
+                <input id={`l_desc_${i}`} value={l.descripcion} onChange={(e) => setLinea(i, "descripcion", e.target.value)} aria-label="Descripción" />
               </div>
               <div>
                 {i === 0 && <label>Cantidad</label>}

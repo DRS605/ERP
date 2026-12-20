@@ -99,7 +99,7 @@ export function PrevisionTesoreria() {
         </div>
         <div>
           <label htmlFor="pv_saldo">Saldo inicial (€)</label>
-          <input id="pv_saldo" type="number" step="0.01" style={{ width: 130 }} placeholder="Auto (bancos)" value={saldoInicial} onChange={(e) => setSaldoInicial(e.target.value)} />
+          <input id="pv_saldo" type="number" step="0.01" style={{ width: 130 }} placeholder="Automático" value={saldoInicial} onChange={(e) => setSaldoInicial(e.target.value)} />
         </div>
         <div>
           <label htmlFor="pv_retraso">Retraso cobros (días)</label>
@@ -186,7 +186,7 @@ export function PrevisionTesoreria() {
             </div>
           </div>
           <label htmlFor="pr_concepto">Concepto</label>
-          <input id="pr_concepto" value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} placeholder="Subvención, nómina…" />
+          <input id="pr_concepto" value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} />
           <label htmlFor="pr_importe">Importe (€)</label>
           <input id="pr_importe" type="number" step="0.01" value={form.importe} onChange={(e) => setForm({ ...form, importe: e.target.value })} />
         </Modal>

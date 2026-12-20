@@ -499,7 +499,7 @@ export function Facturas() {
             La rectificativa sustituye a esta factura: contabiliza solo la diferencia y hereda sus plazos y cobros. La original queda <em>rectificada</em>.
           </p>
           <label htmlFor="rc_motivo">Motivo de la rectificación</label>
-          <input id="rc_motivo" value={rect.motivo} onChange={(e) => setRect({ ...rect, motivo: e.target.value })} placeholder="Ej. Error en el precio" />
+          <input id="rc_motivo" value={rect.motivo} onChange={(e) => setRect({ ...rect, motivo: e.target.value })} />
           {rect.lineas.map((l, i) => (
             <div key={i} style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
               <label htmlFor={`rc_desc_${i}`}>Descripción</label>
@@ -590,7 +590,7 @@ export function Facturas() {
                       {productos.map((p) => (<option key={p.id} value={p.id}>{p.referencia ? `${p.referencia} · ` : ""}{p.nombre}</option>))}
                     </select>
                   )}
-                  <input placeholder="Descripción" value={l.descripcion} onChange={(e) => setLinea(i, { descripcion: e.target.value })} />
+                  <input aria-label="Descripción" value={l.descripcion} onChange={(e) => setLinea(i, { descripcion: e.target.value })} />
                 </div>
                 <input type="number" value={l.cantidad} onChange={(e) => setLinea(i, { cantidad: Number(e.target.value) })} />
                 <input type="number" step="0.01" value={l.precioUnitario} onChange={(e) => setLinea(i, { precioUnitario: Number(e.target.value) })} />

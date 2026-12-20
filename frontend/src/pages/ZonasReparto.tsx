@@ -104,7 +104,7 @@ export function ZonasReparto() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="z_codigo">Código</label>
-              <input id="z_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Opcional" />
+              <input id="z_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
             </div>
             <div>
               <label htmlFor="z_dia">Día de reparto</label>

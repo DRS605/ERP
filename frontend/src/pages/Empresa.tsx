@@ -115,7 +115,7 @@ export function Empresa() {
       <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Cobros SEPA</h2>
       <div style={seccionEstilo}>
         <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
-          <div><label htmlFor="em_iban">IBAN de la empresa</label><input id="em_iban" value={cobro.iban} onChange={(e) => setCobro({ ...cobro, iban: e.target.value })} placeholder="ES.." /></div>
+          <div><label htmlFor="em_iban">IBAN de la empresa</label><input id="em_iban" value={cobro.iban} onChange={(e) => setCobro({ ...cobro, iban: e.target.value })} /></div>
           <div><label htmlFor="em_acr">Identificador de acreedor</label><input id="em_acr" value={cobro.identificadorAcreedor} onChange={(e) => setCobro({ ...cobro, identificadorAcreedor: e.target.value })} /></div>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn secondary" onClick={guardarCobro}>Guardar cobros</button></div>

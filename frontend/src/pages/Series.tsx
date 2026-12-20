@@ -97,7 +97,7 @@ export function Series() {
             </div>
             <div>
               <label htmlFor="se_prefijo">Prefijo</label>
-              <input id="se_prefijo" value={form.prefijo} onChange={(e) => setForm({ ...form, prefijo: e.target.value })} placeholder="p. ej. FA2026/" />
+              <input id="se_prefijo" value={form.prefijo} onChange={(e) => setForm({ ...form, prefijo: e.target.value })} />
             </div>
           </div>
         </Modal>

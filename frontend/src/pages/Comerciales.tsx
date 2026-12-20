@@ -78,7 +78,7 @@ export function Comerciales() {
               </button>
             ))}
           </div>
-          <input className="buscador" type="search" aria-label="Buscar comerciales" placeholder="Buscar por código, nombre, NIF o responsable" value={busqueda}
+          <input className="buscador" type="search" aria-label="Buscar comerciales" placeholder="Buscar" value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)} />
           {(bajas > 0 || verBajas) && (
             <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>

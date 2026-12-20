@@ -94,7 +94,7 @@ export function Usuarios() {
         <Modal titulo="Invitar usuario" onGuardar={enviarInvitacion} onCerrar={() => setInvitar(false)} textoGuardar="Enviar invitación">
           <label htmlFor="u_email">Email</label>
           <input id="u_email" type="email" value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} />
-          <label htmlFor="u_nombre">Nombre (opcional)</label>
+          <label htmlFor="u_nombre">Nombre</label>
           <input id="u_nombre" value={inv.nombre} onChange={(e) => setInv({ ...inv, nombre: e.target.value })} />
           <label htmlFor="u_rol">Rol</label>
           <select id="u_rol" value={inv.rol} onChange={(e) => setInv({ ...inv, rol: e.target.value })}>

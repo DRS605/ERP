@@ -147,7 +147,7 @@ export function Stock() {
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
-              <label htmlFor="mv_lote">Lote (opcional)</label>
+              <label htmlFor="mv_lote">Lote</label>
               <input id="mv_lote" value={form.lote} onChange={(e) => setForm({ ...form, lote: e.target.value })} />
             </div>
             {mov === "traspaso" ? (
@@ -159,7 +159,7 @@ export function Stock() {
               </div>
             ) : (
               <div>
-                <label htmlFor="mv_motivo">Motivo (opcional)</label>
+                <label htmlFor="mv_motivo">Motivo</label>
                 <input id="mv_motivo" value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })} />
               </div>
             )}

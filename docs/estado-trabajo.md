@@ -973,6 +973,35 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - integración `LiquidacionesComisionesTests` (6);
     - React `comisiones.test.tsx` (8) y clásica `comerciales.test.ts` (botón Liquidar).
   - *Sigue:* T7c, zona y transportista.
+- **UI-1a · Aspecto común (estilo B «Puesto de mando»).** A petición del usuario se adelanta la interfaz
+  a T7c, en tres entregas: UI-1a aspecto común, UI-1b estructura de React, UI-1c listas.
+  - *Antes:*
+    - fuentes Inter y Space Grotesk descargadas de Google (sin internet, la clásica salía con la del sistema);
+    - paleta verde/cian, botones con degradado y esquinas muy redondeadas;
+    - frases de ejemplo y explicaciones grises dentro de los campos («Buscar por código, nombre, NIF o
+      población», «Ej. La Alacena de María Alcázar», «Opcional», «p. ej. 700000»…) y paréntesis grises en
+      las etiquetas («(opcional)», «(si difiere)», «(punto de reposición)»…).
+  - *Ahora:*
+    - **Lato incluida en la aplicación**: React la empaqueta (`@fontsource/lato`) y la clásica la carga de
+      `/fuentes.css` y `/fonts/*.woff2`, que genera `npm run sync:tokens` (licencia OFL en
+      `wwwroot/fonts/LICENSE-Lato.txt`). No depende de internet.
+    - **Paleta B** en `tokens.css` (compartido): marino `#0f1a2a` en el carril, ámbar `#f2a93b` en el botón
+      principal, azul `#1d55c0` para enlaces y texto de acento (`--accent-ink`), rojo y verde sobrios, radio
+      4 px. La clásica estrena la paleta «Puesto de mando» como predeterminada (Ajustes → Apariencia conserva
+      las demás) y el logo nuevo (C doble marino sobre ámbar), también como icono de la pestaña.
+    - **Sin frases dentro de los campos**, en las dos interfaces: solo queda el valor que toma el campo si se
+      deja vacío (código siguiente, valor heredado o por defecto, «Sin límite», «Automático»…), la palabra
+      «Buscar» o «Filtrar» en los buscadores y el nombre corto del campo en los editores de filas sin
+      etiqueta propia. Los editores de filas (asiento, mercancías de la carta de porte) llevan cabecera de
+      columnas. Fuera «(opcional)» de las etiquetas; lo que era información útil pasa al icono «i».
+    - Fuera los párrafos grises de relleno bajo los títulos (Login, Cartas de porte, Tipos de IVA,
+      Actividades, Implantación, Parámetros, Informes).
+    - React: tabla de listas (`DataTable`) con cabecera en banda gris, filas compactas y resalte al pasar;
+      carril lateral oscuro con el logo (la estructura por áreas llega en UI-1b).
+  - *Tests:* `politicaCampos.test.ts` (4): recorre todas las pantallas React y la clásica y falla si aparece
+    un texto de campo fuera de la lista permitida, un ejemplo («Ej.», «p. ej.»), «(opcional)» en una
+    etiqueta o un paréntesis gris. Suite React y clásica completa en verde (409).
+  - *Sigue:* UI-1b, estructura de React.
 
 ## Hecho y pusheado (últimos incrementos)
 

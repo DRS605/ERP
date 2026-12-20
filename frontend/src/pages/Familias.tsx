@@ -179,7 +179,7 @@ export function Familias() {
         .fam-cod{font-size:12px;color:var(--muted);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
         .fam-nom{color:var(--ink)}
         .fam-chips{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
-        .fam-chip{font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 7px;white-space:nowrap}
+        .fam-chip{font-size:11.5px;color:var(--ink);background:var(--accent-soft);border-radius:3px;padding:1px 7px;white-space:nowrap}
         .fam-add{opacity:0;transition:opacity .12s}
         .fam-fila:hover .fam-add{opacity:1}
         @media(max-width:860px){.fam-chips{display:none}.fam-add{opacity:1}}
@@ -243,7 +243,7 @@ export function Familias() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="f_codigo">Código</label>
-              <input id="f_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Opcional" />
+              <input id="f_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
             </div>
             <div>
               <label htmlFor="f_padre">Familia padre</label>
@@ -256,11 +256,11 @@ export function Familias() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="f_cv">Cuenta de ventas</label>
-              <input id="f_cv" value={form.cuentaVentas} onChange={(e) => setForm({ ...form, cuentaVentas: e.target.value })} placeholder="p. ej. 700000" />
+              <input id="f_cv" value={form.cuentaVentas} onChange={(e) => setForm({ ...form, cuentaVentas: e.target.value })} />
             </div>
             <div>
               <label htmlFor="f_cc">Cuenta de compras</label>
-              <input id="f_cc" value={form.cuentaCompras} onChange={(e) => setForm({ ...form, cuentaCompras: e.target.value })} placeholder="p. ej. 600000" />
+              <input id="f_cc" value={form.cuentaCompras} onChange={(e) => setForm({ ...form, cuentaCompras: e.target.value })} />
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -273,7 +273,7 @@ export function Familias() {
             </div>
             <div>
               <label htmlFor="f_margen">Margen objetivo (%)</label>
-              <input id="f_margen" type="number" value={form.margenObjetivo} onChange={(e) => setForm({ ...form, margenObjetivo: e.target.value })} placeholder="Opcional" />
+              <input id="f_margen" type="number" value={form.margenObjetivo} onChange={(e) => setForm({ ...form, margenObjetivo: e.target.value })} />
             </div>
           </div>
           {editando && (
@@ -299,7 +299,7 @@ export function Familias() {
             </div>
             <div>
               <label htmlFor="r_cuenta">Cuenta</label>
-              <input id="r_cuenta" value={reglaForm.cuentaCodigo} onChange={(e) => setReglaForm({ ...reglaForm, cuentaCodigo: e.target.value })} placeholder="p. ej. 700000" />
+              <input id="r_cuenta" value={reglaForm.cuentaCodigo} onChange={(e) => setReglaForm({ ...reglaForm, cuentaCodigo: e.target.value })} />
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>

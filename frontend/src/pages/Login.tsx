@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import type { Empresa } from "../lib/tipos";
+import { Logo } from "../components/Logo";
 
 export function Login() {
   const { entrar, seleccionarEmpresa } = useAuth();
@@ -46,13 +47,13 @@ export function Login() {
     <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20 }}>
       <div style={{ width: "min(400px, 100%)", background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 28, boxShadow: "var(--shadow)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 12, background: "linear-gradient(120deg, var(--brand1), var(--brand2))", display: "grid", placeItems: "center", color: "#fff", fontWeight: 800 }}>A</div>
+          <Logo tam={40} titulo="" />
           <h1 style={{ margin: 0, fontSize: 22 }}>Core Evolution</h1>
         </div>
 
         {empresas ? (
           <>
-            <p className="muted" style={{ margin: "8px 0 16px" }}>Elige la empresa con la que quieres trabajar.</p>
+            <p style={{ margin: "8px 0 16px" }}>Elige la empresa con la que quieres trabajar.</p>
             {empresas.map((e) => (
               <button key={e.id} className="btn secondary" style={{ width: "100%", textAlign: "left", marginBottom: 8 }} onClick={() => void elegir(e)}>
                 <strong>{e.razonSocial}</strong> <span className="muted mono">· {e.nif}</span>
@@ -61,7 +62,6 @@ export function Login() {
           </>
         ) : (
           <form onSubmit={enviar}>
-            <p className="muted" style={{ margin: "8px 0 16px" }}>Entra para gestionar tu empresa.</p>
             <label htmlFor="email">Correo electrónico</label>
             <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             <label htmlFor="pass">Contraseña</label>
@@ -69,7 +69,7 @@ export function Login() {
             {pide2fa && (
               <>
                 <label htmlFor="cod">Código de verificación (2FA)</label>
-                <input id="cod" inputMode="numeric" autoComplete="one-time-code" placeholder="123456 o código de recuperación" value={codigo} onChange={(e) => setCodigo(e.target.value)} autoFocus />
+                <input id="cod" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} autoFocus />
               </>
             )}
             <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={cargando}>{cargando ? "Entrando…" : "Entrar"}</button>

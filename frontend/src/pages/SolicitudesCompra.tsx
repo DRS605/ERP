@@ -74,9 +74,9 @@ export function SolicitudesCompra() {
 
       {nuevo && (
         <Modal titulo="Nueva solicitud de compra" onGuardar={crear} onCerrar={() => setNuevo(false)} textoGuardar="Crear">
-          <label htmlFor="sc_prov">Proveedor sugerido (opcional)</label>
+          <label htmlFor="sc_prov">Proveedor sugerido</label>
           <input id="sc_prov" value={cab.proveedorSugerido} onChange={(e) => setCab({ ...cab, proveedorSugerido: e.target.value })} />
-          <label htmlFor="sc_notas">Notas (opcional)</label>
+          <label htmlFor="sc_notas">Notas</label>
           <input id="sc_notas" value={cab.notas} onChange={(e) => setCab({ ...cab, notas: e.target.value })} />
           <div style={{ marginTop: 12, marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong>Líneas</strong>
@@ -86,7 +86,7 @@ export function SolicitudesCompra() {
             <div key={i} style={{ display: "grid", gridTemplateColumns: "3fr 1fr auto", gap: 8, marginBottom: 8, alignItems: "end" }}>
               <div>
                 {i === 0 && <label htmlFor={`sl_${i}`}>Descripción</label>}
-                <input id={`sl_${i}`} value={l.descripcion} onChange={(e) => setLineas(lineas.map((x, j) => j === i ? { ...x, descripcion: e.target.value } : x))} placeholder="Qué se necesita" />
+                <input id={`sl_${i}`} value={l.descripcion} onChange={(e) => setLineas(lineas.map((x, j) => j === i ? { ...x, descripcion: e.target.value } : x))} aria-label="Descripción" />
               </div>
               <div>
                 {i === 0 && <label>Cantidad</label>}

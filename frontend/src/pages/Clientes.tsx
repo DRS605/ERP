@@ -88,7 +88,7 @@ export function Clientes() {
       <div className="cabecera-lista">
         <h1>Clientes</h1>
         <div className="acciones-lista">
-          <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <input className="buscador" type="search" aria-label="Buscar clientes" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
           {(conBloqueo.length > 0 || soloBloqueados) && (
             <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
               Con bloqueo <span className="cuenta">{conBloqueo.length}</span>

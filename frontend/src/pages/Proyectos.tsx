@@ -137,7 +137,7 @@ export function Proyectos() {
               <input id="py_fecha" type="date" value={form.fechaInicio} onChange={(e) => setForm({ ...form, fechaInicio: e.target.value })} />
             </div>
           </div>
-          <label htmlFor="py_cli">Cliente (opcional)</label>
+          <label htmlFor="py_cli">Cliente</label>
           <select id="py_cli" value={form.clienteId} onChange={(e) => setForm({ ...form, clienteId: e.target.value })}>
             <option value="">— Sin cliente —</option>
             {clientes.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
@@ -202,7 +202,7 @@ export function Proyectos() {
             </select>
             <label htmlFor="im_horas">Horas</label>
             <input id="im_horas" type="number" step="0.25" value={impForm.horas} onChange={(e) => setImpForm({ ...impForm, horas: e.target.value })} />
-            <label htmlFor="im_desc">Descripción (opcional)</label>
+            <label htmlFor="im_desc">Descripción</label>
             <input id="im_desc" value={impForm.descripcion} onChange={(e) => setImpForm({ ...impForm, descripcion: e.target.value })} />
           </>}
           {imp === "material" && <>

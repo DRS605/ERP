@@ -120,7 +120,7 @@ export function ObjetivosVenta() {
               <input id="ov_imp" type="number" step="0.01" value={form.importe} onChange={(e) => setForm({ ...form, importe: e.target.value })} />
             </div>
           </div>
-          <label htmlFor="ov_com">Comercial (opcional)</label>
+          <label htmlFor="ov_com">Comercial</label>
           <select id="ov_com" value={form.comercialId} onChange={(e) => setForm({ ...form, comercialId: e.target.value })}>
             <option value="">Global (toda la empresa)</option>
             {comerciales.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}

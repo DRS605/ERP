@@ -112,9 +112,9 @@ export function Almacenes() {
       {nuevoAlm && (
         <Modal titulo="Nuevo almacén" onGuardar={crearAlmacen} onCerrar={() => setNuevoAlm(false)} textoGuardar="Crear">
           <label htmlFor="al_codigo">Código</label>
-          <input id="al_codigo" value={almForm.codigo} onChange={(e) => setAlmForm({ ...almForm, codigo: e.target.value })} placeholder="ALM01" />
+          <input id="al_codigo" value={almForm.codigo} onChange={(e) => setAlmForm({ ...almForm, codigo: e.target.value })} />
           <label htmlFor="al_nombre">Nombre</label>
-          <input id="al_nombre" value={almForm.nombre} onChange={(e) => setAlmForm({ ...almForm, nombre: e.target.value })} placeholder="Almacén central" />
+          <input id="al_nombre" value={almForm.nombre} onChange={(e) => setAlmForm({ ...almForm, nombre: e.target.value })} />
           <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, cursor: "pointer" }}>
             <input type="checkbox" style={{ width: "auto" }} checked={almForm.esCompartido} onChange={(e) => setAlmForm({ ...almForm, esCompartido: e.target.checked })} />
             Compartido con todo el grupo
@@ -125,9 +125,9 @@ export function Almacenes() {
       {nuevaUbi && sel && (
         <Modal titulo={`Nueva ubicación · ${sel.nombre}`} onGuardar={crearUbicacion} onCerrar={() => setNuevaUbi(false)} textoGuardar="Crear">
           <label htmlFor="ub_codigo">Código</label>
-          <input id="ub_codigo" value={ubiForm.codigo} onChange={(e) => setUbiForm({ ...ubiForm, codigo: e.target.value })} placeholder="A-01-03" />
+          <input id="ub_codigo" value={ubiForm.codigo} onChange={(e) => setUbiForm({ ...ubiForm, codigo: e.target.value })} />
           <label htmlFor="ub_nombre">Nombre</label>
-          <input id="ub_nombre" value={ubiForm.nombre} onChange={(e) => setUbiForm({ ...ubiForm, nombre: e.target.value })} placeholder="Pasillo A, estante 1" />
+          <input id="ub_nombre" value={ubiForm.nombre} onChange={(e) => setUbiForm({ ...ubiForm, nombre: e.target.value })} />
         </Modal>
       )}
     </div>

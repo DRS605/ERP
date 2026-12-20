@@ -143,7 +143,6 @@ export function TiposIva() {
         <h1 style={{ margin: 0 }}>Tipos de IVA</h1>
         <button className="btn small" onClick={abrirNuevo}>+ Nuevo tipo</button>
       </div>
-      <p className="muted" style={{ marginTop: 0 }}>Configura los tipos de IVA de la empresa y sus casuísticas (exención, no sujeto, inversión del sujeto pasivo, importación, intracomunitario).</p>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {tipos === null && !error && <p className="muted">Cargando…</p>}
@@ -182,7 +181,7 @@ export function TiposIva() {
           {llevaMencion(form.clase) && (
             <>
               <label htmlFor="t_mencion">Mención legal en factura</label>
-              <input id="t_mencion" value={form.mencionFactura} onChange={(e) => setForm({ ...form, mencionFactura: e.target.value })} placeholder="p. ej. Inversión del sujeto pasivo (art. 84…)" />
+              <input id="t_mencion" value={form.mencionFactura} onChange={(e) => setForm({ ...form, mencionFactura: e.target.value })} />
             </>
           )}
           {editando && (

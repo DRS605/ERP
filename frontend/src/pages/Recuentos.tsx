@@ -109,8 +109,8 @@ export function Recuentos() {
           <select id="rc_alm" value={form.almacenId} onChange={(e) => setForm({ ...form, almacenId: e.target.value })}>
             {almacenes.map((a) => (<option key={a.id} value={a.id}>{a.nombre}</option>))}
           </select>
-          <label htmlFor="rc_desc">Descripción (opcional)</label>
-          <input id="rc_desc" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} placeholder="Recuento trimestral" />
+          <label htmlFor="rc_desc">Descripción</label>
+          <input id="rc_desc" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
           <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
             <input type="checkbox" checked={form.incluirSinStock} onChange={(e) => setForm({ ...form, incluirSinStock: e.target.checked })} />
             Incluir artículos sin stock teórico

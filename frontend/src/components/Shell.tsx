@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "../lib/auth";
+import { Logo } from "./Logo";
 
 const NAV: { a: string; etiqueta: string }[] = [
   { a: "/inicio", etiqueta: "Inicio" },
@@ -89,34 +90,24 @@ export function Shell() {
     <div className={`shell${abierto ? " abierta" : ""}`}>
       <aside className={`shell-aside${abierto ? " abierta" : ""}`}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 8px 18px", cursor: "pointer" }} onClick={() => setAbierto((v) => !v)}>
-          <div style={{ width: 34, height: 34, borderRadius: 10, background: "linear-gradient(120deg, var(--brand1), var(--brand2))", display: "grid", placeItems: "center", color: "#fff", fontWeight: 800, flex: "none" }}>A</div>
-          {abierto && <strong style={{ color: "var(--navy)" }}>Core Evolution</strong>}
+          <Logo tam={34} />
+          {abierto && <strong style={{ color: "#fff" }}>Core Evolution</strong>}
         </div>
-        <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <nav className="shell-nav">
           {NAV.map((n) => (
             <NavLink
               key={n.a}
               to={n.a}
               onClick={cerrarEnMovil}
-              style={({ isActive }) => ({
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: "10px 12px",
-                borderRadius: 10,
-                fontWeight: 600,
-                color: isActive ? "var(--accent)" : "var(--muted)",
-                background: isActive ? "var(--accent-soft)" : "transparent",
-                whiteSpace: "nowrap",
-              })}
+              className={({ isActive }) => (isActive ? "activo" : undefined)}
             >
-              <span style={{ width: 8, height: 8, borderRadius: 999, background: "currentColor", flex: "none" }} />
+              <span className="punto" />
               {abierto && n.etiqueta}
             </NavLink>
           ))}
         </nav>
         {abierto && (
-          <a href="/" style={{ display: "block", marginTop: 18, padding: "10px 12px", fontSize: 12.5, color: "var(--muted)" }}>
+          <a href="/" className="shell-clasica">
             ← Interfaz clásica
           </a>
         )}

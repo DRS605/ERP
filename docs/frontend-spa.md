@@ -41,7 +41,8 @@ En producción se sirve el build ya compilado; basta con `dotnet run` en la API.
   multiempresa, igual que en la interfaz clásica).
 - **Componentes reutilizables**: `Shell` (barra lateral + cabecera + tema + salir), `Modal`,
   `DataTable`, y un sistema de avisos (`toast`). Todo con los **tokens de diseño** de la marca
-  (paleta cian/azul marino) en `src/styles/tokens.css`, incluido el tema oscuro.
+  (estilo B «Puesto de mando»: marino, ámbar y azul de enlace, letra Lato) en `src/styles/tokens.css`,
+  incluido el tema oscuro. Sin frases dentro de los campos (ver `docs/decision-frontend.md`, punto 7).
 - **Formato** (`src/lib/format.ts`): euros y fechas en español, deterministas (sin depender de los
   datos de ICU del entorno).
 

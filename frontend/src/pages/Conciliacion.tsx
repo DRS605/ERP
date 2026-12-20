@@ -60,7 +60,6 @@ export function Conciliacion() {
           <input type="file" accept=".txt,.n43,.q43,.aeb" onChange={(e) => { const f = e.target.files?.[0]; if (f) leerFichero(f); }} />
         </div>
         <textarea id="cc_n43" value={contenido} onChange={(e) => setContenido(e.target.value)} rows={6}
-          placeholder="Pega aquí el contenido del fichero Norma 43 (cuaderno 43) o súbelo con el botón de arriba."
           style={{ width: "100%", fontFamily: "monospace", fontSize: 12, resize: "vertical" }} />
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
           <button className="btn" onClick={analizar} disabled={!contenido.trim()}>Analizar extracto</button>

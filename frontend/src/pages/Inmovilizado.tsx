@@ -118,8 +118,8 @@ export function Inmovilizado() {
       {nuevo && (
         <Modal titulo="Alta de inmovilizado" onGuardar={crear} onCerrar={() => setNuevo(false)} textoGuardar="Dar de alta">
           <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 12 }}>
-            <div><label htmlFor="im_cod">Código</label><input id="im_cod" value={form.codigo} onChange={(e) => setF("codigo", e.target.value)} placeholder="INM001" /></div>
-            <div><label htmlFor="im_desc">Descripción</label><input id="im_desc" value={form.descripcion} onChange={(e) => setF("descripcion", e.target.value)} placeholder="Furgoneta, equipo…" /></div>
+            <div><label htmlFor="im_cod">Código</label><input id="im_cod" value={form.codigo} onChange={(e) => setF("codigo", e.target.value)} /></div>
+            <div><label htmlFor="im_desc">Descripción</label><input id="im_desc" value={form.descripcion} onChange={(e) => setF("descripcion", e.target.value)} /></div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
             <div><label htmlFor="im_adq">Fecha adquisición</label><input id="im_adq" type="date" value={form.fechaAdquisicion} onChange={(e) => setF("fechaAdquisicion", e.target.value)} /></div>

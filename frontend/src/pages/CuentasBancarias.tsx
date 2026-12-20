@@ -115,17 +115,17 @@ export function CuentasBancarias() {
       {abierto && (
         <Modal titulo={editando ? `Editar ${editando.alias}` : "Nueva cuenta bancaria"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
           <label htmlFor="cb_alias">Alias</label>
-          <input id="cb_alias" value={form.alias} onChange={(e) => setForm({ ...form, alias: e.target.value })} placeholder="p. ej. Cuenta principal" />
+          <input id="cb_alias" value={form.alias} onChange={(e) => setForm({ ...form, alias: e.target.value })} />
           <label htmlFor="cb_iban">IBAN</label>
-          <input id="cb_iban" className="mono" value={form.iban} onChange={(e) => setForm({ ...form, iban: e.target.value })} placeholder="ES00 0000 0000 0000 0000 0000" />
+          <input id="cb_iban" className="mono" value={form.iban} onChange={(e) => setForm({ ...form, iban: e.target.value })} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="cb_bic">BIC / SWIFT</label>
-              <input id="cb_bic" value={form.bic} onChange={(e) => setForm({ ...form, bic: e.target.value })} placeholder="Opcional" />
+              <input id="cb_bic" value={form.bic} onChange={(e) => setForm({ ...form, bic: e.target.value })} />
             </div>
             <div>
               <label htmlFor="cb_banco">Banco</label>
-              <input id="cb_banco" value={form.banco} onChange={(e) => setForm({ ...form, banco: e.target.value })} placeholder="Opcional" />
+              <input id="cb_banco" value={form.banco} onChange={(e) => setForm({ ...form, banco: e.target.value })} />
             </div>
           </div>
           {editando && (

@@ -110,7 +110,7 @@ export function Proveedores({ clase: claseInicial }: { clase?: "acreedor" } = {}
               ))}
             </select>
           )}
-          <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar por código, nombre, NIF o población" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <input className="buscador" type="search" aria-label="Buscar proveedores" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
           {(conBloqueo.length > 0 || soloBloqueados) && (
             <button type="button" className={soloBloqueados ? "btn small ghost" : "btn small secondary"} aria-pressed={soloBloqueados} onClick={() => setSoloBloqueados((v) => !v)}>
               Con bloqueo <span className="cuenta">{conBloqueo.length}</span>

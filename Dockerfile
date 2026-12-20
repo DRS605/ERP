@@ -19,9 +19,11 @@ WORKDIR /src
 COPY *.sln Directory.Build.props nuget.config .editorconfig ./
 COPY src/ src/
 
-# Incrusto la SPA recién construida y los tokens sincronizados (sobrescriben lo versionado).
+# Incrusto la SPA recién construida, los tokens y la letra sincronizados (sobrescriben lo versionado).
 COPY --from=frontend /spa/app/ src/AlxorCore.Api/wwwroot/app/
 COPY --from=frontend /src/AlxorCore.Api/wwwroot/tokens.css src/AlxorCore.Api/wwwroot/tokens.css
+COPY --from=frontend /src/AlxorCore.Api/wwwroot/fuentes.css src/AlxorCore.Api/wwwroot/fuentes.css
+COPY --from=frontend /src/AlxorCore.Api/wwwroot/fonts/ src/AlxorCore.Api/wwwroot/fonts/
 
 RUN dotnet restore src/AlxorCore.Api/AlxorCore.Api.csproj
 

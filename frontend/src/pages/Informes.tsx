@@ -310,7 +310,7 @@ export function Informes() {
             <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", padding: "4px 8px" }}>{cat}</div>
             {CATALOGO.filter((d) => d.categoria === cat).map((d) => (
               <button key={d.clave} onClick={() => setClaveSel(d.clave)}
-                style={{ display: "block", width: "100%", textAlign: "left", font: "inherit", fontSize: 13, padding: "7px 8px", borderRadius: 8, border: "none", cursor: "pointer", background: d.clave === claveSel ? "var(--brand1)" : "transparent", color: d.clave === claveSel ? "#05240f" : "inherit", fontWeight: d.clave === claveSel ? 600 : 400 }}>
+                style={{ display: "block", width: "100%", textAlign: "left", font: "inherit", fontSize: 13, padding: "7px 8px", borderRadius: 4, border: "none", cursor: "pointer", background: d.clave === claveSel ? "var(--accent-soft)" : "transparent", boxShadow: d.clave === claveSel ? "inset 3px 0 0 var(--accent)" : "none", color: "inherit", fontWeight: d.clave === claveSel ? 600 : 400 }}>
                 {d.etiqueta}
               </button>
             ))}
@@ -375,17 +375,15 @@ export function Informes() {
             <ReportGrid columnas={def.columnas} filas={filas} mostrarTotales={def.totales !== false} />
           </>
         )}
-        {!filas && !error && !cargando && !def.soloFichero && <p className="muted">Elige los filtros y pulsa «Generar».</p>}
       </main>
 
       {guardarVista && (
         <Modal titulo="Guardar vista" onGuardar={hacerGuardarVista} onCerrar={() => setGuardarVista(false)} textoGuardar="Guardar">
           <label htmlFor="vi_nom">Nombre</label>
-          <input id="vi_nom" value={vistaForm.nombre} onChange={(e) => setVistaForm({ ...vistaForm, nombre: e.target.value })} placeholder="Ventas Q1" />
+          <input id="vi_nom" value={vistaForm.nombre} onChange={(e) => setVistaForm({ ...vistaForm, nombre: e.target.value })} />
           <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
             <input type="checkbox" checked={vistaForm.compartir} onChange={(e) => setVistaForm({ ...vistaForm, compartir: e.target.checked })} /> Compartir con toda la empresa
           </label>
-          <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Guarda los filtros actuales de «{def.etiqueta}».</p>
         </Modal>
       )}
 
@@ -393,13 +391,13 @@ export function Informes() {
         <Modal titulo={`Fichero AEAT del modelo ${def.fichero.aeat}`} onGuardar={hacerFicheroAeat} onCerrar={() => setPresentacion(null)} textoGuardar="Descargar">
           <label htmlFor="ae_just">Nº de justificante</label>
           <input id="ae_just" className="mono" inputMode="numeric" maxLength={13} value={presentacion.justificante}
-            onChange={(e) => setPresentacion({ ...presentacion, justificante: e.target.value })} placeholder={`13 cifras que empiezan por ${def.fichero.aeat}`} />
+            onChange={(e) => setPresentacion({ ...presentacion, justificante: e.target.value })} />
           <label htmlFor="ae_sust">Sustituye a la declaración nº</label>
           <input id="ae_sust" className="mono" inputMode="numeric" maxLength={13} value={presentacion.sustituye}
-            onChange={(e) => setPresentacion({ ...presentacion, sustituye: e.target.value })} placeholder="Solo si es una declaración sustitutiva" />
+            onChange={(e) => setPresentacion({ ...presentacion, sustituye: e.target.value })} />
           <label htmlFor="ae_cont">Persona de contacto</label>
           <input id="ae_cont" value={presentacion.contacto}
-            onChange={(e) => setPresentacion({ ...presentacion, contacto: e.target.value })} placeholder="Apellidos y nombre (por defecto, la razón social)" />
+            onChange={(e) => setPresentacion({ ...presentacion, contacto: e.target.value })} />
           <p style={{ fontSize: 12.5, marginBottom: 0 }}>Sin nº de justificante se usa {def.fichero.aeat}{filtros.anio}{def.filtro === "trimestre" ? filtros.trimestre.padStart(2, "0") : "00"}0001; en una sustitutiva, el siguiente al sustituido. Valida el fichero en el servicio de predeclaración de la AEAT antes de presentarlo.</p>
         </Modal>
       )}

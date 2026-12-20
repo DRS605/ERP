@@ -110,7 +110,7 @@ export function Roles() {
       {abierto && (
         <Modal titulo={editando ? `Editar ${editando.nombre}` : "Nuevo rol"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
           <label htmlFor="r_nombre">Nombre del rol</label>
-          <input id="r_nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="p. ej. Contabilidad" />
+          <input id="r_nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
           {grupos.map(([grupo, lista]) => (
             <div key={grupo} style={{ marginTop: 14 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--muted)", margin: "6px 0" }}>{grupo}</div>

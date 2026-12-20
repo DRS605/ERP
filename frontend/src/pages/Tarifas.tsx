@@ -149,7 +149,7 @@ function Listado({ tarifas, error, onAbrir, onCambio }: { tarifas: Tarifa[] | nu
           <label htmlFor="t_nombre">Nombre</label>
           <input id="t_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
           <label htmlFor="t_codigo">Código</label>
-          <input id="t_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Opcional" />
+          <input id="t_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="t_ini">Vigente desde</label>
@@ -282,7 +282,7 @@ function Detalle({ tarifa, onVolver, onCambio }: { tarifa: Tarifa; onVolver: () 
             </div>
             <div>
               <label htmlFor="l_dto">Descuento (%)</label>
-              <input id="l_dto" type="number" step="0.01" value={descuento} onChange={(e) => setDescuento(e.target.value)} placeholder="0" />
+              <input id="l_dto" type="number" step="0.01" value={descuento} onChange={(e) => setDescuento(e.target.value)} />
             </div>
           </div>
         </Modal>

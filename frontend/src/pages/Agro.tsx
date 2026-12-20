@@ -156,7 +156,7 @@ export function Agro() {
                 <option value="">— Por cultivo (texto) —</option>
                 {productos.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
               </select>
-              {!partidaForm.productoId && <input style={{ marginTop: 6 }} value={partidaForm.cultivo} onChange={(e) => setPartidaForm({ ...partidaForm, cultivo: e.target.value })} placeholder="Cultivo" />}
+              {!partidaForm.productoId && <input style={{ marginTop: 6 }} value={partidaForm.cultivo} onChange={(e) => setPartidaForm({ ...partidaForm, cultivo: e.target.value })} placeholder="Cultivo" aria-label="Cultivo" />}
             </div>
             <div><label htmlFor="pa_camp">Campaña</label><input id="pa_camp" type="number" value={partidaForm.campania} onChange={(e) => setPartidaForm({ ...partidaForm, campania: e.target.value })} /></div>
           </div>
@@ -222,7 +222,7 @@ export function Agro() {
                   {productos.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
                 </select>
               </div>
-              <div>{i === 0 && <label>Categoría</label>}<input value={s.categoria} aria-label={`Categoría ${i + 1}`} placeholder="Cat. I" onChange={(e) => setClForm({ ...clForm, salidas: clForm.salidas.map((x, j) => j === i ? { ...x, categoria: e.target.value } : x) })} /></div>
+              <div>{i === 0 && <label>Categoría</label>}<input value={s.categoria} aria-label={`Categoría ${i + 1}`} onChange={(e) => setClForm({ ...clForm, salidas: clForm.salidas.map((x, j) => j === i ? { ...x, categoria: e.target.value } : x) })} /></div>
               <div>{i === 0 && <label>Cantidad</label>}<input type="number" step="0.001" value={s.cantidad} aria-label={`Cantidad salida ${i + 1}`} onChange={(e) => setClForm({ ...clForm, salidas: clForm.salidas.map((x, j) => j === i ? { ...x, cantidad: e.target.value } : x) })} /></div>
               <button className="btn small ghost" onClick={() => setClForm({ ...clForm, salidas: clForm.salidas.filter((_, j) => j !== i) })} disabled={clForm.salidas.length === 1} aria-label={`Quitar salida ${i + 1}`}>✕</button>
             </div>

@@ -50,18 +50,16 @@ export function Implantacion() {
   return (
     <div>
       <h1 style={{ marginTop: 0 }}>Implantación</h1>
-      <p className="muted" style={{ marginTop: 0 }}>Exporta e importa la configuración (módulos, roles, campos a medida y centros de coste) entre empresas. No mueve datos de negocio; la importación es aditiva.</p>
+      <p style={{ marginTop: 0 }}>Exporta e importa la configuración (módulos, roles, campos a medida y centros de coste) entre empresas. No mueve datos de negocio; la importación es aditiva.</p>
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
 
       <div style={cajaEstilo}>
         <h2 style={{ fontSize: 16, marginTop: 0 }}>Exportar</h2>
-        <p className="muted" style={{ fontSize: 13 }}>Descarga un fichero JSON con la configuración de esta empresa.</p>
         <button className="btn" onClick={exportar}>Exportar plantilla</button>
       </div>
 
       <div style={cajaEstilo}>
         <h2 style={{ fontSize: 16, marginTop: 0 }}>Importar</h2>
-        <p className="muted" style={{ fontSize: 13 }}>Sube un fichero de plantilla para aplicar su configuración a esta empresa.</p>
         <input type="file" accept=".json,application/json" disabled={importando} onChange={(e) => { const f = e.target.files?.[0]; if (f) importarFichero(f); }} />
       </div>
 

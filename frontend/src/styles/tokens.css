@@ -15,46 +15,63 @@
  * pinta variables como estilos en línea sobre <html>, que prevalecen sobre estos valores.
  */
 :root {
-  /* Paleta "SAP elegante": verde profundo atenuado como acento distintivo,
-     neutros fríos, esquinas cuadradas y sombras planas. */
-  --ink: #1b2733;
-  --muted: #5b6b7b;
-  --line: #dde2e8;
-  --bg: #f2f3f5;
+  /* Estilo B «Puesto de mando» (UI-1): carril azul marino, acento ámbar, enlaces azules,
+     neutros fríos, esquinas casi rectas y letra Lato (servida por la aplicación). */
+  --ink: #121a26;
+  --muted: #526073;
+  --line: #d8dee6;
+  --bg: #eef1f5;
   --surface: #ffffff;
-  --field: #f4f6f8;
-  --brand1: #2d8872;
-  --brand2: #1f6e5a;
-  --accent: #1f6e5a;
-  --accent-soft: #e6f0ec;
-  --on-accent: #ffffff;
-  --navy: #1b2733;
-  /* Rail lateral berenjena (centro de mando) — lo usa la interfaz clásica. */
-  --side1: #2e1f3e;
-  --side2: #45305c;
-  --side-ink: #ece7f2;
-  --side-muted: #b3a6c4;
+  /* Fondo y borde de los campos de un formulario. */
+  --field: #ffffff;
+  --field-line: #c8d0db;
+  /* Cabecera de tablas y franjas suaves. */
+  --band: #f3f5f8;
+  /* Marca: el ámbar del logo y de la acción principal. */
+  --brand1: #f2a93b;
+  --brand2: #d89220;
+  /* Acento: relleno de la acción principal, marcas de selección y pestaña activa. */
+  --accent: #f2a93b;
+  --accent-strong: #d89220;
+  --accent-soft: #fff4df;
+  /* Texto sobre el acento (botón principal). */
+  --on-accent: #1d1300;
+  /* Texto destacado o interactivo sobre fondo claro (enlaces, valor activo): azul legible. */
+  --accent-ink: #1d55c0;
+  --link: #1d55c0;
+  --navy: #0f1a2a;
+  /* Carril lateral oscuro (las dos interfaces). */
+  --side1: #0f1a2a;
+  --side2: #0f1a2a;
+  --side-ink: #c3cede;
+  --side-muted: #8d9bb0;
   --side-hover: rgba(255, 255, 255, 0.06);
-  --side-active: rgba(31, 110, 90, 0.26);
-  --pos: #2e7d55;
-  --neg: #c0392b;
-  --warn: #b47712;
-  --radius: 8px;
-  --shadow: 0 1px 0 rgba(27, 39, 51, 0.04), 0 1px 4px rgba(27, 39, 51, 0.07);
-  --grad: linear-gradient(135deg, #2d8872, #1f6e5a);
-  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --side-active: #1d2b42;
+  --pos: #1c6b45;
+  --neg: #b3261e;
+  --warn: #8a5a00;
+  --radius: 4px;
+  --radius-card: 6px;
+  --shadow: 0 1px 0 rgba(18, 26, 38, 0.04), 0 1px 3px rgba(18, 26, 38, 0.06);
+  --grad: linear-gradient(135deg, #f2a93b, #d89220);
+  --font: "Lato", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
 }
 
 /* Tema oscuro (lo activa el botón de cada interfaz; el claro es el de trabajo por defecto). */
 :root[data-theme="dark"] {
   --ink: #e7eaf0;
   --muted: #93a2b4;
-  --line: #222b36;
-  --bg: #0c1118;
-  --surface: #141b25;
+  --line: #243041;
+  --bg: #0b121c;
+  --surface: #121b27;
   --field: #0f1620;
-  --accent: #3fa589;
-  --accent-soft: rgba(63, 165, 137, 0.18);
+  --field-line: #33415a;
+  --band: #172233;
+  --accent: #f2a93b;
+  --accent-soft: rgba(242, 169, 59, 0.16);
+  --accent-ink: #8db4ff;
+  --link: #8db4ff;
   --navy: #e7eaf0;
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.45);
 }

@@ -92,7 +92,7 @@ export function FacturasRecurrentes() {
       {nuevo && (
         <Modal titulo="Nueva factura recurrente" onGuardar={crear} onCerrar={() => setNuevo(false)} textoGuardar="Crear">
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
-            <div><label htmlFor="fr_nombre">Nombre (suscripción)</label><input id="fr_nombre" value={cab.nombre} onChange={(e) => setCab({ ...cab, nombre: e.target.value })} placeholder="Cuota mantenimiento" /></div>
+            <div><label htmlFor="fr_nombre">Nombre (suscripción)</label><input id="fr_nombre" value={cab.nombre} onChange={(e) => setCab({ ...cab, nombre: e.target.value })} /></div>
             <div>
               <label htmlFor="fr_per">Periodicidad</label>
               <select id="fr_per" value={cab.periodicidad} onChange={(e) => setCab({ ...cab, periodicidad: e.target.value })}>
@@ -107,7 +107,7 @@ export function FacturasRecurrentes() {
           </select>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
             <div><label htmlFor="fr_prim">Primera emisión</label><input id="fr_prim" type="date" value={cab.primeraEmision} onChange={(e) => setCab({ ...cab, primeraEmision: e.target.value })} /></div>
-            <div><label htmlFor="fr_fin">Fin (opcional)</label><input id="fr_fin" type="date" value={cab.fechaFin} onChange={(e) => setCab({ ...cab, fechaFin: e.target.value })} /></div>
+            <div><label htmlFor="fr_fin">Fin</label><input id="fr_fin" type="date" value={cab.fechaFin} onChange={(e) => setCab({ ...cab, fechaFin: e.target.value })} /></div>
             <div><label htmlFor="fr_irpf">% IRPF</label><input id="fr_irpf" type="number" step="0.01" value={cab.porcentajeIrpf} onChange={(e) => setCab({ ...cab, porcentajeIrpf: e.target.value })} /></div>
           </div>
           <div style={{ marginTop: 12 }}><strong>Líneas de la plantilla</strong></div>

@@ -90,9 +90,9 @@ export function Caracteristicas() {
       {abierto && (
         <Modal titulo={editando ? `Editar ${editando.nombre}` : "Nueva característica"} onGuardar={guardar} onCerrar={() => setAbierto(false)}>
           <label htmlFor="ca_nombre">Nombre (eje)</label>
-          <input id="ca_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="p. ej. Talla, Color" />
+          <input id="ca_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
           <label htmlFor="ca_valores">Valores (separados por comas)</label>
-          <input id="ca_valores" value={form.valores} onChange={(e) => setForm({ ...form, valores: e.target.value })} placeholder="S, M, L, XL" />
+          <input id="ca_valores" value={form.valores} onChange={(e) => setForm({ ...form, valores: e.target.value })} />
           {editando && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>

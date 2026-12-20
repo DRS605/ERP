@@ -60,11 +60,6 @@ export function Actividades() {
         <button className="btn small" onClick={abrirNueva}>+ Nueva actividad</button>
       </div>
 
-      <p className="muted" style={{ marginTop: 0 }}>
-        Las actividades clasifican los datos maestros (clientes, proveedores…) y son compartidas por todo el grupo.
-        Con ellas se controla qué ve cada usuario en cada pantalla.
-      </p>
-
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {actividades === null && !error && <p className="muted">Cargando…</p>}
 

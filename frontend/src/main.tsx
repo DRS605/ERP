@@ -4,6 +4,11 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { ProveedorAuth } from "./lib/auth";
 import { ProveedorToast } from "./lib/toast";
+// Letra Lato servida por la propia aplicación (sin internet); la clásica usa los mismos ficheros (sync-tokens).
+import "@fontsource/lato/400.css";
+import "@fontsource/lato/400-italic.css";
+import "@fontsource/lato/700.css";
+import "@fontsource/lato/700-italic.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 

@@ -101,14 +101,14 @@ export function Integraciones() {
       {nuevaClave && (
         <Modal titulo="Nueva clave API" onGuardar={crearClave} onCerrar={() => setNuevaClave(false)} textoGuardar="Crear">
           <label htmlFor="in_nombre">Nombre (para identificarla)</label>
-          <input id="in_nombre" value={nombreClave} onChange={(e) => setNombreClave(e.target.value)} placeholder="Integración TPV" />
+          <input id="in_nombre" value={nombreClave} onChange={(e) => setNombreClave(e.target.value)} />
         </Modal>
       )}
 
       {nuevoWebhook && (
         <Modal titulo="Nuevo webhook" onGuardar={crearWebhook} onCerrar={() => setNuevoWebhook(false)} textoGuardar="Crear">
           <label htmlFor="in_url">URL de destino</label>
-          <input id="in_url" value={whForm.url} onChange={(e) => setWhForm({ ...whForm, url: e.target.value })} placeholder="https://..." />
+          <input id="in_url" value={whForm.url} onChange={(e) => setWhForm({ ...whForm, url: e.target.value })} />
           <label style={{ marginTop: 10, display: "block" }}>Eventos</label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, maxHeight: 200, overflow: "auto" }}>
             {eventos.map((ev) => (

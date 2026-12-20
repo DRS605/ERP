@@ -90,7 +90,6 @@ export function CartasPorte() {
         <h1 style={{ margin: 0 }}>Cartas de porte</h1>
         <button className="btn small" onClick={abrirNueva}>+ Nueva carta de porte</button>
       </div>
-      <p className="muted" style={{ marginTop: 0 }}>Documento de control del transporte de mercancías por carretera.</p>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {cartas === null && !error && <p className="muted">Cargando…</p>}
@@ -122,21 +121,24 @@ export function CartasPorte() {
             </div>
             <div>
               <label htmlFor="cp_origen">Lugar de origen</label>
-              <input id="cp_origen" value={origen} onChange={(e) => setOrigen(e.target.value)} placeholder="Por defecto, la empresa" />
+              <input id="cp_origen" value={origen} onChange={(e) => setOrigen(e.target.value)} placeholder="Domicilio de la empresa" />
             </div>
             <div>
               <label htmlFor="cp_destino">Lugar de destino</label>
-              <input id="cp_destino" value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Por defecto, el cliente" />
+              <input id="cp_destino" value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Domicilio del cliente" />
             </div>
           </div>
 
           <div style={{ marginTop: 8 }}>
-            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Mercancías</div>
+            <h3 style={{ margin: "4px 0 6px" }}>Mercancías</h3>
+            <div className="cabecera-filas" style={{ gridTemplateColumns: "1fr 70px 90px 28px" }}>
+              <span>Descripción</span><span className="num">Bultos</span><span className="num">Peso (kg)</span><span />
+            </div>
             {lineas.map((l, i) => (
               <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 70px 90px 28px", gap: 6, marginBottom: 6 }}>
-                <input placeholder="Descripción" value={l.descripcion} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, descripcion: e.target.value } : x)))} />
-                <input type="number" placeholder="Bultos" value={l.bultos} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, bultos: Number(e.target.value) } : x)))} />
-                <input type="number" placeholder="Peso kg" value={l.pesoKg} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, pesoKg: Number(e.target.value) } : x)))} />
+                <input aria-label="Descripción" value={l.descripcion} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, descripcion: e.target.value } : x)))} />
+                <input type="number" className="num" aria-label="Bultos" value={l.bultos} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, bultos: Number(e.target.value) } : x)))} />
+                <input type="number" className="num" aria-label="Peso (kg)" value={l.pesoKg} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, pesoKg: Number(e.target.value) } : x)))} />
                 <button className="btn small secondary" type="button" aria-label="Quitar" onClick={() => setLineas(lineas.length > 1 ? lineas.filter((_, j) => j !== i) : lineas)}>×</button>
               </div>
             ))}

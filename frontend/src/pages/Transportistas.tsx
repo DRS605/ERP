@@ -105,21 +105,21 @@ export function Transportistas() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="tr_codigo">Código</label>
-              <input id="tr_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Opcional" />
+              <input id="tr_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
             </div>
             <div>
               <label htmlFor="tr_nif">NIF</label>
-              <input id="tr_nif" value={form.nifFiscal} onChange={(e) => setForm({ ...form, nifFiscal: e.target.value })} placeholder="Opcional" />
+              <input id="tr_nif" value={form.nifFiscal} onChange={(e) => setForm({ ...form, nifFiscal: e.target.value })} />
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="tr_tel">Teléfono</label>
-              <input id="tr_tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} placeholder="Opcional" />
+              <input id="tr_tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} />
             </div>
             <div>
               <label htmlFor="tr_email">Email</label>
-              <input id="tr_email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Opcional" />
+              <input id="tr_email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </div>
           </div>
           {editando && (

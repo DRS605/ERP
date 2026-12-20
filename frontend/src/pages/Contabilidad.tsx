@@ -175,19 +175,19 @@ export function Contabilidad() {
             </div>
             <div>
               <label htmlFor="as_concepto">Concepto</label>
-              <input id="as_concepto" value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder="p. ej. Nómina diciembre" />
+              <input id="as_concepto" value={concepto} onChange={(e) => setConcepto(e.target.value)} />
             </div>
           </div>
           <div style={{ marginTop: 14 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "100px 1fr 90px 90px 26px", gap: 6, fontSize: 11.5, color: "var(--muted)", padding: "0 2px 4px" }}>
+            <div className="cabecera-filas" style={{ gridTemplateColumns: "100px 1fr 90px 90px 26px" }}>
               <span>Cuenta</span><span>Concepto</span><span className="num">Debe</span><span className="num">Haber</span><span />
             </div>
             {lineas.map((l, i) => (
               <div key={i} style={{ display: "grid", gridTemplateColumns: "100px 1fr 90px 90px 26px", gap: 6, marginBottom: 6 }}>
-                <input className="mono" list="cuentas-contables" value={l.cuentaCodigo} onChange={(e) => setLinea(i, { cuentaCodigo: e.target.value })} placeholder="572000" />
-                <input value={l.concepto} onChange={(e) => setLinea(i, { concepto: e.target.value })} placeholder="(opcional)" />
-                <input type="number" step="0.01" value={l.debe} onChange={(e) => setLinea(i, { debe: e.target.value })} />
-                <input type="number" step="0.01" value={l.haber} onChange={(e) => setLinea(i, { haber: e.target.value })} />
+                <input className="mono" list="cuentas-contables" value={l.cuentaCodigo} onChange={(e) => setLinea(i, { cuentaCodigo: e.target.value })} aria-label="Cuenta" />
+                <input value={l.concepto} onChange={(e) => setLinea(i, { concepto: e.target.value })} aria-label="Concepto" />
+                <input type="number" step="0.01" value={l.debe} onChange={(e) => setLinea(i, { debe: e.target.value })} aria-label="Debe" />
+                <input type="number" step="0.01" value={l.haber} onChange={(e) => setLinea(i, { haber: e.target.value })} aria-label="Haber" />
                 <button className="btn small secondary" type="button" aria-label="Quitar" onClick={() => setLineas(lineas.length > 2 ? lineas.filter((_, j) => j !== i) : lineas)}>×</button>
               </div>
             ))}

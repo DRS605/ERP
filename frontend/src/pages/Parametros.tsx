@@ -105,7 +105,6 @@ export function Parametros() {
 
       {tab === "bloqueos" && (
         <>
-          <p className="muted" style={{ marginTop: 0 }}>Fija la fecha hasta la que no se permiten nuevos documentos de cada tipo (cierre de periodo).</p>
           <div style={seccionEstilo}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th style={{ padding: "10px 12px" }}>Tipo de documento</th><th style={{ padding: "10px 12px" }}>Bloqueado hasta</th></tr></thead>

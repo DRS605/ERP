@@ -348,14 +348,14 @@ export function Gastos() {
       {creando && (
         <Modal titulo="Nuevo gasto" onGuardar={guardar} onCerrar={() => setCreando(false)} textoGuardar="Registrar gasto">
           <label htmlFor="g_concepto">Concepto</label>
-          <input id="g_concepto" value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} placeholder="p. ej. Suministro eléctrico" />
+          <input id="g_concepto" value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} />
           <label htmlFor="g_prov">Proveedor</label>
           <select id="g_prov" value={form.proveedorId} onChange={(e) => elegirProveedor(e.target.value)}>
             <option value="">— Escribir proveedor —</option>
             {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
           </select>
           {!form.proveedorId && (
-            <input style={{ marginTop: 6 }} value={form.proveedorTexto} onChange={(e) => setForm({ ...form, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor (texto libre)" aria-label="Nombre del proveedor" />
+            <input style={{ marginTop: 6 }} value={form.proveedorTexto} onChange={(e) => setForm({ ...form, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" />
           )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
