@@ -10,7 +10,7 @@ public sealed record LineaFacturaDto(
     string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva,
     decimal CosteUnitario, decimal Margen, decimal PorcentajeRecargo, decimal CuotaRecargo,
     string? UnidadPrecio = null, decimal? PrecioEnUnidadPrecio = null, decimal FactorPrecio = 1m,
-    Guid? ProductoId = null);
+    Guid? ProductoId = null, decimal? PorcentajeComision = null, decimal ImporteComision = 0m);
 
 /// <summary>
 /// Datos de una línea de venta para el cálculo de márgenes (ingreso y coste), con el cliente y el
@@ -74,7 +74,9 @@ public sealed record FacturaDto(
     DateTimeOffset? FechaHoraAnulacion = null,
     Guid? FormaPagoId = null,
     string? FormaPagoNombre = null,
-    IReadOnlyList<VencimientoFacturaDto>? Vencimientos = null)
+    IReadOnlyList<VencimientoFacturaDto>? Vencimientos = null,
+    decimal ImporteComision = 0m,
+    bool ComisionPorLinea = false)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -85,7 +87,7 @@ public sealed record FacturaDto(
         f.Lineas.Select(l => new LineaFacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
-            l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId)).ToList(),
+            l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision)).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,
@@ -93,7 +95,8 @@ public sealed record FacturaDto(
         DescuentoProntoPago: f.DescuentoProntoPago,
         HuellaAnulacion: f.HuellaAnulacion, HuellaAnteriorAnulacion: f.HuellaAnteriorAnulacion, FechaHoraAnulacion: f.FechaHoraAnulacion,
         FormaPagoId: f.FormaPagoId, FormaPagoNombre: f.FormaPagoNombre,
-        Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList());
+        Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
+        ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada);
 
     /// <summary>
     /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número
@@ -124,7 +127,7 @@ public static class EstadosVentaFactura
 public sealed record FacturaResumen(
     Guid Id, string NumeroCompleto, DateOnly FechaEmision, DateOnly FechaVencimiento, string ClienteNombre,
     string? ClienteNif, decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total, string Estado, string Tipo,
-    Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null);
+    Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null, decimal ImporteComision = 0m, bool ComisionPorLinea = false);
 
 /// <summary>
 /// Filtros de búsqueda de facturas en servidor. Todos son opcionales (null = no filtra por ese

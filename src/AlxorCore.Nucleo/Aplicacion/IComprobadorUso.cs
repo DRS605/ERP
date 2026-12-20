@@ -24,6 +24,7 @@ public static class TiposRegistro
 {
     public const string Cliente = "cliente";
     public const string Proveedor = "proveedor";
+    public const string Comercial = "comercial";
 }
 
 /// <summary>Reglas comunes para eliminar un maestro: solo si no se ha usado; si se ha usado, se da de baja.</summary>

@@ -413,6 +413,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("codigo");
+
                     b.Property<decimal>("ComisionPorcentaje")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("comision_porcentaje");
@@ -426,9 +431,18 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("FechaBaja")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_baja");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<string>("NifFiscal")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("nif_fiscal");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -436,11 +450,40 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
+                    b.Property<Guid?>("ResponsableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsable_id");
+
+                    b.Property<Guid?>("SujetoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sujeto_id");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("tipo");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("GrupoId", "Nombre")
+                    b.HasIndex("SujetoId")
+                        .HasDatabaseName("ix_comercial_sujeto");
+
+                    b.HasIndex("GrupoId", "Codigo")
                         .IsUnique()
-                        .HasDatabaseName("ux_comercial_grupo_nombre");
+                        .HasDatabaseName("ux_comercial_grupo_codigo");
+
+                    b.HasIndex("GrupoId", "Nombre")
+                        .HasDatabaseName("ix_comercial_grupo_nombre");
 
                     b.ToTable("comercial", "terceros");
                 });
@@ -1408,6 +1451,101 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .IsRequired();
 
                     b.Navigation("HistorialLimiteRiesgo");
+                });
+
+            modelBuilder.Entity("AlxorCore.Terceros.Dominio.Comercial", b =>
+                {
+                    b.OwnsOne("AlxorCore.Nucleo.Comun.Direccion", "Direccion", b1 =>
+                        {
+                            b1.Property<Guid>("ComercialId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Calle")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_calle");
+
+                            b1.Property<string>("CodigoPostal")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_cp");
+
+                            b1.Property<string>("Pais")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasDefaultValue("ES")
+                                .HasColumnName("direccion_pais");
+
+                            b1.Property<string>("Poblacion")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_poblacion");
+
+                            b1.Property<string>("Provincia")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_provincia");
+
+                            b1.HasKey("ComercialId");
+
+                            b1.ToTable("comercial", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ComercialId");
+                        });
+
+                    b.OwnsMany("AlxorCore.Terceros.Dominio.ComisionComercial", "Comisiones", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid?>("ClienteId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cliente_id");
+
+                            b1.Property<Guid?>("FamiliaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("familia_id");
+
+                            b1.Property<decimal>("Porcentaje")
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("porcentaje");
+
+                            b1.Property<Guid>("comercial_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ClienteId")
+                                .HasDatabaseName("ix_comercial_comision_cliente");
+
+                            b1.HasIndex("comercial_id");
+
+                            b1.ToTable("comercial_comision", "terceros");
+
+                            b1.WithOwner()
+                                .HasForeignKey("comercial_id");
+                        });
+
+                    b.Navigation("Comisiones");
+
+                    b.Navigation("Direccion")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlxorCore.Terceros.Dominio.DireccionSujeto", b =>

@@ -38,7 +38,8 @@ public sealed class PedidoVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await CrearClienteAsync(c);
-        var comercial = Guid.NewGuid();
+        // El comercial ha de existir: un id que no es de ningún comercial se descarta (como en la factura).
+        var comercial = (await (await c.PostAsJsonAsync("/comerciales", new { Nombre = "Ana Vega" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var almacen = Guid.NewGuid();
         var transportista = Guid.NewGuid();
         var centro = Guid.NewGuid();

@@ -691,14 +691,45 @@ internal sealed class ConfiguracionComercial : IEntityTypeConfiguration<Comercia
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(c => c.Codigo).HasColumnName("codigo").HasMaxLength(Comercial.LongitudMaximaCodigo);
         builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(Comercial.LongitudMaximaNombre).IsRequired();
+        builder.Property(c => c.NifFiscal).HasColumnName("nif_fiscal").HasMaxLength(Comercial.LongitudMaximaNif);
+        builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
+        builder.Property(c => c.Tipo).HasColumnName("tipo").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(254);
+        builder.OwnsOne(c => c.Direccion, d =>
+        {
+            d.Property(x => x.Calle).HasColumnName("direccion_calle").HasMaxLength(200).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.CodigoPostal).HasColumnName("direccion_cp").HasMaxLength(10).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.Poblacion).HasColumnName("direccion_poblacion").HasMaxLength(120).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.Provincia).HasColumnName("direccion_provincia").HasMaxLength(120).IsRequired().HasDefaultValue(string.Empty);
+            d.Property(x => x.Pais).HasColumnName("direccion_pais").HasMaxLength(2).IsRequired().HasDefaultValue("ES");
+        });
+        builder.Navigation(c => c.Direccion).IsRequired();
         builder.Property(c => c.ComisionPorcentaje).HasColumnName("comision_porcentaje").HasColumnType("numeric(5,2)").IsRequired();
+        builder.Property(c => c.ResponsableId).HasColumnName("responsable_id");
+        builder.Property(c => c.ProveedorId).HasColumnName("proveedor_id");
+        builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(Comercial.LongitudMaximaObservaciones);
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(c => c.FechaBaja).HasColumnName("fecha_baja");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.OwnsMany(c => c.Comisiones, m =>
+        {
+            m.ToTable("comercial_comision");
+            m.WithOwner().HasForeignKey("comercial_id");
+            m.HasKey(x => x.Id);
+            m.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            m.Property(x => x.ClienteId).HasColumnName("cliente_id");
+            m.Property(x => x.FamiliaId).HasColumnName("familia_id");
+            m.Property(x => x.Porcentaje).HasColumnName("porcentaje").HasColumnType("numeric(5,2)").IsRequired();
+            m.HasIndex(x => x.ClienteId).HasDatabaseName("ix_comercial_comision_cliente");
+        });
+        builder.Navigation(c => c.Comisiones).UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        builder.HasIndex(c => new { c.GrupoId, c.Nombre }).IsUnique().HasDatabaseName("ux_comercial_grupo_nombre");
+        builder.HasIndex(c => new { c.GrupoId, c.Codigo }).IsUnique().HasDatabaseName("ux_comercial_grupo_codigo");
+        builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_comercial_grupo_nombre");
+        builder.HasIndex(c => c.SujetoId).HasDatabaseName("ix_comercial_sujeto");
         builder.Ignore(c => c.EventosDominio);
     }
 }
@@ -706,8 +737,13 @@ internal sealed class ConfiguracionComercial : IEntityTypeConfiguration<Comercia
 internal sealed class RepositorioComerciales : IRepositorioComerciales
 {
     private readonly TercerosDbContext _contexto;
+    private readonly AlxorCore.Nucleo.Aplicacion.IFormatoCodigos _formato;
 
-    public RepositorioComerciales(TercerosDbContext contexto) => _contexto = contexto;
+    public RepositorioComerciales(TercerosDbContext contexto, AlxorCore.Nucleo.Aplicacion.IFormatoCodigos formato)
+    {
+        _contexto = contexto;
+        _formato = formato;
+    }
 
     public async Task<IReadOnlyList<Comercial>> ListarAsync(Guid grupoId, bool soloActivos, CancellationToken ct = default)
     {
@@ -723,8 +759,56 @@ internal sealed class RepositorioComerciales : IRepositorioComerciales
     public Task<Comercial?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Comerciales.SingleOrDefaultAsync(c => c.Id == id, ct);
 
-    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Comerciales.AnyAsync(c => EF.Functions.ILike(c.Nombre, nombre) && (exceptoId == null || c.Id != exceptoId), ct);
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _contexto.Comerciales.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct);
+
+    public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        var codigos = await _contexto.Comerciales.Where(c => c.Codigo != null).Select(c => c.Codigo!).ToListAsync(ct).ConfigureAwait(false);
+        long maximo = 0;
+        foreach (var cod in codigos)
+        {
+            if (long.TryParse(cod, out var n) && n > maximo)
+            {
+                maximo = n;
+            }
+        }
+
+        return await _formato.FormatearAsync(grupoId, "comercial", maximo + 1, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> ClientesPorComercialAsync(Guid grupoId, CancellationToken ct = default) =>
+        await _contexto.Clientes.AsNoTracking().Where(c => c.ComercialId != null)
+            .GroupBy(c => c.ComercialId!.Value)
+            .Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N, ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ClienteDeComercialDto>> ClientesDeAsync(Guid comercialId, CancellationToken ct = default) =>
+        await _contexto.Clientes.AsNoTracking().Where(c => c.ComercialId == comercialId)
+            .OrderBy(c => c.Nombre)
+            .Select(c => new ClienteDeComercialDto(c.Id, c.Codigo, c.Nombre, c.NombreComercial, c.Direccion.Poblacion == "" ? null : c.Direccion.Poblacion, c.Activo))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<int> TraspasarClientesAsync(Guid comercialId, Guid? destinoId, IReadOnlyCollection<Guid>? clienteIds, CancellationToken ct = default)
+    {
+        var consulta = _contexto.Clientes.Where(c => c.ComercialId == comercialId);
+        if (clienteIds is { Count: > 0 })
+        {
+            var ids = clienteIds.ToList();
+            consulta = consulta.Where(c => ids.Contains(c.Id));
+        }
+
+        var clientes = await consulta.ToListAsync(ct).ConfigureAwait(false);
+        foreach (var c in clientes)
+        {
+            c.EstablecerComercial(destinoId);
+        }
+
+        return clientes.Count;
+    }
+
+    public async Task<IReadOnlyList<Comercial>> ConComisionesDeClienteAsync(Guid clienteId, CancellationToken ct = default) =>
+        await _contexto.Comerciales.Where(c => c.Comisiones.Any(x => x.ClienteId == clienteId)).ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(Comercial comercial) => _contexto.Comerciales.Add(comercial);
 
@@ -898,7 +982,7 @@ internal sealed class RepositorioSujetos : IRepositorioSujetos, IConsultaSujetos
     }
 }
 
-/// <summary>Fichas (roles) de un sujeto: clientes, proveedores y agricultores que apuntan a él.</summary>
+/// <summary>Fichas (roles) de un sujeto: clientes, proveedores, agricultores y comerciales que apuntan a él.</summary>
 internal sealed class RepositorioRolesSujeto : IRolesSujeto
 {
     private readonly TercerosDbContext _contexto;
@@ -913,11 +997,13 @@ internal sealed class RepositorioRolesSujeto : IRolesSujeto
         await _contexto.Clientes.Where(c => c.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
         await _contexto.Proveedores.Where(p => p.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
         await _contexto.Agricultores.Where(a => a.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
+        await _contexto.Comerciales.Where(c => c.SujetoId == sujetoId).LoadAsync(ct).ConfigureAwait(false);
 
         var roles = new List<IRolDeSujeto>();
         roles.AddRange(_contexto.Clientes.Local.Where(c => c.SujetoId == sujetoId));
         roles.AddRange(_contexto.Proveedores.Local.Where(p => p.SujetoId == sujetoId));
         roles.AddRange(_contexto.Agricultores.Local.Where(a => a.SujetoId == sujetoId));
+        roles.AddRange(_contexto.Comerciales.Local.Where(c => c.SujetoId == sujetoId));
         return roles;
     }
 
@@ -930,6 +1016,8 @@ internal sealed class RepositorioRolesSujeto : IRolesSujeto
             .Select(p => new RolSujetoDto(p.EsAcreedor ? "acreedor" : "proveedor", p.Id, p.Codigo, p.Nombre, p.NombreComercial, p.Activo)).ToListAsync(ct).ConfigureAwait(false));
         vista.AddRange(await _contexto.Agricultores.AsNoTracking().Where(a => a.SujetoId == sujetoId)
             .Select(a => new RolSujetoDto("agricultor", a.Id, a.Codigo, a.Nombre, a.NombreComercial, a.Activo)).ToListAsync(ct).ConfigureAwait(false));
+        vista.AddRange(await _contexto.Comerciales.AsNoTracking().Where(c => c.SujetoId == sujetoId)
+            .Select(c => new RolSujetoDto("comercial", c.Id, c.Codigo, c.Nombre, null, c.Activo)).ToListAsync(ct).ConfigureAwait(false));
         return vista;
     }
 }

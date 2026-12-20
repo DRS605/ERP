@@ -111,23 +111,47 @@ $formas.confirming90 = (Call POST "/formas-pago" @{ nombre = "Confirming a 90 di
 $formas.pagare60 = (Call POST "/formas-pago" @{ nombre = "Pagare a 60 dias fin de mes"; medio = "Pagare"; uso = "Pagos"; generaVencimiento = $true; diasVencimiento = 60; finDeMes = $true; registrarPagoAutomatico = $false }).id
 Paso "$($formas.Count) formas de pago (efectivo y tarjeta al contado, transferencia, recibos 30 y 30/60/90, anticipo 30 % + 70 %, confirming y pagare a fin de mes)"
 
-# 4) Clientes.
+# 4) Familias de articulos y comerciales. Las comisiones particulares de un comercial van por familia
+#    (una regla de la familia vale para sus subfamilias) o por cliente; cada linea de factura guarda el %
+#    que le toco al emitirla, asi que cambiar una regla no altera lo ya facturado.
+Write-Host "Familias y comerciales"
+$familias = @{}
+$familias["servicios"] = (Call POST "/familias" @{ nombre = "Servicios profesionales"; codigo = "SERV" }).id
+$familias["consultoria"] = (Call POST "/familias" @{ nombre = "Consultoria"; codigo = "CONS"; padreId = $familias["servicios"] }).id
+$familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS"; padreId = $familias["servicios"] }).id
+$familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM" }).id
+# Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
+# acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibira sus facturas de comisiones.
+$jefa = (Call POST "/comerciales" @{ nombre = "Lucia Ferrer Vidal"; nifFiscal = "44444444A"; tipo = "Vendedor"; email = "lucia.ferrer@empresa.example"; comisionPorcentaje = 2 }).id
+$vendedor = (Call POST "/comerciales" @{ nombre = "Pablo Sanz Mora"; nifFiscal = "33333333P"; tipo = "Vendedor"; email = "pablo.sanz@empresa.example"; comisionPorcentaje = 4; responsableId = $jefa;
+    comisiones = @(@{ familiaId = $familias["diseno"]; porcentaje = 6 }) }).id
+$acreedorAgente = (Call POST "/proveedores" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; esAcreedor = $true; tipoAcreedor = "Comisionista";
+    codigoIvaDefecto = "IVA21"; poblacion = "Valencia"; codigoPostal = "46004"; formaPagoDefectoId = $formas["transferencia30"] }).id
+$agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; tipo = "Agente"; email = "pedidos@acmediterraneo.example";
+    comisionPorcentaje = 5; proveedorId = $acreedorAgente; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
+    comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
+Paso "4 familias (Consultoria y Diseno, subfamilias de Servicios profesionales) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente con su ficha de acreedor comisionista"
+
+# 5) Clientes, cada uno con su comercial habitual (Bar La Plaza no tiene).
 Write-Host "Clientes"
 $clientesDef = @(
-    @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0; forma = "recibo30" },
-    @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15; forma = "transferencia30" },
-    @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0; forma = "recibo306090" },
-    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0; forma = "efectivo" },
-    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0; forma = "transferencia30" }
+    @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0; forma = "recibo30"; comercial = $vendedor },
+    @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15; forma = "transferencia30"; comercial = $vendedor },
+    @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0; forma = "recibo306090"; comercial = $agente },
+    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0; forma = "efectivo"; comercial = $null },
+    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0; forma = "transferencia30"; comercial = $jefa }
 )
 $clientes = @()
 $sujetos = @()
 foreach ($c in $clientesDef) {
-    $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf; formaPagoDefectoId = $formas[$c.forma] }
+    $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf; formaPagoDefectoId = $formas[$c.forma]; comercialId = $c.comercial }
     $clientes += $r.id
     $sujetos += $r.sujetoId
 }
 Paso "$($clientes.Count) clientes"
+# Comision particular del agente con Talleres Ebro (3 % en todo lo que se le facture), ademas de la de Formacion.
+$null = Call PUT "/comerciales/$agente" @{ comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }, @{ clienteId = $clientes[2]; porcentaje = 3 }) }
+Paso "comisiones particulares: Diseno 6 % (vendedor), Formacion 8 % y Talleres Ebro 3 % (agente)"
 # Riesgo: limites de credito con el motivo de cada cambio y un aval bancario que respalda a Talleres Ebro.
 $null = Call PUT "/clientes/$($clientes[0])/limite-riesgo" @{ limite = 20000; motivo = "Alta del cliente: contrato anual de consultoria" }
 $null = Call PUT "/clientes/$($clientes[2])/limite-riesgo" @{ limite = 6000; motivo = "Alta del cliente" }
@@ -167,41 +191,45 @@ $null = Call PUT "/clientes/$($clientes[4])" @{ esAdministracionPublica = $true;
 $null = Call POST "/clientes" @{ nombre = "Ortofrutta Milano SRL"; nifFiscal = "X1234567L"; nifIva = "IT12345678901"; calle = "Via Roma 1"; codigoPostal = "20121"; poblacion = "Milano"; pais = "IT"; email = "acquisti@ortofrutta.example"; regimenIva = "Intracomunitario"; incoterm = "FCA" }
 Paso "1 cliente intracomunitario y 1 Administracion publica"
 
-# 5) Articulos.
+# 6) Articulos, con su familia (la que decide la comision de cada linea).
 Write-Host "Articulos"
 $articulos = @(
-    @{ n = "Hora de consultoria"; ref = "CONS-H"; p = 60; iva = "IVA21" },
-    @{ n = "Diseno de marca"; ref = "DIS-MARCA"; p = 900; iva = "IVA21" },
-    @{ n = "Mantenimiento mensual"; ref = "MANT-MES"; p = 150; iva = "IVA21" },
-    @{ n = "Curso de formacion"; ref = "CURSO"; p = 300; iva = "IVA21" },
-    @{ n = "Libro tecnico"; ref = "LIBRO"; p = 24; iva = "IVA4" },
-    @{ n = "Menu del dia"; ref = "MENU"; p = 13; iva = "IVA10" }
+    @{ n = "Hora de consultoria"; ref = "CONS-H"; p = 60; iva = "IVA21"; fam = "consultoria" },
+    @{ n = "Diseno de marca"; ref = "DIS-MARCA"; p = 900; iva = "IVA21"; fam = "diseno" },
+    @{ n = "Mantenimiento mensual"; ref = "MANT-MES"; p = 150; iva = "IVA21"; fam = "servicios" },
+    @{ n = "Curso de formacion"; ref = "CURSO"; p = 300; iva = "IVA21"; fam = "formacion" },
+    @{ n = "Libro tecnico"; ref = "LIBRO"; p = 24; iva = "IVA4"; fam = $null },
+    @{ n = "Menu del dia"; ref = "MENU"; p = 13; iva = "IVA10"; fam = $null }
 )
+$productos = @{}
 foreach ($a in $articulos) {
+    $familiaId = $null
+    if ($a.fam) { $familiaId = $familias[$a.fam] }
     # Precio de compra ~55% del de venta (para que el informe de beneficio muestre margen).
-    Call POST "/productos" @{ nombre = $a.n; referencia = $a.ref; precioUnitario = $a.p; precioCompra = [math]::Round($a.p * 0.55, 2); codigoIva = $a.iva; tipo = "Servicio" } | Out-Null
+    $productos[$a.ref] = (Call POST "/productos" @{ nombre = $a.n; referencia = $a.ref; precioUnitario = $a.p; precioCompra = [math]::Round($a.p * 0.55, 2); codigoIva = $a.iva; tipo = "Servicio"; familiaId = $familiaId }).id
 }
 Paso "6 articulos"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
 
-# 6) Facturas repartidas por el anio (para poblar informes y trimestres).
+# 7) Facturas repartidas por el anio (para poblar informes y trimestres). Cada factura lleva el comercial
+#    habitual del cliente y cada linea, el % de comision que le toca por su articulo.
 Write-Host "Facturas"
-# mes, dia, indiceCliente, descripcion, cantidad, precio, iva, irpf, diasVencimiento
+# mes, dia, indiceCliente, descripcion, cantidad, precio, iva, irpf, diasVencimiento, articulo
 $plan = @(
-    @(1, 12, 0, "Consultoria enero", 20, 60, "IVA21", 0, 30),
-    @(1, 28, 1, "Diseno de marca", 1, 900, "IVA21", 15, 15),
-    @(2, 10, 2, "Mantenimiento Q1", 3, 150, "IVA21", 0, 30),
-    @(3, 5, 3, "Curso de formacion", 1, 300, "IVA21", 0, 0),
-    @(3, 22, 0, "Consultoria marzo", 12, 60, "IVA21", 0, 30),
-    @(4, 8, 4, "Servicios abril", 25, 60, "IVA21", 0, 60),
-    @(5, 15, 1, "Diseno folleto", 1, 450, "IVA21", 15, 30),
-    @(6, 3, 2, "Mantenimiento Q2", 3, 150, "IVA21", 0, 30),
-    @(6, 27, 3, "Menus evento", 40, 13, "IVA10", 0, 15),
-    @(7, 9, 0, "Consultoria julio", 18, 60, "IVA21", 0, 30),
-    @(8, 4, 4, "Formacion equipo", 2, 300, "IVA21", 0, 30),
-    @(9, 1, 1, "Rediseno web", 1, 1200, "IVA21", 15, 30)
+    @(1, 12, 0, "Consultoria enero", 20, 60, "IVA21", 0, 30, "CONS-H"),
+    @(1, 28, 1, "Diseno de marca", 1, 900, "IVA21", 15, 15, "DIS-MARCA"),
+    @(2, 10, 2, "Mantenimiento Q1", 3, 150, "IVA21", 0, 30, "MANT-MES"),
+    @(3, 5, 3, "Curso de formacion", 1, 300, "IVA21", 0, 0, "CURSO"),
+    @(3, 22, 0, "Consultoria marzo", 12, 60, "IVA21", 0, 30, "CONS-H"),
+    @(4, 8, 4, "Servicios abril", 25, 60, "IVA21", 0, 60, "CONS-H"),
+    @(5, 15, 1, "Diseno folleto", 1, 450, "IVA21", 15, 30, "DIS-MARCA"),
+    @(6, 3, 2, "Mantenimiento Q2", 3, 150, "IVA21", 0, 30, "MANT-MES"),
+    @(6, 27, 3, "Menus evento", 40, 13, "IVA10", 0, 15, "MENU"),
+    @(7, 9, 0, "Consultoria julio", 18, 60, "IVA21", 0, 30, "CONS-H"),
+    @(8, 4, 4, "Formacion equipo", 2, 300, "IVA21", 0, 30, "CURSO"),
+    @(9, 1, 1, "Rediseno web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA")
 )
 $facturas = @()
 foreach ($f in $plan) {
@@ -212,13 +240,13 @@ foreach ($f in $plan) {
         diasVencimiento = $f[8]
         fechaEmision = $fecha
         porcentajeIrpf = $f[7]
-        lineas = @(@{ descripcion = $f[3]; cantidad = $f[4]; precioUnitario = $f[5]; codigoIva = $f[6] })
+        lineas = @(@{ productoId = $productos[$f[9]]; descripcion = $f[3]; cantidad = $f[4]; precioUnitario = $f[5]; codigoIva = $f[6] })
     }
     $facturas += $r
 }
 Paso "$($facturas.Count) facturas emitidas"
 
-# 7) Cobros: casi todas menos las 2 ultimas (cartera pendiente); una parcial.
+# 8) Cobros: casi todas menos las 2 ultimas (cartera pendiente); una parcial.
 Write-Host "Cobros"
 $cobradas = 0
 for ($i = 0; $i -lt $facturas.Count; $i++) {
@@ -231,7 +259,7 @@ for ($i = 0; $i -lt $facturas.Count; $i++) {
 }
 Paso "$cobradas cobros (1 parcial; 2 facturas quedan pendientes en cartera)"
 
-# 8) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido minimo) y
+# 9) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido minimo) y
 #    regimen de IVA, que deciden el IVA y la retencion que se proponen en sus gastos y pedidos.
 Write-Host "Proveedores"
 $proveedores = @{}
@@ -243,7 +271,7 @@ $proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $form
 $proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.pagare60; nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H02" }).id
 Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago"
 
-# 9) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
+# 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 Write-Host "Gastos"
 $gastos = @(
     @(1, "Alquiler oficina enero", 400, $null, "arrendador"),
@@ -272,7 +300,7 @@ foreach ($g in $gastos) {
 }
 Paso "$nGastos gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retencion: 15 %, 19 % ARR, 2 %)"
 
-# 10) Una factura recurrente (para la vista de facturacion periodica).
+# 11) Una factura recurrente (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"
 if ($mesActual -eq 12) { $proxAnio = $anio + 1; $proxMes = 1 } else { $proxAnio = $anio; $proxMes = $mesActual + 1 }

@@ -96,6 +96,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
     private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
     private readonly IRepositorioComerciales _comerciales;
+    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
     private readonly IRepositorioTransportistas _transportistas;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IControlBloqueoDocumentos _control;
@@ -137,8 +138,10 @@ public sealed class EmitirFactura
         IRepositorioSolicitudFactura solicitudesFactura,
         IIvaPorClase ivaPorClase,
         ControlBloqueosTercero bloqueos,
-        IReloj reloj)
+        IReloj reloj,
+        AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null)
     {
+        _familias = familias;
         _ivaPorClase = ivaPorClase;
         _bloqueos = bloqueos;
         _control = control;
@@ -241,6 +244,24 @@ public sealed class EmitirFactura
         if (!await _control.PermiteAsync(empresaId, TipoDocumento.Factura, fechaEmision, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.periodo_bloqueado", "El periodo de facturación está cerrado para esa fecha."));
+        }
+
+        // Comercial de la venta: el indicado en el comando o, por defecto, el comercial habitual del cliente; si el id
+        // no corresponde a un comercial, la factura queda sin él. Un comercial de baja no se pone en una venta nueva:
+        // el habitual del cliente se omite y uno indicado se rechaza, salvo al facturar un pedido que se hizo con él.
+        AlxorCore.Terceros.Dominio.Comercial? comercial = null;
+        if ((comando.ComercialId ?? cliente.ComercialId) is { } cmid)
+        {
+            comercial = await _comerciales.ObtenerPorIdAsync(cmid, ct).ConfigureAwait(false);
+            if (comercial is { Activo: false } && comando.PedidoOrigenId is null)
+            {
+                if (comando.ComercialId is not null)
+                {
+                    return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o déjala sin comercial."));
+                }
+
+                comercial = null;
+            }
         }
 
         // Código de IVA por defecto de la empresa (ajuste ventas.iva_defecto): se aplica a las líneas sin
@@ -461,14 +482,14 @@ public sealed class EmitirFactura
         factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
         factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones ?? cliente.ObservacionesDocumentos);
 
-        // Comercial de la venta: el indicado en el comando o, por defecto, el comercial habitual del
-        // cliente. Se congela su nombre; si el id no corresponde a un comercial, la factura queda sin él.
-        var comercialId = comando.ComercialId ?? cliente.ComercialId;
-        if (comercialId is { } cmid)
+        // Comercial de la venta (resuelto arriba): se congela su nombre.
+        if (comercial is not null)
         {
-            var comercial = await _comerciales.ObtenerPorIdAsync(cmid, ct).ConfigureAwait(false);
-            factura.Valor.EstablecerComercial(comercial is null ? null : cmid, comercial?.Nombre);
+            factura.Valor.EstablecerComercial(comercial.Id, comercial.Nombre);
         }
+
+        // La comisión de cada línea se congela ahora, con las reglas del comercial de hoy.
+        await ComisionesFactura.FijarAsync(factura.Valor, comercial, _productos, _familias, ct).ConfigureAwait(false);
 
         // Almacén de salida (dimensión logística) y dirección de envío. El nombre del almacén se congela;
         // si el id no corresponde a un almacén de la empresa, la factura queda sin almacén.

@@ -126,22 +126,57 @@ def main():
     paso(f"{len(formas)} formas de pago (efectivo y tarjeta al contado, transferencia, recibos 30 y 30/60/90, "
          "anticipo 30 % + 70 %, confirming y pagaré a fin de mes)")
 
-    # 4) Clientes.
+    # 4) Familias de artículos y comerciales. Las comisiones particulares de un comercial van por familia
+    #    (una regla de la familia vale para sus subfamilias) o por cliente; cada línea de factura guarda el %
+    #    que le tocó al emitirla, así que cambiar una regla no altera lo ya facturado.
+    print("Familias y comerciales")
+    familias = {}
+    for clave, datos in [
+        ("servicios", {"nombre": "Servicios profesionales", "codigo": "SERV"}),
+        ("consultoria", {"nombre": "Consultoría", "codigo": "CONS", "padre": "servicios"}),
+        ("diseno", {"nombre": "Diseño", "codigo": "DIS", "padre": "servicios"}),
+        ("formacion", {"nombre": "Formación", "codigo": "FORM"}),
+    ]:
+        padre = datos.pop("padre", None)
+        familias[clave] = llamar("POST", "/familias", {**datos, "padreId": familias[padre] if padre else None})["id"]
+    # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
+    # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibirá sus facturas de comisiones.
+    jefa = llamar("POST", "/comerciales", {"nombre": "Lucía Ferrer Vidal", "nifFiscal": "44444444A", "tipo": "Vendedor",
+                                            "email": "lucia.ferrer@empresa.example", "comisionPorcentaje": 2})["id"]
+    vendedor = llamar("POST", "/comerciales", {"nombre": "Pablo Sanz Mora", "nifFiscal": "33333333P", "tipo": "Vendedor",
+                                                "email": "pablo.sanz@empresa.example", "comisionPorcentaje": 4, "responsableId": jefa,
+                                                "comisiones": [{"familiaId": familias["diseno"], "porcentaje": 6}]})["id"]
+    acreedor_agente = llamar("POST", "/proveedores", {"nombre": "Agentes Comerciales Mediterráneo SL", "nifFiscal": "B46222220",
+                                                      "esAcreedor": True, "tipoAcreedor": "Comisionista", "codigoIvaDefecto": "IVA21",
+                                                      "poblacion": "Valencia", "codigoPostal": "46004",
+                                                      "formaPagoDefectoId": formas["transferencia30"]})["id"]
+    agente = llamar("POST", "/comerciales", {"nombre": "Agentes Comerciales Mediterráneo SL", "nifFiscal": "B46222220", "tipo": "Agente",
+                                              "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente,
+                                              "calle": "Calle de Colón 12", "codigoPostal": "46004", "poblacion": "Valencia",
+                                              "comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8}]})["id"]
+    paso("4 familias (Consultoría y Diseño, subfamilias de Servicios profesionales) y 3 comerciales: "
+         "jefa de ventas, vendedor que depende de ella y agente con su ficha de acreedor comisionista")
+
+    # 5) Clientes, cada uno con su comercial habitual (Bar La Plaza no tiene).
     print("Clientes")
     clientes = []
     sujetos = []
-    for nombre, nif, email, irpf, forma in [
-        ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0, "recibo30"),
-        ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15, "transferencia30"),
-        ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0, "recibo306090"),
-        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0, "efectivo"),
-        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0, "transferencia30"),
+    for nombre, nif, email, irpf, forma, comercial in [
+        ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0, "recibo30", vendedor),
+        ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15, "transferencia30", vendedor),
+        ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0, "recibo306090", agente),
+        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0, "efectivo", None),
+        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0, "transferencia30", jefa),
     ]:
         c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf,
-                                         "formaPagoDefectoId": formas[forma]})
+                                         "formaPagoDefectoId": formas[forma], "comercialId": comercial})
         clientes.append(c["id"])
         sujetos.append(c.get("sujetoId"))
     paso(f"{len(clientes)} clientes")
+    # Comisión particular del agente con Talleres Ebro (3 % en todo lo que se le facture), además de la de Formación.
+    llamar("PUT", f"/comerciales/{agente}", {"comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8},
+                                                            {"clienteId": clientes[2], "porcentaje": 3}]})
+    paso("comisiones particulares: Diseño 6 % (vendedor), Formación 8 % y Talleres Ebro 3 % (agente)")
     # Riesgo: límites de crédito con el motivo de cada cambio y un aval bancario que respalda a Talleres Ebro.
     llamar("PUT", f"/clientes/{clientes[0]}/limite-riesgo", {"limite": 20000, "motivo": "Alta del cliente: contrato anual de consultoría"})
     llamar("PUT", f"/clientes/{clientes[2]}/limite-riesgo", {"limite": 6000, "motivo": "Alta del cliente"})
@@ -171,43 +206,47 @@ def main():
         llamar("POST", f"/sujetos/{sujetos[2]}/mandatos", {"esquema": "B2B", "tipo": "Recurrente", "fechaFirma": firma, "notas": "El cliente lo registró en su banco (B2B)."})
     paso("2 mandatos SEPA firmados (CORE y B2B)")
 
-    # 5) Artículos.
+    # 6) Artículos, con su familia (la que decide la comisión de cada línea).
     print("Artículos")
-    for nombre, ref, precio, iva in [
-        ("Hora de consultoría", "CONS-H", 60, "IVA21"),
-        ("Diseño de marca", "DIS-MARCA", 900, "IVA21"),
-        ("Mantenimiento mensual", "MANT-MES", 150, "IVA21"),
-        ("Curso de formación", "CURSO", 300, "IVA21"),
-        ("Libro técnico", "LIBRO", 24, "IVA4"),
-        ("Menú del día", "MENU", 13, "IVA10"),
+    productos = {}
+    for nombre, ref, precio, iva, familia in [
+        ("Hora de consultoría", "CONS-H", 60, "IVA21", "consultoria"),
+        ("Diseño de marca", "DIS-MARCA", 900, "IVA21", "diseno"),
+        ("Mantenimiento mensual", "MANT-MES", 150, "IVA21", "servicios"),
+        ("Curso de formación", "CURSO", 300, "IVA21", "formacion"),
+        ("Libro técnico", "LIBRO", 24, "IVA4", None),
+        ("Menú del día", "MENU", 13, "IVA10", None),
     ]:
         # Precio de compra ~55% del de venta (para que el informe de beneficio muestre margen).
-        llamar("POST", "/productos", {"nombre": nombre, "referencia": ref, "precioUnitario": precio, "precioCompra": round(precio * 0.55, 2), "codigoIva": iva, "tipo": "Servicio"})
+        productos[ref] = llamar("POST", "/productos", {"nombre": nombre, "referencia": ref, "precioUnitario": precio,
+                                                      "precioCompra": round(precio * 0.55, 2), "codigoIva": iva, "tipo": "Servicio",
+                                                      "familiaId": familias[familia] if familia else None})["id"]
     paso("6 artículos")
 
     anio = date.today().year
     mes_actual = date.today().month
 
-    # 6) Facturas repartidas por el año (para poblar informes y trimestres). Vencen según la forma de pago de
+    # 7) Facturas repartidas por el año (para poblar informes y trimestres). Vencen según la forma de pago de
     #    cada cliente (los días de la tabla solo cuentan si no tuviera); la de Bar La Plaza, en efectivo, se cobra al emitir.
+    #    Cada factura lleva el comercial habitual del cliente y cada línea, el % de comisión que le toca por su artículo.
     print("Facturas")
     plan = [
-        # (mes, día, cliente, descripción, cantidad, precio, iva, irpf, díasVenc)
-        (1, 12, 0, "Consultoría enero", 20, 60, "IVA21", 0, 30),
-        (1, 28, 1, "Diseño de marca", 1, 900, "IVA21", 15, 15),
-        (2, 10, 2, "Mantenimiento Q1", 3, 150, "IVA21", 0, 30),
-        (3, 5, 3, "Curso de formación", 1, 300, "IVA21", 0, 0),
-        (3, 22, 0, "Consultoría marzo", 12, 60, "IVA21", 0, 30),
-        (4, 8, 4, "Servicios abril", 25, 60, "IVA21", 0, 60),
-        (5, 15, 1, "Diseño folleto", 1, 450, "IVA21", 15, 30),
-        (6, 3, 2, "Mantenimiento Q2", 3, 150, "IVA21", 0, 30),
-        (6, 27, 3, "Menús evento", 40, 13, "IVA10", 0, 15),
-        (7, 9, 0, "Consultoría julio", 18, 60, "IVA21", 0, 30),
-        (8, 4, 4, "Formación equipo", 2, 300, "IVA21", 0, 30),
-        (9, 1, 1, "Rediseño web", 1, 1200, "IVA21", 15, 30),
+        # (mes, día, cliente, descripción, cantidad, precio, iva, irpf, díasVenc, artículo)
+        (1, 12, 0, "Consultoría enero", 20, 60, "IVA21", 0, 30, "CONS-H"),
+        (1, 28, 1, "Diseño de marca", 1, 900, "IVA21", 15, 15, "DIS-MARCA"),
+        (2, 10, 2, "Mantenimiento Q1", 3, 150, "IVA21", 0, 30, "MANT-MES"),
+        (3, 5, 3, "Curso de formación", 1, 300, "IVA21", 0, 0, "CURSO"),
+        (3, 22, 0, "Consultoría marzo", 12, 60, "IVA21", 0, 30, "CONS-H"),
+        (4, 8, 4, "Servicios abril", 25, 60, "IVA21", 0, 60, "CONS-H"),
+        (5, 15, 1, "Diseño folleto", 1, 450, "IVA21", 15, 30, "DIS-MARCA"),
+        (6, 3, 2, "Mantenimiento Q2", 3, 150, "IVA21", 0, 30, "MANT-MES"),
+        (6, 27, 3, "Menús evento", 40, 13, "IVA10", 0, 15, "MENU"),
+        (7, 9, 0, "Consultoría julio", 18, 60, "IVA21", 0, 30, "CONS-H"),
+        (8, 4, 4, "Formación equipo", 2, 300, "IVA21", 0, 30, "CURSO"),
+        (9, 1, 1, "Rediseño web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA"),
     ]
     facturas = []
-    for mes, dia, ci, desc, cant, precio, iva, irpf, venc in plan:
+    for mes, dia, ci, desc, cant, precio, iva, irpf, venc, ref in plan:
         if mes > mes_actual:
             continue  # no sembramos facturas con fecha futura
         f = llamar("POST", "/facturas", {
@@ -215,12 +254,12 @@ def main():
             "diasVencimiento": venc,
             "fechaEmision": f"{anio}-{mes:02d}-{dia:02d}",
             "porcentajeIrpf": irpf,
-            "lineas": [{"descripcion": desc, "cantidad": cant, "precioUnitario": precio, "costeUnitario": round(precio * 0.55, 2), "codigoIva": iva}],
+            "lineas": [{"productoId": productos[ref], "descripcion": desc, "cantidad": cant, "precioUnitario": precio, "costeUnitario": round(precio * 0.55, 2), "codigoIva": iva}],
         })
         facturas.append(f)
     paso(f"{len(facturas)} facturas emitidas")
 
-    # 7) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente),
+    # 8) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente),
     #    y una la dejamos a medias (cobro parcial). Las que ya se cobraron al emitir (efectivo) no se tocan.
     print("Cobros")
     cobradas = 0
@@ -236,7 +275,7 @@ def main():
         cobradas += 1
     paso(f"{cobradas} cobros (1 parcial; 2 facturas quedan pendientes en cartera)")
 
-    # 8) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido mínimo) y
+    # 9) Proveedores y acreedores: condiciones de compra (portes, Incoterm, plazo, pedido mínimo) y
     #    régimen de IVA, que deciden el IVA y la retención que se proponen en sus gastos y pedidos.
     print("Proveedores")
     proveedores = {}
@@ -262,7 +301,7 @@ def main():
     paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
          "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago")
 
-    # 9) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
+    # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     print("Gastos")
     gastos = [
         (1, "Alquiler oficina enero", 400, None, "arrendador"),
@@ -290,7 +329,7 @@ def main():
         n_gastos += 1
     paso(f"{n_gastos} gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retención: 15 %, 19 % ARR, 2 %)")
 
-    # 10) Una factura recurrente (para la vista de facturación periódica).
+    # 11) Una factura recurrente (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).
     print("Facturación periódica")

@@ -44,6 +44,8 @@ public sealed class EmitirRectificativa
     private readonly IStockVentas _stock;
     private readonly IReasignacionCobros _cobros;
     private readonly IReloj _reloj;
+    private readonly IRepositorioComerciales? _comerciales;
+    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
 
     public EmitirRectificativa(
         IConsultaProductos productos,
@@ -58,8 +60,12 @@ public sealed class EmitirRectificativa
         DespacharSalida despacharSalida,
         IStockVentas stock,
         IReasignacionCobros cobros,
-        IReloj reloj)
+        IReloj reloj,
+        IRepositorioComerciales? comerciales = null,
+        AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null)
     {
+        _comerciales = comerciales;
+        _familias = familias;
         _productos = productos;
         _numeracion = numeracion;
         _resolverSerie = resolverSerie;
@@ -145,6 +151,13 @@ public sealed class EmitirRectificativa
         var r = rectificativa.Valor;
         r.EstablecerMencionFiscal(mencionFiscal);
         r.EstablecerFormaPago(original.FormaPagoId, original.FormaPagoNombre);
+
+        // La rectificativa es de la misma venta: lleva el comercial de la original y sus comisiones por artículo.
+        r.EstablecerComercial(original.ComercialId, original.ComercialNombre);
+        var comercial = original.ComercialId is { } cmid && _comerciales is not null
+            ? await _comerciales.ObtenerPorIdAsync(cmid, ct).ConfigureAwait(false)
+            : null;
+        await ComisionesFactura.FijarComoAsync(r, original, comercial, _productos, _familias, ct).ConfigureAwait(false);
         r.GenerarVencimientosComo(original.Vencimientos, original.Total);
         await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(r);

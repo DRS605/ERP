@@ -143,6 +143,30 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public string? ComercialNombre { get; private set; }
 
     /// <summary>Fija el comercial de la factura (id y nombre congelados). Null/vacío = sin comercial.</summary>
+    /// <summary>
+    /// Congela en cada línea el % de comisión del comercial de la factura (sin comercial, ninguna lleva comisión).
+    /// Se llama al emitir, después de fijar el comercial.
+    /// </summary>
+    public void FijarComisiones(Func<LineaFactura, decimal?> porcentaje)
+    {
+        ArgumentNullException.ThrowIfNull(porcentaje);
+        foreach (var linea in _lineas)
+        {
+            linea.FijarComision(ComercialId is null ? null : porcentaje(linea));
+        }
+
+        ComisionCongelada = true;
+    }
+
+    /// <summary>Comisión del comercial por la factura: la suma de la de sus líneas (con el % congelado al emitir).</summary>
+    public decimal ImporteComision => Redondeo.Dos(_lineas.Sum(l => l.ImporteComision));
+
+    /// <summary>
+    /// ¿Se congeló la comisión al emitir? (con comercial o sin él). Las facturas anteriores a las comisiones por línea
+    /// no la tienen: su comercial y su comisión se deducen como antes (el comercial del cliente y su % general).
+    /// </summary>
+    public bool ComisionCongelada { get; private set; }
+
     public void EstablecerComercial(Guid? comercialId, string? nombre)
     {
         if (comercialId is { } c && c != Guid.Empty)

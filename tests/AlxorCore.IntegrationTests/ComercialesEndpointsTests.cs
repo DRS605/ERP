@@ -14,7 +14,7 @@ public sealed class ComercialesEndpointsTests : IClassFixture<FabricaApiPruebas>
 
     public ComercialesEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
-    private sealed record ComercialResp(Guid Id, string Nombre, string? Email, decimal ComisionPorcentaje, bool Activo);
+    private sealed record ComercialResp(Guid Id, string? Codigo, string Nombre, string? Email, decimal ComisionPorcentaje, bool Activo);
 
     private sealed record ClienteResp(Guid Id, string Nombre, Guid? ComercialId);
 
@@ -31,14 +31,17 @@ public sealed class ComercialesEndpointsTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task No_admite_nombres_duplicados_sin_distinguir_mayusculas()
+    public async Task Dos_comerciales_pueden_llamarse_igual_y_los_distingue_el_codigo()
     {
+        // Como en clientes y proveedores, lo que identifica al comercial es su código (dos personas pueden llamarse igual).
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await cli.PostAsJsonAsync("/comerciales", new { Nombre = "Marta Gil", ComisionPorcentaje = 3m });
 
-        var dup = await cli.PostAsJsonAsync("/comerciales", new { Nombre = "marta gil", ComisionPorcentaje = 4m });
+        var otra = await cli.PostAsJsonAsync("/comerciales", new { Nombre = "marta gil", ComisionPorcentaje = 4m });
 
-        dup.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        otra.StatusCode.Should().Be(HttpStatusCode.Created);
+        var lista = await cli.GetFromJsonAsync<List<ComercialResp>>("/comerciales");
+        lista!.Where(c => c.Nombre.Equals("marta gil", StringComparison.OrdinalIgnoreCase)).Select(c => c.Codigo).Should().OnlyHaveUniqueItems();
     }
 
     [Fact]
@@ -73,7 +76,7 @@ public sealed class ComercialesEndpointsTests : IClassFixture<FabricaApiPruebas>
         editar.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var borrar = await cli.DeleteAsync(new Uri($"/comerciales/{id}", UriKind.Relative));
-        borrar.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        borrar.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var lista = await cli.GetFromJsonAsync<List<ComercialResp>>("/comerciales");
         lista!.Should().NotContain(c => c.Id == id);

@@ -153,20 +153,33 @@ public sealed class CrearPedidoVenta
     /// Cabecera comercial del pedido: lo indicado o, si no, lo de la ficha del cliente. Los nombres del
     /// comercial y del transportista se congelan (se buscan si no vienen); un id que no existe se descarta.
     /// </summary>
-    private async Task<(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre)> ResolverCabeceraAsync(
+    private async Task<(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre, Error? Fallo)> ResolverCabeceraAsync(
         ClienteDto cliente, Guid? comercialId, string? comercialNombre, Guid? transportistaId, string? transportistaNombre, CancellationToken ct)
     {
+        var delCliente = false;
         if (comercialId is null && cliente.ComercialId is { } cmCliente)
         {
             comercialId = cmCliente;
             comercialNombre = null;
+            delCliente = true;
         }
 
-        if (comercialId is { } cm && string.IsNullOrWhiteSpace(comercialNombre))
+        if (comercialId is { } cm)
         {
+            // Un comercial de baja no entra en un pedido nuevo: el habitual del cliente se omite y uno indicado se rechaza.
             var comercial = await _comerciales.ObtenerPorIdAsync(cm, ct).ConfigureAwait(false);
-            comercialId = comercial is null ? null : cm;
-            comercialNombre = comercial?.Nombre;
+            if (comercial is { Activo: false })
+            {
+                if (!delCliente)
+                {
+                    return (null, null, null, null, Error.Validacion("pedido_venta.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o deja el pedido sin comercial."));
+                }
+
+                comercial = null;
+            }
+
+            comercialId = comercial?.Id;
+            comercialNombre = comercial is null ? null : string.IsNullOrWhiteSpace(comercialNombre) ? comercial.Nombre : comercialNombre;
         }
 
         if (transportistaId is null && cliente.TransportistaHabitualId is { } trCliente)
@@ -182,7 +195,7 @@ public sealed class CrearPedidoVenta
             transportistaNombre = transportista?.Nombre;
         }
 
-        return (comercialId, comercialNombre, transportistaId, transportistaNombre);
+        return (comercialId, comercialNombre, transportistaId, transportistaNombre, null);
     }
 
     /// <summary>
@@ -255,6 +268,10 @@ public sealed class CrearPedidoVenta
         var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
             .Select((c, i) => (c.Concepto, c.Valor, (string?)cargosRegimen.Valor[i].Item6, c.Porcentaje, c.EsAbono)).ToList();
         var cabecera = await ResolverCabeceraAsync(cliente, comando.ComercialId, comando.ComercialNombre, comando.TransportistaId, comando.TransportistaNombre, ct).ConfigureAwait(false);
+        if (cabecera.Fallo is { } falloCabecera)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(falloCabecera);
+        }
 
         return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct, p =>
         {

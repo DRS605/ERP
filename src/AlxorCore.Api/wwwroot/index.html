@@ -4955,8 +4955,9 @@
     }
     function panelComisiones(c){
       if(!c.comerciales||!c.comerciales.length) return "";
-      const filas=c.comerciales.map(x=>`<tr><td><strong>${cpEscapar(x.comercial)}</strong></td><td class="num">${x.comisionPorcentaje>0?x.comisionPorcentaje+"%":"—"}</td><td class="num">${x.numFacturas}</td><td class="num">${eur(x.baseFacturada)}</td><td class="num"><strong>${x.comision>0?eur(x.comision):"—"}</strong></td></tr>`).join("");
-      const cuerpo=`<table><thead><tr><th>Comercial</th><th class="num">%</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">Comisión</th></tr></thead><tbody>${filas}<tr><td><strong>Total</strong></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td></tr></tbody></table>`;
+      // La comisión de cada factura es la de sus líneas, con el % congelado al emitir (regla particular o general): de ahí el % medio.
+      const filas=c.comerciales.map(x=>`<tr><td class="mono">${cpEscapar(x.codigo||"")}</td><td><strong>${cpEscapar(x.comercial)}</strong>${x.tipo?` <span class="pill">${cpEscapar(x.tipo)}</span>`:""}</td><td>${cpEscapar(x.responsable||"")}</td><td class="num">${x.comisionPorcentaje>0?x.comisionPorcentaje+" %":"—"}</td><td class="num">${x.numFacturas}</td><td class="num">${eur(x.baseFacturada)}</td><td class="num">${x.porcentajeMedio?numCant(x.porcentajeMedio)+" %":"—"}</td><td class="num"><strong>${x.comision?eur(x.comision):"—"}</strong></td></tr>`).join("");
+      const cuerpo=`<table><thead><tr><th>Código</th><th>Comercial</th><th>Depende de</th><th class="num">% general</th><th class="num">Facturas</th><th class="num">Base facturada</th><th class="num">% medio</th><th class="num">Comisión</th></tr></thead><tbody>${filas}<tr><td></td><td><strong>Total</strong></td><td></td><td></td><td></td><td class="num">${eur(c.baseTotal)}</td><td></td><td class="num"><strong>${eur(c.comisionTotal)}</strong></td></tr></tbody></table>`;
       return panel("Comisiones de comerciales",cuerpo);
     }
     function panelVentasCliente(v){
@@ -6012,32 +6013,23 @@
         });
       if(c){ rellenar({cc_cod:c.codigo,cc_nom:c.nombre}); document.getElementById("cc_act").checked=!!c.activo; }
     }
+    // Comerciales: la ficha (datos, contacto, comisiones por cliente y familia, clientes y traspaso) es la de React.
     async function panelComercialesHtml(){
       const cs=await api("/comerciales").catch(()=>[]);
-      const intro=``;
       let cuerpo;
       if(!cs.length){
         cuerpo=vacio("clientes","Aún no hay comerciales","Crea el primero y asígnalo a tus clientes.",`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
       } else {
-        const filas=cs.map(c=>`<tr><td><strong>${cpEscapar(c.nombre)}</strong></td><td class="muted">${c.email?cpEscapar(c.email):"—"}</td><td class="num">${c.comisionPorcentaje>0?c.comisionPorcentaje+"%":"—"}</td><td>${c.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
-          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalComercial(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarComercial('${c.id}','${cpEscapar(c.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
-        cuerpo=`<table><thead><tr><th>Comercial</th><th>Email</th><th class="num">Comisión</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+        const filas=cs.map(c=>`<tr style="cursor:pointer" onclick="modalComercial('${c.id}')"><td class="mono">${cpEscapar(c.codigo||"—")}</td>
+          <td><strong>${cpEscapar(c.nombre)}</strong>${c.activo?"":' <span class="pill neg">De baja</span>'}</td>
+          <td><span class="pill">${c.tipo==="Agente"?"Agente":"Vendedor"}</span></td><td class="mono">${cpEscapar(c.nifFiscal||"—")}</td>
+          <td>${cpEscapar(c.responsable||"—")}</td><td class="num">${c.comisionPorcentaje>0?c.comisionPorcentaje+" %":"—"}</td><td class="num">${c.numClientes||0}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalComercial('${c.id}')">Abrir</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Código</th><th>Comercial</th><th>Clase</th><th>NIF</th><th>Depende de</th><th class="num">Comisión</th><th class="num">Clientes</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
       }
-      return panel("Comerciales / Agentes",intro+cuerpo,`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
+      return panel("Comerciales / Agentes",cuerpo,`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
     }
-    function modalComercial(c){
-      abrir(c?"Editar comercial":"Nuevo comercial",`
-        <label>Nombre</label><input id="co_nombre" placeholder="Ej. Juan Ruiz"/>
-        <div class="grid2"><div><label>Email</label><input id="co_email"/></div><div><label>Comisión por defecto (%)</label><input id="co_com" type="number" step="0.01" min="0" max="100" value="0"/></div></div>
-        ${c?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="co_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
-        async()=>{
-          const body={nombre:val("co_nombre"),email:val("co_email")||null,comisionPorcentaje:Number(val("co_com")||0),activo:c?document.getElementById("co_activo").checked:true};
-          await api("/comerciales"+(c?"/"+c.id:""),{method:c?"PUT":"POST",body:JSON.stringify(body)});
-          toast(c?"Comercial actualizado.":"Comercial creado.","ok"); vCfg("cfg_comerciales");
-        });
-      if(c){ rellenar({co_nombre:c.nombre,co_email:c.email,co_com:c.comisionPorcentaje}); if(document.getElementById("co_activo")) document.getElementById("co_activo").checked=c.activo; }
-    }
-    async function borrarComercial(id,nombre){ if(!confirm(`¿Borrar el comercial «${nombre}»?`))return; try{ await api("/comerciales/"+id,{method:"DELETE"}); toast("Comercial borrado.","ok"); vCfg("cfg_comerciales"); }catch(e){ toast(e.message,"err"); } }
+    function modalComercial(id){ abrirFichaReact("comercial", id||null); }
     async function panelAgricultoresHtml(){
       const as=await api("/agricultores").catch(()=>[]);
       const intro=``;
@@ -6481,7 +6473,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
       const f={fr, previa, cambio:false, entidad};
@@ -6504,7 +6496,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

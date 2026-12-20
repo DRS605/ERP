@@ -71,11 +71,11 @@ public sealed class ParametrosCodificacionTests : IClassFixture<FabricaApiPrueba
     }
 
     [Fact]
-    public async Task Listar_devuelve_siempre_las_tres_entidades()
+    public async Task Listar_devuelve_siempre_todas_las_entidades()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var lista = await cli.GetFromJsonAsync<List<ParametroResp>>("/parametros/codificacion");
-        lista!.Select(p => p.Entidad).Should().BeEquivalentTo(new[] { "cliente", "proveedor", "agricultor" });
+        lista!.Select(p => p.Entidad).Should().BeEquivalentTo(new[] { "cliente", "proveedor", "agricultor", "comercial" });
         lista.Should().OnlyContain(p => p.Longitud == 0);
     }
 

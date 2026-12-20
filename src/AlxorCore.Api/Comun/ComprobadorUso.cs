@@ -37,6 +37,7 @@ public static class ReferenciasRegistros
                 ("gastos.gasto.proveedor_id", "facturas de gasto"),
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
+                ("terceros.comercial.proveedor_id", "un comercial que factura sus comisiones con esta ficha"),
                 ("catalogo.producto.proveedor_habitual_id", "artículos de los que es proveedor habitual"),
                 ("catalogo.familia.proveedor_habitual_id", "familias de las que es proveedor habitual"),
                 ("catalogo.proveedor_articulo.proveedor_id", "artículos que sirve (proveedores del artículo)"),
@@ -45,6 +46,15 @@ public static class ReferenciasRegistros
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
                 ("organizacion.asignacion_serie.tercero_id", "una serie de facturación asignada"),
+            ],
+            [TiposRegistro.Comercial] =
+            [
+                ("terceros.cliente.comercial_id", "clientes asignados (pásalos antes a otro comercial)"),
+                ("terceros.comercial.responsable_id", "comerciales a su cargo"),
+                ("facturacion.factura.comercial_id", "facturas"),
+                ("facturacion.albaran_venta.comercial_id", "albaranes de venta"),
+                ("facturacion.pedido_venta.comercial_id", "pedidos de venta"),
+                ("analitica.objetivo_venta.comercial_id", "objetivos de venta"),
             ],
         };
 
@@ -56,6 +66,9 @@ public static class ReferenciasRegistros
         "terceros.cliente_aval.cliente_id",
         "terceros.cliente_limite_riesgo.cliente_id",
         "terceros.condiciones_tercero_empresa.tercero_id",
+        // Las comisiones particulares de un cliente se quitan al eliminar el cliente; las del comercial van con él.
+        "terceros.comercial_comision.cliente_id",
+        "terceros.comercial_comision.comercial_id",
     ];
 }
 

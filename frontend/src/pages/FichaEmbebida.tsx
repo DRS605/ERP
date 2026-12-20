@@ -1,5 +1,5 @@
-// Ficha de cliente, de proveedor o de forma de pago sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo},
-// /ficha/proveedor/{id|nuevo}[?acreedor=1] y /ficha/forma-pago/{id|nuevo}, con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
+// Ficha de cliente, de proveedor, de comercial o de forma de pago sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo},
+// /ficha/proveedor/{id|nuevo}[?acreedor=1], /ficha/comercial/{id|nuevo} y /ficha/forma-pago/{id|nuevo}, con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
 import { useEffect, useState } from "react";
@@ -13,9 +13,11 @@ import type { FormaPago } from "../lib/formasPago";
 import { FichaCliente } from "./FichaCliente";
 import { FichaProveedor } from "./FichaProveedor";
 import { FichaFormaPago } from "./FichaFormaPago";
+import { FichaComercial } from "./FichaComercial";
+import type { Comercial } from "../lib/comerciales";
 import { siguienteCodigo } from "./FormasPago";
 
-const RUTAS: Record<string, string> = { cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago" };
+const RUTAS: Record<string, string> = { cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales" };
 
 export function FichaEmbebida() {
   const { entidad = "", id = "" } = useParams();
@@ -29,7 +31,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | null | undefined>(alta ? null : undefined);
   const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
   // Alta de una forma de pago: el código que tomará si no se escribe otro.
   const [codigoSiguiente, setCodigoSiguiente] = useState<string | undefined>();
@@ -49,7 +51,7 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
@@ -105,6 +107,9 @@ export function FichaEmbebida() {
         onGuardado={(f, mensaje) => terminar("guardada", mensaje, f?.id)}
       />
     );
+  }
+  if (entidad === "comercial") {
+    return <FichaComercial {...comun} comercial={tercero as Comercial | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;
   }
   return entidad === "cliente" ? (
     <FichaCliente {...comun} cliente={tercero as Cliente | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />

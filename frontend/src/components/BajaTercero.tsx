@@ -17,8 +17,8 @@ export interface TerceroConBaja {
 }
 
 interface Opciones<T extends TerceroConBaja> {
-  /** Recurso de la API: «clientes» o «proveedores». */
-  recurso: "clientes" | "proveedores";
+  /** Recurso de la API: «clientes», «proveedores» o «comerciales». */
+  recurso: "clientes" | "proveedores" | "comerciales";
   /** Cómo se nombra en los textos: «el cliente», «el proveedor», «el acreedor». */
   articulo: string;
   /** La ficha abierta (null en un alta: no hay acciones). */
@@ -34,12 +34,20 @@ interface Opciones<T extends TerceroConBaja> {
 type Dialogo = { tipo: "baja" } | { tipo: "eliminar" } | { tipo: "en-uso"; mensaje: string } | { tipo: "error"; mensaje: string };
 
 /** Permiso que exige la API para dar de baja, reactivar o eliminar (el mismo que para darlo de alta). */
-const PERMISO: Record<Opciones<TerceroConBaja>["recurso"], string> = { clientes: "cliente.gestionar", proveedores: "gasto.gestionar" };
+const PERMISO: Record<Opciones<TerceroConBaja>["recurso"], string> = { clientes: "cliente.gestionar", proveedores: "gasto.gestionar", comerciales: "empresa.ajustes" };
 
 /** Qué documentos nuevos dejan de admitirlo al darlo de baja. */
 const DOCUMENTOS: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   clientes: "presupuestos, pedidos y facturas nuevos (lo ya pedido se puede seguir sirviendo y facturando)",
   proveedores: "pedidos de compra y facturas de gasto nuevos",
+  comerciales: "presupuestos, pedidos ni facturas nuevos con él: los de sus clientes saldrán sin comercial hasta que les asignes otro",
+};
+
+/** Qué se borra al eliminarlo, además de la ficha. */
+const ELIMINA: Record<Opciones<TerceroConBaja>["recurso"], string> = {
+  clientes: "sus condiciones en todas las empresas del grupo",
+  proveedores: "sus condiciones en todas las empresas del grupo",
+  comerciales: "sus comisiones particulares",
 };
 
 interface BajaRespuesta {
@@ -123,8 +131,7 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
   } else if (dialogo?.tipo === "eliminar") {
     contenido = (
       <Confirmacion titulo={`Eliminar «${nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-        Se borra la ficha y sus condiciones en todas las empresas del grupo. Solo es posible si {articulo} no se ha usado en ningún
-        documento ni apunte.
+        Se borra la ficha y {ELIMINA[recurso]}. Solo es posible si {articulo} no se ha usado en ningún documento ni apunte.
       </Confirmacion>
     );
   } else if (dialogo?.tipo === "en-uso") {

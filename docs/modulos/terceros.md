@@ -1413,22 +1413,84 @@ Migración `ProveedorAcreedor` (columna `es_acreedor`).
 
 ## Comerciales / agentes
 
-Maestro de **comerciales/agentes** del grupo. Se dan de alta una vez y se asignan a los clientes desde
-su ficha para saber quién los atiende y con qué **comisión por defecto**, base para liquidar comisiones
-de venta (Hispatec lo resuelve igual: agente en la ficha del cliente que arrastra el documento de venta).
+Maestro de **comerciales** del grupo: los **vendedores** de la casa y los **agentes externos**
+(comisionistas que facturan sus comisiones). Se asignan a los clientes y cada factura guarda el comercial
+que hizo la venta y, en cada línea, el **% de comisión** que le tocó al emitirla (T7b1). Hispatec lo
+resuelve igual: agente en la ficha del cliente que arrastra el documento de venta, con comisiones por
+artículo/familia y por cliente.
 
-- **Entidad `Comercial`** (por grupo): nombre, email (opcional), **comisión por defecto** (0–100 %) y
-  activo. El nombre es único por grupo (sin distinguir mayúsculas).
-- **Asignación**: la ficha de cliente incluye un desplegable «Comercial / agente (opcional)» alimentado
-  por los comerciales activos; el cliente guarda `ComercialId`.
-- **Pantalla**: *Datos maestros → Comerciales / Agentes* (crear, editar, activar/desactivar, borrar).
+### Ficha
+
+- **Identidad** (T1, «sujeto + rol»): el comercial es un rol del sujeto. Con NIF, comparte sujeto con las
+  demás fichas del mismo NIF; sin NIF, tiene su propio sujeto sin identificar. La razón social es la del
+  sujeto. Rol `comercial` en `GET /sujetos/{id}/roles`.
+- **Datos**: **código** único por grupo (autonumerado, editable, hasta 12; parámetro de codificación
+  `comercial`), nombre (ya **no** es único: dos comerciales pueden llamarse igual y los distingue el
+  código), NIF validado, **clase** (`Vendedor` o `Agente`), **comisión general** (0–100 %), **depende de**
+  (responsable o jefe de ventas, otro comercial del grupo, sin ciclos), domicilio y país.
+- **Agente**: elige su **ficha de acreedor** (la que recibirá sus facturas de comisiones). La ficha propone
+  la del mismo NIF si existe («Usar su ficha de acreedor») o la crea en el momento como acreedor de tipo
+  *Comisionista* con su propuesta fiscal («Crear su ficha de acreedor»). Un vendedor no puede tener acreedor
+  (`comercial.acreedor_sin_agente`) y la ficha elegida debe ser un acreedor (`comercial.no_es_acreedor`).
+- **Contacto y Personas**: los del sujeto (teléfonos, emails con uso, web, personas de contacto).
+- **Comisiones particulares** (hasta 200 reglas, cada una con cliente, familia o ambos):
+
+  | Regla | Se aplica a |
+  |---|---|
+  | cliente + familia | lo de esa familia (y sus subfamilias) vendido a ese cliente |
+  | cliente | todo lo vendido a ese cliente |
+  | familia | lo de esa familia y sus subfamilias, a cualquier cliente |
+  | (ninguna) | la comisión general |
+
+  Gana la más concreta, en ese orden; entre reglas de familia, la de la familia más cercana al artículo.
+  Sin regla repetida (`comercial.comision_repetida`), con ámbito (`comercial.comision_sin_ambito`) y con un
+  cliente y una familia que existan (`comercial.comision_cliente`, `comercial.comision_familia`).
+- **Clientes**: los clientes que atiende, con **traspaso** de todos o de los marcados a otro comercial (o a
+  ninguno). No se traspasa al mismo (`traspaso_mismo`), a uno que no existe (`traspaso_destino`) ni a uno de
+  baja (`traspaso_de_baja`).
+- **Notas** (observaciones, hasta 2000).
+- **Baja y reactivar** (con fecha), y **eliminar** si no está en uso (clientes, facturas, pedidos,
+  presupuestos, albaranes, comerciales que dependen de él): `409 comercial.en_uso` con lo que lo usa.
+  Eliminar un cliente quita sus comisiones particulares.
+
+### En los documentos de venta
+
+- La factura y el pedido toman el **comercial habitual del cliente** si no se indica otro. Un comercial
+  **de baja** se omite si viene de la ficha y se rechaza si se elige (`factura.comercial_de_baja`,
+  `pedido_venta.comercial_de_baja`).
+- Al **emitir la factura**, cada línea guarda su `% de comisión` según las reglas del momento
+  (`linea_factura.porcentaje_comision`) y la factura queda marcada (`factura.comision_congelada`): cambiar
+  una regla después **no altera lo ya facturado**. Una línea sin artículo toma la regla del cliente o la
+  general. Sin comercial, ninguna línea lleva comisión.
+- La **rectificativa** conserva el % de la factura original en los artículos que corrige; un artículo nuevo
+  toma la regla vigente.
+- Los **tickets** no congelan comisión: en el informe cuentan con la comisión general del comercial.
+
+### Pantallas
+
+- React **Comerciales** (`/app/comerciales`): lista con filtro Todos/Vendedores/Agentes, buscador
+  (código, nombre, NIF, responsable), «Incluir bajas» y columnas Código, Nombre, Clase, NIF, Depende de,
+  Comisión y Clientes; ficha con pestañas **Datos · Contacto · Personas · Comisiones · Clientes · Notas**.
+  También en `/app/ficha/comercial/{id}` para la pantalla clásica (*Terceros → Comerciales / Agentes*), cuyo
+  diálogo plano se ha retirado.
 
 ### API
 
-- `GET /comerciales?soloActivos=` — lista los comerciales del grupo.
-- `POST /comerciales`, `PUT /comerciales/{id}`, `DELETE /comerciales/{id}`.
+- `GET /comerciales?soloActivos=` (sin él, también los de baja) · `GET /comerciales/{id}` · `GET /comerciales/siguiente-codigo`.
+- `POST /comerciales` (201) · `PUT /comerciales/{id}` (fusión parcial: lo omitido se conserva; `comisiones`
+  sustituye la lista entera) · `DELETE /comerciales/{id}` (200 con lo eliminado, o 409 `en_uso`).
+- `POST /comerciales/{id}/baja` · `POST /comerciales/{id}/reactivar`.
+- `GET /comerciales/{id}/clientes` · `POST /comerciales/{id}/traspasar-clientes` `{ destinoId, clienteIds? }`
+  (sin `clienteIds`, todos; `destinoId` nulo los deja sin comercial).
 
-Migración `Comerciales` (tabla `comercial` y columna `cliente.comercial_id`).
+### Persistencia
+
+Migración `Comerciales` (tabla `comercial` y `cliente.comercial_id`) y, en T7b1, `ComercialCompleto`
+(columnas `codigo`, `nif_fiscal`, `sujeto_id`, `tipo`, `responsable_id`, `proveedor_id`, domicilio,
+`observaciones`, `fecha_baja`; tabla `comercial_comision`; índice único `ux_comercial_grupo_codigo` en lugar
+del de nombre). Su relleno (`RellenoComerciales`) da a los comerciales existentes un código por antigüedad y
+un sujeto propio, y deja de baja con fecha a los inactivos. En Facturación, `FacturaComisionLinea`
+(`linea_factura.porcentaje_comision` y `factura.comision_congelada`).
 
 ## Agricultores / socios
 

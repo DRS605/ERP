@@ -20,7 +20,7 @@ public sealed class ParametroCodificacion : RaizAgregadoGrupo<Guid>
     public const int PrefijoMaximo = 6;
 
     /// <summary>Entidades cuyo código autonumerado admite longitud fija.</summary>
-    public static readonly IReadOnlyList<string> EntidadesValidas = new[] { "cliente", "proveedor", "agricultor" };
+    public static readonly IReadOnlyList<string> EntidadesValidas = new[] { "cliente", "proveedor", "agricultor", "comercial" };
 
     private ParametroCodificacion(Guid id)
         : base(id, Guid.Empty)

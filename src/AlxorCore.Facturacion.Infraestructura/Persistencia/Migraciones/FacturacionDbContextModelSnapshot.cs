@@ -403,6 +403,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("comercial_nombre");
 
+                    b.Property<bool>("ComisionCongelada")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("comision_congelada");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -1109,6 +1115,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("FactorPrecio")
                                 .HasColumnType("numeric(14,4)")
                                 .HasColumnName("factor_precio");
+
+                            b1.Property<decimal?>("PorcentajeComision")
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("porcentaje_comision");
 
                             b1.Property<decimal>("PorcentajeDescuento")
                                 .HasColumnType("numeric(5,2)")

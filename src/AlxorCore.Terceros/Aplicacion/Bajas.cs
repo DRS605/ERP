@@ -18,10 +18,12 @@ public sealed class BajasTerceros
     private readonly IComprobadorUso _uso;
     private readonly IUnidadDeTrabajoTerceros _unidad;
     private readonly IReloj _reloj;
+    private readonly IRepositorioComerciales? _comerciales;
 
     public BajasTerceros(IRepositorioClientes clientes, IRepositorioProveedores proveedores, IRepositorioCondicionesTercero condiciones,
-        IComprobadorUso uso, IUnidadDeTrabajoTerceros unidad, IReloj reloj)
+        IComprobadorUso uso, IUnidadDeTrabajoTerceros unidad, IReloj reloj, IRepositorioComerciales? comerciales = null)
     {
+        _comerciales = comerciales;
         _clientes = clientes;
         _proveedores = proveedores;
         _condiciones = condiciones;
@@ -66,6 +68,16 @@ public sealed class BajasTerceros
         }
 
         await _condiciones.EliminarDeTerceroAsync(TipoTercero.Cliente, id, ct).ConfigureAwait(false);
+
+        // Sus comisiones particulares con los comerciales dejan de tener sentido: se quitan con él.
+        if (_comerciales is not null)
+        {
+            foreach (var comercial in await _comerciales.ConComisionesDeClienteAsync(id, ct).ConfigureAwait(false))
+            {
+                comercial.QuitarComisionesDeCliente(id, _reloj);
+            }
+        }
+
         _clientes.Eliminar(cliente);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _uso.SoltarTerceroAsync(id, ct).ConfigureAwait(false);

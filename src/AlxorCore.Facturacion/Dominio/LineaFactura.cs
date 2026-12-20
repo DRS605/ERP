@@ -120,4 +120,15 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Margen comercial de la línea (base de venta − coste total).</summary>
     public decimal Margen => Redondeo.Dos(Base - CosteTotal);
+
+    /// <summary>
+    /// Comisión del comercial (% sobre la base) congelada al emitir: la regla que tocaba entonces (cliente y familia,
+    /// cliente, familia o la general). Null si la factura no tiene comercial o es anterior a las comisiones por línea.
+    /// </summary>
+    public decimal? PorcentajeComision { get; private set; }
+
+    /// <summary>Comisión de la línea (base × % congelado); 0 sin comercial.</summary>
+    public decimal ImporteComision => PorcentajeComision is { } p ? Redondeo.Dos(Base * p / 100m) : 0m;
+
+    internal void FijarComision(decimal? porcentaje) => PorcentajeComision = porcentaje;
 }

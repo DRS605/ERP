@@ -904,6 +904,44 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     - React `formas-pago.test.tsx` (10) y `remesas-medios.test.tsx` (2); ajustados los que piden `/formas-pago`;
     - clásica `formasPago.test.ts` (3).
   - *Sigue:* T7b, comercial completo.
+- **T7b1 · Comercial completo: ficha, comisiones particulares congeladas por línea e informe.**
+  - *Antes:*
+    - el comercial era nombre, email, % y activo; nombre único (dos «Juan García» imposibles), sin código, sin
+      NIF ni sujeto, sin domicilio, sin distinguir vendedor de agente externo, sin jefe de ventas;
+    - un único % por comercial: ni por cliente ni por familia de artículos;
+    - la comisión se recalculaba siempre con el % de hoy: cambiar el % reescribía las comisiones pasadas;
+    - borrar un comercial en uso dejaba clientes y facturas apuntando a nada; no había baja;
+    - no había forma de ver ni traspasar los clientes de un comercial;
+    - la pantalla era un diálogo plano de la clásica.
+  - *Ahora:*
+    - **Modelo** (`Comercial`, rol del sujeto): código único por grupo (12, parámetro `comercial`), NIF,
+      clase Vendedor/Agente, responsable (sin ciclos), domicilio, observaciones, acreedor del agente (solo
+      acreedores, solo agentes), baja/reactivar con fecha; comisiones particulares cliente/familia/ambas con
+      `ComisionPara` (gana la más concreta; familia más cercana por la jerarquía).
+    - **Facturación**: `LineaFactura.PorcentajeComision` fijado al emitir (`ComisionesFactura`), factura
+      `ComisionCongelada`; la rectificativa conserva el % del original por artículo; comercial de baja omitido
+      si viene del cliente y rechazado si se elige (factura y pedido). Tickets sin congelar.
+    - **Informe** de comisiones: por línea en las congeladas y con el % general en las antiguas; añade código,
+      clase, responsable y % medio; no cuenta anuladas ni rectificadas.
+    - **API**: `GET /comerciales/{id}`, `siguiente-codigo`, `baja`, `reactivar`, `clientes`,
+      `traspasar-clientes`; `DELETE` 200 o 409 `en_uso` (comprobador de uso); 409 `codigo_repetido`.
+    - **Pantallas**: React «Comerciales» (lista con clase, NIF, depende de, comisión y nº de clientes; ficha
+      Datos · Contacto · Personas · Comisiones · Clientes · Notas, con crear o usar la ficha de acreedor del
+      agente), en `/app/ficha/comercial/…` para la clásica (su diálogo retirado); tabla de comisiones con
+      código, clase, depende de y % medio en la clásica y en React.
+    - **Demo**: familias (Servicios profesionales › Consultoría y Diseño; Formación) con sus artículos; jefa de
+      ventas, vendedor que depende de ella (Diseño 6 %) y agente con su acreedor comisionista (Formación 8 %,
+      Talleres Ebro 3 %); clientes con su comercial y facturas con artículo, así que salen las comisiones por línea.
+    - Migraciones `ComercialCompleto` (relleno: código por antigüedad, sujeto propio y baja con fecha a los
+      inactivos) y `FacturaComisionLinea`. Probadas sobre una base con comerciales antiguos.
+  - *Tests:*
+    - unitarios Terceros `ComercialTests` (22) y Facturación `ComisionFacturaTests` (3);
+    - integración `ComercialesCompletosTests` (7) y `ComercialesEndpointsTests` (6, ajustados: nombre repetido
+      permitido y `DELETE` 200);
+    - React `comerciales.test.tsx` (11) y clásica `comerciales.test.ts` (2).
+  - *Hallazgo pendiente:* las líneas de factura, albarán, pedido y presupuesto no guardan su orden y vuelven
+    desordenadas al releerlas de la base (incremento aparte).
+  - *Sigue:* T7b2, liquidaciones de comisiones.
 
 ## Hecho y pusheado (últimos incrementos)
 

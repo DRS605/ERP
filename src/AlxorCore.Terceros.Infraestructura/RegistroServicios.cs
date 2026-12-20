@@ -105,9 +105,11 @@ public static class RegistroServicios
 
         servicios.AddScoped<IRepositorioComerciales, RepositorioComerciales>();
         servicios.AddScoped<ListarComerciales>();
-        servicios.AddScoped<CrearComercial>();
-        servicios.AddScoped<ActualizarComercial>();
-        servicios.AddScoped<EliminarComercial>();
+        servicios.AddScoped<ObtenerComercial>();
+        servicios.AddScoped<FichaComerciales>();
+        servicios.AddScoped<BajasComerciales>();
+        servicios.AddScoped<ClientesComercial>();
+        servicios.AddScoped<SiguienteCodigoComercial>();
 
         servicios.AddScoped<RepositorioAgricultores>();
         servicios.AddScoped<IRepositorioAgricultores>(sp => sp.GetRequiredService<RepositorioAgricultores>());
