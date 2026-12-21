@@ -100,6 +100,19 @@ public interface IRepositorioContactabilidad
     void EliminarCuenta(CuentaBancariaSujeto c);
 }
 
+/// <summary>
+/// Consulta en bloque del contacto de muchos sujetos (teléfonos, web, emails, personas y direcciones): la usan
+/// los listados de terceros, su detalle imprimible, las etiquetas y el mailing, sin una consulta por sujeto.
+/// </summary>
+public interface IConsultaContactabilidad
+{
+    /// <summary>
+    /// El contacto de cada sujeto indicado que exista, con el mismo orden que la ficha (emails por uso,
+    /// la persona principal delante, direcciones por uso con la predeterminada primero). <c>Fichas</c> va vacía.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ContactabilidadDto>> DeSujetosAsync(IReadOnlyCollection<Guid> sujetoIds, CancellationToken ct = default);
+}
+
 /// <summary>Nombres para mostrar de los usos de una dirección y de un email.</summary>
 public static class UsosContacto
 {

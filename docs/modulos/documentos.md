@@ -139,6 +139,12 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
   en tabla con totales y nota), valida que cada sección tenga columnas y no pase del máximo de filas de los
   informes, y la imprime en A4 vertical con el emisor de la empresa activa. `GenerarPdfFicha.Slug` da el texto
   para el nombre del archivo. La usa la ficha de situación de clientes y proveedores.
+  - **Libro de fichas** (T7e3a): `LibroAsync` imprime varias fichas en un PDF (`LibroFichasPdf`: título,
+    subtítulo, fichas, una por página o seguidas con una línea entre ellas, nombre de archivo y texto si no hay
+    ninguna). Cada ficha lleva una banda con su título; `Validar` pide título, como mucho `MaximoFichas` (2.000)
+    y que la suma de filas no pase del máximo de los informes. Lo usa el detalle de datos de terceros.
+  - Las columnas de las secciones respetan el `Peso` de `InformePdfColumna` (sin él, 1,1 las numéricas y 1,8 las de
+    texto).
 - `GenerarPdfInforme` (informes tabulares en A4 apaisado): cada `InformePdfColumna` puede llevar un `Peso` (ancho
   relativo); sin él, las numéricas pesan 1,1 y las de texto 2 (T7e2b, para que el código sea estrecho y el cliente
   ancho en el informe de riesgo).

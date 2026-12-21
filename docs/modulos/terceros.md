@@ -1176,6 +1176,67 @@ emisor, datos en rejilla, avisos coloreados, cifras en recuadros y secciones en 
 `ImpresoSituacionTercerosTests` (8); integración `SituacionTercerosEndpointsTests` (5); React
 `situacion-tercero.test.tsx` (8).
 
+## Listado y detalle de terceros (T7e3a)
+
+El listado de clientes, proveedores o acreedores de la **empresa activa** con sus datos de identificación y
+contacto, para revisarlos, imprimirlos o llevarlos a una hoja de cálculo; y el **detalle de datos**, que imprime la
+ficha completa de cada uno de los que salen en el listado.
+
+**Qué se lista** (`GET /informes/terceros`, permiso `informe.leer` y, además, `cliente.leer` para los clientes o
+`compra.leer` para proveedores y acreedores; si falta, 403 `informe.terceros_sin_permiso`). La clase es
+`Clientes` (por defecto), `Proveedores`, `Acreedores` o `ProveedoresYAcreedores`. Cada línea lleva:
+
+- Código, nombre, nombre comercial y NIF.
+- Domicilio de la ficha en una línea («Calle, CP Población (Provincia)»; la provincia no se repite si es la
+  población, tampoco cuando está escrita en otra lengua: «46004 Valencia», no «46004 Valencia (Valencia/València)»).
+- Teléfono y móvil del sujeto, web, y el **email al que se le escribe**: el primero de uso General; si no hay, el de
+  la ficha; si no, el primero de cualquier otro uso y, por último, el de la persona de contacto principal.
+- **Persona de contacto**: la principal (o la primera), como «Nombre (Cargo)».
+- Comercial, zona y tipo (los acreedores, «Acreedor · tipo de acreedor · tipo»), forma de pago (la de las
+  condiciones de la empresa manda sobre la de la ficha), alta y baja, potencial, y el **bloqueo o aviso** vigente
+  de su lado (ventas para clientes; compras o pagos para proveedores), con el bloqueo por delante del aviso.
+
+Se respeta la visibilidad por actividades del usuario (área Ventas o Compras), como en las listas.
+
+**Filtros.** Texto (código, nombre, nombre comercial, NIF, población o email), comercial y zona (id o `sin`; solo
+clientes), tipo (nombre o `sin`), provincia (en cualquiera de sus lenguas: «Valencia» encuentra «Valencia/València»),
+país, código postal desde/hasta, fecha de alta desde/hasta, estado (`Alta` por defecto, `Baja`, `Todos`),
+potenciales (`Incluir`, `Solo`, `Excluir`; solo clientes), tipo de acreedor (solo con acreedores), solo con
+bloqueo o aviso y con o sin email. Lo que no se aplica a la clase se rechaza (`informe.filtro_solo_clientes`,
+`informe.filtro_solo_acreedores`) y los rangos al revés también (`informe.rango_invalido`).
+
+**Agrupación y orden.** Sin agrupar, por comercial o zona (clientes), tipo, provincia (por su nombre oficial: los
+escritos en una u otra lengua van juntos) o país (España primero); los «sin asignar» al final. Orden por nombre,
+código (numérico si lo es), código postal o población (los que no tienen, al final). La respuesta trae el resumen:
+total, con email, con teléfono, con bloqueo, de baja y potenciales.
+
+**Impresos y exportación** (mismos filtros):
+
+- `GET /informes/terceros/pdf`: el listado en A4 apaisado con la plantilla de la empresa, los filtros y el orden
+  en el subtítulo y una fila de cabecera por grupo. Archivo `listado-{clientes|proveedores|…}-aaaammdd.pdf`.
+- `GET /informes/terceros/detalle/pdf`: el **detalle de datos**, la ficha completa de cada tercero seguida (o una
+  por hoja con `unaPorPagina=true`). Cliente: comercial, zona, forma de cobro y días de pago, tarifa,
+  transportista, portes, incoterm, pronto pago, límite de riesgo, régimen de IVA, recargo, IRPF, 347, IBAN de cobro
+  y mandato SEPA. Proveedor o acreedor: forma y días de pago, plazo de entrega, pedido mínimo, transportista,
+  portes, incoterm, pronto pago, límite, régimen e IVA por defecto, criterio de caja, retención con su clave, 347
+  e IBAN de pago. Con los avisos (baja, potencial, bloqueos), las personas de contacto, los emails por uso, las
+  direcciones y las observaciones. Hasta 2.000 fichas (`informe.demasiadas_fichas`). Archivo
+  `detalle-{clase}-aaaammdd.pdf`.
+- `GET /informes/terceros/csv` (permiso `datos.exportar`): todas las columnas, con BOM para Excel y listo para una
+  combinación de correspondencia; con «Grupo» delante si se agrupa.
+
+**Pantallas.** React: **Listado de terceros** (`/listado-terceros`), en Ventas → Análisis («Listado de clientes»),
+Compras → Análisis («Listado de proveedores», `?clase=Proveedores`) e Informes → Terceros. Clase en un selector
+segmentado, búsqueda, rejilla de filtros que cambia con la clase, cifras, tabla agrupada; el nombre abre la ficha
+(cliente, proveedor o acreedor); botones **Imprimir detalle** (con «Una ficha por hoja»), **Exportar CSV** e
+**Imprimir**. Clásica: panel **Listado de terceros** en Análisis de gestión → Terceros.
+
+**Datos de demostración.** `datos-demo.py/.ps1` dan a los cinco clientes y a los proveedores domicilio completo,
+teléfonos, web, emails por uso y personas de contacto, para que el listado y el detalle salgan con contenido.
+
+**Tests:** unitarios `ListadoTercerosTests` (17); integración `ListadoTercerosEndpointsTests` (20); React
+`listado-terceros.test.tsx` (13).
+
 ## Cuentas bancarias del tercero (T4a)
 
 Las cuentas son del **sujeto** (la identidad fiscal) y las comparten todas sus fichas del mismo NIF: si

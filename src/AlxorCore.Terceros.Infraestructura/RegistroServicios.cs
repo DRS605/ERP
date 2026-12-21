@@ -89,6 +89,7 @@ public static class RegistroServicios
         servicios.AddScoped<RepositorioContactabilidad>();
         servicios.AddScoped<IRepositorioContactabilidad>(sp => sp.GetRequiredService<RepositorioContactabilidad>());
         servicios.AddScoped<IConsultaCuentasTerceros>(sp => sp.GetRequiredService<RepositorioContactabilidad>());
+        servicios.AddScoped<IConsultaContactabilidad>(sp => sp.GetRequiredService<RepositorioContactabilidad>());
         servicios.AddScoped<DireccionesSujeto>();
         servicios.AddScoped<ContactosSujeto>();
         servicios.AddScoped<CuentasBancariasSujeto>();

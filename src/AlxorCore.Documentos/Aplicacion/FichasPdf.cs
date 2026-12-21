@@ -48,10 +48,26 @@ public sealed record FichaPdf(
     IReadOnlyList<FichaPdfAviso>? Avisos = null,
     string? NombreArchivo = null);
 
+/// <summary>
+/// Varias fichas en un mismo impreso (el detalle de un listado de terceros): el título común va en la cabecera
+/// de cada página y cada ficha lleva su banda con <see cref="FichaPdf.Titulo"/>. Con <see cref="UnaPorPagina"/>
+/// cada ficha empieza en página nueva; si no, van seguidas. Sin fichas se imprime <see cref="SinDatos"/>.
+/// </summary>
+public sealed record LibroFichasPdf(
+    string Titulo,
+    string? Subtitulo,
+    IReadOnlyList<FichaPdf> Fichas,
+    bool UnaPorPagina = false,
+    string? NombreArchivo = null,
+    string? SinDatos = null);
+
 /// <summary>Puerto de generación del PDF de una ficha por secciones con la plantilla de la empresa.</summary>
 public interface IGeneradorPdfFicha
 {
     byte[] Generar(FichaPdf datos, EmpresaDto emisor);
+
+    /// <summary>Un libro de fichas: varias en el mismo PDF bajo un título común.</summary>
+    byte[] GenerarLibro(LibroFichasPdf libro, EmpresaDto emisor);
 }
 
 /// <summary>
@@ -96,6 +112,61 @@ public sealed class GenerarPdfFicha
         var bytes = _generador.Generar(datos, empresa);
         var nombre = string.IsNullOrWhiteSpace(datos.NombreArchivo) ? $"{Slug(datos.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf" : datos.NombreArchivo!;
         return Resultado.Ok(new DocumentoPdf(nombre, bytes));
+    }
+
+    /// <summary>Tope de fichas por libro (red de seguridad frente a peticiones enormes).</summary>
+    public const int MaximoFichas = 2_000;
+
+    /// <summary>
+    /// Genera el PDF de un libro de fichas con la cabecera y el pie de la empresa. Valida el título, las columnas
+    /// de cada sección y los topes de fichas y de filas (contadas entre todas las fichas).
+    /// </summary>
+    public async Task<Resultado<DocumentoPdf>> LibroAsync(Guid empresaId, LibroFichasPdf libro, CancellationToken ct = default)
+    {
+        var valido = Validar(libro);
+        if (valido.EsFallo)
+        {
+            return Resultado.Fallo<DocumentoPdf>(valido.Error);
+        }
+
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is null)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
+        }
+
+        var bytes = _generador.GenerarLibro(libro, empresa);
+        var nombre = string.IsNullOrWhiteSpace(libro.NombreArchivo) ? $"{Slug(libro.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf" : libro.NombreArchivo!;
+        return Resultado.Ok(new DocumentoPdf(nombre, bytes));
+    }
+
+    /// <summary>Comprueba que el libro se puede imprimir (título, columnas y topes de fichas y filas).</summary>
+    public static Resultado Validar(LibroFichasPdf? libro)
+    {
+        if (libro is null || string.IsNullOrWhiteSpace(libro.Titulo))
+        {
+            return Resultado.Fallo(Error.Validacion("informe.titulo_requerido", "El impreso necesita un título."));
+        }
+
+        var fichas = libro.Fichas ?? [];
+        if (fichas.Count > MaximoFichas)
+        {
+            return Resultado.Fallo(Error.Validacion("informe.demasiadas_fichas",
+                $"El impreso supera el máximo de {MaximoFichas} fichas; acota el filtro."));
+        }
+
+        if (fichas.Any(f => string.IsNullOrWhiteSpace(f.Titulo)) || fichas.SelectMany(f => f.Secciones).Any(s => s.Columnas is null || s.Columnas.Count == 0))
+        {
+            return Resultado.Fallo(Error.Validacion("informe.sin_columnas", "Cada ficha necesita su título y cada sección sus columnas."));
+        }
+
+        if (fichas.SelectMany(f => f.Secciones).Sum(s => s.Filas?.Count ?? 0) > GenerarPdfInforme.MaximoFilas)
+        {
+            return Resultado.Fallo(Error.Validacion("informe.demasiadas_filas",
+                $"El impreso supera el máximo de {GenerarPdfInforme.MaximoFilas} filas; acota el filtro."));
+        }
+
+        return Resultado.Ok();
     }
 
     /// <summary>

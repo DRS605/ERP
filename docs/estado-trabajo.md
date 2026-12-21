@@ -1389,6 +1389,31 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Tests:* unitarios `InformeRiesgoClientesTests` (13); integración `InformeRiesgoClientesEndpointsTests` (12);
     React `riesgo-clientes.test.tsx` (9).
   - *Sigue:* T7e3, listado de terceros imprimible con filtros y etiquetas/mailing.
+- **T7e3a · Listado y detalle de terceros imprimible con filtros.**
+  - *Antes:* no había forma de sacar un listado de clientes o proveedores con su domicilio, teléfonos, email y
+    persona de contacto, ni filtrarlo por comercial, zona, provincia o código postal, ni imprimir la ficha completa
+    de varios terceros (Hispatec: consulta general, detalle de datos, informes de situación).
+  - *Ahora:*
+    - `GET /informes/terceros` para clientes, proveedores, acreedores o proveedores y acreedores, con texto,
+      comercial, zona, tipo, provincia (en cualquiera de sus lenguas), país, código postal y alta en rango, estado,
+      potenciales, tipo de acreedor, bloqueos y email; agrupado por comercial, zona, tipo, provincia o país y
+      ordenado por nombre, código, código postal o población. Respeta la visibilidad por actividades y pide además
+      el permiso de ver esos terceros.
+    - El email de cada uno es el que se usa para escribirle (general, ficha, otro uso o contacto principal) y la
+      persona de contacto, la principal con su cargo.
+    - Impreso del listado (`/pdf`), **detalle de datos** con la ficha completa de cada tercero (`/detalle/pdf`,
+      seguidas o una por hoja) y CSV con BOM (`/csv`).
+    - Documentos: libro de fichas (`LibroFichasPdf`, `GenerarPdfFicha.LibroAsync`) y peso de columna en las
+      secciones de las fichas. Terceros: `IConsultaContactabilidad` lee el contacto de muchos sujetos a la vez.
+    - El domicilio en una línea ya no repite la provincia cuando es la población en otra lengua, y agrupar por
+      provincia junta «Valencia» y «Valencia/València» (`CodigosPostales.NombreOficial`).
+    - React: pantalla **Listado de terceros** (Ventas → Análisis, Compras → Análisis, Informes → Terceros).
+      Clásica: panel en Análisis de gestión → Terceros.
+    - Datos de demostración con domicilio, teléfonos, emails y personas de contacto en clientes y proveedores.
+    - Sin migración.
+  - *Tests:* unitarios `ListadoTercerosTests` (17); integración `ListadoTercerosEndpointsTests` (20); React
+    `listado-terceros.test.tsx` (13).
+  - *Sigue:* T7e3b, etiquetas de correspondencia y mailing con el consentimiento de comunicaciones comerciales.
 
 ## Hecho y pusheado (últimos incrementos)
 

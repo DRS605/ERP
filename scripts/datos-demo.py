@@ -270,6 +270,34 @@ def main():
              "contacto": "Jefe de almacén", "telefono": "976 503 040", "observaciones": "Descarga de 8:00 a 13:00 por el muelle trasero.",
              "zonaRepartoId": ruta_ebro},
         ]})
+    # Domicilio y contacto de cada cliente: teléfonos, web, emails por uso y personas de contacto (salen en sus
+    # fichas, en el listado de terceros y en su detalle imprimible).
+    for i, (calle, cp, poblacion, provincia, contacto) in enumerate([
+        ("Calle de Colón 24, 3.º B", "46004", "Valencia", "Valencia",
+         {"telefono": "963 512 400", "web": "www.nebula.example",
+          "emails": [{"email": "facturas@nebula.example", "uso": "Facturas", "descripcion": "Administración"}],
+          "contactos": [{"nombre": "Elena Navarro Gil", "cargo": "Directora financiera", "telefono": "963 512 401",
+                         "email": "elena.navarro@nebula.example", "principal": True},
+                        {"nombre": "Sergio Martí", "cargo": "Responsable de proyectos", "movil": "655 210 330"}]}),
+        ("Calle Mayor 8", "44600", "Alcañiz", "Teruel", {"movil": "676 120 450"}),
+        ("Avenida de Navarra 120", "50011", "Zaragoza", "Zaragoza",
+         {"telefono": "976 123 456", "fax": "976 123 459", "web": "www.talleresebro.example",
+          "emails": [{"email": "administracion@talleresebro.example", "uso": "Facturas"},
+                     {"email": "compras@talleresebro.example", "uso": "Pedidos"}],
+          "contactos": [{"nombre": "Jorge Lahoz Ibáñez", "cargo": "Jefe de compras", "departamento": "Compras", "telefono": "976 123 457",
+                         "email": "jorge.lahoz@talleresebro.example", "principal": True}]}),
+        ("Plaza de España 3", "44600", "Alcañiz", "Teruel",
+         {"telefono": "978 870 112", "movil": "609 455 210",
+          "contactos": [{"nombre": "Pilar Gimeno", "cargo": "Encargada", "movil": "609 455 210", "principal": True}]}),
+        ("Plaza de España 1", "44600", "Alcañiz", "Teruel",
+         {"telefono": "978 870 565", "web": "www.alcaniz.example",
+          "contactos": [{"nombre": "Ana Belén Royo", "cargo": "Interventora", "departamento": "Intervención", "telefono": "978 870 566",
+                         "email": "intervencion@alcaniz.example", "principal": True}]}),
+    ]):
+        llamar("PUT", f"/clientes/{clientes[i]}", {"calle": calle, "codigoPostal": cp, "poblacion": poblacion, "provincia": provincia})
+        if sujetos[i]:
+            llamar("PUT", f"/sujetos/{sujetos[i]}/contactabilidad", contacto)
+    paso("domicilio, teléfonos, emails por uso y personas de contacto de los 5 clientes")
     paso("3 transportistas (carretera con flota frigorífica, conductores y acreedor de portes; agencia; medios propios) y "
          "3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
     # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
@@ -395,20 +423,37 @@ def main():
     for clave, datos in [
         ("papeleria", {"nombre": "Papelería Turia SL", "nifFiscal": "A11111119", "email": "pedidos@papeleriaturia.example",
                        "codigoIvaDefecto": "IVA21", "criterioCaja": True, "portes": "Pagados", "plazoEntregaDias": 2, "pedidoMinimo": 60,
-                       "observacionesDocumentos": "Entregar en recepción, de 9:00 a 14:00."}),
+                       "observacionesDocumentos": "Entregar en recepción, de 9:00 a 14:00.",
+                       "calle": "Calle de Cuba 15", "codigoPostal": "46006", "poblacion": "Valencia", "provincia": "Valencia"}),
         ("muller", {"nombre": "Maschinenbau Müller GmbH", "nifIva": "DE123456789", "pais": "DE", "poblacion": "Stuttgart",
+                    "calle": "Industriestraße 40", "codigoPostal": "70565", "provincia": "Baden-Württemberg",
                     "regimenIva": "Intracomunitario", "incoterm": "FCA", "portes": "Debidos", "plazoEntregaDias": 21,
                     "observacionesDocumentos": "Indicar el nº de máquina en cada pedido de recambios."}),
         ("asesora", {"nombre": "Laura Gómez Asesora Fiscal", "nifFiscal": "22222222J", "esAcreedor": True, "tipo": "Profesional",
-                     "tipoAcreedor": "Profesional", "porcentajeIrpfDefecto": 15, "claveRetencion": "G01"}),
+                     "tipoAcreedor": "Profesional", "porcentajeIrpfDefecto": 15, "claveRetencion": "G01",
+                     "calle": "Gran Vía Marqués del Turia 49", "codigoPostal": "46005", "poblacion": "Valencia", "provincia": "Valencia"}),
         ("arrendador", {"nombre": "Inmuebles Ruzafa SL", "nifFiscal": "B46123451", "esAcreedor": True,
-                        "tipoAcreedor": "Arrendador", "porcentajeIrpfDefecto": 19, "claveRetencion": "ARR"}),
+                        "tipoAcreedor": "Arrendador", "porcentajeIrpfDefecto": 19, "claveRetencion": "ARR",
+                        "calle": "Calle de Sueca 30", "codigoPostal": "46006", "poblacion": "Valencia", "provincia": "Valencia"}),
         ("electrica", {"nombre": "Eléctrica del Turia SA", "nifFiscal": "A46111118", "esAcreedor": True,
-                       "tipoAcreedor": "Suministros", "tipo": "Suministros"}),
+                       "tipoAcreedor": "Suministros", "tipo": "Suministros",
+                       "calle": "Avenida de Aragón 30", "codigoPostal": "46021", "poblacion": "Valencia", "provincia": "Valencia"}),
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
                         "porcentajeIrpfDefecto": 2, "claveRetencion": "H01"}),
     ]:
-        proveedores[clave] = llamar("POST", "/proveedores", {**datos, "formaPagoDefectoId": formas[forma_proveedor[clave]]})["id"]
+        alta = llamar("POST", "/proveedores", {**datos, "formaPagoDefectoId": formas[forma_proveedor[clave]]})
+        proveedores[clave] = alta["id"]
+        contacto = {
+            "papeleria": {"telefono": "963 734 210", "emails": [{"email": "facturacion@papeleriaturia.example", "uso": "Facturas"}],
+                          "contactos": [{"nombre": "Rosa Climent", "cargo": "Atención a empresas", "telefono": "963 734 212",
+                                         "email": "rosa.climent@papeleriaturia.example", "principal": True}]},
+            "muller": {"telefono": "+49 711 400 200", "web": "www.mueller-maschinenbau.example",
+                       "contactos": [{"nombre": "Klaus Becker", "cargo": "Export Sales", "email": "k.becker@mueller-maschinenbau.example", "principal": True}]},
+            "asesora": {"telefono": "963 410 220", "movil": "622 310 410"},
+            "electrica": {"telefono": "900 100 200", "web": "www.electricaturia.example"},
+        }.get(clave)
+        if contacto and alta.get("sujetoId"):
+            llamar("PUT", f"/sujetos/{alta['sujetoId']}/contactabilidad", contacto)
     paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
          "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago")
     # Regla de contabilización por tipo: lo que se compra a proveedores de Suministros va a la 628.

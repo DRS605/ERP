@@ -1,9 +1,14 @@
+using System.Security.Claims;
 using System.Text;
 using AlxorCore.Api.Comun;
 using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Seguridad;
+using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -166,6 +171,22 @@ public static class EndpointsInformes
 
         informes.MapGet("/riesgo-clientes/csv", RiesgoClientesCsvAsync)
             .WithSummary("Exporta el informe de riesgo de clientes a CSV (hoja de cálculo).")
+            .RequierePermiso(Permisos.DatosExportar);
+
+        informes.MapGet("/terceros", ListadoTercerosAsync)
+            .WithSummary("Listado de clientes, proveedores o acreedores con filtros (texto, comercial, zona, tipo, provincia, país, códigos postales, alta, estado, potenciales, tipo de acreedor, bloqueos, email), agrupación y orden.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/pdf", ListadoTercerosPdfAsync)
+            .WithSummary("Impreso del listado de terceros con los mismos filtros.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/detalle/pdf", DetalleTercerosPdfAsync)
+            .WithSummary("Detalle de datos de los terceros del listado: la ficha completa de cada uno (?unaPorPagina=true, una por página).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/csv", ListadoTercerosCsvAsync)
+            .WithSummary("Exporta el listado de terceros a CSV (hoja de cálculo o combinación de correspondencia).")
             .RequierePermiso(Permisos.DatosExportar);
 
         informes.MapGet("/sii", SiiAsync)
@@ -808,6 +829,194 @@ public static class EndpointsInformes
             ? Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(ImpresoInformeRiesgo.Csv(informe.Valor))], "text/csv",
                 ImpresoInformeRiesgo.NombreArchivo(informe.Valor, "csv"))
             : ResultadosHttp.AProblema(informe.Error);
+    }
+
+    /// <summary>Filtros del listado de terceros tal como llegan en la consulta.</summary>
+    internal sealed record FiltroTercerosConsulta(
+        string? Clase, string? Texto, string? Comercial, string? Zona, string? Tipo, string? Provincia, string? Pais,
+        string? CpDesde, string? CpHasta, string? Estado, string? Potenciales, string? TipoAcreedor,
+        DateOnly? AltaDesde, DateOnly? AltaHasta, bool? SoloBloqueados, bool? ConEmail, string? Agrupar, string? Orden, bool? UnaPorPagina);
+
+    /// <summary>Convierte la consulta en el filtro del listado; «sin» en comercial, zona o tipo pide los no asignados.</summary>
+    internal static Resultado<FiltroListadoTerceros> FiltroTerceros(FiltroTercerosConsulta q)
+    {
+        static bool Id(string? texto, out Guid? id)
+        {
+            id = null;
+            if (string.IsNullOrWhiteSpace(texto))
+            {
+                return true;
+            }
+
+            if (texto.Trim().Equals(FiltroListadoTerceros.SinAsignar, StringComparison.OrdinalIgnoreCase))
+            {
+                id = Guid.Empty;
+                return true;
+            }
+
+            if (Guid.TryParse(texto, out var g) && g != Guid.Empty)
+            {
+                id = g;
+                return true;
+            }
+
+            return false;
+        }
+
+        // Un enumerado por su nombre (sin distinguir mayúsculas); los números no valen.
+        static bool Opcion<T>(string? texto, T defecto, out T valor) where T : struct, Enum
+        {
+            valor = defecto;
+            return string.IsNullOrWhiteSpace(texto)
+                || (Enum.TryParse(texto.Trim(), true, out valor) && Enum.IsDefined(valor) && !int.TryParse(texto, out _));
+        }
+
+        if (!Opcion(q.Clase, ClaseListadoTerceros.Clientes, out var clase))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.clase_invalida", "Lista clientes, proveedores, acreedores o proveedoresYAcreedores."));
+        }
+
+        if (!Id(q.Comercial, out var comercial))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.comercial_invalido", "El comercial del filtro no es válido."));
+        }
+
+        if (!Id(q.Zona, out var zona))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.zona_invalida", "La zona del filtro no es válida."));
+        }
+
+        if (!Opcion(q.Estado, EstadoListadoTerceros.Alta, out var estado))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.estado_invalido", "El estado es alta, baja o todos."));
+        }
+
+        if (!Opcion(q.Potenciales, PotencialesListado.Incluir, out var potenciales))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.potenciales_invalido", "Los potenciales se incluyen, se excluyen o se listan solos (incluir, excluir o solo)."));
+        }
+
+        TipoAcreedor? tipoAcreedor = null;
+        if (!string.IsNullOrWhiteSpace(q.TipoAcreedor))
+        {
+            if (!Opcion(q.TipoAcreedor, default(TipoAcreedor), out var t))
+            {
+                return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.tipo_acreedor_invalido", "El tipo de acreedor no existe."));
+            }
+
+            tipoAcreedor = t;
+        }
+
+        if (!Opcion(q.Agrupar, AgrupacionListadoTerceros.Ninguna, out var agrupar))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.agrupacion_invalida", "Agrupa por comercial, zona, tipo, provincia, país o ninguna."));
+        }
+
+        if (!Opcion(q.Orden, OrdenListadoTerceros.Nombre, out var orden))
+        {
+            return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.orden_invalido", "Ordena por nombre, código, código postal o población."));
+        }
+
+        static string? Texto(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        var filtro = new FiltroListadoTerceros(clase, Texto(q.Texto), comercial, zona, Texto(q.Tipo), Texto(q.Provincia), Texto(q.Pais),
+            Texto(q.CpDesde), Texto(q.CpHasta), estado, potenciales, tipoAcreedor, q.AltaDesde, q.AltaHasta,
+            q.SoloBloqueados ?? false, q.ConEmail, agrupar, orden);
+        var valido = filtro.Validar();
+        return valido.EsFallo ? Resultado.Fallo<FiltroListadoTerceros>(valido.Error) : Resultado.Ok(filtro);
+    }
+
+    // Filtro, permiso de ver esos terceros y actividades visibles del usuario en su área (ventas o compras).
+    private static async Task<Resultado<(FiltroListadoTerceros Filtro, IReadOnlyCollection<Guid>? Actividades)>> PrepararTercerosAsync(
+        FiltroTercerosConsulta q, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null || contexto.GrupoId is null)
+        {
+            return Resultado.Fallo<(FiltroListadoTerceros, IReadOnlyCollection<Guid>?)>(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var filtro = FiltroTerceros(q);
+        if (filtro.EsFallo)
+        {
+            return Resultado.Fallo<(FiltroListadoTerceros, IReadOnlyCollection<Guid>?)>(filtro.Error);
+        }
+
+        // El listado enseña los datos de contacto: hace falta poder ver esos terceros en su lista.
+        var esClientes = filtro.Valor.EsDeClientes;
+        if (!usuario.HasClaim(ClaimsAlxor.Permiso, esClientes ? Permisos.ClienteLeer : Permisos.CompraLeer))
+        {
+            return Resultado.Fallo<(FiltroListadoTerceros, IReadOnlyCollection<Guid>?)>(Error.Prohibido("informe.terceros_sin_permiso",
+                esClientes ? "No tienes permiso para ver los clientes." : "No tienes permiso para ver los proveedores ni los acreedores."));
+        }
+
+        var usuarioId = usuario.ObtenerUsuarioId();
+        var actividades = usuarioId is null ? null
+            : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, esClientes ? AreaVisibilidad.Ventas : AreaVisibilidad.Compras, ct).ConfigureAwait(false);
+        return Resultado.Ok<(FiltroListadoTerceros, IReadOnlyCollection<Guid>?)>((filtro.Valor, actividades));
+    }
+
+    private static async Task<Resultado<ListadoTercerosDto>> ListadoTercerosConsultaAsync(FiltroTercerosConsulta q, IContextoEmpresa contexto,
+        ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var preparado = await PrepararTercerosAsync(q, contexto, usuario, visibilidad, ct).ConfigureAwait(false);
+        return preparado.EsFallo
+            ? Resultado.Fallo<ListadoTercerosDto>(preparado.Error)
+            : await caso.EjecutarAsync(contexto.EmpresaId!.Value, contexto.GrupoId!.Value, preparado.Valor.Filtro, preparado.Valor.Actividades, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> ListadoTercerosAsync([AsParameters] FiltroTercerosConsulta q, IContextoEmpresa contexto, ClaimsPrincipal usuario,
+        IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var listado = await ListadoTercerosConsultaAsync(q, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        return listado.EsCorrecto ? Results.Ok(listado.Valor) : ResultadosHttp.AProblema(listado.Error);
+    }
+
+    private static async Task<IResult> ListadoTercerosPdfAsync([AsParameters] FiltroTercerosConsulta q, IContextoEmpresa contexto, ClaimsPrincipal usuario,
+        IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, AlxorCore.Documentos.Aplicacion.GenerarPdfInforme pdf, CancellationToken ct)
+    {
+        var listado = await ListadoTercerosConsultaAsync(q, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        if (listado.EsFallo)
+        {
+            return ResultadosHttp.AProblema(listado.Error);
+        }
+
+        var documento = await pdf.EjecutarAsync(contexto.EmpresaId!.Value, ImpresoListadoTerceros.Pdf(listado.Valor), ct).ConfigureAwait(false);
+        return documento.EsCorrecto
+            ? Results.File(documento.Valor.Contenido, "application/pdf", ImpresoListadoTerceros.NombreArchivo(listado.Valor, "pdf"))
+            : ResultadosHttp.AProblema(documento.Error);
+    }
+
+    private static async Task<IResult> DetalleTercerosPdfAsync([AsParameters] FiltroTercerosConsulta q, IContextoEmpresa contexto, ClaimsPrincipal usuario,
+        IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, AlxorCore.Documentos.Aplicacion.GenerarPdfFicha pdf, CancellationToken ct)
+    {
+        var preparado = await PrepararTercerosAsync(q, contexto, usuario, visibilidad, ct).ConfigureAwait(false);
+        if (preparado.EsFallo)
+        {
+            return ResultadosHttp.AProblema(preparado.Error);
+        }
+
+        var detalle = await caso.DetalleAsync(contexto.EmpresaId!.Value, contexto.GrupoId!.Value, preparado.Valor.Filtro, preparado.Valor.Actividades, ct)
+            .ConfigureAwait(false);
+        if (detalle.EsFallo)
+        {
+            return ResultadosHttp.AProblema(detalle.Error);
+        }
+
+        var libro = ImpresoListadoTerceros.Detalle(detalle.Valor.Listado, detalle.Valor.Detalles, q.UnaPorPagina ?? false);
+        var documento = await pdf.LibroAsync(contexto.EmpresaId!.Value, libro, ct).ConfigureAwait(false);
+        return documento.EsCorrecto
+            ? Results.File(documento.Valor.Contenido, "application/pdf", documento.Valor.NombreArchivo)
+            : ResultadosHttp.AProblema(documento.Error);
+    }
+
+    private static async Task<IResult> ListadoTercerosCsvAsync([AsParameters] FiltroTercerosConsulta q, IContextoEmpresa contexto, ClaimsPrincipal usuario,
+        IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var listado = await ListadoTercerosConsultaAsync(q, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        return listado.EsCorrecto
+            // Con BOM, para que Excel abra el UTF-8 con sus tildes al hacer doble clic.
+            ? Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(ImpresoListadoTerceros.Csv(listado.Valor))], "text/csv",
+                ImpresoListadoTerceros.NombreArchivo(listado.Valor, "csv"))
+            : ResultadosHttp.AProblema(listado.Error);
     }
 
     private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)

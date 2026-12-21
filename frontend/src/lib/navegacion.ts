@@ -56,7 +56,12 @@ export const AREAS: Area[] = [
       },
       {
         titulo: "Análisis",
-        entradas: [e("/riesgo-clientes", "Riesgo de clientes"), e("/comisiones", "Comisiones"), e("/objetivos-venta", "Objetivos de venta")],
+        entradas: [
+          e("/listado-terceros?clase=Clientes", "Listado de clientes"),
+          e("/riesgo-clientes", "Riesgo de clientes"),
+          e("/comisiones", "Comisiones"),
+          e("/objetivos-venta", "Objetivos de venta"),
+        ],
       },
     ],
   },
@@ -75,6 +80,7 @@ export const AREAS: Area[] = [
       },
       { titulo: "Maestros", entradas: [e("/proveedores", "Proveedores"), e("/acreedores", "Acreedores"), e("/agricultores", "Agricultores")] },
       { titulo: "Planificación", entradas: [e("/aprovisionamiento", "Aprovisionamiento")] },
+      { titulo: "Análisis", entradas: [e("/listado-terceros?clase=Proveedores", "Listado de proveedores")] },
     ],
   },
   {
@@ -121,7 +127,7 @@ export const AREAS: Area[] = [
     etiqueta: "Informes",
     grupos: [
       { titulo: "Informes", entradas: [e("/informes", "Catálogo de informes")] },
-      { titulo: "Terceros", entradas: [e("/riesgo-clientes", "Riesgo de clientes")] },
+      { titulo: "Terceros", entradas: [e("/listado-terceros", "Listado de terceros"), e("/riesgo-clientes", "Riesgo de clientes")] },
     ],
   },
   {

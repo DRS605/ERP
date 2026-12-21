@@ -1704,11 +1704,36 @@ internal sealed class ConfiguracionEmailSujeto : IEntityTypeConfiguration<EmailS
     }
 }
 
-internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, IConsultaCuentasTerceros
+internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, IConsultaCuentasTerceros, IConsultaContactabilidad
 {
     private readonly TercerosDbContext _c;
 
     public RepositorioContactabilidad(TercerosDbContext c) => _c = c;
+
+    public async Task<IReadOnlyDictionary<Guid, ContactabilidadDto>> DeSujetosAsync(IReadOnlyCollection<Guid> sujetoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(sujetoIds);
+        if (sujetoIds.Count == 0)
+        {
+            return new Dictionary<Guid, ContactabilidadDto>();
+        }
+
+        var ids = sujetoIds.Distinct().ToList();
+        var sujetos = await _c.Sujetos.AsNoTracking().Where(s => ids.Contains(s.Id)).ToListAsync(ct).ConfigureAwait(false);
+        var emails = (await _c.EmailsSujeto.AsNoTracking().Where(x => ids.Contains(x.SujetoId)).ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(x => x.SujetoId);
+        var contactos = (await _c.ContactosSujeto.AsNoTracking().Where(x => ids.Contains(x.SujetoId)).ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(x => x.SujetoId);
+        var direcciones = (await _c.DireccionesSujeto.AsNoTracking().Where(x => ids.Contains(x.SujetoId)).ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(x => x.SujetoId);
+
+        return sujetos.ToDictionary(s => s.Id, s => new ContactabilidadDto(
+            s.Id, s.Telefono, s.Movil, s.Fax, s.Web,
+            emails[s.Id].OrderBy(e => e.Uso).ThenBy(e => e.CreadoEn).Select(EmailSujetoDto.Desde).ToList(),
+            contactos[s.Id].OrderByDescending(x => x.Principal).ThenBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase).Select(ContactoSujetoDto.Desde).ToList(),
+            direcciones[s.Id].OrderBy(d => d.Uso).ThenByDescending(d => d.Predeterminada).ThenBy(d => d.CreadoEn).Select(DireccionSujetoDto.Desde).ToList(),
+            []));
+    }
 
     public async Task<IReadOnlyList<DireccionSujeto>> DireccionesAsync(Guid sujetoId, CancellationToken ct = default) =>
         await _c.DireccionesSujeto.Where(d => d.SujetoId == sujetoId).OrderBy(d => d.Uso).ThenByDescending(d => d.Predeterminada).ThenBy(d => d.CreadoEn).ToListAsync(ct).ConfigureAwait(false);

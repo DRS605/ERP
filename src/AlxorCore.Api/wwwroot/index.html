@@ -4764,6 +4764,7 @@
       const cont=document.getElementById("gest_cont"); if(cont) cont.innerHTML=a[2]();
       document.querySelectorAll("[data-gtab]").forEach(b=>{ b.style.cssText=(b.getAttribute("data-gtab")===k)?"background:var(--accent);color:var(--on-accent);border-color:var(--accent)":""; });
       if(k==="cobros"){ cargarTercerosExtracto(); prepararRiesgoClientes(); }
+      if(k==="terceros") prepararListadoTerceros();
     }
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
@@ -4796,6 +4797,7 @@
         ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+(mco&&mco.comerciales&&mco.comerciales.length?panelMargenComercial(mco):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")+(pvr?panelPresupuestoCentro(pvr):"")],
         ["ventas","Ventas y compras",()=>(vc?panelVentasCliente(vc):"")+(va?panelVentasArticulo(va):"")+(cp?panelComprasProveedor(cp):"")+(rot?panelRotacion(rot):"")],
         ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+panelRiesgoClientesHtml()+(com?panelComisiones(com):"")+panelExtractoHtml()],
+        ["terceros","Terceros",()=>panelListadoTercerosHtml()],
       ];
       if(gr&&gr.sociedadesGrupo>1) secciones.push(["grupo","Grupo",()=>panelConsolidadoGrupo(gr)]);
       if(!_gestTab||!secciones.some(s=>s[0]===_gestTab)) _gestTab=secciones[0][0];
@@ -4805,6 +4807,7 @@
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Año: ${selAnio}</p>`)
         +tabbar+`<div id="gest_cont">${activa[2]()}</div>`);
       if(_gestTab==="cobros"){ cargarTercerosExtracto(); prepararRiesgoClientes(); }
+      if(_gestTab==="terceros") prepararListadoTerceros();
     }
     function panelConsolidadoGrupo(gr){
       const tile=(l,v,col)=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px${col?`;color:${col}`:''}">${v}</div></div>`;
@@ -5109,6 +5112,112 @@
         const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
         if(!r.ok){ let m="No se pudo exportar el informe"; try{m=(await r.json()).title||m}catch{} throw new Error(m); }
         const nombre=((r.headers.get("content-disposition")||"").match(/filename=([^;]+)/)||[])[1]||"riesgo-clientes.csv";
+        const u=URL.createObjectURL(await r.blob()); const a=document.createElement("a"); a.href=u; a.download=nombre.replace(/"/g,""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000);
+      }catch(e){ toast(e.message,"err"); }
+    }
+    // Listado de terceros (T7e3a): clientes, proveedores o acreedores con su domicilio, teléfonos, email y persona de
+    // contacto, con los filtros principales de la pantalla nueva; imprime el listado, el detalle de datos (la ficha
+    // completa de cada uno) y exporta el CSV. Pulsar un tercero abre su ficha.
+    let _ltSeq=0;
+    function panelListadoTercerosHtml(){
+      const campo=(t,h,id)=>`<div${id?` id="${id}"`:""}><label style="font-size:11px;color:var(--muted);display:block">${t}</label>${h}</div>`;
+      const sel=(id,ops,accion)=>`<select id="${id}" onchange="${accion||"cargarListadoTerceros()"}">${ops.map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select>`;
+      const casilla=(id,t,carga)=>`<label style="display:flex;gap:6px;align-items:center;margin:0 0 8px;font-size:13px"><input type="checkbox" id="${id}"${carga?' onchange="cargarListadoTerceros()"':""} style="width:auto;margin:0"/>${t}</label>`;
+      const filtros=`<div style="display:flex;gap:10px 14px;flex-wrap:wrap;align-items:end">
+          ${campo("Terceros",sel("lt_clase",[["Clientes","Clientes"],["Proveedores","Proveedores"],["Acreedores","Acreedores"],["ProveedoresYAcreedores","Proveedores y acreedores"]],"cambiarClaseListado()"))}
+          ${campo("Buscar",`<input id="lt_texto" type="search" style="min-width:200px" oninput="buscarListadoTerceros()"/>`)}
+          ${campo("Comercial",sel("lt_com",[["","Todos"],["sin","Sin comercial"]]),"lt_c_com")}
+          ${campo("Zona de reparto",sel("lt_zona",[["","Todas"],["sin","Sin zona"]]),"lt_c_zona")}
+          ${campo("Estado",sel("lt_est",[["Alta","De alta"],["Baja","De baja"],["Todos","Todos"]]))}
+          ${campo("Email",sel("lt_email",[["","Con o sin email"],["true","Con email"],["false","Sin email"]]))}
+          ${campo("Agrupar por",sel("lt_agr",[]))}
+          ${campo("Ordenar por",sel("lt_ord",[["Nombre","Nombre"],["Codigo","Código"],["CodigoPostal","Código postal"],["Poblacion","Población"]]))}
+          ${casilla("lt_bloq","Con bloqueo o aviso",true)}${casilla("lt_pag","Detalle: una ficha por hoja",false)}
+        </div><div id="lt_res" style="margin-top:12px"><div class="muted">Cargando…</div></div>`;
+      const acc=`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="listadoTercerosArchivo('csv')">↓ CSV</button><button class="btn small ghost" onclick="listadoTercerosArchivo('detalle')">Imprimir detalle</button><button class="btn small" onclick="listadoTercerosArchivo('pdf')">Imprimir</button></div>`;
+      return panel("Listado de terceros",filtros,acc);
+    }
+    // La búsqueda espera a que se deje de escribir para no pedir el listado a cada letra.
+    function buscarListadoTerceros(){ clearTimeout(window._ltEspera); window._ltEspera=setTimeout(cargarListadoTerceros,300); }
+    // Comercial, zona y su agrupación solo existen en los clientes.
+    function cambiarClaseListado(){
+      const clientes=val("lt_clase")==="Clientes";
+      ["lt_c_com","lt_c_zona"].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display=clientes?"":"none"; });
+      if(!clientes){ ["lt_com","lt_zona"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; }); }
+      const agr=document.getElementById("lt_agr");
+      if(agr){
+        const antes=agr.value;
+        const ops=[["Ninguna","Sin agrupar"]].concat(clientes?[["Comercial","Comercial"],["Zona","Zona de reparto"]]:[]).concat([["Tipo","Tipo"],["Provincia","Provincia"],["Pais","País"]]);
+        agr.innerHTML=ops.map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+        agr.value=ops.some(o=>o[0]===antes)?antes:"Ninguna";
+      }
+      cargarListadoTerceros();
+    }
+    function consultaListadoTerceros(){
+      const q=new URLSearchParams();
+      const clase=val("lt_clase")||"Clientes";
+      if(clase!=="Clientes") q.set("clase",clase);
+      const texto=(val("lt_texto")||"").trim(); if(texto) q.set("texto",texto);
+      if(clase==="Clientes"){ if(val("lt_com")) q.set("comercial",val("lt_com")); if(val("lt_zona")) q.set("zona",val("lt_zona")); }
+      if(val("lt_est")&&val("lt_est")!=="Alta") q.set("estado",val("lt_est"));
+      if(val("lt_email")) q.set("conEmail",val("lt_email"));
+      const b=document.getElementById("lt_bloq"); if(b&&b.checked) q.set("soloBloqueados","true");
+      if(val("lt_agr")&&val("lt_agr")!=="Ninguna") q.set("agrupar",val("lt_agr"));
+      if(val("lt_ord")&&val("lt_ord")!=="Nombre") q.set("orden",val("lt_ord"));
+      const s=q.toString(); return s?"?"+s:"";
+    }
+    async function prepararListadoTerceros(){
+      const llenar=async(id,ruta,activo)=>{ const s=document.getElementById(id); if(!s) return;
+        const lista=await api(ruta).catch(()=>[]);
+        s.insertAdjacentHTML("beforeend",(lista||[]).map(x=>`<option value="${x.id}">${cpEscapar(x.nombre)}${activo(x)?"":" (baja)"}</option>`).join("")); };
+      await Promise.all([llenar("lt_com","/comerciales",x=>x.activo!==false), llenar("lt_zona","/zonas-reparto",x=>x.activa!==false)]);
+      cambiarClaseListado();
+    }
+    async function cargarListadoTerceros(){
+      const res=document.getElementById("lt_res"); if(!res) return;
+      const n=++_ltSeq;
+      let ls;
+      try{ ls=await api("/informes/terceros"+consultaListadoTerceros()); }
+      catch(e){ if(n===_ltSeq) res.innerHTML=`<p class="muted">${cpEscapar(e.message||"No se pudo cargar el listado.")}</p>`; return; }
+      if(n!==_ltSeq) return;
+      const r=ls.resumen, clientes=ls.clase==="Clientes";
+      const [uno,varios]=clientes?["cliente","clientes"]:ls.clase==="Proveedores"?["proveedor","proveedores"]:ls.clase==="Acreedores"?["acreedor","acreedores"]:["tercero","terceros"];
+      const cuenta=x=>x+" "+(x===1?uno:varios);
+      const filtros=ls.filtros.length?`<p style="font-size:13px;margin:0 0 8px">${cpEscapar(ls.filtros.join(" · "))}</p>`:"";
+      if(!r.total){ res.innerHTML=filtros+'<p class="muted">Ningún tercero cumple los filtros.</p>'; return; }
+      const agrupado=ls.agrupacion!=="Ninguna";
+      const colCom=clientes, colTipo=ls.agrupacion!=="Tipo", columnas=5+(colCom?1:0)+(colTipo?1:0);
+      const fila=l=>{
+        const abrir=clientes?`abrirFichaReact("cliente",${JSON.stringify(l.id)})`:`abrirFichaReact("proveedor",${JSON.stringify(l.id)},{acreedor:${l.esAcreedor?"true":"false"}})`;
+        const pills=(l.activo?"":' <span class="pill">Baja</span>')
+          +(l.bloqueo?` <span class="pill ${l.bloqueo==="Bloqueo"?"neg":"wait"}" title="${cpEscapar(l.motivoBloqueo||"")}">${l.bloqueo==="Bloqueo"?"Bloqueado":"Aviso"}</span>`:"")
+          +(l.potencial?' <span class="pill wait" title="Todavía no se le ha vendido">Potencial</span>':"");
+        const ident=[l.nombreComercial,l.nif].filter(Boolean).join(" · ");
+        const tels=[l.telefono,l.movil].filter(Boolean).map(cpEscapar).join("<br>")||"—";
+        const com=[ls.agrupacion!=="Comercial"?(l.comercial||"Sin comercial"):null, ls.agrupacion!=="Zona"?(l.zona||"Sin zona"):null].filter(Boolean).join(" · ");
+        const tipo=[l.esAcreedor&&ls.clase==="ProveedoresYAcreedores"?"Acreedor":null,l.tipo].filter(Boolean).join(" · ");
+        return `<tr style="cursor:pointer" onclick='${abrir}'><td class="mono">${cpEscapar(l.codigo||"")}</td>`
+          +`<td style="min-width:180px"><strong>${cpEscapar(l.nombre)}</strong>${pills}${ident?`<div style="font-size:12px">${cpEscapar(ident)}</div>`:""}</td>`
+          +`<td style="min-width:180px">${cpEscapar(l.domicilio||"—")}</td><td style="white-space:nowrap">${tels}</td>`
+          +`<td>${l.email?`<a href="mailto:${cpEscapar(l.email)}" onclick="event.stopPropagation()">${cpEscapar(l.email)}</a>`:"—"}${l.contacto?`<div style="font-size:12px">${cpEscapar(l.contacto)}</div>`:""}</td>`
+          +(colCom?`<td>${cpEscapar(com)}</td>`:"")+(colTipo?`<td>${cpEscapar(tipo||"—")}</td>`:"")+`</tr>`; };
+      const cuerpo=ls.grupos.map(g=>(agrupado?`<tr><td colspan="${columnas}" style="background:var(--panel-2,rgba(14,165,183,.06));font-weight:700">${cpEscapar(g.nombre)} <span style="font-weight:400">· ${cuenta(g.terceros.length)}</span></td></tr>`:"")
+        +g.terceros.map(fila).join("")).join("");
+      const kpi=(t,v,col)=>`<div style="flex:1;min-width:120px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><div class="muted" style="font-size:11px">${t}</div><div style="font-size:17px;font-weight:700${col?`;color:${col}`:""}">${v}</div></div>`;
+      const titCom=ls.agrupacion==="Comercial"?"Zona":ls.agrupacion==="Zona"?"Comercial":"Comercial · zona";
+      res.innerHTML=filtros+`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">${kpi(clientes?"Clientes":"Terceros",r.total)}${kpi("Con email",r.conEmail)}${kpi("Con teléfono",r.conTelefono)}${kpi("Con bloqueo o aviso",r.conBloqueo,r.conBloqueo?"var(--warn)":"")}${clientes?kpi("Potenciales",r.potenciales):kpi("De baja",r.deBaja)}</div>`
+        +`<div style="overflow-x:auto"><table><thead><tr><th>Código</th><th>Nombre</th><th>Domicilio</th><th>Teléfonos</th><th>Email · contacto</th>${colCom?`<th>${titCom}</th>`:""}${colTipo?"<th>Tipo</th>":""}</tr></thead>`
+        +`<tbody>${cuerpo}<tr style="font-weight:700;border-top:2px solid var(--line)"><td colspan="${columnas}">Total · ${cuenta(r.total)}</td></tr></tbody></table></div>`;
+    }
+    async function listadoTercerosArchivo(formato){
+      const q=consultaListadoTerceros();
+      const pag=document.getElementById("lt_pag");
+      try{
+        if(formato==="pdf"){ await abrirPdfRuta("/informes/terceros/pdf"+q); return; }
+        if(formato==="detalle"){ await abrirPdfRuta("/informes/terceros/detalle/pdf"+q+(pag&&pag.checked?(q?"&":"?")+"unaPorPagina=true":"")); return; }
+        const r=await fetch("/informes/terceros/csv"+q,{headers:{Authorization:"Bearer "+token}});
+        if(!r.ok){ let m="No se pudo exportar el listado"; try{m=(await r.json()).title||m}catch{} throw new Error(m); }
+        const nombre=((r.headers.get("content-disposition")||"").match(/filename=([^;]+)/)||[])[1]||"listado-terceros.csv";
         const u=URL.createObjectURL(await r.blob()); const a=document.createElement("a"); a.href=u; a.download=nombre.replace(/"/g,""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000);
       }catch(e){ toast(e.message,"err"); }
     }

@@ -316,6 +316,15 @@ lo filtra (comercial, zona, tipo, estado, con vencido, con límite, con bloqueo,
 ordena y lo agrupa con subtotales. `ImpresoInformeRiesgo` lo imprime (sobre `GenerarPdfInforme`, con anchos de
 columna propios) y lo exporta a CSV. El detalle funcional está en `riesgo.md`.
 
+## Listado y detalle de terceros (T7e3a)
+
+`ConsultarListadoTerceros` reúne clientes o proveedores (con los acreedores) de la empresa activa con su contacto
+(`IConsultaContactabilidad.DeSujetosAsync`, en una consulta para todos los sujetos), comercial, zona, forma de pago
+de las condiciones y bloqueo vigente; los filtra, ordena y agrupa. Para el detalle añade, de cada uno, la ficha
+completa, tarifa, transportista, IBAN de la empresa y días de pago de sus condiciones y bloqueos.
+`ImpresoListadoTerceros` imprime el listado (`GenerarPdfInforme`), compone el libro de fichas del detalle
+(`GenerarPdfFicha.LibroAsync`) y exporta el CSV. El detalle funcional está en `terceros.md`.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -353,6 +362,9 @@ columna propios) y lo exporta a CSV. El detalle funcional está en `riesgo.md`.
 | `GET` | `/proveedores/{id}/situacion` · `/situacion/pdf` | permiso `compra.leer` | Ficha de situación del proveedor o acreedor y su impreso (T7e2a). |
 | `GET` | `/informes/riesgo-clientes` · `/riesgo-clientes/pdf` | permiso `informe.leer` | Informe de riesgo de clientes y su impreso (T7e2b). Parámetros: `comercial`, `zona` (id o `sin`), `tipo` (nombre o `sin`), `estados` (lista separada por comas), `soloVencido`, `soloLimite`, `soloBloqueados`, `bajas`, `riesgoMinimo`, `diasMinimo`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Estado`) y `orden` (`Consumo`, `Riesgo`, `Vencido`, `Antiguedad`, `Nombre`, `Codigo`). |
 | `GET` | `/informes/riesgo-clientes/csv` | permiso `datos.exportar` | El mismo informe en CSV (T7e2b). |
+| `GET` | `/informes/terceros` · `/terceros/pdf` | `informe.leer` y `cliente.leer` (clientes) o `compra.leer` (proveedores y acreedores) | Listado de terceros y su impreso (T7e3a). Parámetros: `clase` (`Clientes`, `Proveedores`, `Acreedores`, `ProveedoresYAcreedores`), `texto`, `comercial` y `zona` (id o `sin`), `tipo` (nombre o `sin`), `provincia`, `pais`, `cpDesde`, `cpHasta`, `altaDesde`, `altaHasta`, `estado` (`Alta`, `Baja`, `Todos`), `potenciales` (`Incluir`, `Solo`, `Excluir`), `tipoAcreedor`, `soloBloqueados`, `conEmail`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Provincia`, `Pais`) y `orden` (`Nombre`, `Codigo`, `CodigoPostal`, `Poblacion`). |
+| `GET` | `/informes/terceros/detalle/pdf` | los mismos | Detalle de datos: la ficha completa de cada tercero del listado (`unaPorPagina=true` para una por hoja; hasta 2.000). |
+| `GET` | `/informes/terceros/csv` | `datos.exportar` y el de ver esos terceros | El listado en CSV con BOM. |
 
 ## Tests
 

@@ -235,6 +235,22 @@ public static class CodigosPostales
             && int.Parse(c.AsSpan(0, 2), NumberStyles.None, CultureInfo.InvariantCulture) is >= 1 and <= 52;
     }
 
+    /// <summary>
+    /// Nombre oficial de una provincia española escrita en cualquiera de sus lenguas («Valencia» y «València» son
+    /// «Valencia/València»); si no es una provincia española, el texto tal cual. Null si está en blanco.
+    /// </summary>
+    public static string? NombreOficial(string? provincia)
+    {
+        if (string.IsNullOrWhiteSpace(provincia))
+        {
+            return null;
+        }
+
+        var p = provincia.Trim();
+        return Array.Find(Provincias, o => string.Equals(o, p, StringComparison.OrdinalIgnoreCase)
+            || o.Split('/').Any(n => string.Equals(n, p, StringComparison.OrdinalIgnoreCase))) ?? p;
+    }
+
     /// <summary>Provincia de un código postal español, o null si no es válido.</summary>
     public static string? ProvinciaDe(string? cp) =>
         EsValidoEspana(cp) ? Provincias[int.Parse(Compactar(cp).AsSpan(0, 2), NumberStyles.None, CultureInfo.InvariantCulture) - 1] : null;

@@ -237,6 +237,28 @@ if ($sujetos[2]) {
         provincia = "Zaragoza"; pais = "ES"; predeterminada = $true; contacto = "Jefe de almacen"; telefono = "976 503 040";
         observaciones = "Descarga de 8:00 a 13:00 por el muelle trasero."; zonaRepartoId = $rutaEbro }) }
 }
+# Domicilio y contacto de cada cliente: telefonos, web, emails por uso y personas de contacto (salen en sus
+# fichas, en el listado de terceros y en su detalle imprimible).
+$contactoClientes = @(
+    @{ calle = "Calle de Colon 24, 3o B"; cp = "46004"; poblacion = "Valencia"; provincia = "Valencia"; contacto = @{ telefono = "963 512 400"; web = "www.nebula.example";
+        emails = @(@{ email = "facturas@nebula.example"; uso = "Facturas"; descripcion = "Administracion" });
+        contactos = @(@{ nombre = "Elena Navarro Gil"; cargo = "Directora financiera"; telefono = "963 512 401"; email = "elena.navarro@nebula.example"; principal = $true },
+            @{ nombre = "Sergio Marti"; cargo = "Responsable de proyectos"; movil = "655 210 330" }) } },
+    @{ calle = "Calle Mayor 8"; cp = "44600"; poblacion = "Alcaniz"; provincia = "Teruel"; contacto = @{ movil = "676 120 450" } },
+    @{ calle = "Avenida de Navarra 120"; cp = "50011"; poblacion = "Zaragoza"; provincia = "Zaragoza"; contacto = @{ telefono = "976 123 456"; fax = "976 123 459"; web = "www.talleresebro.example";
+        emails = @(@{ email = "administracion@talleresebro.example"; uso = "Facturas" }, @{ email = "compras@talleresebro.example"; uso = "Pedidos" });
+        contactos = @(@{ nombre = "Jorge Lahoz Ibanez"; cargo = "Jefe de compras"; departamento = "Compras"; telefono = "976 123 457"; email = "jorge.lahoz@talleresebro.example"; principal = $true }) } },
+    @{ calle = "Plaza de Espana 3"; cp = "44600"; poblacion = "Alcaniz"; provincia = "Teruel"; contacto = @{ telefono = "978 870 112"; movil = "609 455 210";
+        contactos = @(@{ nombre = "Pilar Gimeno"; cargo = "Encargada"; movil = "609 455 210"; principal = $true }) } },
+    @{ calle = "Plaza de Espana 1"; cp = "44600"; poblacion = "Alcaniz"; provincia = "Teruel"; contacto = @{ telefono = "978 870 565"; web = "www.alcaniz.example";
+        contactos = @(@{ nombre = "Ana Belen Royo"; cargo = "Interventora"; departamento = "Intervencion"; telefono = "978 870 566"; email = "intervencion@alcaniz.example"; principal = $true }) } }
+)
+for ($i = 0; $i -lt $contactoClientes.Count; $i++) {
+    $d = $contactoClientes[$i]
+    $null = Call PUT "/clientes/$($clientes[$i])" @{ calle = $d.calle; codigoPostal = $d.cp; poblacion = $d.poblacion; provincia = $d.provincia }
+    if ($sujetos[$i]) { $null = Call PUT "/sujetos/$($sujetos[$i])/contactabilidad" $d.contacto }
+}
+Paso "domicilio, telefonos, emails por uso y personas de contacto de los 5 clientes"
 Paso "3 transportistas (carretera con flota frigorifica, conductores y acreedor de portes; agencia; medios propios) y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
 # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
 # de la ficha de TBA; por agencia al Ayuntamiento; una con transportista escrito a mano a la que le faltan datos, y
@@ -363,12 +385,25 @@ if ($mesActual -gt 3) {
 #    regimen de IVA, que deciden el IVA y la retencion que se proponen en sus gastos y pedidos.
 Write-Host "Proveedores"
 $proveedores = @{}
-$proveedores.papeleria = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00." }).id
-$proveedores.muller = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.confirming90; nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
-$proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipo = "Profesional"; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
-$proveedores.arrendador = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR" }).id
-$proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros"; tipo = "Suministros" }).id
+$proveedores.papeleria = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00."; calle = "Calle de Cuba 15"; codigoPostal = "46006"; poblacion = "Valencia"; provincia = "Valencia" }).id
+$proveedores.muller = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.confirming90; nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; calle = "Industriestrasse 40"; codigoPostal = "70565"; provincia = "Baden-Wurttemberg"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
+$proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipo = "Profesional"; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01"; calle = "Gran Via Marques del Turia 49"; codigoPostal = "46005"; poblacion = "Valencia"; provincia = "Valencia" }).id
+$proveedores.arrendador = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR"; calle = "Calle de Sueca 30"; codigoPostal = "46006"; poblacion = "Valencia"; provincia = "Valencia" }).id
+$proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros"; tipo = "Suministros"; calle = "Avenida de Aragon 30"; codigoPostal = "46021"; poblacion = "Valencia"; provincia = "Valencia" }).id
 $proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.pagare60; nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H01" }).id
+# Telefonos, web, emails por uso y personas de contacto de los proveedores (estan en su sujeto).
+$contactoProveedores = @{
+    papeleria = @{ telefono = "963 734 210"; emails = @(@{ email = "facturacion@papeleriaturia.example"; uso = "Facturas" });
+        contactos = @(@{ nombre = "Rosa Climent"; cargo = "Atencion a empresas"; telefono = "963 734 212"; email = "rosa.climent@papeleriaturia.example"; principal = $true }) }
+    muller = @{ telefono = "+49 711 400 200"; web = "www.mueller-maschinenbau.example";
+        contactos = @(@{ nombre = "Klaus Becker"; cargo = "Export Sales"; email = "k.becker@mueller-maschinenbau.example"; principal = $true }) }
+    asesora = @{ telefono = "963 410 220"; movil = "622 310 410" }
+    electrica = @{ telefono = "900 100 200"; web = "www.electricaturia.example" }
+}
+foreach ($k in $contactoProveedores.Keys) {
+    $p = Call GET "/proveedores/$($proveedores[$k])"
+    if ($p.sujetoId) { $null = Call PUT "/sujetos/$($p.sujetoId)/contactabilidad" $contactoProveedores[$k] }
+}
 Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago"
 # Regla de contabilizacion por tipo: lo que se compra a proveedores de Suministros va a la 628.
 $null = Call POST "/contabilidad/reglas" @{ sentido = "Compra"; tipoTercero = "Suministros"; cuentaCodigo = "628" }

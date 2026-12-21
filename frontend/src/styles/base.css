@@ -2161,3 +2161,40 @@ button.enlace {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* ----------------------------------------------------------- Listado de terceros (T7e3a) */
+/* Clase de terceros y búsqueda en la primera fila; luego la rejilla de filtros del informe de riesgo. */
+.clase-listado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+}
+.clase-listado .campo-busqueda {
+  flex: 1 1 260px;
+  max-width: 420px;
+  margin: 0;
+}
+.filtros-aplicados {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.tabla-terceros td.texto {
+  min-width: 150px;
+}
+.tabla-terceros td.texto .enlace {
+  text-align: left;
+}
+.tabla-terceros td a {
+  color: inherit;
+}
+.acciones-lista .casilla {
+  margin: 0;
+  font-size: 13px;
+}
+.pill.info {
+  background: var(--accent-soft);
+  color: var(--ink);
+}

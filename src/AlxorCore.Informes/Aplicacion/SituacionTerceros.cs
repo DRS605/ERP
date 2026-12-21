@@ -202,7 +202,8 @@ public sealed class ConsultarSituacionTerceros
     public static string? Domicilio(string? calle, string? codigoPostal, string? poblacion, string? provincia, string? pais)
     {
         var localidad = string.Join(" ", new[] { codigoPostal, poblacion }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()));
-        if (!string.IsNullOrWhiteSpace(provincia) && !string.Equals(provincia.Trim(), poblacion?.Trim(), StringComparison.OrdinalIgnoreCase))
+        // La provincia no se repite si es la población («46004 Valencia», no «46004 Valencia (Valencia/València)»).
+        if (!string.IsNullOrWhiteSpace(provincia) && !ConsultarListadoTerceros.MismaProvincia(provincia, poblacion))
         {
             localidad = string.IsNullOrEmpty(localidad) ? provincia.Trim() : $"{localidad} ({provincia.Trim()})";
         }

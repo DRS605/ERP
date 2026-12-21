@@ -7,6 +7,7 @@ import { Proveedores } from "./pages/Proveedores";
 import { Comerciales } from "./pages/Comerciales";
 import { Comisiones } from "./pages/Comisiones";
 import { RiesgoClientes } from "./pages/RiesgoClientes";
+import { ListadoTerceros } from "./pages/ListadoTerceros";
 import { Transportistas } from "./pages/Transportistas";
 import { ZonasReparto } from "./pages/ZonasReparto";
 import { TiposTercero } from "./pages/TiposTercero";
@@ -73,6 +74,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/comerciales/:id?", element: <Comerciales /> },
   { path: "/comisiones", element: <Comisiones /> },
   { path: "/riesgo-clientes", element: <RiesgoClientes /> },
+  { path: "/listado-terceros", element: <ListadoTerceros /> },
   { path: "/transportistas/:id?", element: <Transportistas /> },
   { path: "/zonas-reparto/:id?", element: <ZonasReparto /> },
   { path: "/tipos-tercero/:id?", element: <TiposTercero /> },
