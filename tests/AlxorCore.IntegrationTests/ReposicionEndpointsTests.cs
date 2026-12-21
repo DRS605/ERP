@@ -17,7 +17,7 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
 
     private sealed record ProductoResp(Guid Id, string Nombre, decimal StockMinimo, decimal StockMaximo);
     private sealed record ReposResp(Guid ProductoId, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo, decimal CantidadSugerida,
-        string? ProveedorHabitual, decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias);
+        string? ProveedorHabitual, decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias, decimal Umbral, decimal PendienteRecibir);
 
     [Fact]
     public async Task Un_articulo_bajo_minimo_aparece_en_reposicion_con_cantidad_sugerida()
@@ -97,5 +97,35 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
         fila.PlazoEntregaDias.Should().Be(7);
         fila.PuntoPedido.Should().Be(14m);          // 2 × 7 + 0
         fila.CantidadSugerida.Should().Be(14m - fila.StockActual); // repone hasta el punto de pedido
+    }
+
+    [Fact]
+    public async Task El_minimo_manda_sobre_un_punto_de_pedido_menor_y_lo_pedido_ya_cuenta()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var prod = (await (await cliente.PostAsJsonAsync("/productos", new
+        {
+            Nombre = "Papel A4", Referencia = "PAP-80", PrecioUnitario = 5m, PrecioCompra = 3m, CodigoIva = "IVA21", Tipo = "Bien", ControlarStock = true,
+        })).Content.ReadFromJsonAsync<ProductoResp>())!;
+        (await cliente.PostAsJsonAsync($"/productos/{prod.Id}/stock", new { Tipo = "Entrada", Cantidad = 12m })).EnsureSuccessStatusCode();
+        (await cliente.PutAsJsonAsync($"/productos/{prod.Id}/niveles-stock", new { Minimo = 25m, Maximo = 100m, PlazoEntregaDias = 2, StockSeguridad = 5m })).EnsureSuccessStatusCode();
+
+        async Task<ReposResp?> PropuestaAsync() => (await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion"))!.SingleOrDefault(r => r.ProductoId == prod.Id);
+        var fila = (await PropuestaAsync())!;
+        (fila.PuntoPedido, fila.Umbral, fila.PendienteRecibir, fila.CantidadSugerida).Should().Be((5m, 25m, 0m, 88m));
+
+        async Task PedirAsync(decimal cantidad)
+        {
+            var pedido = await cliente.PostAsJsonAsync("/compras/pedidos", new { ProveedorTexto = "Papelería", Lineas = new[] { new { ProductoId = prod.Id, Descripcion = "Papel A4", Cantidad = cantidad, PrecioUnitario = 3m } } });
+            pedido.EnsureSuccessStatusCode();
+            (await cliente.PostAsync($"/compras/pedidos/{(await pedido.Content.ReadFromJsonAsync<ClienteResp>())!.Id}/confirmar", null)).EnsureSuccessStatusCode();
+        }
+
+        await PedirAsync(8m);
+        fila = (await PropuestaAsync())!;
+        (fila.PendienteRecibir, fila.CantidadSugerida).Should().Be((8m, 80m));
+
+        await PedirAsync(80m);
+        (await PropuestaAsync()).Should().BeNull("lo que falta ya está pedido");
     }
 }

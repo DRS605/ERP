@@ -103,7 +103,7 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/reposicion", ReposicionAsync)
-            .WithSummary("Artículos por debajo de su stock mínimo, con cantidad sugerida y proveedor habitual.")
+            .WithSummary("Artículos en su punto de pedido o en su stock mínimo (el mayor), contando lo pendiente de recibir, con cantidad sugerida y proveedor recomendado.")
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPut("/{id:guid}/niveles-stock", NivelesStockAsync)
@@ -378,7 +378,8 @@ public static class EndpointsCatalogo
         decimal CantidadSugerida, Guid? ProveedorHabitualId, string? ProveedorHabitual, decimal PrecioCompra,
         decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias,
         Guid? ProveedorRecomendadoId, string? ProveedorRecomendado, decimal PrecioRecomendado, int PlazoRecomendado, string Criterio,
-        string Unidad, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra);
+        string Unidad, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra,
+        decimal Umbral, decimal PendienteRecibir);
 
     public sealed record PeticionProveedores(IReadOnlyList<LineaProveedorPeticion> Proveedores);
     public sealed record LineaProveedorPeticion(Guid ProveedorId, decimal PrecioCompra, int PlazoEntregaDias = 0, string? ReferenciaProveedor = null, bool Preferente = false, decimal CantidadMinima = 0m);
@@ -421,7 +422,8 @@ public static class EndpointsCatalogo
 
     private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
         ListarProductos productosCaso, MaestroUnidades maestroUnidades, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
-        AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
+        AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Compras.Aplicacion.IRepositorioPedidos pedidosCompra,
+        AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
     {
         if (contexto.GrupoId is null || contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var porPlazo = string.Equals(criterio, "plazo", StringComparison.OrdinalIgnoreCase);
@@ -441,24 +443,23 @@ public static class EndpointsCatalogo
             .GroupBy(l => l.ProductoId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad) / VentanaConsumoDias);
 
+        var pendienteRecibir = await pedidosCompra.PendienteRecibirPorProductoAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false);
+
         var reposicion = productos
             .Where(p => p.ControlarStock)
             .Select(p =>
             {
                 var consumo = Math.Round(consumoDiario.GetValueOrDefault(p.Id, 0m), 3, MidpointRounding.AwayFromZero);
-                // Punto de pedido = consumo medio × plazo de entrega + stock de seguridad. Sin esos datos,
-                // se cae al stock mínimo clásico (compatibilidad hacia atrás).
-                var puntoPedido = Math.Round(consumo * p.PlazoEntregaDias + p.StockSeguridad, 3, MidpointRounding.AwayFromZero);
-                var umbral = puntoPedido > 0m ? puntoPedido : p.StockMinimo;
+                var enCamino = pendienteRecibir.GetValueOrDefault(p.Id);
+                var propuesta = PropuestaReposicion.Calcular(p.Stock, enCamino, consumo, p.PlazoEntregaDias, p.StockSeguridad, p.StockMinimo, p.StockMaximo);
                 var coberturaDias = consumo > 0m ? Math.Round(p.Stock / consumo, 1, MidpointRounding.AwayFromZero) : (decimal?)null;
-                return (p, consumo, puntoPedido, umbral, coberturaDias);
+                return (p, consumo, enCamino, propuesta, coberturaDias);
             })
-            .Where(x => x.umbral > 0m && x.p.Stock <= x.umbral)
+            .Where(x => x.propuesta.HayQuePedir)
             .Select(x =>
             {
-                var (p, consumo, puntoPedido, umbral, coberturaDias) = x;
-                var objetivo = Math.Max(p.StockMaximo > p.StockMinimo ? p.StockMaximo : p.StockMinimo, puntoPedido);
-                var sugerida = Math.Max(0m, Math.Round(objetivo - p.Stock, 3, MidpointRounding.AwayFromZero));
+                var (p, consumo, enCamino, propuesta, coberturaDias) = x;
+                var sugerida = propuesta.Cantidad;
                 var provNombre = p.ProveedorHabitualId is { } pid && nombreProveedor.TryGetValue(pid, out var n) ? n : null;
 
                 // Proveedor recomendado: el mejor del multiproveedor por el criterio pedido; si el artículo
@@ -474,12 +475,13 @@ public static class EndpointsCatalogo
                 var cantidadCompra = UnidadMedida.AlAlza(unidades, unidadCompra, sugerida / p.FactorCompra);
 
                 return new ReposicionDto(p.Id, p.Referencia, p.Nombre, p.Stock, p.StockMinimo, p.StockMaximo, sugerida,
-                    p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, puntoPedido, p.PlazoEntregaDias, coberturaDias,
+                    p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, propuesta.PuntoPedido, p.PlazoEntregaDias, coberturaDias,
                     recId, recNombre, recPrecio, recPlazo, etiquetaCriterio,
-                    p.Unidad, unidadCompra, p.FactorCompra, cantidadCompra, Redondeo.Precio(recPrecio * p.FactorCompra));
+                    p.Unidad, unidadCompra, p.FactorCompra, cantidadCompra, Redondeo.Precio(recPrecio * p.FactorCompra),
+                    propuesta.Umbral, enCamino);
             })
             .OrderBy(r => r.CoberturaDias ?? decimal.MaxValue)
-            .ThenByDescending(r => r.PuntoPedido - r.StockActual)
+            .ThenByDescending(r => r.Umbral - r.StockActual)
             .ToList();
 
         return Results.Ok(reposicion);

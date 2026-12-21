@@ -1579,6 +1579,8 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   importes**: el PMP es ahora móvil (promediaba todas las compras de la historia) y el FIFO va por capas (valoraba todo a la
   entrada más antigua); afecta también al coste del material de los proyectos. La PyG normalizada no tenía epígrafe para las
   `71`. Migración `RegularizacionExistencias`. Ver `docs/modulos/contabilidad.md` y `docs/modulos/inventario.md`.
+- **Reposición** — se propone un artículo con el mayor entre su stock mínimo y su punto de pedido (el punto de pedido tapaba el
+  mínimo) y se descuenta lo que ya está pedido y no ha llegado (se proponía otra vez). `Catalogo/Dominio/PropuestaReposicion.cs`.
 - Siguiente: A3c2 consumo interno y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 

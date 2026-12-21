@@ -221,10 +221,13 @@ Cada artículo con control de stock guarda cuatro niveles de reposición (`PUT /
 
 - **Consumo medio diario**: suma las unidades vendidas del artículo en los últimos 90 días (líneas de
   factura emitida, puerto `IConsultaFacturas` de Facturación) y las divide entre 90.
-- **Punto de pedido** = `consumo_medio × PlazoEntregaDias + StockSeguridad`. Si el artículo no tiene esos
-  datos (ambos a 0), se cae al `StockMinimo` clásico — **compatibilidad hacia atrás**.
-- Un artículo entra en la lista cuando su umbral es > 0 y `Stock ≤ umbral`.
-- **Cantidad sugerida** = `max(StockMaximo, StockMinimo, punto_de_pedido) − Stock` (nunca negativa).
+- **Punto de pedido** = `consumo_medio × PlazoEntregaDias + StockSeguridad`.
+- **Umbral** = el **mayor** entre el punto de pedido y el `StockMinimo`: un artículo con 12 en el almacén, mínimo 25 y 5 de
+  seguridad se propone. (Antes el punto de pedido sustituía al mínimo y ese artículo no salía.)
+- **Lo pendiente de recibir cuenta**: un artículo entra en la lista cuando su umbral es > 0 y `Stock + pendiente ≤ umbral`, con
+  lo pedido a proveedores en pedidos confirmados que no ha llegado. Así no se pide dos veces lo mismo.
+- **Cantidad sugerida** = `max(StockMaximo, umbral) − Stock − pendiente` (nunca negativa).
+- El cálculo es puro (`Dominio/PropuestaReposicion.cs`).
 - **Cobertura** (días) = `Stock / consumo_medio`: cuántos días aguanta el stock al ritmo de venta actual.
   La lista se ordena por cobertura ascendente (lo más urgente primero).
 
