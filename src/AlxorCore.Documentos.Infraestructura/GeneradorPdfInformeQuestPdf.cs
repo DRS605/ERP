@@ -52,8 +52,8 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                     {
                         foreach (var c in columnas)
                         {
-                            // Las columnas de texto ocupan algo más que las numéricas.
-                            def.RelativeColumn(c.Numerica ? 1.1f : 2f);
+                            // Las columnas de texto ocupan algo más que las numéricas, salvo que el informe diga su anchura.
+                            def.RelativeColumn(c.Peso is > 0f ? c.Peso.Value : c.Numerica ? 1.1f : 2f);
                         }
                     });
 

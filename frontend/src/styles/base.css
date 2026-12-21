@@ -2070,3 +2070,94 @@ button.enlace {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ----------------------------------------------------------- Informe de riesgo de clientes (T7e2b) */
+/* Filtros en una rejilla que se reparte el ancho; estados y casillas en una segunda fila. */
+.filtros-riesgo {
+  padding: 14px 16px 12px;
+}
+.rejilla-filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 16px;
+}
+.rejilla-filtros .campo {
+  min-width: 0;
+}
+.rejilla-filtros label {
+  margin-top: 0;
+}
+.opciones-riesgo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 12px;
+}
+.opciones-riesgo .casilla {
+  margin: 0;
+}
+.opciones-riesgo .btn {
+  margin-left: auto;
+}
+.cifras-informe {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0 0 12px;
+}
+.tabla-riesgo th,
+.tabla-riesgo td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.tabla-riesgo td {
+  white-space: nowrap;
+}
+/* El nombre del cliente se parte antes de obligar a desplazar la tabla; debajo, su comercial y su zona. */
+.tabla-riesgo td.texto {
+  white-space: normal;
+  min-width: 170px;
+}
+.tabla-riesgo .detalle-cliente {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.tabla-riesgo td .pill {
+  margin-left: 6px;
+}
+.tabla-riesgo td:last-child .pill:first-child {
+  margin-left: 0;
+}
+.tabla-riesgo .fila-grupo th {
+  background: var(--band);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.tabla-riesgo .fila-grupo .cuenta-grupo {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.tabla-clic.tabla-riesgo tbody tr.fila-subtotal,
+.tabla-clic.tabla-riesgo tbody tr.fila-grupo {
+  cursor: default;
+}
+.tabla-clic.tabla-riesgo tbody tr.fila-subtotal:hover td {
+  background: transparent;
+}
+.tabla-riesgo .fila-subtotal td {
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+}
+.tabla-riesgo .fila-total td {
+  font-weight: 700;
+}
+@media (max-width: 1100px) {
+  .cifras-informe {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

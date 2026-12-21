@@ -305,6 +305,13 @@ export interface RiesgoClienteResumen {
   porcentajeConsumido: number | null;
   descubierto: number;
   estado: EstadoRiesgo;
+  /** Desglose (T7e2b): lo que aún no ha vencido, abonos, cartera inicial, lo servido y lo pedido, y los días del vencido más antiguo. */
+  porVencer?: number;
+  abonosPendientes?: number;
+  carteraInicial?: number;
+  servidoSinFacturar?: number;
+  pedidoSinServir?: number;
+  diasVencido?: number;
 }
 
 export interface RiesgosClientes {

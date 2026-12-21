@@ -1370,6 +1370,25 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     como «1», «2» (la demo no les pone serie, a diferencia de facturas y presupuestos); va con las series de
     Ventas y Compras.
   - *Sigue:* T7e2b, informe de riesgo imprimible con filtros.
+- **T7e2b · Informe de riesgo de clientes imprimible con filtros.**
+  - *Antes:* solo había la lista `/clientes/riesgos` (todos los clientes, sin filtros, sin agrupar y sin impreso) y
+    la columna Riesgo de la lista de clientes; no se podía sacar el riesgo de un comercial o una zona, ni
+    imprimirlo, ni llevarlo a una hoja de cálculo.
+  - *Ahora:*
+    - `GET /informes/riesgo-clientes` con filtros por comercial, zona y tipo (con «sin asignar»), estados, con
+      vencido, con límite, con bloqueo o aviso de ventas, riesgo mínimo, días de vencido mínimos y bajas; seis
+      órdenes y agrupación por comercial, zona, tipo o estado con subtotales y totales.
+    - Impreso PDF apaisado con la plantilla de la empresa y los filtros en el subtítulo (`/pdf`) y CSV completo de
+      24 columnas con BOM (`/csv`, permiso `datos.exportar`).
+    - `InformePdfColumna.Peso`: ancho relativo de columna en los informes PDF.
+    - El resumen de `/clientes/riesgos` añade por vencer, abonos, cartera inicial, servido, pedido y días de vencido.
+    - React: pantalla **Riesgo de clientes** (Ventas → Análisis, Tesorería → Análisis, Informes → Terceros) con
+      filtros, cifras, tabla agrupada, «Imprimir» y «Exportar CSV»; el cliente abre su ficha en la pestaña
+      Situación. Clásica: panel en Análisis de gestión → Cobros y pagos.
+    - Sin migración.
+  - *Tests:* unitarios `InformeRiesgoClientesTests` (13); integración `InformeRiesgoClientesEndpointsTests` (12);
+    React `riesgo-clientes.test.tsx` (9).
+  - *Sigue:* T7e3, listado de terceros imprimible con filtros y etiquetas/mailing.
 
 ## Hecho y pusheado (últimos incrementos)
 

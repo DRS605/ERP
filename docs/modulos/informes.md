@@ -309,6 +309,13 @@ vigentes de su ámbito y, del lado de compras, la cartera de pagos (`GenerarCart
 albaranes abiertos (`ConsultarPendienteCompras`, en Compras). `ImpresoSituacionTerceros` lo convierte en el
 impreso. El detalle funcional está en `terceros.md`.
 
+## Informe de riesgo de clientes (T7e2b)
+
+`ConsultarInformeRiesgoClientes` reúne el riesgo de cada cliente con su comercial, zona, tipo y bloqueo de ventas,
+lo filtra (comercial, zona, tipo, estado, con vencido, con límite, con bloqueo, riesgo y días mínimos, bajas), lo
+ordena y lo agrupa con subtotales. `ImpresoInformeRiesgo` lo imprime (sobre `GenerarPdfInforme`, con anchos de
+columna propios) y lo exporta a CSV. El detalle funcional está en `riesgo.md`.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -344,6 +351,8 @@ impreso. El detalle funcional está en `terceros.md`.
 | `GET` | `/proveedores/{id}/actividad?ejercicio=` | permiso `gasto.leer` | Compras, variación, pendiente de pago y últimas facturas recibidas de un proveedor. |
 | `GET` | `/clientes/{id}/situacion` · `/situacion/pdf` | permiso `cliente.leer` | Ficha de situación del cliente y su impreso (T7e2a). |
 | `GET` | `/proveedores/{id}/situacion` · `/situacion/pdf` | permiso `compra.leer` | Ficha de situación del proveedor o acreedor y su impreso (T7e2a). |
+| `GET` | `/informes/riesgo-clientes` · `/riesgo-clientes/pdf` | permiso `informe.leer` | Informe de riesgo de clientes y su impreso (T7e2b). Parámetros: `comercial`, `zona` (id o `sin`), `tipo` (nombre o `sin`), `estados` (lista separada por comas), `soloVencido`, `soloLimite`, `soloBloqueados`, `bajas`, `riesgoMinimo`, `diasMinimo`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Estado`) y `orden` (`Consumo`, `Riesgo`, `Vencido`, `Antiguedad`, `Nombre`, `Codigo`). |
+| `GET` | `/informes/riesgo-clientes/csv` | permiso `datos.exportar` | El mismo informe en CSV (T7e2b). |
 
 ## Tests
 

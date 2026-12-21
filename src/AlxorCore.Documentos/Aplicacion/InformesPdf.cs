@@ -4,8 +4,11 @@ using AlxorCore.Organizacion.Aplicacion.Puertos;
 
 namespace AlxorCore.Documentos.Aplicacion;
 
-/// <summary>Columna de un informe imprimible: su título y si es numérica (alineación a la derecha).</summary>
-public sealed record InformePdfColumna(string Titulo, bool Numerica);
+/// <summary>
+/// Columna de un informe imprimible: su título, si es numérica (alineación a la derecha) y, si se indica, su
+/// anchura relativa (sin ella, 2 las de texto y 1,1 las numéricas).
+/// </summary>
+public sealed record InformePdfColumna(string Titulo, bool Numerica, float? Peso = null);
 
 /// <summary>
 /// Datos de un <b>informe tabular imprimible</b>, independientes del origen: título, subtítulo, columnas,

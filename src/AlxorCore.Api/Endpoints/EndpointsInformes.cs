@@ -156,6 +156,18 @@ public static class EndpointsInformes
             .WithSummary("Liquidación de comisiones de comerciales en un periodo (factura → cliente → comercial).")
             .RequierePermiso(Permisos.InformeLeer);
 
+        informes.MapGet("/riesgo-clientes", RiesgoClientesAsync)
+            .WithSummary("Informe de riesgo de clientes con filtros (comercial, zona, tipo, estado, vencido, límite, bloqueos, bajas), agrupación y orden.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/riesgo-clientes/pdf", RiesgoClientesPdfAsync)
+            .WithSummary("Impreso del informe de riesgo de clientes con los mismos filtros.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/riesgo-clientes/csv", RiesgoClientesCsvAsync)
+            .WithSummary("Exporta el informe de riesgo de clientes a CSV (hoja de cálculo).")
+            .RequierePermiso(Permisos.DatosExportar);
+
         informes.MapGet("/sii", SiiAsync)
             .WithSummary("Genera el XML del SII (libro de facturas emitidas o recibidas) de un mes.")
             .RequierePermiso(Permisos.DatosExportar);
@@ -675,6 +687,127 @@ public static class EndpointsInformes
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, proveedorId, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>Filtros del informe de riesgo tal como llegan en la consulta.</summary>
+    internal sealed record FiltroRiesgoConsulta(
+        string? Comercial, string? Zona, string? Tipo, string? Estados, bool? SoloVencido, bool? SoloLimite, bool? SoloBloqueados,
+        bool? Bajas, decimal? RiesgoMinimo, int? DiasMinimo, string? Agrupar, string? Orden);
+
+    /// <summary>Convierte la consulta en el filtro del informe; «sin» en comercial, zona o tipo pide los no asignados.</summary>
+    internal static Resultado<FiltroInformeRiesgo> FiltroRiesgo(FiltroRiesgoConsulta q)
+    {
+        static bool Id(string? texto, out Guid? id)
+        {
+            id = null;
+            if (string.IsNullOrWhiteSpace(texto))
+            {
+                return true;
+            }
+
+            if (texto.Trim().Equals(FiltroInformeRiesgo.SinAsignar, StringComparison.OrdinalIgnoreCase))
+            {
+                id = Guid.Empty;
+                return true;
+            }
+
+            if (Guid.TryParse(texto, out var g) && g != Guid.Empty)
+            {
+                id = g;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!Id(q.Comercial, out var comercial))
+        {
+            return Resultado.Fallo<FiltroInformeRiesgo>(Error.Validacion("informe.comercial_invalido", "El comercial del filtro no es válido."));
+        }
+
+        if (!Id(q.Zona, out var zona))
+        {
+            return Resultado.Fallo<FiltroInformeRiesgo>(Error.Validacion("informe.zona_invalida", "La zona del filtro no es válida."));
+        }
+
+        var estados = new List<AlxorCore.Tesoreria.Aplicacion.EstadoRiesgo>();
+        foreach (var e in (q.Estados ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Enum.TryParse<AlxorCore.Tesoreria.Aplicacion.EstadoRiesgo>(e, true, out var estado) || !Enum.IsDefined(estado) || int.TryParse(e, out _))
+            {
+                return Resultado.Fallo<FiltroInformeRiesgo>(Error.Validacion("informe.estado_invalido", $"«{e}» no es un estado de riesgo (Superado, CercaDelLimite, Holgado o SinLimite)."));
+            }
+
+            estados.Add(estado);
+        }
+
+        var agrupar = AgrupacionRiesgo.Ninguna;
+        if (!string.IsNullOrWhiteSpace(q.Agrupar)
+            && (!Enum.TryParse(q.Agrupar, true, out agrupar) || !Enum.IsDefined(agrupar) || int.TryParse(q.Agrupar, out _)))
+        {
+            return Resultado.Fallo<FiltroInformeRiesgo>(Error.Validacion("informe.agrupacion_invalida", "Agrupa por comercial, zona, tipo, estado o ninguna."));
+        }
+
+        var orden = OrdenRiesgo.Consumo;
+        if (!string.IsNullOrWhiteSpace(q.Orden)
+            && (!Enum.TryParse(q.Orden, true, out orden) || !Enum.IsDefined(orden) || int.TryParse(q.Orden, out _)))
+        {
+            return Resultado.Fallo<FiltroInformeRiesgo>(Error.Validacion("informe.orden_invalido", "Ordena por consumo, riesgo, vencido, antiguedad, nombre o codigo."));
+        }
+
+        if (q.RiesgoMinimo is < 0m || q.DiasMinimo is < 0)
+        {
+            return Resultado.Fallo<FiltroInformeRiesgo>(Error.Validacion("informe.minimo_invalido", "El riesgo y los días mínimos no pueden ser negativos."));
+        }
+
+        return Resultado.Ok(new FiltroInformeRiesgo(
+            comercial, zona, string.IsNullOrWhiteSpace(q.Tipo) ? null : q.Tipo.Trim(), estados.Distinct().ToList(),
+            q.SoloVencido ?? false, q.SoloLimite ?? false, q.SoloBloqueados ?? false, q.Bajas ?? false, q.RiesgoMinimo, q.DiasMinimo, agrupar, orden));
+    }
+
+    private static async Task<Resultado<InformeRiesgoClientesDto>> InformeRiesgoAsync(
+        FiltroRiesgoConsulta q, IContextoEmpresa contexto, ConsultarInformeRiesgoClientes caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null || contexto.GrupoId is null)
+        {
+            return Resultado.Fallo<InformeRiesgoClientesDto>(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var filtro = FiltroRiesgo(q);
+        return filtro.EsFallo
+            ? Resultado.Fallo<InformeRiesgoClientesDto>(filtro.Error)
+            : Resultado.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, contexto.GrupoId.Value, filtro.Valor, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> RiesgoClientesAsync([AsParameters] FiltroRiesgoConsulta q, IContextoEmpresa contexto, ConsultarInformeRiesgoClientes caso, CancellationToken ct)
+    {
+        var informe = await InformeRiesgoAsync(q, contexto, caso, ct).ConfigureAwait(false);
+        return informe.EsCorrecto ? Results.Ok(informe.Valor) : ResultadosHttp.AProblema(informe.Error);
+    }
+
+    private static async Task<IResult> RiesgoClientesPdfAsync([AsParameters] FiltroRiesgoConsulta q, IContextoEmpresa contexto, ConsultarInformeRiesgoClientes caso,
+        AlxorCore.Documentos.Aplicacion.GenerarPdfInforme pdf, CancellationToken ct)
+    {
+        var informe = await InformeRiesgoAsync(q, contexto, caso, ct).ConfigureAwait(false);
+        if (informe.EsFallo)
+        {
+            return ResultadosHttp.AProblema(informe.Error);
+        }
+
+        var documento = await pdf.EjecutarAsync(contexto.EmpresaId!.Value, ImpresoInformeRiesgo.Pdf(informe.Valor), ct).ConfigureAwait(false);
+        return documento.EsCorrecto
+            ? Results.File(documento.Valor.Contenido, "application/pdf", ImpresoInformeRiesgo.NombreArchivo(informe.Valor, "pdf"))
+            : ResultadosHttp.AProblema(documento.Error);
+    }
+
+    private static async Task<IResult> RiesgoClientesCsvAsync([AsParameters] FiltroRiesgoConsulta q, IContextoEmpresa contexto, ConsultarInformeRiesgoClientes caso, CancellationToken ct)
+    {
+        var informe = await InformeRiesgoAsync(q, contexto, caso, ct).ConfigureAwait(false);
+        return informe.EsCorrecto
+            // Con BOM, para que Excel abra el UTF-8 con sus tildes al hacer doble clic.
+            ? Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(ImpresoInformeRiesgo.Csv(informe.Valor))], "text/csv",
+                ImpresoInformeRiesgo.NombreArchivo(informe.Valor, "csv"))
+            : ResultadosHttp.AProblema(informe.Error);
     }
 
     private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)

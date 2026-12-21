@@ -49,10 +49,15 @@ public sealed record RiesgoClienteDto(
     IReadOnlyList<FacturaRiesgoDto> Facturas, IReadOnlyList<PartidaRiesgoDto> PartidasCartera, IReadOnlyList<PendienteFacturarPedidoDto> Pedidos,
     IReadOnlyList<AvalClienteDto> Avales, IReadOnlyList<CambioLimiteRiesgoDto> Historial);
 
-/// <summary>El riesgo de un cliente en la lista de riesgos.</summary>
+/// <summary>
+/// El riesgo de un cliente en la lista de riesgos, con su desglose (lo pendiente de facturar se muestra aunque la
+/// empresa no lo sume) y los días del vencimiento impagado más antiguo.
+/// </summary>
 public sealed record RiesgoClienteResumenDto(
     Guid ClienteId, string? Codigo, string Nombre, decimal? Limite, decimal AvalVigente, decimal Vencido, decimal Riesgo,
-    decimal? Disponible, decimal? PorcentajeConsumido, decimal Descubierto, EstadoRiesgo Estado);
+    decimal? Disponible, decimal? PorcentajeConsumido, decimal Descubierto, EstadoRiesgo Estado,
+    decimal PorVencer = 0m, decimal AbonosPendientes = 0m, decimal CarteraInicial = 0m, decimal ServidoSinFacturar = 0m,
+    decimal PedidoSinServir = 0m, int DiasVencido = 0);
 
 /// <summary>Riesgo de los clientes de la empresa: los que tienen límite o algo pendiente, del más comprometido al menos.</summary>
 public sealed record RiesgoClientesDto(
@@ -153,7 +158,8 @@ public sealed class CalculoRiesgoClientes
 
             var (disponible, porcentaje, estado) = Situacion(c.LimiteRiesgo, riesgo);
             lista.Add(new RiesgoClienteResumenDto(c.ClienteId, c.Codigo, c.Nombre, c.LimiteRiesgo, c.AvalVigente, d.Vencido, riesgo,
-                disponible, porcentaje, Math.Max(0m, Redondeo.Dos(riesgo - c.AvalVigente)), estado));
+                disponible, porcentaje, Math.Max(0m, Redondeo.Dos(riesgo - c.AvalVigente)), estado,
+                d.PorVencer, d.Abonos, d.Cartera, d.Servido, d.SinServir, d.Facturas.Select(f => f.DiasVencido).DefaultIfEmpty(0).Max()));
         }
 
         lista = lista

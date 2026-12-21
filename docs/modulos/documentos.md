@@ -139,6 +139,9 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
   en tabla con totales y nota), valida que cada sección tenga columnas y no pase del máximo de filas de los
   informes, y la imprime en A4 vertical con el emisor de la empresa activa. `GenerarPdfFicha.Slug` da el texto
   para el nombre del archivo. La usa la ficha de situación de clientes y proveedores.
+- `GenerarPdfInforme` (informes tabulares en A4 apaisado): cada `InformePdfColumna` puede llevar un `Peso` (ancho
+  relativo); sin él, las numéricas pesan 1,1 y las de texto 2 (T7e2b, para que el código sea estrecho y el cliente
+  ancho en el informe de riesgo).
 - `IServicioCorreo` → SMTP real (`System.Net.Mail`) si está configurado; si no, stub de log.
 - Lectura de pedidos/albaranes de venta por `IConsultaPedidosVenta` / `IConsultaAlbaranesVenta`
   (Facturación).

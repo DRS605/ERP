@@ -4763,7 +4763,7 @@
       _gestTab=k;
       const cont=document.getElementById("gest_cont"); if(cont) cont.innerHTML=a[2]();
       document.querySelectorAll("[data-gtab]").forEach(b=>{ b.style.cssText=(b.getAttribute("data-gtab")===k)?"background:var(--accent);color:var(--on-accent);border-color:var(--accent)":""; });
-      if(k==="cobros") cargarTercerosExtracto();
+      if(k==="cobros"){ cargarTercerosExtracto(); prepararRiesgoClientes(); }
     }
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
@@ -4795,7 +4795,7 @@
         ["resumen","Resumen",()=>(cm?panelCuadroMando(cm):"")+panelObjetivosShell()+(comp?panelComparativa(comp):"")+(ci?panelInteranual(ci):"")],
         ["rentab","Rentabilidad",()=>(pm?panelPeriodoMedio(pm):"")+(mc?panelMargenCliente(mc):"")+(mco&&mco.comerciales&&mco.comerciales.length?panelMargenComercial(mco):"")+panelAbcShell()+(rp&&rp.proyectos&&rp.proyectos.length?panelRentabilidadProyectos(rp):"")+(rc&&rc.filas&&rc.filas.length?panelResultadoCentro(rc):"")+(pvr?panelPresupuestoCentro(pvr):"")],
         ["ventas","Ventas y compras",()=>(vc?panelVentasCliente(vc):"")+(va?panelVentasArticulo(va):"")+(cp?panelComprasProveedor(cp):"")+(rot?panelRotacion(rot):"")],
-        ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+(com?panelComisiones(com):"")+panelExtractoHtml()],
+        ["cobros","Cobros y pagos",()=>(aging?panelAging(aging):"")+(cvs?panelCarteraVencimientos(cvs):"")+panelRiesgoClientesHtml()+(com?panelComisiones(com):"")+panelExtractoHtml()],
       ];
       if(gr&&gr.sociedadesGrupo>1) secciones.push(["grupo","Grupo",()=>panelConsolidadoGrupo(gr)]);
       if(!_gestTab||!secciones.some(s=>s[0]===_gestTab)) _gestTab=secciones[0][0];
@@ -4804,7 +4804,7 @@
       const activa=secciones.find(s=>s[0]===_gestTab);
       view(panel("Análisis de gestión",`<p class="muted" style="margin:0">Año: ${selAnio}</p>`)
         +tabbar+`<div id="gest_cont">${activa[2]()}</div>`);
-      if(_gestTab==="cobros") cargarTercerosExtracto();
+      if(_gestTab==="cobros"){ cargarTercerosExtracto(); prepararRiesgoClientes(); }
     }
     function panelConsolidadoGrupo(gr){
       const tile=(l,v,col)=>`<div style="flex:1;min-width:130px;background:var(--panel-2,rgba(14,165,183,.06));border:1px solid var(--line);border-radius:10px;padding:12px 14px"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.3px">${l}</div><div style="font-size:19px;font-weight:700;margin-top:2px${col?`;color:${col}`:''}">${v}</div></div>`;
@@ -5038,6 +5038,79 @@
       if(!r.articulos.length) return panel("Rotación de existencias",'<p class="muted">No hay artículos con control de stock.</p>');
       const filas=r.articulos.slice(0,30).map(x=>`<tr><td><strong>${x.nombre}</strong></td><td class="num">${numCant(x.unidadesVendidas)}</td><td class="num">${numCant(x.stockActual)}</td><td class="num">${numCant(x.rotacion)}</td><td class="num muted">${x.diasCobertura!=null?Math.round(x.diasCobertura)+" d":"—"}</td></tr>`).join("");
       return panel("Rotación de existencias",`<table><thead><tr><th>Artículo</th><th class="num">Vendidas</th><th class="num">Stock</th><th class="num">Rotación</th><th class="num">Cobertura</th></tr></thead><tbody>${filas}</tbody></table>`);
+    }
+    // Informe de riesgo de clientes (T7e2b): los filtros principales de la pantalla nueva, agrupado con subtotales,
+    // con su impreso y su CSV. Pulsar un cliente abre su ficha en la pestaña Situación.
+    function panelRiesgoClientesHtml(){
+      const campo=(t,h)=>`<div><label style="font-size:11px;color:var(--muted);display:block">${t}</label>${h}</div>`;
+      const sel=(id,ops)=>`<select id="${id}" onchange="cargarRiesgoClientes()">${ops.map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select>`;
+      const casilla=(id,t)=>`<label style="display:flex;gap:6px;align-items:center;margin:0 0 8px;font-size:13px"><input type="checkbox" id="${id}" onchange="cargarRiesgoClientes()" style="width:auto;margin:0"/>${t}</label>`;
+      const filtros=`<div style="display:flex;gap:10px 14px;flex-wrap:wrap;align-items:end">
+          ${campo("Comercial",sel("rg_com",[["","Todos"],["sin","Sin comercial"]]))}
+          ${campo("Zona de reparto",sel("rg_zona",[["","Todas"],["sin","Sin zona"]]))}
+          ${campo("Estado",sel("rg_est",[["","Todos"],["Superado","Límite superado"],["CercaDelLimite","Cerca del límite"],["Holgado","Holgado"],["SinLimite","Sin límite"]]))}
+          ${campo("Agrupar por",sel("rg_agr",[["Ninguna","Sin agrupar"],["Comercial","Comercial"],["Zona","Zona de reparto"],["Tipo","Tipo de cliente"],["Estado","Estado del riesgo"]]))}
+          ${campo("Ordenar por",sel("rg_ord",[["Consumo","Consumo del límite"],["Riesgo","Riesgo"],["Vencido","Importe vencido"],["Antiguedad","Días de vencido"],["Nombre","Nombre"],["Codigo","Código"]]))}
+          ${casilla("rg_venc","Con vencido")}${casilla("rg_bloq","Con bloqueo o aviso")}${casilla("rg_bajas","Incluir bajas")}
+        </div><div id="rg_res" style="margin-top:12px"><div class="muted">Cargando…</div></div>`;
+      const acc=`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="riesgoClientesArchivo('csv')">↓ CSV</button><button class="btn small" onclick="riesgoClientesArchivo('pdf')">Imprimir</button></div>`;
+      return panel("Riesgo de clientes",filtros,acc);
+    }
+    function consultaRiesgoClientes(){
+      const q=new URLSearchParams();
+      const poner=(k,v)=>{ if(v) q.set(k,v); };
+      poner("comercial",val("rg_com")); poner("zona",val("rg_zona")); poner("estados",val("rg_est"));
+      if(val("rg_agr")&&val("rg_agr")!=="Ninguna") q.set("agrupar",val("rg_agr"));
+      if(val("rg_ord")&&val("rg_ord")!=="Consumo") q.set("orden",val("rg_ord"));
+      const marca=id=>{ const e=document.getElementById(id); return !!(e&&e.checked); };
+      if(marca("rg_venc")) q.set("soloVencido","true");
+      if(marca("rg_bloq")) q.set("soloBloqueados","true");
+      if(marca("rg_bajas")) q.set("bajas","true");
+      const s=q.toString(); return s?"?"+s:"";
+    }
+    async function prepararRiesgoClientes(){
+      const llenar=async(id,ruta,activo)=>{ const s=document.getElementById(id); if(!s) return;
+        const lista=await api(ruta).catch(()=>[]);
+        s.insertAdjacentHTML("beforeend",(lista||[]).map(x=>`<option value="${x.id}">${cpEscapar(x.nombre)}${activo(x)?"":" (baja)"}</option>`).join("")); };
+      await Promise.all([llenar("rg_com","/comerciales",x=>x.activo!==false), llenar("rg_zona","/zonas-reparto",x=>x.activa!==false)]);
+      cargarRiesgoClientes();
+    }
+    async function cargarRiesgoClientes(){
+      const res=document.getElementById("rg_res"); if(!res) return;
+      let inf;
+      try{ inf=await api("/informes/riesgo-clientes"+consultaRiesgoClientes()); }
+      catch(e){ res.innerHTML=`<p class="muted">${cpEscapar(e.message||"No se pudo cargar el informe.")}</p>`; return; }
+      const t=inf.totales;
+      if(!t.clientes){ res.innerHTML='<p class="muted">Ningún cliente cumple los filtros.</p>'; return; }
+      const agrupado=inf.agrupacion!=="Ninguna";
+      const estados={Superado:["Límite superado","neg"],CercaDelLimite:["Cerca del límite","wait"],Holgado:["Holgado","ok"],SinLimite:["",""]};
+      const fila=l=>{ const [en,ec]=estados[l.estado]||["",""];
+        const debajo=[inf.agrupacion!=="Comercial"?(l.comercial||"Sin comercial"):null, inf.agrupacion!=="Zona"?(l.zona||"Sin zona"):null].filter(Boolean).join(" · ");
+        const bloqueo=l.bloqueo?` <span class="pill ${l.bloqueo==="Bloqueo"?"neg":"wait"}" title="${cpEscapar(l.motivoBloqueo||"")}">${l.bloqueo==="Bloqueo"?"Bloqueado":"Aviso"}</span>`:"";
+        return `<tr style="cursor:pointer" onclick='abrirFichaReact("cliente",${JSON.stringify(l.clienteId)},{pestana:"situacion"})'><td class="mono">${cpEscapar(l.codigo||"")}</td>`
+          +`<td style="min-width:200px"><strong>${cpEscapar(l.nombre)}</strong>${l.activo?"":' <span class="pill">Baja</span>'}${en?` <span class="pill ${ec}">${en}</span>`:""}${bloqueo}<div style="font-size:12px">${cpEscapar(debajo)}</div></td>`
+          +`<td class="num">${l.limite>0?eur(l.limite):"Sin límite"}</td><td class="num"${l.vencido>0?' style="color:var(--neg)"':""}>${eur(l.vencido)}${l.diasVencido>0?` <span class="pill neg">${l.diasVencido} d</span>`:""}</td>`
+          +`<td class="num">${eur(l.porVencer)}</td><td class="num">${eur(l.servidoSinFacturar+l.pedidoSinServir)}</td><td class="num"><strong>${eur(l.riesgo)}</strong></td>`
+          +`<td class="num"${l.disponible!=null&&l.disponible<0?' style="color:var(--neg)"':""}>${l.disponible==null?"—":eur(l.disponible)}${l.porcentajeConsumido!=null?`<div style="font-size:12px">${numCant(l.porcentajeConsumido)} % consumido</div>`:""}</td></tr>`; };
+      const totales=(titulo,x,estilo)=>`<tr style="${estilo}"><td colspan="2">${cpEscapar(titulo)}</td><td class="num">${x.limite>0?eur(x.limite):""}</td><td class="num">${eur(x.vencido)}</td><td class="num">${eur(x.porVencer)}</td><td class="num">${eur(x.servidoSinFacturar+x.pedidoSinServir)}</td><td class="num">${eur(x.riesgo)}</td><td class="num">${x.superados?x.superados+(x.superados===1?" superado":" superados"):""}</td></tr>`;
+      const cuerpo=inf.grupos.map(g=>(agrupado?`<tr><td colspan="8" style="background:var(--panel-2,rgba(14,165,183,.06));font-weight:700">${cpEscapar(g.nombre)} <span style="font-weight:400">· ${g.totales.clientes} ${g.totales.clientes===1?"cliente":"clientes"}</span></td></tr>`:"")
+        +g.clientes.map(fila).join("")+(agrupado?totales("Total "+g.nombre,g.totales,"font-weight:600"):"")).join("");
+      const nota=[!inf.incluyeServidoSinFacturar?"lo servido sin facturar":null,!inf.incluyePedidosSinServir?"lo pedido sin servir":null].filter(Boolean).join(" y ");
+      const kpi=(l,v,col)=>`<div style="flex:1;min-width:120px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><div class="muted" style="font-size:11px">${l}</div><div style="font-size:17px;font-weight:700${col?`;color:${col}`:""}">${v}</div></div>`;
+      res.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">${kpi("Clientes",t.clientes)}${kpi("Riesgo",eur(t.riesgo))}${kpi("Vencido",eur(t.vencido),t.vencido>0?"var(--neg)":"")}${kpi("Límite superado",t.superados,t.superados?"var(--neg)":"")}${kpi("Con bloqueo o aviso",t.bloqueados)}</div>`
+        +`<div style="overflow-x:auto"><table><thead><tr><th>Código</th><th>Cliente</th><th class="num">Límite</th><th class="num">Vencido</th><th class="num">Por vencer</th><th class="num" title="Albaranes servidos sin facturar y pedidos confirmados sin servir">Pedidos${nota?" *":""}</th><th class="num">Riesgo</th><th class="num">Disponible</th></tr></thead>`
+        +`<tbody>${cuerpo}${totales("Total · "+t.clientes+(t.clientes===1?" cliente":" clientes"),t,"font-weight:700;border-top:2px solid var(--line)")}</tbody></table></div>`
+        +(nota?`<p style="font-size:12px;margin:8px 0 0">* Se muestra ${nota}, pero no suma al riesgo según los parámetros de la empresa.</p>`:"");
+    }
+    async function riesgoClientesArchivo(formato){
+      const ruta="/informes/riesgo-clientes/"+formato+consultaRiesgoClientes();
+      try{
+        if(formato==="pdf"){ await abrirPdfRuta(ruta); return; }
+        const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
+        if(!r.ok){ let m="No se pudo exportar el informe"; try{m=(await r.json()).title||m}catch{} throw new Error(m); }
+        const nombre=((r.headers.get("content-disposition")||"").match(/filename=([^;]+)/)||[])[1]||"riesgo-clientes.csv";
+        const u=URL.createObjectURL(await r.blob()); const a=document.createElement("a"); a.href=u; a.download=nombre.replace(/"/g,""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000);
+      }catch(e){ toast(e.message,"err"); }
     }
     function panelExtractoHtml(){
       return panel("Extracto de tercero",`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">

@@ -87,7 +87,8 @@ En la factura la comprobación se hace antes de numerar, así que un bloqueo no 
 | Método | Ruta | Permiso | Qué hace |
 |---|---|---|---|
 | `GET` | `/clientes/{id}/riesgo` | `cliente.leer` | Riesgo con desglose, disponible, % consumido, descubierto, estado, facturas, partidas, pedidos, avales e historial. |
-| `GET` | `/clientes/riesgos` | `cliente.leer` | Clientes con límite o algo pendiente, del más comprometido al menos, con totales. |
+| `GET` | `/clientes/riesgos` | `cliente.leer` | Clientes con límite o algo pendiente, del más comprometido al menos, con totales. Cada uno lleva también lo que aún no ha vencido, abonos, cartera inicial, lo servido y lo pedido, y los días de su vencido más antiguo. |
+| `GET` | `/informes/riesgo-clientes` · `/pdf` · `/csv` | `informe.leer` (CSV: `datos.exportar`) | Informe de riesgo con filtros, agrupación y orden (T7e2b); ver abajo. |
 | `GET` | `/clientes/{id}/credito` | `cliente.leer` | Límite, avales (con vigencia) e historial. |
 | `PUT` | `/clientes/{id}/limite-riesgo` | `cliente.gestionar` + `riesgo.gestionar` | Cambia el límite con su motivo. |
 | `PUT` | `/clientes/{id}/avales` | `cliente.gestionar` + `riesgo.gestionar` | Sustituye los avales. |
@@ -106,10 +107,40 @@ En la factura la comprobación se hace antes de numerar, así que un bloqueo no 
 - **Ficha del cliente**, pestaña **Situación** (T7e2a): el riesgo junto a lo demás abierto con el cliente
   (pedidos, albaranes sin facturar, presupuestos, bloqueos y ventas del año) y su impreso en PDF; ver
   «Ficha de situación» en `terceros.md`.
+- **Riesgo de clientes** (T7e2b), en Ventas → Análisis, Tesorería → Análisis e Informes → Terceros: el informe
+  de abajo con sus filtros, cifras (clientes, riesgo, vencido, superados, con bloqueo o aviso), la tabla agrupada
+  con subtotales y total, «Imprimir» y «Exportar CSV». El comercial y la zona van bajo el nombre de cada cliente;
+  pulsarlo abre su ficha en la pestaña Situación. En la interfaz clásica, panel **Riesgo de clientes** en
+  Análisis de gestión → Cobros y pagos, con los filtros principales, el impreso y el CSV.
 - **Empresa**, sección **Riesgo de clientes**: política al superar el límite (con lo que hace cada una) y
   las dos casillas de qué suma al riesgo.
 - **Pedidos y facturas**: si la venta se bloquea, un diálogo explica el cálculo y, a quien tiene
   `riesgo.forzar`, le ofrece «Vender igualmente»; los avisos quedan a la vista hasta pulsar «Entendido».
+
+## Informe de riesgo de clientes (T7e2b)
+
+`ConsultarInformeRiesgoClientes` (`AlxorCore.Informes/Aplicacion/InformeRiesgoClientes.cs`) parte del riesgo de
+todos los clientes (`CalculoRiesgoClientes.TodosAsync`: los que tienen límite o algo pendiente, también los de
+baja) y le añade la ficha del cliente (código, población, comercial, zona, tipo, activo) y su bloqueo de ventas
+vigente (ámbito venta o todo; si hay bloqueo y aviso, manda el bloqueo).
+
+- **Filtros** (`FiltroInformeRiesgo`): comercial, zona y tipo, cada uno con «sin asignar» (`sin`); estados
+  (superado, cerca del límite, holgado, sin límite); solo con vencido, solo con límite, solo con bloqueo o aviso;
+  riesgo mínimo; vencido de N días o más; y las bajas, que por defecto no salen.
+- **Orden** dentro de cada grupo: consumo del límite (por defecto: superados primero, luego el % consumido y el
+  riesgo), riesgo, importe vencido, días de vencido, nombre o código (los códigos numéricos como números).
+- **Agrupación** por comercial, zona, tipo (sin distinguir mayúsculas) o estado, con subtotales por grupo; los
+  «sin comercial / zona / tipo» van al final y los estados de más a menos urgente. Sin agrupar hay un único grupo.
+- **Totales**: clientes, límites (solo los que lo tienen), avales, vencido, por vencer, servido sin facturar, pedido
+  sin servir, riesgo, sin cubrir por avales, superados, cerca del límite, con vencido y con bloqueo o aviso.
+- **Impreso** (`ImpresoInformeRiesgo.Pdf`): A4 apaisado con la plantilla de la empresa, «A dd/mm/aaaa» y los filtros
+  en el subtítulo, cabecera y subtotal de cada grupo, días de vencido, consumo y estado con su bloqueo. Las columnas
+  de lo servido y lo pedido llevan «*» cuando la empresa no los suma al riesgo.
+- **CSV** (`ImpresoInformeRiesgo.Csv`): 24 columnas con todo el desglose (abonos, cartera inicial, avales, sin
+  cubrir, motivo del bloqueo), separado por «;», con coma decimal y BOM UTF-8 para que la hoja de cálculo lo abra
+  bien. Archivos `riesgo-clientes-aaaammdd.pdf/.csv`.
+- Los filtros no válidos se rechazan con su código: `informe.comercial_invalido`, `informe.zona_invalida`,
+  `informe.estado_invalido`, `informe.agrupacion_invalida`, `informe.orden_invalido`, `informe.minimo_invalido`.
 
 ## Proveedores
 
@@ -127,6 +158,11 @@ estado (holgado, cerca del límite, superado) que el riesgo de los clientes.
 - El cálculo lee facturas, cobros y vencimientos en bloque (sin una consulta por factura).
 
 ## Tests
+
+- Informe de riesgo (T7e2b): unitarios `InformeRiesgoClientesTests` (13: filtros, órdenes, agrupaciones con
+  subtotales, totales, impreso agrupado y sin agrupar, CSV); integración `InformeRiesgoClientesEndpointsTests`
+  (12: escenario con comercial, zona, tipo, aviso de ventas y baja; filtros, agrupación, rechazos, PDF, CSV con
+  BOM y permisos); React `riesgo-clientes.test.tsx` (9).
 
 - Unitarios: `CreditoClienteTests` (historial, sin límite, validaciones, avales vigentes, todo o nada),
   `RiesgoPedidoVentaTests` (pendiente de facturar por estados, entregas, facturación y cargos; política
