@@ -11,7 +11,8 @@ documento, la serie se resuelve automáticamente.
 - `AsignacionSerie` (nuevo): dice **qué prefijo** usar para un `TipoDocumento` y un **ámbito**
   (`Empresa`, `Cliente`, `Proveedor`). Para el ámbito Empresa el tercero es `Guid.Empty`; para
   cliente/proveedor guarda su id. Índice único por (empresa, tipo, ámbito, tercero).
-- `TipoDocumento` se amplía: `Factura, Ticket, Rectificativa, Presupuesto, PedidoCompra, AlbaranCompra`.
+- `TipoDocumento` se amplía: `Factura, Ticket, Rectificativa, Presupuesto, PedidoCompra, AlbaranCompra`, y después
+  `PedidoVenta`, `AlbaranVenta` y (T7d3a) `ReciboCompensacion` y `Autofactura`.
 
 ## Resolución al emitir (`IResolverSerie`)
 
@@ -26,6 +27,9 @@ documento, la serie se resuelve automáticamente.
 - **Pedidos** y **albaranes de compra** (`CrearPedido`, `RecibirMercancia`) → por el **proveedor**.
   Estos documentos no tenían prefijo: ahora guardan una `Serie` opcional y exponen `NumeroCompleto`
   (con prefijo si hay serie asignada; si no, el número correlativo de siempre — compatible hacia atrás).
+
+- **Recibos de compensación** del REAGP y **autofacturas** (`RegistrarGasto`, T7d3a) → por el **proveedor** (o la
+  empresa); sin serie asignada, `RC` y `AF`. Ver [Gastos](gastos.md#recibo-de-compensación-y-autofactura-t7d3a).
 
 Los presupuestos pueden asignarse ya en la pantalla y quedan listos para cablearse igual.
 

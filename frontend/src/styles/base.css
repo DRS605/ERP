@@ -1994,3 +1994,31 @@ button.enlace {
     padding: 12px 16px 24px;
   }
 }
+
+/* Recibo de compensación o autofactura expedidos por la empresa: estado de la firma y acciones. */
+.gasto-documento {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.gasto-documento-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Compras al agricultor (pestaña de su ficha): filtro y recuento encima de la tabla. */
+.barra-compras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}

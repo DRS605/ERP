@@ -145,7 +145,8 @@ public sealed class ProveedorCompraFiscalTests : IClassFixture<FabricaApiPruebas
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var reducido = await CrearAsync(c, new { Nombre = "Transportes Reducido SL", NifFiscal = "B12345674", CodigoIvaDefecto = "IVA10" });
         var aleman = await CrearAsync(c, new { Nombre = "Maschinen GmbH", NifIva = "DE123456789", Pais = "DE", RegimenIva = "Intracomunitario" });
-        var agricultor = await CrearAsync(c, new { Nombre = "Huerta Pérez", NifFiscal = "12345678Z", RegimenIva = "Agricultura" });
+        // Al agricultor del REAGP se le expide el recibo de compensación (T7d3a), que lleva su domicilio.
+        var agricultor = await CrearAsync(c, new { Nombre = "Huerta Pérez", NifFiscal = "12345678Z", RegimenIva = "Agricultura", Calle = "Camí Fondo, 2", Poblacion = "Alboraia" });
 
         var g1 = await GastoAsync(c, new { Concepto = "Portes", BaseImponible = 100m, ProveedorId = reducido });
         g1.CodigoIva.Should().Be("IVA10");

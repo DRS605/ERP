@@ -41,6 +41,59 @@ recortada a 80 caracteres para que un concepto largo no impida contabilizar el g
 Cálculo: `cuota = redondeo(base × IVA%)`, `retención = redondeo(base × IRPF%)`,
 `total = base + cuota − retención`.
 
+## Recibo de compensación y autofactura (T7d3a)
+
+A dos clases de proveedor no les factura el proveedor: **la empresa expide el documento** de la compra con su
+propia serie y su número es el que identifica la compra en el libro de recibidas y en el SII.
+
+| Proveedor | Documento | Serie por defecto | Base legal |
+|---|---|---|---|
+| Agricultor del **REAGP** (ficha con régimen `Agricultura`) | **Recibo de compensación** | `RC` (`TipoDocumento.ReciboCompensacion`) | LIVA art. 130 |
+| Agricultor en **régimen general con acuerdo de autofacturación** vigente en la fecha de la compra | **Autofactura** («Facturación por el destinatario») | `AF` (`TipoDocumento.Autofactura`) | RD 1619/2012, art. 5 |
+
+Lo decide `DocumentosDeCompra.Para(proveedor, fecha)`. La fecha del acuerdo llega en `ProveedorDto.AutofacturacionDesde`
+desde el agricultor enlazado a la ficha (ver [Terceros · Agricultores](terceros.md#agricultores--socios-completado-en-t7d2)).
+
+**Al registrar el gasto**
+- No se indica nº de factura: lo pone la serie. Indicarlo da 400 `gasto.numero_documento_expedido`, con un mensaje que
+  explica que el agricultor del REAGP no factura (o que hay acuerdo de autofacturación).
+- El NIF y el domicilio (calle y población) del titular figuran en el documento: sin ellos, 400
+  `gasto.documento_sin_nif` o `gasto.documento_sin_domicilio` («complétalo en su ficha»).
+- El recibo solo admite un tipo de IVA de clase *compensación agraria* (`REAGP12`, `REAGP105`): con otro, 400
+  `gasto.recibo_sin_compensacion`.
+- El número sale de `IServicioNumeracion` con el tipo del documento, el ejercicio de la fecha de la compra y el prefijo
+  de la serie asignada al proveedor o a la empresa (`IResolverSerie`), o `RC`/`AF` si no hay ninguna: `RC2026/000001`.
+  Se asigna al registrar, también si el gasto queda pendiente de aprobación; si luego se rechaza o se anula, el número
+  queda en el gasto anulado y la serie no tiene huecos.
+- **Lugar de la operación** (`LugarOperacion`, hasta 120 caracteres; `gasto.lugar_largo`): sin indicar, la población
+  del titular.
+- La referencia contable es `Recibo {nº} · {concepto}` o `Autofra. {nº} · {concepto}`.
+
+**Lo que queda fijo**
+- El nº (409 `gasto.numero_documento_expedido`), el proveedor y la fecha (409 `gasto.documento_expedido_fijo`): cambiarlos
+  es expedir otro documento, así que se anula el gasto y se registra de nuevo. El concepto, el lugar y la forma de pago
+  se siguen corrigiendo.
+- Un gasto sin documento no se pasa a un proveedor o a una fecha que lo requieren (409 `gasto.requiere_documento`).
+
+**Firma del titular o conformidad del proveedor** (`FirmadoEn`)
+- La compensación solo se deduce con el **original firmado** por el titular (y pagado); la autofactura necesita la
+  aceptación del proveedor. `POST /gastos/{id}/firma` con `{ "fecha": … }` (sin fecha, hoy) la anota; `DELETE` la quita.
+- No anterior a la fecha del documento (`gasto.firma_anterior`), ni posterior a hoy (`gasto.firma_futura`), ni en un
+  gasto anulado (409 `gasto.anulado`). Un gasto sin documento no tiene firma (409 `gasto.sin_documento`).
+
+**Impreso** (`GET /gastos/{id}/pdf`, QuestPDF, `IGeneradorPdfDocumentoCompra`)
+- Dos páginas: *original para la empresa adquirente* y *duplicado para el titular de la explotación* (recibo), o
+  *ejemplar para el proveedor* y *ejemplar para el destinatario* (autofactura).
+- **Recibo**: serie y número, fecha, empresa que lo expide, titular (nombre, NIF, domicilio y nº de socio si lo es),
+  producto entregado, lugar y fecha de la entrega, precio, % e importe de la compensación, retención de IRPF con su
+  clave, total a percibir, el texto legal y la firma del titular («Firmado el …» si consta).
+- **Autofactura**: el proveedor como emisor, la mención «Facturación por el destinatario», destinatario, base, IVA,
+  retención, total, lugar de la operación y la conformidad del proveedor («Aceptada el …»).
+- Un gasto anulado se imprime con la marca **ANULADO**; uno sin documento da 409 `gasto.sin_documento`.
+
+**Efectos fiscales.** El 303 (casilla 42), el 390 (casillas 60 y 61), el SII de recibidas (tipo F6 y clave 02 con los
+importes de la compensación) y el libro de recibidas se completan en T7d3b.
+
 ## Vencimientos (T6c2a)
 
 Un gasto se paga en uno o varios **plazos** (`VencimientoGasto`: número, fecha e importe; tabla
@@ -98,6 +151,9 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 | `PUT` | `/gastos/{id}` | permiso `gasto.gestionar` | Modifica datos **no contables** (concepto, fecha, proveedor, nº y NIF de la factura, clave de retención, forma de pago). **Parcial**: lo que no se envía se conserva. Los importes no se editan. Recalcula los plazos si cambian la fecha, el proveedor o la forma. |
 | `POST` | `/gastos/{id}/anular` | permiso `gasto.gestionar` | Anula el gasto y **revierte su contabilización**. **409** si tiene pagos. |
 | `DELETE` | `/gastos/{id}` | permiso `gasto.gestionar` | Elimina un gasto anulado o pendiente de aprobación (sin pagos). **204** |
+| `GET` | `/gastos/{id}/pdf` | permiso `gasto.leer` | Recibo de compensación o autofactura (original y duplicado). **409** `gasto.sin_documento` si no tiene. |
+| `POST` | `/gastos/{id}/firma` | permiso `gasto.gestionar` | Anota la firma del titular (o la conformidad del proveedor) con `{ "fecha": … }`; sin fecha, hoy. |
+| `DELETE` | `/gastos/{id}/firma` | permiso `gasto.gestionar` | Quita la firma anotada por error. |
 
 ### Ciclo de vida y reversión contable
 
@@ -119,7 +175,9 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
 
 ## Persistencia
 
-Esquema **`gastos`**, tabla `gasto` (RLS por empresa) con `forma_pago_id` y `fecha_vencimiento`, y
+Esquema **`gastos`**, tabla `gasto` (RLS por empresa) con `forma_pago_id`, `fecha_vencimiento` y, desde la migración
+`DocumentoExpedidoEnGasto` (T7d3a), `documento_expedido` (`ReciboCompensacion`/`Autofactura`), `lugar_operacion` y
+`firmado_en`, y
 tabla `vencimiento_gasto` (`gasto_id` con borrado en cascada e índice). Repositorio con escritura
 (`IRepositorioGastos`) y consultas (`IConsultaGastos`), que usan Tesorería e Informes. Las vistas
 (`GastoDto`) llevan `formaPagoId`, `fechaVencimiento` y `vencimientos`.
@@ -136,6 +194,11 @@ tabla `vencimiento_gasto` (`gasto_id` con borrado en cascada e índice). Reposit
   proveedor; nº demasiado largo → 400; recepción, pedido de compra e importación llevan el nº al
   gasto; un concepto de 160 caracteres llega a la cola de contabilización.
 
+- **Recibo de compensación y autofactura (T7d3a)**: unitarios `GastoDocumentoExpedidoTests` (21: expedir una sola vez,
+  nº, proveedor y fecha fijos, firma entre la fecha del documento y hoy, anulado, qué documento toca y qué necesita) y
+  dos de `ProveedorDeAgricultorTests` (domicilio tomado del agricultor); integración `DocumentosCompraEndpointsTests` (9:
+  numeración RC y serie asignada, validaciones, autofactura desde la fecha del acuerdo, bloqueos de la edición, firma,
+  búsqueda por documento y pendientes, PDF, aislamiento por empresa); React `documentos-compra.test.tsx` (10).
 - **Vencimientos (T6c2a)**: `GastoVencimientosTests` (9: plazos que suman el total, días de pago,
   contado, regenerar, reparto de lo pagado, vista sin plazos) y `PlazosPagoTests` en Organización (8);
   integración `VencimientosGastoTests` (10: forma habitual, condiciones de la empresa, días sin forma,
@@ -148,6 +211,22 @@ Alta y edición del gasto con **Nº de la factura del proveedor**, **NIF del pro
 lo da la ficha) y **Clave de retención** (si hay IRPF). Al elegir un proveedor de ficha se precargan
 su NIF, su IRPF y su clave. La lista enseña «Fra. {nº}» bajo el concepto y el NIF bajo el proveedor,
 y se puede buscar por ambos.
+
+**Recibo de compensación y autofactura (T7d3a).**
+- **React (Gastos).**
+  - En el alta, con un agricultor del REAGP (o con acuerdo de autofacturación en la fecha) el nº de factura se cambia
+    por el campo de solo lectura «Documento» (*Recibo de compensación* o *Autofactura*), aparece «Lugar de la entrega»
+    con una nota que explica quién expide el documento, y el recibo rotula «Precio (€)», «Compensación» y «Fecha de la
+    compra». Al registrar, el aviso da el número asignado.
+  - La lista enseña «Recibo {nº}» o «Autofra. {nº}» y la marca «Sin firmar» o «Sin conformidad»; el filtro «Tipo de
+    documento» separa recibos, autofacturas y pendientes de firma.
+  - El detalle enseña el estado de la firma y el lugar, **Imprimir recibo/autofactura** y, según el caso, la fecha y
+    **Anotar firma/conformidad** o **Quitar firma**. En la edición, el nº y la fecha quedan bloqueados (con la nota de
+    por qué) y se corrige el lugar.
+- **Clásica (Gastos).** Filtro por documento, referencia y marca de firma en la lista, botones Imprimir y Firma; el alta
+  oculta el nº y pide el lugar cuando toca; «Editar gasto» enseña el bloque del documento (imprimir, anotar y quitar la
+  firma) y bloquea nº, fecha y proveedor.
+- **Ficha del agricultor.** Pestaña **Recibos** (REAGP) o **Compras** (régimen general) con lo que se le ha comprado.
 
 **Forma de pago y vencimientos (T6c2a).**
 - **React (Gastos).**

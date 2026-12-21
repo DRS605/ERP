@@ -5,6 +5,7 @@ import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from 
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
+import { ComprasAgricultor } from "../components/ComprasAgricultor";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import { dia } from "../lib/format";
@@ -504,6 +505,15 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
         />
       ),
     },
+    ...(editando?.proveedorId && sesion.tienePermiso("gasto.leer")
+      ? [
+          {
+            id: "compras",
+            titulo: editando.regimen === "General" ? "Compras" : "Recibos",
+            contenido: <ComprasAgricultor proveedorId={editando.proveedorId} reagp={editando.regimen !== "General"} />,
+          },
+        ]
+      : []),
     {
       id: "notas",
       titulo: "Notas",

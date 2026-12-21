@@ -57,6 +57,7 @@
     input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--field-line); border-radius: var(--radius); background: var(--field); font-size: 14px; color: var(--ink); outline: none; transition: border-color .15s, box-shadow .15s, background .15s; }
     input:hover, select:hover, textarea:hover { border-color: #cbd5e1; }
     :root[data-theme="dark"] input:hover, :root[data-theme="dark"] select:hover, :root[data-theme="dark"] textarea:hover { border-color: #334155; }
+    input:disabled, select:disabled, textarea:disabled { background: var(--band); color: var(--muted); cursor: not-allowed; }
     input:focus, select:focus, textarea:focus { border-color: var(--accent-ink); background: var(--surface); box-shadow: 0 0 0 2px rgba(29,85,192,.16); }
     select { appearance: none; -webkit-appearance: none; -moz-appearance: none; cursor: pointer; padding-right: 38px;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -1956,6 +1957,18 @@
       if(imprimir&&w){ w.addEventListener("load",()=>{ try{ w.focus(); w.print(); }catch{} }); }
       setTimeout(()=>URL.revokeObjectURL(u),60000); }
     async function pedidoVentaPdf(id){ try{ await abrirPdfRuta(`/pedidos-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
+    // Recibo de compensación del REAGP (al agricultor que no factura) o autofactura (con acuerdo de autofacturación) que
+    // expide la empresa por una compra: su número lo pone la serie de la empresa al registrar el gasto.
+    function docCompraPara(p, fecha){ if(!p) return null; if(p.regimenIva==="Agricultura") return "ReciboCompensacion";
+      return p.autofacturacionDesde && fecha && p.autofacturacionDesde<=fecha ? "Autofactura" : null; }
+    function refDocCompra(g){ if(!g.numeroFacturaProveedor) return "";
+      return (g.documentoExpedido==="ReciboCompensacion"?"Recibo ":g.documentoExpedido==="Autofactura"?"Autofra. ":"Fra. ")+g.numeroFacturaProveedor; }
+    function docCompraSinFirmar(g){ return !!g.documentoExpedido && !g.firmadoEn && g.estado!=="Anulado"; }
+    async function docCompraPdf(id){ try{ await abrirPdfRuta(`/gastos/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
+    async function docCompraFirma(id, quitar){
+      try{ await api(`/gastos/${id}/firma`, quitar?{method:"DELETE"}:{method:"POST",body:JSON.stringify({fecha:val("eg_ffirma")||null})});
+        toast(quitar?"Firma quitada.":"Firma anotada.","ok"); cerrarModal(); if(vista==="gastos") vGastos(); }
+      catch(e){ toast(e.message,"err"); } }
     async function pedidoVentaEmail(id){ await enviarDocumentoVenta("pedidos-venta", id, "pedido"); }
     async function albaranVentaPdf(id){ try{ await abrirPdfRuta(`/albaranes-venta/${id}/pdf`); }catch(e){ toast(e.message,"err"); } }
     async function albaranVentaEmail(id){ await enviarDocumentoVenta("albaranes-venta", id, "albarán"); }
@@ -2714,19 +2727,32 @@
       const [provs,claves,formas]=await Promise.all([api("/proveedores").catch(()=>[]),clavesRetencion(),api("/formas-pago?uso=pagos").catch(()=>[])]);
       _cacheFormasPago=(formas||[]).filter(f=>f.activo||f.id===g.formaPagoId);
       const opts=`<option value="">— Texto libre —</option>`+provs.map(p=>`<option value="${p.id}"${p.id===g.proveedorId?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
+      // Recibo o autofactura expedidos: su número, fecha y proveedor los fijó la serie; se anota la firma y se imprime.
+      const doc=g.documentoExpedido, fijo=doc?" disabled":"", hoyF=new Date().toISOString().slice(0,10);
+      const bloqueDoc=doc?`<div class="card" style="padding:10px 12px;margin:8px 0">
+           <strong>${doc==="Autofactura"?"Autofactura":"Recibo de compensación"} ${cpEscapar(g.numeroFacturaProveedor||'')}</strong>
+           ${g.firmadoEn?` <span class="pill ok">${doc==="Autofactura"?"Aceptada":"Firmado"} el ${fdate(g.firmadoEn)}</span>`:` <span class="pill wait">${doc==="Autofactura"?"Sin conformidad del proveedor":"Sin la firma del titular"}</span>`}
+           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+             <button class="btn small ghost" onclick="docCompraPdf('${g.id}')">Imprimir</button>
+             ${g.estado==="Anulado"?"":g.firmadoEn?`<button class="btn small ghost" onclick="docCompraFirma('${g.id}',true)">Quitar firma</button>`
+               :`<input id="eg_ffirma" type="date" value="${hoyF}" min="${(g.fecha||'').slice(0,10)}" style="width:auto"/><button class="btn small" onclick="docCompraFirma('${g.id}',false)">${doc==="Autofactura"?"Anotar conformidad":"Anotar firma"}</button>`}
+           </div>
+           <label>Lugar de la entrega</label><input id="eg_lugar" maxlength="120" value="${cpEscapar(g.lugarOperacion||'')}"/>
+           <div class="sub" style="font-size:12px;margin-top:4px">El número, la fecha y el proveedor los fija la serie de la empresa: para cambiarlos, anula el gasto y regístralo de nuevo.</div></div>`:"";
       abrir("Editar gasto · "+cpEscapar(g.concepto),
-        `<label>Concepto</label><input id="eg_concepto" value="${(g.concepto||'').replace(/"/g,'&quot;')}"/>
-         <div class="grid2"><div><label>Fecha</label><input id="eg_fecha" type="date" value="${(g.fecha||'').slice(0,10)}"/></div>
-           <div><label>Proveedor (lista)</label><select id="eg_provid">${opts}</select></div></div>
-         <label>o nombre del proveedor</label><input id="eg_provtxt" value="${cpEscapar(g.proveedorTexto||'')}"/>
-         <div class="grid2"><div><label>Nº de la factura del proveedor</label><input id="eg_num" maxlength="60" value="${cpEscapar(g.numeroFacturaProveedor||'')}"/></div>
+        `<label>Concepto</label><input id="eg_concepto" value="${(g.concepto||'').replace(/"/g,'&quot;')}"/>${bloqueDoc}
+         <div class="grid2"><div><label>Fecha</label><input id="eg_fecha" type="date" value="${(g.fecha||'').slice(0,10)}"${fijo}/></div>
+           <div><label>Proveedor (lista)</label><select id="eg_provid"${fijo}>${opts}</select></div></div>
+         <label>o nombre del proveedor</label><input id="eg_provtxt" value="${cpEscapar(g.proveedorTexto||'')}"${fijo}/>
+         <div class="grid2"><div><label>${doc?"Nº del documento":"Nº de la factura del proveedor"}</label><input id="eg_num" maxlength="60" value="${cpEscapar(g.numeroFacturaProveedor||'')}"${fijo}/></div>
            <div><label>NIF del proveedor</label><input id="eg_nif" maxlength="20" value="${cpEscapar(g.proveedorNif||'')}"/></div></div>
          ${g.porcentajeIrpf>0?`<label>Clave de retención (retención del ${g.porcentajeIrpf}%)</label><select id="eg_clave">${claveRetOpts(claves,g.claveRetencion||"G01")}</select>`:''}
          <label>Forma de pago</label>${formaPagoSel("eg_forma",g.formaPagoId||"")}
          <div class="sub" style="font-size:12px;margin-top:4px">Vence: ${plazosGastoTexto(g)}. Al cambiar la fecha, el proveedor o la forma de pago se recalculan los plazos.</div>
          <p class="muted" style="font-size:12px;margin-top:10px">Los importes (base, IVA, IRPF) no se editan aquí: para cambiarlos, anula el gasto y vuelve a registrarlo.</p>`,
         async()=>{ const provId=val("eg_provid")||null;
-          const cuerpo={concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null),numeroFacturaProveedor:val("eg_num")||null,proveedorNif:val("eg_nif")||null,formaPagoId:val("eg_forma")||null};
+          const cuerpo=doc?{concepto:val("eg_concepto"),proveedorNif:val("eg_nif")||null,formaPagoId:val("eg_forma")||null,lugarOperacion:val("eg_lugar")||null}
+            :{concepto:val("eg_concepto"),fecha:val("eg_fecha"),proveedorId:provId,proveedorTexto:provId?null:(val("eg_provtxt")||null),numeroFacturaProveedor:val("eg_num")||null,proveedorNif:val("eg_nif")||null,formaPagoId:val("eg_forma")||null};
           if(document.getElementById("eg_clave")) cuerpo.claveRetencion=val("eg_clave");
           await api("/gastos/"+id,{method:"PUT",body:JSON.stringify(cuerpo)});
           toast("Gasto actualizado.","ok"); if(vista==="pagos") vPagos(); else if(vista==="gastos") vGastos(); });
@@ -4252,6 +4278,7 @@
         filtros:[
           {id:"g_txt",param:"texto",tipo:"texto",label:"Buscar",ancho:"220px"},
           {id:"g_est",param:"estado",tipo:"select",label:"Estado",opciones:[["","Todos"],["Registrado","Registrado"],["PendienteAprobacion","Pendiente de aprobación"],["Anulado","Anulado"]]},
+          {id:"g_doc",param:"documento",tipo:"select",label:"Documento",opciones:[["","Todos"],["ReciboCompensacion","Recibos REAGP"],["Autofactura","Autofacturas"]]},
           {id:"g_des",param:"desde",tipo:"fecha",label:"Desde"},
           {id:"g_has",param:"hasta",tipo:"fecha",label:"Hasta"},
           {id:"g_min",param:"importeMin",tipo:"numero",label:"Importe ≥",ancho:"110px"},
@@ -4259,7 +4286,7 @@
         ],
         cabecera:`<tr><th>Concepto</th><th>Proveedor</th><th>Fecha</th><th>Vence</th><th class="num">Base</th><th class="num">Total</th><th class="right">Estado</th></tr>`,
         fila:g=>`<tr>`
-          +`<td><strong>${cpEscapar(g.concepto)}</strong>${g.numeroFacturaProveedor?`<div class="sub" style="font-size:12px">Fra. ${cpEscapar(g.numeroFacturaProveedor)}</div>`:''}</td>`
+          +`<td><strong>${cpEscapar(g.concepto)}</strong>${g.numeroFacturaProveedor?`<div class="sub" style="font-size:12px">${cpEscapar(refDocCompra(g))}${docCompraSinFirmar(g)?` <span class="pill wait">${g.documentoExpedido==="Autofactura"?"Sin conformidad":"Sin firmar"}</span>`:''}${g.documentoExpedido?` <button class="btn small ghost" onclick="event.stopPropagation();docCompraPdf('${g.id}')">Imprimir</button>${g.estado==="Registrado"?` <button class="btn small ghost" onclick="event.stopPropagation();modalEditarGasto('${g.id}')">${g.firmadoEn?"Abrir":"Firma"}</button>`:''}`:''}</div>`:''}</td>`
           +`<td>${g.proveedorTexto?_cliCell(g.proveedorTexto,g.proveedorNif||''):'<span class="muted">—</span>'}</td>`
           +`<td class="muted">${fdate(g.fecha)}</td>`
           +`<td class="muted">${fdate(plazosGasto(g)[0].fecha)}${plazosGasto(g).length>1?`<div class="sub" style="font-size:11px">${plazosGasto(g).length} plazos</div>`:''}</td>`
@@ -6734,20 +6761,29 @@
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo gasto",`<label>Concepto</label><input id="g_conc"/>
-        <div class="grid2"><div><label>Proveedor</label><select id="g_prov" onchange="gIrpfProveedor()">${opts}</select></div><div><label>Fecha de la factura</label><input id="g_fecha" type="date" value="${hoy}"/></div></div>
-        <div class="grid2"><div><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="g_num" maxlength="60"/></div><div><label>NIF del proveedor <span class="tip" data-tip="Se toma de la ficha del proveedor; escríbelo si el proveedor no está dado de alta o su ficha no lo tiene.">i</span></label><input id="g_nif" maxlength="20"/></div></div>
+        <div class="grid2"><div><label>Proveedor</label><select id="g_prov" onchange="gIrpfProveedor()">${opts}</select></div><div><label>Fecha de la factura</label><input id="g_fecha" type="date" value="${hoy}" onchange="gDocCompra()"/></div></div>
+        <div id="g_docwrap" style="display:none"><label>Lugar de la entrega</label><input id="g_lugar" maxlength="120"/><div class="sub" id="g_docnota" style="font-size:12px;margin-top:4px"></div></div>
+        <div class="grid2"><div id="g_numwrap"><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="g_num" maxlength="60"/></div><div><label>NIF del proveedor <span class="tip" data-tip="Se toma de la ficha del proveedor; escríbelo si el proveedor no está dado de alta o su ficha no lo tiene.">i</span></label><input id="g_nif" maxlength="20"/></div></div>
         <div class="grid2"><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div><div><label>IVA</label><select id="g_iva" data-nocombo>${ivaCompraOpts(tiposIva,"IVA21")}</select></div></div>
         <div class="grid2"><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF del gasto (p. ej. alquileres 19%, servicios profesionales 15%). Se descuenta del pago al proveedor.">i</span></label><input id="g_irpf" type="number" min="0" max="100" step="0.01" value="0"/></div></div>
         <div class="grid2"><div><label>Clave de retención <span class="tip" data-tip="Decide en qué modelo se declara la retención: 111 y 190 (G profesionales, H agrícolas) o 115 (alquiler). Solo cuenta si hay retención.">i</span></label><select id="g_clave" data-nocombo>${claveRetOpts(claves,"G01")}</select></div><div></div></div>
         <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa el gasto (análisis por actividad y libros de IVA soportado por actividad).">i</span></label><select id="g_actividad">${actOpts}</select></div><div></div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
-        async()=>{ const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,numeroFacturaProveedor:val("g_num")||null,proveedorNif:val("g_nif")||null,claveRetencion:val("g_clave")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),fecha:val("g_fecha")||null,porcentajeIrpf:Number(val("g_irpf"))||0,actividadNegocioId:val("g_actividad")||null,formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
+        async()=>{ const _doc=gDocCompra(); const _g=await api("/gastos",{method:"POST",body:JSON.stringify({concepto:val("g_conc"),proveedorId:val("g_prov")||null,numeroFacturaProveedor:_doc?null:(val("g_num")||null),lugarOperacion:_doc?(val("g_lugar")||null):null,proveedorNif:val("g_nif")||null,claveRetencion:val("g_clave")||null,baseImponible:Number(val("g_base")),codigoIva:val("g_iva"),fecha:val("g_fecha")||null,porcentajeIrpf:Number(val("g_irpf"))||0,actividadNegocioId:val("g_actividad")||null,formaPagoId:val("g_forma")||null,centroCosteId:(document.getElementById("g_centro")||{}).value||null})}); if(_g&&_g.avisoRiesgo) toast(_g.avisoRiesgo,"err"); else if(_g&&_g.documentoExpedido) toast(`Gasto registrado con ${_g.documentoExpedido==="Autofactura"?"la autofactura":"el recibo de compensación"} ${_g.numeroFacturaProveedor}.`,"ok"); await cpGuardar("gasto", _g&&_g.id, "cpg"); vGastos(); });
       cpCargar("gasto", null, "g_cp", "cpg"); }
+    // Al agricultor del REAGP o al proveedor con autofacturación la empresa le expide el documento: no se pide su nº.
+    function gDocCompra(){ const sel=document.getElementById("g_prov"); if(!sel) return null;
+      const p=(window._cacheProvGasto||[]).find(x=>x.id===sel.value), doc=docCompraPara(p,val("g_fecha"));
+      const num=document.getElementById("g_numwrap"), w=document.getElementById("g_docwrap"), nota=document.getElementById("g_docnota");
+      if(num) num.style.visibility=doc?"hidden":""; if(w) w.style.display=doc?"":"none";
+      if(nota) nota.textContent=doc==="ReciboCompensacion"?"Está en el REAGP y no factura: la empresa le expide el recibo de compensación con su serie al registrar, para que lo firme. Sin lugar, el de su población."
+        :doc==="Autofactura"?"Hay acuerdo de autofacturación: la empresa expide su factura con la serie de autofacturas al registrar. Sin lugar, el de su población.":"";
+      return doc; }
     // Precarga del proveedor su IVA (el de su régimen o su IVA por defecto), su retención de IRPF, su clave y su
     // NIF; se pueden cambiar en este gasto.
     function gIrpfProveedor(){ const sel=document.getElementById("g_prov"), inp=document.getElementById("g_irpf"); if(!sel||!inp) return;
       const p=(window._cacheProvGasto||[]).find(x=>x.id===sel.value); inp.value=(p&&p.porcentajeIrpfDefecto)||0;
       if(p) ponerIvaCompra("g_iva",ivaCompraProveedor(p,window._tiposIvaGasto)||"IVA21");
-      const clave=document.getElementById("g_clave"); if(clave) clave.value=(p&&p.claveRetencion)||"G01";
+      const clave=document.getElementById("g_clave"); if(clave) clave.value=(p&&p.claveRetencion)||"G01"; gDocCompra();
       const nif=document.getElementById("g_nif"); if(nif) nif.value=p?(p.nifFiscal||p.nifIva||""):""; }
     async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);

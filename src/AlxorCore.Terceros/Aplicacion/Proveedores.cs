@@ -17,11 +17,13 @@ public sealed record ProveedorDto(
     decimal DescuentoProntoPago = 0m, CondicionPortes Portes = CondicionPortes.NoAplica, string? Incoterm = null, Guid? TransportistaHabitualId = null,
     int? PlazoEntregaDias = null, decimal? PedidoMinimo = null, string? ObservacionesDocumentos = null, string? Observaciones = null,
     RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false,
-    TipoAcreedor? TipoAcreedor = null, DateTimeOffset? FechaBaja = null, Guid? AgricultorId = null, string? AgricultorNombre = null)
+    TipoAcreedor? TipoAcreedor = null, DateTimeOffset? FechaBaja = null, Guid? AgricultorId = null, string? AgricultorNombre = null,
+    DateOnly? AutofacturacionDesde = null)
 {
     /// <summary>
     /// Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto) y
-    /// <paramref name="agricultor"/>, el agricultor al que se le compra con esta ficha (lleva su parte fiscal).
+    /// <paramref name="agricultor"/>, el agricultor al que se le compra con esta ficha (lleva su parte fiscal y, si está en
+    /// régimen general con acuerdo de autofacturación, la fecha desde la que la empresa le expide las facturas).
     /// </summary>
     public static ProveedorDto Desde(Proveedor p, string? iban = null, Agricultor? agricultor = null) => new(
         p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
@@ -29,7 +31,8 @@ public sealed record ProveedorDto(
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
         p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn,
         p.DescuentoProntoPago, p.Portes, p.Incoterm, p.TransportistaHabitualId, p.PlazoEntregaDias, p.PedidoMinimo, p.ObservacionesDocumentos, p.Observaciones,
-        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor, p.FechaBaja, agricultor?.Id, agricultor?.Nombre);
+        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor, p.FechaBaja, agricultor?.Id, agricultor?.Nombre,
+        agricultor is { Regimen: RegimenAgricultor.General } ? agricultor.AutofacturacionDesde : null);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>

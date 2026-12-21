@@ -435,6 +435,25 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>
+    /// Pone el <paramref name="domicilio"/> del agricultor al que se le compra con esta ficha si la ficha no tiene
+    /// (ni calle ni población): figura en el recibo de compensación y en la autofactura. Un domicilio propio no se toca.
+    /// </summary>
+    public bool CompletarDomicilioDeAgricultor(Direccion domicilio, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(domicilio);
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!string.IsNullOrWhiteSpace(Direccion.Calle) || !string.IsNullOrWhiteSpace(Direccion.Poblacion)
+            || (string.IsNullOrWhiteSpace(domicilio.Calle) && string.IsNullOrWhiteSpace(domicilio.Poblacion)))
+        {
+            return false;
+        }
+
+        Direccion = domicilio;
+        ActualizadoEn = reloj.AhoraUtc;
+        return true;
+    }
+
     /// <summary>Clasifica el proveedor en una actividad de negocio (null o vacío = sin actividad).</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;

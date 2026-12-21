@@ -79,6 +79,7 @@ builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCor
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IReferenciasCondicionesTercero, AlxorCore.Api.Comun.ReferenciasCondicionesTercero>();
 builder.Services.AddScoped<AlxorCore.Terceros.Aplicacion.IFamiliasArticulo, AlxorCore.Api.Comun.FamiliasArticulo>();
 builder.Services.AddScoped<AlxorCore.Api.Comun.LiquidacionesComisiones>();
+builder.Services.AddScoped<AlxorCore.Api.Comun.ImpresoDocumentoCompra>();
 
 // Avisos de la operación (p. ej. el aviso puesto en la ficha de un tercero): viajan en la cabecera X-Avisos.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IAvisosPeticion, AlxorCore.Nucleo.Aplicacion.AvisosPeticion>();

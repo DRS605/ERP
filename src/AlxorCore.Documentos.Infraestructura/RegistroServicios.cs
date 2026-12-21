@@ -19,6 +19,7 @@ public static class RegistroServicios
         servicios.AddScoped<IGeneradorPdfFactura, GeneradorPdfFacturaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfPresupuesto, GeneradorPdfPresupuestoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfCartaPorte, GeneradorPdfCartaPorteQuestPdf>();
+        servicios.AddScoped<IGeneradorPdfDocumentoCompra, GeneradorPdfDocumentoCompraQuestPdf>();
         servicios.AddScoped<IGeneradorPdfMandato, GeneradorPdfMandatoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfLiquidacionComisiones, GeneradorPdfLiquidacionComisionesQuestPdf>();
         servicios.AddScoped<IGeneradorPdfPedidoVenta, GeneradorPdfPedidoVentaQuestPdf>();

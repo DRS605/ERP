@@ -1265,6 +1265,36 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     `AgricultoresEndpointsTests` (13); React `agricultores.test.tsx` (10).
   - *Sigue:* T7d3, el recibo de compensación del REAGP (autofactura con serie y PDF) y sus efectos en el
     303, el SII y los modelos 111 y 190.
+- **T7d3a · Recibo de compensación del REAGP y autofactura.** (T7d3 se parte en dos: T7d3a, el documento;
+  T7d3b, sus efectos fiscales.)
+  - *Antes:*
+    - la compra al agricultor del REAGP se registraba como un gasto con un «nº de factura» que tecleaba el
+      usuario, sin numeración de la empresa, sin impreso y sin constancia de la firma del titular, que es lo
+      que permite deducir la compensación;
+    - la autofacturación era solo una fecha en la ficha del agricultor: nada la usaba;
+    - la ficha de proveedor creada desde el agricultor no llevaba su domicilio.
+  - *Ahora:*
+    - **Documento expedido por la empresa** (`Gasto.DocumentoExpedido`): recibo de compensación al agricultor
+      del REAGP y autofactura al de régimen general con acuerdo vigente en la fecha de la compra.
+    - **Numeración con serie** (`TipoDocumento.ReciboCompensacion` y `Autofactura`), asignable por proveedor o
+      empresa en *Series* y en las condiciones del proveedor; sin asignar, `RC` y `AF`.
+    - **Validaciones**: sin nº tecleado, con NIF y domicilio del titular, el recibo solo con compensación.
+    - **Fijo** el nº, el proveedor y la fecha; se corrigen el concepto y el **lugar de la operación**.
+    - **Firma** del titular o conformidad del proveedor con su fecha, anotada y quitada desde el gasto.
+    - **Impreso** con original y duplicado (QuestPDF) y el texto legal; marca ANULADO.
+    - **Búsqueda** por documento y pendientes de firma; referencia contable «Recibo …»/«Autofra. …».
+    - **Pantallas**: Gastos React (alta, lista con filtro, detalle con firma e impreso, edición bloqueada),
+      pestaña *Recibos*/*Compras* en la ficha del agricultor, tipos nuevos en *Series* y en las condiciones del
+      proveedor, y la clásica (lista, alta y «Editar gasto»).
+    - La firma y el impreso solo actúan sobre gastos de la empresa activa.
+    - **Domicilio** del agricultor copiado a su ficha de proveedor si no tenía.
+    - **Demo**: el recibo `RC{año}/000001` del socio, firmado, y la autofactura `AF{año}/000001` de la SAT,
+      pendiente de conformidad.
+    - Migración `DocumentoExpedidoEnGasto`.
+  - *Tests:* unitarios `GastoDocumentoExpedidoTests` (21) y `ProveedorDeAgricultorTests` (+2); integración
+    `DocumentosCompraEndpointsTests` (9); React `documentos-compra.test.tsx` (10) y `agricultores.test.tsx` (+3).
+  - *Sigue:* T7d3b, efectos fiscales: 303 casilla 42, 390 casillas 60 y 61, SII de recibidas F6 con clave 02 y
+    los importes de la compensación, libro de recibidas, y comprobar las claves H en el 111 y el 190.
 
 ## Hecho y pusheado (últimos incrementos)
 

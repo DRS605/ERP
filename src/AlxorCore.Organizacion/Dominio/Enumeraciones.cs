@@ -90,6 +90,18 @@ public enum TipoDocumento
 
     /// <summary>Albarán de venta (entrega).</summary>
     AlbaranVenta = 8,
+
+    /// <summary>
+    /// Recibo de compensación del régimen especial de la agricultura, ganadería y pesca (REAGP): lo expide la empresa
+    /// al comprar a un agricultor del REAGP, que no factura, y lo firma el titular de la explotación.
+    /// </summary>
+    ReciboCompensacion = 9,
+
+    /// <summary>
+    /// Factura expedida por la empresa en nombre de su proveedor (facturación por el destinatario o autofactura),
+    /// con serie propia, cuando hay acuerdo de autofacturación con él.
+    /// </summary>
+    Autofactura = 10,
 }
 
 /// <summary>Ámbito al que se asigna una serie: la empresa (por defecto) o un tercero concreto.</summary>

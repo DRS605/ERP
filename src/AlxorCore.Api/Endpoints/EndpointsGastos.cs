@@ -25,7 +25,7 @@ public static class EndpointsGastos
             .RequierePermiso(Permisos.GastoLeer);
 
         gastos.MapGet("/buscar", BuscarAsync)
-            .WithSummary("Busca gastos con filtros (texto, estado, fechas, importe, proveedor) y paginación.")
+            .WithSummary("Busca gastos con filtros (texto, estado, fechas, importe, proveedor, recibo REAGP o autofactura y sin firmar) y paginación.")
             .RequierePermiso(Permisos.GastoLeer);
 
         gastos.MapGet("/{id:guid}", ObtenerAsync)
@@ -39,6 +39,18 @@ public static class EndpointsGastos
         gastos.MapPut("/{id:guid}", ModificarAsync)
             .WithSummary("Modifica los datos no contables de un gasto (concepto, fecha, proveedor, nº y NIF de su factura, clave de retención). Actualización parcial: lo que no se envía se conserva.")
             .Accepts<ModificarGastoComando>("application/json")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        gastos.MapGet("/{id:guid}/pdf", PdfAsync)
+            .WithSummary("Imprime el recibo de compensación del REAGP o la autofactura que la empresa expidió por el gasto (original y duplicado).")
+            .RequierePermiso(Permisos.GastoLeer);
+
+        gastos.MapPost("/{id:guid}/firma", FirmarAsync)
+            .WithSummary("Anota que el titular firmó el recibo de compensación (o el proveedor aceptó la autofactura). Sin fecha, hoy.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        gastos.MapDelete("/{id:guid}/firma", QuitarFirmaAsync)
+            .WithSummary("Quita la constancia de la firma del recibo o de la aceptación de la autofactura.")
             .RequierePermiso(Permisos.GastoGestionar);
 
         gastos.MapPost("/{id:guid}/anular", AnularAsync)
@@ -67,6 +79,42 @@ public static class EndpointsGastos
         }
 
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+    }
+
+    /// <summary>Cuerpo para anotar la firma: la fecha en que firmó el titular (vacía = hoy).</summary>
+    public sealed record PeticionFirma(DateOnly? Fecha = null);
+
+    private static async Task<IResult> PdfAsync(Guid id, IContextoEmpresa contexto, ImpresoDocumentoCompra caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        return r.EsCorrecto
+            ? Results.File(r.Valor.Contenido, "application/pdf", r.Valor.NombreArchivo)
+            : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> FirmarAsync(Guid id, PeticionFirma? peticion, IContextoEmpresa contexto, FirmaDocumentoGasto caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.FirmarAsync(contexto.EmpresaId.Value, id, peticion?.Fecha, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> QuitarFirmaAsync(Guid id, IContextoEmpresa contexto, FirmaDocumentoGasto caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.QuitarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> AnularAsync(Guid id, IContextoEmpresa contexto, AnularGasto caso, CancellationToken ct)
@@ -102,14 +150,14 @@ public static class EndpointsGastos
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, BuscarGastos caso,
         string? texto, string? estado, DateOnly? desde, DateOnly? hasta, decimal? importeMin, decimal? importeMax, Guid? proveedorId,
-        int? pagina, int? tamanoPagina, CancellationToken ct)
+        string? documento, bool? sinFirmar, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var filtro = new FiltroGastos(texto, estado, desde, hasta, importeMin, importeMax, proveedorId);
+        var filtro = new FiltroGastos(texto, estado, desde, hasta, importeMin, importeMax, proveedorId, documento, sinFirmar);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
     }
 

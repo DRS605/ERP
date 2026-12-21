@@ -58,6 +58,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.NumeroFacturaProveedor).HasColumnName("numero_factura_proveedor").HasMaxLength(Gasto.LongitudMaximaNumeroFactura);
         builder.Property(g => g.ProveedorNif).HasColumnName("proveedor_nif").HasMaxLength(Gasto.LongitudMaximaNif);
         builder.Property(g => g.ClaveRetencion).HasColumnName("clave_retencion").HasMaxLength(3);
+        builder.Property(g => g.DocumentoExpedido).HasColumnName("documento_expedido").HasMaxLength(30).HasConversion<string>();
+        builder.Property(g => g.LugarOperacion).HasColumnName("lugar_operacion").HasMaxLength(Gasto.LongitudMaximaLugar);
+        builder.Property(g => g.FirmadoEn).HasColumnName("firmado_en");
         builder.Property(g => g.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(g => g.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(g => g.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -172,6 +175,23 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
         if (filtro.ImporteMax is decimal max)
         {
             consulta = consulta.Where(g => g.Total <= max);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Documento))
+        {
+            if (Enum.TryParse<DocumentoExpedido>(filtro.Documento, ignoreCase: true, out var documento))
+            {
+                consulta = consulta.Where(g => g.DocumentoExpedido == documento);
+            }
+            else if (string.Equals(filtro.Documento, "Expedido", StringComparison.OrdinalIgnoreCase))
+            {
+                consulta = consulta.Where(g => g.DocumentoExpedido != null);
+            }
+        }
+
+        if (filtro.SinFirmar == true)
+        {
+            consulta = consulta.Where(g => g.DocumentoExpedido != null && g.FirmadoEn == null && g.Estado != EstadoGasto.Anulado);
         }
 
         if (filtro.ProveedorId is Guid proveedorId)

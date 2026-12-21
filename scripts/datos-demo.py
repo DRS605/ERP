@@ -429,7 +429,7 @@ def main():
         "poblacion": "Silla", "provincia": "Valencia", "esSocio": True, "numeroSocio": "012", "fechaAlta": f"{anio - 3}-01-15",
         "regimen": "General", "codigoImpuesto": "IVA4", "autofacturacionDesde": f"{anio}-01-01",
         "observaciones": "Acuerdo de autofacturación firmado en la asamblea de diciembre."})
-    llamar("POST", f"/agricultores/{sat['id']}/proveedor", {})  # sin ficha de proveedor: se le crea con su régimen e IVA
+    proveedores["sat"] = llamar("POST", f"/agricultores/{sat['id']}/proveedor", {})["proveedorId"]  # se le crea su ficha de proveedor
     llamar("POST", "/agricultores", {
         "nombre": "Vicent Sorts Ferrer", "nombreComercial": "Granja Les Sorts", "nifFiscal": "33333333P", "calle": "Partida Les Sorts, 18",
         "codigoPostal": "46200", "poblacion": "Paiporta", "provincia": "Valencia", "regimen": "Reagp", "codigoImpuesto": "REAGP105",
@@ -438,6 +438,8 @@ def main():
          "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H03")
 
     # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
+    #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de
+    #     autofacturación, su factura (serie AF): ni uno ni otro llevan nº de factura del proveedor.
     print("Gastos")
     gastos = [
         (1, "Alquiler oficina enero", 400, None, "arrendador"),
@@ -447,11 +449,13 @@ def main():
         (4, "Alquiler oficina abril", 400, None, "arrendador"),
         (4, "Naranja para zumo (campaña)", 1200, None, "agricultor"),
         (5, "Material de oficina", 65, None, "papeleria"),
+        (5, "Tomate de industria (campaña)", 2400, None, "sat"),
         (6, "Asesoría trimestral", 180, None, "asesora"),
         (7, "Publicidad online", 250, "IVA21", None),
         (8, "Formación externa", 300, "IVA21", None),
     ]
     n_gastos = 0
+    expedidos = {}
     for mes, concepto, base, iva, proveedor in gastos:
         if mes > mes_actual:
             continue
@@ -460,10 +464,21 @@ def main():
             cuerpo["codigoIva"] = iva
         if proveedor:
             cuerpo["proveedorId"] = proveedores[proveedor]
-            cuerpo["numeroFacturaProveedor"] = f"{mes:02d}-{n_gastos + 1:03d}"
-        llamar("POST", "/gastos", cuerpo)
+            if proveedor == "agricultor":
+                cuerpo["lugarOperacion"] = "Almacén de la cooperativa, Catarroja"
+            elif proveedor != "sat":
+                cuerpo["numeroFacturaProveedor"] = f"{mes:02d}-{n_gastos + 1:03d}"
+        gasto = llamar("POST", "/gastos", cuerpo)
+        if proveedor in ("agricultor", "sat"):
+            expedidos[proveedor] = gasto
         n_gastos += 1
-    paso(f"{n_gastos} gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retención: 15 %, 19 % ARR, 2 %)")
+    paso(f"{n_gastos} gastos (de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12, IVA4 y su retención: 15 %, 19 % ARR, 2 %)")
+    if "agricultor" in expedidos:
+        recibo = expedidos["agricultor"]
+        llamar("POST", f"/gastos/{recibo['id']}/firma", {"fecha": f"{anio}-04-07"})
+        paso(f"Recibo de compensación {recibo['numeroFacturaProveedor']} a Joaquín Pérez (REAGP 12 %), firmado por él")
+    if "sat" in expedidos:
+        paso(f"Autofactura {expedidos['sat']['numeroFacturaProveedor']} de la SAT Hortícola del Turia (IVA 4 %), pendiente de su conformidad")
 
     # 11) Una factura recurrente (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

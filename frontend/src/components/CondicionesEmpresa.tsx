@@ -65,6 +65,8 @@ export const DOCUMENTOS_SERIE: Record<RolCondiciones, { tipo: string; nombre: st
   proveedor: [
     { tipo: "PedidoCompra", nombre: "Pedidos de compra" },
     { tipo: "AlbaranCompra", nombre: "Albaranes de compra" },
+    { tipo: "ReciboCompensacion", nombre: "Recibos de compensación (REAGP)" },
+    { tipo: "Autofactura", nombre: "Autofacturas" },
   ],
 };
 

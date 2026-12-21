@@ -71,6 +71,11 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva");
 
+                    b.Property<string>("DocumentoExpedido")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("documento_expedido");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -89,9 +94,18 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha_vencimiento");
 
+                    b.Property<DateOnly?>("FirmadoEn")
+                        .HasColumnType("date")
+                        .HasColumnName("firmado_en");
+
                     b.Property<Guid?>("FormaPagoId")
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_id");
+
+                    b.Property<string>("LugarOperacion")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("lugar_operacion");
 
                     b.Property<string>("NumeroFacturaProveedor")
                         .HasMaxLength(60)

@@ -45,6 +45,25 @@ public interface IGeneradorPdfCartaPorte
 }
 
 /// <summary>
+/// Datos del recibo de compensación del REAGP o de la autofactura que la empresa expide por una compra.
+/// <paramref name="Autofactura"/> distingue los dos; el titular es el agricultor o el proveedor (con su domicilio en
+/// una línea), y <paramref name="FirmadoEn"/>, la fecha en que constó su firma o aceptación.
+/// </summary>
+public sealed record DocumentoCompraImpresoDto(
+    bool Autofactura, string Numero, DateOnly Fecha, string? LugarOperacion, string Concepto,
+    string TitularNombre, string? TitularNif, string? TitularDomicilio, string? NumeroSocio,
+    decimal BaseImponible, string CodigoIva, decimal PorcentajeIva, decimal CuotaIva,
+    decimal PorcentajeIrpf, decimal RetencionIrpf, string? ClaveRetencion, decimal Total,
+    bool Anulado, DateOnly? FirmadoEn);
+
+/// <summary>Puerto de generación del recibo de compensación del REAGP o de la autofactura.</summary>
+public interface IGeneradorPdfDocumentoCompra
+{
+    /// <summary>Genera el documento (original y duplicado) con los datos de la empresa que lo expide.</summary>
+    byte[] Generar(DocumentoCompraImpresoDto documento, EmpresaDto empresa);
+}
+
+/// <summary>
 /// Mensaje de correo con un adjunto. <see cref="NombreRemitente"/> y <see cref="ResponderA"/> son overrides
 /// opcionales por empresa; si son nulos, el transporte usa su configuración (appsettings).
 /// </summary>

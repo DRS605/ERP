@@ -4,7 +4,8 @@ import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-type TipoDocumento = "Factura" | "Ticket" | "Rectificativa" | "Presupuesto" | "PedidoCompra" | "AlbaranCompra" | "PedidoVenta" | "AlbaranVenta";
+type TipoDocumento = "Factura" | "Ticket" | "Rectificativa" | "Presupuesto" | "PedidoCompra" | "AlbaranCompra" | "PedidoVenta" | "AlbaranVenta"
+  | "ReciboCompensacion" | "Autofactura";
 const TIPOS: { valor: TipoDocumento; etiqueta: string }[] = [
   { valor: "Factura", etiqueta: "Factura" },
   { valor: "Rectificativa", etiqueta: "Factura rectificativa" },
@@ -14,6 +15,8 @@ const TIPOS: { valor: TipoDocumento; etiqueta: string }[] = [
   { valor: "AlbaranVenta", etiqueta: "Albarán de venta" },
   { valor: "PedidoCompra", etiqueta: "Pedido de compra" },
   { valor: "AlbaranCompra", etiqueta: "Albarán de compra" },
+  { valor: "ReciboCompensacion", etiqueta: "Recibo de compensación (REAGP)" },
+  { valor: "Autofactura", etiqueta: "Autofactura (facturación por el destinatario)" },
 ];
 
 interface Serie {

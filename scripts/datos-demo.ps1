@@ -380,11 +380,13 @@ Write-Host "Agricultores"
 $joaquin = Call POST "/agricultores" @{ nombre = "Joaquin Perez Lloret"; nombreComercial = "Huerta Perez"; nifFiscal = "11111111H"; calle = "Cami de la Mar, 4"; codigoPostal = "46470"; poblacion = "Catarroja"; provincia = "Valencia"; esSocio = $true; numeroSocio = "007"; fechaAlta = "2019-03-01"; regimen = "Reagp"; codigoImpuesto = "REAGP12"; porcentajeIrpfDefecto = 2; claveRetencion = "H02"; iban = "ES06 3159 0011 1323 4567 8901" }
 $null = Call POST "/agricultores/$($joaquin.id)/proveedor" @{}
 $sat = Call POST "/agricultores" @{ nombre = "SAT Horticola del Turia"; nifFiscal = "V46123451"; calle = "Carretera de Silla, km 3"; codigoPostal = "46460"; poblacion = "Silla"; provincia = "Valencia"; esSocio = $true; numeroSocio = "012"; fechaAlta = "$($anio - 3)-01-15"; regimen = "General"; codigoImpuesto = "IVA4"; autofacturacionDesde = "$anio-01-01"; observaciones = "Acuerdo de autofacturacion firmado en la asamblea de diciembre." }
-$null = Call POST "/agricultores/$($sat.id)/proveedor" @{}
+$proveedores.sat = (Call POST "/agricultores/$($sat.id)/proveedor" @{}).proveedorId
 $null = Call POST "/agricultores" @{ nombre = "Vicent Sorts Ferrer"; nombreComercial = "Granja Les Sorts"; nifFiscal = "33333333P"; calle = "Partida Les Sorts, 18"; codigoPostal = "46200"; poblacion = "Paiporta"; provincia = "Valencia"; regimen = "Reagp"; codigoImpuesto = "REAGP105"; porcentajeIrpfDefecto = 1; claveRetencion = "H03"; observaciones = "Engorde de porcino: retencion del 1 %." }
 Paso "3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en regimen general con autofacturacion (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retencion H03"
 
 # 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
+#     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de
+#     autofacturacion, su factura (serie AF): ni uno ni otro llevan n. de factura del proveedor.
 Write-Host "Gastos"
 $gastos = @(
     @(1, "Alquiler oficina enero", 400, $null, "arrendador"),
@@ -394,11 +396,13 @@ $gastos = @(
     @(4, "Alquiler oficina abril", 400, $null, "arrendador"),
     @(4, "Naranja para zumo (campana)", 1200, $null, "agricultor"),
     @(5, "Material de oficina", 65, $null, "papeleria"),
+    @(5, "Tomate de industria (campana)", 2400, $null, "sat"),
     @(6, "Asesoria trimestral", 180, $null, "asesora"),
     @(7, "Publicidad online", 250, "IVA21", $null),
     @(8, "Formacion externa", 300, "IVA21", $null)
 )
 $nGastos = 0
+$expedidos = @{}
 foreach ($g in $gastos) {
     if ($g[0] -gt $mesActual) { continue }
     $fecha = "{0:D4}-{1:D2}-05" -f $anio, $g[0]
@@ -406,12 +410,22 @@ foreach ($g in $gastos) {
     if ($g[3]) { $cuerpo.codigoIva = $g[3] }
     if ($g[4]) {
         $cuerpo.proveedorId = $proveedores[$g[4]]
-        $cuerpo.numeroFacturaProveedor = "{0:D2}-{1:D3}" -f $g[0], ($nGastos + 1)
+        if ($g[4] -eq "agricultor") { $cuerpo.lugarOperacion = "Almacen de la cooperativa, Catarroja" }
+        elseif ($g[4] -ne "sat") { $cuerpo.numeroFacturaProveedor = "{0:D2}-{1:D3}" -f $g[0], ($nGastos + 1) }
     }
-    Call POST "/gastos" $cuerpo | Out-Null
+    $gasto = Call POST "/gastos" $cuerpo
+    if ($g[4] -eq "agricultor" -or $g[4] -eq "sat") { $expedidos[$g[4]] = $gasto }
     $nGastos++
 }
-Paso "$nGastos gastos (7 de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12 y su retencion: 15 %, 19 % ARR, 2 %)"
+Paso "$nGastos gastos (de proveedores y acreedores de ficha, con su IVA: IVA21, INTRA, REAGP12, IVA4 y su retencion: 15 %, 19 % ARR, 2 %)"
+if ($expedidos.ContainsKey("agricultor")) {
+    $recibo = $expedidos.agricultor
+    $null = Call POST "/gastos/$($recibo.id)/firma" @{ fecha = "$anio-04-07" }
+    Paso "Recibo de compensacion $($recibo.numeroFacturaProveedor) a Joaquin Perez (REAGP 12 %), firmado por el"
+}
+if ($expedidos.ContainsKey("sat")) {
+    Paso "Autofactura $($expedidos.sat.numeroFacturaProveedor) de la SAT Horticola del Turia (IVA 4 %), pendiente de su conformidad"
+}
 
 # 11) Una factura recurrente (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

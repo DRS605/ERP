@@ -1630,6 +1630,22 @@ su mismo NIF**. La ficha del agricultor la enlaza en *Fiscal → Se le compra co
   del proveedor muestra esos campos bloqueados con el aviso (también al abrirla desde la lista).
 - La ficha de proveedor enlazada no se puede eliminar (`proveedor.en_uso`); **Dejar de usar esta ficha**
   la suelta y su parte fiscal vuelve a editarse en el proveedor.
+- Al enlazar (o guardar el agricultor) la ficha de proveedor **toma su domicilio** si no tenía ninguno
+  (`Proveedor.CompletarDomicilioDeAgricultor`): el recibo y la autofactura lo necesitan. Un domicilio que ya
+  tenga el proveedor no se pisa.
+
+### Recibos de compensación y autofacturas (T7d3a)
+
+Al comprarle con su ficha de proveedor, la empresa le expide el documento con su serie al registrar el gasto:
+el **recibo de compensación** si está en el REAGP y la **autofactura** si está en régimen general con
+*Autofacturación desde* anterior o igual a la fecha de la compra. Numeración, firma, impreso y reglas en
+[Gastos · Recibo de compensación y autofactura](gastos.md#recibo-de-compensación-y-autofactura-t7d3a).
+
+La ficha del agricultor tiene la pestaña **Recibos** (REAGP) o **Compras** (régimen general) cuando tiene
+ficha de proveedor y el usuario puede ver gastos (`gasto.leer`): fecha, documento, concepto, precio o base,
+compensación o IVA, retención, total, firma (fecha, *Sin firmar*/*Sin conformidad* o *Anulada*) e
+**Imprimir**; el botón *Solo recibos sin firmar* (o *Solo autofacturas sin conformidad*) deja los
+pendientes. Las anuladas se ven tachadas y no suman en el total.
 
 ### Bajas
 
@@ -1662,12 +1678,14 @@ baja tampoco: si ya no se le compra, la ficha de proveedor se da de baja aparte.
 
 ### Tests
 
-- Unitarios `AgricultorTests` y `ProveedorDeAgricultorTests` (28): régimen propuesto y excluidos del REAGP,
-  territorio, impuesto y clave, baja como socio, notas, enlace con el proveedor y copia de su parte fiscal.
+- Unitarios `AgricultorTests` y `ProveedorDeAgricultorTests` (30): régimen propuesto y excluidos del REAGP,
+  territorio, impuesto y clave, baja como socio, notas, enlace con el proveedor, copia de su parte fiscal y
+  de su domicilio.
 - Integración `AgricultoresEndpointsTests` (13): alta con régimen propuesto, impuesto del catálogo, enlace
   con creación, con la ficha de su NIF y con varias, bloqueo en el proveedor (ficha y lista), bajas y socio.
-- React `agricultores.test.tsx` (10): lista, pestaña Fiscal, alta de una SAT, enlace y desenlace, baja y
-  bloqueo de la ficha del proveedor.
+- React `agricultores.test.tsx` (13): lista, pestaña Fiscal, alta de una SAT, enlace y desenlace, baja,
+  bloqueo de la ficha del proveedor y pestaña de compras (con ficha de proveedor y permiso).
+- Recibos y autofacturas: ver [Gastos · Tests](gastos.md#tests).
 
 ## Zonas / rutas de reparto
 

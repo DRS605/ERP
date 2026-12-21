@@ -45,6 +45,7 @@ public static class RegistroServicios
         servicios.AddScoped<AnularGasto>();
         servicios.AddScoped<EliminarGasto>();
         servicios.AddScoped<ModificarGasto>();
+        servicios.AddScoped<FirmaDocumentoGasto>();
 
         return servicios;
     }

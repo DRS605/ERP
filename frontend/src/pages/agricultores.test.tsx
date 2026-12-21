@@ -241,6 +241,35 @@ describe("Agricultores: lista y ficha", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Dar de baja" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/agricultores/a1/baja"));
   });
+
+  it("con ficha de proveedor enseña sus compras: recibos en el REAGP, compras en régimen general", async () => {
+    get.mockImplementation((ruta: string) => ruta.startsWith("/gastos/buscar")
+      ? Promise.resolve({ elementos: [{ id: "g1", fecha: "2026-03-10", concepto: "Tomate", baseImponible: 2400, porcentajeIva: 4, cuotaIva: 96, retencionIrpf: 0, total: 2496,
+        estado: "Registrado", numeroFacturaProveedor: "AF2026/000001", documentoExpedido: "Autofactura", firmadoEn: null }], total: 1 })
+      : respuesta(ruta));
+    await abrir("SAT Hortícola del Turia");
+    fireEvent.click(pestana("Compras"));
+
+    expect(await screen.findByText("Autofra. AF2026/000001")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/gastos/buscar?proveedorId=p2&tamanoPagina=200");
+    expect(screen.getByText("Sin conformidad")).toBeInTheDocument();
+  });
+
+  it("sin ficha de proveedor no hay pestaña de recibos", async () => {
+    await abrir("Joaquín Pérez Lloret");
+    expect(screen.getByRole("tab", { name: /^Fiscal/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /^Recibos/ })).toBeNull();
+  });
+
+  it("sin permiso para ver gastos tampoco", async () => {
+    entrarCon(["gasto.gestionar"]);
+    const vinculado = { ...JOAQUIN, proveedorId: "p1", proveedorCodigo: "40", proveedorNombre: "Joaquín Pérez Lloret", proveedorActivo: true };
+    get.mockImplementation((ruta: string) => ruta === "/agricultores" ? Promise.resolve([vinculado, SAT])
+      : ruta === "/agricultores/a1" ? Promise.resolve(vinculado) : respuesta(ruta));
+    await abrir("Joaquín Pérez Lloret");
+    expect(screen.getByRole("tab", { name: /^Fiscal/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /^Recibos/ })).toBeNull();
+  });
 });
 
 describe("Proveedor con el que se le compra a un agricultor", () => {

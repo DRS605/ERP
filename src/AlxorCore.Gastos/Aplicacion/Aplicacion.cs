@@ -29,14 +29,16 @@ public sealed record GastoDto(
     decimal PorcentajeIrpf, decimal RetencionIrpf, decimal Total, string Estado, string? AvisoRiesgo = null,
     Guid? ActividadNegocioId = null, Guid? CentroCosteId = null,
     string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null,
-    Guid? FormaPagoId = null, DateOnly? FechaVencimiento = null, IReadOnlyList<VencimientoGastoDto>? Vencimientos = null)
+    Guid? FormaPagoId = null, DateOnly? FechaVencimiento = null, IReadOnlyList<VencimientoGastoDto>? Vencimientos = null,
+    string? DocumentoExpedido = null, string? LugarOperacion = null, DateOnly? FirmadoEn = null)
 {
     public static GastoDto Desde(Gasto g) => new(
         g.Id, g.ProveedorId, g.ProveedorTexto, g.Concepto, g.Fecha, g.BaseImponible, g.CodigoIva, g.PorcentajeIva, g.CuotaIva,
         g.PorcentajeIrpf, g.RetencionIrpf, g.Total, g.Estado.ToString(), ActividadNegocioId: g.ActividadNegocioId, CentroCosteId: g.CentroCosteId,
         NumeroFacturaProveedor: g.NumeroFacturaProveedor, ProveedorNif: g.ProveedorNif, ClaveRetencion: g.ClaveRetencion,
         FormaPagoId: g.FormaPagoId, FechaVencimiento: g.FechaVencimiento,
-        Vencimientos: g.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoGastoDto(v.Numero, v.Fecha, v.Importe)).ToList());
+        Vencimientos: g.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoGastoDto(v.Numero, v.Fecha, v.Importe)).ToList(),
+        DocumentoExpedido: g.DocumentoExpedido?.ToString(), LugarOperacion: g.LugarOperacion, FirmadoEn: g.FirmadoEn);
 
     /// <summary>
     /// Plazos del gasto con lo que queda por pagar de cada uno: lo ya <paramref name="pagado"/> salda primero
@@ -58,11 +60,17 @@ public sealed record GastoDto(
     }
 
     /// <summary>
-    /// Referencia del gasto en la contabilidad: «Fra. {nº del proveedor} · {concepto}» si tiene factura;
-    /// si no, el concepto.
+    /// Referencia del gasto en la contabilidad: «Fra. {nº del proveedor} · {concepto}» si tiene factura («Recibo …» o
+    /// «Autofra. …» si el documento lo expidió la empresa); si no, el concepto.
     /// </summary>
-    public static string Referencia(string? numeroFacturaProveedor, string concepto) =>
-        string.IsNullOrWhiteSpace(numeroFacturaProveedor) ? concepto : $"Fra. {numeroFacturaProveedor} · {concepto}";
+    public static string Referencia(string? numeroFacturaProveedor, string concepto, DocumentoExpedido? documento = null) =>
+        string.IsNullOrWhiteSpace(numeroFacturaProveedor) ? concepto
+        : documento switch
+        {
+            Dominio.DocumentoExpedido.ReciboCompensacion => $"Recibo {numeroFacturaProveedor} · {concepto}",
+            Dominio.DocumentoExpedido.Autofactura => $"Autofra. {numeroFacturaProveedor} · {concepto}",
+            _ => $"Fra. {numeroFacturaProveedor} · {concepto}",
+        };
 }
 
 /// <summary>Repositorio de gastos (escritura).</summary>
@@ -78,7 +86,9 @@ public interface IRepositorioGastos
 
 /// <summary>
 /// Filtros de búsqueda de gastos en servidor (todos opcionales). <paramref name="Texto"/> busca en el
-/// concepto, en el nombre del proveedor, en el nº de su factura y en su NIF.
+/// concepto, en el nombre del proveedor, en el nº de su factura y en su NIF. <paramref name="Documento"/> deja los que
+/// llevan un documento expedido por la empresa («ReciboCompensacion», «Autofactura» o «Expedido» para cualquiera de los
+/// dos) y <paramref name="SinFirmar"/>, los de esos que aún no constan firmados.
 /// </summary>
 public sealed record FiltroGastos(
     string? Texto = null,
@@ -87,7 +97,9 @@ public sealed record FiltroGastos(
     DateOnly? Hasta = null,
     decimal? ImporteMin = null,
     decimal? ImporteMax = null,
-    Guid? ProveedorId = null);
+    Guid? ProveedorId = null,
+    string? Documento = null,
+    bool? SinFirmar = null);
 
 /// <summary>Suma (base imponible) de gastos imputados a un centro de coste (null = sin centro) en un periodo.</summary>
 public sealed record TotalCentroGasto(Guid? CentroCosteId, decimal Base);
@@ -136,7 +148,68 @@ public sealed record RegistrarGastoComando(
     decimal BaseReconocidaPendiente = 0m,
     string? NumeroFacturaProveedor = null,
     string? ProveedorNif = null,
-    string? ClaveRetencion = null);
+    string? ClaveRetencion = null,
+    string? LugarOperacion = null);
+
+/// <summary>
+/// Qué documento expide la propia empresa por una compra: al agricultor del REAGP, el recibo de compensación (no
+/// factura); al proveedor con acuerdo de autofacturación vigente en la fecha, la autofactura. A los demás no se les
+/// expide nada: la factura la hace el proveedor.
+/// </summary>
+public static class DocumentosDeCompra
+{
+    /// <summary>Prefijo de la serie de recibos de compensación cuando la empresa no ha asignado otro.</summary>
+    public const string PrefijoRecibos = "RC";
+
+    /// <summary>Prefijo de la serie de autofacturas cuando la empresa no ha asignado otro.</summary>
+    public const string PrefijoAutofacturas = "AF";
+
+    /// <summary>El documento que expide la empresa por una compra del <paramref name="proveedor"/> en <paramref name="fecha"/> (null = ninguno).</summary>
+    public static DocumentoExpedido? Para(ProveedorDto? proveedor, DateOnly fecha) =>
+        proveedor is null ? null
+        : proveedor.RegimenIva == RegimenIvaProveedor.Agricultura ? DocumentoExpedido.ReciboCompensacion
+        : proveedor.AutofacturacionDesde is { } desde && desde <= fecha ? DocumentoExpedido.Autofactura
+        : null;
+
+    /// <summary>Tipo de documento de la serie que numera el documento.</summary>
+    public static AlxorCore.Organizacion.Dominio.TipoDocumento Serie(DocumentoExpedido documento) =>
+        documento == DocumentoExpedido.ReciboCompensacion
+            ? AlxorCore.Organizacion.Dominio.TipoDocumento.ReciboCompensacion
+            : AlxorCore.Organizacion.Dominio.TipoDocumento.Autofactura;
+
+    /// <summary>Prefijo por defecto de la serie del documento.</summary>
+    public static string PrefijoPorDefecto(DocumentoExpedido documento) =>
+        documento == DocumentoExpedido.ReciboCompensacion ? PrefijoRecibos : PrefijoAutofacturas;
+
+    /// <summary>
+    /// Lo que el documento necesita para expedirse: que no se indique el nº de una factura del proveedor (el número lo
+    /// pone la serie) y el NIF y el domicilio del titular, que figuran en él.
+    /// </summary>
+    public static Error? Validar(DocumentoExpedido documento, ProveedorDto proveedor, string? numeroIndicado, string? nif)
+    {
+        ArgumentNullException.ThrowIfNull(proveedor);
+        var nombre = Gasto.Nombre(documento);
+        if (!string.IsNullOrWhiteSpace(numeroIndicado))
+        {
+            return Error.Validacion("gasto.numero_documento_expedido", documento == DocumentoExpedido.ReciboCompensacion
+                ? $"«{proveedor.Nombre}» está en el régimen especial de la agricultura (REAGP) y no factura: la empresa le expide el recibo de compensación con su serie al registrar la compra. Deja vacío el nº de factura."
+                : $"Con «{proveedor.Nombre}» hay acuerdo de autofacturación: la empresa expide su factura con la serie de autofacturas al registrar la compra. Deja vacío el nº de factura.");
+        }
+
+        if (string.IsNullOrWhiteSpace(nif))
+        {
+            return Error.Validacion("gasto.documento_sin_nif", $"Para expedir {nombre} a «{proveedor.Nombre}» hace falta su NIF: complétalo en su ficha.");
+        }
+
+        if (string.IsNullOrWhiteSpace(proveedor.Calle) || string.IsNullOrWhiteSpace(proveedor.Poblacion))
+        {
+            return Error.Validacion("gasto.documento_sin_domicilio",
+                $"Para expedir {nombre} a «{proveedor.Nombre}» hace falta su domicilio (calle y población): complétalo en su ficha.");
+        }
+
+        return null;
+    }
+}
 
 /// <summary>
 /// Caso de uso: registrar un gasto. Si se indica un proveedor de la ficha, se copian su nombre, su NIF y
@@ -160,6 +233,8 @@ public sealed class RegistrarGasto
     private readonly IResolverIvaEmpresa? _ivaEmpresa;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros? _condiciones;
+    private readonly IServicioNumeracion? _numeracion;
+    private readonly IResolverSerie? _resolverSerie;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
@@ -181,10 +256,14 @@ public sealed class RegistrarGasto
         IResolverIvaBasico? resolverIva = null,
         IIvaPorClase? ivaPorClase = null,
         IResolverIvaEmpresa? ivaEmpresa = null,
-        ICondicionesTerceros? condiciones = null)
+        ICondicionesTerceros? condiciones = null,
+        IServicioNumeracion? numeracion = null,
+        IResolverSerie? resolverSerie = null)
     {
         _bloqueos = bloqueos;
         _condiciones = condiciones;
+        _numeracion = numeracion;
+        _resolverSerie = resolverSerie;
         _ivaPorClase = ivaPorClase;
         _ivaEmpresa = ivaEmpresa;
         _gastos = gastos;
@@ -296,11 +375,28 @@ public sealed class RegistrarGasto
 
         var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 
+        // Al agricultor del REAGP la empresa le expide el recibo de compensación; con acuerdo de autofacturación, la
+        // factura. Su número lo pone una serie de la empresa: el comando no trae el de una factura del proveedor.
+        var documento = DocumentosDeCompra.Para(ficha, fecha);
+        if (documento is { } doc && DocumentosDeCompra.Validar(doc, ficha!, comando.NumeroFacturaProveedor, proveedorNif) is { } faltaDato)
+        {
+            return Resultado.Fallo<GastoDto>(faltaDato);
+        }
+
         // El IVA sale del catálogo editable de la empresa (con respaldo estatal), igual que al facturar.
         var iva = await ResolucionIva.ResolverAsync(_resolverIva, empresaId, codigoIva, ct: ct).ConfigureAwait(false);
         if (iva.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(iva.Error);
+        }
+
+        // En el recibo se paga la compensación a tanto alzado (REAGP12 o REAGP105), no IVA.
+        if (documento == DocumentoExpedido.ReciboCompensacion && _ivaEmpresa is not null
+            && await _ivaEmpresa.ResolverAsync(empresaId, iva.Valor.Codigo, ct).ConfigureAwait(false) is { } tipoIva
+            && tipoIva.Clase != AlxorCore.Catalogo.Dominio.ClaseIva.AgriculturaCompensacion)
+        {
+            return Resultado.Fallo<GastoDto>(Error.Validacion("gasto.recibo_sin_compensacion",
+                $"A «{ficha!.Nombre}» (REAGP) se le paga la compensación a tanto alzado, no IVA: elige un tipo de compensación (REAGP12 o REAGP105) o deja que lo proponga su ficha."));
         }
 
         var gasto = Gasto.RegistrarConTipo(empresaId, comando.ProveedorId, proveedorTexto, comando.Concepto, fecha, comando.BaseImponible, iva.Valor.Codigo, iva.Valor.Porcentaje, porcentajeIrpf ?? 0m, _reloj);
@@ -309,10 +405,16 @@ public sealed class RegistrarGasto
             return Resultado.Fallo<GastoDto>(gasto.Error);
         }
 
-        var factura = gasto.Valor.EstablecerFacturaProveedor(comando.NumeroFacturaProveedor, proveedorNif);
+        var factura = gasto.Valor.EstablecerFacturaProveedor(documento is null ? comando.NumeroFacturaProveedor : null, proveedorNif);
         if (factura.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(factura.Error);
+        }
+
+        var lugar = gasto.Valor.EstablecerLugarOperacion(comando.LugarOperacion);
+        if (lugar.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(lugar.Error);
         }
 
         var clave = gasto.Valor.EstablecerClaveRetencion(claveRetencion);
@@ -350,6 +452,17 @@ public sealed class RegistrarGasto
         // el gasto, garantizando atomicidad (ni gasto sin contabilizar, ni al revés).
         var g = gasto.Valor;
 
+        // Numeración del recibo o la autofactura: lo último antes de guardar (minimiza huecos), con la serie del
+        // proveedor si tiene una asignada, la de la empresa o la de por defecto (RC / AF) del ejercicio.
+        if (documento is { } expedir)
+        {
+            var expedido = await ExpedirAsync(empresaId, g, expedir, ficha!, proveedorNif, comando.LugarOperacion, ct).ConfigureAwait(false);
+            if (expedido.EsFallo)
+            {
+                return Resultado.Fallo<GastoDto>(expedido.Error);
+            }
+        }
+
         // Control de aprobación por umbral (solo en altas iniciadas por un usuario). Si el importe
         // supera el umbral configurado, el gasto queda PENDIENTE: no se contabiliza ni se paga hasta
         // que un aprobador lo valide, y se abre una solicitud de aprobación.
@@ -364,7 +477,7 @@ public sealed class RegistrarGasto
         }
 
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
             g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
             BaseReconocidaPendiente: comando.BaseReconocidaPendiente, CuentaResultado: condiciones?.CuentaGasto));
 
@@ -387,6 +500,32 @@ public sealed class RegistrarGasto
         }
 
         return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = avisoRiesgo });
+    }
+
+    /// <summary>
+    /// Expide el recibo de compensación o la autofactura del gasto: toma el siguiente número de su serie (la asignada
+    /// al proveedor, la de la empresa o la de por defecto) en el ejercicio de la fecha del gasto. El lugar de la
+    /// operación, si no se indica, es la población del proveedor.
+    /// </summary>
+    private async Task<Resultado> ExpedirAsync(Guid empresaId, Gasto gasto, DocumentoExpedido documento, ProveedorDto proveedor, string? nif, string? lugar,
+        CancellationToken ct)
+    {
+        if (_numeracion is null)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.sin_numeracion", $"No se puede numerar {Gasto.Nombre(documento)}: falta el servicio de series."));
+        }
+
+        var tipo = DocumentosDeCompra.Serie(documento);
+        var prefijo = (_resolverSerie is null ? null : await _resolverSerie.ResolverPrefijoAsync(empresaId, tipo, proveedor.Id, ct).ConfigureAwait(false))
+            ?? DocumentosDeCompra.PrefijoPorDefecto(documento);
+        var numero = await _numeracion.SiguienteAsync(empresaId, tipo, gasto.Fecha.Year, prefijo, ct).ConfigureAwait(false);
+        if (numero.EsFallo)
+        {
+            return Resultado.Fallo(numero.Error);
+        }
+
+        var lugarOperacion = string.IsNullOrWhiteSpace(lugar) ? proveedor.Poblacion : lugar;
+        return gasto.ExpedirDocumento(documento, numero.Valor.Formateado, nif, lugarOperacion);
     }
 
     /// <summary>
@@ -534,7 +673,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
         }
 
         _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, gasto.Id, GastoDto.Referencia(gasto.NumeroFacturaProveedor, gasto.Concepto), gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
+            SentidoContable.Compra, OrigenesContabilizacion.Gasto, gasto.Id, GastoDto.Referencia(gasto.NumeroFacturaProveedor, gasto.Concepto, gasto.DocumentoExpedido), gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
             gasto.Fecha, gasto.BaseImponible, gasto.CodigoIva, gasto.CuotaIva, gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.Total, TipoTercero: tipoTercero,
             CuentaResultado: cuentaGasto));
 
@@ -550,7 +689,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
 public sealed record ModificarGastoComando(
     string Concepto, DateOnly Fecha, Guid? ProveedorId = null, string? ProveedorTexto = null,
     string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null,
-    Guid? FormaPagoId = null);
+    Guid? FormaPagoId = null, string? LugarOperacion = null);
 
 /// <summary>
 /// Caso de uso: <b>anular</b> un gasto. Bloquea si el gasto ya tiene pagos registrados (hay que
@@ -755,6 +894,15 @@ public sealed class ModificarGasto
 
         formaPago = usoFormaPago.Valor ?? (formaPago is not null && formaPago.Id == formaAnterior ? formaPago : null);
 
+        // Pasar a un proveedor (o a una fecha) en que la empresa expide el recibo de compensación o la autofactura es
+        // expedir ese documento: se registra la compra de nuevo, no se reconvierte este gasto.
+        if (gasto.DocumentoExpedido is null && (cambiaProveedor || comando.Fecha != fechaAnterior)
+            && DocumentosDeCompra.Para(ficha, comando.Fecha) is { } requerido)
+        {
+            return Resultado.Fallo<GastoDto>(Error.Conflicto("gasto.requiere_documento",
+                $"A «{ficha!.Nombre}» la empresa le expide {Gasto.Nombre(requerido)} con su serie: anula este gasto y registra la compra de nuevo a su nombre."));
+        }
+
         var r = gasto.Modificar(comando.Concepto, comando.Fecha, comando.ProveedorId, proveedorTexto, _reloj);
         if (r.EsFallo)
         {
@@ -778,6 +926,66 @@ public sealed class ModificarGasto
         if (clave.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(clave.Error);
+        }
+
+        var lugar = gasto.EstablecerLugarOperacion(comando.LugarOperacion);
+        if (lugar.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(lugar.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(GastoDto.Desde(gasto));
+    }
+}
+
+/// <summary>
+/// Caso de uso: dejar constancia de que el titular firmó el recibo de compensación (o el proveedor aceptó la
+/// autofactura), o quitarla si se anotó por error. Sin fecha, la de hoy.
+/// </summary>
+public sealed class FirmaDocumentoGasto
+{
+    private readonly IRepositorioGastos _gastos;
+    private readonly IUnidadDeTrabajoGastos _unidad;
+    private readonly IReloj _reloj;
+
+    public FirmaDocumentoGasto(IRepositorioGastos gastos, IUnidadDeTrabajoGastos unidad, IReloj reloj)
+    {
+        _gastos = gastos;
+        _unidad = unidad;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<GastoDto>> FirmarAsync(Guid empresaId, Guid gastoId, DateOnly? fecha, CancellationToken ct = default)
+    {
+        var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
+        if (gasto is null || gasto.EmpresaId != empresaId)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        var r = gasto.MarcarFirmado(fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), _reloj);
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(r.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(GastoDto.Desde(gasto));
+    }
+
+    public async Task<Resultado<GastoDto>> QuitarAsync(Guid empresaId, Guid gastoId, CancellationToken ct = default)
+    {
+        var gasto = await _gastos.ObtenerPorIdAsync(gastoId, ct).ConfigureAwait(false);
+        if (gasto is null || gasto.EmpresaId != empresaId)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        var r = gasto.QuitarFirma(_reloj);
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(r.Error);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

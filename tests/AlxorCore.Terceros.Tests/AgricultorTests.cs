@@ -345,4 +345,29 @@ public class ProveedorDeAgricultorTests
 
         p.AplicarFiscalDeAgricultor(RegimenIvaProveedor.Agricultura, "REAGP12", 70m, "H02", Reloj).Error.Codigo.Should().Be("proveedor.irpf_invalido");
     }
+
+    [Fact]
+    public void Toma_el_domicilio_del_agricultor_si_no_tiene_ninguno()
+    {
+        var p = Proveedor.Crear(Guid.NewGuid(), "Joaquín Pérez", "11111111H", null, Direccion.Vacia, 0m, FormaPago.NoIndicada, Reloj).Valor;
+        var domicilio = Direccion.Crear("Camí de la Mar, 4", "46470", "Catarroja", "Valencia");
+
+        p.CompletarDomicilioDeAgricultor(domicilio, Reloj).Should().BeTrue();
+
+        p.Direccion.Should().Be(domicilio);
+    }
+
+    [Fact]
+    public void No_pisa_el_domicilio_que_ya_tiene_ni_lo_vacia()
+    {
+        var propio = Direccion.Crear("Av. del Puerto, 1", "46021", "Valencia", "Valencia");
+        var conDomicilio = Proveedor.Crear(Guid.NewGuid(), "Joaquín Pérez", "11111111H", null, propio, 0m, FormaPago.NoIndicada, Reloj).Valor;
+        var sinDomicilio = Proveedor.Crear(Guid.NewGuid(), "Joaquín Pérez", "11111111H", null, Direccion.Vacia, 0m, FormaPago.NoIndicada, Reloj).Valor;
+
+        conDomicilio.CompletarDomicilioDeAgricultor(Direccion.Crear("Camí de la Mar, 4", "46470", "Catarroja", "Valencia"), Reloj).Should().BeFalse();
+        sinDomicilio.CompletarDomicilioDeAgricultor(Direccion.Crear("", "46470", "", "Valencia"), Reloj).Should().BeFalse();
+
+        conDomicilio.Direccion.Should().Be(propio);
+        sinDomicilio.Direccion.Should().Be(Direccion.Vacia);
+    }
 }

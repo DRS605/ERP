@@ -163,8 +163,9 @@ internal static class FichaAgricultor
         FiscalAgricultor.ExcluidoDelReagp(nif) ? RegimenAgricultor.General : RegimenAgricultor.Reagp;
 
     /// <summary>
-    /// Lleva la parte fiscal del agricultor a su ficha de proveedor (régimen, impuesto, retención y clave). Si esa
-    /// ficha ya no existe, el agricultor deja de apuntar a ella.
+    /// Lleva la parte fiscal del agricultor a su ficha de proveedor (régimen, impuesto, retención y clave) y, si la ficha
+    /// no tiene domicilio, el suyo (lo piden el recibo de compensación y la autofactura). Si esa ficha ya no existe, el
+    /// agricultor deja de apuntar a ella.
     /// </summary>
     public static async Task<Resultado<ProveedorDeAgricultorDto?>> SincronizarProveedorAsync(Agricultor agricultor, IRepositorioProveedores proveedores, IReloj reloj, CancellationToken ct)
     {
@@ -181,6 +182,11 @@ internal static class FichaAgricultor
         }
 
         var r = proveedor.AplicarFiscalDeAgricultor(agricultor.RegimenDeCompra, agricultor.CodigoImpuesto, agricultor.PorcentajeIrpfDefecto, agricultor.ClaveRetencion, reloj);
+        if (r.EsCorrecto)
+        {
+            proveedor.CompletarDomicilioDeAgricultor(agricultor.Direccion, reloj);
+        }
+
         return r.EsFallo
             ? Resultado.Fallo<ProveedorDeAgricultorDto?>(r.Error)
             : Resultado.Ok<ProveedorDeAgricultorDto?>(new ProveedorDeAgricultorDto(proveedor.Id, proveedor.Codigo, proveedor.NombreComercial ?? proveedor.Nombre, proveedor.Activo));

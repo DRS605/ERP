@@ -144,6 +144,8 @@ export interface Proveedor {
   /** Agricultor al que se le compra con esta ficha: su régimen, IVA y retención se llevan desde el agricultor. */
   agricultorId?: string | null;
   agricultorNombre?: string | null;
+  /** Agricultor en régimen general con acuerdo de autofacturación: desde cuándo la empresa le expide las facturas. */
+  autofacturacionDesde?: string | null;
 }
 
 /** Tipo de acreedor (mismos valores que TipoAcreedor del servidor). */

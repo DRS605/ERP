@@ -15,6 +15,22 @@ public enum EstadoGasto
     PendienteAprobacion = 3,
 }
 
+/// <summary>
+/// Documento que expide la propia empresa por una compra, en lugar de recibir la factura del proveedor. Lo numera
+/// una serie de la empresa y su número es el que identifica la compra en el libro de recibidas y en el SII.
+/// </summary>
+public enum DocumentoExpedido
+{
+    /// <summary>
+    /// Recibo de compensación del régimen especial de la agricultura, ganadería y pesca (REAGP): el agricultor del
+    /// REAGP no factura; la empresa le paga la compensación a tanto alzado y le expide el recibo, que él firma.
+    /// </summary>
+    ReciboCompensacion = 1,
+
+    /// <summary>Autofactura: factura del proveedor expedida por la empresa (facturación por el destinatario).</summary>
+    Autofactura = 2,
+}
+
 /// <summary>Se ha registrado un gasto.</summary>
 public sealed record GastoRegistrado(Guid GastoId, Guid EmpresaId, decimal Total, DateTimeOffset OcurridoEn) : IEventoDominio;
 
@@ -32,6 +48,9 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Longitud máxima del NIF del proveedor (NIF español o NIF-IVA extranjero).</summary>
     public const int LongitudMaximaNif = 20;
+
+    /// <summary>Longitud máxima del lugar donde se hizo la operación (la entrega del producto).</summary>
+    public const int LongitudMaximaLugar = 120;
 
     private readonly List<VencimientoGasto> _vencimientos = [];
 
@@ -124,6 +143,21 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public string? ClaveRetencion { get; private set; }
 
+    /// <summary>
+    /// Documento que expidió la empresa por esta compra (recibo de compensación del REAGP o autofactura); null si la
+    /// factura la expide el proveedor. Su número está en <see cref="NumeroFacturaProveedor"/> y no se cambia.
+    /// </summary>
+    public DocumentoExpedido? DocumentoExpedido { get; private set; }
+
+    /// <summary>Lugar donde se hizo la operación (dónde se entregó el producto), que figura en el recibo o la autofactura.</summary>
+    public string? LugarOperacion { get; private set; }
+
+    /// <summary>
+    /// Fecha en que el titular firmó el recibo de compensación (o el proveedor aceptó la autofactura); null mientras
+    /// no conste. Con el recibo original firmado y la compensación pagada se ejerce su deducción.
+    /// </summary>
+    public DateOnly? FirmadoEn { get; private set; }
+
     public decimal Total { get; private set; }
 
     public EstadoGasto Estado { get; private set; }
@@ -190,6 +224,12 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public Resultado EstablecerFacturaProveedor(string? numeroFactura, string? nif)
     {
         var numero = Normalizar(numeroFactura);
+        if (DocumentoExpedido is { } expedido && !string.Equals(numero, NumeroFacturaProveedor, StringComparison.Ordinal))
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.numero_documento_expedido",
+                $"El nº {NumeroFacturaProveedor} es el {De(expedido)} que expidió la empresa con su serie: no se cambia."));
+        }
+
         if (numero is not null && numero.Length > LongitudMaximaNumeroFactura)
         {
             return Resultado.Fallo(Error.Validacion("gasto.numero_factura_largo",
@@ -206,6 +246,112 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         ProveedorNif = nifLimpio;
         return Resultado.Ok();
     }
+
+    /// <summary>
+    /// Deja constancia de que la empresa expide por esta compra un <paramref name="tipo"/> de documento con el
+    /// <paramref name="numero"/> que le dio su serie (y el NIF del proveedor que figura en él). Una sola vez.
+    /// </summary>
+    public Resultado ExpedirDocumento(DocumentoExpedido tipo, string? numero, string? nif, string? lugarOperacion)
+    {
+        if (DocumentoExpedido is { } ya)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.documento_ya_expedido", $"Este gasto ya tiene {Nombre(ya)} {NumeroFacturaProveedor}."));
+        }
+
+        var n = Normalizar(numero);
+        if (n is null || n.Length > LongitudMaximaNumeroFactura)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.numero_documento_invalido", $"El nº {De(tipo)} no es válido."));
+        }
+
+        var lugar = EstablecerLugarOperacion(lugarOperacion);
+        if (lugar.EsFallo)
+        {
+            return lugar;
+        }
+
+        DocumentoExpedido = tipo;
+        NumeroFacturaProveedor = n;
+        ProveedorNif = NormalizarNif(nif) ?? ProveedorNif;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Fija el lugar donde se hizo la operación (vacío = sin dato).</summary>
+    public Resultado EstablecerLugarOperacion(string? lugar)
+    {
+        var l = Normalizar(lugar);
+        if (l is not null && l.Length > LongitudMaximaLugar)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.lugar_largo", $"El lugar de la operación admite hasta {LongitudMaximaLugar} caracteres."));
+        }
+
+        LugarOperacion = l;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Anota que el titular firmó el recibo de compensación (o que el proveedor aceptó la autofactura) en
+    /// <paramref name="fecha"/>: no antes de la fecha del documento ni después de hoy.
+    /// </summary>
+    public Resultado MarcarFirmado(DateOnly fecha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (DocumentoExpedido is not { } expedido)
+        {
+            return Resultado.Fallo(SinDocumento());
+        }
+
+        if (Estado == EstadoGasto.Anulado)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.anulado", $"El gasto está anulado: {Nombre(expedido)} {NumeroFacturaProveedor} no tiene efecto."));
+        }
+
+        if (fecha < Fecha)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.firma_anterior",
+                $"La firma no puede ser anterior a la fecha {De(expedido)} ({Fecha:dd/MM/yyyy})."));
+        }
+
+        if (fecha > DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime).AddDays(1))
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.firma_futura", "La fecha de la firma no puede ser posterior a hoy."));
+        }
+
+        FirmadoEn = fecha;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Quita la constancia de la firma (se anotó por error).</summary>
+    public Resultado QuitarFirma(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (DocumentoExpedido is null)
+        {
+            return Resultado.Fallo(SinDocumento());
+        }
+
+        FirmadoEn = null;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Cómo se nombra el documento en los mensajes («el recibo de compensación», «la autofactura»).</summary>
+    public static string Nombre(DocumentoExpedido documento) => documento switch
+    {
+        Dominio.DocumentoExpedido.ReciboCompensacion => "el recibo de compensación",
+        _ => "la autofactura",
+    };
+
+    /// <summary>El documento con «de» delante («del recibo de compensación», «de la autofactura»).</summary>
+    public static string De(DocumentoExpedido documento) => documento switch
+    {
+        Dominio.DocumentoExpedido.ReciboCompensacion => "del recibo de compensación",
+        _ => "de la autofactura",
+    };
+
+    private static Error SinDocumento() =>
+        Error.Conflicto("gasto.sin_documento", "Este gasto no tiene recibo de compensación ni autofactura: la factura la expide el proveedor.");
 
     /// <summary>
     /// Fija la clave de retención. Sin retención no hay clave; con retención y sin clave indicada se
@@ -284,6 +430,14 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         if (concepto.Trim().Length > LongitudMaximaConcepto)
         {
             return Resultado.Fallo(Error.Validacion("gasto.concepto_largo", "El concepto es demasiado largo."));
+        }
+
+        // El recibo o la autofactura ya expedidos llevan su proveedor y su fecha (y su número es de la serie de ese
+        // ejercicio): cambiarlos es expedir otro documento.
+        if (DocumentoExpedido is { } expedido && (proveedorId != ProveedorId || fecha != Fecha))
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.documento_expedido_fijo",
+                $"Este gasto lleva {Nombre(expedido)} {NumeroFacturaProveedor}: no se cambia su proveedor ni su fecha. Anúlalo y regístralo de nuevo."));
         }
 
         Concepto = concepto.Trim();
