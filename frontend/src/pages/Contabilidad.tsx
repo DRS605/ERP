@@ -5,6 +5,7 @@ import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { PendientesContables } from "../components/PendientesContables";
+import { RegularizacionExistencias } from "../components/RegularizacionExistencias";
 
 interface Apunte { id: string; cuentaCodigo: string; concepto: string | null; debe: number; haber: number; }
 interface Asiento { id: string; ejercicio: number; numero: number; fecha: string; concepto: string; origen: string; total: number; apuntes: Apunte[]; }
@@ -17,7 +18,7 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 
 export function Contabilidad() {
   const toast = useToast();
-  const [tab, setTab] = useState<"diario" | "cuentas" | "pendientes">("diario");
+  const [tab, setTab] = useState<"diario" | "cuentas" | "pendientes" | "existencias">("diario");
   const [diario, setDiario] = useState<Asiento[] | null>(null);
   const [cuentas, setCuentas] = useState<Cuenta[] | null>(null);
   const [error, setError] = useState("");
@@ -91,10 +92,11 @@ export function Contabilidad() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
         <h1 style={{ margin: 0 }}>Contabilidad</h1>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className={tab === "diario" ? "btn small" : "btn small secondary"} onClick={() => setTab("diario")}>Diario</button>
           <button className={tab === "cuentas" ? "btn small" : "btn small secondary"} onClick={() => setTab("cuentas")}>Plan de cuentas</button>
           <button className={tab === "pendientes" ? "btn small" : "btn small secondary"} onClick={() => setTab("pendientes")}>Pendientes</button>
+          <button className={tab === "existencias" ? "btn small" : "btn small secondary"} onClick={() => setTab("existencias")}>Existencias</button>
           <button className="btn small" onClick={abrirNuevo}>+ Nuevo asiento</button>
         </div>
       </div>
@@ -116,6 +118,7 @@ export function Contabilidad() {
       )}
 
       {tab === "pendientes" && <PendientesContables onContabilizado={cargar} />}
+      {tab === "existencias" && <RegularizacionExistencias onContabilizado={cargar} />}
 
       {asiento && (
         <Modal titulo={`Asiento ${asiento.numero} · ${fecha(asiento.fecha)}`} onCerrar={() => setAsiento(null)}>

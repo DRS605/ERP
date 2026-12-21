@@ -113,11 +113,18 @@ describe("Inventario: almacenes, stock, recuentos, caducidades", () => {
     get.mockImplementation((r: string) => {
       if (r.startsWith("/inventario/caducidades")) return Promise.resolve([{ productoId: "p1", lote: "L1", caducidad: "2026-12-20", diasParaCaducar: 4, caducado: false, stock: 10 }]);
       if (r === "/productos") return Promise.resolve(PROD);
-      if (r === "/inventario/valoracion") return Promise.resolve({ metodo: "Pmp", valorTotal: 1000, lineas: [{ productoId: "p1", nombre: "Tornillo", cantidad: 50, costeUnitario: 2, valor: 100 }] });
+      if (r.startsWith("/inventario/valoracion")) {
+        const anterior = r.endsWith("?fecha=2026-06-30");
+        return Promise.resolve({ metodo: "Pmp", fecha: anterior ? "2026-06-30" : "2026-12-21", valorTotal: 100, lineas: [{ productoId: "p1", referencia: "REF1", nombre: "Tornillo", cantidad: anterior ? 20 : 50, costeUnitario: 2, valor: anterior ? 40 : 100 }] });
+      }
       return Promise.resolve([]);
     });
     montar(Caducidades);
     expect(await screen.findByText("L1")).toBeInTheDocument();
-    expect(screen.getByText("Valoración de existencias")).toBeInTheDocument();
+    expect(await screen.findByText("Valoración de existencias por precio medio ponderado")).toBeInTheDocument();
+    expect(screen.getByLabelText("Valoradas a")).toHaveValue("2026-12-21");
+    fireEvent.change(screen.getByLabelText("Valoradas a"), { target: { value: "2026-06-30" } });
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/inventario/valoracion?fecha=2026-06-30"));
+    expect(await screen.findByText("Valoración a 30/06/2026")).toBeInTheDocument();
   });
 });

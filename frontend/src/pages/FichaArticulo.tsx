@@ -380,7 +380,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       titulo: "Fiscal",
       contenido: <FiscalArticulo form={form} onForm={setForm} impuestos={impuestos} familia={familia} nuevo={!editando} ivaVenta={ivaVenta} vacioVenta={ivaPropuesto} />,
     },
-    { id: "contabilidad", titulo: "Contabilidad", contenido: <CuentasContables estado={contables} /> },
+    { id: "contabilidad", titulo: "Contabilidad", contenido: <CuentasContables estado={contables} clase={form.clase} /> },
     {
       id: "unidades",
       titulo: "Unidades y logística",

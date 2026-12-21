@@ -78,6 +78,12 @@ public interface IRepositorioAsientos
     /// </summary>
     Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAgregadosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 
+    /// <summary>
+    /// Saldo a una fecha de las cuentas que empiezan por el prefijo. Parte de la última apertura (la del cierre anterior o la
+    /// de saldos iniciales) y, si no hay ninguna, de todo el diario; el asiento de cierre de su propio ejercicio no cuenta.
+    /// </summary>
+    Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAFechaAsync(Guid empresaId, DateOnly fecha, string prefijo, CancellationToken ct = default);
+
     /// <summary>¿El ejercicio tiene algún asiento de cierre? (para saber si está cerrado sin cargarlos todos).</summary>
     Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 

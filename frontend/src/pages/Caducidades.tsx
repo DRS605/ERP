@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
-import { cantidad, eur, fecha } from "../lib/format";
+import { DataTable, type Columna } from "../components/DataTable";
+import { nombreMetodo } from "../lib/existencias";
+import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
 
 interface Producto { id: string; referencia: string; nombre: string; }
 interface Caducidad { productoId: string; lote: string; caducidad: string | null; diasParaCaducar: number | null; caducado: boolean; stock: number; }
-interface ValoracionLinea { productoId: string; nombre: string; cantidad: number; costeUnitario: number; valor: number; }
-interface Valoracion { metodo: string; valorTotal: number; lineas: ValoracionLinea[]; }
+interface ValoracionLinea { productoId: string; referencia: string | null; nombre: string; cantidad: number; costeUnitario: number; valor: number; }
+interface Valoracion { metodo: string; valorTotal: number; lineas: ValoracionLinea[]; fecha: string; }
+
+const COLUMNAS_VALORACION: Columna<ValoracionLinea>[] = [
+  { clave: "codigo", titulo: "Código", render: (l) => <span className="mono">{l.referencia}</span> },
+  { clave: "articulo", titulo: "Artículo", render: (l) => <strong>{l.nombre}</strong> },
+  { clave: "cantidad", titulo: "Existencias", numerica: true, valor: (l) => l.cantidad, render: (l) => cantidad(l.cantidad) },
+  { clave: "coste", titulo: "Coste unitario", numerica: true, valor: (l) => l.costeUnitario, render: (l) => eurPrecio(l.costeUnitario) },
+  { clave: "valor", titulo: "Valor", numerica: true, valor: (l) => l.valor, render: (l) => <strong>{eur(l.valor)}</strong>, suma: (t) => eur(t) },
+];
 
 function pill(c: Caducidad) {
   if (c.caducado) return <span className="pill err">Caducado</span>;
@@ -19,6 +29,8 @@ export function Caducidades() {
   const [lotes, setLotes] = useState<Caducidad[] | null>(null);
   const [productos, setProductos] = useState<Producto[]>([]);
   const [valoracion, setValoracion] = useState<Valoracion | null>(null);
+  // Vacía, las existencias de ahora mismo.
+  const [aFecha, setAFecha] = useState("");
   const [error, setError] = useState("");
 
   const cargar = useCallback(() => {
@@ -28,8 +40,16 @@ export function Caducidades() {
   useEffect(cargar, [cargar]);
   useEffect(() => {
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<Valoracion>("/inventario/valoracion").then(setValoracion).catch(() => setValoracion(null));
   }, []);
+  useEffect(() => {
+    let vigente = true;
+    api.get<Valoracion>(`/inventario/valoracion${aFecha ? `?fecha=${aFecha}` : ""}`)
+      .then((v) => vigente && setValoracion(v))
+      .catch((e: Error) => vigente && setError(e.message));
+    return () => {
+      vigente = false;
+    };
+  }, [aFecha]);
 
   const nombreProd = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
   const caducados = useMemo(() => (lotes ?? []).filter((c) => c.caducado).length, [lotes]);
@@ -42,7 +62,7 @@ export function Caducidades() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
         <Kpi titulo="Lotes en aviso" valor={String(lotes?.length ?? "—")} />
         <Kpi titulo="Ya caducados" valor={String(caducados)} tono={caducados > 0 ? "neg" : undefined} />
-        {valoracion && <Kpi titulo={`Valoración (${valoracion.metodo})`} valor={eur(valoracion.valorTotal)} />}
+        {valoracion && <Kpi titulo={`Valoración a ${fecha(valoracion.fecha)}`} valor={eur(valoracion.valorTotal)} />}
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 12, flexWrap: "wrap" }}>
@@ -81,34 +101,17 @@ export function Caducidades() {
         </div>
       )}
 
-      {valoracion && valoracion.lineas.length > 0 && (
+      {valoracion && (
         <>
-          <h2 style={{ fontSize: 16, margin: "0 0 10px" }}>Valoración de existencias</h2>
-          <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr style={{ color: "var(--muted)", textAlign: "left" }}>
-                  <th style={{ padding: "10px 12px" }}>Artículo</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Cantidad</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Coste unit.</th>
-                  <th style={{ padding: "10px 12px", textAlign: "right" }}>Valor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {valoracion.lineas.map((l, i) => (
-                  <tr key={i} style={{ borderTop: "1px solid var(--line)" }}>
-                    <td style={{ padding: "8px 12px" }}>{l.nombre}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidad(l.cantidad)}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{eur(l.costeUnitario)}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{eur(l.valor)}</td>
-                  </tr>
-                ))}
-                <tr style={{ borderTop: "2px solid var(--line)" }}>
-                  <td colSpan={3} style={{ padding: "8px 12px", textAlign: "right", fontWeight: 700 }}>Total</td>
-                  <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 700 }}>{eur(valoracion.valorTotal)}</td>
-                </tr>
-              </tbody>
-            </table>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", margin: "24px 0 10px", gap: 12, flexWrap: "wrap" }}>
+            <h2 style={{ fontSize: 16, margin: 0 }}>Valoración de existencias por {nombreMetodo(valoracion.metodo)}</h2>
+            <div>
+              <label htmlFor="cd_fecha">Valoradas a</label>
+              <input id="cd_fecha" type="date" value={aFecha || valoracion.fecha} onChange={(e) => setAFecha(e.target.value)} />
+            </div>
+          </div>
+          <div className="tarjeta-lista">
+            <DataTable nombres={["artículo", "artículos"]} exportarComo="valoracion-de-existencias" columnas={COLUMNAS_VALORACION} filas={valoracion.lineas} claveFila={(l) => l.productoId} vacio="Sin existencias a esa fecha." />
           </div>
         </>
       )}

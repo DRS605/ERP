@@ -1,127 +1,113 @@
 using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Inventario.Aplicacion;
 using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Tiempo;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Inventario.Infraestructura;
 
 /// <summary>
-/// Valoración de artículos según el método de la empresa (estándar, última compra, PMP o FIFO).
-/// - Estándar: coste de la ficha del artículo (Catálogo).
-/// - Última compra: coste de la última entrada con coste.
-/// - PMP: media ponderada de las entradas con coste.
-/// - FIFO: coste de las capas de entrada más antiguas que cubren las existencias actuales.
-/// Si no hay datos de coste de entradas, cae al coste estándar del artículo.
+/// Valoración de artículos con el método de la empresa, repasando sus movimientos (ver <see cref="ValoradorExistencias"/>).
+/// Sirve el coste de un artículo, el informe de valoración a una fecha y las existencias que regulariza Contabilidad.
 /// </summary>
-internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValoracion
+internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValoracion, IValoracionExistencias
 {
     private readonly InventarioDbContext _ctx;
-    private readonly IConsultaProductos _productos;
+    private readonly IConsultaArticulosValorables _articulos;
     private readonly IConfiguracionEmpresa _configuracion;
+    private readonly IReloj _reloj;
 
-    public ValoracionArticulos(InventarioDbContext ctx, IConsultaProductos productos, IConfiguracionEmpresa configuracion)
+    public ValoracionArticulos(InventarioDbContext ctx, IConsultaArticulosValorables articulos, IConfiguracionEmpresa configuracion, IReloj reloj)
     {
-        _ctx = ctx; _productos = productos; _configuracion = configuracion;
+        _ctx = ctx; _articulos = articulos; _configuracion = configuracion; _reloj = reloj;
     }
 
     public async Task<decimal> ValorUnitarioAsync(Guid empresaId, Guid productoId, MetodoValoracion? metodo = null, CancellationToken ct = default)
     {
         var m = metodo ?? await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
-        var estandar = await CosteEstandarAsync(productoId, ct).ConfigureAwait(false);
-
-        if (m == MetodoValoracion.Estandar)
-        {
-            return estandar;
-        }
-
-        var entradas = await _ctx.Movimientos.AsNoTracking()
-            .Where(x => x.EmpresaId == empresaId && x.ProductoId == productoId && x.Tipo == TipoMovimientoInventario.Entrada && x.CosteUnitario != null && x.Cantidad > 0m)
-            .OrderBy(x => x.Fecha).ThenBy(x => x.CreadoEn)
-            .Select(x => new { x.Cantidad, Coste = x.CosteUnitario!.Value })
-            .ToListAsync(ct).ConfigureAwait(false);
-
-        if (entradas.Count == 0)
-        {
-            return estandar;
-        }
-
-        switch (m)
-        {
-            case MetodoValoracion.UltimaCompra:
-                return entradas[^1].Coste;
-
-            case MetodoValoracion.Pmp:
-            {
-                var cant = entradas.Sum(e => e.Cantidad);
-                if (cant <= 0m)
-                {
-                    return estandar;
-                }
-
-                return Redondeo.Dos(entradas.Sum(e => e.Cantidad * e.Coste) / cant);
-            }
-
-            case MetodoValoracion.Fifo:
-            {
-                // Existencias actuales del artículo (todas las ubicaciones/lotes).
-                var onHand = await _ctx.Existencias.AsNoTracking()
-                    .Where(e => e.EmpresaId == empresaId && e.ProductoId == productoId)
-                    .SumAsync(e => (decimal?)e.Cantidad, ct).ConfigureAwait(false) ?? 0m;
-                if (onHand <= 0m)
-                {
-                    return entradas[^1].Coste; // sin stock: referencia = última compra
-                }
-
-                // Las existencias actuales corresponden a las capas de entrada más recientes (FIFO:
-                // lo antiguo ya salió). El coste unitario FIFO del stock es el de la capa más antigua
-                // que aún queda: recorremos desde la más reciente hacia atrás acumulando `onHand`.
-                var restante = onHand;
-                var costeCapa = entradas[^1].Coste;
-                for (var i = entradas.Count - 1; i >= 0 && restante > 0m; i--)
-                {
-                    costeCapa = entradas[i].Coste;
-                    restante -= entradas[i].Cantidad;
-                }
-
-                return costeCapa;
-            }
-
-            default:
-                return estandar;
-        }
+        var articulos = await _articulos.PorIdsAsync([productoId], ct).ConfigureAwait(false);
+        var ficha = articulos.GetValueOrDefault(productoId)?.PrecioCompra ?? 0m;
+        var stock = await StockAsync(empresaId, DateOnly.MaxValue, m, productoId, ct).ConfigureAwait(false);
+        return stock.TryGetValue(productoId, out var pasos) ? ValoradorExistencias.Valorar(m, ficha, pasos).CosteSalida : ficha;
     }
 
-    public async Task<ValoracionInventarioDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    public async Task<ValoracionInventarioDto> EjecutarAsync(Guid empresaId, DateOnly? fecha = null, CancellationToken ct = default)
+    {
+        var dia = fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        // Sin fecha, las existencias de ahora mismo: también cuentan los movimientos con fecha posterior a hoy.
+        var (metodo, existencias) = await ValorarAsync(empresaId, fecha ?? DateOnly.MaxValue, ct).ConfigureAwait(false);
+        var lineas = existencias
+            .Select(e => new ValoracionLineaDto(e.ProductoId, e.Nombre, e.Cantidad, e.CosteUnitario, e.Valor, e.Referencia))
+            .OrderByDescending(l => l.Valor).ToList();
+        return new ValoracionInventarioDto(metodo.ToString(), Redondeo.Dos(lineas.Sum(l => l.Valor)), lineas, dia);
+    }
+
+    public async Task<(MetodoValoracion Metodo, IReadOnlyList<ExistenciaValorada> Existencias)> ValorarAsync(Guid empresaId, DateOnly fecha, CancellationToken ct = default)
     {
         var metodo = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
-
-        // Existencias por artículo (sumando ubicaciones y lotes).
-        var stock = await _ctx.Existencias.AsNoTracking()
-            .Where(e => e.EmpresaId == empresaId)
-            .GroupBy(e => e.ProductoId)
-            .Select(g => new { ProductoId = g.Key, Cantidad = g.Sum(x => x.Cantidad) })
-            .Where(x => x.Cantidad != 0m)
-            .ToListAsync(ct).ConfigureAwait(false);
-
-        var lineas = new List<ValoracionLineaDto>();
-        decimal total = 0m;
-        foreach (var s in stock)
+        var stock = await StockAsync(empresaId, fecha, metodo, null, ct).ConfigureAwait(false);
+        var articulos = await _articulos.PorIdsAsync(stock.Keys, ct).ConfigureAwait(false);
+        var existencias = new List<ExistenciaValorada>();
+        foreach (var (id, pasos) in stock)
         {
-            var coste = await ValorUnitarioAsync(empresaId, s.ProductoId, metodo, ct).ConfigureAwait(false);
-            var prod = await _productos.ObtenerAsync(s.ProductoId, ct).ConfigureAwait(false);
-            var valor = Redondeo.Dos(coste * s.Cantidad);
-            total += valor;
-            lineas.Add(new ValoracionLineaDto(s.ProductoId, prod?.Nombre ?? "(artículo)", s.Cantidad, coste, valor));
+            var articulo = articulos.GetValueOrDefault(id);
+            var valorado = ValoradorExistencias.Valorar(metodo, articulo?.PrecioCompra ?? 0m, pasos);
+            if (valorado.Cantidad != 0m)
+            {
+                existencias.Add(new ExistenciaValorada(id, articulo?.Referencia, articulo?.Nombre ?? "(artículo)", valorado.Cantidad, valorado.CosteUnitario,
+                    valorado.Valor, CuentaArticulo.DeExistenciasPorClase(articulo?.Clase ?? ClaseArticulo.Mercaderia)));
+            }
         }
 
-        return new ValoracionInventarioDto(metodo.ToString(), Redondeo.Dos(total), lineas.OrderByDescending(l => l.Valor).ToList());
+        return (metodo, existencias.OrderBy(e => e.Nombre, StringComparer.OrdinalIgnoreCase).ToList());
     }
 
-    private async Task<decimal> CosteEstandarAsync(Guid productoId, CancellationToken ct)
+    /// <summary>
+    /// Los movimientos de cada artículo hasta la fecha, por orden. La cantidad manda del libro de existencias: es lo que hay
+    /// ahora menos lo que se movió después de la fecha. Si los movimientos no suman eso (existencias cargadas sin movimiento),
+    /// la diferencia va delante, sin coste. Los traspasos no cambian lo que tiene la empresa y no cuentan.
+    /// </summary>
+    private async Task<Dictionary<Guid, List<PasoValoracion>>> StockAsync(Guid empresaId, DateOnly fecha, MetodoValoracion metodo, Guid? productoId, CancellationToken ct)
     {
-        var prod = await _productos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
-        return prod?.PrecioCompra ?? 0m;
+        var ahora = await _ctx.Existencias.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && (productoId == null || e.ProductoId == productoId))
+            .GroupBy(e => e.ProductoId)
+            .Select(g => new { g.Key, Cantidad = g.Sum(x => x.Cantidad) })
+            .ToDictionaryAsync(x => x.Key, x => x.Cantidad, ct).ConfigureAwait(false);
+
+        var movimientos = _ctx.Movimientos.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && (productoId == null || m.ProductoId == productoId)
+                && m.Tipo != TipoMovimientoInventario.TraspasoEntrada && m.Tipo != TipoMovimientoInventario.TraspasoSalida);
+        var despues = fecha == DateOnly.MaxValue
+            ? []
+            : await movimientos.Where(m => m.Fecha > fecha).GroupBy(m => m.ProductoId)
+                .Select(g => new { g.Key, Cantidad = g.Sum(x => x.Cantidad) })
+                .ToDictionaryAsync(x => x.Key, x => x.Cantidad, ct).ConfigureAwait(false);
+
+        // Al coste de la ficha solo importa cuánto hay: no hace falta leer los movimientos.
+        var hasta = metodo == MetodoValoracion.Estandar
+            ? []
+            : (await movimientos.Where(m => m.Fecha <= fecha).OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn)
+                    .Select(m => new { m.ProductoId, m.Cantidad, m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
+                .GroupBy(m => m.ProductoId)
+                .ToDictionary(g => g.Key, g => g.Select(m => new PasoValoracion(m.Cantidad, m.CosteUnitario)).ToList());
+
+        var resultado = new Dictionary<Guid, List<PasoValoracion>>();
+        foreach (var id in ahora.Keys.Union(hasta.Keys).Union(despues.Keys))
+        {
+            var pasos = hasta.GetValueOrDefault(id) ?? [];
+            var sinMovimiento = ahora.GetValueOrDefault(id) - despues.GetValueOrDefault(id) - pasos.Sum(p => p.Cantidad);
+            if (sinMovimiento != 0m)
+            {
+                pasos.Insert(0, new PasoValoracion(sinMovimiento, null));
+            }
+
+            resultado[id] = pasos;
+        }
+
+        return resultado;
     }
 }

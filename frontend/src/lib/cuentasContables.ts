@@ -1,10 +1,11 @@
-// Cuentas contables de un artículo o una familia en la empresa activa: de cada uso (ventas, compras y sus devoluciones),
-// una general y las excepciones para un tipo de cliente o proveedor. Lo que falta se hereda de la familia más cercana.
+// Cuentas contables de un artículo o una familia en la empresa activa: de cada uso (ventas, compras, sus devoluciones y las
+// existencias), una general y, en ventas y compras, las excepciones para un tipo de cliente o proveedor. Lo que falta se
+// hereda de la familia más cercana.
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { api } from "./cliente";
 import { sesion } from "./sesion";
 
-export type UsoCuenta = "Ventas" | "DevolucionVentas" | "Compras" | "DevolucionCompras";
+export type UsoCuenta = "Ventas" | "DevolucionVentas" | "Compras" | "DevolucionCompras" | "Existencias" | "VariacionExistencias";
 
 export interface CuentaContable {
   uso: UsoCuenta;
@@ -30,19 +31,34 @@ export interface CuentaElegible {
 export interface UsoContable {
   valor: UsoCuenta;
   nombre: string;
-  lado: "cliente" | "proveedor";
+  /** De quién son los tipos con cuenta propia; las de almacén son iguales para todos. */
+  lado: "cliente" | "proveedor" | "almacen";
   /** Uso cuya cuenta lleva si no tiene la suya (una devolución, la de la venta o la compra). */
   siNo?: UsoCuenta;
-  /** Grupos del PGC de los que se propone cuenta, por orden. */
-  grupos: string;
+  /** Comienzos de cuenta del PGC de los que se propone, por orden. */
+  grupos: string[];
 }
 export const USOS_CUENTA: UsoContable[] = [
-  { valor: "Ventas", nombre: "Ventas", lado: "cliente", grupos: "7" },
-  { valor: "DevolucionVentas", nombre: "Devoluciones de ventas", lado: "cliente", siNo: "Ventas", grupos: "7" },
-  { valor: "Compras", nombre: "Compras", lado: "proveedor", grupos: "632" },
-  { valor: "DevolucionCompras", nombre: "Devoluciones de compras", lado: "proveedor", siNo: "Compras", grupos: "632" },
+  { valor: "Ventas", nombre: "Ventas", lado: "cliente", grupos: ["7"] },
+  { valor: "DevolucionVentas", nombre: "Devoluciones de ventas", lado: "cliente", siNo: "Ventas", grupos: ["7"] },
+  { valor: "Compras", nombre: "Compras", lado: "proveedor", grupos: ["6", "3", "2"] },
+  { valor: "DevolucionCompras", nombre: "Devoluciones de compras", lado: "proveedor", siNo: "Compras", grupos: ["6", "3", "2"] },
+  { valor: "Existencias", nombre: "Existencias", lado: "almacen", grupos: ["3"] },
+  { valor: "VariacionExistencias", nombre: "Variación de existencias", lado: "almacen", grupos: ["61", "71"] },
 ];
 export const usoContable = (uso: UsoCuenta) => USOS_CUENTA.find((u) => u.valor === uso) as UsoContable;
+
+/** ¿Es una cuenta de existencias? El grupo 3 salvo el deterioro (39). */
+export const esDeExistencias = (cuenta: string) => /^3[0-8]\d/.test(cuenta);
+/** Cuentas del plan que se proponen para un uso, en el orden de sus grupos. */
+export const elegiblesPara = (uso: UsoContable, plan: CuentaElegible[]) =>
+  uso.grupos.flatMap((g) => plan.filter((c) => c.codigo.startsWith(g) && (g !== "3" || esDeExistencias(c.codigo))));
+
+/** Cuenta de existencias de cada clase de artículo en el PGC, si ni él ni su familia tienen una. */
+const POR_CLASE: Record<string, string> = { Mercaderia: "300", MateriaPrima: "310", Otros: "325", Envase: "327", Semielaborado: "340", ProductoTerminado: "350" };
+export const existenciasPorClase = (clase: string): string | undefined => POR_CLASE[clase];
+/** La de variación que el PGC empareja con una de existencias (300 con 610, 310 con 611, 350 con 712…). */
+export const variacionDe = (cuenta: string) => ({ "1": "611", "2": "612", "3": "710", "4": "711", "5": "712", "6": "713" })[cuenta[1]] ?? "610";
 
 /** Una fila del formulario: la general de su uso o una excepción para un tipo. */
 export interface FilaCuentaContable {
@@ -94,7 +110,12 @@ export function revisarCuentas(filas: FilaCuentaContable[]): string | null {
 /** Lo que hereda quien cuelga de esta familia: las cuentas de ella y las que ella misma hereda. */
 export function heredadasDe(origen: string, c: CuentasContables): CuentaHeredada[] {
   const propias = c.cuentas.map((x) => ({ ...x, origen }));
-  return [...propias, ...c.heredadas.filter((h) => !propias.some((p) => p.uso === h.uso && p.tipoTercero === h.tipoTercero))];
+  // La variación va con su cuenta de existencias: la de una familia de más arriba no vale para otra cuenta.
+  const conExistencias = propias.some((p) => p.uso === "Existencias");
+  return [
+    ...propias,
+    ...c.heredadas.filter((h) => !propias.some((p) => p.uso === h.uso && p.tipoTercero === h.tipoTercero) && !(conExistencias && h.uso === "VariacionExistencias")),
+  ];
 }
 
 /**

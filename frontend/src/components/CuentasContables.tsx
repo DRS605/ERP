@@ -1,16 +1,21 @@
 import { Fragment, useId } from "react";
 import { sesion } from "../lib/sesion";
 import {
-  describirCuenta, excepcionesHeredadas, filaExcepcion, USOS_CUENTA, type EstadoCuentasContables, type FilaCuentaContable, type UsoContable,
+  describirCuenta, elegiblesPara, excepcionesHeredadas, existenciasPorClase, filaExcepcion, USOS_CUENTA, variacionDe,
+  type EstadoCuentasContables, type FilaCuentaContable, type UsoContable,
 } from "../lib/cuentasContables";
 
+const PARA = { cliente: "Todos los clientes", proveedor: "Todos los proveedores", almacen: "" };
 const SIN_CUENTA: Record<string, string> = {
   Ventas: "La de las reglas de contabilización o la general (705)",
   Compras: "La del proveedor, la de las reglas o la general (629)",
 };
 
-/** Cuentas contables de un artículo o familia: una por operación, sus excepciones por tipo de tercero y las que hereda. */
-export function CuentasContables({ estado }: { estado: EstadoCuentasContables }) {
+/**
+ * Cuentas contables de un artículo o familia: una por operación, sus excepciones por tipo de tercero y las que hereda. Con la
+ * clase del artículo dice qué cuenta de existencias le toca si nadie le pone una.
+ */
+export function CuentasContables({ estado, clase }: { estado: EstadoCuentasContables; clase?: string }) {
   const { filas, setFilas, heredadas, plan, tipos, puede } = estado;
   const lista = useId();
   const empresa = sesion.empresa?.razonSocial ?? "esta empresa";
@@ -24,10 +29,24 @@ export function CuentasContables({ estado }: { estado: EstadoCuentasContables })
     });
   }
 
+  const conNombre = (cuenta: string) => `${cuenta} ${describirCuenta(cuenta, plan)?.nombre ?? ""}`.trim();
+  const deExistencias = filas.find((f) => f.uso === "Existencias")?.cuenta.trim() ?? "";
+
   /** La cuenta que se usa si la fila está vacía, y de quién es. */
   function heredada(uso: UsoContable) {
     const h = heredadas.find((x) => x.uso === uso.valor && !x.tipoTercero);
-    if (h) return `${h.cuenta} ${describirCuenta(h.cuenta, plan)?.nombre ?? ""}`.trim() + `, de ${h.origen}`;
+    // Con una cuenta de existencias propia, la variación de la familia ya no le corresponde.
+    if (h && !(uso.valor === "VariacionExistencias" && deExistencias)) return `${conNombre(h.cuenta)}, de ${h.origen}`;
+    if (uso.valor === "Existencias") {
+      if (clase === "Servicio") return "Un servicio no tiene existencias";
+      const suya = clase && existenciasPorClase(clase);
+      return suya ? `${conNombre(suya)}, por su clase` : "La de la clase de cada artículo (300 mercaderías, 310 materias primas…)";
+    }
+    if (uso.valor === "VariacionExistencias") {
+      if (clase === "Servicio") return "";
+      const de = deExistencias || heredadas.find((x) => x.uso === "Existencias")?.cuenta || (clase && existenciasPorClase(clase));
+      return de ? `${conNombre(variacionDe(de))}, por la de existencias` : "La que corresponde a la de existencias (610 para la 300…)";
+    }
     return uso.siNo ? `La misma que en ${uso.siNo.toLowerCase()}` : SIN_CUENTA[uso.valor];
   }
   function descripcion(f: FilaCuentaContable, uso: UsoContable) {
@@ -43,11 +62,9 @@ export function CuentasContables({ estado }: { estado: EstadoCuentasContables })
   return (
     <>
       <h3 className="seccion-ficha">Cuentas en {empresa}</h3>
-      {["7", "632"].map((grupos) => (
-        <datalist key={grupos} id={`${lista}-${grupos}`}>
-          {[...grupos].flatMap((g) => plan.filter((c) => c.codigo[0] === g)).map((c) => (
-            <option key={c.codigo} value={c.codigo}>{c.nombre}</option>
-          ))}
+      {USOS_CUENTA.filter((u) => !u.siNo).map((uso) => (
+        <datalist key={uso.valor} id={`${lista}-${uso.valor}`}>
+          {elegiblesPara(uso, plan).map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}
         </datalist>
       ))}
       <table className="tabla-ficha tabla-cuentas" aria-label={`Cuentas en ${empresa}`}>
@@ -63,7 +80,7 @@ export function CuentasContables({ estado }: { estado: EstadoCuentasContables })
         <tbody>
           {USOS_CUENTA.map((uso) => {
             const lado = uso.lado === "cliente" ? "Cliente" : "Proveedor";
-            const elegibles = tipos.filter((t) => (t.ambito === lado || t.ambito === "Ambos") && t.activo !== false);
+            const elegibles = uso.lado === "almacen" ? [] : tipos.filter((t) => (t.ambito === lado || t.ambito === "Ambos") && t.activo !== false);
             return (
               <Fragment key={uso.valor}>
                 {filas.filter((f) => f.uso === uso.valor).map((f) => (
@@ -77,10 +94,10 @@ export function CuentasContables({ estado }: { estado: EstadoCuentasContables })
                           {f.tipoTercero && !elegibles.some((t) => t.nombre === f.tipoTercero) && <option value={f.tipoTercero}>{f.tipoTercero}</option>}
                           {elegibles.map((t) => <option key={t.id} value={t.nombre}>{t.nombre}</option>)}
                         </select>
-                      ) : uso.lado === "cliente" ? "Todos los clientes" : "Todos los proveedores"}
+                      ) : PARA[uso.lado]}
                     </td>
                     <td>
-                      <input className="mono" inputMode="numeric" maxLength={12} list={`${lista}-${uso.grupos}`} value={f.cuenta} disabled={!puede}
+                      <input className="mono" inputMode="numeric" maxLength={12} list={`${lista}-${uso.siNo ?? uso.valor}`} value={f.cuenta} disabled={!puede}
                         aria-label={`Cuenta de ${uso.nombre.toLowerCase()}${f.excepcion ? ` para ${f.tipoTercero || "un tipo"}` : ""}`}
                         onChange={(e) => cambiar(f.clave, { cuenta: e.target.value })} />
                     </td>

@@ -91,6 +91,7 @@ public sealed class ReversionDocumentoTests
         public Task<IReadOnlyList<AsientoDto>> AsientosDeCuentaAsync(Guid empresaId, int ejercicio, string cuentaCodigo, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<AsientoDto>> TodosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAgregadosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAFechaAsync(Guid empresaId, DateOnly fecha, string prefijo, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Asiento>> ConApuntesAsync(Guid empresaId, IReadOnlyCollection<Guid> apunteIds, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<int>> NumerosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotImplementedException();

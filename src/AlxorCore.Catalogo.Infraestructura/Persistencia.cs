@@ -540,7 +540,7 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
     }
 }
 
-internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos
+internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos, IConsultaArticulosValorables
 {
     private readonly CatalogoDbContext _contexto;
     private readonly ILibroExistencias _existencias;
@@ -594,6 +594,15 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             .Where(p => excluir == null || p.Id != excluir)
             .SelectMany(p => p.CodigosBarras.Where(c => buscadas.Contains(c.Clave)).Select(c => new CodigoBarrasOcupado(c.Codigo, p.Nombre)))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, ArticuloValorable>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var pedidos = ids.Distinct().ToList();
+        return await _contexto.Productos.AsNoTracking().Where(p => pedidos.Contains(p.Id))
+            .Select(p => new ArticuloValorable(p.Id, p.Referencia, p.Nombre, p.Clase, p.PrecioCompra))
+            .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
     }
 
     public Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default) =>

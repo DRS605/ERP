@@ -371,16 +371,20 @@ Campos aditivos de `Familia` (se normalizan: IVA en mayúsculas, margen 0-100). 
 ## Cuentas contables por empresa (A3b)
 
 Un artículo o una familia tiene sus cuentas **en cada empresa** del grupo (`cuenta_articulo`: el catálogo es del
-grupo, el plan contable es de la empresa). Hay cuatro usos —ventas, devoluciones de ventas, compras y devoluciones de
-compras— y en cada uno una cuenta general y las que hagan falta para un **tipo de cliente o proveedor** (p. ej. libros:
-`700`, y `70001` para la Administración pública).
+grupo, el plan contable es de la empresa). Ventas, devoluciones de ventas, compras y devoluciones de compras tienen una
+cuenta general y las que hagan falta para un **tipo de cliente o proveedor** (p. ej. libros: `700`, y `70001` para la
+Administración pública). **Existencias** y **variación de existencias** (A3c1) tienen una sola: son las de la
+[regularización de existencias](contabilidad.md#regularización-de-existencias-a3c1).
 
 - **Se heredan** al contabilizar, no se copian: una variante usa las de su plantilla, un artículo las de su familia y una
   familia las de la que cuelga. Cambiar la de la familia cambia el siguiente asiento de todos sus artículos.
 - Sin cuenta de devoluciones se usa la de la venta o la compra.
+- Sin cuenta de existencias se usa la de la **clase** del artículo (mercadería `300`, materia prima `310`, producto terminado
+  `350`…) y, sin la de variación, la que el PGC empareja con la de existencias. La variación de una familia de más arriba no
+  se hereda si hay una cuenta de existencias más cerca: era para otra cuenta.
 - Valen las cuentas del plan, las subcuentas de las suyas y las del PGC, que se dan de alta al contabilizar: grupo 7 en
-  ventas, y 6, 2 (inmovilizado) o 3 en compras. Errores 400: `cuenta_articulo.cuenta_invalida`, `.grupo_no_valido`,
-  `.cuenta_inexistente`, `.repetida` y `.tipo_desconocido`.
+  ventas; 6, 2 (inmovilizado) o 3 en compras; 3, menos la 39, en existencias, y 61 o 71 en su variación. Errores 400:
+  `cuenta_articulo.cuenta_invalida`, `.grupo_no_valido`, `.cuenta_inexistente`, `.repetida`, `.tipo_desconocido` y `.sin_tipo`.
 - Los **tipos** se controlan como en el resto: renombrar uno lo cambia aquí, y no se elimina ni cambia de lado si alguna
   cuenta lo usa.
 - El orden completo frente a la cuenta del proveedor y las reglas está en

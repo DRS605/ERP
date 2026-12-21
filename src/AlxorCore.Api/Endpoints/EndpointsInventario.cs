@@ -41,7 +41,7 @@ public static class EndpointsInventario
         g.MapPost("/partidas", CrearPartidaAsync).WithSummary("Crea una partida de campo (recolección de un artículo en una finca).").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/clasificaciones", ClasificarAsync).WithSummary("Clasifica/calibra una partida: consume la materia bruta y da de alta las categorías comerciales (con merma), conservando la trazabilidad.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapGet("/clasificaciones/partida/{partidaId:guid}", ClasificacionesDePartidaAsync).WithSummary("Clasificaciones realizadas sobre una partida.").RequierePermiso(Permisos.InventarioLeer);
-        g.MapGet("/valoracion", ValoracionAsync).WithSummary("Valoración de existencias con el método de la empresa (estándar/última compra/PMP/FIFO).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/valoracion", ValoracionAsync).WithSummary("Valoración de existencias, hoy o a una fecha (?fecha=), con el método de la empresa (estándar/última compra/PMP/FIFO).").RequierePermiso(Permisos.InventarioLeer);
 
         g.MapPost("/entrada", EntradaAsync).WithSummary("Registra una entrada de stock.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/salida", SalidaAsync).WithSummary("Registra una salida de stock.").RequierePermiso(Permisos.InventarioGestionar);
@@ -229,8 +229,8 @@ public static class EndpointsInventario
         return r.EsCorrecto ? Results.Ok() : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ValoracionAsync(IContextoEmpresa c, IInformeValoracion caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.EjecutarAsync(c.EmpresaId.Value, ct).ConfigureAwait(false));
+    private static async Task<IResult> ValoracionAsync(DateOnly? fecha, IContextoEmpresa c, IInformeValoracion caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.EjecutarAsync(c.EmpresaId.Value, fecha, ct).ConfigureAwait(false));
 
     private static async Task<IResult> MontajeAsync(MontajeComando cmd, IContextoEmpresa c, MontajeArticulo caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.EjecutarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();

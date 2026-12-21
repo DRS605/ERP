@@ -261,6 +261,7 @@ public sealed class AsientoDocumentoTests
         public Task<IReadOnlyList<AsientoDto>> TodosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAgregadosAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAFechaAsync(Guid empresaId, DateOnly fecha, string prefijo, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) => throw new NotSupportedException();
 

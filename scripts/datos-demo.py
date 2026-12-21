@@ -186,8 +186,8 @@ def main():
     paso(f"{len(tipos)} tipos (uno para clientes y proveedores, uno desactivado)")
     llamar("PUT", f"/familias/{familias['libros']}/cuentas", cuentas(
         ("Ventas", None, "700"), ("Ventas", "Administración pública", "70001"), ("DevolucionVentas", None, "708"),
-        ("Compras", None, "600"), ("DevolucionCompras", None, "608")))
-    paso("Cuentas contables de 3 familias: servicios (705), formación (70501) y libros (700/600, sus devoluciones y otra para la Administración)")
+        ("Compras", None, "600"), ("DevolucionCompras", None, "608"), ("Existencias", None, "300")))
+    paso("Cuentas contables de 3 familias: servicios (705), formación (70501) y libros (700/600/300, sus devoluciones y otra para la Administración)")
 
     # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
     print("Clientes")
@@ -384,7 +384,7 @@ def main():
     lote = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
                                          "precioCompra": 27.25, "codigoIva": "IVA21", "seCompra": False,
                                          "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
-    llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600")))
+    llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600"), ("Existencias", None, "328")))
     llamar("PUT", f"/productos/{caja}/cuentas", cuentas(("Compras", None, "602")))
     llamar("PUT", f"/productos/{lote}/composicion", {"componentes": [{"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1}]})
     antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,

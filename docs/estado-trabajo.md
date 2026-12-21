@@ -1572,7 +1572,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   tercero; la `4309` queda a cero aunque la factura lleve descuento; el IGIC va a `4727`/`4777`. **Cambia de orden**: la cuenta
   del artículo o la familia va por delante de la del proveedor. Migraciones `CuentasArticulo`, `RepartoPorLineas`,
   `RepartoContable` y `TiposEnCuentasDeArticulo`. Ver `docs/modulos/contabilidad.md` y `docs/modulos/catalogo.md`.
-- Siguiente: A3c regularización de existencias y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
+- **A3c1 Regularización de existencias** — el almacén se valora a una fecha y el asiento lleva los libros a ese valor, cuenta a
+  cuenta (`30x` contra `61x`/`71x`), con las cuentas de existencias y variación del artículo, su familia o su clase. Se ve antes
+  de contabilizar, se puede ajustar lo que queda en cada cuenta y la última se anula con su contrasiento. Pestaña «Existencias»
+  de Contabilidad en React; en la clásica, junto al cierre, que ahora avisa si faltan por regularizar a 31/12. **Cambia
+  importes**: el PMP es ahora móvil (promediaba todas las compras de la historia) y el FIFO va por capas (valoraba todo a la
+  entrada más antigua); afecta también al coste del material de los proyectos. La PyG normalizada no tenía epígrafe para las
+  `71`. Migración `RegularizacionExistencias`. Ver `docs/modulos/contabilidad.md` y `docs/modulos/inventario.md`.
+- Siguiente: A3c2 consumo interno y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

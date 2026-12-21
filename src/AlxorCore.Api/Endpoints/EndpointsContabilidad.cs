@@ -51,6 +51,9 @@ public sealed record PresupuestoLineaPeticion(string CuentaCodigo, decimal Impor
 /// <summary>Petición para guardar el presupuesto de un ejercicio.</summary>
 public sealed record GuardarPresupuestoPeticion(int Ejercicio, IReadOnlyList<PresupuestoLineaPeticion> Lineas);
 
+/// <summary>Petición para regularizar existencias; en Ajustes, los importes finales puestos a mano.</summary>
+public sealed record RegularizarExistenciasPeticion(DateOnly Fecha, IReadOnlyList<AjusteExistencias>? Ajustes = null);
+
 /// <summary>Endpoints REST del módulo Contabilidad (partida doble).</summary>
 public static class EndpointsContabilidad
 {
@@ -142,6 +145,36 @@ public static class EndpointsContabilidad
 
         grupo.MapPost("/cierre", CierreAsync)
             .WithSummary("Cierra el ejercicio (regularización + cierre + apertura del siguiente).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapGet("/existencias", (DateOnly? fecha, IContextoEmpresa contexto, RegularizarExistencias caso, IReloj reloj, CancellationToken ct) =>
+                ConEmpresaAsync(contexto, async empresaId =>
+                    Results.Ok(await caso.PreverAsync(empresaId, fecha ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime), ct).ConfigureAwait(false))))
+            .WithSummary("Existencias a una fecha por cuenta (libros frente a valoración), con sus artículos y lo que impide regularizarlas. No contabiliza nada.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapPost("/existencias", (RegularizarExistenciasPeticion peticion, IContextoEmpresa contexto, RegularizarExistencias caso, CancellationToken ct) =>
+                ConEmpresaAsync(contexto, async empresaId =>
+                {
+                    var r = await caso.ContabilizarAsync(empresaId, peticion.Fecha, peticion.Ajustes, ct).ConfigureAwait(false);
+                    return r.EsCorrecto ? Results.Created($"/contabilidad/existencias/regularizaciones/{r.Valor.Regularizacion.Id}", r.Valor) : ResultadosHttp.AProblema(r.Error);
+                }))
+            .WithSummary("Regulariza las existencias a una fecha: asiento de variación con lo que había en libros y lo que vale el almacén (o el final puesto a mano en ajustes).")
+            .RequierePermiso(Permisos.ContabilidadGestionar);
+
+        grupo.MapGet("/existencias/regularizaciones", (IContextoEmpresa contexto, RegularizarExistencias caso, CancellationToken ct) =>
+                ConEmpresaAsync(contexto, async empresaId => Results.Ok(await caso.ListarAsync(empresaId, ct).ConfigureAwait(false))))
+            .WithSummary("Regularizaciones de existencias, de la más reciente a la más antigua.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapGet("/existencias/regularizaciones/{id:guid}", (Guid id, IContextoEmpresa contexto, RegularizarExistencias caso, CancellationToken ct) =>
+                ConEmpresaAsync(contexto, async empresaId => Responder(await caso.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false))))
+            .WithSummary("Una regularización de existencias con sus cuentas y los artículos con los que se calculó.")
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
+        grupo.MapPost("/existencias/regularizaciones/{id:guid}/anular", (Guid id, IContextoEmpresa contexto, RegularizarExistencias caso, CancellationToken ct) =>
+                ConEmpresaAsync(contexto, async empresaId => Responder(await caso.AnularAsync(empresaId, id, ct).ConfigureAwait(false))))
+            .WithSummary("Anula la última regularización de existencias con su contrasiento, a su misma fecha.")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapPost("/asientos", CrearAsientoAsync)
@@ -446,6 +479,12 @@ public static class EndpointsContabilidad
             tipo ?? 0.25m, ajustesAumentos ?? 0m, ajustesDisminuciones ?? 0m, deducciones ?? 0m, retenciones, ct).ConfigureAwait(false);
         return Results.Ok(resultado);
     }
+
+    private static Task<IResult> ConEmpresaAsync(IContextoEmpresa contexto, Func<Guid, Task<IResult>> accion) => contexto.EmpresaId is { } empresaId
+        ? accion(empresaId)
+        : Task.FromResult(ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")));
+
+    private static IResult Responder<T>(Resultado<T> resultado) => resultado.EsCorrecto ? Results.Ok(resultado.Valor) : ResultadosHttp.AProblema(resultado.Error);
 
     private static async Task<IResult> CierreAsync(int? ejercicio, IContextoEmpresa contexto, CerrarEjercicio caso, IReloj reloj, CancellationToken ct)
     {

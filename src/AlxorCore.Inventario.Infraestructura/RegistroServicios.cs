@@ -67,6 +67,7 @@ public static class RegistroServicios
         servicios.AddScoped<ValoracionArticulos>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IValoracionArticulos>(sp => sp.GetRequiredService<ValoracionArticulos>());
         servicios.AddScoped<IInformeValoracion>(sp => sp.GetRequiredService<ValoracionArticulos>());
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IValoracionExistencias>(sp => sp.GetRequiredService<ValoracionArticulos>());
 
         return servicios;
     }

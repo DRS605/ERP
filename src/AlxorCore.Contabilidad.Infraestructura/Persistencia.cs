@@ -34,6 +34,8 @@ public sealed class ContabilidadDbContext : DbContextEmpresaBase, IUnidadDeTraba
 
     public DbSet<PresupuestoCuenta> Presupuestos => Set<PresupuestoCuenta>();
 
+    public DbSet<RegularizacionExistencias> RegularizacionesExistencias => Set<RegularizacionExistencias>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -347,6 +349,20 @@ internal sealed class RepositorioAsientos : IRepositorioAsientos
             .GroupBy(p => p.CuentaCodigo)
             .Select(g => new SaldoCuentaAgregado(g.Key, g.Sum(x => x.Debe), g.Sum(x => x.Haber)))
             .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<SaldoCuentaAgregado>> SaldosAFechaAsync(Guid empresaId, DateOnly fecha, string prefijo, CancellationToken ct = default)
+    {
+        var suyos = _contexto.Asientos.AsNoTracking().Where(a => a.EmpresaId == empresaId && a.Fecha <= fecha);
+        var desde = await suyos.Where(a => a.Origen == "Apertura" || a.Origen == RegistrarSaldosIniciales.Origen)
+            .Select(a => (int?)a.Ejercicio).MaxAsync(ct).ConfigureAwait(false) ?? 0;
+        return await suyos
+            .Where(a => a.Ejercicio >= desde && !(a.Ejercicio == fecha.Year && a.Origen == "Cierre"))
+            .SelectMany(a => a.Apuntes)
+            .Where(p => p.CuentaCodigo.StartsWith(prefijo))
+            .GroupBy(p => p.CuentaCodigo)
+            .Select(g => new SaldoCuentaAgregado(g.Key, g.Sum(x => x.Debe), g.Sum(x => x.Haber)))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
 
     public Task<bool> TieneCierreAsync(Guid empresaId, int ejercicio, CancellationToken ct = default) =>
         _contexto.Asientos.AnyAsync(a => a.EmpresaId == empresaId && a.Ejercicio == ejercicio && a.Origen == "Cierre", ct);

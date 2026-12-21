@@ -99,6 +99,8 @@ public static class RegistroServicios
         servicios.AddScoped<CambiarCuentaResultadoPendiente>();
         servicios.AddScoped<ListarCuentasGasto>();
         servicios.AddScoped<ContabilizarPendientes>();
+        servicios.AddScoped<IRepositorioRegularizaciones, RepositorioRegularizaciones>();
+        servicios.AddScoped<RegularizarExistencias>();
 
         // Sustituye al contabilizador por defecto (Recepción): ahora decide según el modo de la
         // empresa (Simple = solo gasto; Completo = gasto + asiento de partida doble).

@@ -176,6 +176,9 @@ ventas de familia «Formación» a clientes tipo «Intracomunitario» → una cu
 Es una vista analítica por cuenta (no el modelo oficial con todos los epígrafes normalizados); las
 líneas con importe cero se omiten.
 
+En la PyG normalizada (`/contabilidad/cuentas-anuales`) la variación de existencias de productos terminados y en curso
+(cuentas `71`) tiene su epígrafe, el 2; la de mercaderías y materias primas (`61`) va en aprovisionamientos.
+
 ## Balance de situación
 
 `GET /contabilidad/balance-situacion?ejercicio=` clasifica las cuentas patrimoniales por **masas** del
@@ -191,6 +194,37 @@ Para que **cuadre también antes del cierre**, si la cuenta `129` aún no tiene 
 provisional *«Resultado del ejercicio»* en el patrimonio neto por el resultado de la PyG (como hace
 cualquier software contable). El campo `cuadra` indica si el total activo iguala al total de patrimonio
 neto + pasivo.
+
+## Regularización de existencias (A3c1)
+
+Las compras van a gasto (grupo 6) según se facturan. Para que el resultado y el balance digan la verdad, a una fecha —fin de
+mes, de trimestre o de ejercicio— se llevan los libros a lo que **vale el almacén** ese día. Pestaña «Existencias» de
+Contabilidad en React; «Regularizar existencias», junto al cierre, en la clásica. Solo en modo Completo.
+
+1. **Se valora el almacén a esa fecha** con el método de la empresa (estándar, última compra, PMP o FIFO): ver
+   [Inventario · Valoración](inventario.md#valoración-de-existencias-a3c1).
+2. **Cada artículo va a su cuenta de existencias**: la suya, la de su familia o la de la familia de la que cuelga. Si no hay
+   ninguna, la de su clase (mercadería `300`, materia prima `310`, producto terminado `350`…).
+3. **Por cada cuenta se propone lo que falta**: se da de baja su saldo en libros (existencias iniciales) y de alta lo que vale
+   el almacén (finales), contra su **cuenta de variación**. Si el artículo o la familia no tiene una, es la que el PGC empareja:
+   `30`→`610`, `31`→`611`, `32`→`612`, `33`→`710`, `34`→`711`, `35`→`712`, `36`→`713`.
+
+   | | Debe | Haber |
+   |---|---|---|
+   | Existencias iniciales (lo que hay en libros) | `610` | `300` |
+   | Existencias finales (lo que vale el almacén) | `300` | `610` |
+
+- **Lo que queda en cada cuenta se puede cambiar** antes de contabilizar: para existencias que no se llevan por almacén (se
+  deja su saldo) o cuando el recuento del asesor es otro. Se guardan los dos importes, el calculado y el que quedó.
+- **Avisa** de los artículos con stock negativo (no se valoran) y de los que no tienen coste (valen 0), y si los artículos de una
+  misma cuenta tienen distintas cuentas de variación.
+- **Una por fecha y siempre hacia delante**: no se regulariza a una fecha futura, anterior o igual a la última, ni en un
+  ejercicio o periodo cerrado. Para cambiarla se **anula la última**, que hace su contrasiento con la misma fecha.
+- Cada regularización guarda los artículos con los que se calculó (cantidad, coste, valor y cuenta), así que el detalle sigue
+  siendo el de aquel día aunque después cambien los movimientos.
+- **Al cerrar el ejercicio** la interfaz clásica avisa si las existencias no están regularizadas a 31/12. No lo impide: una
+  empresa puede no llevar almacén.
+- El **deterioro** de existencias (cuentas `39`) no entra: se asienta a mano.
 
 ## Cierre de ejercicio
 
@@ -397,6 +431,11 @@ en `config_contabilidad` guardan solo la personalización (`null` = PGC).
 | `GET` | `/contabilidad/pyg?ejercicio=` | `contabilidad.leer` | Cuenta de Pérdidas y Ganancias (grupos 6 y 7). |
 | `GET` | `/contabilidad/balance-situacion?ejercicio=` | `contabilidad.leer` | Balance de situación por masas patrimoniales. |
 | `POST` | `/contabilidad/cierre?ejercicio=` | `contabilidad.gestionar` | Cierra el ejercicio (regularización + cierre + apertura). |
+| `GET` | `/contabilidad/existencias?fecha=` | `contabilidad.leer` | Lo que saldría al regularizar existencias a esa fecha: cuentas, artículos, avisos e impedimento (A3c1). |
+| `POST` | `/contabilidad/existencias` | `contabilidad.gestionar` | Regulariza: `{ fecha, ajustes: [{ cuenta, final }] }`. **201** |
+| `GET` | `/contabilidad/existencias/regularizaciones` | `contabilidad.leer` | Las hechas, de la más reciente a la más antigua. |
+| `GET` | `/contabilidad/existencias/regularizaciones/{id}` | `contabilidad.leer` | Una, con sus cuentas y artículos. |
+| `POST` | `/contabilidad/existencias/regularizaciones/{id}/anular` | `contabilidad.gestionar` | Anula la última con su contrasiento. |
 | `POST` | `/contabilidad/asientos` | `contabilidad.gestionar` | Crea un asiento manual. **201** |
 | `GET` | `/contabilidad/modo` | `contabilidad.leer` | Modo de contabilidad actual. |
 | `PUT` | `/contabilidad/modo` | `contabilidad.gestionar` | Cambia el modo (Simple / Completo). |
@@ -445,6 +484,8 @@ informes).
   `total − (base + IVA − retención)`, para que se puedan contabilizar.
 - `RepartoPorLineas` (A3b): columnas `lineas` (jsonb), `cuota_igic` y `cuenta_manual` en
   `documento_pendiente`. Los pendientes que ya tenían cuenta la conservan como fijada.
+- `RegularizacionExistencias` (A3c1): tabla `regularizacion_existencias` + RLS, con sus líneas por cuenta y sus artículos en
+  jsonb y los ids de su asiento y del de anulación.
 
 ## Composición
 

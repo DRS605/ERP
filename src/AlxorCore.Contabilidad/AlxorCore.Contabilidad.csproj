@@ -4,6 +4,10 @@
     <AssemblyName>AlxorCore.Contabilidad</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Contabilidad.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />
   </ItemGroup>
 </Project>

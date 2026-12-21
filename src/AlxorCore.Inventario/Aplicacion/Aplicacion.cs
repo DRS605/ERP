@@ -528,15 +528,16 @@ public sealed class GestionLotes
 }
 
 /// <summary>Línea del informe de valoración de existencias.</summary>
-public sealed record ValoracionLineaDto(Guid ProductoId, string Nombre, decimal Cantidad, decimal CosteUnitario, decimal Valor);
+public sealed record ValoracionLineaDto(Guid ProductoId, string Nombre, decimal Cantidad, decimal CosteUnitario, decimal Valor, string? Referencia = null);
 
 /// <summary>Informe de valoración de existencias según el método de la empresa.</summary>
-public sealed record ValoracionInventarioDto(string Metodo, decimal ValorTotal, IReadOnlyList<ValoracionLineaDto> Lineas);
+public sealed record ValoracionInventarioDto(string Metodo, decimal ValorTotal, IReadOnlyList<ValoracionLineaDto> Lineas, DateOnly Fecha);
 
 /// <summary>Calcula la valoración del inventario con el método de la empresa (lo implementa la infraestructura).</summary>
 public interface IInformeValoracion
 {
-    Task<ValoracionInventarioDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default);
+    /// <summary>La valoración a esa fecha; sin fecha, la de las existencias de ahora.</summary>
+    Task<ValoracionInventarioDto> EjecutarAsync(Guid empresaId, DateOnly? fecha = null, CancellationToken ct = default);
 }
 
 /// <summary>

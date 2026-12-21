@@ -188,6 +188,27 @@ Las **caducidades** (`/inventario/caducidades?dias=`) listan los lotes con stock
 próximos N días (incluidos los ya caducados), con los días que faltan y el stock afectado. La UI del
 Inventario muestra un panel de aviso con los más urgentes en rojo.
 
+## Valoración de existencias (A3c1)
+
+`GET /inventario/valoracion?fecha=` valora lo que había en el almacén a una fecha (sin ella, hoy) con el método de la empresa.
+Está en «Caducidades y valoración» en React y en «Valoración» del Inventario en la clásica. La misma valoración la usan la
+[regularización de existencias](contabilidad.md#regularización-de-existencias-a3c1) y el coste del material de los proyectos.
+
+- **Estándar**: el precio de compra de la ficha.
+- **Última compra**: el coste de la última entrada que lo tenga.
+- **PMP**: precio medio ponderado **móvil**. Cada entrada con coste lo recalcula con lo que quedaba en ese momento; las salidas
+  no lo cambian.
+- **FIFO**: cada entrada es una capa con su coste y las salidas gastan las más antiguas; lo que queda vale lo que suman las capas
+  que quedan.
+
+Lo que entra sin coste (un recuento, una devolución, un montaje) lo hace al coste que lleva el artículo en ese momento y, si aún
+no tiene, al de la ficha. Los traspasos no cuentan: no cambian lo que hay en total. El stock a una fecha es el de hoy menos los
+movimientos posteriores.
+
+**Cambia los importes** de quien ya valoraba por PMP o FIFO: antes el PMP promediaba todas las compras de la historia, aunque ya no
+quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada más antigua. El cálculo es puro y está en
+`Dominio/ValoradorExistencias.cs`; las lecturas, en `ValoracionArticulos` (una consulta por tabla, no una por artículo).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -214,6 +235,7 @@ Inventario muestra un panel de aviso con los más urgentes en rojo.
 | `GET` | `/inventario/picking/plan?productoId=&almacenId=&cantidad=` | `inventario.leer` | Plan de picking FEFO (sin tocar el stock). |
 | `POST` | `/inventario/picking` | `inventario.gestionar` | Ejecuta el picking FEFO: genera las salidas del plan. |
 | `GET` | `/inventario/kardex/{productoId}?almacenId=&lote=&desde=&hasta=` | `inventario.leer` | Kardex (cardex): movimientos con saldo acumulado. |
+| `GET` | `/inventario/valoracion?fecha=` | `inventario.leer` | Existencias valoradas a una fecha con el método de la empresa. |
 | `GET` | `/inventario/caducidades?dias=` | `inventario.leer` | Lotes con stock que caducan en los próximos N días (incluye caducados). |
 | `GET` | `/inventario/ubicacion-defecto/producto/{id}` | `inventario.leer` | Reglas de ubicación por defecto. |
 | `POST` | `/inventario/ubicacion-defecto` | `inventario.gestionar` | Fija la regla (por almacén o proveedor+almacén). |

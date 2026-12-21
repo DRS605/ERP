@@ -2590,7 +2590,8 @@
       document.getElementById("fa_ivac").options[0].textContent=p&&p.codigoIvaCompraEfectivo?nom(p.codigoIvaCompraEfectivo):"El mismo que el de venta"; }
     // Cuentas contables de la familia en esta empresa: la general de cada operación. Las que van por tipo de cliente o
     // proveedor se conservan y se cambian en la ficha de la familia de la nueva interfaz.
-    const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"]];
+    const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"],["Existencias","Cuenta de existencias","3"],["VariacionExistencias","Cuenta de variación de existencias","61"]];
+    const FAM_LISTAS={"7":["7"],"632":["6","3","2"],"3":["30","31","32","33","34","35","36"],"61":["61","71"]};
     let _famCuentas=null;
     async function famCuentasCargar(id){ _famCuentas=null; const el=document.getElementById("fa_cuentas"); if(!el) return;
       let r={cuentas:[],heredadas:[]}, plan=[];
@@ -2600,9 +2601,9 @@
       _famCuentas=r.cuentas;
       const campos=FAM_USOS.map(([uso,label,grupos])=>{ const c=r.cuentas.find(x=>x.uso===uso&&!x.tipoTercero), h=(r.heredadas||[]).find(x=>x.uso===uso&&!x.tipoTercero);
         return `<div><label for="fa_cta_${uso}">${label}</label><input id="fa_cta_${uso}" class="mono" inputmode="numeric" maxlength="12" list="fa_ctas_${grupos}" value="${cpEscapar(c?c.cuenta:"")}"/>${h?`<div style="font-size:12px;margin-top:3px">Vacía: la ${cpEscapar(h.cuenta)} de ${cpEscapar(h.origen)}</div>`:""}</div>`; });
-      const listas=["7","632"].map(g=>`<datalist id="fa_ctas_${g}">${plan.filter(c=>g.includes(c.codigo[0])).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre)}</option>`).join("")}</datalist>`).join("");
+      const listas=Object.entries(FAM_LISTAS).map(([g,ini])=>`<datalist id="fa_ctas_${g}">${plan.filter(c=>ini.some(i=>c.codigo.startsWith(i))).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre)}</option>`).join("")}</datalist>`).join("");
       const porTipo=r.cuentas.filter(c=>c.tipoTercero).map(c=>`${cpEscapar(FAM_USOS.find(u=>u[0]===c.uso)[1].replace("Cuenta de ",""))} a ${cpEscapar(c.tipoTercero)}: ${cpEscapar(c.cuenta)}`);
-      el.innerHTML=`${listas}<div class="grid2">${campos.slice(0,2).join("")}</div><div class="grid2">${campos.slice(2).join("")}</div>${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}`; }
+      el.innerHTML=`${listas}${[0,2,4].map(i=>`<div class="grid2">${campos.slice(i,i+2).join("")}</div>`).join("")}${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}`; }
     async function famCuentasGuardar(id){ if(!id||!_famCuentas||!document.getElementById("fa_cta_Ventas")) return;
       const cuentas=[...FAM_USOS.filter(([uso])=>val("fa_cta_"+uso).trim()).map(([uso])=>({uso,tipoTercero:null,cuenta:val("fa_cta_"+uso).trim()})), ..._famCuentas.filter(c=>c.tipoTercero)];
       const firma=l=>JSON.stringify(l.map(c=>c.uso+"|"+(c.tipoTercero||"")+"|"+c.cuenta).sort());
@@ -3151,13 +3152,13 @@
     }
     function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorRecomendadoId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadCompra??r.cantidadSugerida,u:r.unidadCompra,p:r.precioUnidadCompra??r.precioRecomendado??r.precioCompra,prodId:r.productoId}]); }
     async function verValoracion(){
-      const cont=document.getElementById("inv_stock"); cont.innerHTML='<div class="muted">Calculando…</div>';
-      const v=await api("/inventario/valoracion");
+      const cont=document.getElementById("inv_stock"), a=document.getElementById("va_fecha")?.value||""; cont.innerHTML='<div class="muted">Calculando…</div>';
+      const v=await api("/inventario/valoracion"+(a?"?fecha="+a:""));
       const nombreMetodo={Estandar:"Precio estándar",UltimaCompra:"Última compra",Pmp:"PMP",Fifo:"FIFO"}[v.metodo]||v.metodo;
       const filas=v.lineas.map(l=>`<tr><td>${l.nombre}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eur(l.costeUnitario)}</td><td class="num"><strong>${eur(l.valor)}</strong></td></tr>`).join("");
       const total=`<tr><td colspan="3" class="right"><strong>Valor total</strong></td><td class="num"><strong>${eur(v.valorTotal)}</strong></td></tr>`;
       const cuerpo=v.lineas.length?`<table><thead><tr><th>Artículo</th><th class="num">Existencias</th><th class="num">Coste unit.</th><th class="num">Valor</th></tr></thead><tbody>${filas}${total}</tbody></table>`:'<p class="muted">Sin existencias que valorar.</p>';
-      cont.innerHTML=panel(`Valoración de existencias · ${nombreMetodo}`,cuerpo);
+      cont.innerHTML=panel(`Valoración de existencias · ${nombreMetodo}`,cuerpo,`<span style="display:inline-flex;align-items:center;gap:8px"><label for="va_fecha" style="margin:0;white-space:nowrap">Valoradas a</label><input id="va_fecha" type="date" value="${a||v.fecha||""}" onchange="verValoracion()" style="width:auto;padding:6px 8px"/></span>`);
     }
     async function modalMontaje(){
       if(!_cacheAlm.length){ toast("Crea un almacén primero.","err"); return; }
@@ -3584,7 +3585,7 @@
           yaCerrado
             ? `<p class="muted" style="margin:0">El ejercicio <strong>${anio}</strong> ya está cerrado. Se generaron los asientos de regularización, cierre y la apertura de ${anio+1}. No admite nuevos asientos.</p>`
             : `<p class="muted" style="margin:0 0 10px">Cerrar el ejercicio regulariza los grupos 6 y 7 contra la cuenta de resultado (129), genera el asiento de cierre de todas las cuentas patrimoniales y abre esos saldos en ${anio+1}. Tras cerrar, ${anio} no admite más asientos.</p>`,
-          yaCerrado?'':`<button class="btn small" onclick="cerrarEjercicio(${anio})">Cerrar ejercicio ${anio}</button>`);
+          `<button class="btn small ghost" onclick="modalExistencias()">Regularizar existencias</button>${yaCerrado?'':` <button class="btn small" onclick="cerrarEjercicio(${anio})">Cerrar ejercicio ${anio}</button>`}`);
       }
       // Cierre de periodos (bloqueo contable): impide asientos retroactivos en meses ya declarados.
       let panelBloqueo="";
@@ -3889,8 +3890,49 @@
         toast("Periodos reabiertos.","ok"); vContabilidad();
       }catch(e){ toast(e.message,"err"); }
     }
+    /* Regularización de existencias: lo que valen a una fecha por cuenta frente a los libros, su asiento y las ya hechas. */
+    const EX_METODOS={Estandar:"precio estándar",UltimaCompra:"última compra",Pmp:"precio medio ponderado",Fifo:"FIFO"};
+    let _exPrev=null;
+    async function modalExistencias(){
+      const h=new Date(), fin=new Date(Date.UTC(h.getFullYear(),h.getMonth(),0)).toISOString().slice(0,10);
+      abrir("Existencias en la contabilidad",`<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><div><label for="ex_fecha">Existencias a</label><input id="ex_fecha" type="date" value="${fin}" onchange="exCargar()" style="width:auto"/></div></div>
+        <div id="ex_prev" style="margin-top:12px"></div><div id="ex_hist" style="margin-top:18px"></div>`,exContabilizar,true);
+      document.getElementById("modalOk").textContent="Contabilizar";
+      await exCargar();
+    }
+    async function exCargar(){
+      const cont=document.getElementById("ex_prev"), hist=document.getElementById("ex_hist"), ok=document.getElementById("modalOk"), f=val("ex_fecha"); if(!cont||!f) return;
+      _exPrev=null; ok.style.display="none"; cont.innerHTML='<div class="muted">Calculando…</div>';
+      let p, l=[];
+      try{ [p,l]=await Promise.all([api("/contabilidad/existencias?fecha="+f),api("/contabilidad/existencias/regularizaciones").catch(()=>[])]); }
+      catch(e){ cont.innerHTML=`<p style="color:var(--neg);margin:0">${cpEscapar(e.message)}</p>`; return; }
+      if(document.getElementById("ex_prev")!==cont||val("ex_fecha")!==f) return;
+      _exPrev=p; ok.style.display=p.impedimento?"none":"";
+      const filas=p.lineas.map((x,i)=>`<tr><td><strong>${cpEscapar(x.cuenta)}</strong> ${cpEscapar(x.nombre)}</td><td title="${cpEscapar(x.nombreVariacion)}">${cpEscapar(x.cuentaVariacion)}</td><td class="num">${eur(x.inicial)}</td><td class="num">${eur(x.calculado)}</td>
+        <td class="num">${p.impedimento?eur(x.final):`<input id="ex_fin_${i}" type="number" step="0.01" min="0" aria-label="Queda en la cuenta ${cpEscapar(x.cuenta)}" value="${x.final}" oninput="exTotal()" style="width:120px;padding:5px 8px;text-align:right"/>`}</td></tr>`).join("");
+      cont.innerHTML=`<p style="margin:0 0 8px">Valoradas por ${EX_METODOS[p.metodo]||cpEscapar(p.metodo)}.</p>${p.impedimento?`<p style="margin:0 0 8px"><strong>${cpEscapar(p.impedimento)}</strong></p>`:""}${p.avisos.map(a=>`<p style="margin:0 0 8px">${cpEscapar(a)}</p>`).join("")}
+        ${filas?`<table><thead><tr><th>Cuenta</th><th>Contra</th><th class="num">En libros</th><th class="num">Vale el almacén</th><th class="num">Queda en libros</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><td colspan="2"><strong>Total</strong></td><td class="num"><strong>${eur(p.inicial)}</strong></td><td class="num"><strong>${eur(p.lineas.reduce((t,x)=>t+x.calculado,0))}</strong></td><td class="num"><strong id="ex_total">${eur(p.final)}</strong></td></tr></tfoot></table>`:""}`;
+      const ultima=(l||[]).find(r=>r.estado==="Contabilizada");
+      hist.innerHTML=l&&l.length?`<strong>Regularizaciones</strong><table style="margin-top:6px"><thead><tr><th>Fecha</th><th class="num">Había</th><th class="num">Quedaron</th><th>Asiento</th><th></th></tr></thead><tbody>${l.map(r=>`<tr><td>${fdate(r.fecha)}</td><td class="num">${eur(r.inicial)}</td><td class="num">${eur(r.final)}</td><td>${r.asientoNumero}${r.estado==="Anulada"?` <span class="pill neg">Anulada con el ${r.anulacionNumero}</span>`:""}</td><td class="right">${ultima&&ultima.id===r.id?`<button type="button" class="btn small ghost" onclick="exAnular('${r.id}','${r.fecha}')">Anular</button>`:""}</td></tr>`).join("")}</tbody></table>`:"";
+    }
+    const exFinal=i=>Math.round((parseFloat(val("ex_fin_"+i))||0)*100)/100;
+    function exTotal(){ if(_exPrev) document.getElementById("ex_total").textContent=eur(_exPrev.lineas.reduce((t,x,i)=>t+exFinal(i),0)); }
+    async function exContabilizar(){
+      if(!_exPrev) throw new Error("Espera a que se calculen las existencias.");
+      const ajustes=_exPrev.lineas.map((x,i)=>({cuenta:x.cuenta,final:exFinal(i),c:x.calculado})).filter(a=>a.final!==a.c).map(({cuenta,final})=>({cuenta,final}));
+      const r=await api("/contabilidad/existencias",{method:"POST",body:JSON.stringify({fecha:_exPrev.fecha,ajustes})});
+      toast("Existencias regularizadas en el asiento "+r.regularizacion.asientoNumero+".","ok"); vContabilidad();
+    }
+    async function exAnular(id,f){
+      if(!confirm("¿Anular la regularización a "+fdate(f)+"?\n\nSe hará su contrasiento con esa misma fecha.")) return;
+      try{ const r=await api("/contabilidad/existencias/regularizaciones/"+id+"/anular",{method:"POST"}); toast("Anulada con el asiento "+r.regularizacion.anulacionNumero+".","ok"); await exCargar(); vContabilidad(); }
+      catch(e){ toast(e.message,"err"); }
+    }
     async function cerrarEjercicio(anio){
-      if(!confirm("¿Cerrar el ejercicio "+anio+"?\n\nSe generarán los asientos de regularización, cierre y apertura de "+(anio+1)+". El ejercicio "+anio+" quedará bloqueado para nuevos asientos.")) return;
+      // Antes de cerrar: ¿lo que hay en libros es lo que vale el almacén a 31/12?
+      const ex=await api("/contabilidad/existencias?fecha="+anio+"-12-31").catch(()=>null);
+      const sin=ex&&ex.lineas&&ex.lineas.some(l=>l.inicial!==l.calculado);
+      if(!confirm("¿Cerrar el ejercicio "+anio+"?\n\n"+(sin?"Las existencias no están regularizadas a 31/12/"+anio+": en libros hay "+eur(ex.inicial)+" y el almacén vale "+eur(ex.final)+". Si las llevas por almacén, regularízalas antes de cerrar.\n\n":"")+"Se generarán los asientos de regularización, cierre y apertura de "+(anio+1)+". El ejercicio "+anio+" quedará bloqueado para nuevos asientos.")) return;
       try{ const r=await api("/contabilidad/cierre?ejercicio="+anio,{method:"POST"});
         toast("Ejercicio "+anio+" cerrado. Resultado: "+eur(r.resultado),"ok"); vContabilidad();
       }catch(e){ toast(e.message,"err"); }

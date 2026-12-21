@@ -1040,6 +1040,55 @@ html.embebida body {
     min-width: 0;
   }
 }
+/* Regularización de existencias: la fecha y la acción arriba; importes a su medida y los artículos bajo su cuenta. */
+.existencias .cabecera-tarjeta .campo {
+  width: 170px;
+}
+.cabecera-tarjeta .acciones-cabecera {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.existencias > .aviso {
+  margin: 0 16px 10px;
+}
+.tabla-existencias td input.num {
+  width: 9em;
+  text-align: right;
+}
+.tabla-existencias td input.mono {
+  width: 9em;
+}
+.tabla-existencias td.num {
+  white-space: nowrap;
+}
+.tabla-existencias .fila-detalle > td {
+  padding: 0 10px 12px 28px;
+}
+/* En el móvil cada cuenta es un bloque: el título de la columna acompaña a su importe. */
+@media (max-width: 720px) {
+  .tabla-existencias td[data-titulo] {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .tabla-existencias td[data-titulo]::before {
+    content: attr(data-titulo);
+    font-family: var(--font);
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .tabla-existencias td.num:empty {
+    display: none;
+  }
+}
+.titulo-lista {
+  margin: 24px 0 10px;
+  font-size: 15px;
+}
 .tabla-flota .col-tipo-codigo {
   min-width: 104px;
 }

@@ -499,6 +499,80 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.ToTable("regla_contabilizacion", "contabilidad");
                 });
 
+            modelBuilder.Entity("AlxorCore.Contabilidad.Dominio.RegularizacionExistencias", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AnulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("anulacion_id");
+
+                    b.Property<int?>("AnulacionNumero")
+                        .HasColumnType("integer")
+                        .HasColumnName("anulacion_numero");
+
+                    b.Property<string>("Articulos")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("articulos");
+
+                    b.Property<Guid>("AsientoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asiento_id");
+
+                    b.Property<int>("AsientoNumero")
+                        .HasColumnType("integer")
+                        .HasColumnName("asiento_numero");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<decimal>("Final")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("final");
+
+                    b.Property<decimal>("Inicial")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("inicial");
+
+                    b.Property<string>("Lineas")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lineas");
+
+                    b.Property<string>("Metodo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("metodo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Fecha")
+                        .IsUnique()
+                        .HasDatabaseName("ux_regularizacion_existencias_fecha")
+                        .HasFilter("estado = 'Contabilizada'");
+
+                    b.ToTable("regularizacion_existencias", "contabilidad");
+                });
+
             modelBuilder.Entity("AlxorCore.Contabilidad.Dominio.Asiento", b =>
                 {
                     b.OwnsMany("AlxorCore.Contabilidad.Dominio.Apunte", "Apuntes", b1 =>

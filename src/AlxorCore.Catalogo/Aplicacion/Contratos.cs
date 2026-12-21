@@ -183,6 +183,17 @@ public enum UsoArticulo
 }
 
 /// <summary>Consultas de lectura de productos (las usan la API y Facturación).</summary>
+/// <summary>Lo que hace falta de un artículo para valorar sus existencias.</summary>
+/// <param name="PrecioCompra">Coste de la ficha, por unidad de stock.</param>
+public sealed record ArticuloValorable(Guid Id, string? Referencia, string Nombre, ClaseArticulo Clase, decimal PrecioCompra);
+
+/// <summary>Consulta de los artículos por lotes para valorar existencias.</summary>
+public interface IConsultaArticulosValorables
+{
+    /// <summary>Los artículos pedidos, también los dados de baja (pueden tener existencias); los que no existen no salen.</summary>
+    Task<IReadOnlyDictionary<Guid, ArticuloValorable>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+}
+
 public interface IConsultaProductos
 {
     Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default);

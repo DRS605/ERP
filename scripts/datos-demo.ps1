@@ -160,8 +160,8 @@ $null = Call PUT "/tipos-tercero/$($tipos['MIN'])" @{ activo = $false }
 Paso "$($tipos.Count) tipos (uno para clientes y proveedores, uno desactivado)"
 $null = Call PUT "/familias/$($familias['libros'])/cuentas" @{ cuentas = @(
     (Cuenta "Ventas" "700"), (Cuenta "Ventas" "70001" "Administracion publica"), (Cuenta "DevolucionVentas" "708"),
-    (Cuenta "Compras" "600"), (Cuenta "DevolucionCompras" "608")) }
-Paso "Cuentas contables de 3 familias: servicios (705), formacion (70501) y libros (700/600, sus devoluciones y otra para la Administracion)"
+    (Cuenta "Compras" "600"), (Cuenta "DevolucionCompras" "608"), (Cuenta "Existencias" "300")) }
+Paso "Cuentas contables de 3 familias: servicios (705), formacion (70501) y libros (700/600/300, sus devoluciones y otra para la Administracion)"
 
 # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
 Write-Host "Clientes"
@@ -339,7 +339,7 @@ $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100;
 # Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
-$null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600")) }
+$null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600"), (Cuenta "Existencias" "328")) }
 $null = Call PUT "/productos/$caja/cuentas" @{ cuentas = @((Cuenta "Compras" "602")) }
 $null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id

@@ -199,7 +199,9 @@ public sealed class CuentasDeArticulo
         var heredadas = new List<CuentaHeredadaDto>();
         foreach (var nivel in anteriores)
         {
-            foreach (var c in nivel.Cuentas)
+            // La variación va con su cuenta de existencias: si esta viene de una familia más cercana, la de más arriba no se usa.
+            var conExistencias = heredadas.Any(h => h.Uso == UsoCuentaArticulo.Existencias);
+            foreach (var c in nivel.Cuentas.Where(c => !conExistencias || c.Uso != UsoCuentaArticulo.VariacionExistencias))
             {
                 if (!heredadas.Any(h => h.Uso == c.Uso && string.Equals(h.TipoTercero, c.TipoTercero, StringComparison.OrdinalIgnoreCase)))
                 {

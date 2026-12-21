@@ -154,7 +154,8 @@ public sealed class PosterDocumento
         var resultado = new List<Apunte>();
         foreach (var parte in reparto.Partes.Where(p => p.Importe != 0m))
         {
-            var cuenta = await AsegurarCuentaAsync(doc.EmpresaId, parte.Cuenta, ct).ConfigureAwait(false);
+            var cuenta = await AltaCuentas.AsegurarAsync(_cuentas, doc.EmpresaId, parte.Cuenta.Cuenta, parte.Cuenta.Titular,
+                $"de este documento ({parte.Cuenta.Motivo})", ct).ConfigureAwait(false);
             if (cuenta.EsFallo)
             {
                 return Resultado.Fallo<List<Apunte>>(cuenta.Error);
@@ -376,71 +377,9 @@ public sealed class PosterDocumento
 
     // ------------------------------------------------------------------------------ Las cuentas
 
-    /// <summary>
-    /// La cuenta ha de estar en el plan. Si no está pero cuelga de una cuenta suya (p. ej. 62900001 de la 629), se da de alta
-    /// como subcuenta con el nombre de la cuenta madre y del titular (proveedor, familia o artículo); si su cuenta de tres
-    /// dígitos es del PGC y no está, se da de alta también con su nombre oficial. Si no, el documento no se contabiliza.
-    /// Devuelve el nombre de la cuenta si la ha dado de alta, null si ya estaba.
-    /// </summary>
-    private async Task<Resultado<string?>> AsegurarCuentaAsync(Guid empresaId, CuentaResuelta cuenta, CancellationToken ct)
-    {
-        var codigo = cuenta.Cuenta;
-        var plan = await _cuentas.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false);
-        if (plan.Contains(codigo))
-        {
-            return Resultado.Ok<string?>(null);
-        }
-
-        string nombreMadre;
-        if (PlanContable.CuentaOPadre(plan, codigo) is { } madre)
-        {
-            nombreMadre = (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Codigo == madre)?.Nombre
-                ?? PlanBasico.Cuentas.Where(c => c.Codigo == madre).Select(c => c.Nombre).FirstOrDefault()
-                ?? PlanGeneralContable.Cuentas.GetValueOrDefault(madre)
-                ?? madre;
-        }
-        else if (codigo.Length >= 3 && PlanGeneralContable.Cuentas.TryGetValue(codigo[..3], out var oficial))
-        {
-            var cuenta3 = Cuenta.Crear(empresaId, codigo[..3], oficial);
-            if (cuenta3.EsFallo)
-            {
-                return Resultado.Fallo<string?>(cuenta3.Error);
-            }
-
-            _cuentas.Agregar(cuenta3.Valor);
-            if (codigo.Length == 3)
-            {
-                return Resultado.Ok<string?>(oficial);
-            }
-
-            nombreMadre = oficial;
-        }
-        else
-        {
-            return Resultado.Fallo<string?>(Error.Validacion("contabilizacion.cuenta_inexistente",
-                $"La cuenta {codigo} de este documento ({cuenta.Motivo}) no existe en el plan contable ni cuelga de ninguna de sus cuentas: créala o cámbiala."));
-        }
-
-        var nombre = string.IsNullOrWhiteSpace(cuenta.Titular) ? nombreMadre : $"{nombreMadre} · {cuenta.Titular}";
-        nombre = nombre.Length > Cuenta.LongitudMaximaNombre ? nombre[..Cuenta.LongitudMaximaNombre] : nombre;
-        var nueva = Cuenta.Crear(empresaId, codigo, nombre);
-        if (nueva.EsFallo)
-        {
-            return Resultado.Fallo<string?>(nueva.Error);
-        }
-
-        _cuentas.Agregar(nueva.Valor);
-        return Resultado.Ok<string?>(nombre);
-    }
-
     private async Task<List<ApuntePropuestoDto>> ConNombreAsync(Guid empresaId, List<Apunte> apuntes, CancellationToken ct)
     {
-        var nombres = (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(c => c.Codigo, c => c.Nombre, StringComparer.Ordinal);
-        foreach (var (codigo, nombre) in PlanBasico.Cuentas.Concat(PlanGeneralContable.Cuentas.Select(c => (c.Key, c.Value))))
-        {
-            nombres.TryAdd(codigo, nombre);
-        }
-
+        var nombres = await AltaCuentas.NombresAsync(_cuentas, empresaId, ct).ConfigureAwait(false);
         return apuntes.ConvertAll(a => new ApuntePropuestoDto(a.Linea.CuentaCodigo, a.CuentaNueva ?? nombres.GetValueOrDefault(a.Linea.CuentaCodigo, a.Linea.CuentaCodigo),
             a.Linea.Concepto, a.Linea.Debe, a.Linea.Haber, a.Motivo, a.CuentaNueva is not null));
     }

@@ -129,21 +129,24 @@ public sealed class GenerarCuentasAnuales
     private static PyGNormalizadaDto PyG(IReadOnlyList<SaldoContable> s)
     {
         var cifraNegocios = Acreedor(s, "70");
+        // Las 71 son de lo fabricado; la variación de lo comprado (61) va con los aprovisionamientos.
+        var variacionFabricados = Acreedor(s, "71");
         var aprovisionamientos = Deudor(s, "60", "61", "607");
         var otrosIngresos = Acreedor(s, "74", "75");
         var gastosPersonal = Deudor(s, "64");
         var otrosGastos = Deudor(s, "62", "631", "634", "636", "639", "65", "694", "695", "699");
         var amortizacion = Deudor(s, "68");
-        var resultadoExplotacion = Redondeo.Dos(cifraNegocios + otrosIngresos - aprovisionamientos - gastosPersonal - otrosGastos - amortizacion);
+        var resultadoExplotacion = Redondeo.Dos(cifraNegocios + variacionFabricados + otrosIngresos - aprovisionamientos - gastosPersonal - otrosGastos - amortizacion);
 
         var explotacion = new List<EpigrafeDto>
         {
             new("1. Importe neto de la cifra de negocios", cifraNegocios),
-            new("2. Aprovisionamientos", -aprovisionamientos),
-            new("3. Otros ingresos de explotación", otrosIngresos),
-            new("4. Gastos de personal", -gastosPersonal),
-            new("5. Otros gastos de explotación", -otrosGastos),
-            new("6. Amortización del inmovilizado", -amortizacion),
+            new("2. Variación de existencias de productos terminados y en curso", variacionFabricados),
+            new("3. Aprovisionamientos", -aprovisionamientos),
+            new("4. Otros ingresos de explotación", otrosIngresos),
+            new("5. Gastos de personal", -gastosPersonal),
+            new("6. Otros gastos de explotación", -otrosGastos),
+            new("7. Amortización del inmovilizado", -amortizacion),
         };
 
         var ingresosFinancieros = Acreedor(s, "76");
@@ -151,8 +154,8 @@ public sealed class GenerarCuentasAnuales
         var resultadoFinanciero = Redondeo.Dos(ingresosFinancieros - gastosFinancieros);
         var financiero = new List<EpigrafeDto>
         {
-            new("7. Ingresos financieros", ingresosFinancieros),
-            new("8. Gastos financieros", -gastosFinancieros),
+            new("8. Ingresos financieros", ingresosFinancieros),
+            new("9. Gastos financieros", -gastosFinancieros),
         };
 
         var antesImpuestos = Redondeo.Dos(resultadoExplotacion + resultadoFinanciero);
