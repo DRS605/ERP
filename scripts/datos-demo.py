@@ -275,13 +275,16 @@ def main():
     for i, (calle, cp, poblacion, provincia, contacto) in enumerate([
         ("Calle de Colón 24, 3.º B", "46004", "Valencia", "Valencia",
          {"telefono": "963 512 400", "web": "www.nebula.example",
+          "comunicaciones": {"estado": "Acepta", "fecha": "2025-03-12", "origen": "Formulario de la web"},
           "emails": [{"email": "facturas@nebula.example", "uso": "Facturas", "descripcion": "Administración"}],
           "contactos": [{"nombre": "Elena Navarro Gil", "cargo": "Directora financiera", "telefono": "963 512 401",
                          "email": "elena.navarro@nebula.example", "principal": True},
                         {"nombre": "Sergio Martí", "cargo": "Responsable de proyectos", "movil": "655 210 330"}]}),
-        ("Calle Mayor 8", "44600", "Alcañiz", "Teruel", {"movil": "676 120 450"}),
+        ("Calle Mayor 8", "44600", "Alcañiz", "Teruel",
+         {"movil": "676 120 450", "comunicaciones": {"estado": "Rechaza", "fecha": "2025-06-02", "origen": "Lo pidió por teléfono"}}),
         ("Avenida de Navarra 120", "50011", "Zaragoza", "Zaragoza",
          {"telefono": "976 123 456", "fax": "976 123 459", "web": "www.talleresebro.example",
+          "comunicaciones": {"estado": "Acepta", "fecha": "2024-11-20", "origen": "Cláusula del contrato de suministro"},
           "emails": [{"email": "administracion@talleresebro.example", "uso": "Facturas"},
                      {"email": "compras@talleresebro.example", "uso": "Pedidos"}],
           "contactos": [{"nombre": "Jorge Lahoz Ibáñez", "cargo": "Jefe de compras", "departamento": "Compras", "telefono": "976 123 457",
@@ -297,7 +300,7 @@ def main():
         llamar("PUT", f"/clientes/{clientes[i]}", {"calle": calle, "codigoPostal": cp, "poblacion": poblacion, "provincia": provincia})
         if sujetos[i]:
             llamar("PUT", f"/sujetos/{sujetos[i]}/contactabilidad", contacto)
-    paso("domicilio, teléfonos, emails por uso y personas de contacto de los 5 clientes")
+    paso("domicilio, teléfonos, emails por uso y personas de contacto de los 5 clientes; 2 aceptan publicidad por email y 1 no")
     paso("3 transportistas (carretera con flota frigorífica, conductores y acreedor de portes; agencia; medios propios) y "
          "3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
     # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
@@ -445,6 +448,7 @@ def main():
         proveedores[clave] = alta["id"]
         contacto = {
             "papeleria": {"telefono": "963 734 210", "emails": [{"email": "facturacion@papeleriaturia.example", "uso": "Facturas"}],
+                          "comunicaciones": {"estado": "Acepta", "fecha": "2025-01-15", "origen": "Alta como proveedor"},
                           "contactos": [{"nombre": "Rosa Climent", "cargo": "Atención a empresas", "telefono": "963 734 212",
                                          "email": "rosa.climent@papeleriaturia.example", "principal": True}]},
             "muller": {"telefono": "+49 711 400 200", "web": "www.mueller-maschinenbau.example",

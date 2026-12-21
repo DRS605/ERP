@@ -68,10 +68,20 @@ public enum PotencialesListado
     Excluir,
 }
 
+/// <summary>Filtro por el consentimiento de comunicaciones comerciales: aceptan, sin indicar, rechazan o no las rechazan.</summary>
+public enum ComunicacionesListado
+{
+    Acepta,
+    SinIndicar,
+    Rechaza,
+    NoRechaza,
+}
+
 /// <summary>
 /// Filtros del listado de terceros. En comercial y zona, <see cref="Guid.Empty"/> pide los que no lo tienen; en
 /// tipo, <see cref="SinAsignar"/>. Comercial, zona, sus agrupaciones y los potenciales son solo de clientes; el tipo
 /// de acreedor, de los acreedores. <see cref="ConEmail"/>: null = todos, true = con email, false = sin email.
+/// <see cref="Comunicaciones"/> filtra por el consentimiento de comunicaciones comerciales.
 /// </summary>
 public sealed record FiltroListadoTerceros(
     ClaseListadoTerceros Clase = ClaseListadoTerceros.Clientes,
@@ -91,7 +101,8 @@ public sealed record FiltroListadoTerceros(
     bool SoloBloqueados = false,
     bool? ConEmail = null,
     AgrupacionListadoTerceros Agrupar = AgrupacionListadoTerceros.Ninguna,
-    OrdenListadoTerceros Orden = OrdenListadoTerceros.Nombre)
+    OrdenListadoTerceros Orden = OrdenListadoTerceros.Nombre,
+    ComunicacionesListado? Comunicaciones = null)
 {
     /// <summary>Valor de tipo que pide los terceros sin tipo.</summary>
     public const string SinAsignar = "sin";
@@ -130,7 +141,8 @@ public sealed record FiltroListadoTerceros(
 
 /// <summary>
 /// Un tercero del listado: identificación, domicilio de la ficha, contacto (teléfonos del sujeto, el email
-/// que se usa para escribirle y la persona de contacto principal), clasificación y situación.
+/// que se usa para escribirle y la persona de contacto principal), clasificación, situación y si acepta
+/// comunicaciones comerciales (con la fecha en que lo dijo).
 /// </summary>
 public sealed record LineaListadoTercerosDto(
     Guid Id, Guid? SujetoId, string? Codigo, string Nombre, string? NombreComercial, string? Nif,
@@ -138,7 +150,8 @@ public sealed record LineaListadoTercerosDto(
     string? Telefono, string? Movil, string? Email, string? Web, string? Contacto,
     Guid? ComercialId, string? Comercial, Guid? ZonaId, string? Zona, string? Tipo, string? FormaPago,
     bool Activo, DateOnly? FechaAlta, DateOnly? FechaBaja, bool Potencial, bool EsAcreedor, TipoAcreedor? TipoAcreedor,
-    NivelBloqueo? Bloqueo, string? MotivoBloqueo)
+    NivelBloqueo? Bloqueo, string? MotivoBloqueo,
+    ComunicacionesComerciales Comunicaciones = ComunicacionesComerciales.SinIndicar, DateOnly? FechaComunicaciones = null)
 {
     /// <summary>Domicilio en una línea («Calle, CP Población (Provincia)», y el país si no es España).</summary>
     public string? Domicilio => ConsultarSituacionTerceros.Domicilio(Calle, CodigoPostal, Poblacion, Provincia, Pais);
@@ -166,7 +179,7 @@ public sealed record DetalleTerceroDto(
     IReadOnlyDictionary<Guid, string> Zonas);
 
 /// <summary>Consulta el listado de terceros de la empresa activa y el detalle de datos de los que salen en él.</summary>
-public sealed class ConsultarListadoTerceros
+public sealed partial class ConsultarListadoTerceros
 {
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaProveedores _proveedores;
@@ -332,7 +345,8 @@ public sealed class ConsultarListadoTerceros
                 c.ZonaRepartoId, c.ZonaRepartoId is { } zonaId && zonas.TryGetValue(zonaId, out var nz) ? nz : null,
                 Vacio(c.Tipo), NombreFormaPago(condiciones, formasPago, c.Id, c.FormaPagoDefectoId),
                 c.Activo, Fecha(c.CreadoEn), Fecha(c.FechaBaja), c.EsPotencial, false, null,
-                bloqueo?.Nivel, bloqueo?.Motivo));
+                bloqueo?.Nivel, bloqueo?.Motivo,
+                contacto?.Comunicaciones.Estado ?? ComunicacionesComerciales.SinIndicar, contacto?.Comunicaciones.Fecha));
         }
 
         foreach (var p in proveedores.Values)
@@ -345,7 +359,8 @@ public sealed class ConsultarListadoTerceros
                 Vacio(contacto?.Telefono), Vacio(contacto?.Movil), EmailPrincipal(p.Email, contacto), Vacio(contacto?.Web), ContactoPrincipal(contacto),
                 null, null, null, null, Vacio(p.Tipo), NombreFormaPago(condiciones, formasPago, p.Id, p.FormaPagoDefectoId),
                 p.Activo, Fecha(p.CreadoEn), Fecha(p.FechaBaja), false, p.EsAcreedor, p.TipoAcreedor,
-                bloqueo?.Nivel, bloqueo?.Motivo));
+                bloqueo?.Nivel, bloqueo?.Motivo,
+                contacto?.Comunicaciones.Estado ?? ComunicacionesComerciales.SinIndicar, contacto?.Comunicaciones.Fecha));
         }
 
         var listado = Componer(lineas, filtro, hoy, DescribirFiltros(filtro, comerciales, zonas));
@@ -393,7 +408,14 @@ public sealed class ConsultarListadoTerceros
             && (f.AltaDesde is not { } desde || l.FechaAlta >= desde)
             && (f.AltaHasta is not { } hasta || l.FechaAlta <= hasta)
             && (!f.SoloBloqueados || l.Bloqueo is not null)
-            && (f.ConEmail is not { } conEmail || (l.Email is not null) == conEmail);
+            && (f.ConEmail is not { } conEmail || (l.Email is not null) == conEmail)
+            && (f.Comunicaciones is not { } comunicaciones || comunicaciones switch
+            {
+                ComunicacionesListado.Acepta => l.Comunicaciones == ComunicacionesComerciales.Acepta,
+                ComunicacionesListado.SinIndicar => l.Comunicaciones == ComunicacionesComerciales.SinIndicar,
+                ComunicacionesListado.Rechaza => l.Comunicaciones == ComunicacionesComerciales.Rechaza,
+                _ => l.Comunicaciones != ComunicacionesComerciales.Rechaza,
+            });
     }
 
     /// <summary>
@@ -596,8 +618,30 @@ public sealed class ConsultarListadoTerceros
             d.Add(conEmail ? "Con email" : "Sin email");
         }
 
+        if (f.Comunicaciones is { } comunicaciones)
+        {
+            d.Add(DescribirComunicaciones(comunicaciones));
+        }
+
         return d;
     }
+
+    /// <summary>Cómo se lee el filtro de comunicaciones comerciales en el impreso.</summary>
+    public static string DescribirComunicaciones(ComunicacionesListado filtro) => filtro switch
+    {
+        ComunicacionesListado.Acepta => "Aceptan comunicaciones comerciales",
+        ComunicacionesListado.SinIndicar => "Comunicaciones comerciales sin indicar",
+        ComunicacionesListado.Rechaza => "No aceptan comunicaciones comerciales",
+        _ => "Sin los que no aceptan comunicaciones comerciales",
+    };
+
+    /// <summary>El consentimiento en pocas palabras: «Acepta», «No acepta» o «Sin indicar».</summary>
+    public static string NombreComunicaciones(ComunicacionesComerciales estado) => estado switch
+    {
+        ComunicacionesComerciales.Acepta => "Acepta",
+        ComunicacionesComerciales.Rechaza => "No acepta",
+        _ => "Sin indicar",
+    };
 
     private static string? Vacio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

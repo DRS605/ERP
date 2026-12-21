@@ -1227,6 +1227,9 @@ internal sealed class ConfiguracionSujeto : IEntityTypeConfiguration<Sujeto>
         builder.Property(s => s.Movil).HasColumnName("movil").HasMaxLength(Telefono.LongitudMaxima);
         builder.Property(s => s.Fax).HasColumnName("fax").HasMaxLength(Telefono.LongitudMaxima);
         builder.Property(s => s.Web).HasColumnName("web").HasMaxLength(PaginaWeb.LongitudMaxima);
+        builder.Property(s => s.Comunicaciones).HasColumnName("comunicaciones").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(s => s.FechaComunicaciones).HasColumnName("fecha_comunicaciones");
+        builder.Property(s => s.OrigenComunicaciones).HasColumnName("origen_comunicaciones").HasMaxLength(Sujeto.LongitudMaximaOrigenComunicaciones);
         builder.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(s => s.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -1732,7 +1735,8 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, 
             emails[s.Id].OrderBy(e => e.Uso).ThenBy(e => e.CreadoEn).Select(EmailSujetoDto.Desde).ToList(),
             contactos[s.Id].OrderByDescending(x => x.Principal).ThenBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase).Select(ContactoSujetoDto.Desde).ToList(),
             direcciones[s.Id].OrderBy(d => d.Uso).ThenByDescending(d => d.Predeterminada).ThenBy(d => d.CreadoEn).Select(DireccionSujetoDto.Desde).ToList(),
-            []));
+            [],
+            ConsentimientoComunicaciones.De(s)));
     }
 
     public async Task<IReadOnlyList<DireccionSujeto>> DireccionesAsync(Guid sujetoId, CancellationToken ct = default) =>

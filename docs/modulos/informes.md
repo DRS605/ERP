@@ -325,6 +325,13 @@ completa, tarifa, transportista, IBAN de la empresa y días de pago de sus condi
 `ImpresoListadoTerceros` imprime el listado (`GenerarPdfInforme`), compone el libro de fichas del detalle
 (`GenerarPdfFicha.LibroAsync`) y exporta el CSV. El detalle funcional está en `terceros.md`.
 
+## Etiquetas y mailing de terceros (T7e3b)
+
+Sobre el mismo listado, `ConsultarListadoTerceros.EtiquetasAsync` compone las etiquetas de correspondencia
+(dirección fiscal o de envío, «A/A», copias, posición de inicio) y `MailingAsync` los destinatarios de un mailing
+con el consentimiento de comunicaciones comerciales del sujeto. `ImpresoCorrespondenciaTerceros` las pasa a hojas
+A4 de etiquetas (`GenerarPdfEtiquetas`) y exporta el CSV del mailing. El detalle funcional está en `terceros.md`.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -364,7 +371,11 @@ completa, tarifa, transportista, IBAN de la empresa y días de pago de sus condi
 | `GET` | `/informes/riesgo-clientes/csv` | permiso `datos.exportar` | El mismo informe en CSV (T7e2b). |
 | `GET` | `/informes/terceros` · `/terceros/pdf` | `informe.leer` y `cliente.leer` (clientes) o `compra.leer` (proveedores y acreedores) | Listado de terceros y su impreso (T7e3a). Parámetros: `clase` (`Clientes`, `Proveedores`, `Acreedores`, `ProveedoresYAcreedores`), `texto`, `comercial` y `zona` (id o `sin`), `tipo` (nombre o `sin`), `provincia`, `pais`, `cpDesde`, `cpHasta`, `altaDesde`, `altaHasta`, `estado` (`Alta`, `Baja`, `Todos`), `potenciales` (`Incluir`, `Solo`, `Excluir`), `tipoAcreedor`, `soloBloqueados`, `conEmail`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Provincia`, `Pais`) y `orden` (`Nombre`, `Codigo`, `CodigoPostal`, `Poblacion`). |
 | `GET` | `/informes/terceros/detalle/pdf` | los mismos | Detalle de datos: la ficha completa de cada tercero del listado (`unaPorPagina=true` para una por hoja; hasta 2.000). |
-| `GET` | `/informes/terceros/csv` | `datos.exportar` y el de ver esos terceros | El listado en CSV con BOM. |
+| `GET` | `/informes/terceros/csv` | `datos.exportar` y el de ver esos terceros | El listado en CSV con BOM. Filtro `comunicaciones` (`Acepta`, `SinIndicar`, `Rechaza`, `NoRechaza`) en todas las rutas del listado (T7e3b). |
+| `GET` | `/informes/terceros/etiquetas/formatos` | `informe.leer` | Hojas A4 de etiquetas adhesivas con su medida, columnas, filas y márgenes. |
+| `GET` | `/informes/terceros/etiquetas` · `/etiquetas/pdf` | los del listado | Etiquetas de correspondencia de los terceros del listado (T7e3b): `formato`, `direccion` (`fiscal`, `envio`), `conContacto`, `nombreComercial`, `posicion`, `copias`. |
+| `GET` | `/informes/terceros/mailing` | los del listado | Destinatarios del mailing: los que aceptan comunicaciones comerciales, con email y sin repetir, y cuántos quedan fuera y por qué; `incluirSinIndicar=true` añade los clientes sin indicar (art. 21.2 LSSI). |
+| `GET` | `/informes/terceros/mailing/csv` | `datos.exportar` y el de ver esos terceros | Los destinatarios en CSV con BOM. |
 
 ## Tests
 

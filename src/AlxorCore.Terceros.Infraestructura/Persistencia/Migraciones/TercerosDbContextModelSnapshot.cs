@@ -1225,6 +1225,12 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Comunicaciones")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("comunicaciones");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -1233,6 +1239,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("fax");
+
+                    b.Property<DateOnly?>("FechaComunicaciones")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_comunicaciones");
 
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
@@ -1253,6 +1263,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("OrigenComunicaciones")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("origen_comunicaciones");
 
                     b.Property<string>("PaisEmisor")
                         .IsRequired()

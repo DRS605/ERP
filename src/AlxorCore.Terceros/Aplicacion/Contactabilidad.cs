@@ -29,8 +29,40 @@ public sealed record EmailSujetoDto(Guid Id, Guid SujetoId, string Email, UsoCor
 }
 
 /// <summary>
+/// Consentimiento de comunicaciones comerciales (art. 21 LSSI): si las acepta, las rechaza o no consta, desde
+/// qué fecha y cómo consta. Al guardar, sin fecha se toma la de hoy si cambia la decisión.
+/// </summary>
+public sealed record ConsentimientoComunicaciones(ComunicacionesComerciales Estado, DateOnly? Fecha = null, string? Origen = null)
+{
+    public static ConsentimientoComunicaciones De(Sujeto s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return new(s.Comunicaciones, s.FechaComunicaciones, s.OrigenComunicaciones);
+    }
+
+    /// <summary>Cómo se muestra: «Acepta desde el 12/03/2025 (Formulario web)», «No acepta…» o «Sin indicar».</summary>
+    public string Describir()
+    {
+        var que = Estado switch
+        {
+            ComunicacionesComerciales.Acepta => "Acepta",
+            ComunicacionesComerciales.Rechaza => "No acepta",
+            _ => "Sin indicar",
+        };
+        if (Estado == ComunicacionesComerciales.SinIndicar)
+        {
+            return que;
+        }
+
+        var fecha = Fecha is { } f ? $" desde el {f.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty;
+        return string.IsNullOrWhiteSpace(Origen) ? que + fecha : $"{que}{fecha} ({Origen.Trim()})";
+    }
+}
+
+/// <summary>
 /// Todo el contacto de un sujeto, común a sus fichas: teléfonos y web, emails por uso, personas de
-/// contacto y direcciones. <see cref="Fichas"/> son las fichas que lo comparten (para avisar al editar).
+/// contacto, direcciones y el consentimiento de comunicaciones comerciales. <see cref="Fichas"/> son las
+/// fichas que lo comparten (para avisar al editar).
 /// </summary>
 public sealed record ContactabilidadDto(
     Guid SujetoId,
@@ -41,7 +73,8 @@ public sealed record ContactabilidadDto(
     IReadOnlyList<EmailSujetoDto> Emails,
     IReadOnlyList<ContactoSujetoDto> Contactos,
     IReadOnlyList<DireccionSujetoDto> Direcciones,
-    IReadOnlyList<RolSujetoDto> Fichas);
+    IReadOnlyList<RolSujetoDto> Fichas,
+    ConsentimientoComunicaciones Comunicaciones);
 
 // ---- Datos de entrada ----
 
@@ -63,7 +96,7 @@ public sealed record DatosEmailSujeto(string? Email, UsoCorreo Uso = UsoCorreo.G
 /// Bloque completo de contacto de un sujeto para guardarlo de una vez (pestañas Contacto, Personas y
 /// Direcciones de la ficha). Teléfonos y web se sustituyen siempre. Cada lista es el estado final: los
 /// elementos con <c>Id</c> se modifican, los que no lo traen se crean y los que faltan se eliminan. Una
-/// lista nula se deja como está.
+/// lista nula se deja como está, y también el consentimiento de comunicaciones si llega nulo.
 /// </summary>
 public sealed record DatosContactabilidad(
     string? Telefono,
@@ -72,7 +105,8 @@ public sealed record DatosContactabilidad(
     string? Web,
     IReadOnlyList<DatosEmailSujeto>? Emails = null,
     IReadOnlyList<DatosContactoSujeto>? Contactos = null,
-    IReadOnlyList<DatosDireccionSujeto>? Direcciones = null);
+    IReadOnlyList<DatosDireccionSujeto>? Direcciones = null,
+    ConsentimientoComunicaciones? Comunicaciones = null);
 
 // ---- Repositorio ----
 
@@ -496,6 +530,11 @@ public sealed class ContactabilidadSujeto
 
         var medios = sujeto.EstablecerMediosContacto(datos.Telefono, datos.Movil, datos.Fax, datos.Web, _reloj);
         var resultado = medios.EsFallo ? medios : Resultado.Ok();
+        if (resultado.EsCorrecto && datos.Comunicaciones is { } consentimiento)
+        {
+            resultado = sujeto.RegistrarComunicaciones(consentimiento.Estado, consentimiento.Fecha, consentimiento.Origen, _reloj);
+        }
+
         if (resultado.EsCorrecto && datos.Emails is not null)
         {
             resultado = await GuardarEmailsAsync(sujeto, datos.Emails, ct).ConfigureAwait(false);
@@ -532,7 +571,8 @@ public sealed class ContactabilidadSujeto
             emails.Select(EmailSujetoDto.Desde).ToList(),
             contactos.Select(ContactoSujetoDto.Desde).ToList(),
             direcciones.Select(DireccionSujetoDto.Desde).ToList(),
-            fichas);
+            fichas,
+            ConsentimientoComunicaciones.De(s));
     }
 
     private async Task<Resultado> GuardarEmailsAsync(Sujeto sujeto, IReadOnlyList<DatosEmailSujeto> lista, CancellationToken ct)

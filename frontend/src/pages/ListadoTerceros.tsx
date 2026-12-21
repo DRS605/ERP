@@ -8,8 +8,11 @@ import type { Comercial } from "../lib/comerciales";
 import type { Zona } from "../lib/zonas";
 import type { TipoTercero } from "../lib/tiposTercero";
 import type { DescripcionTipoAcreedor, TipoAcreedor } from "../lib/tipos";
+import { DialogoEtiquetas } from "../components/DialogoEtiquetas";
+import { DialogoMailing } from "../components/DialogoMailing";
 import {
   CLASES,
+  COMUNICACIONES_LISTADO,
   ESTADOS,
   ORDENES,
   POTENCIALES,
@@ -30,6 +33,7 @@ import {
   rutaFicha,
   type AgrupacionListado,
   type ClaseListado,
+  type ComunicacionesListado,
   type FiltrosListado,
   type FormatoListado,
   type GrupoListadoTerceros,
@@ -79,6 +83,7 @@ export function ListadoTerceros() {
   const [tiposAcreedor, setTiposAcreedor] = useState<DescripcionTipoAcreedor[]>([]);
   const [unaPorPagina, setUnaPorPagina] = useState(false);
   const [descargando, setDescargando] = useState<FormatoListado | null>(null);
+  const [dialogo, setDialogo] = useState<"etiquetas" | "mailing" | null>(null);
 
   const consulta = consultaListado(f);
   const rangoMal = rangoInvalido(f);
@@ -164,6 +169,12 @@ export function ListadoTerceros() {
           </label>
           <button type="button" className="btn secondary" onClick={() => void descargar("detalle")} disabled={!listo || descargando !== null}>
             {descargando === "detalle" ? "Generando…" : "Imprimir detalle"}
+          </button>
+          <button type="button" className="btn secondary" onClick={() => setDialogo("etiquetas")} disabled={!listo || descargando !== null}>
+            Etiquetas
+          </button>
+          <button type="button" className="btn secondary" onClick={() => setDialogo("mailing")} disabled={!listo || descargando !== null}>
+            Mailing
           </button>
           <button type="button" className="btn secondary" onClick={() => void descargar("csv")} disabled={!listo || descargando !== null}>
             {descargando === "csv" ? "Exportando…" : "Exportar CSV"}
@@ -265,6 +276,12 @@ export function ListadoTerceros() {
             </select>
           </div>
           <div className="campo">
+            <label htmlFor="lt_comunicaciones">Publicidad por email</label>
+            <select id="lt_comunicaciones" value={f.comunicaciones} onChange={(e) => cambiar("comunicaciones", e.target.value as ComunicacionesListado)}>
+              {COMUNICACIONES_LISTADO.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
+            </select>
+          </div>
+          <div className="campo">
             <label htmlFor="lt_agrupar">Agrupar por</label>
             <select id="lt_agrupar" value={f.agrupar} onChange={(e) => cambiar("agrupar", e.target.value as AgrupacionListado)}>
               {agrupacionesDe(f.clase).map((a) => <option key={a.valor} value={a.valor}>{a.nombre}</option>)}
@@ -311,6 +328,12 @@ export function ListadoTerceros() {
       {error && <p className="aviso error" role="alert">{error}</p>}
       {!listo && !error && !rangoMal && <p className="vacio-ficha">Cargando…</p>}
       {listo && listado && <CuerpoListado listado={listado} onAbrir={(l) => navegar(rutaFicha(l, listado.clase))} />}
+      {dialogo === "etiquetas" && listado && (
+        <DialogoEtiquetas clase={listado.clase} consulta={consulta} fecha={listado.fecha} onCerrar={() => setDialogo(null)} />
+      )}
+      {dialogo === "mailing" && listado && (
+        <DialogoMailing clase={listado.clase} consulta={consulta} fecha={listado.fecha} onCerrar={() => setDialogo(null)} />
+      )}
     </div>
   );
 }
@@ -456,6 +479,7 @@ function FilaTercero({ l, listado, columnas: c, onAbrir }: { l: LineaListadoTerc
           </span>
         )}
         {l.potencial && <span className="pill info" title="Todavía no se le ha vendido">Potencial</span>}
+        {l.comunicaciones === "Rechaza" && <span className="pill" title="No acepta comunicaciones comerciales">Sin publicidad</span>}
       </td>
     </tr>
   );

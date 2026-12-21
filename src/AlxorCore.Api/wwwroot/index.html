@@ -5130,11 +5130,12 @@
           ${campo("Zona de reparto",sel("lt_zona",[["","Todas"],["sin","Sin zona"]]),"lt_c_zona")}
           ${campo("Estado",sel("lt_est",[["Alta","De alta"],["Baja","De baja"],["Todos","Todos"]]))}
           ${campo("Email",sel("lt_email",[["","Con o sin email"],["true","Con email"],["false","Sin email"]]))}
+          ${campo("Publicidad por email",sel("lt_pub",[["","Todos"],["Acepta","Aceptan"],["SinIndicar","Sin indicar"],["Rechaza","No aceptan"],["NoRechaza","Todos menos los que no aceptan"]]))}
           ${campo("Agrupar por",sel("lt_agr",[]))}
           ${campo("Ordenar por",sel("lt_ord",[["Nombre","Nombre"],["Codigo","Código"],["CodigoPostal","Código postal"],["Poblacion","Población"]]))}
           ${casilla("lt_bloq","Con bloqueo o aviso",true)}${casilla("lt_pag","Detalle: una ficha por hoja",false)}
         </div><div id="lt_res" style="margin-top:12px"><div class="muted">Cargando…</div></div>`;
-      const acc=`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="listadoTercerosArchivo('csv')">↓ CSV</button><button class="btn small ghost" onclick="listadoTercerosArchivo('detalle')">Imprimir detalle</button><button class="btn small" onclick="listadoTercerosArchivo('pdf')">Imprimir</button></div>`;
+      const acc=`<div style="display:flex;gap:8px"><button class="btn small ghost" onclick="etiquetasListadoTerceros()">Etiquetas</button><button class="btn small ghost" onclick="mailingListadoTerceros()">Mailing</button><button class="btn small ghost" onclick="listadoTercerosArchivo('csv')">↓ CSV</button><button class="btn small ghost" onclick="listadoTercerosArchivo('detalle')">Imprimir detalle</button><button class="btn small" onclick="listadoTercerosArchivo('pdf')">Imprimir</button></div>`;
       return panel("Listado de terceros",filtros,acc);
     }
     // La búsqueda espera a que se deje de escribir para no pedir el listado a cada letra.
@@ -5161,6 +5162,7 @@
       if(clase==="Clientes"){ if(val("lt_com")) q.set("comercial",val("lt_com")); if(val("lt_zona")) q.set("zona",val("lt_zona")); }
       if(val("lt_est")&&val("lt_est")!=="Alta") q.set("estado",val("lt_est"));
       if(val("lt_email")) q.set("conEmail",val("lt_email"));
+      if(val("lt_pub")) q.set("comunicaciones",val("lt_pub"));
       const b=document.getElementById("lt_bloq"); if(b&&b.checked) q.set("soloBloqueados","true");
       if(val("lt_agr")&&val("lt_agr")!=="Ninguna") q.set("agrupar",val("lt_agr"));
       if(val("lt_ord")&&val("lt_ord")!=="Nombre") q.set("orden",val("lt_ord"));
@@ -5191,7 +5193,8 @@
         const abrir=clientes?`abrirFichaReact("cliente",${JSON.stringify(l.id)})`:`abrirFichaReact("proveedor",${JSON.stringify(l.id)},{acreedor:${l.esAcreedor?"true":"false"}})`;
         const pills=(l.activo?"":' <span class="pill">Baja</span>')
           +(l.bloqueo?` <span class="pill ${l.bloqueo==="Bloqueo"?"neg":"wait"}" title="${cpEscapar(l.motivoBloqueo||"")}">${l.bloqueo==="Bloqueo"?"Bloqueado":"Aviso"}</span>`:"")
-          +(l.potencial?' <span class="pill wait" title="Todavía no se le ha vendido">Potencial</span>':"");
+          +(l.potencial?' <span class="pill wait" title="Todavía no se le ha vendido">Potencial</span>':"")
+          +(l.comunicaciones==="Rechaza"?' <span class="pill" title="No acepta comunicaciones comerciales por email">Sin publicidad</span>':"");
         const ident=[l.nombreComercial,l.nif].filter(Boolean).join(" · ");
         const tels=[l.telefono,l.movil].filter(Boolean).map(cpEscapar).join("<br>")||"—";
         const com=[ls.agrupacion!=="Comercial"?(l.comercial||"Sin comercial"):null, ls.agrupacion!=="Zona"?(l.zona||"Sin zona"):null].filter(Boolean).join(" · ");
@@ -5215,11 +5218,111 @@
       try{
         if(formato==="pdf"){ await abrirPdfRuta("/informes/terceros/pdf"+q); return; }
         if(formato==="detalle"){ await abrirPdfRuta("/informes/terceros/detalle/pdf"+q+(pag&&pag.checked?(q?"&":"?")+"unaPorPagina=true":"")); return; }
-        const r=await fetch("/informes/terceros/csv"+q,{headers:{Authorization:"Bearer "+token}});
-        if(!r.ok){ let m="No se pudo exportar el listado"; try{m=(await r.json()).title||m}catch{} throw new Error(m); }
-        const nombre=((r.headers.get("content-disposition")||"").match(/filename=([^;]+)/)||[])[1]||"listado-terceros.csv";
-        const u=URL.createObjectURL(await r.blob()); const a=document.createElement("a"); a.href=u; a.download=nombre.replace(/"/g,""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000);
+        await descargarRuta("/informes/terceros/csv"+q,"listado-terceros.csv","No se pudo exportar el listado");
       }catch(e){ toast(e.message,"err"); }
+    }
+    // Descarga el archivo que devuelve la ruta con el nombre que da el servidor.
+    async function descargarRuta(ruta,porDefecto,fallo){
+      const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});
+      if(!r.ok){ let m=fallo; try{m=(await r.json()).title||m}catch{} throw new Error(m); }
+      const nombre=((r.headers.get("content-disposition")||"").match(/filename=([^;]+)/)||[])[1]||porDefecto;
+      const u=URL.createObjectURL(await r.blob()); const a=document.createElement("a"); a.href=u; a.download=nombre.replace(/"/g,""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000);
+    }
+    // Etiquetas de correspondencia (T7e3b) de los terceros del listado, en hojas A4 de etiquetas adhesivas: formato
+    // de la hoja, dirección fiscal o de envío, posición en la que empieza (para aprovechar una hoja empezada) y copias.
+    let _etSeq=0;
+    async function etiquetasListadoTerceros(){
+      const formatos=await api("/informes/terceros/etiquetas/formatos").catch(()=>[]);
+      if(!formatos||!formatos.length){ toast("No se pudieron cargar los formatos de etiquetas.","err"); return; }
+      const c=(t,h)=>`<div><label>${t}</label>${h}</div>`;
+      const casilla=(id,t,marcada)=>`<label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px"><input type="checkbox" id="${id}"${marcada?" checked":""} onchange="resumenEtiquetasTerceros()" style="width:auto;margin:0"/>${t}</label>`;
+      const cuerpo=`<div class="grid2">
+          ${c("Hoja de etiquetas",`<select id="et_formato" onchange="cambiarFormatoEtiquetas()">${formatos.map(f=>`<option value="${cpEscapar(f.codigo)}"${f.codigo==="70x37"?" selected":""}>${cpEscapar(f.nombre)}</option>`).join("")}</select>`)}
+          ${c("Dirección",`<select id="et_dir" onchange="resumenEtiquetasTerceros()"><option value="fiscal">Fiscal</option><option value="envio">De envío (la habitual)</option></select>`)}
+          ${c("Empezar en la posición",`<input id="et_pos" type="number" min="1" value="1" oninput="resumenEtiquetasTerceros()"/>`)}
+          ${c("Copias de cada una",`<input id="et_copias" type="number" min="1" max="10" value="1" oninput="resumenEtiquetasTerceros()"/>`)}
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px">${casilla("et_contacto","A/A persona de contacto",true)}${casilla("et_comercial","Con el nombre comercial",false)}</div>
+        <div id="et_res" style="font-size:13px"></div>`;
+      window._etFormatos=formatos;
+      abrir("Etiquetas de correspondencia",cuerpo,async()=>{ await abrirPdfRuta("/informes/terceros/etiquetas/pdf"+consultaEtiquetasTerceros()); });
+      document.getElementById("modalOk").textContent="Imprimir etiquetas";
+      cambiarFormatoEtiquetas();
+    }
+    // La posición de inicio no puede pasar de las etiquetas que caben en una hoja del formato elegido.
+    function cambiarFormatoEtiquetas(){
+      const f=(window._etFormatos||[]).find(x=>x.codigo===val("et_formato")), pos=document.getElementById("et_pos");
+      if(f&&pos){ const max=f.columnas*f.filas; pos.max=String(max); if(Number(pos.value)>max) pos.value="1"; }
+      resumenEtiquetasTerceros();
+    }
+    function consultaEtiquetasTerceros(){
+      const q=new URLSearchParams(consultaListadoTerceros());
+      q.set("formato",val("et_formato")||"70x37");
+      if(val("et_dir")==="envio") q.set("direccion","envio");
+      const contacto=document.getElementById("et_contacto"), comercial=document.getElementById("et_comercial");
+      if(contacto&&!contacto.checked) q.set("conContacto","false");
+      if(comercial&&comercial.checked) q.set("nombreComercial","true");
+      const pos=Number(val("et_pos")||1), copias=Number(val("et_copias")||1);
+      if(pos>1) q.set("posicion",String(pos));
+      if(copias>1) q.set("copias",String(copias));
+      return "?"+q.toString();
+    }
+    // Cuántas etiquetas y hojas salen, y qué terceros se quedan fuera por no tener dirección.
+    function resumenEtiquetasTerceros(){ clearTimeout(window._etEspera); window._etEspera=setTimeout(pintarResumenEtiquetas,200); }
+    async function pintarResumenEtiquetas(){
+      const res=document.getElementById("et_res"); if(!res) return;
+      const n=++_etSeq;
+      let et;
+      try{ et=await api("/informes/terceros/etiquetas"+consultaEtiquetasTerceros()); }
+      catch(e){ if(n===_etSeq) res.innerHTML=`<p class="muted" style="margin:0">${cpEscapar(e.message||"No se pudieron preparar las etiquetas.")}</p>`; return; }
+      if(n!==_etSeq) return;
+      const total=et.totalEtiquetas, hojas=et.hojas;
+      const envio=et.etiquetas.filter(x=>x.deEnvio).length;
+      const linea=et.etiquetas.length
+        ?`<p style="margin:0 0 6px"><strong>${total} ${total===1?"etiqueta":"etiquetas"} en ${hojas} ${hojas===1?"hoja":"hojas"}</strong>${et.copias>1?` (${et.etiquetas.length} × ${et.copias} copias)`:""}${et.direccion==="Envio"?` · ${envio} con dirección de envío`:""}</p>`
+        :'<p style="margin:0 0 6px"><strong>Ningún tercero del listado tiene dirección para la etiqueta.</strong></p>';
+      const muestra=et.etiquetas.length?`<div style="border:1px dashed var(--line);border-radius:6px;padding:8px 12px;max-width:260px;font-size:12px;line-height:1.35">${et.etiquetas[0].lineas.map((l,i)=>i===0?`<strong>${cpEscapar(l)}</strong>`:cpEscapar(l)).join("<br>")}</div>`:"";
+      const sin=et.sinDireccion.length?`<p style="margin:8px 0 0;color:var(--warn)">Sin dirección, no salen: ${cpEscapar(et.sinDireccion.slice(0,8).join(", "))}${et.sinDireccion.length>8?` y ${et.sinDireccion.length-8} más`:""}.</p>`:"";
+      res.innerHTML=linea+muestra+sin;
+    }
+    // Mailing (T7e3b): solo los terceros del listado que aceptan comunicaciones comerciales por email (art. 21 LSSI),
+    // con email y sin repetir; dice cuántos se quedan fuera y por qué. Copia los emails o exporta el CSV.
+    async function mailingListadoTerceros(){
+      const clientes=(val("lt_clase")||"Clientes")==="Clientes";
+      const cuerpo=(clientes?`<label style="display:flex;gap:6px;align-items:flex-start;margin:0 0 10px;font-size:13px"><input type="checkbox" id="ml_sin" onchange="pintarMailingTerceros()" style="width:auto;margin:2px 0 0"/><span>Incluir a los clientes sin indicar<br><span style="font-size:12px">Solo a clientes con los que ya hay relación y para productos parecidos a los que compran (art. 21.2 LSSI).</span></span></label>`:"")
+        +`<div id="ml_res"><div class="muted">Cargando…</div></div>`;
+      abrirHtml("Mailing",cuerpo,`<button class="btn ghost" onclick="copiarEmailsMailing()">Copiar emails</button><button class="btn" onclick="exportarMailingTerceros()">Exportar CSV</button>`);
+      await pintarMailingTerceros();
+    }
+    function consultaMailingTerceros(){
+      const q=new URLSearchParams(consultaListadoTerceros());
+      const sin=document.getElementById("ml_sin"); if(sin&&sin.checked) q.set("incluirSinIndicar","true");
+      const s=q.toString(); return s?"?"+s:"";
+    }
+    async function pintarMailingTerceros(){
+      const res=document.getElementById("ml_res"); if(!res) return;
+      let m;
+      try{ m=await api("/informes/terceros/mailing"+consultaMailingTerceros()); }
+      catch(e){ res.innerHTML=`<p class="muted">${cpEscapar(e.message||"No se pudo preparar el mailing.")}</p>`; window._mlEmails=[]; return; }
+      window._mlEmails=m.destinatarios.map(d=>d.email);
+      const x=m.excluidos, uno=m.clase==="Clientes"?["cliente","clientes"]:["tercero","terceros"];
+      const motivos=[[x.rechazan,"no acepta publicidad","no aceptan publicidad"],[x.sinConsentimiento,"no lo ha indicado","no lo han indicado"],[x.sinEmail,"no tiene email","no tienen email"],[x.repetidos,"repite un email","repiten un email"]].filter(([n])=>n>0)
+        .map(([n,uno,varios])=>`<li>${n} ${n===1?uno:varios}</li>`).join("");
+      const filas=m.destinatarios.map(d=>`<tr><td>${cpEscapar(d.email)}</td><td>${cpEscapar(d.nombre)}${d.comunicaciones==="SinIndicar"?' <span class="pill wait">Sin indicar</span>':""}${d.contacto?`<div style="font-size:12px">${cpEscapar(d.contacto)}</div>`:""}</td><td>${cpEscapar([d.poblacion,d.provincia].filter(Boolean).join(" · ")||"—")}</td></tr>`).join("");
+      const n=m.destinatarios.length;
+      res.innerHTML=`<p style="margin:0 0 8px"><strong>${n} ${n===1?"destinatario":"destinatarios"}</strong> de ${m.total} ${m.total===1?uno[0]:uno[1]} del listado</p>`
+        +(motivos?`<p style="margin:0 0 4px;font-size:13px">Fuera del mailing:</p><ul style="margin:0 0 10px;padding-left:18px;font-size:13px">${motivos}</ul>`:"")
+        +(n?`<div style="max-height:320px;overflow:auto"><table><thead><tr><th>Email</th><th>Nombre</th><th>Población</th></tr></thead><tbody>${filas}</tbody></table></div>`:'<p class="muted">Nadie del listado puede recibir el mailing.</p>');
+    }
+    async function copiarEmailsMailing(){
+      const emails=window._mlEmails||[];
+      if(!emails.length){ toast("No hay destinatarios que copiar.","err"); return; }
+      try{ await navigator.clipboard.writeText(emails.join("; ")); toast(`${emails.length} emails copiados. Pégalos en CCO para que no se vean entre sí.`,"ok"); }
+      catch{ toast("No se pudieron copiar los emails.","err"); }
+    }
+    async function exportarMailingTerceros(){
+      try{ await descargarRuta("/informes/terceros/mailing/csv"+consultaMailingTerceros(),"mailing.csv","No se pudo exportar el mailing"); }
+      catch(e){ toast(e.message,"err"); }
     }
     function panelExtractoHtml(){
       return panel("Extracto de tercero",`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">

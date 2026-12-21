@@ -209,7 +209,7 @@ public static class ImpresoListadoTerceros
             cabecera.Add("Tipo de acreedor");
         }
 
-        cabecera.AddRange(["Forma de pago", "Situación", "Alta", "Baja"]);
+        cabecera.AddRange(["Forma de pago", "Situación", "Alta", "Baja", "Comunicaciones comerciales", "Fecha comunicaciones"]);
         if (listado.Agrupacion != AgrupacionListadoTerceros.Ninguna)
         {
             cabecera.Insert(0, "Grupo");
@@ -241,7 +241,8 @@ public static class ImpresoListadoTerceros
                     celdas.Add(l.TipoAcreedor is { } t ? TiposAcreedor.Describir(t).Nombre : "");
                 }
 
-                celdas.AddRange([l.FormaPago ?? "", Situacion(l), Fecha(l.FechaAlta), Fecha(l.FechaBaja)]);
+                celdas.AddRange([l.FormaPago ?? "", Situacion(l), Fecha(l.FechaAlta), Fecha(l.FechaBaja),
+                    ConsultarListadoTerceros.NombreComunicaciones(l.Comunicaciones), Fecha(l.FechaComunicaciones)]);
                 if (listado.Agrupacion != AgrupacionListadoTerceros.Ninguna)
                 {
                     celdas.Insert(0, g.Nombre);
@@ -386,6 +387,7 @@ public static class ImpresoListadoTerceros
             new("Web", l.Web ?? "—"),
             new("Email", l.Email ?? "—"),
             new("Contacto", l.Contacto ?? "—"),
+            new("Comunicaciones comerciales", d.Contacto?.Comunicaciones.Describir() ?? ConsultarListadoTerceros.NombreComunicaciones(l.Comunicaciones)),
         ];
     }
 

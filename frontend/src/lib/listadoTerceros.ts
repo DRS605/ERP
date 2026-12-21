@@ -18,6 +18,20 @@ export type PotencialesListado = "Incluir" | "Solo" | "Excluir";
 
 export type NivelBloqueo = "Bloqueo" | "Aviso";
 
+/** Consentimiento de comunicaciones comerciales del tercero (art. 21 LSSI). */
+export type ComunicacionesTercero = "SinIndicar" | "Acepta" | "Rechaza";
+
+/** Filtro por el consentimiento: «» todos. */
+export type ComunicacionesListado = "" | "Acepta" | "SinIndicar" | "Rechaza" | "NoRechaza";
+
+export const COMUNICACIONES_LISTADO: { valor: ComunicacionesListado; nombre: string }[] = [
+  { valor: "", nombre: "Todos" },
+  { valor: "Acepta", nombre: "Aceptan" },
+  { valor: "SinIndicar", nombre: "Sin indicar" },
+  { valor: "Rechaza", nombre: "No aceptan" },
+  { valor: "NoRechaza", nombre: "Todos menos los que no aceptan" },
+];
+
 export const CLASES: { valor: ClaseListado; nombre: string }[] = [
   { valor: "Clientes", nombre: "Clientes" },
   { valor: "Proveedores", nombre: "Proveedores" },
@@ -114,6 +128,9 @@ export interface LineaListadoTerceros {
   tipoAcreedor: TipoAcreedor | null;
   bloqueo: NivelBloqueo | null;
   motivoBloqueo: string | null;
+  /** Si acepta comunicaciones comerciales y desde cuándo. */
+  comunicaciones?: ComunicacionesTercero;
+  fechaComunicaciones?: string | null;
   /** Domicilio en una línea («Calle, CP Población (Provincia)»). */
   domicilio: string | null;
 }
@@ -163,6 +180,7 @@ export interface FiltrosListado {
   tipoAcreedor: TipoAcreedor | "";
   soloBloqueados: boolean;
   email: "" | "si" | "no";
+  comunicaciones: ComunicacionesListado;
   agrupar: AgrupacionListado;
   orden: OrdenListado;
 }
@@ -184,6 +202,7 @@ export const filtrosListadoIniciales = (clase: ClaseListado = "Clientes"): Filtr
   tipoAcreedor: "",
   soloBloqueados: false,
   email: "",
+  comunicaciones: "",
   agrupar: "Ninguna",
   orden: "Nombre",
 });
@@ -240,6 +259,7 @@ export function consultaListado(f: FiltrosListado): string {
   if (conAcreedores(f.clase) && f.tipoAcreedor) p.set("tipoAcreedor", f.tipoAcreedor);
   if (f.soloBloqueados) p.set("soloBloqueados", "true");
   if (f.email) p.set("conEmail", f.email === "si" ? "true" : "false");
+  if (f.comunicaciones) p.set("comunicaciones", f.comunicaciones);
   if (f.agrupar !== "Ninguna") p.set("agrupar", f.agrupar);
   if (f.orden !== "Nombre") p.set("orden", f.orden);
   const q = p.toString();
@@ -270,6 +290,118 @@ export function rutaDescarga(formato: FormatoListado, consulta: string, unaPorPa
   if (formato !== "detalle") return `/informes/terceros/${formato}${consulta}`;
   const extra = unaPorPagina ? `${consulta ? "&" : "?"}unaPorPagina=true` : "";
   return `/informes/terceros/detalle/pdf${consulta}${extra}`;
+}
+
+// ---- Etiquetas de correspondencia (T7e3b) ----
+
+/** Formato de hoja A4 de etiquetas (GET /informes/terceros/etiquetas/formatos). */
+export interface FormatoEtiquetas {
+  codigo: string;
+  nombre: string;
+  columnas: number;
+  filas: number;
+  ancho: number;
+  alto: number;
+  porHoja: number;
+}
+
+export type DireccionEtiqueta = "Fiscal" | "Envio";
+
+/** Cómo se imprimen las etiquetas. */
+export interface OpcionesEtiquetas {
+  formato: string;
+  direccion: DireccionEtiqueta;
+  conContacto: boolean;
+  nombreComercial: boolean;
+  posicion: number;
+  copias: number;
+}
+
+export const opcionesEtiquetasIniciales = (): OpcionesEtiquetas => ({
+  formato: "70x37",
+  direccion: "Fiscal",
+  conContacto: true,
+  nombreComercial: false,
+  posicion: 1,
+  copias: 1,
+});
+
+export interface EtiquetaTercero {
+  id: string;
+  codigo: string | null;
+  nombre: string;
+  lineas: string[];
+  deEnvio: boolean;
+}
+
+/** Etiquetas de los terceros del listado (GET /informes/terceros/etiquetas). */
+export interface EtiquetasTerceros {
+  titulo: string;
+  formato: FormatoEtiquetas;
+  direccion: DireccionEtiqueta;
+  posicion: number;
+  copias: number;
+  etiquetas: EtiquetaTercero[];
+  sinDireccion: string[];
+  totalEtiquetas: number;
+  hojas: number;
+}
+
+/** Añade parámetros a una consulta que puede venir vacía o con «?». */
+function anadir(consulta: string, p: URLSearchParams): string {
+  const extra = p.toString();
+  if (!extra) return consulta;
+  return consulta ? `${consulta}&${extra}` : `?${extra}`;
+}
+
+/** Consulta de las etiquetas: los filtros del listado y solo las opciones distintas de las de partida. */
+export function consultaEtiquetas(consulta: string, o: OpcionesEtiquetas): string {
+  const d = opcionesEtiquetasIniciales();
+  const p = new URLSearchParams();
+  if (o.formato !== d.formato) p.set("formato", o.formato);
+  if (o.direccion !== d.direccion) p.set("direccion", o.direccion);
+  if (!o.conContacto) p.set("conContacto", "false");
+  if (o.nombreComercial) p.set("nombreComercial", "true");
+  if (o.posicion !== 1) p.set("posicion", String(o.posicion));
+  if (o.copias !== 1) p.set("copias", String(o.copias));
+  return anadir(consulta, p);
+}
+
+// ---- Mailing (T7e3b) ----
+
+export interface DestinatarioMailing {
+  id: string;
+  codigo: string | null;
+  nombre: string;
+  email: string;
+  contacto: string | null;
+  poblacion: string | null;
+  provincia: string | null;
+  comunicaciones: ComunicacionesTercero;
+  fechaComunicaciones: string | null;
+}
+
+/** Destinatarios del mailing a los terceros del listado (GET /informes/terceros/mailing). */
+export interface MailingTerceros {
+  titulo: string;
+  incluyeSinIndicar: boolean;
+  total: number;
+  destinatarios: DestinatarioMailing[];
+  excluidos: { rechazan: number; sinConsentimiento: number; sinEmail: number; repetidos: number; total: number };
+}
+
+export function consultaMailing(consulta: string, incluirSinIndicar: boolean): string {
+  const p = new URLSearchParams();
+  if (incluirSinIndicar) p.set("incluirSinIndicar", "true");
+  return anadir(consulta, p);
+}
+
+/** Los emails para pegar en «CCO»: separados por «; ». */
+export const listaEmails = (m: Pick<MailingTerceros, "destinatarios">) => m.destinatarios.map((d) => d.email).join("; ");
+
+/** «etiquetas-clientes-20261221.pdf», «mailing-proveedores-20261221.csv». */
+export function nombreArchivoCorrespondencia(que: "etiquetas" | "mailing", clase: ClaseListado, fechaIso: string): string {
+  return `${que}-${plural(clase).replace(/ /g, "-")}-${fechaIso.slice(0, 10).replace(/-/g, "")}.${que === "etiquetas" ? "pdf" : "csv"}`;
 }
 
 /** Descarga el listado (PDF), el detalle de datos (PDF) o la exportación (CSV). */

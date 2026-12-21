@@ -845,6 +845,7 @@ propios: su email (de facturación en el cliente) y su domicilio.
 | Direcciones | `DireccionSujeto` (1:N) | uso Envío · Facturación · Fiscal · Otra; calle, CP, población, provincia, país; **persona que recibe**, **teléfono** y **horario/instrucciones de entrega**; una **predeterminada** por uso; no puede estar vacía |
 | Cuentas bancarias | `CuentaBancariaSujeto` (1:N) | completadas en T4a (ver «Cuentas bancarias del tercero») |
 | Email y domicilio de la ficha | `Cliente`/`Proveedor`/`Agricultor` | se validan **al darlos de alta o cambiarlos**; una ficha antigua con datos mal se puede seguir editando |
+| Comunicaciones comerciales | columnas del `Sujeto` (T7e3b) | `Acepta` · `Rechaza` · `SinIndicar` (por defecto), **desde** qué fecha (no futura) y **cómo consta** (máx. 200); ver «Etiquetas de correspondencia y mailing» |
 
 **Código postal español.** Son 5 cifras y las dos primeras (01–52) son la provincia del INE. Al guardar
 una dirección o una ficha de España, el CP se compacta y, si la provincia está vacía, se rellena con su
@@ -1236,6 +1237,81 @@ teléfonos, web, emails por uso y personas de contacto, para que el listado y el
 
 **Tests:** unitarios `ListadoTercerosTests` (17); integración `ListadoTercerosEndpointsTests` (20); React
 `listado-terceros.test.tsx` (13).
+
+## Etiquetas de correspondencia y mailing (T7e3b)
+
+Desde el listado de terceros, con sus mismos filtros: **etiquetas** para los sobres, impresas en hojas A4 de
+etiquetas adhesivas, y la lista de **destinatarios de un mailing** que respeta si cada uno acepta publicidad por
+email.
+
+### Consentimiento de comunicaciones comerciales (art. 21 LSSI)
+
+Cada sujeto guarda si **acepta** que se le envíe publicidad por email (`Comunicaciones`: `SinIndicar`, `Acepta`,
+`Rechaza`), **desde** qué fecha (`FechaComunicaciones`) y **cómo consta** (`OrigenComunicaciones`: «Formulario de la
+web», «Cláusula del contrato»…). Al estar en el sujeto, el cliente y el proveedor con el mismo NIF comparten la
+decisión. `Sujeto.RegistrarComunicaciones` lo valida: la fecha no puede ser futura
+(`sujeto.comunicaciones_fecha_futura`) y el origen tiene como mucho 200 caracteres
+(`sujeto.comunicaciones_origen_largo`); al cambiar de decisión sin fecha se toma la de hoy, si la decisión no
+cambia se conserva la que había, y volver a «sin indicar» borra fecha y origen.
+
+Viaja en el bloque de contacto: `PUT /sujetos/{id}/contactabilidad` acepta `comunicaciones` (`{estado, fecha,
+origen}`; `null` lo deja como está) y `GET` lo devuelve. La ficha React lo muestra en la pestaña **Contacto**,
+sección «Comunicaciones comerciales»: «Publicidad por email» (Sin indicar · Acepta · No acepta), «Desde» y «Cómo
+consta». El listado de terceros lo trae en cada línea, lo filtra (`comunicaciones`: `Acepta`, `SinIndicar`,
+`Rechaza`, `NoRechaza`), lo marca («Sin publicidad») y lo exporta en el CSV («Comunicaciones comerciales», «Fecha
+comunicaciones»); el detalle de datos lo imprime en cada ficha.
+
+### Etiquetas
+
+`GET /informes/terceros/etiquetas` (vista previa en JSON) y `/etiquetas/pdf` (el PDF), con los filtros del listado
+y estas opciones:
+
+| Opción | Valores |
+|---|---|
+| `formato` | hoja A4 de etiquetas: `70x37` (3×8, por defecto), `70x42` (3×7), `63x38` (3×7), `105x37` (2×8), `99x38` (2×7) y `99x67` (2×4); la lista con medidas y márgenes, en `/etiquetas/formatos` |
+| `direccion` | `fiscal` (el domicilio de la ficha, por defecto) o `envio` (la dirección de envío predeterminada del sujeto; sin ella, la fiscal) |
+| `conContacto` | «A/A persona» (la que recibe en la dirección de envío o el contacto principal); sí por defecto |
+| `nombreComercial` | el nombre comercial en lugar de la razón social |
+| `posicion` | en qué etiqueta de la primera hoja se empieza, para aprovechar una hoja ya empezada |
+| `copias` | de 1 a 10 copias seguidas de cada etiqueta |
+
+Cada etiqueta lleva el nombre, el de la dirección de envío si tiene, «A/A persona», la calle, «CP Población», la
+provincia si no es la población y el país en mayúsculas si no es España. Los terceros sin dirección no salen y la
+respuesta los nombra (`sinDireccion`); el PDF sin ninguna etiqueta se rechaza (`etiquetas.sin_terceros`). Hasta
+5.000 etiquetas (`etiquetas.demasiadas`); formato, dirección, posición o copias fuera de rango se rechazan
+(`etiquetas.formato_invalido`, `etiquetas.direccion_invalida`, `etiquetas.posicion_invalida`,
+`etiquetas.copias_invalidas`). Archivo `etiquetas-{clase}-aaaammdd.pdf`.
+
+### Mailing
+
+`GET /informes/terceros/mailing` da los destinatarios entre los terceros del listado y `/mailing/csv` (permiso
+`datos.exportar`) los exporta para combinar correspondencia (Email, Nombre, Contacto, Código, Población, Provincia,
+Comunicaciones comerciales, Fecha). Entra quien **acepta** comunicaciones comerciales y tiene email (el mismo que
+el listado: general, ficha, otro uso o contacto principal), sin repetir el email. Los que se quedan fuera se
+cuentan por motivo, cada uno una vez y en este orden: no aceptan, sin indicar, sin email, email repetido.
+
+`incluirSinIndicar=true` añade a los **clientes** sin indicar que no sean potenciales: la excepción del art. 21.2
+LSSI (relación contractual previa y productos parecidos a los que compra, siempre que no se haya opuesto). Con
+proveedores o acreedores se rechaza (`informe.mailing_sin_indicar_solo_clientes`). El ERP no envía el mailing: da
+la lista para la herramienta de correo.
+
+### Pantallas, datos y tests
+
+React, en el **Listado de terceros**: filtro «Publicidad por email» y botones **Etiquetas** y **Mailing**.
+«Etiquetas de correspondencia» elige la hoja, la dirección, las copias, el «A/A» y el nombre comercial, enseña la
+hoja para pulsar la etiqueta en la que se empieza y una muestra de la primera, con cuántas etiquetas y hojas
+salen y quién no tiene dirección; «Imprimir etiquetas». «Mailing» dice cuántos destinatarios hay de los del
+listado y por qué se quedan fuera los demás, permite incluir a los clientes sin indicar, **Copiar emails** (para
+pegarlos en CCO) y **Exportar CSV**. Clásica: lo mismo en el panel **Listado de terceros**.
+
+Datos de demostración: Consultoría Nébula y Talleres Ebro aceptan, Marta Ruiz no, Bar La Plaza y el Ayuntamiento
+sin indicar; Papelería Turia acepta.
+
+Migración `ConsentimientoComunicaciones` (tres columnas en `sujeto`; los existentes quedan «sin indicar»).
+
+**Tests:** unitarios `ComunicacionesComercialesTests` (6) y `CorrespondenciaTercerosTests` (13); integración
+`CorrespondenciaTercerosEndpointsTests` (15 casos); React `correspondencia-terceros.test.tsx` (6) y 2 más en
+`ContactoSujeto.test.ts`.
 
 ## Cuentas bancarias del tercero (T4a)
 

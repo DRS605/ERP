@@ -1414,6 +1414,26 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Tests:* unitarios `ListadoTercerosTests` (17); integración `ListadoTercerosEndpointsTests` (20); React
     `listado-terceros.test.tsx` (13).
   - *Sigue:* T7e3b, etiquetas de correspondencia y mailing con el consentimiento de comunicaciones comerciales.
+- **T7e3b · Etiquetas de correspondencia y mailing con el consentimiento de comunicaciones comerciales.**
+  - *Antes:* no se podían sacar etiquetas para los sobres ni una lista de emails para un mailing, y no constaba si
+    un tercero aceptaba publicidad por email (art. 21 LSSI) (Hispatec: etiquetas y cartas desde la consulta de
+    terceros, marca de comunicaciones comerciales).
+  - *Ahora:*
+    - El sujeto guarda si acepta comunicaciones comerciales, desde cuándo y cómo consta; se edita en la pestaña
+      Contacto de la ficha, se filtra y se marca en el listado y sale en su CSV y en el detalle de datos.
+    - Etiquetas en hojas A4 de etiquetas adhesivas (6 formatos), con dirección fiscal o de envío, «A/A», nombre
+      comercial, copias y posición de inicio; vista previa en JSON y PDF.
+    - Mailing: solo los que aceptan, con email y sin repetir; los excluidos contados por motivo; opción de incluir
+      a los clientes sin indicar (art. 21.2); CSV para combinar correspondencia.
+    - Documentos: generador `GenerarPdfEtiquetas` con los formatos de etiquetas.
+    - React: filtro «Publicidad por email» y diálogos **Etiquetas** (hoja para elegir dónde empezar y muestra) y
+      **Mailing** (copiar emails para CCO, exportar CSV). Clásica: lo mismo en el panel del listado.
+    - Datos de demostración con clientes que aceptan, que no y sin indicar.
+    - Migración `ConsentimientoComunicaciones`.
+  - *Tests:* unitarios `ComunicacionesComercialesTests` (6) y `CorrespondenciaTercerosTests` (13); integración
+    `CorrespondenciaTercerosEndpointsTests` (15 casos); React `correspondencia-terceros.test.tsx` (6) y 2 en
+    `ContactoSujeto.test.ts`.
+  - *Sigue:* cerrar T7 en la matriz de carencias y pasar a Artículos.
 
 ## Hecho y pusheado (últimos incrementos)
 

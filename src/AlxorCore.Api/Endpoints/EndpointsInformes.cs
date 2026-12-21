@@ -189,6 +189,26 @@ public static class EndpointsInformes
             .WithSummary("Exporta el listado de terceros a CSV (hoja de cálculo o combinación de correspondencia).")
             .RequierePermiso(Permisos.DatosExportar);
 
+        informes.MapGet("/terceros/etiquetas/formatos", () => Results.Ok(AlxorCore.Documentos.Aplicacion.FormatosEtiquetas.Todos))
+            .WithSummary("Formatos de hojas A4 de etiquetas adhesivas (medida, columnas, filas, márgenes).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/etiquetas", EtiquetasTercerosAsync)
+            .WithSummary("Etiquetas de correspondencia de los terceros del listado (mismos filtros): las que salen, las hojas y los que no tienen dirección.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/etiquetas/pdf", EtiquetasTercerosPdfAsync)
+            .WithSummary("Imprime las etiquetas en hojas A4 (?formato, direccion=fiscal|envio, conContacto, nombreComercial, posicion, copias).")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/mailing", MailingTercerosAsync)
+            .WithSummary("Destinatarios de un mailing a los terceros del listado: solo los que aceptan comunicaciones comerciales (art. 21 LSSI), con email y sin repetir.")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/terceros/mailing/csv", MailingTercerosCsvAsync)
+            .WithSummary("Exporta los destinatarios del mailing a CSV para combinar correspondencia.")
+            .RequierePermiso(Permisos.DatosExportar);
+
         informes.MapGet("/sii", SiiAsync)
             .WithSummary("Genera el XML del SII (libro de facturas emitidas o recibidas) de un mes.")
             .RequierePermiso(Permisos.DatosExportar);
@@ -835,7 +855,11 @@ public static class EndpointsInformes
     internal sealed record FiltroTercerosConsulta(
         string? Clase, string? Texto, string? Comercial, string? Zona, string? Tipo, string? Provincia, string? Pais,
         string? CpDesde, string? CpHasta, string? Estado, string? Potenciales, string? TipoAcreedor,
-        DateOnly? AltaDesde, DateOnly? AltaHasta, bool? SoloBloqueados, bool? ConEmail, string? Agrupar, string? Orden, bool? UnaPorPagina);
+        DateOnly? AltaDesde, DateOnly? AltaHasta, bool? SoloBloqueados, bool? ConEmail, string? Agrupar, string? Orden, bool? UnaPorPagina,
+        string? Comunicaciones);
+
+    /// <summary>Opciones de las etiquetas tal como llegan en la consulta.</summary>
+    internal sealed record EtiquetasConsulta(string? Formato, string? Direccion, bool? ConContacto, bool? NombreComercial, int? Posicion, int? Copias);
 
     /// <summary>Convierte la consulta en el filtro del listado; «sin» en comercial, zona o tipo pide los no asignados.</summary>
     internal static Resultado<FiltroListadoTerceros> FiltroTerceros(FiltroTercerosConsulta q)
@@ -917,10 +941,22 @@ public static class EndpointsInformes
             return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.orden_invalido", "Ordena por nombre, código, código postal o población."));
         }
 
+        ComunicacionesListado? comunicaciones = null;
+        if (!string.IsNullOrWhiteSpace(q.Comunicaciones))
+        {
+            if (!Opcion(q.Comunicaciones, default(ComunicacionesListado), out var c))
+            {
+                return Resultado.Fallo<FiltroListadoTerceros>(Error.Validacion("informe.comunicaciones_invalido",
+                    "Filtra las comunicaciones comerciales por acepta, sinIndicar, rechaza o noRechaza."));
+            }
+
+            comunicaciones = c;
+        }
+
         static string? Texto(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
         var filtro = new FiltroListadoTerceros(clase, Texto(q.Texto), comercial, zona, Texto(q.Tipo), Texto(q.Provincia), Texto(q.Pais),
             Texto(q.CpDesde), Texto(q.CpHasta), estado, potenciales, tipoAcreedor, q.AltaDesde, q.AltaHasta,
-            q.SoloBloqueados ?? false, q.ConEmail, agrupar, orden);
+            q.SoloBloqueados ?? false, q.ConEmail, agrupar, orden, comunicaciones);
         var valido = filtro.Validar();
         return valido.EsFallo ? Resultado.Fallo<FiltroListadoTerceros>(valido.Error) : Resultado.Ok(filtro);
     }
@@ -1017,6 +1053,94 @@ public static class EndpointsInformes
             ? Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(ImpresoListadoTerceros.Csv(listado.Valor))], "text/csv",
                 ImpresoListadoTerceros.NombreArchivo(listado.Valor, "csv"))
             : ResultadosHttp.AProblema(listado.Error);
+    }
+
+    /// <summary>Convierte la consulta en las opciones de las etiquetas (la dirección, por su nombre: fiscal o envio).</summary>
+    internal static Resultado<OpcionesEtiquetasTerceros> OpcionesEtiquetas(EtiquetasConsulta q)
+    {
+        var direccion = DireccionEtiqueta.Fiscal;
+        if (!string.IsNullOrWhiteSpace(q.Direccion)
+            && (!Enum.TryParse(q.Direccion.Trim(), true, out direccion) || !Enum.IsDefined(direccion) || int.TryParse(q.Direccion, out _)))
+        {
+            return Resultado.Fallo<OpcionesEtiquetasTerceros>(Error.Validacion("etiquetas.direccion_invalida", "La dirección de las etiquetas es fiscal o envio."));
+        }
+
+        var opciones = new OpcionesEtiquetasTerceros(string.IsNullOrWhiteSpace(q.Formato) ? null : q.Formato.Trim(), direccion,
+            q.ConContacto ?? true, q.NombreComercial ?? false, q.Posicion ?? 1, q.Copias ?? 1);
+        var valido = opciones.Validar();
+        return valido.EsFallo ? Resultado.Fallo<OpcionesEtiquetasTerceros>(valido.Error) : Resultado.Ok(opciones);
+    }
+
+    private static async Task<Resultado<EtiquetasTercerosDto>> EtiquetasTercerosConsultaAsync(FiltroTercerosConsulta q, EtiquetasConsulta e,
+        IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var preparado = await PrepararTercerosAsync(q, contexto, usuario, visibilidad, ct).ConfigureAwait(false);
+        if (preparado.EsFallo)
+        {
+            return Resultado.Fallo<EtiquetasTercerosDto>(preparado.Error);
+        }
+
+        var opciones = OpcionesEtiquetas(e);
+        return opciones.EsFallo
+            ? Resultado.Fallo<EtiquetasTercerosDto>(opciones.Error)
+            : await caso.EtiquetasAsync(contexto.EmpresaId!.Value, contexto.GrupoId!.Value, preparado.Valor.Filtro, opciones.Valor,
+                preparado.Valor.Actividades, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> EtiquetasTercerosAsync([AsParameters] FiltroTercerosConsulta q, [AsParameters] EtiquetasConsulta e,
+        IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var etiquetas = await EtiquetasTercerosConsultaAsync(q, e, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        return etiquetas.EsCorrecto ? Results.Ok(etiquetas.Valor) : ResultadosHttp.AProblema(etiquetas.Error);
+    }
+
+    private static async Task<IResult> EtiquetasTercerosPdfAsync([AsParameters] FiltroTercerosConsulta q, [AsParameters] EtiquetasConsulta e,
+        IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso,
+        AlxorCore.Documentos.Aplicacion.GenerarPdfEtiquetas pdf, AlxorCore.Nucleo.Tiempo.IReloj reloj, CancellationToken ct)
+    {
+        var etiquetas = await EtiquetasTercerosConsultaAsync(q, e, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        if (etiquetas.EsFallo)
+        {
+            return ResultadosHttp.AProblema(etiquetas.Error);
+        }
+
+        if (etiquetas.Valor.Etiquetas.Count == 0)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("etiquetas.sin_terceros", "Ningún tercero del filtro tiene dirección para la etiqueta."));
+        }
+
+        var documento = pdf.Ejecutar(ImpresoCorrespondenciaTerceros.Hojas(etiquetas.Valor, DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime)));
+        return documento.EsCorrecto
+            ? Results.File(documento.Valor.Contenido, "application/pdf", documento.Valor.NombreArchivo)
+            : ResultadosHttp.AProblema(documento.Error);
+    }
+
+    private static async Task<Resultado<MailingTercerosDto>> MailingTercerosConsultaAsync(FiltroTercerosConsulta q, bool? incluirSinIndicar,
+        IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var preparado = await PrepararTercerosAsync(q, contexto, usuario, visibilidad, ct).ConfigureAwait(false);
+        return preparado.EsFallo
+            ? Resultado.Fallo<MailingTercerosDto>(preparado.Error)
+            : await caso.MailingAsync(contexto.EmpresaId!.Value, contexto.GrupoId!.Value, preparado.Valor.Filtro,
+                new OpcionesMailingTerceros(incluirSinIndicar ?? false), preparado.Valor.Actividades, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> MailingTercerosAsync([AsParameters] FiltroTercerosConsulta q, bool? incluirSinIndicar,
+        IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var mailing = await MailingTercerosConsultaAsync(q, incluirSinIndicar, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        return mailing.EsCorrecto ? Results.Ok(mailing.Valor) : ResultadosHttp.AProblema(mailing.Error);
+    }
+
+    private static async Task<IResult> MailingTercerosCsvAsync([AsParameters] FiltroTercerosConsulta q, bool? incluirSinIndicar,
+        IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ConsultarListadoTerceros caso, CancellationToken ct)
+    {
+        var mailing = await MailingTercerosConsultaAsync(q, incluirSinIndicar, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
+        return mailing.EsCorrecto
+            // Con BOM, para que Excel abra el UTF-8 con sus tildes al hacer doble clic.
+            ? Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(ImpresoCorrespondenciaTerceros.Csv(mailing.Valor))], "text/csv",
+                ImpresoCorrespondenciaTerceros.NombreArchivo(mailing.Valor.Clase, mailing.Valor.Fecha, "mailing", "csv"))
+            : ResultadosHttp.AProblema(mailing.Error);
     }
 
     private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)

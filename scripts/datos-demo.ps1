@@ -241,11 +241,13 @@ if ($sujetos[2]) {
 # fichas, en el listado de terceros y en su detalle imprimible).
 $contactoClientes = @(
     @{ calle = "Calle de Colon 24, 3o B"; cp = "46004"; poblacion = "Valencia"; provincia = "Valencia"; contacto = @{ telefono = "963 512 400"; web = "www.nebula.example";
+        comunicaciones = @{ estado = "Acepta"; fecha = "2025-03-12"; origen = "Formulario de la web" };
         emails = @(@{ email = "facturas@nebula.example"; uso = "Facturas"; descripcion = "Administracion" });
         contactos = @(@{ nombre = "Elena Navarro Gil"; cargo = "Directora financiera"; telefono = "963 512 401"; email = "elena.navarro@nebula.example"; principal = $true },
             @{ nombre = "Sergio Marti"; cargo = "Responsable de proyectos"; movil = "655 210 330" }) } },
-    @{ calle = "Calle Mayor 8"; cp = "44600"; poblacion = "Alcaniz"; provincia = "Teruel"; contacto = @{ movil = "676 120 450" } },
+    @{ calle = "Calle Mayor 8"; cp = "44600"; poblacion = "Alcaniz"; provincia = "Teruel"; contacto = @{ movil = "676 120 450"; comunicaciones = @{ estado = "Rechaza"; fecha = "2025-06-02"; origen = "Lo pidio por telefono" } } },
     @{ calle = "Avenida de Navarra 120"; cp = "50011"; poblacion = "Zaragoza"; provincia = "Zaragoza"; contacto = @{ telefono = "976 123 456"; fax = "976 123 459"; web = "www.talleresebro.example";
+        comunicaciones = @{ estado = "Acepta"; fecha = "2024-11-20"; origen = "Clausula del contrato de suministro" };
         emails = @(@{ email = "administracion@talleresebro.example"; uso = "Facturas" }, @{ email = "compras@talleresebro.example"; uso = "Pedidos" });
         contactos = @(@{ nombre = "Jorge Lahoz Ibanez"; cargo = "Jefe de compras"; departamento = "Compras"; telefono = "976 123 457"; email = "jorge.lahoz@talleresebro.example"; principal = $true }) } },
     @{ calle = "Plaza de Espana 3"; cp = "44600"; poblacion = "Alcaniz"; provincia = "Teruel"; contacto = @{ telefono = "978 870 112"; movil = "609 455 210";
@@ -258,7 +260,7 @@ for ($i = 0; $i -lt $contactoClientes.Count; $i++) {
     $null = Call PUT "/clientes/$($clientes[$i])" @{ calle = $d.calle; codigoPostal = $d.cp; poblacion = $d.poblacion; provincia = $d.provincia }
     if ($sujetos[$i]) { $null = Call PUT "/sujetos/$($sujetos[$i])/contactabilidad" $d.contacto }
 }
-Paso "domicilio, telefonos, emails por uso y personas de contacto de los 5 clientes"
+Paso "domicilio, telefonos, emails por uso y personas de contacto de los 5 clientes; 2 aceptan publicidad por email y 1 no"
 Paso "3 transportistas (carretera con flota frigorifica, conductores y acreedor de portes; agencia; medios propios) y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
 # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
 # de la ficha de TBA; por agencia al Ayuntamiento; una con transportista escrito a mano a la que le faltan datos, y
@@ -394,6 +396,7 @@ $proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $for
 # Telefonos, web, emails por uso y personas de contacto de los proveedores (estan en su sujeto).
 $contactoProveedores = @{
     papeleria = @{ telefono = "963 734 210"; emails = @(@{ email = "facturacion@papeleriaturia.example"; uso = "Facturas" });
+        comunicaciones = @{ estado = "Acepta"; fecha = "2025-01-15"; origen = "Alta como proveedor" };
         contactos = @(@{ nombre = "Rosa Climent"; cargo = "Atencion a empresas"; telefono = "963 734 212"; email = "rosa.climent@papeleriaturia.example"; principal = $true }) }
     muller = @{ telefono = "+49 711 400 200"; web = "www.mueller-maschinenbau.example";
         contactos = @(@{ nombre = "Klaus Becker"; cargo = "Export Sales"; email = "k.becker@mueller-maschinenbau.example"; principal = $true }) }

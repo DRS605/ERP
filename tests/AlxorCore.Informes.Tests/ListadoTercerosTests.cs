@@ -175,7 +175,7 @@ public class ListadoTercerosTests
         var s = Guid.NewGuid();
         EmailSujetoDto Email(string e, UsoCorreo uso) => new(Guid.NewGuid(), s, e, uso, null);
         ContactoSujetoDto Persona(string nombre, string? email, bool principal, string? cargo = null) => new(Guid.NewGuid(), s, nombre, cargo, null, null, email, principal);
-        ContactabilidadDto Contacto(EmailSujetoDto[] emails, ContactoSujetoDto[] personas) => new(s, null, null, null, null, emails, personas, [], []);
+        ContactabilidadDto Contacto(EmailSujetoDto[] emails, ContactoSujetoDto[] personas) => new(s, null, null, null, null, emails, personas, [], [], new(ComunicacionesComerciales.SinIndicar));
 
         var completo = Contacto([Email("facturas@x.es", UsoCorreo.Facturas), Email("hola@x.es", UsoCorreo.General)], [Persona("Ana", "ana@x.es", true)]);
         ConsultarListadoTerceros.EmailPrincipal("ficha@x.es", completo).Should().Be("hola@x.es");
@@ -225,7 +225,8 @@ public class ListadoTercerosTests
 
         lineas.Should().HaveCount(5);
         lineas[0].Should().StartWith("Grupo;Código;Nombre;Nombre comercial;NIF;Domicilio;Código postal;Población;Provincia;País;Teléfono;Móvil;Email;Web;Contacto;Tipo;Comercial;Zona;")
-            .And.EndWith("Forma de pago;Situación;Alta;Baja");
+            .And.EndWith("Forma de pago;Situación;Alta;Baja;Comunicaciones comerciales;Fecha comunicaciones");
+        lineas[1].Should().EndWith(";Sin indicar;");
         lineas[1].Should().StartWith("Ana Vega;2;Bar La Plaza;");
         lineas[4].Should().Contain(";Portugal;").And.Contain("Potencial");
 
@@ -247,7 +248,8 @@ public class ListadoTercerosTests
             [new ContactoSujetoDto(Guid.NewGuid(), s, "Rosa Pardo", "Gerente", "924 300 101", null, "rosa@frutas.example", true, "Dirección")],
             [new DireccionSujetoDto(Guid.NewGuid(), s, UsoDireccion.Envio, "Almacén", "Polígono 4", "06810", "Calamonte", "Badajoz", "ES", true, "Jefe de almacén",
                 "924 300 120", ZonaRepartoId: Vegas)],
-            []);
+            [],
+            new ConsentimientoComunicaciones(ComunicacionesComerciales.Acepta, new DateOnly(2025, 3, 12), "Formulario web"));
         var bloqueo = new BloqueoTerceroDto(Guid.NewGuid(), s, ProcesoBloqueado.Ventas, "Revisar el riesgo", null, new DateOnly(2027, 1, 31), true, NivelBloqueo.Aviso);
         var detalle = new DetalleTerceroDto(Frutas, cliente, null, contacto, "Mayoristas 2026", "Ebro Express", cliente.Iban, [5, 20], [bloqueo],
             new Dictionary<Guid, string> { [Vegas] = "Vegas Bajas" });

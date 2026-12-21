@@ -29,6 +29,21 @@ export const USOS_DIRECCION: { valor: UsoDireccion; nombre: string }[] = [
 
 const nombreUsoDireccion = (u: UsoDireccion) => USOS_DIRECCION.find((x) => x.valor === u)?.nombre ?? u;
 
+/** Consentimiento de comunicaciones comerciales (art. 21 LSSI). */
+export type Comunicaciones = "SinIndicar" | "Acepta" | "Rechaza";
+
+export const COMUNICACIONES: { valor: Comunicaciones; nombre: string }[] = [
+  { valor: "SinIndicar", nombre: "Sin indicar" },
+  { valor: "Acepta", nombre: "Acepta" },
+  { valor: "Rechaza", nombre: "No acepta" },
+];
+
+/** Fecha de hoy (local) como en un campo de fecha. */
+const hoyIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 /** Respuesta de GET/PUT /sujetos/{id}/contactabilidad. */
 export interface Contactabilidad {
   sujetoId: string;
@@ -47,6 +62,7 @@ export interface Contactabilidad {
     zonaRepartoId?: string | null;
   }[];
   fichas: RolSujeto[];
+  comunicaciones?: { estado: Comunicaciones; fecha: string | null; origen: string | null };
 }
 
 interface FilaEmail { clave: string; id?: string; email: string; uso: UsoCorreo; descripcion: string }
@@ -69,6 +85,10 @@ export interface BloqueContacto {
   emails: FilaEmail[];
   personas: FilaPersona[];
   direcciones: FilaDireccion[];
+  /** Si acepta comunicaciones comerciales, desde qué fecha y cómo consta. */
+  comunicaciones: Comunicaciones;
+  fechaComunicaciones: string;
+  origenComunicaciones: string;
 }
 
 let contador = 0;
@@ -76,7 +96,10 @@ const nuevaClave = () => `n${++contador}`;
 const s = (v: string | null | undefined) => v ?? "";
 const t = (v: string) => (v.trim() === "" ? null : v.trim());
 
-export const bloqueVacio = (): BloqueContacto => ({ telefono: "", movil: "", fax: "", web: "", emails: [], personas: [], direcciones: [] });
+export const bloqueVacio = (): BloqueContacto => ({
+  telefono: "", movil: "", fax: "", web: "", emails: [], personas: [], direcciones: [],
+  comunicaciones: "SinIndicar", fechaComunicaciones: "", origenComunicaciones: "",
+});
 
 export function bloqueDesde(c: Contactabilidad): BloqueContacto {
   return {
@@ -94,6 +117,9 @@ export function bloqueDesde(c: Contactabilidad): BloqueContacto {
       pais: d.pais || "ES", contacto: s(d.contacto), telefono: s(d.telefono), observaciones: s(d.observaciones), predeterminada: d.predeterminada,
       zonaRepartoId: s(d.zonaRepartoId),
     })),
+    comunicaciones: c.comunicaciones?.estado ?? "SinIndicar",
+    fechaComunicaciones: s(c.comunicaciones?.fecha),
+    origenComunicaciones: s(c.comunicaciones?.origen),
   };
 }
 
@@ -118,6 +144,10 @@ export function cuerpoContacto(b: BloqueContacto) {
       // Solo las direcciones de envío van en una ruta.
       zonaRepartoId: d.uso === "Envio" ? d.zonaRepartoId || null : null,
     })),
+    comunicaciones:
+      b.comunicaciones === "SinIndicar"
+        ? { estado: "SinIndicar", fecha: null, origen: null }
+        : { estado: b.comunicaciones, fecha: t(b.fechaComunicaciones), origen: t(b.origenComunicaciones) },
   };
 }
 
@@ -140,6 +170,10 @@ export function fusionar(existente: BloqueContacto, local: BloqueContacto): Bloq
       ...existente.direcciones,
       ...local.direcciones.filter((d) => !d.id).map((d) => (predeterminadas.has(d.uso) ? { ...d, predeterminada: false } : d)),
     ],
+    // Lo que se haya indicado en la ficha manda; sin indicar, se queda lo que ya tenía.
+    ...(local.comunicaciones === "SinIndicar"
+      ? { comunicaciones: existente.comunicaciones, fechaComunicaciones: existente.fechaComunicaciones, origenComunicaciones: existente.origenComunicaciones }
+      : { comunicaciones: local.comunicaciones, fechaComunicaciones: local.fechaComunicaciones, origenComunicaciones: local.origenComunicaciones }),
   };
 }
 
@@ -313,6 +347,16 @@ export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etique
   const { bloque, cambiar } = contacto;
   const medio = (campo: "telefono" | "movil" | "fax" | "web", v: string) => cambiar((b) => ({ ...b, [campo]: v }));
   const email = (clave: string, cambio: Partial<FilaEmail>) => cambiar((b) => ({ ...b, emails: b.emails.map((e) => (e.clave === clave ? { ...e, ...cambio } : e)) }));
+  // Al cambiar la decisión, la fecha pasa a hoy; sin indicar no lleva fecha ni origen.
+  const decidir = (valor: Comunicaciones) =>
+    cambiar((b) =>
+      valor === b.comunicaciones
+        ? b
+        : valor === "SinIndicar"
+          ? { ...b, comunicaciones: valor, fechaComunicaciones: "", origenComunicaciones: "" }
+          : { ...b, comunicaciones: valor, fechaComunicaciones: hoyIso() },
+    );
+  const sinIndicar = bloque.comunicaciones === "SinIndicar";
   return (
     <>
       {contacto.error && <p className="aviso error" role="alert">{contacto.error}</p>}
@@ -370,6 +414,29 @@ export function PestanaContacto({ contacto, prefijo, idFicha, emailFicha, etique
           + Añadir email
         </button>
         {bloque.emails.length === 0 && <span>{sinEmails}</span>}
+      </div>
+
+      <h3 className="seccion-ficha" id={`${prefijo}_com_titulo`}>Comunicaciones comerciales</h3>
+      <div className="rejilla">
+        <div className="campo">
+          <label id={`${prefijo}_com`}>Publicidad por email</label>
+          <div className="segmentado" role="group" aria-labelledby={`${prefijo}_com`}>
+            {COMUNICACIONES.map((o) => (
+              <button key={o.valor} type="button" className={bloque.comunicaciones === o.valor ? "activo" : ""}
+                aria-pressed={bloque.comunicaciones === o.valor} onClick={() => decidir(o.valor)}>
+                {o.nombre}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Campo etiqueta="Desde" id={`${prefijo}_com_fecha`}>
+          <input id={`${prefijo}_com_fecha`} type="date" max={hoyIso()} disabled={sinIndicar} value={bloque.fechaComunicaciones}
+            onChange={(e) => cambiar((b) => ({ ...b, fechaComunicaciones: e.target.value }))} />
+        </Campo>
+        <Campo etiqueta="Cómo consta" id={`${prefijo}_com_origen`}>
+          <input id={`${prefijo}_com_origen`} maxLength={200} disabled={sinIndicar} value={bloque.origenComunicaciones}
+            onChange={(e) => cambiar((b) => ({ ...b, origenComunicaciones: e.target.value }))} />
+        </Campo>
       </div>
       <AvisoCompartido fichas={contacto.fichas} idFicha={idFicha} />
     </>

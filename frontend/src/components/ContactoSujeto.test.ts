@@ -51,6 +51,31 @@ describe("Bloque de contacto del sujeto", () => {
     expect(f.direcciones.map((d) => d.predeterminada)).toEqual([true, false]);
   });
 
+  it("lee y manda el consentimiento de comunicaciones comerciales; sin indicar va sin fecha ni origen", () => {
+    const b = bloqueDesde({ ...EXISTENTE, comunicaciones: { estado: "Acepta", fecha: "2025-03-12", origen: "Formulario web" } });
+    expect([b.comunicaciones, b.fechaComunicaciones, b.origenComunicaciones]).toEqual(["Acepta", "2025-03-12", "Formulario web"]);
+    expect(cuerpoContacto(b).comunicaciones).toEqual({ estado: "Acepta", fecha: "2025-03-12", origen: "Formulario web" });
+
+    b.origenComunicaciones = " ";
+    b.fechaComunicaciones = "";
+    expect(cuerpoContacto(b).comunicaciones).toEqual({ estado: "Acepta", fecha: null, origen: null });
+
+    b.comunicaciones = "SinIndicar";
+    b.origenComunicaciones = "quedó escrito";
+    expect(cuerpoContacto(b).comunicaciones).toEqual({ estado: "SinIndicar", fecha: null, origen: null });
+    expect(bloqueDesde(EXISTENTE).comunicaciones).toBe("SinIndicar");
+  });
+
+  it("al fusionar, el consentimiento indicado en la ficha manda y sin indicar se queda el que tenía", () => {
+    const existente = bloqueDesde({ ...EXISTENTE, comunicaciones: { estado: "Rechaza", fecha: "2025-01-10", origen: "Llamada" } });
+    const sinTocar = fusionar(existente, bloqueVacio());
+    expect([sinTocar.comunicaciones, sinTocar.fechaComunicaciones, sinTocar.origenComunicaciones]).toEqual(["Rechaza", "2025-01-10", "Llamada"]);
+
+    const local = { ...bloqueVacio(), comunicaciones: "Acepta" as const, fechaComunicaciones: "2026-12-01", origenComunicaciones: "Contrato" };
+    const indicado = fusionar(existente, local);
+    expect([indicado.comunicaciones, indicado.fechaComunicaciones, indicado.origenComunicaciones]).toEqual(["Acepta", "2026-12-01", "Contrato"]);
+  });
+
   it("revisa nombre de persona y dirección vacía antes de ir al servidor", () => {
     const b = bloqueVacio();
     expect(revisarContacto(b)).toBeNull();

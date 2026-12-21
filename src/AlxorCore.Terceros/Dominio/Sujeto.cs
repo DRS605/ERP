@@ -31,6 +31,18 @@ public enum TipoIdentificadorFiscal
 }
 
 /// <summary>Naturaleza jurídica del sujeto.</summary>
+/// <summary>
+/// Consentimiento para recibir comunicaciones comerciales por email u otro medio electrónico (art. 21 de la
+/// LSSI). Sin indicar no es aceptar: a un cliente con relación previa se le puede escribir de productos
+/// similares mientras no se oponga (art. 21.2); a los demás, solo si aceptan.
+/// </summary>
+public enum ComunicacionesComerciales
+{
+    SinIndicar = 0,
+    Acepta = 1,
+    Rechaza = 2,
+}
+
 public enum TipoSujeto
 {
     /// <summary>Persona física (con nombre y apellidos).</summary>
@@ -51,6 +63,7 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
     public const int LongitudMaximaNombre = 200;
     public const int LongitudMaximaApellido = 100;
     public const int LongitudMaximaIdentificador = 25;
+    public const int LongitudMaximaOrigenComunicaciones = 200;
 
     private Sujeto(Guid id)
         : base(id, Guid.Empty)
@@ -110,6 +123,18 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
 
     /// <summary>Página web (con http/https).</summary>
     public string? Web { get; private set; }
+
+    /// <summary>
+    /// Si acepta recibir comunicaciones comerciales por medios electrónicos (art. 21 LSSI), las rechaza o no
+    /// consta. Es del sujeto, común a todas sus fichas, y la respeta el mailing de terceros.
+    /// </summary>
+    public ComunicacionesComerciales Comunicaciones { get; private set; }
+
+    /// <summary>Fecha en la que dio o retiró el consentimiento (null si no consta).</summary>
+    public DateOnly? FechaComunicaciones { get; private set; }
+
+    /// <summary>Cómo consta el consentimiento o la oposición («Formulario web», «Contrato», «Email del cliente»…).</summary>
+    public string? OrigenComunicaciones { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -227,6 +252,48 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
         Movil = mov.Valor;
         Fax = fx.Valor;
         Web = w.Valor;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Registra si acepta o rechaza las comunicaciones comerciales, con la fecha y cómo consta. Sin fecha se toma
+    /// la de hoy si cambia la decisión, y se conserva la que había si no cambia; la fecha no puede ser futura. Sin
+    /// indicar borra la fecha y el origen.
+    /// </summary>
+    public Resultado RegistrarComunicaciones(ComunicacionesComerciales estado, DateOnly? fecha, string? origen, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!Enum.IsDefined(estado))
+        {
+            return Resultado.Fallo(Error.Validacion("sujeto.comunicaciones_invalido", "Indica si acepta o rechaza las comunicaciones comerciales."));
+        }
+
+        var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var texto = Normalizar(origen);
+        if (estado == ComunicacionesComerciales.SinIndicar)
+        {
+            Comunicaciones = estado;
+            FechaComunicaciones = null;
+            OrigenComunicaciones = null;
+            ActualizadoEn = reloj.AhoraUtc;
+            return Resultado.Ok();
+        }
+
+        if (fecha is { } f && f > hoy)
+        {
+            return Resultado.Fallo(Error.Validacion("sujeto.comunicaciones_fecha_futura", "La fecha del consentimiento no puede ser posterior a hoy."));
+        }
+
+        if (texto is { Length: > LongitudMaximaOrigenComunicaciones })
+        {
+            return Resultado.Fallo(Error.Validacion("sujeto.comunicaciones_origen_largo",
+                $"Cómo consta el consentimiento no puede pasar de {LongitudMaximaOrigenComunicaciones} caracteres."));
+        }
+
+        FechaComunicaciones = fecha ?? (estado == Comunicaciones ? FechaComunicaciones ?? hoy : hoy);
+        Comunicaciones = estado;
+        OrigenComunicaciones = texto;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

@@ -145,6 +145,13 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
     y que la suma de filas no pase del máximo de los informes. Lo usa el detalle de datos de terceros.
   - Las columnas de las secciones respetan el `Peso` de `InformePdfColumna` (sin él, 1,1 las numéricas y 1,8 las de
     texto).
+- `IGeneradorPdfEtiquetas` (T7e3b): **hojas A4 de etiquetas adhesivas**. `GenerarPdfEtiquetas` recibe
+  `HojasEtiquetasPdf` (título, `FormatoEtiquetas`, las líneas de cada etiqueta, posición de inicio y nombre de
+  archivo) y valida el formato (debe caber en el A4), la posición (dentro de la hoja) y el máximo de 5.000.
+  `FormatosEtiquetas` trae los formatos habituales (70×37, 70×42,3, 63,5×38,1, 105×37, 99,1×38,1 y 99,1×67,7 mm)
+  con sus márgenes. QuestPDF coloca cada etiqueta en su celda en milímetros; la página se define como 210×297 mm
+  exactos (`PageSizes.A4` redondea a 595×842 pt y una rejilla que ocupa todo el ancho no cabría). La primera línea
+  va en negrita y el texto se reduce si no cabe.
 - `GenerarPdfInforme` (informes tabulares en A4 apaisado): cada `InformePdfColumna` puede llevar un `Peso` (ancho
   relativo); sin él, las numéricas pesan 1,1 y las de texto 2 (T7e2b, para que el código sea estrecho y el cliente
   ancho en el informe de riesgo).

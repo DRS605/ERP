@@ -26,6 +26,7 @@ public static class RegistroServicios
         servicios.AddScoped<IGeneradorPdfAlbaranVenta, GeneradorPdfAlbaranVentaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfInforme, GeneradorPdfInformeQuestPdf>();
         servicios.AddScoped<IGeneradorPdfFicha, GeneradorPdfFichaQuestPdf>();
+        servicios.AddScoped<IGeneradorPdfEtiquetas, GeneradorPdfEtiquetasQuestPdf>();
 
         // Correo real por SMTP si está configurado (sección «Correo»); si no, el stub que registra en el log.
         servicios.AddScoped<IServicioCorreo>(sp =>
@@ -51,6 +52,7 @@ public static class RegistroServicios
         servicios.AddScoped<EnviarAlbaranVentaPorEmail>();
         servicios.AddScoped<GenerarPdfInforme>();
         servicios.AddScoped<GenerarPdfFicha>();
+        servicios.AddScoped<GenerarPdfEtiquetas>();
         servicios.AddScoped<EnviarInformePorEmail>();
 
         return servicios;
