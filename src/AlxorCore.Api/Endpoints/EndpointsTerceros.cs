@@ -4,6 +4,7 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using AlxorCore.Api.Comun;
+using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
@@ -92,6 +93,32 @@ public static class EndpointsTerceros
             .WithSummary("Ventas del cliente en el ejercicio y el anterior, variación, pendiente de cobro y sus últimas facturas.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        clientes.MapGet("/{id:guid}/situacion", async (Guid id, IContextoEmpresa contexto, ConsultarSituacionTerceros caso, CancellationToken ct) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.ClienteAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Situación del cliente en la empresa: riesgo y su desglose, facturas y cartera pendientes, pedidos abiertos, albaranes sin facturar, presupuestos abiertos, ventas del ejercicio y bloqueos vigentes.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        clientes.MapGet("/{id:guid}/situacion/pdf", async (Guid id, IContextoEmpresa contexto, ConsultarSituacionTerceros caso, GenerarPdfFicha pdf, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var situacion = await caso.ClienteAsync(empresaId, id, ct).ConfigureAwait(false);
+                if (situacion.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(situacion.Error);
+                }
+
+                var r = await pdf.EjecutarAsync(empresaId, ImpresoSituacionTerceros.Cliente(situacion.Valor), ct).ConfigureAwait(false);
+                return r.EsCorrecto ? Results.File(r.Valor.Contenido, "application/pdf", r.Valor.NombreArchivo) : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Impreso (PDF) de la situación del cliente con la plantilla de la empresa.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
         clientes.MapGet("/{id:guid}/credito", async (Guid id, ObtenerCreditoCliente caso, CancellationToken ct) =>
                 (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk())
             .WithSummary("Límite de riesgo, avales e historial de cambios del límite del cliente.")
@@ -149,6 +176,32 @@ public static class EndpointsTerceros
                     : (await caso.TerceroAsync(contexto.EmpresaId.Value, LadoActividad.Proveedores, id, ejercicio, ct).ConfigureAwait(false)).AOk())
             .WithSummary("Compras al proveedor en el ejercicio y el anterior, variación, pendiente de pago y sus últimas facturas.")
             .RequierePermiso(Permisos.GastoLeer);
+
+        proveedores.MapGet("/{id:guid}/situacion", async (Guid id, IContextoEmpresa contexto, ConsultarSituacionTerceros caso, CancellationToken ct) =>
+                contexto.EmpresaId is null
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.ProveedorAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Situación del proveedor o acreedor en la empresa: pendiente de pago frente a su límite, vencimientos, pedidos de compra abiertos, albaranes sin facturar, compras del ejercicio y bloqueos vigentes.")
+            .RequierePermiso(Permisos.CompraLeer);
+
+        proveedores.MapGet("/{id:guid}/situacion/pdf", async (Guid id, IContextoEmpresa contexto, ConsultarSituacionTerceros caso, GenerarPdfFicha pdf, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var situacion = await caso.ProveedorAsync(empresaId, id, ct).ConfigureAwait(false);
+                if (situacion.EsFallo)
+                {
+                    return ResultadosHttp.AProblema(situacion.Error);
+                }
+
+                var r = await pdf.EjecutarAsync(empresaId, ImpresoSituacionTerceros.Proveedor(situacion.Valor), ct).ConfigureAwait(false);
+                return r.EsCorrecto ? Results.File(r.Valor.Contenido, "application/pdf", r.Valor.NombreArchivo) : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Impreso (PDF) de la situación del proveedor o acreedor con la plantilla de la empresa.")
+            .RequierePermiso(Permisos.CompraLeer);
 
         proveedores.MapGet("/{id:guid}", ObtenerProvAsync)
             .WithSummary("Obtiene un proveedor.")

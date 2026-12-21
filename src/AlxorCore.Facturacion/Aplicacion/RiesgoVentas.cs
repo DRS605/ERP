@@ -13,6 +13,14 @@ public sealed record PendienteFacturarPedidoDto(
     decimal ServidoSinFacturar, decimal SinServir);
 
 /// <summary>
+/// Un albarán de venta con mercancía entregada y aún sin facturar: lo que le queda pendiente sin IVA
+/// (<paramref name="Base"/>) y con IVA (<paramref name="Importe"/>).
+/// </summary>
+public sealed record AlbaranPendienteFacturarDto(
+    Guid AlbaranId, string NumeroCompleto, DateOnly Fecha, string? Referencia, Guid PedidoId, string PedidoNumero,
+    Guid ClienteId, string ClienteNombre, decimal Base, decimal Importe);
+
+/// <summary>
 /// Calcula lo pendiente de facturar de los pedidos de venta abiertos (confirmados o en curso), separando lo
 /// servido con albarán y lo aún sin servir, con el IVA de cada base según el catálogo de la empresa (sin
 /// recargo de equivalencia). Es la parte del riesgo de un cliente que aún no es una factura.
@@ -21,11 +29,54 @@ public sealed class CalculoPendienteFacturar
 {
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IResolverIvaBasico? _resolverIva;
+    private readonly IRepositorioAlbaranesVenta? _albaranes;
 
-    public CalculoPendienteFacturar(IRepositorioPedidosVenta pedidos, IResolverIvaBasico? resolverIva = null)
+    public CalculoPendienteFacturar(IRepositorioPedidosVenta pedidos, IResolverIvaBasico? resolverIva = null, IRepositorioAlbaranesVenta? albaranes = null)
     {
         _pedidos = pedidos;
         _resolverIva = resolverIva;
+        _albaranes = albaranes;
+    }
+
+    /// <summary>
+    /// Albaranes de los pedidos abiertos (de un cliente o de todos) con algo entregado y aún sin facturar, del
+    /// más antiguo al más reciente. Lo pendiente de cada línea se atribuye a sus albaranes más recientes.
+    /// </summary>
+    public async Task<IReadOnlyList<AlbaranPendienteFacturarDto>> AlbaranesAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default)
+    {
+        if (_albaranes is null)
+        {
+            return [];
+        }
+
+        var pedidos = await _pedidos.ListarAbiertosAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+        var porcentajes = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var resultado = new List<AlbaranPendienteFacturarDto>();
+        foreach (var p in pedidos)
+        {
+            if (p.Lineas.All(l => l.CantidadServida <= l.CantidadFacturada))
+            {
+                continue;
+            }
+
+            var albaranes = await _albaranes.ListarPorPedidoAsync(empresaId, p.Id, ct).ConfigureAwait(false);
+            var pendientes = p.PendienteAlbaranes(albaranes.Select(a => new AlbaranReparto(
+                a.Id, a.Fecha, a.Numero, a.Lineas.Select(l => new LineaAlbaranReparto(l.LineaPedidoId, l.Cantidad)).ToList())));
+            foreach (var a in albaranes)
+            {
+                if (!pendientes.TryGetValue(a.Id, out var bases) || bases.Count == 0)
+                {
+                    continue;
+                }
+
+                var baseTotal = Redondeo.Dos(bases.Sum(b => b.Base));
+                var importe = await ConIvaAsync(empresaId, bases, porcentajes, ct).ConfigureAwait(false);
+                resultado.Add(new AlbaranPendienteFacturarDto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, p.Id, p.NumeroCompleto,
+                    p.ClienteId, p.ClienteNombre, baseTotal, importe));
+            }
+        }
+
+        return resultado.OrderBy(a => a.Fecha).ThenBy(a => a.NumeroCompleto, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Pedidos abiertos con algo pendiente de facturar, de un cliente o de todos.</summary>

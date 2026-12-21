@@ -2022,3 +2022,51 @@ button.enlace {
   gap: 12px;
   margin-bottom: 10px;
 }
+/* Pestaña «Situación» de clientes y proveedores (T7e2a). */
+.barra-situacion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.avisos-situacion .aviso {
+  margin-top: 10px;
+}
+.cifra-valor.pos {
+  color: var(--pos);
+}
+.cifra-valor.warn {
+  color: var(--warn);
+}
+.secciones-situacion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+}
+/* Las cifras, fechas, números y estados no se parten; solo los textos libres (concepto, referencia). */
+.seccion-situacion .tabla-ficha td {
+  white-space: nowrap;
+}
+.seccion-situacion .tabla-ficha td.texto {
+  white-space: normal;
+  min-width: 140px;
+}
+.seccion-situacion.ancha {
+  grid-column: 1 / -1;
+}
+.seccion-situacion .tabla-acotada {
+  max-height: 210px;
+}
+.seccion-situacion .nota-campo {
+  margin: 6px 0 0;
+}
+.seccion-situacion .pill {
+  margin-left: 8px;
+}
+@media (max-width: 1100px) {
+  .secciones-situacion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -51,6 +51,7 @@ public static class RegistroServicios
         servicios.AddScoped<RecibirMercancia>();
         servicios.AddScoped<ListarAlbaranesPedido>();
         servicios.AddScoped<FacturarPedido>();
+        servicios.AddScoped<ConsultarPendienteCompras>();
 
         return servicios;
     }

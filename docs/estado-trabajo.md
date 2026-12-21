@@ -1344,6 +1344,32 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Fuera, a propósito:* el BIC de la cuenta de la empresa en la remesa y los pagos, si no lo tiene escrito, sigue
     saliendo de la lista estándar (las cuentas propias lo guardan al crearse).
   - *Sigue:* T7e2, informe de riesgo imprimible y ficha de situación de cliente y proveedor.
+- **T7e2a · Ficha de situación de cliente y proveedor.**
+  - *Antes:* para saber cómo estaba un cliente había que mirar la pestaña Riesgo, la lista de pedidos, la de
+    albaranes y la de presupuestos por separado; del proveedor no había ninguna vista de lo abierto con él, ni nada
+    imprimible.
+  - *Ahora:*
+    - Pestaña **Situación** en la ficha de cliente y de proveedor (React y clásica): avisos (baja, límite superado,
+      bloqueos vigentes de su ámbito), cifras en recuadros y tablas de facturas o vencimientos pendientes, pedidos
+      abiertos, albaranes pendientes de facturar, presupuestos abiertos (cliente) y últimas facturas.
+    - Cliente: riesgo, disponible, vencido, por vencer, servido sin facturar, pedido sin servir, ventas del año con
+      su variación y presupuestos vigentes. Proveedor: pendiente de pago frente a su límite, disponible, vencido,
+      por vencer, recibido sin facturar, pendiente de recibir y de facturar y compras del año.
+    - **Albaranes pendientes de facturar**: lo que falta por facturar de cada línea se atribuye a sus albaranes más
+      recientes (`RepartoPendienteAlbaranes`, Núcleo); cuadra con el servido sin facturar del riesgo.
+    - Pedidos de compra abiertos con lo recibido sin facturar, pendiente de recibir y de facturar
+      (`PedidoCompra.Pendiente`, `ConsultarPendienteCompras`).
+    - **Impreso PDF** de una página con la cabecera completa del tercero (domicilio, contacto, forma de pago,
+      comercial, zona, tipo, límite) sobre una plantilla genérica de fichas imprimibles (`GenerarPdfFicha`,
+      Documentos), reutilizable por otros módulos.
+    - API `GET /clientes/{id}/situacion[/pdf]` y `GET /proveedores/{id}/situacion[/pdf]`. Sin migración.
+  - *Tests:* unitarios `PendienteAlbaranesVentaTests` (6), `PendienteCompraPedidoTests` (5),
+    `ImpresoSituacionTercerosTests` (8); integración `SituacionTercerosEndpointsTests` (5); React
+    `situacion-tercero.test.tsx` (8) y las pestañas de `fichas-terceros.test.tsx`.
+  - *Visto al probar, para su módulo:* sin serie asignada, los pedidos de venta y de compra y los albaranes salen
+    como «1», «2» (la demo no les pone serie, a diferencia de facturas y presupuestos); va con las series de
+    Ventas y Compras.
+  - *Sigue:* T7e2b, informe de riesgo imprimible con filtros.
 
 ## Hecho y pusheado (últimos incrementos)
 

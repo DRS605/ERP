@@ -103,6 +103,9 @@ En la factura la comprobación se hace antes de numerar, así que un bloqueo no 
   la empresa no suma) y documentos pendientes. Pestaña **Avales**: editor de avales y el historial del
   límite. Sin `riesgo.gestionar`, ambos se ven pero no se tocan. Se guardan con el «Guardar» de la ficha.
 - **Lista de clientes**: columna Riesgo (riesgo / límite) y aviso si está cerca o lo supera.
+- **Ficha del cliente**, pestaña **Situación** (T7e2a): el riesgo junto a lo demás abierto con el cliente
+  (pedidos, albaranes sin facturar, presupuestos, bloqueos y ventas del año) y su impreso en PDF; ver
+  «Ficha de situación» en `terceros.md`.
 - **Empresa**, sección **Riesgo de clientes**: política al superar el límite (con lo que hace cada una) y
   las dos casillas de qué suma al riesgo.
 - **Pedidos y facturas**: si la venta se bloquea, un diálogo explica el cálculo y, a quien tiene
@@ -111,7 +114,9 @@ En la factura la comprobación se hace antes de numerar, así que un bloqueo no 
 ## Proveedores
 
 `Proveedor.LimiteRiesgo` avisa al registrar un gasto si `pendiente de pago + gasto > límite` (en gastos,
-«forzar contado» se comporta como aviso). Su historial y el resto de su ficha de compra van en T5.
+«forzar contado» se comporta como aviso). Su historial y el resto de su ficha de compra van en T5. La
+pestaña **Situación** del proveedor (T7e2a) muestra ese pendiente de pago frente al límite, con el mismo
+estado (holgado, cerca del límite, superado) que el riesgo de los clientes.
 
 ## Persistencia
 

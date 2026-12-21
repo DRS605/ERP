@@ -561,6 +561,64 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>
+    /// Lo entregado con cada albarán y aún sin facturar, sin IVA y por código de IVA. Solo en los pedidos
+    /// confirmados o en curso. De cada línea, lo servido sin facturar se atribuye a sus albaranes más recientes
+    /// (ver <see cref="RepartoPendienteAlbaranes"/>) a su precio con descuento, y los cargos y abonos
+    /// porcentuales del pedido se aplican sobre el neto de cada albarán. Los de importe fijo no son de ningún
+    /// albarán: siguen en lo pendiente del pedido.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<BasePorIva>> PendienteAlbaranes(IEnumerable<AlbaranReparto> albaranes)
+    {
+        ArgumentNullException.ThrowIfNull(albaranes);
+        var resultado = new Dictionary<Guid, IReadOnlyList<BasePorIva>>();
+        if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
+        {
+            return resultado;
+        }
+
+        var sinFacturar = _lineas
+            .Where(l => l.Cantidad > 0m && l.PendienteFacturar > 0m)
+            .Select(l => (l.Id, Cantidad: Math.Min(l.PendienteFacturar, Math.Max(0m, l.CantidadServida - l.CantidadFacturada))))
+            .Where(x => x.Cantidad > 0m)
+            .ToDictionary(x => x.Id, x => x.Cantidad);
+        if (sinFacturar.Count == 0)
+        {
+            return resultado;
+        }
+
+        var lineas = _lineas.ToDictionary(l => l.Id);
+        foreach (var (albaranId, cantidades) in RepartoPendienteAlbaranes.Repartir(sinFacturar, albaranes))
+        {
+            var bases = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            var neto = 0m;
+            foreach (var (lineaId, cantidad) in cantidades)
+            {
+                var l = lineas[lineaId];
+                var importe = Redondeo.Dos(cantidad * l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m));
+                SumarBase(bases, l.CodigoIva, importe);
+                neto += importe;
+            }
+
+            foreach (var c in _cargos.Where(c => c.Porcentaje))
+            {
+                SumarBase(bases, c.CodigoIva, c.Importe(neto));
+            }
+
+            resultado[albaranId] = bases.Where(kv => kv.Value != 0m).Select(kv => new BasePorIva(kv.Key, Redondeo.Dos(kv.Value))).ToList();
+        }
+
+        return resultado;
+
+        static void SumarBase(Dictionary<string, decimal> destino, string codigo, decimal importe)
+        {
+            if (importe != 0m)
+            {
+                destino[codigo] = destino.TryGetValue(codigo, out var previo) ? previo + importe : importe;
+            }
+        }
+    }
+
+    /// <summary>
     /// Lo que se factura ahora del pedido. Si se entregó algo con albarán, se factura <b>lo entregado y
     /// aún no facturado</b> (lo que quede por entregar se facturará con su albarán). Si no se entregó
     /// nada, es una venta directa: se factura todo lo pendiente y la mercancía sale con la propia factura.

@@ -217,6 +217,13 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         return lista.Select(PedidoDto.Desde).ToList();
     }
 
+    public async Task<IReadOnlyList<PedidoCompra>> ListarAbiertosAsync(Guid empresaId, Guid? proveedorId, CancellationToken ct = default) =>
+        await _contexto.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId
+                        && (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido || p.Estado == EstadoPedido.PendienteAprobacion)
+                        && (proveedorId == null || p.ProveedorId == proveedorId))
+            .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<PedidoDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default)
     {
         var p = await _contexto.Pedidos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);

@@ -5,6 +5,7 @@ import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from 
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
 import { ESTADOS_RIESGO, PestanaAvales, PestanaRiesgo, useRiesgoCliente } from "../components/RiesgoCliente";
+import { PestanaSituacionCliente } from "../components/SituacionTercero";
 import { guardarMandatoDeFicha, SeccionMandatos, useMandatosSepa } from "../components/MandatosSepa";
 import { CampoSubcuenta, useSubcuentaTercero } from "../components/SubcuentaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
@@ -464,6 +465,9 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
         </div>
       ),
     },
+    ...(editando
+      ? [{ id: "situacion", titulo: "Situación", contenido: <PestanaSituacionCliente clienteId={editando.id} /> }]
+      : []),
     {
       id: "riesgo",
       titulo: "Riesgo",

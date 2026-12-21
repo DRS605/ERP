@@ -71,6 +71,17 @@ public sealed class LineaPedido
     internal void Desfacturar(decimal cantidad) => CantidadFacturada = Math.Max(0m, Math.Round(CantidadFacturada - cantidad, 3, MidpointRounding.AwayFromZero));
 }
 
+/// <summary>
+/// Lo que un pedido de compra abierto tiene pendiente, sin IVA: lo <b>recibido sin facturar</b>, lo que falta
+/// por <b>recibir</b> y lo que falta por <b>facturar</b> (que incluye lo recibido sin facturar).
+/// </summary>
+public sealed record PendienteCompraPedido(decimal RecibidoSinFacturar, decimal PendienteRecibir, decimal PendienteFacturar)
+{
+    public static readonly PendienteCompraPedido Vacio = new(0m, 0m, 0m);
+
+    public bool EstaVacio => RecibidoSinFacturar == 0m && PendienteRecibir == 0m && PendienteFacturar == 0m;
+}
+
 /// <summary>Una línea a facturar de un pedido de compra: cuánto se factura y cuánto de ello ya se recibió.</summary>
 public sealed record LineaAFacturarCompra(LineaPedido Linea, decimal Cantidad, decimal CantidadRecibida)
 {
@@ -256,6 +267,69 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Todas las líneas se han recibido por completo.</summary>
     public bool RecibidoCompleto => _lineas.Count > 0 && _lineas.All(l => l.CantidadRecibida >= l.Cantidad);
+
+    /// <summary>Si el pedido sigue abierto con el proveedor: confirmado, en curso o pendiente de aprobación.</summary>
+    public bool EstaAbierto => Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido or EstadoPedido.PendienteAprobacion;
+
+    /// <summary>
+    /// Lo que el pedido tiene pendiente, sin IVA y a su precio: de cada línea, lo recibido y aún sin facturar,
+    /// lo que falta por recibir y lo que falta por facturar. Vacío si el pedido no está abierto.
+    /// </summary>
+    public PendienteCompraPedido Pendiente()
+    {
+        if (!EstaAbierto)
+        {
+            return PendienteCompraPedido.Vacio;
+        }
+
+        decimal recibido = 0m, porRecibir = 0m, porFacturar = 0m;
+        foreach (var l in _lineas.Where(l => l.Cantidad > 0m))
+        {
+            recibido += Redondeo.Dos(RecibidoSinFacturar(l) * l.PrecioUnitario);
+            porRecibir += Redondeo.Dos(Math.Max(0m, l.PendienteRecibir) * l.PrecioUnitario);
+            porFacturar += Redondeo.Dos(l.PendienteFacturar * l.PrecioUnitario);
+        }
+
+        return new PendienteCompraPedido(Redondeo.Dos(recibido), Redondeo.Dos(porRecibir), Redondeo.Dos(porFacturar));
+    }
+
+    /// <summary>
+    /// Lo recibido con cada albarán y aún sin facturar, sin IVA. Solo en los pedidos abiertos. De cada línea, lo
+    /// recibido sin facturar se atribuye a sus albaranes más recientes (ver <see cref="RepartoPendienteAlbaranes"/>).
+    /// </summary>
+    public IReadOnlyDictionary<Guid, decimal> PendienteAlbaranes(IEnumerable<AlbaranReparto> albaranes)
+    {
+        ArgumentNullException.ThrowIfNull(albaranes);
+        var resultado = new Dictionary<Guid, decimal>();
+        if (!EstaAbierto)
+        {
+            return resultado;
+        }
+
+        var sinFacturar = _lineas
+            .Where(l => l.Cantidad > 0m)
+            .Select(l => (l.Id, Cantidad: RecibidoSinFacturar(l)))
+            .Where(x => x.Cantidad > 0m)
+            .ToDictionary(x => x.Id, x => x.Cantidad);
+        if (sinFacturar.Count == 0)
+        {
+            return resultado;
+        }
+
+        var lineas = _lineas.ToDictionary(l => l.Id);
+        foreach (var (albaranId, cantidades) in RepartoPendienteAlbaranes.Repartir(sinFacturar, albaranes))
+        {
+            var importe = cantidades.Sum(c => Redondeo.Dos(c.Value * lineas[c.Key].PrecioUnitario));
+            if (importe != 0m)
+            {
+                resultado[albaranId] = Redondeo.Dos(importe);
+            }
+        }
+
+        return resultado;
+    }
+
+    private static decimal RecibidoSinFacturar(LineaPedido l) => Math.Min(l.PendienteFacturar, Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada));
 
     public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
         DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio)> lineas, IReloj reloj, string? serie = null)

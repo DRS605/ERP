@@ -1128,6 +1128,54 @@ El detalle está en `riesgo.md`. En la ficha:
 **Tests:** `CreditoClienteTests` (unitarios), `RiesgoClienteEndpointsTests` (integración) y
 `riesgo-cliente.test.tsx` (React).
 
+## Ficha de situación de cliente y proveedor (T7e2a)
+
+Todo lo abierto con un tercero en la **empresa activa**, a la fecha de hoy, en una pestaña **Situación** de su
+ficha (React y clásica, que embebe la React) y en un **impreso PDF** de una página. Solo lectura: se calcula al
+abrir la pestaña.
+
+**Cliente** (`GET /clientes/{id}/situacion`, permiso `cliente.leer`):
+
+- Cabecera: código, NIF, razón social, nombre comercial, domicilio en una línea («Calle, CP Población
+  (Provincia)», sin repetir la provincia si coincide con la población y con el país si no es España), teléfono y
+  móvil, email, forma de cobro (la de las condiciones de la empresa o, si no hay, la de la ficha), comercial, zona,
+  tipo, estado (alta/baja) y límite de riesgo.
+- Avisos: baja, riesgo superado y cada bloqueo o aviso vigente de ventas («Bloqueado en ventas hasta el
+  31/01/2027: motivo»).
+- Cifras: riesgo (con el % del límite y su estado), disponible, vencido, por vencer, servido sin facturar y pedido
+  sin servir (diciendo si suman al riesgo según la empresa), ventas del ejercicio con la variación frente al año
+  anterior a la misma fecha y presupuestos vigentes.
+- Tablas: facturas pendientes de cobro (con los días vencidos), pedidos abiertos, presupuestos abiertos (los
+  caducados marcados, fuera del total), **albaranes pendientes de facturar** y las últimas facturas emitidas. El
+  impreso añade la cartera inicial pendiente y los avales vigentes cuando los hay.
+
+**Proveedor o acreedor** (`GET /proveedores/{id}/situacion`, permiso `compra.leer`):
+
+- La misma cabecera (forma de pago; tipo «Acreedor · Suministros» en los acreedores; sin comercial ni zona).
+- Avisos: baja, límite superado y bloqueos o avisos vigentes de compras o pagos.
+- Cifras: **pendiente de pago** frente a `LimiteRiesgo` (la misma regla que avisa al registrar un gasto),
+  disponible, vencido, por vencer (en plazos), recibido sin facturar, pendiente de recibir, pendiente de facturar
+  (sin IVA, de los pedidos abiertos) y compras del ejercicio.
+- Tablas: vencimientos pendientes de pago (plazo «1/3» o «Único», días vencidos), pedidos de compra abiertos
+  (confirmados, en curso o pendientes de aprobación), albaranes pendientes de facturar y últimas facturas
+  recibidas.
+
+**Albaranes pendientes de facturar.** Se factura por pedido, no por albarán: lo que falta por facturar de cada
+línea (lo servido o recibido menos lo facturado, sin pasar de lo pendiente de facturar) se atribuye a sus
+albaranes **más recientes** primero (`RepartoPendienteAlbaranes`, en el Núcleo). Así un albarán ya facturado no
+reaparece y la suma coincide con el «servido sin facturar» del riesgo. En ventas se valora al precio con
+descuento de la línea, con los cargos porcentuales y con IVA; en compras, a precio de la línea sin IVA (el pedido
+de compra no lleva IVA hasta su factura).
+
+**Impreso.** `GET /clientes/{id}/situacion/pdf` y `GET /proveedores/{id}/situacion/pdf` (mismos permisos) con el
+botón **Imprimir situación** de la pestaña. Archivo `situacion-{cliente|proveedor|acreedor}-{código-nombre}-{aaaammdd}.pdf`.
+Lo compone `ImpresoSituacionTerceros` sobre la plantilla genérica de fichas `GenerarPdfFicha` (Documentos):
+emisor, datos en rejilla, avisos coloreados, cifras en recuadros y secciones en tablas con totales y nota.
+
+**Tests:** unitarios `PendienteAlbaranesVentaTests` (6), `PendienteCompraPedidoTests` (5) e
+`ImpresoSituacionTercerosTests` (8); integración `SituacionTercerosEndpointsTests` (5); React
+`situacion-tercero.test.tsx` (8).
+
 ## Cuentas bancarias del tercero (T4a)
 
 Las cuentas son del **sujeto** (la identidad fiscal) y las comparten todas sus fichas del mismo NIF: si

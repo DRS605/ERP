@@ -595,7 +595,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
             .ToListAsync(ct).ConfigureAwait(false);
         return presupuestos
-            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId))
+            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId))
             .ToList();
     }
 }

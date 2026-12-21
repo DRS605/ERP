@@ -134,6 +134,11 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
 
 - `IGeneradorPdfFactura` / `IGeneradorPdfPresupuesto` / `IGeneradorPdfCartaPorte` /
   `IGeneradorPdfPedidoVenta` / `IGeneradorPdfAlbaranVenta` → implementados con QuestPDF.
+- `IGeneradorPdfFicha` (T7e2a): plantilla genérica de **ficha imprimible** para cualquier módulo. `GenerarPdfFicha`
+  recibe una `FichaPdf` (título, subtítulo, datos etiqueta–valor, avisos con tono, cifras en recuadros y secciones
+  en tabla con totales y nota), valida que cada sección tenga columnas y no pase del máximo de filas de los
+  informes, y la imprime en A4 vertical con el emisor de la empresa activa. `GenerarPdfFicha.Slug` da el texto
+  para el nombre del archivo. La usa la ficha de situación de clientes y proveedores.
 - `IServicioCorreo` → SMTP real (`System.Net.Mail`) si está configurado; si no, stub de log.
 - Lectura de pedidos/albaranes de venta por `IConsultaPedidosVenta` / `IConsultaAlbaranesVenta`
   (Facturación).

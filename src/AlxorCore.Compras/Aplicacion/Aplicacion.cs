@@ -78,6 +78,10 @@ public interface IRepositorioPedidos
 
     void Agregar(PedidoCompra pedido);
     Task<IReadOnlyList<PedidoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Pedidos abiertos de la empresa (confirmados, en curso o pendientes de aprobación), de un proveedor si se indica.</summary>
+    Task<IReadOnlyList<PedidoCompra>> ListarAbiertosAsync(Guid empresaId, Guid? proveedorId, CancellationToken ct = default);
+
     Task<PedidoDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, Guid? proveedorId, CancellationToken ct = default);
 

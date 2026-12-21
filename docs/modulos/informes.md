@@ -300,6 +300,15 @@ y la vista rápida.
   ejercicio (total menos lo liquidado en tesorería) con cuántas lo están, y las **5 últimas facturas** en
   cualquier estado (las anuladas, con pendiente 0).
 
+## Ficha de situación de clientes y proveedores (T7e2a)
+
+`ConsultarSituacionTerceros` (`AlxorCore.Informes/Aplicacion/SituacionTerceros.cs`) junta en una consulta lo
+abierto con un tercero en la empresa activa: riesgo (`CalculoRiesgoClientes`), albaranes sin facturar
+(`CalculoPendienteFacturar.AlbaranesAsync`), presupuestos en borrador, actividad del ejercicio, bloqueos
+vigentes de su ámbito y, del lado de compras, la cartera de pagos (`GenerarCarteraPagos`) y los pedidos y
+albaranes abiertos (`ConsultarPendienteCompras`, en Compras). `ImpresoSituacionTerceros` lo convierte en el
+impreso. El detalle funcional está en `terceros.md`.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -333,6 +342,8 @@ y la vista rápida.
 | `GET` | `/clientes/{id}/actividad?ejercicio=` | permiso `factura.leer` | Ventas, variación, pendiente de cobro y últimas facturas de un cliente. |
 | `GET` | `/proveedores/actividad?ejercicio=` | permiso `gasto.leer` | Compras del ejercicio por proveedor frente al anterior. |
 | `GET` | `/proveedores/{id}/actividad?ejercicio=` | permiso `gasto.leer` | Compras, variación, pendiente de pago y últimas facturas recibidas de un proveedor. |
+| `GET` | `/clientes/{id}/situacion` · `/situacion/pdf` | permiso `cliente.leer` | Ficha de situación del cliente y su impreso (T7e2a). |
+| `GET` | `/proveedores/{id}/situacion` · `/situacion/pdf` | permiso `compra.leer` | Ficha de situación del proveedor o acreedor y su impreso (T7e2a). |
 
 ## Tests
 

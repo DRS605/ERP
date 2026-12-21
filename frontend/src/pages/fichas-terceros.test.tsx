@@ -171,7 +171,7 @@ describe("Ficha de cliente con pestañas", () => {
     fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
 
     const pestanas = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Riesgo", "Avales", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
+    expect(pestanas).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Comercial", "Situación", "Riesgo", "Avales", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
     expect(screen.getByRole("region", { name: "Plataforma Norte" })).toBeInTheDocument();
     expect((screen.getByLabelText("Nombre comercial") as HTMLInputElement).value).toBe("Plataforma Norte");
     expect((screen.getByLabelText("NIF") as HTMLInputElement).value).toBe("A58818501");
@@ -695,7 +695,7 @@ describe("Ficha de proveedor con pestañas", () => {
   it("tiene sus pestañas propias y guarda todos los campos", async () => {
     montar(<Proveedores />);
     fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Compra y pago", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Datos", "Contacto", "Personas", "Direcciones", "Compra y pago", "Situación", "Fiscal", "Bancos", "Empresa", "Bloqueos", "Notas"]);
 
     fireEvent.click(screen.getByLabelText("Acreedor (servicios y gastos)"));
     fireEvent.click(pestana("Compra y pago"));

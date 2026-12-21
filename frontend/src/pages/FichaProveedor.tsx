@@ -13,6 +13,7 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
+import { PestanaSituacionProveedor } from "../components/SituacionTercero";
 import { dia } from "../lib/format";
 import type { CondicionPortes, DescripcionTipoAcreedor, Opcion, Proveedor, RegimenIvaProveedor, TipoAcreedor } from "../lib/tipos";
 
@@ -525,6 +526,9 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
         </div>
       ),
     },
+    ...(editando
+      ? [{ id: "situacion", titulo: "Situación", contenido: <PestanaSituacionProveedor proveedorId={editando.id} /> }]
+      : []),
     {
       id: "fiscal",
       titulo: "Fiscal",
