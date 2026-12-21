@@ -87,4 +87,14 @@ public class ValoradorExistenciasTests
         // Quedan 20.000 unidades: las de las 10.000 últimas entradas.
         Valorar(MetodoValoracion.Fifo, pasos).Should().Be(new ExistenciasValoradas(20_000m, 2m * Enumerable.Range(10_001, 10_000).Sum(i => (decimal)i), 10_001m));
     }
+
+    [Theory]
+    [InlineData(MetodoValoracion.Fifo, 5, 2)]
+    [InlineData(MetodoValoracion.Fifo, 20, 2.5)] // 10 a 2 y 10 a 3
+    [InlineData(MetodoValoracion.Fifo, 99, 2)] // no hay tanto: el de la capa más antigua
+    [InlineData(MetodoValoracion.Pmp, 20, 2.75)] // (10×2 + 30×3) / 40
+    [InlineData(MetodoValoracion.UltimaCompra, 20, 3)]
+    [InlineData(MetodoValoracion.Estandar, 20, 2.5)]
+    public void Lo_que_sale_cuesta_lo_que_dice_el_metodo(MetodoValoracion metodo, decimal cantidad, decimal coste) =>
+        ValoradorExistencias.CosteDeSalida(metodo, 2.5m, [new(10m, 2m), new(30m, 3m)], cantidad).Should().Be(coste);
 }

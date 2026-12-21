@@ -253,6 +253,56 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("lote", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.MensajeSalida", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Carga")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("carga");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<int>("Intentos")
+                        .HasColumnType("integer")
+                        .HasColumnName("intentos");
+
+                    b.Property<bool>("Procesado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("procesado");
+
+                    b.Property<DateTimeOffset?>("ProcesadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("procesado_en");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("UltimoError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ultimo_error");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Procesado")
+                        .HasDatabaseName("ix_mensaje_salida_empresa_procesado");
+
+                    b.ToTable("mensaje_salida", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.MovimientoInventario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -262,6 +312,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("AlmacenId")
                         .HasColumnType("uuid")
                         .HasColumnName("almacen_id");
+
+                    b.Property<Guid?>("AnulaMovimientoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("anula_movimiento_id");
 
                     b.Property<decimal>("Cantidad")
                         .HasColumnType("numeric(14,3)")
@@ -286,6 +340,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date")
                         .HasColumnName("fecha");
+
+                    b.Property<Guid?>("ImputacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("imputacion_id");
 
                     b.Property<string>("Lote")
                         .HasMaxLength(80)
@@ -322,8 +380,16 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AnulaMovimientoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_movimiento_anula")
+                        .HasFilter("anula_movimiento_id IS NOT NULL");
+
                     b.HasIndex("EmpresaId", "ProductoId")
                         .HasDatabaseName("ix_movimiento_empresa_producto");
+
+                    b.HasIndex("EmpresaId", "Tipo", "Fecha")
+                        .HasDatabaseName("ix_movimiento_empresa_tipo_fecha");
 
                     b.ToTable("movimiento_inventario", "inventario");
                 });

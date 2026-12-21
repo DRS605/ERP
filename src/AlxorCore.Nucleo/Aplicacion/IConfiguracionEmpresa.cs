@@ -21,4 +21,10 @@ public interface IValoracionArticulos
 {
     /// <summary>Coste unitario del artículo con el método indicado (o el de la empresa si se omite).</summary>
     Task<decimal> ValorUnitarioAsync(Guid empresaId, Guid productoId, MetodoValoracion? metodo = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Coste unitario de sacar <paramref name="cantidad"/> del almacén con el método de la empresa. En FIFO puede gastar
+    /// varias entradas a distinto coste: es el medio de lo que sale.
+    /// </summary>
+    Task<decimal> CosteDeSalidaAsync(Guid empresaId, Guid productoId, decimal cantidad, CancellationToken ct = default);
 }

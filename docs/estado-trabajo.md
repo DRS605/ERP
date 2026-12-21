@@ -1581,7 +1581,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   `71`. Migración `RegularizacionExistencias`. Ver `docs/modulos/contabilidad.md` y `docs/modulos/inventario.md`.
 - **Reposición** — se propone un artículo con el mayor entre su stock mínimo y su punto de pedido (el punto de pedido tapaba el
   mínimo) y se descuenta lo que ya está pedido y no ha llegado (se proponía otra vez). `Catalogo/Dominio/PropuestaReposicion.cs`.
-- Siguiente: A3c2 consumo interno y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
+- **A3c2a Consumo interno** — lo que la empresa gasta de su almacén se registra y se ve en «Stock» (no tenía pantalla), se valora
+  con el método de la empresa (sin coste indicado se quedaba a 0 €), va a la cuenta de consumo del artículo o su familia contra la
+  variación de existencias y se puede anular (vuelve al almacén, sale del proyecto y se revierte el asiento). De paso: las
+  entradas de stock piden coste, caducidad y ubicación, que la API ya admitía; el centro de coste del consumo ha de existir y
+  estar activo; un centro dado de alta como inactivo se guardaba activo. Migración `ConsumoInterno`. Ver
+  `docs/modulos/inventario.md`.
+- Siguiente: A3c2b centro de coste por defecto de artículo y familia · A4 familias · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

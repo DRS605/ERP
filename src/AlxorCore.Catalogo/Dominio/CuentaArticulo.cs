@@ -5,9 +5,9 @@ using AlxorCore.Nucleo.Resultados;
 namespace AlxorCore.Catalogo.Dominio;
 
 /// <summary>
-/// Cuenta contable de un artículo o de una familia en <b>una empresa</b> para un uso (ventas, compras, sus devoluciones o las
-/// existencias) y, si se quiere, en las de venta y compra, para un tipo de cliente o proveedor. Los artículos y las familias son del grupo; su contabilización es de
-/// cada empresa porque cada una lleva su plan.
+/// Cuenta contable de un artículo o de una familia en <b>una empresa</b> para un uso (ventas, compras, sus devoluciones, las
+/// existencias o el consumo interno) y, si se quiere, en las de venta y compra, para un tipo de cliente o proveedor. Los
+/// artículos y las familias son del grupo; su contabilización es de cada empresa porque cada una lleva su plan.
 /// </summary>
 public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
 {
@@ -66,6 +66,9 @@ public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
     /// <summary>¿Es de las existencias? Esas cuentas no dependen de a quién se vende o se compra.</summary>
     public static bool EsDeExistencias(UsoCuentaArticulo uso) => uso is UsoCuentaArticulo.Existencias or UsoCuentaArticulo.VariacionExistencias;
 
+    /// <summary>¿Es de una operación sin cliente ni proveedor? Las existencias y el consumo interno: una cuenta para todo.</summary>
+    public static bool SinTercero(UsoCuentaArticulo uso) => EsDeExistencias(uso) || uso == UsoCuentaArticulo.Consumo;
+
     /// <summary>Cuenta de existencias que corresponde a cada clase de artículo en el PGC, si ni él ni su familia tienen una.</summary>
     public static string DeExistenciasPorClase(ClaseArticulo clase) => clase switch
     {
@@ -86,20 +89,21 @@ public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
         UsoCuentaArticulo.DevolucionCompras => "devoluciones de compras",
         UsoCuentaArticulo.Existencias => "existencias",
         UsoCuentaArticulo.VariacionExistencias => "variación de existencias",
+        UsoCuentaArticulo.Consumo => "consumo interno",
         _ => uso.ToString(),
     };
 
     /// <summary>
     /// Que la cuenta sea de un grupo del plan que tenga sentido para el uso: las ventas no van a gastos, existencias ni
-    /// inmovilizado, las compras no van a ingresos, las existencias son del grupo 3 y su variación, de las 61 o 71. Lo demás
-    /// se admite (p. ej. una venta por cuenta de otro, a una 4).
+    /// inmovilizado, las compras no van a ingresos, las existencias son del grupo 3 y su variación, de las 61 o 71, y el
+    /// consumo es un gasto del grupo 6 que no sea esa variación (de ella sale). Lo demás se admite (p. ej. una venta por cuenta de otro, a una 4).
     /// </summary>
     public static Error? Comprobar(UsoCuentaArticulo uso, string? cuenta)
     {
         var codigo = cuenta?.Trim() ?? string.Empty;
         if (!Enum.IsDefined(uso))
         {
-            return Error.Validacion("cuenta_articulo.uso_no_valido", "Indica para qué es la cuenta: ventas, compras, sus devoluciones, existencias o su variación.");
+            return Error.Validacion("cuenta_articulo.uso_no_valido", "Indica para qué es la cuenta: ventas, compras, sus devoluciones, existencias, su variación o consumo interno.");
         }
 
         if (codigo.Length is < LongitudMinimaCuenta or > LongitudMaximaCuenta || !codigo.All(char.IsAsciiDigit))
@@ -115,6 +119,12 @@ public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
             var vale = uso == UsoCuentaArticulo.Existencias ? CuentasExistencias.Es(codigo) : CuentasExistencias.EsVariacion(codigo);
             return vale ? null : Error.Validacion("cuenta_articulo.grupo_no_valido",
                 $"La cuenta {codigo} no puede ser de {Nombre(uso)}. Elige una {(uso == UsoCuentaArticulo.Existencias ? "del grupo 3 (300, 310, 350…)" : "de las 61 (compradas) o de las 71 (fabricadas)")}.");
+        }
+
+        if (uso == UsoCuentaArticulo.Consumo)
+        {
+            return codigo[0] == '6' && !CuentasExistencias.EsVariacion(codigo) ? null : Error.Validacion("cuenta_articulo.grupo_no_valido",
+                $"La cuenta {codigo} no puede ser de {Nombre(uso)}. Elige una de gastos del grupo 6 (602, 628, 629…) que no sea de variación de existencias (61).");
         }
 
         if (EsDeVentas(uso) && codigo[0] is '6' or '2' or '3')
@@ -137,7 +147,7 @@ public sealed class CuentaArticulo : RaizAgregadoEmpresa<Guid>
         }
 
         var tipo = tipoTercero?.Trim() ?? string.Empty;
-        if (tipo.Length > 0 && EsDeExistencias(uso))
+        if (tipo.Length > 0 && SinTercero(uso))
         {
             return Resultado.Fallo<CuentaArticulo>(Error.Validacion("cuenta_articulo.sin_tipo",
                 $"La cuenta de {Nombre(uso)} es la misma para todos los clientes y proveedores: quita el tipo «{tipo}»."));

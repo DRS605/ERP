@@ -28,10 +28,22 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
     public async Task<decimal> ValorUnitarioAsync(Guid empresaId, Guid productoId, MetodoValoracion? metodo = null, CancellationToken ct = default)
     {
         var m = metodo ?? await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
+        var (ficha, pasos) = await FichaYPasosAsync(empresaId, productoId, m, ct).ConfigureAwait(false);
+        return pasos is null ? ficha : ValoradorExistencias.Valorar(m, ficha, pasos).CosteSalida;
+    }
+
+    public async Task<decimal> CosteDeSalidaAsync(Guid empresaId, Guid productoId, decimal cantidad, CancellationToken ct = default)
+    {
+        var m = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
+        var (ficha, pasos) = await FichaYPasosAsync(empresaId, productoId, m, ct).ConfigureAwait(false);
+        return pasos is null ? ficha : ValoradorExistencias.CosteDeSalida(m, ficha, pasos, cantidad);
+    }
+
+    private async Task<(decimal Ficha, List<PasoValoracion>? Pasos)> FichaYPasosAsync(Guid empresaId, Guid productoId, MetodoValoracion metodo, CancellationToken ct)
+    {
         var articulos = await _articulos.PorIdsAsync([productoId], ct).ConfigureAwait(false);
-        var ficha = articulos.GetValueOrDefault(productoId)?.PrecioCompra ?? 0m;
-        var stock = await StockAsync(empresaId, DateOnly.MaxValue, m, productoId, ct).ConfigureAwait(false);
-        return stock.TryGetValue(productoId, out var pasos) ? ValoradorExistencias.Valorar(m, ficha, pasos).CosteSalida : ficha;
+        var stock = await StockAsync(empresaId, DateOnly.MaxValue, metodo, productoId, ct).ConfigureAwait(false);
+        return (articulos.GetValueOrDefault(productoId)?.PrecioCompra ?? 0m, stock.GetValueOrDefault(productoId));
     }
 
     public async Task<ValoracionInventarioDto> EjecutarAsync(Guid empresaId, DateOnly? fecha = null, CancellationToken ct = default)
@@ -87,11 +99,14 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
                 .Select(g => new { g.Key, Cantidad = g.Sum(x => x.Cantidad) })
                 .ToDictionaryAsync(x => x.Key, x => x.Cantidad, ct).ConfigureAwait(false);
 
+        // Lo que vuelve al anular un consumo trae el coste al que salió, pero no es una compra.
+        var ultimaCompra = metodo == MetodoValoracion.UltimaCompra;
+
         // Al coste de la ficha solo importa cuánto hay: no hace falta leer los movimientos.
         var hasta = metodo == MetodoValoracion.Estandar
             ? []
             : (await movimientos.Where(m => m.Fecha <= fecha).OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn)
-                    .Select(m => new { m.ProductoId, m.Cantidad, m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
+                    .Select(m => new { m.ProductoId, m.Cantidad, CosteUnitario = ultimaCompra && m.AnulaMovimientoId != null ? null : m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
                 .GroupBy(m => m.ProductoId)
                 .ToDictionary(g => g.Key, g => g.Select(m => new PasoValoracion(m.Cantidad, m.CosteUnitario)).ToList());
 

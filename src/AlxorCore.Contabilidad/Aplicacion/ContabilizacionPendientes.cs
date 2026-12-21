@@ -82,6 +82,13 @@ public sealed class EncolarDocumento : IColaContabilizacion
             return;
         }
 
+        // Un consumo interno solo tiene asiento si su artículo (o su familia) tiene cuenta de consumo: sin ella, su coste se
+        // queda donde estaba, en la variación de existencias.
+        if (documento.OrigenTipo == OrigenesContabilizacion.Consumo && !await _poster.TieneCuentaConsumoAsync(empresaId, documento, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
         if (!contabilizarAlbaranes)
         {
             documento = documento with { BaseReconocidaPendiente = 0m, Lineas = documento.Lineas?.Select(l => l with { BaseReconocida = 0m }).ToList() };

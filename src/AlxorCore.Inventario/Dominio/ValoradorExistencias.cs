@@ -40,6 +40,19 @@ public static class ValoradorExistencias
         };
     }
 
+    /// <summary>Coste unitario de sacar una cantidad: en FIFO, el medio de las capas que gasta; en los demás, el de salida.</summary>
+    public static decimal CosteDeSalida(MetodoValoracion metodo, decimal costeFicha, IReadOnlyCollection<PasoValoracion> pasos, decimal cantidad)
+    {
+        var antes = Valorar(metodo, costeFicha, pasos);
+        if (metodo != MetodoValoracion.Fifo || cantidad <= 0m || antes.Cantidad < cantidad)
+        {
+            return antes.CosteSalida;
+        }
+
+        var despues = Valorar(metodo, costeFicha, pasos.Append(new PasoValoracion(-cantidad, null)));
+        return Redondeo.Precio((antes.Valor - despues.Valor) / cantidad);
+    }
+
     private static ExistenciasValoradas ACoste(decimal cantidad, decimal coste) => new(cantidad, Redondeo.Dos(cantidad * coste), Redondeo.Precio(coste));
 
     private static ExistenciasValoradas PorUltimaCompra(decimal costeFicha, IEnumerable<PasoValoracion> pasos)

@@ -45,6 +45,12 @@ public interface IRepositorioProyectos
 
     Task<IReadOnlyList<ProyectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
     Task<ProyectoDetalleDto?> ObtenerDetalleAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Número y nombre de los proyectos abiertos, del más reciente al más antiguo.</summary>
+    Task<IReadOnlyList<KeyValuePair<Guid, string>>> AbiertosAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Número y nombre de los proyectos pedidos («2026/3 · Nave 2»).</summary>
+    Task<IReadOnlyDictionary<Guid, string>> NombresAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
     Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
 }
 

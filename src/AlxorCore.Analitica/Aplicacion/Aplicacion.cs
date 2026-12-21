@@ -67,6 +67,11 @@ public sealed class CrearCentroCoste
             return Resultado.Fallo<CentroCosteDto>(centro.Error);
         }
 
+        if (!datos.Activo)
+        {
+            centro.Valor.Actualizar(datos.Codigo, datos.Nombre, false, _reloj);
+        }
+
         if (await _repositorio.ExisteCodigoAsync(empresaId, centro.Valor.Codigo, null, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<CentroCosteDto>(Error.Validacion("centro.codigo_duplicado", $"Ya existe un centro con el código «{centro.Valor.Codigo}»."));

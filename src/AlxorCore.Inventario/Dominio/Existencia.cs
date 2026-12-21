@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -13,7 +14,9 @@ public enum TipoMovimientoInventario
     TraspasoSalida = 4,
     TraspasoEntrada = 5,
 
-    /// <summary>Consumo de material con destino analítico (centro de coste y/o proyecto).</summary>
+    /// <summary>
+    /// Consumo de material con destino analítico (centro de coste y/o proyecto). En positivo, lo que vuelve al anularlo.
+    /// </summary>
     Consumo = 6,
 
     /// <summary>Salida por una venta: factura, ticket o albarán de entrega al cliente.</summary>
@@ -91,11 +94,14 @@ public sealed class Existencia : RaizAgregadoEmpresa<Guid>
 /// <summary>Registro (histórico) de un movimiento de inventario. Alimenta la trazabilidad.</summary>
 public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
 {
+    public const int LongitudMaximaMotivo = 200;
+    public const int LongitudMaximaReferencia = 120;
+
     private MovimientoInventario(Guid id) : base(id, Guid.Empty) { }
 
     private MovimientoInventario(Guid id, Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
         TipoMovimientoInventario tipo, decimal cantidad, DateOnly fecha, string? motivo, string? referencia, string? lote, decimal? costeUnitario,
-        Guid? centroCosteId, Guid? proyectoId, DateTimeOffset ahora)
+        Guid? centroCosteId, Guid? proyectoId, Guid? imputacionId, Guid? anulaMovimientoId, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         ProductoId = productoId;
@@ -110,6 +116,8 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
         CosteUnitario = costeUnitario;
         CentroCosteId = centroCosteId;
         ProyectoId = proyectoId;
+        ImputacionId = imputacionId;
+        AnulaMovimientoId = anulaMovimientoId;
         CreadoEn = ahora;
     }
 
@@ -142,11 +150,20 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     /// <summary>Proyecto al que se imputa el movimiento (dimensión analítica). Null = sin proyecto.</summary>
     public Guid? ProyectoId { get; private set; }
 
+    /// <summary>La imputación que hizo en el proyecto, para quitarla si se anula.</summary>
+    public Guid? ImputacionId { get; private set; }
+
+    /// <summary>El consumo que anula este movimiento (devuelve al almacén lo que salió). Null en los demás.</summary>
+    public Guid? AnulaMovimientoId { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
+
+    /// <summary>Importe del movimiento, en positivo: lo que se movió a su coste.</summary>
+    public decimal Importe => Redondeo.Dos(Math.Abs(Cantidad) * (CosteUnitario ?? 0m));
 
     public static MovimientoInventario Registrar(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
         TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string? motivo, string? referencia, IReloj reloj,
-        string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null)
+        string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null, Guid? imputacionId = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         return new MovimientoInventario(Guid.NewGuid(), empresaId, productoId, almacenId, ubicacionId, tipo,
@@ -155,6 +172,26 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
             string.IsNullOrWhiteSpace(lote) ? null : lote.Trim(), costeUnitario,
             centroCosteId is { } c && c != Guid.Empty ? c : null,
             proyectoId is { } p && p != Guid.Empty ? p : null,
+            imputacionId, null,
             reloj.AhoraUtc);
     }
+
+    /// <summary>
+    /// El movimiento que anula este consumo: devuelve al mismo sitio y lote la misma cantidad, al mismo coste y con el mismo
+    /// destino. Lleva la fecha de hoy (o la del consumo, si es posterior), porque es cuando vuelve la mercancía.
+    /// </summary>
+    public Resultado<MovimientoInventario> AnularConsumo(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Tipo != TipoMovimientoInventario.Consumo || AnulaMovimientoId is not null)
+        {
+            return Resultado.Fallo<MovimientoInventario>(Error.Validacion("consumo.no_anulable", "Solo se anulan los consumos internos."));
+        }
+
+        var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        return Resultado.Ok(new MovimientoInventario(Guid.NewGuid(), EmpresaId, ProductoId, AlmacenId, UbicacionId, Tipo, -Cantidad,
+            hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? "Consumo"}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc));
+    }
+
+    private static string Recortar(string texto) => texto.Length > LongitudMaximaMotivo ? texto[..LongitudMaximaMotivo] : texto;
 }

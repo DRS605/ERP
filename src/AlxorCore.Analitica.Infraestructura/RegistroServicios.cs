@@ -27,6 +27,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<IUnidadDeTrabajoAnalitica>(sp => sp.GetRequiredService<AnaliticaDbContext>());
         servicios.AddScoped<IRepositorioCentrosCoste, RepositorioCentrosCoste>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaCentrosCoste, ConsultaCentrosCoste>();
         servicios.AddScoped<IRepositorioObjetivosVenta, RepositorioObjetivosVenta>();
         servicios.AddScoped<IRepositorioPresupuestosCentro, RepositorioPresupuestosCentro>();
 

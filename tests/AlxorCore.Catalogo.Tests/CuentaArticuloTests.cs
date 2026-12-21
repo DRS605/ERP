@@ -5,7 +5,7 @@ using Xunit;
 
 namespace AlxorCore.Catalogo.Tests;
 
-/// <summary>Qué cuentas admite cada uso contable de un artículo o familia (A3b y A3c1).</summary>
+/// <summary>Qué cuentas admite cada uso contable de un artículo o familia (A3b y A3c).</summary>
 public class CuentaArticuloTests
 {
     [Theory]
@@ -19,6 +19,10 @@ public class CuentaArticuloTests
     [InlineData(UsoCuentaArticulo.VariacionExistencias, "310", false)]
     [InlineData(UsoCuentaArticulo.Ventas, "300", false)]
     [InlineData(UsoCuentaArticulo.Compras, "300", true)]
+    [InlineData(UsoCuentaArticulo.Consumo, "602", true)]
+    [InlineData(UsoCuentaArticulo.Consumo, "62900001", true)]
+    [InlineData(UsoCuentaArticulo.Consumo, "610", false)]
+    [InlineData(UsoCuentaArticulo.Consumo, "700", false)]
     public void Cada_uso_admite_sus_grupos(UsoCuentaArticulo uso, string cuenta, bool vale)
     {
         var error = CuentaArticulo.Comprobar(uso, cuenta);

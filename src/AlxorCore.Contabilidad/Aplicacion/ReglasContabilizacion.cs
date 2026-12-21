@@ -59,7 +59,7 @@ public sealed class ResolverCuentasReglas : IResolverCuentas
     }
 
     /// <summary>La cuenta del nivel más cercano que tenga una para ese uso: la del tipo del tercero o, si no, la general.</summary>
-    private static CuentaResuelta? DeNiveles(IReadOnlyList<NivelCuentasArticulo> niveles, UsoCuentaArticulo uso, string? tipoTercero)
+    internal static CuentaResuelta? DeNiveles(IReadOnlyList<NivelCuentasArticulo> niveles, UsoCuentaArticulo uso, string? tipoTercero)
     {
         foreach (var nivel in niveles)
         {
@@ -69,7 +69,7 @@ public sealed class ResolverCuentasReglas : IResolverCuentas
             if (cuenta is not null)
             {
                 var motivo = $"{(nivel.EsArticulo ? "Artículo" : "Familia")} «{nivel.Nombre}»"
-                    + (uso is UsoCuentaArticulo.DevolucionVentas or UsoCuentaArticulo.DevolucionCompras ? ", devoluciones" : "")
+                    + (uso is UsoCuentaArticulo.DevolucionVentas or UsoCuentaArticulo.DevolucionCompras ? ", devoluciones" : uso == UsoCuentaArticulo.Consumo ? ", consumo interno" : "")
                     + (cuenta.TipoTercero is null ? "" : $", tipo «{cuenta.TipoTercero}»");
                 return new CuentaResuelta(cuenta.Cuenta, nivel.EsArticulo ? OrigenCuenta.Articulo : OrigenCuenta.Familia, motivo, nivel.Nombre);
             }

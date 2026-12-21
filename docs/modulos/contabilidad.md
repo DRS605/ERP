@@ -226,6 +226,22 @@ Contabilidad en React; «Regularizar existencias», junto al cierre, en la clás
   empresa puede no llevar almacén.
 - El **deterioro** de existencias (cuentas `39`) no entra: se asienta a mano.
 
+## Consumo interno (A3c2a)
+
+Un [consumo interno](inventario.md#consumo-interno-a3c2a) del almacén llega a los pendientes como un documento más (sentido
+`Interno`, origen `Consumo`), si el artículo o su familia tienen **cuenta de consumo**. Su asiento lleva el coste a esa cuenta
+contra la **variación de existencias** del artículo:
+
+| Apunte | Debe | Haber |
+|---|---|---|
+| Cuenta de consumo (p. ej. `62900001` material de oficina) | coste | |
+| Variación de existencias (`610`, `611`, `612`…) | | coste |
+
+Las cuentas del grupo 3 no se tocan: solo las mueve la regularización. Así el resultado no cambia (la compra ya fue a su cuenta
+de compras y lo que falta en el almacén ya sale por la variación), pero el gasto queda donde se quiere ver. Sin cuenta de
+consumo no hay asiento: el coste se queda en la variación. En el propio documento se puede fijar otra cuenta. Al anular el
+consumo, su pendiente se cancela o, si ya tenía asiento, se hace el contrario.
+
 ## Cierre de ejercicio
 
 `POST /contabilidad/cierre?ejercicio=` cierra un ejercicio en **tres asientos** (solo modo Completo, y de

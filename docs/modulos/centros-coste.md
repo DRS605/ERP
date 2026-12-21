@@ -11,6 +11,8 @@ dimensión «actividad de negocio» ya existente, pero de asignación manual por
 - **Imputación**: `Gasto` y `Factura` ganan un `CentroCosteId` (nullable, se fija al crear el
   documento). Es un dato **analítico, no fiscal**: no interviene en el cálculo de importes ni en el
   registro VeriFactu de la factura. Se guarda como referencia (Guid), sin acoplar los módulos.
+- Los [consumos internos](inventario.md#consumo-interno-a3c2a) del almacén también llevan su centro. Los demás módulos leen los
+  centros por el puerto `IConsultaCentrosCoste` (Núcleo).
 
 ## Informe
 

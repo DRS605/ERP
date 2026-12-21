@@ -185,7 +185,7 @@ public enum UsoArticulo
 /// <summary>Consultas de lectura de productos (las usan la API y Facturación).</summary>
 /// <summary>Lo que hace falta de un artículo para valorar sus existencias.</summary>
 /// <param name="PrecioCompra">Coste de la ficha, por unidad de stock.</param>
-public sealed record ArticuloValorable(Guid Id, string? Referencia, string Nombre, ClaseArticulo Clase, decimal PrecioCompra);
+public sealed record ArticuloValorable(Guid Id, string? Referencia, string Nombre, ClaseArticulo Clase, decimal PrecioCompra, string Unidad);
 
 /// <summary>Consulta de los artículos por lotes para valorar existencias.</summary>
 public interface IConsultaArticulosValorables

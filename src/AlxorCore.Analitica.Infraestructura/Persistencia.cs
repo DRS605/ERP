@@ -161,6 +161,22 @@ internal sealed class RepositorioCentrosCoste : IRepositorioCentrosCoste
     public void Agregar(CentroCoste centro) => _ctx.CentrosCoste.Add(centro);
 }
 
+/// <summary>Los centros de coste para los demás módulos (puerto <see cref="IConsultaCentrosCoste"/>).</summary>
+internal sealed class ConsultaCentrosCoste : IConsultaCentrosCoste
+{
+    private readonly AnaliticaDbContext _ctx;
+
+    public ConsultaCentrosCoste(AnaliticaDbContext ctx) => _ctx = ctx;
+
+    public async Task<IReadOnlyList<CentroCosteRef>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _ctx.CentrosCoste.AsNoTracking().Where(c => c.EmpresaId == empresaId).OrderBy(c => c.Codigo)
+            .Select(c => new CentroCosteRef(c.Id, c.Codigo, c.Nombre, c.Activo)).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<CentroCosteRef?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.CentrosCoste.AsNoTracking().Where(c => c.EmpresaId == empresaId && c.Id == id)
+            .Select(c => new CentroCosteRef(c.Id, c.Codigo, c.Nombre, c.Activo)).SingleOrDefaultAsync(ct);
+}
+
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>
 public sealed class AnaliticaDbContextFactory : IDesignTimeDbContextFactory<AnaliticaDbContext>
 {

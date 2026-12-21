@@ -45,7 +45,7 @@ public sealed class ReglaContabilizacion : RaizAgregadoEmpresa<Guid>
 
     public static Resultado<ReglaContabilizacion> Crear(Guid empresaId, SentidoContable sentido, string? familia, string? tipoTercero, string? cuentaCodigo)
     {
-        var error = Validar(familia, tipoTercero, ref cuentaCodigo);
+        var error = Validar(sentido, familia, tipoTercero, ref cuentaCodigo);
         if (error is not null)
         {
             return Resultado.Fallo<ReglaContabilizacion>(error);
@@ -56,7 +56,7 @@ public sealed class ReglaContabilizacion : RaizAgregadoEmpresa<Guid>
 
     public Resultado Actualizar(SentidoContable sentido, string? familia, string? tipoTercero, string? cuentaCodigo)
     {
-        var error = Validar(familia, tipoTercero, ref cuentaCodigo);
+        var error = Validar(sentido, familia, tipoTercero, ref cuentaCodigo);
         if (error is not null)
         {
             return Resultado.Fallo(error);
@@ -69,8 +69,13 @@ public sealed class ReglaContabilizacion : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok();
     }
 
-    private static Error? Validar(string? familia, string? tipoTercero, ref string? cuentaCodigo)
+    private static Error? Validar(SentidoContable sentido, string? familia, string? tipoTercero, ref string? cuentaCodigo)
     {
+        if (sentido is not (SentidoContable.Venta or SentidoContable.Compra))
+        {
+            return Error.Validacion("regla.sentido_no_valido", "Indica si la regla es de ventas o de compras.");
+        }
+
         cuentaCodigo = string.IsNullOrWhiteSpace(cuentaCodigo) ? null : cuentaCodigo.Trim();
         if (cuentaCodigo is null)
         {

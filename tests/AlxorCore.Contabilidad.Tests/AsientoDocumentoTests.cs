@@ -150,7 +150,42 @@ public sealed class AsientoDocumentoTests
         }
     }
 
+    [Fact]
+    public async Task Un_consumo_interno_lleva_su_coste_a_la_cuenta_de_consumo_contra_la_variacion_de_existencias()
+    {
+        _articulos.Niveles[Caja] =
+        [
+            Nivel("Caja de cartón", true) with { ExistenciasPorClase = "326" },
+            Nivel("Embalajes", false, (UsoCuentaArticulo.Consumo, null, "62900003")),
+        ];
+        var consumo = Consumo(12.5m, Caja);
+
+        (await Poster().TieneCuentaConsumoAsync(Empresa, consumo)).Should().BeTrue();
+        var asiento = await AsientoAsync(consumo);
+
+        Debe(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["62900003"] = 12.5m });
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["612"] = 12.5m }, "la 326 es del grupo 32, que varía por la 612");
+        asiento.Origen.Should().Be("Consumo");
+    }
+
+    [Fact]
+    public async Task Sin_cuenta_de_consumo_no_hay_asiento_salvo_que_se_fije_en_el_documento()
+    {
+        var consumo = Consumo(12.5m, Vino);
+        var doc = DocumentoPendiente.Crear(Empresa, consumo, DateTimeOffset.UnixEpoch);
+
+        (await Poster().TieneCuentaConsumoAsync(Empresa, consumo)).Should().BeFalse();
+        (await Poster().ConstruirAsync(doc)).Error.Codigo.Should().Be("contabilizacion.sin_cuenta_consumo");
+
+        doc.CambiarCuentaResultado("629").EsCorrecto.Should().BeTrue();
+        Debe(await AsientoAsync(doc)).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["629"] = 12.5m });
+    }
+
     // ---------------------------------------------------------------------------------- Apoyo
+
+    private static DocumentoContabilizable Consumo(decimal importe, Guid articulo) => new(
+        SentidoContable.Interno, OrigenesContabilizacion.Consumo, Guid.NewGuid(), "Consumo interno", null, "Caja de cartón", Fecha,
+        importe, "", 0m, 0m, 0m, importe, Lineas: [new LineaContabilizable(articulo, importe)]);
 
     private static NivelCuentasArticulo Nivel(string nombre, bool esArticulo, params (UsoCuentaArticulo Uso, string? Tipo, string Cuenta)[] cuentas) =>
         new(nombre, esArticulo, cuentas.Select(c => new CuentaDeNivel(c.Uso, c.Tipo, c.Cuenta)).ToList());

@@ -32,6 +32,7 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
 
     public DbSet<ReservaStock> Reservas => Set<ReservaStock>();
     public DbSet<Recuento> Recuentos => Set<Recuento>();
+    public DbSet<MensajeSalida> MensajesSalida => Set<MensajeSalida>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -135,14 +136,20 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         b.Property(x => x.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();
         b.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
         b.Property(x => x.Fecha).HasColumnName("fecha").IsRequired();
-        b.Property(x => x.Motivo).HasColumnName("motivo").HasMaxLength(200);
-        b.Property(x => x.Referencia).HasColumnName("referencia").HasMaxLength(120);
+        b.Property(x => x.Motivo).HasColumnName("motivo").HasMaxLength(MovimientoInventario.LongitudMaximaMotivo);
+        b.Property(x => x.Referencia).HasColumnName("referencia").HasMaxLength(MovimientoInventario.LongitudMaximaReferencia);
         b.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);
         b.Property(x => x.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)");
         b.Property(x => x.CentroCosteId).HasColumnName("centro_coste_id");
         b.Property(x => x.ProyectoId).HasColumnName("proyecto_id");
+        b.Property(x => x.ImputacionId).HasColumnName("imputacion_id");
+        b.Property(x => x.AnulaMovimientoId).HasColumnName("anula_movimiento_id");
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId }).HasDatabaseName("ix_movimiento_empresa_producto");
+        b.HasIndex(x => new { x.EmpresaId, x.Tipo, x.Fecha }).HasDatabaseName("ix_movimiento_empresa_tipo_fecha");
+        // Un consumo se anula una sola vez, aunque se pida dos a la vez.
+        b.HasIndex(x => x.AnulaMovimientoId).IsUnique().HasFilter("anula_movimiento_id IS NOT NULL").HasDatabaseName("ux_movimiento_anula");
+        b.Ignore(x => x.Importe);
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -514,6 +521,52 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
 
     private static MovimientoDto Proyectar(MovimientoInventario m) =>
         new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote);
+}
+
+/// <summary>Consumos internos: los movimientos de tipo Consumo y sus anulaciones.</summary>
+internal sealed class RepositorioConsumos : IRepositorioConsumos
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioConsumos(InventarioDbContext ctx) => _ctx = ctx;
+
+    public Task<MovimientoInventario?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Movimientos.AsNoTracking().SingleOrDefaultAsync(m => m.EmpresaId == empresaId && m.Id == id, ct);
+
+    public Task<bool> EstaAnuladoAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Movimientos.AnyAsync(m => m.EmpresaId == empresaId && m.AnulaMovimientoId == id, ct);
+
+    public async Task<IReadOnlyList<FilaConsumo>> ListarAsync(Guid empresaId, FiltroConsumos filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var consumos = EntreFechas(empresaId, filtro.Desde, filtro.Hasta).Where(m => m.AnulaMovimientoId == null
+            && (filtro.CentroCosteId == null || m.CentroCosteId == filtro.CentroCosteId)
+            && (!filtro.SinCentro || m.CentroCosteId == null)
+            && (filtro.ProyectoId == null || m.ProyectoId == filtro.ProyectoId)
+            && (filtro.ProductoId == null || m.ProductoId == filtro.ProductoId)
+            && (filtro.AlmacenId == null || m.AlmacenId == filtro.AlmacenId));
+        var filas = await (
+                from m in consumos
+                join a in _ctx.Almacenes.AsNoTracking() on m.AlmacenId equals a.Id into almacenes
+                from a in almacenes.DefaultIfEmpty()
+                join x in _ctx.Movimientos.AsNoTracking() on m.Id equals x.AnulaMovimientoId into anulaciones
+                from x in anulaciones.DefaultIfEmpty()
+                orderby m.Fecha descending, m.CreadoEn descending
+                select new { Movimiento = m, Almacen = a == null ? null : a.Nombre, AnuladoEl = x == null ? (DateOnly?)null : x.Fecha })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return filas.Select(f => new FilaConsumo(f.Movimiento, f.Almacen ?? "(almacén)", f.AnuladoEl)).ToList();
+    }
+
+    public async Task<IReadOnlyList<TotalCentroConsumo>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
+        (await EntreFechas(empresaId, desde, hasta)
+            .GroupBy(m => m.CentroCosteId)
+            // Cada consumo se redondea a céntimos, como en el listado y en el asiento.
+            .Select(g => new { g.Key, Importe = g.Sum(m => -Math.Round(m.Cantidad * (m.CosteUnitario ?? 0m), 2)) })
+            .ToListAsync(ct).ConfigureAwait(false))
+        .Where(t => t.Importe != 0m).Select(t => new TotalCentroConsumo(t.Key, t.Importe)).ToList();
+
+    private IQueryable<MovimientoInventario> EntreFechas(Guid empresaId, DateOnly? desde, DateOnly? hasta) =>
+        _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.Tipo == TipoMovimientoInventario.Consumo
+            && (desde == null || m.Fecha >= desde) && (hasta == null || m.Fecha <= hasta));
 }
 
 internal sealed class RepositorioUbicacionesDefecto : IRepositorioUbicacionesDefecto

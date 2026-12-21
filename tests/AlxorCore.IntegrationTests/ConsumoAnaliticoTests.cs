@@ -29,6 +29,9 @@ public sealed class ConsumoAnaliticoTests : IClassFixture<FabricaApiPruebas>
     private static async Task<Guid> ProyectoAsync(HttpClient c) =>
         (await (await c.PostAsJsonAsync("/proyectos", new { Nombre = "Obra 1", Presupuesto = 10000m })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
+    private static async Task<Guid> CentroAsync(HttpClient c) =>
+        (await (await c.PostAsJsonAsync("/centros-coste", new { Codigo = "CC1", Nombre = "Taller", Activo = true })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+
     [Fact]
     public async Task El_consumo_descuenta_stock_e_imputa_el_material_al_proyecto()
     {
@@ -42,7 +45,6 @@ public sealed class ConsumoAnaliticoTests : IClassFixture<FabricaApiPruebas>
             AlmacenId = alm,
             Cantidad = 10m,
             CosteUnitario = 5m,
-            NombreArticulo = "Material",
             ProyectoId = proyecto,
         })).Content.ReadFromJsonAsync<ExistenciaResp>())!;
 
@@ -79,7 +81,7 @@ public sealed class ConsumoAnaliticoTests : IClassFixture<FabricaApiPruebas>
             ProductoId = prod,
             AlmacenId = alm,
             Cantidad = 1m,
-            CentroCosteId = Guid.NewGuid(),
+            CentroCosteId = await CentroAsync(c),
         })).Content.ReadFromJsonAsync<ExistenciaResp>())!;
         exist.Cantidad.Should().Be(99m); // 100 intacto - este consumo de 1 (sin proyecto)
     }
@@ -95,7 +97,7 @@ public sealed class ConsumoAnaliticoTests : IClassFixture<FabricaApiPruebas>
             ProductoId = prod,
             AlmacenId = alm,
             Cantidad = 5m,
-            CentroCosteId = Guid.NewGuid(),
+            CentroCosteId = await CentroAsync(c),
         })).Content.ReadFromJsonAsync<ExistenciaResp>())!;
         exist.Cantidad.Should().Be(15m);
     }

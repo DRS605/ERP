@@ -59,17 +59,20 @@ describe("Pendientes de contabilizar", () => {
     { id: "d2", sentido: "Compra", origenTipo: "Gasto", referencia: "Seguro nave", terceroNombre: "Mapfre", fechaDocumento: "2026-12-01", fechaRegistro: "2026-12-01", total: 300, ultimoError: "El periodo está cerrado.", cuentaResultado: "62500001" },
   ];
   const apunte = (cuentaCodigo: string, cuentaNombre: string, debe: number, haber: number, motivo: string | null = null, cuentaNueva = false) => ({ cuentaCodigo, cuentaNombre, concepto: null, debe, haber, motivo, cuentaNueva });
+  const CONSUMO = { id: "d3", sentido: "Interno", origenTipo: "Consumo", referencia: "Consumo interno", terceroNombre: "Guantes", fechaDocumento: "2026-12-10", fechaRegistro: "2026-12-10", total: 11, ultimoError: null, cuentaResultado: null };
+  let pendientes: typeof PENDIENTES;
   let propuesta: { apuntes: ReturnType<typeof apunte>[]; totalDebe: number; totalHaber: number; impedimento: string | null };
 
   beforeEach(() => {
     permiso.gestionar = true;
+    pendientes = PENDIENTES;
     for (const f of [get, post, put]) f.mockReset();
     propuesta = {
       apuntes: [apunte("43000001", "Frutas Levante", 242, 0), apunte("70010", "Ventas de miel", 0, 150, "Artículo «Miel»", true), apunte("705", "Prestaciones de servicios", 0, 50, "Cuenta general de ingresos"), apunte("477", "IVA repercutido", 0, 42)],
       totalDebe: 242, totalHaber: 242, impedimento: null,
     };
     get.mockImplementation((ruta: string) => {
-      if (ruta === "/contabilidad/pendientes") return Promise.resolve(PENDIENTES);
+      if (ruta === "/contabilidad/pendientes") return Promise.resolve(pendientes);
       if (ruta.endsWith("/propuesta")) return Promise.resolve(propuesta);
       if (ruta === "/contabilidad/cuentas-articulo") return Promise.resolve([{ codigo: "700", nombre: "Ventas de mercaderías", enPlan: true }, { codigo: "600", nombre: "Compras de mercaderías", enPlan: true }]);
       return respuesta(ruta);
@@ -101,6 +104,17 @@ describe("Pendientes de contabilizar", () => {
     fireEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Contabilizar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/contabilidad/pendientes/contabilizar", { ids: ["d1"] }));
     expect(await screen.findByText("FA2026/0007 contabilizado.")).toBeInTheDocument();
+  });
+
+  it("un consumo interno pide su cuenta de consumo, solo entre las de gasto", async () => {
+    pendientes = [...PENDIENTES, CONSUMO];
+    propuesta = { apuntes: [apunte("602", "Compras de otros aprovisionamientos", 11, 0, "Familia «Taller», consumo interno"), apunte("612", "Variación de existencias", 0, 11)], totalDebe: 11, totalHaber: 11, impedimento: null };
+    await abrir();
+    expect(screen.getAllByText("Consumo interno")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Guantes"));
+    expect(await screen.findByText("Familia «Taller», consumo interno")).toBeInTheDocument();
+    expect(screen.getByLabelText("Cuenta de consumo")).toBeInTheDocument();
+    await waitFor(() => expect([...document.querySelectorAll("#pd_cuentas option")].map((o) => o.getAttribute("value"))).toEqual(["600"]));
   });
 
   it("si no se puede contabilizar dice por qué y no ofrece hacerlo", async () => {

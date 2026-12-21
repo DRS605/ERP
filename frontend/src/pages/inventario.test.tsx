@@ -4,6 +4,7 @@ import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { Almacenes } from "./Almacenes";
 import { Stock } from "./Stock";
@@ -73,7 +74,7 @@ describe("Inventario: almacenes, stock, recuentos, caducidades", () => {
     });
     montar(Stock);
     expect(await screen.findByText("Tornillo")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Kardex"));
+    fireEvent.click(screen.getByText("Tornillo"));
     expect(await screen.findByText("Devolución de venta")).toBeInTheDocument();
     expect(screen.getByText("Venta")).toBeInTheDocument();
   });

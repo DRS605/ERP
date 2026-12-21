@@ -384,13 +384,18 @@ def main():
     lote = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
                                          "precioCompra": 27.25, "codigoIva": "IVA21", "seCompra": False,
                                          "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
-    llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600"), ("Existencias", None, "328")))
+    llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600"), ("Existencias", None, "328"), ("Consumo", None, "62900001")))
     llamar("PUT", f"/productos/{caja}/cuentas", cuentas(("Compras", None, "602")))
     llamar("PUT", f"/productos/{lote}/composicion", {"componentes": [{"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1}]})
     antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,
                                             "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
     llamar("POST", f"/productos/{antiguo}/baja")
-    paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables)")
+    # Papel que gasta la propia oficina: sale del almacén a su coste, para su centro de coste.
+    oficina = llamar("POST", "/centros-coste", {"codigo": "ADM", "nombre": "Administración"})["id"]
+    for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
+        llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
+                                               "cantidad": 2, "centroCosteId": oficina, "motivo": "Papel para la oficina"})
+    paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno")
 
     anio = date.today().year
     mes_actual = date.today().month

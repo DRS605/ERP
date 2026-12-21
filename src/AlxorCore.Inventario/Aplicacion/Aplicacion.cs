@@ -110,13 +110,6 @@ public sealed record CrearUbicacionComando(Guid AlmacenId, string Codigo, string
 public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null, Guid? PartidaId = null);
 public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null);
 
-/// <summary>
-/// Consumo de material con destino analítico: descuenta stock e imputa su coste a un proyecto (si se
-/// indica <see cref="ProyectoId"/>) y/o lo etiqueta con un centro de coste (<see cref="CentroCosteId"/>).
-/// </summary>
-public sealed record ConsumoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, string? Lote = null,
-    DateOnly? Fecha = null, decimal CosteUnitario = 0m, string? NombreArticulo = null, Guid? CentroCosteId = null, Guid? ProyectoId = null,
-    string? Motivo = null, string? Referencia = null);
 public sealed record UbicacionDefectoComando(Guid ProductoId, Guid AlmacenId, Guid UbicacionId, Guid? ProveedorId = null);
 
 // ---------------------------------------------------------------------------- Almacenes y ubicaciones
@@ -202,13 +195,12 @@ public sealed class MovimientosInventario
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioLotes _lotes;
-    private readonly IImputacionesProyecto _imputaciones;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes, IImputacionesProyecto imputaciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _existencias = existencias; _movimientos = movimientos; _lotes = lotes; _imputaciones = imputaciones; _unidad = unidad; _reloj = reloj;
+        _existencias = existencias; _movimientos = movimientos; _lotes = lotes; _unidad = unidad; _reloj = reloj;
     }
 
     /// <summary>Da de alta el lote (o completa su caducidad/origen) cuando una entrada trae lote.</summary>
@@ -282,57 +274,6 @@ public sealed class MovimientosInventario
 
         _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
             TipoMovimientoInventario.Salida, -c.Cantidad, c.Fecha ?? Hoy(), c.Motivo, c.Referencia, _reloj, c.Lote));
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(new ExistenciaDto(e.ProductoId, e.AlmacenId, string.Empty, e.UbicacionId, null, e.Cantidad, e.Lote));
-    }
-
-    /// <summary>
-    /// Consumo de material con destino analítico: descuenta stock, registra un movimiento de tipo
-    /// <see cref="TipoMovimientoInventario.Consumo"/> (con centro de coste y/o proyecto) e imputa el
-    /// material al proyecto. Se valida el stock y se imputa <b>antes</b> de descontar, de modo que si el
-    /// proyecto no admite la imputación no se consume nada (sin imputaciones huérfanas).
-    /// </summary>
-    public async Task<Resultado<ExistenciaDto>> ConsumoAsync(Guid empresaId, ConsumoComando c, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(c);
-        if (c.Cantidad <= 0m)
-        {
-            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
-        }
-
-        if (c.CosteUnitario < 0m)
-        {
-            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("consumo.coste_invalido", "El coste unitario no puede ser negativo."));
-        }
-
-        var e = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
-        if (e is null || e.Cantidad < c.Cantidad)
-        {
-            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("existencia.insuficiente", $"No hay stock suficiente (disponible {e?.Cantidad ?? 0m})."));
-        }
-
-        var fecha = c.Fecha ?? Hoy();
-
-        // Imputación analítica al proyecto ANTES de descontar: si el proyecto no la admite, no se consume.
-        if (c.ProyectoId is { } proyectoId)
-        {
-            var imp = await _imputaciones.ImputarMaterialAsync(empresaId, proyectoId, c.ProductoId, c.NombreArticulo, c.Cantidad, c.CosteUnitario, fecha, ct).ConfigureAwait(false);
-            if (imp.EsFallo)
-            {
-                return Resultado.Fallo<ExistenciaDto>(imp.Error);
-            }
-        }
-
-        // El stock ya se comprobó suficiente; este descuento no debe fallar.
-        var dis = e.Disminuir(c.Cantidad);
-        if (dis.EsFallo)
-        {
-            return Resultado.Fallo<ExistenciaDto>(dis.Error);
-        }
-
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
-            TipoMovimientoInventario.Consumo, -c.Cantidad, fecha, string.IsNullOrWhiteSpace(c.Motivo) ? "Consumo" : c.Motivo, c.Referencia, _reloj,
-            c.Lote, c.CosteUnitario, c.CentroCosteId, c.ProyectoId));
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(new ExistenciaDto(e.ProductoId, e.AlmacenId, string.Empty, e.UbicacionId, null, e.Cantidad, e.Lote));
     }

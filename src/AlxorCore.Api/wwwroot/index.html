@@ -2590,8 +2590,8 @@
       document.getElementById("fa_ivac").options[0].textContent=p&&p.codigoIvaCompraEfectivo?nom(p.codigoIvaCompraEfectivo):"El mismo que el de venta"; }
     // Cuentas contables de la familia en esta empresa: la general de cada operación. Las que van por tipo de cliente o
     // proveedor se conservan y se cambian en la ficha de la familia de la nueva interfaz.
-    const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"],["Existencias","Cuenta de existencias","3"],["VariacionExistencias","Cuenta de variación de existencias","61"]];
-    const FAM_LISTAS={"7":["7"],"632":["6","3","2"],"3":["30","31","32","33","34","35","36"],"61":["61","71"]};
+    const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"],["Existencias","Cuenta de existencias","3"],["VariacionExistencias","Cuenta de variación de existencias","61"],["Consumo","Cuenta de consumo interno","6"]];
+    const FAM_LISTAS={"7":["7"],"632":["6","3","2"],"3":["30","31","32","33","34","35","36"],"61":["61","71"],"6":["60","62","64","65","67"]};
     let _famCuentas=null;
     async function famCuentasCargar(id){ _famCuentas=null; const el=document.getElementById("fa_cuentas"); if(!el) return;
       let r={cuentas:[],heredadas:[]}, plan=[];
@@ -2603,7 +2603,7 @@
         return `<div><label for="fa_cta_${uso}">${label}</label><input id="fa_cta_${uso}" class="mono" inputmode="numeric" maxlength="12" list="fa_ctas_${grupos}" value="${cpEscapar(c?c.cuenta:"")}"/>${h?`<div style="font-size:12px;margin-top:3px">Vacía: la ${cpEscapar(h.cuenta)} de ${cpEscapar(h.origen)}</div>`:""}</div>`; });
       const listas=Object.entries(FAM_LISTAS).map(([g,ini])=>`<datalist id="fa_ctas_${g}">${plan.filter(c=>ini.some(i=>c.codigo.startsWith(i))).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre)}</option>`).join("")}</datalist>`).join("");
       const porTipo=r.cuentas.filter(c=>c.tipoTercero).map(c=>`${cpEscapar(FAM_USOS.find(u=>u[0]===c.uso)[1].replace("Cuenta de ",""))} a ${cpEscapar(c.tipoTercero)}: ${cpEscapar(c.cuenta)}`);
-      el.innerHTML=`${listas}${[0,2,4].map(i=>`<div class="grid2">${campos.slice(i,i+2).join("")}</div>`).join("")}${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}`; }
+      el.innerHTML=`${listas}${[0,2,4,6].map(i=>`<div class="grid2">${campos.slice(i,i+2).join("")}</div>`).join("")}${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}`; }
     async function famCuentasGuardar(id){ if(!id||!_famCuentas||!document.getElementById("fa_cta_Ventas")) return;
       const cuentas=[...FAM_USOS.filter(([uso])=>val("fa_cta_"+uso).trim()).map(([uso])=>({uso,tipoTercero:null,cuenta:val("fa_cta_"+uso).trim()})), ..._famCuentas.filter(c=>c.tipoTercero)];
       const firma=l=>JSON.stringify(l.map(c=>c.uso+"|"+(c.tipoTercero||"")+"|"+c.cuenta).sort());
@@ -3002,7 +3002,7 @@
          <div style="min-width:260px;max-width:520px;margin-bottom:12px"><label style="font-weight:650">Artículo</label>
            <select id="resv_prod" onchange="invDisponibilidad(this.value)"><option value="">— Selecciona un artículo —</option>${prodOpts}</select></div>
          <div id="resv_box"><p class="muted">Selecciona un artículo.</p></div>`);
-      view(`<div id="inv_caducidades"></div><div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalKardex()">Kardex</button> <button class="btn small ghost" onclick="modalPicking()">Preparar picking</button> <button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
+      view(`<div id="inv_caducidades"></div><div id="inv_repos"></div>`+panel("Almacenes",tablaAlm,`<span><button class="btn small ghost" onclick="verValoracion()">Valoración</button> ${btnMontaje}<button class="btn small ghost" onclick="modalKardex()">Kardex</button> <button class="btn small ghost" onclick="modalPicking()">Preparar picking</button> <button class="btn small ghost" onclick="invConsumos()">Consumos</button> <button class="btn small ghost" onclick="modalMovimiento()">Registrar movimiento</button> <button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button></span>`)
         +`<div id="inv_stock"></div><div id="inv_recuentos"></div>`+panelResv);
       invReposicion();
       invRecuentos();
@@ -3199,25 +3199,43 @@
     }
     async function modalMovimiento(){
       if(!_cacheAlm.length){ toast("Crea un almacén primero.","err"); return; }
+      const destinos=await api("/inventario/consumos/destinos").catch(()=>null)||{centros:[],proyectos:[]};
+      const destOpts=(l,vacia)=>`<option value="">${vacia}</option>`+(l||[]).map(d=>`<option value="${d.id}">${cpEscapar(d.nombre)}</option>`).join("");
       const prodOpts=_cacheProdInv.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const almOpts=_cacheAlm.map(a=>`<option value="${a.id}">${a.codigo} · ${a.nombre}</option>`).join("");
       abrir("Movimiento de stock",`
-        <label>Tipo</label><select id="mv_tipo" onchange="document.getElementById('mv_traspaso').style.display=(this.value==='traspaso')?'block':'none';document.getElementById('mv_simple').style.display=(this.value==='traspaso')?'none':'block'">
-          <option value="entrada">Entrada</option><option value="salida">Salida</option><option value="ajuste">Ajuste (recuento)</option><option value="traspaso">Traspaso</option></select>
+        <label>Tipo</label><select id="mv_tipo" onchange="movTipo()">
+          <option value="entrada">Entrada</option><option value="salida">Salida</option><option value="consumo">Consumo interno</option><option value="ajuste">Ajuste (recuento)</option><option value="traspaso">Traspaso</option></select>
         <label>Artículo</label><select id="mv_prod" onchange="movSeguimiento()">${prodOpts}</select>
         <div id="mv_lote_box" style="display:none;margin-top:6px"><label id="mv_lote_lbl">Lote</label><input id="mv_lote"/></div>
         <label>Cantidad</label><input id="mv_cant" type="number" step="0.001"/>
         <div id="mv_simple"><label>Almacén</label><select id="mv_alm">${almOpts}</select></div>
-        <div id="mv_traspaso" style="display:none"><div class="grid2"><div><label>Almacén origen</label><select id="mv_almo">${almOpts}</select></div><div><label>Almacén destino</label><select id="mv_almd">${almOpts}</select></div></div></div>`,
+        <div id="mv_traspaso" style="display:none"><div class="grid2"><div><label>Almacén origen</label><select id="mv_almo">${almOpts}</select></div><div><label>Almacén destino</label><select id="mv_almd">${almOpts}</select></div></div></div>
+        <div id="mv_consumo" style="display:none"><div class="grid2"><div><label>Centro de coste</label><select id="mv_centro">${destOpts(destinos.centros,"Sin centro")}</select></div><div><label>Proyecto</label><select id="mv_proyecto">${destOpts(destinos.proyectos,"Sin proyecto")}</select></div></div></div>
+        <div id="mv_motivo_box"><label>Motivo</label><input id="mv_motivo" maxlength="200"/></div>`,
         async()=>{ const tipo=val("mv_tipo"), prod=val("mv_prod"), cant=Number(val("mv_cant")||0);
           const seg=(_cacheProdInv.find(x=>x.id===prod)||{}).seguimiento||"Ninguno";
           const lote=seg!=="Ninguno"?(val("mv_lote")||"").trim():null;
           if(seg!=="Ninguno"&&!lote) throw new Error(seg==="Serie"?"Indica el número de serie.":"Indica el lote.");
           if(tipo==="traspaso"){ await api("/inventario/traspaso",{method:"POST",body:JSON.stringify({productoId:prod,cantidad:cant,almacenOrigenId:val("mv_almo"),almacenDestinoId:val("mv_almd"),lote})}); }
-          else { await api("/inventario/"+tipo,{method:"POST",body:JSON.stringify({productoId:prod,almacenId:val("mv_alm"),cantidad:cant,lote})}); }
+          else { const motivo=val("mv_motivo").trim()||null, consumo=tipo==="consumo"?{centroCosteId:val("mv_centro")||null,proyectoId:val("mv_proyecto")||null}:{};
+            const r=await api("/inventario/"+tipo,{method:"POST",body:JSON.stringify({productoId:prod,almacenId:val("mv_alm"),cantidad:cant,lote,motivo,...consumo})});
+            if(tipo==="consumo"){ toast(`Consumo registrado por ${eur(r.importe)}.`,"ok"); vInventario(); return; } }
           toast("Movimiento registrado.","ok"); vInventario(); });
       movSeguimiento();
     }
+    function movTipo(){ const t=val("mv_tipo"), ver=(id,si)=>{ document.getElementById(id).style.display=si?"block":"none"; };
+      ver("mv_traspaso",t==="traspaso"); ver("mv_simple",t!=="traspaso"); ver("mv_consumo",t==="consumo"); ver("mv_motivo_box",t!=="traspaso"); }
+    // Consumos internos: lo que la empresa gasta de su almacén, valorado con su método, con su centro de coste y su proyecto.
+    async function invConsumos(){
+      const l=await api("/inventario/consumos");
+      const filas=l.map(c=>`<tr><td>${fdate(c.fecha)}</td><td><strong>${cpEscapar(c.articulo)}</strong><div style="font-size:12px">${cpEscapar([c.almacen,c.lote?"lote "+c.lote:"",c.motivo].filter(Boolean).join(" · "))}</div></td>
+        <td class="num">${cantidadCon(c.cantidad,c.unidad)}</td><td class="num">${eur(c.importe)}</td><td>${cpEscapar([c.centroCoste,c.proyecto].filter(Boolean).join(" · "))}</td>
+        <td class="right">${c.anuladoEl?`<span class="pill wait">Anulado el ${fdate(c.anuladoEl)}</span>`:`<button class="btn small ghost" onclick="invAnularConsumo('${c.id}')">Anular</button>`}</td></tr>`).join("");
+      abrir("Consumos internos",l.length?`<table><thead><tr><th>Fecha</th><th>Artículo</th><th class="num">Cantidad</th><th class="num">Importe</th><th>Destino</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:"<p>Todavía no hay consumos.</p>",null,920);
+      document.getElementById("modalOk").style.display="none"; }
+    async function invAnularConsumo(id){ if(!confirm("¿Anular este consumo? La mercancía vuelve al almacén y, si estaba contabilizado, se hace el asiento contrario.")) return;
+      try{ await api("/inventario/consumos/"+id+"/anular",{method:"POST"}); toast("Consumo anulado.","ok"); cerrarModal(); vInventario(); }catch(e){ toast(e.message,"err"); } }
     function movSeguimiento(){ const p=_cacheProdInv.find(x=>x.id===document.getElementById("mv_prod")?.value); const box=document.getElementById("mv_lote_box"); if(!box)return; const seg=(p||{}).seguimiento||"Ninguno";
       box.style.display=seg==="Ninguno"?"none":"block"; if(seg!=="Ninguno") document.getElementById("mv_lote_lbl").textContent=seg==="Serie"?"Número de serie":"Lote"; }
 
@@ -3440,7 +3458,8 @@
 
     // ---- Contabilidad (partida doble: modo, diario, balance, asientos) ----
     let _cachePendientes=[];
-    const PEND_ORIGEN={FacturaVenta:"Factura de venta",AlbaranVenta:"Albarán de venta",Gasto:"Factura de compra",AlbaranCompra:"Albarán de compra"};
+    const PEND_ORIGEN={FacturaVenta:"Factura de venta",AlbaranVenta:"Albarán de venta",Gasto:"Factura de compra",AlbaranCompra:"Albarán de compra",Consumo:"Consumo interno"};
+    const PEND_SENTIDO={Interno:"Almacén"};
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
@@ -3493,10 +3512,10 @@
           const opcionesCta=l=>l.map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre||"")}${c.enPlan===false?" · se da de alta al contabilizar":""}</option>`).join("");
           const filas=_cachePendientes.map((p,i)=>`<tr>
             <td style="width:34px"><input type="checkbox" class="pend-chk" data-id="${p.id}" checked style="width:auto;margin:0"/></td>
-            <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${p.sentido}</span> <strong>${p.referencia}</strong><div class="muted" style="font-size:12px">${cpEscapar(p.terceroNombre||'')} · ${cpEscapar(PEND_ORIGEN[p.origenTipo]||p.origenTipo)}</div>${p.ultimoError?`<div style="font-size:12px;color:var(--neg)">No se pudo contabilizar: ${cpEscapar(p.ultimoError)}</div>`:''}</td>
+            <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${PEND_SENTIDO[p.sentido]||p.sentido}</span> <strong>${cpEscapar(p.referencia)}</strong><div class="muted" style="font-size:12px">${cpEscapar(p.terceroNombre||'')} · ${cpEscapar(PEND_ORIGEN[p.origenTipo]||p.origenTipo)}</div>${p.ultimoError?`<div style="font-size:12px;color:var(--neg)">No se pudo contabilizar: ${cpEscapar(p.ultimoError)}</div>`:''}</td>
             <td class="muted">${fdate(p.fechaDocumento)}</td>
             <td><input type="date" value="${p.fechaRegistro}" onchange="cambiarFechaRegPend('${p.id}',this.value)" style="width:auto;padding:6px 8px;font-size:13px"/></td>
-            <td><input aria-label="Cuenta de ${p.sentido==="Venta"?"ingreso":"gasto"} de ${cpEscapar(p.referencia)}" class="mono" value="${cpEscapar(p.cuentaResultado||"")}" maxlength="12" inputmode="numeric" list="${p.sentido==="Venta"?"pend_ctas_ingreso":"pend_ctas_gasto"}" onchange="cambiarCuentaPend('${p.id}',this)" style="width:130px;padding:6px 8px;font-size:13px"/></td>
+            <td><input aria-label="Cuenta de ${p.sentido==="Venta"?"ingreso":p.sentido==="Interno"?"consumo":"gasto"} de ${cpEscapar(p.referencia)}" class="mono" value="${cpEscapar(p.cuentaResultado||"")}" maxlength="12" inputmode="numeric" list="${p.sentido==="Venta"?"pend_ctas_ingreso":"pend_ctas_gasto"}" onchange="cambiarCuentaPend('${p.id}',this)" style="width:130px;padding:6px 8px;font-size:13px"/></td>
             <td class="num"><strong>${eur(p.total)}</strong></td>
             <td class="right"><button class="btn small ghost" aria-label="Ver el asiento de ${cpEscapar(p.referencia)}" onclick="verAsientoPend('${p.id}')">Ver asiento</button></td></tr>`).join("");
           panelPend=panel("Pendientes de contabilizar ("+_cachePendientes.length+")",

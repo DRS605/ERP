@@ -339,12 +339,16 @@ $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100;
 # Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
-$null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600"), (Cuenta "Existencias" "328")) }
+$null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600"), (Cuenta "Existencias" "328"), (Cuenta "Consumo" "62900001")) }
 $null = Call PUT "/productos/$caja/cuentas" @{ cuentas = @((Cuenta "Compras" "602")) }
 $null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
 $null = Call POST "/productos/$antiguo/baja"
-Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables)"
+# Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
+$oficina = (Call POST "/centros-coste" @{ codigo = "ADM"; nombre = "Administracion" }).id
+$sitio = (Call GET "/inventario/stock/producto/$papel")[0]
+$null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $oficina; motivo = "Papel para la oficina" }
+Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month

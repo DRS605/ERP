@@ -9,6 +9,7 @@ const PARA = { cliente: "Todos los clientes", proveedor: "Todos los proveedores"
 const SIN_CUENTA: Record<string, string> = {
   Ventas: "La de las reglas de contabilización o la general (705)",
   Compras: "La del proveedor, la de las reglas o la general (629)",
+  Consumo: "Ninguna: lo consumido se queda en la variación de existencias",
 };
 
 /**

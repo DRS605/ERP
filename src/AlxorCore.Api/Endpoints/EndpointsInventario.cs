@@ -1,5 +1,6 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -47,7 +48,11 @@ public static class EndpointsInventario
         g.MapPost("/salida", SalidaAsync).WithSummary("Registra una salida de stock.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/ajuste", AjusteAsync).WithSummary("Ajusta el stock por recuento.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapPost("/traspaso", TraspasoAsync).WithSummary("Traspasa stock entre almacenes/ubicaciones.").RequierePermiso(Permisos.InventarioGestionar);
-        g.MapPost("/consumo", ConsumoAsync).WithSummary("Consume material con destino analítico: descuenta stock e imputa el coste a un proyecto y/o centro de coste.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapPost("/consumo", ConsumoAsync).WithSummary("Consumo interno: descuenta stock, imputa el coste a un centro de coste y/o proyecto y lo contabiliza si el artículo o su familia tienen cuenta de consumo. Sin costeUnitario se valora con el método de la empresa.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapGet("/consumos", ConsumosAsync).WithSummary("Consumos internos con su coste y su destino (filtros: desde, hasta, centroCosteId, sinCentro, proyectoId, productoId, almacenId).").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPost("/consumos/{id:guid}/anular", AnularConsumoAsync).WithSummary("Anula un consumo: la mercancía vuelve al almacén, se quita del proyecto y se deshace su contabilización.").RequierePermiso(Permisos.InventarioGestionar);
+        g.MapGet("/consumos/destinos", DestinosConsumoAsync).WithSummary("Centros de coste activos y proyectos abiertos a los que se puede imputar un consumo.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/coste/{productoId:guid}", CosteAsync).WithSummary("Coste de sacar una cantidad (?cantidad=) de un artículo con el método de valoración de la empresa.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/montaje", MontajeAsync).WithSummary("Monta un artículo compuesto: consume componentes y produce el compuesto.").RequierePermiso(Permisos.InventarioGestionar);
 
         g.MapGet("/recuentos", ListarRecuentosAsync).WithSummary("Lista los recuentos de inventario (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);
@@ -162,8 +167,35 @@ public static class EndpointsInventario
     private static async Task<IResult> SalidaAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.SalidaAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> ConsumoAsync(ConsumoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : (await caso.ConsumoAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ConsumoAsync(ConsumoComando cmd, IContextoEmpresa c, ConsumoInterno caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.RegistrarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> AnularConsumoAsync(Guid id, IContextoEmpresa c, ConsumoInterno caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.AnularAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> ConsumosAsync([AsParameters] FiltroConsumosPeticion filtro, IContextoEmpresa c, ConsumoInterno caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAsync(c.EmpresaId.Value,
+            new FiltroConsumos(filtro.Desde, filtro.Hasta, filtro.CentroCosteId, filtro.SinCentro ?? false, filtro.ProyectoId, filtro.ProductoId, filtro.AlmacenId), ct).ConfigureAwait(false));
+
+    /// <summary>Filtros del listado de consumos.</summary>
+    public sealed record FiltroConsumosPeticion(DateOnly? Desde, DateOnly? Hasta, Guid? CentroCosteId, bool? SinCentro, Guid? ProyectoId, Guid? ProductoId, Guid? AlmacenId);
+
+    /// <summary>Un centro de coste o un proyecto para elegir.</summary>
+    public sealed record DestinoConsumo(Guid Id, string Nombre);
+
+    /// <summary>A qué se puede imputar un consumo. Con el permiso de almacén basta: no abre el resto de Analítica ni de Proyectos.</summary>
+    public sealed record DestinosConsumoDto(IReadOnlyList<DestinoConsumo> Centros, IReadOnlyList<DestinoConsumo> Proyectos);
+
+    private static async Task<IResult> DestinosConsumoAsync(IContextoEmpresa c, IConsultaCentrosCoste centros, IImputacionesProyecto proyectos, CancellationToken ct)
+    {
+        if (c.EmpresaId is not { } empresaId) return SinEmpresa();
+        var activos = (await centros.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(x => x.Activo).Select(x => new DestinoConsumo(x.Id, x.Texto)).ToList();
+        var abiertos = (await proyectos.AbiertosAsync(empresaId, ct).ConfigureAwait(false)).Select(x => new DestinoConsumo(x.Key, x.Value)).ToList();
+        return Results.Ok(new DestinosConsumoDto(activos, abiertos));
+    }
+
+    private static async Task<IResult> CosteAsync(Guid productoId, decimal? cantidad, IContextoEmpresa c, ConsumoInterno caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.CosteAsync(c.EmpresaId.Value, productoId, cantidad ?? 1m, ct).ConfigureAwait(false));
 
     private static async Task<IResult> AjusteAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.AjustarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();

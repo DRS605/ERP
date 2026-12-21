@@ -109,7 +109,12 @@ public sealed class PosterDocumento
 
         var ejercicio = doc.FechaRegistro.Year;
         var numero = await _asientos.SiguienteNumeroAsync(doc.EmpresaId, ejercicio, ct).ConfigureAwait(false);
-        var origen = doc.Sentido == SentidoContable.Venta ? "Venta" : "Compra";
+        var origen = doc.Sentido switch
+        {
+            SentidoContable.Venta => "Venta",
+            SentidoContable.Interno => "Consumo",
+            _ => "Compra",
+        };
         return Asiento.Crear(doc.EmpresaId, ejercicio, numero, doc.FechaRegistro, Concepto(doc), origen, borrador.Valor.Select(a => a.Linea).ToList(), _reloj);
     }
 
@@ -122,6 +127,15 @@ public sealed class PosterDocumento
         var impedimento = borrador.EsFallo ? borrador.Error.Mensaje : periodo.EsFallo ? periodo.Error.Mensaje : null;
         var apuntes = borrador.EsFallo ? [] : await ConNombreAsync(doc.EmpresaId, borrador.Valor, ct).ConfigureAwait(false);
         return new PropuestaAsientoDto(doc.Id, doc.Referencia, doc.FechaRegistro, Concepto(doc), apuntes, apuntes.Sum(a => a.Debe), apuntes.Sum(a => a.Haber), impedimento);
+    }
+
+    /// <summary>¿Tiene el artículo de este consumo, o alguna de sus familias, cuenta de consumo? Sin ella no se contabiliza.</summary>
+    public async Task<bool> TieneCuentaConsumoAsync(Guid empresaId, DocumentoContabilizable consumo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(consumo);
+        var lineas = (consumo.Lineas ?? []).ToList();
+        await PrecargarNivelesAsync(empresaId, lineas, ct).ConfigureAwait(false);
+        return lineas.Exists(l => ResolverCuentasReglas.DeNiveles(NivelesDe(empresaId, l.ProductoId), UsoCuentaArticulo.Consumo, null) is not null);
     }
 
     public void Agregar(Asiento asiento) => _asientos.Agregar(asiento);
@@ -150,6 +164,11 @@ public sealed class PosterDocumento
     private async Task<Resultado<List<Apunte>>> ComponerAsync(DocumentoPendiente doc, CancellationToken ct)
     {
         await SembradorPlan.AsegurarAsync(doc.EmpresaId, _cuentas, ct).ConfigureAwait(false);
+        if (doc.OrigenTipo == OrigenesContabilizacion.Consumo)
+        {
+            return await ApuntesConsumoAsync(doc, ct).ConfigureAwait(false);
+        }
+
         var reparto = await RepartirAsync(doc, ct).ConfigureAwait(false);
         var resultado = new List<Apunte>();
         foreach (var parte in reparto.Partes.Where(p => p.Importe != 0m))
@@ -237,6 +256,48 @@ public sealed class PosterDocumento
         ];
     }
 
+    /// <summary>
+    /// Consumo interno: el gasto va a la cuenta de consumo contra la variación de existencias del artículo. La compra ya
+    /// fue a su cuenta de compras y la regularización devolverá a la variación lo que quede en el almacén: así el resultado
+    /// no cambia y el coste de lo consumido queda en su cuenta. Las existencias del balance solo las mueve la regularización.
+    /// </summary>
+    private async Task<Resultado<List<Apunte>>> ApuntesConsumoAsync(DocumentoPendiente doc, CancellationToken ct)
+    {
+        var lineas = doc.Lineas.ToList();
+        await PrecargarNivelesAsync(doc.EmpresaId, lineas, ct).ConfigureAwait(false);
+        var apuntes = new List<Apunte>();
+        foreach (var linea in lineas)
+        {
+            var niveles = NivelesDe(doc.EmpresaId, linea.ProductoId);
+            var consumo = doc.CuentaManual && doc.CuentaResultado is { } fijada
+                ? new CuentaResuelta(fijada, OrigenCuenta.Documento, "Fijada en este documento", doc.TerceroNombre)
+                : ResolverCuentasReglas.DeNiveles(niveles, UsoCuentaArticulo.Consumo, null);
+            if (consumo is null)
+            {
+                return Resultado.Fallo<List<Apunte>>(Error.Validacion("contabilizacion.sin_cuenta_consumo",
+                    $"«{doc.TerceroNombre}» no tiene cuenta de consumo, ni él ni su familia: ponle una o indícala en este documento."));
+            }
+
+            var (_, variacion) = RegularizarExistencias.CuentasDe(niveles, niveles.Select(n => n.ExistenciasPorClase).FirstOrDefault(c => c is not null) ?? CuentasExistencias.PorDefecto);
+            foreach (var (cuenta, titular, debe, haber, motivo) in new[]
+                     {
+                         (consumo.Cuenta, consumo.Titular, linea.Base, 0m, consumo.Motivo),
+                         (variacion, null, 0m, linea.Base, "Variación de las existencias del artículo"),
+                     })
+            {
+                var alta = await AltaCuentas.AsegurarAsync(_cuentas, doc.EmpresaId, cuenta, titular, $"de este consumo ({motivo})", ct).ConfigureAwait(false);
+                if (alta.EsFallo)
+                {
+                    return Resultado.Fallo<List<Apunte>>(alta.Error);
+                }
+
+                apuntes.Add(new Apunte(Normalizar(new LineaAsiento(cuenta, debe, haber, Concepto(doc))), motivo, alta.Valor));
+            }
+        }
+
+        return Resultado.Ok(apuntes);
+    }
+
     // Cuenta del tercero: su subcuenta individual si la tiene asignada; si no, la raíz genérica
     // (430 clientes / 400 proveedores). Así el mayor y el balance muestran el saldo por tercero.
     private async Task<string> CuentaTerceroAsync(DocumentoPendiente doc, CancellationToken ct)
@@ -285,7 +346,7 @@ public sealed class PosterDocumento
             lineas = [];
         }
 
-        await PrecargarNivelesAsync(doc, propias, ct).ConfigureAwait(false);
+        await PrecargarNivelesAsync(doc.EmpresaId, propias, ct).ConfigureAwait(false);
         var partes = new List<Parte>();
         foreach (var linea in propias)
         {
@@ -360,18 +421,21 @@ public sealed class PosterDocumento
             Devolucion: linea.ProductoId is not null && linea.Base < 0m);
     }
 
-    private async Task PrecargarNivelesAsync(DocumentoPendiente doc, List<LineaContabilizable> lineas, CancellationToken ct)
+    private IReadOnlyList<NivelCuentasArticulo> NivelesDe(Guid empresaId, Guid? productoId) =>
+        productoId is { } p && _niveles.TryGetValue((empresaId, p), out var niveles) ? niveles : [];
+
+    private async Task PrecargarNivelesAsync(Guid empresaId, List<LineaContabilizable> lineas, CancellationToken ct)
     {
         var faltan = lineas.Where(l => l.ProductoId is not null).Select(l => l.ProductoId!.Value).Distinct()
-            .Where(p => !_niveles.ContainsKey((doc.EmpresaId, p))).ToList();
+            .Where(p => !_niveles.ContainsKey((empresaId, p))).ToList();
         if (_articulos is null || faltan.Count == 0)
         {
             return;
         }
 
-        foreach (var (producto, niveles) in await _articulos.NivelesAsync(doc.EmpresaId, faltan, ct).ConfigureAwait(false))
+        foreach (var (producto, niveles) in await _articulos.NivelesAsync(empresaId, faltan, ct).ConfigureAwait(false))
         {
-            _niveles[(doc.EmpresaId, producto)] = niveles;
+            _niveles[(empresaId, producto)] = niveles;
         }
     }
 

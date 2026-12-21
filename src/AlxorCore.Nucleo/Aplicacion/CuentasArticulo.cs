@@ -20,6 +20,12 @@ public enum UsoCuentaArticulo
 
     /// <summary>Variación de existencias (610-612, 710-713). Sin ella, la que corresponde a la de existencias.</summary>
     VariacionExistencias = 6,
+
+    /// <summary>
+    /// Gasto del material que consume la propia empresa (602, 628, 629…). Sin ella el consumo no se contabiliza: su coste
+    /// se queda en la variación de existencias.
+    /// </summary>
+    Consumo = 7,
 }
 
 /// <summary>Reglas del PGC para las cuentas de existencias (grupo 3) y su variación.</summary>
@@ -58,7 +64,8 @@ public sealed record CuentaDeNivel(UsoCuentaArticulo Uso, string? TipoTercero, s
 /// <param name="Nombre">Nombre del artículo o de la familia.</param>
 /// <param name="EsArticulo">True si es el artículo o su plantilla; false si es una familia.</param>
 /// <param name="Cuentas">Sus cuentas en la empresa (puede no tener ninguna).</param>
-public sealed record NivelCuentasArticulo(string Nombre, bool EsArticulo, IReadOnlyList<CuentaDeNivel> Cuentas);
+/// <param name="ExistenciasPorClase">En el nivel del artículo, la cuenta de existencias que le toca por su clase si nadie le pone una.</param>
+public sealed record NivelCuentasArticulo(string Nombre, bool EsArticulo, IReadOnlyList<CuentaDeNivel> Cuentas, string? ExistenciasPorClase = null);
 
 /// <summary>
 /// Puerto: las cuentas contables de los artículos en una empresa, que guarda Catálogo y usa Contabilidad para repartir el

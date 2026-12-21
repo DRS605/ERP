@@ -1,10 +1,11 @@
 namespace AlxorCore.Nucleo.Aplicacion;
 
-/// <summary>Sentido contable de un documento: venta (ingreso) o compra (gasto).</summary>
+/// <summary>Sentido contable de un documento: venta (ingreso), compra (gasto) o interno (sin tercero: un consumo de almacén).</summary>
 public enum SentidoContable
 {
     Venta = 1,
     Compra = 2,
+    Interno = 3,
 }
 
 /// <summary>Valores de <see cref="DocumentoContabilizable.OrigenTipo"/> que la contabilización reconoce explícitamente.</summary>
@@ -21,6 +22,12 @@ public static class OrigenesContabilizacion
 
     /// <summary>Albarán de compra contabilizado (devengo anticipado del gasto: 6xx/4009, sin IVA).</summary>
     public const string AlbaranCompra = "AlbaranCompra";
+
+    /// <summary>
+    /// Consumo interno de material: su coste pasa de la variación de existencias a la cuenta de consumo (6xx/61x). Solo se
+    /// contabiliza si el artículo o sus familias tienen cuenta de consumo.
+    /// </summary>
+    public const string Consumo = "Consumo";
 }
 
 /// <summary>
@@ -108,7 +115,7 @@ public static class RepartoContable
 /// Cola de contabilización: recibe los documentos contabilizables y los deja <b>pendientes</b> de que
 /// el contable los revise y confirme. Si la empresa tiene activada la contabilización automática, los
 /// contabiliza en el acto. La implementa el módulo Contabilidad; la consumen Facturación, Gastos,
-/// Recepción y Compras.
+/// Recepción, Compras e Inventario.
 /// </summary>
 public interface IColaContabilizacion
 {

@@ -83,7 +83,7 @@ internal sealed class RepositorioCuentasArticulo : IRepositorioCuentasArticulo, 
                 continue;
             }
 
-            var niveles = new List<NivelCuentasArticulo> { new(articulo.Nombre, true, Cuentas(deArticulos[id])) };
+            var niveles = new List<NivelCuentasArticulo> { new(articulo.Nombre, true, Cuentas(deArticulos[id]), CuentaArticulo.DeExistenciasPorClase(articulo.Clase)) };
             var plantilla = articulo.PadreId is { } padreId && porId.TryGetValue(padreId, out var p) ? p : null;
             if (plantilla is not null)
             {
@@ -116,11 +116,11 @@ internal sealed class RepositorioCuentasArticulo : IRepositorioCuentasArticulo, 
         return arbol.Niveles(arbol.Buscar(familiaId, null));
     }
 
-    private sealed record Ficha(Guid Id, string Nombre, Guid? FamiliaId, string? Familia, Guid? PadreId);
+    private sealed record Ficha(Guid Id, string Nombre, Guid? FamiliaId, string? Familia, Guid? PadreId, ClaseArticulo Clase);
 
     private Task<List<Ficha>> FichasAsync(List<Guid> ids, CancellationToken ct) =>
         _contexto.Productos.AsNoTracking().Where(p => ids.Contains(p.Id))
-            .Select(p => new Ficha(p.Id, p.Nombre, p.FamiliaId, p.Familia, p.ProductoPadreId)).ToListAsync(ct);
+            .Select(p => new Ficha(p.Id, p.Nombre, p.FamiliaId, p.Familia, p.ProductoPadreId, p.Clase)).ToListAsync(ct);
 
     private async Task<Arbol> ArbolAsync(Guid empresaId, CancellationToken ct)
     {

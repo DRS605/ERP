@@ -1,11 +1,11 @@
-// Cuentas contables de un artículo o una familia en la empresa activa: de cada uso (ventas, compras, sus devoluciones y las
-// existencias), una general y, en ventas y compras, las excepciones para un tipo de cliente o proveedor. Lo que falta se
+// Cuentas contables de un artículo o una familia en la empresa activa: de cada uso (ventas, compras, sus devoluciones, las
+// existencias y el consumo interno), una general y, en ventas y compras, las excepciones para un tipo de cliente o proveedor. Lo que falta se
 // hereda de la familia más cercana.
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { api } from "./cliente";
 import { sesion } from "./sesion";
 
-export type UsoCuenta = "Ventas" | "DevolucionVentas" | "Compras" | "DevolucionCompras" | "Existencias" | "VariacionExistencias";
+export type UsoCuenta = "Ventas" | "DevolucionVentas" | "Compras" | "DevolucionCompras" | "Existencias" | "VariacionExistencias" | "Consumo";
 
 export interface CuentaContable {
   uso: UsoCuenta;
@@ -45,6 +45,7 @@ export const USOS_CUENTA: UsoContable[] = [
   { valor: "DevolucionCompras", nombre: "Devoluciones de compras", lado: "proveedor", siNo: "Compras", grupos: ["6", "3", "2"] },
   { valor: "Existencias", nombre: "Existencias", lado: "almacen", grupos: ["3"] },
   { valor: "VariacionExistencias", nombre: "Variación de existencias", lado: "almacen", grupos: ["61", "71"] },
+  { valor: "Consumo", nombre: "Consumo interno", lado: "almacen", grupos: ["60", "62", "64", "65", "67"] },
 ];
 export const usoContable = (uso: UsoCuenta) => USOS_CUENTA.find((u) => u.valor === uso) as UsoContable;
 

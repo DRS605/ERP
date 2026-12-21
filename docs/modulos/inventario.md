@@ -29,13 +29,8 @@ por recuento y traspaso), trazabilidad y **ubicación por defecto** del artícul
 - **Montaje**: fabrica un artículo compuesto — consume del almacén los componentes de su lista de
   materiales (Catálogo, vía el puerto `IConsultaComposicion`) y da entrada del compuesto, todo en una
   única unidad de trabajo. Es el germen del futuro módulo de producción.
-- **Consumo** (−) **con imputación analítica** (Inc INV-ANA1): salida de material que descuenta stock,
-  registra un movimiento de tipo `Consumo` con su **centro de coste** y/o **proyecto**, e **imputa el
-  coste al proyecto** (material = cantidad × coste unitario) cerrando el circuito **almacén → analítica**.
-  La imputación se delega al módulo Proyectos por el puerto `IImputacionesProyecto` (en Núcleo). Se valida
-  el stock y se imputa **antes** de descontar: si el proyecto no admite la imputación (cerrado/inexistente)
-  no se consume nada (sin imputaciones huérfanas). El coste unitario lo aporta el comando (el UI conoce el
-  coste del artículo). `POST /inventario/consumo`.
+- **Consumo interno** (−): material que gasta la propia empresa, con su centro de coste y/o su proyecto. Ver
+  [Consumo interno](#consumo-interno-a3c2a).
 
 ## Ubicación por defecto (resolución)
 
@@ -209,6 +204,25 @@ movimientos posteriores.
 quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada más antigua. El cálculo es puro y está en
 `Dominio/ValoradorExistencias.cs`; las lecturas, en `ValoracionArticulos` (una consulta por tabla, no una por artículo).
 
+## Consumo interno (A3c2a)
+
+Lo que la empresa gasta de su almacén: papel para la oficina, repuestos para el taller, material para una obra. En React está en
+«Stock»: se registra con «Consumo interno» o desde la línea de existencias, y la vista «Consumos internos» los lista por fechas,
+con su coste y su destino. En la clásica es un tipo más de «Registrar movimiento», y se listan con «Consumos».
+
+- **Coste**: sin `costeUnitario` se valora con el método de la empresa (`IValoracionArticulos.CosteDeSalidaAsync`); en FIFO, al
+  medio de las entradas que gasta. La pantalla lo enseña antes de registrar (`GET /inventario/coste/{id}`). Un coste indicado
+  manda, aunque sea cero. Antes, si no se mandaba, el consumo se quedaba a 0 €.
+- **Destino**: centro de coste (ha de existir y estar activo) y proyecto (ha de estar abierto). La imputación al proyecto va
+  antes de descontar el stock: si no la admite, no se consume nada. Con el permiso de almacén basta para elegirlos
+  (`GET /inventario/consumos/destinos`).
+- **Contabilidad**: si el artículo o su familia tienen [cuenta de consumo](catalogo.md#cuentas-contables-por-empresa-a3b), se
+  encola su asiento ([Contabilidad · Consumo interno](contabilidad.md#consumo-interno-a3c2a)). El encargo va a la bandeja de
+  salida `inventario.mensaje_salida` en la misma transacción que el movimiento.
+- **Anular** hace el movimiento contrario, con la fecha de hoy: la mercancía vuelve a su ubicación y lote al coste al que salió,
+  se quita del proyecto (que ha de estar abierto) y se deshace su contabilización. Un consumo se anula una sola vez (índice único
+  de `anula_movimiento_id`) y el original se conserva.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -225,6 +239,11 @@ quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada m
 | `POST` | `/inventario/salida` | `inventario.gestionar` | Salida de stock. |
 | `POST` | `/inventario/ajuste` | `inventario.gestionar` | Ajuste por recuento. |
 | `POST` | `/inventario/traspaso` | `inventario.gestionar` | Traspaso entre almacenes/ubicaciones. |
+| `POST` | `/inventario/consumo` | `inventario.gestionar` | Consumo interno, con centro de coste y/o proyecto. Sin `costeUnitario`, al del método de la empresa. |
+| `GET` | `/inventario/consumos?desde=&hasta=&centroCosteId=&sinCentro=&proyectoId=&productoId=&almacenId=` | `inventario.leer` | Consumos internos con su coste y su destino. |
+| `POST` | `/inventario/consumos/{id}/anular` | `inventario.gestionar` | Anula un consumo. **409** si ya lo estaba o su proyecto está cerrado. |
+| `GET` | `/inventario/consumos/destinos` | `inventario.leer` | Centros de coste activos y proyectos abiertos. |
+| `GET` | `/inventario/coste/{id}?cantidad=` | `inventario.leer` | Coste de sacar una cantidad con el método de la empresa. |
 | `POST` | `/inventario/montaje` | `inventario.gestionar` | Monta un artículo compuesto (consume componentes, produce el compuesto). |
 | `GET` | `/inventario/recuentos?almacenId=` | `inventario.leer` | Lista recuentos de inventario. |
 | `GET` | `/inventario/recuentos/{id}` | `inventario.leer` | Detalle de un recuento con líneas. |
@@ -248,6 +267,7 @@ quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada m
 - `existencia` y `movimiento_inventario` llevan `lote` (texto, opcional); la existencia se indexa por
   `(empresa, producto, almacén, ubicación, lote)`. Migración `LoteEnExistenciaYMovimiento`.
 - Cantidades con 3 decimales (`numeric(14,3)`).
+- `ConsumoInterno` (A3c2a): `anula_movimiento_id` e `imputacion_id` en `movimiento_inventario`, y la tabla `mensaje_salida` + RLS.
 
 ## Tests
 
@@ -258,6 +278,8 @@ quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada m
   de inventario** (abrir → contar → aplicar deja el stock cuadrado; anular no lo toca), el **picking
   FEFO** (el plan empieza por el lote que antes caduca; ejecutar descuenta ese lote primero) y el
   **kardex** (saldo acumulado por movimiento; saldo inicial correcto al acotar por fecha).
+- **Consumo interno**: `ConsumoMovimientoTests`, `ValoradorExistenciasTests` y `ConsumoInternoEndpointsTests` (coste con cada
+  método, listado y filtros, asiento y su reversión, permisos).
 
 ## Relación con Compras (futuro)
 

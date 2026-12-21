@@ -601,7 +601,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         ArgumentNullException.ThrowIfNull(ids);
         var pedidos = ids.Distinct().ToList();
         return await _contexto.Productos.AsNoTracking().Where(p => pedidos.Contains(p.Id))
-            .Select(p => new ArticuloValorable(p.Id, p.Referencia, p.Nombre, p.Clase, p.PrecioCompra))
+            .Select(p => new ArticuloValorable(p.Id, p.Referencia, p.Nombre, p.Clase, p.PrecioCompra, p.Unidad))
             .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
     }
 

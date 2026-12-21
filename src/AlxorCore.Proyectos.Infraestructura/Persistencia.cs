@@ -106,6 +106,20 @@ internal sealed class RepositorioProyectos : IRepositorioProyectos
         return p is null ? null : ProyectoDetalleDto.Desde(p);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> NombresAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        var pedidos = ids.Distinct().ToList();
+        return (await ConNombreAsync(_ctx.Proyectos.Where(p => p.EmpresaId == empresaId && pedidos.Contains(p.Id)), ct).ConfigureAwait(false)).ToDictionary(p => p.Key, p => p.Value);
+    }
+
+    public async Task<IReadOnlyList<KeyValuePair<Guid, string>>> AbiertosAsync(Guid empresaId, CancellationToken ct = default) =>
+        await ConNombreAsync(_ctx.Proyectos.Where(p => p.EmpresaId == empresaId && p.Estado == EstadoProyecto.Abierto), ct).ConfigureAwait(false);
+
+    private static async Task<List<KeyValuePair<Guid, string>>> ConNombreAsync(IQueryable<Proyecto> proyectos, CancellationToken ct) =>
+        (await proyectos.AsNoTracking().OrderByDescending(p => p.Ejercicio).ThenByDescending(p => p.Numero)
+            .Select(p => new { p.Id, p.Ejercicio, p.Numero, p.Nombre }).ToListAsync(ct).ConfigureAwait(false))
+        .ConvertAll(p => KeyValuePair.Create(p.Id, $"{p.Ejercicio}/{p.Numero} · {p.Nombre}"));
+
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
         var max = await _ctx.Proyectos.AsNoTracking()

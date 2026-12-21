@@ -26,7 +26,7 @@ interface Propuesta { apuntes: ApuntePropuesto[]; totalDebe: number; totalHaber:
 interface ResultadoLote { contabilizados: number; errores: { id: string; referencia: string; mensaje: string }[] }
 
 const ORIGEN: Record<string, string> = {
-  FacturaVenta: "Factura de venta", Ticket: "Ticket", AlbaranVenta: "Albarán de venta", Gasto: "Factura de compra", AlbaranCompra: "Albarán de compra",
+  FacturaVenta: "Factura de venta", Ticket: "Ticket", AlbaranVenta: "Albarán de venta", Gasto: "Factura de compra", AlbaranCompra: "Albarán de compra", Consumo: "Consumo interno",
 };
 const mensajeDe = (e: unknown, sino: string) => (e instanceof Error ? e.message : sino);
 
@@ -85,7 +85,7 @@ export function PendientesContables({ onContabilizado }: { onContabilizado: () =
     }] : []),
     { clave: "referencia", titulo: "Documento", render: (p) => <strong>{p.referencia}</strong> },
     { clave: "tipo", titulo: "Tipo", filtro: "opciones", render: (p) => ORIGEN[p.origenTipo] ?? p.origenTipo },
-    { clave: "tercero", titulo: "Cliente o proveedor", render: (p) => p.terceroNombre },
+    { clave: "tercero", titulo: "Cliente, proveedor o artículo", render: (p) => p.terceroNombre },
     { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fechaDocumento) },
     { clave: "registro", titulo: "Registro", render: (p) => fecha(p.fechaRegistro) },
     { clave: "cuenta", titulo: "Cuenta fijada", render: (p) => p.cuentaResultado && <span className="mono">{p.cuentaResultado}</span> },
@@ -142,6 +142,9 @@ function AsientoPendiente({ documento, puede, onCambio, onContabilizar, onCerrar
   const [registro, setRegistro] = useState(fechaRegistro);
   const [ocupado, setOcupado] = useState(false);
   const venta = sentido === "Venta";
+  const consumo = sentido === "Interno";
+  // Lo que puede ser la cuenta del documento: ingresos en las ventas; gasto, inmovilizado o existencias en las compras.
+  const grupos = venta ? "7" : consumo ? "6" : "632";
 
   useEffect(() => {
     api.get<CuentaElegible[]>("/contabilidad/cuentas-articulo").then((l) => setPlan(Array.isArray(l) ? l : [])).catch(() => setPlan([]));
@@ -188,15 +191,15 @@ function AsientoPendiente({ documento, puede, onCambio, onContabilizar, onCerrar
         <Campo etiqueta="Fecha de registro" id="pd_registro">
           <input id="pd_registro" type="date" value={registro} disabled={!puede} onChange={(e) => setRegistro(e.target.value)} onBlur={cambiarRegistro} />
         </Campo>
-        <Campo etiqueta={venta ? "Cuenta de ingreso para todo el documento" : "Cuenta de gasto para todo el documento"} id="pd_cuenta" ancho={4}>
+        <Campo etiqueta={venta ? "Cuenta de ingreso para todo el documento" : consumo ? "Cuenta de consumo" : "Cuenta de gasto para todo el documento"} id="pd_cuenta" ancho={4}>
           <input id="pd_cuenta" className="mono" inputMode="numeric" maxLength={12} list="pd_cuentas" value={cuenta} disabled={!puede} onChange={(e) => setCuenta(e.target.value)}
             onBlur={cambiarCuenta} onKeyDown={(e) => e.key === "Enter" && cambiarCuenta()} />
           <datalist id="pd_cuentas">
-            {plan.filter((c) => (venta ? c.codigo[0] === "7" : "632".includes(c.codigo[0]))).map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}
+            {plan.filter((c) => grupos.includes(c.codigo[0])).map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}
           </datalist>
         </Campo>
       </div>
-      <p className="nota-campo">{elegida ? elegida.nombre + (elegida.nueva ? ", se da de alta al contabilizar" : "") : cuenta.trim() ? "" : "Cada línea va a la cuenta de su artículo."}</p>
+      <p className="nota-campo">{elegida ? elegida.nombre + (elegida.nueva ? ", se da de alta al contabilizar" : "") : cuenta.trim() ? "" : consumo ? "La del artículo o la de su familia." : "Cada línea va a la cuenta de su artículo."}</p>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {propuesta?.impedimento && <p className="aviso error" role="alert">No se puede contabilizar: {propuesta.impedimento}</p>}
       {propuesta ? (
