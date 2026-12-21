@@ -1,3 +1,7 @@
+using System.Text.Json;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using AlxorCore.Api.Comun;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
@@ -29,7 +33,15 @@ public static class EndpointsCartasPorte
             .RequierePermiso(Permisos.FacturaLeer);
 
         g.MapPost("", CrearAsync)
-            .WithSummary("Crea una carta de porte (remitente = empresa; destinatario = cliente o datos libres).")
+            .WithSummary("Crea una carta de porte: cargador = empresa; destinatario = cliente o datos escritos; transportista, vehículo, remolque y conductor de su ficha o escritos.")
+            .RequierePermiso(Permisos.FacturaCrear);
+
+        g.MapPut("/{id:guid}", ActualizarAsync)
+            .WithSummary("Corrige una carta de porte emitida (actualización parcial: lo que no se envía se conserva).")
+            .RequierePermiso(Permisos.FacturaCrear);
+
+        g.MapPost("/{id:guid}/anular", AnularAsync)
+            .WithSummary("Anula una carta de porte con su motivo (conserva el número).")
             .RequierePermiso(Permisos.FacturaCrear);
 
         return rutas;
@@ -57,6 +69,35 @@ public static class EndpointsCartasPorte
 
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/cartas-porte/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> ActualizarAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerCartaPorte obtener, IOptions<JsonOptions> json,
+        IContextoEmpresa contexto, ActualizarCartaPorte caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        // Actualización parcial: lo que la pantalla no envía (p. ej. las mercancías) no se borra.
+        var fusion = await ActualizacionParcial.FusionarAsync<CartaPorteDto, CrearCartaPorteComando>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions)
+            .ConfigureAwait(false);
+        if (fusion.EsFallo)
+        {
+            return ResultadosHttp.AProblema(fusion.Error);
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> AnularAsync(Guid id, AnularCartaPorteComando comando, IContextoEmpresa contexto, AnularCartaPorte caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> PdfAsync(Guid id, IContextoEmpresa contexto, GenerarPdfCartaPorte caso, CancellationToken ct)

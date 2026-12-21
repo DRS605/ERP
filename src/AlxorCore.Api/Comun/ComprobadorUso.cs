@@ -68,6 +68,7 @@ public static class ReferenciasRegistros
                 ("facturacion.pedido_venta.transportista_id", "pedidos de venta"),
                 ("compras.pedido_compra.transportista_id", "pedidos de compra"),
                 ("compras.albaran_compra.transportista_id", "albaranes de compra"),
+                ("facturacion.carta_porte.transportista_id", "cartas de porte"),
             ],
         };
 

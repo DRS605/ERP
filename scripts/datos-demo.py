@@ -215,19 +215,20 @@ def main():
     acreedor_tba = llamar("POST", "/proveedores", {"nombre": "Transportes Bajo Aragón SL", "nifFiscal": "B44123453", "esAcreedor": True,
                                                    "tipoAcreedor": "Transportista", "codigoIvaDefecto": "IVA21", "codigoPostal": "44600",
                                                    "poblacion": "Alcañiz", "formaPagoDefectoId": formas["transferencia30"]})["id"]
-    tba = llamar("POST", "/transportistas", {
+    tba_ficha = llamar("POST", "/transportistas", {
         "nombre": "Transportes Bajo Aragón SL", "codigo": "TBA", "nifFiscal": "B44123453", "tipo": "Carretera", "autorizacion": "MDP-4412345",
         "telefono": "978 830 100", "email": "trafico@tbajoaragon.example", "proveedorId": acreedor_tba,
         "calle": "Polígono Las Horcas, parcela 7", "codigoPostal": "44600", "poblacion": "Alcañiz",
         "vehiculos": [
             {"matricula": "4521 KBD", "tipo": "Tractora", "marcaModelo": "Volvo FH 500", "taraKg": 8200, "mmaKg": 18000},
-            {"matricula": "R-1837-BCF", "tipo": "Semirremolque", "marcaModelo": "Lamberet SR2 frigorífico", "taraKg": 8900, "mmaKg": 36000, "refrigerado": True},
+            {"matricula": "R-1837-BCF", "tipo": "Semirremolque", "marcaModelo": "Lamberet SR2", "taraKg": 8900, "mmaKg": 36000, "refrigerado": True},
             {"matricula": "7310 JHL", "tipo": "Rigido", "marcaModelo": "Iveco Eurocargo 120", "taraKg": 5600, "mmaKg": 12000, "refrigerado": True},
         ],
         "conductores": [
             {"nombre": "Javier Lahoz Pina", "documento": "12345678Z", "telefono": "629 410 220", "permiso": "C+E, CAP"},
             {"nombre": "Ion Popescu", "documento": "X1234567L", "telefono": "631 220 118", "permiso": "C, CAP"},
-        ]})["id"]
+        ]})
+    tba = tba_ficha["id"]
     ebx = llamar("POST", "/transportistas", {"nombre": "Logística Ebro Express SA", "codigo": "EBX", "nifFiscal": "A50123454", "tipo": "Agencia",
                                               "telefono": "976 500 200", "email": "operaciones@ebroexpress.example",
                                               "calle": "Plataforma Logística PLAZA, calle Osca 4", "codigoPostal": "50197", "poblacion": "Zaragoza"})["id"]
@@ -252,6 +253,32 @@ def main():
         ]})
     paso("3 transportistas (carretera con flota frigorífica, conductores y acreedor de portes; agencia; medios propios) y "
          "3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
+    # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
+    # de la ficha de TBA; por agencia al Ayuntamiento; una con transportista escrito a mano a la que le faltan datos, y
+    # una anulada.
+    vehiculo_tba = {v["matricula"]: v["id"] for v in tba_ficha.get("vehiculos", [])}
+    conductor_tba = {c["nombre"]: c["id"] for c in tba_ficha.get("conductores", [])}
+    hoy = date.today().isoformat()
+    llamar("POST", "/cartas-porte", {
+        "destinatarioClienteId": clientes[2], "transportistaId": tba, "vehiculoId": vehiculo_tba.get("4521KBD"),
+        "remolqueId": vehiculo_tba.get("R1837BCF"), "conductorId": conductor_tba.get("Javier Lahoz Pina"), "fechaCarga": hoy,
+        "portes": "Pagados", "observaciones": "Descarga por el muelle trasero de 8:00 a 13:00. Avisar al jefe de almacén.",
+        "lineas": [
+            {"descripcion": "Stand modular para feria (paneles y estructura)", "bultos": 12, "pesoKg": 840, "embalaje": "Palé", "lote": "FER-2026-04"},
+            {"descripcion": "Material promocional impreso", "bultos": 20, "pesoKg": 262.5, "embalaje": "Caja"},
+        ]})
+    llamar("POST", "/cartas-porte", {
+        "destinatarioClienteId": clientes[4], "transportistaId": ebx, "fechaCarga": hoy, "portes": "Pagados",
+        "lugarDestino": "Plaza de España 1, 44600 Alcañiz (Teruel)",
+        "lineas": [{"descripcion": "Documentación y material del curso de formación", "bultos": 3, "pesoKg": 45, "embalaje": "Caja"}]})
+    llamar("POST", "/cartas-porte", {
+        "destinatarioClienteId": clientes[3], "transportistaNombre": "Transportes Martín (autónomo)", "fechaCarga": hoy,
+        "lineas": [{"descripcion": "Expositor de mostrador", "bultos": 1, "pesoKg": 18, "embalaje": "Caja"}]})
+    anulada = llamar("POST", "/cartas-porte", {
+        "destinatarioClienteId": clientes[0], "transportistaId": ebx, "fechaCarga": hoy,
+        "lineas": [{"descripcion": "Equipos para el taller de consultoría", "bultos": 2, "pesoKg": 30, "embalaje": "Caja"}]})
+    llamar("POST", f"/cartas-porte/{anulada['id']}/anular", {"motivo": "El cliente recoge el material en nuestras oficinas."})
+    paso("4 cartas de porte: completa con tractora, semirremolque y conductor de TBA; por agencia; con datos pendientes; anulada")
 
     # 6) Artículos, con su familia (la que decide la comisión de cada línea).
     print("Artículos")

@@ -189,16 +189,17 @@ Paso "2 mandatos SEPA firmados (CORE y B2B)"
 Write-Host "Reparto"
 $acreedorTba = (Call POST "/proveedores" @{ nombre = "Transportes Bajo Aragon SL"; nifFiscal = "B44123453"; esAcreedor = $true; tipoAcreedor = "Transportista";
     codigoIvaDefecto = "IVA21"; codigoPostal = "44600"; poblacion = "Alcaniz"; formaPagoDefectoId = $formas["transferencia30"] }).id
-$tba = (Call POST "/transportistas" @{ nombre = "Transportes Bajo Aragon SL"; codigo = "TBA"; nifFiscal = "B44123453"; tipo = "Carretera"; autorizacion = "MDP-4412345";
+$tbaFicha = (Call POST "/transportistas" @{ nombre = "Transportes Bajo Aragon SL"; codigo = "TBA"; nifFiscal = "B44123453"; tipo = "Carretera"; autorizacion = "MDP-4412345";
     telefono = "978 830 100"; email = "trafico@tbajoaragon.example"; proveedorId = $acreedorTba;
     calle = "Poligono Las Horcas, parcela 7"; codigoPostal = "44600"; poblacion = "Alcaniz";
     vehiculos = @(
         @{ matricula = "4521 KBD"; tipo = "Tractora"; marcaModelo = "Volvo FH 500"; taraKg = 8200; mmaKg = 18000 },
-        @{ matricula = "R-1837-BCF"; tipo = "Semirremolque"; marcaModelo = "Lamberet SR2 frigorifico"; taraKg = 8900; mmaKg = 36000; refrigerado = $true },
+        @{ matricula = "R-1837-BCF"; tipo = "Semirremolque"; marcaModelo = "Lamberet SR2"; taraKg = 8900; mmaKg = 36000; refrigerado = $true },
         @{ matricula = "7310 JHL"; tipo = "Rigido"; marcaModelo = "Iveco Eurocargo 120"; taraKg = 5600; mmaKg = 12000; refrigerado = $true });
     conductores = @(
         @{ nombre = "Javier Lahoz Pina"; documento = "12345678Z"; telefono = "629 410 220"; permiso = "C+E, CAP" },
-        @{ nombre = "Ion Popescu"; documento = "X1234567L"; telefono = "631 220 118"; permiso = "C, CAP" }) }).id
+        @{ nombre = "Ion Popescu"; documento = "X1234567L"; telefono = "631 220 118"; permiso = "C, CAP" }) })
+$tba = $tbaFicha.id
 $ebx = (Call POST "/transportistas" @{ nombre = "Logistica Ebro Express SA"; codigo = "EBX"; nifFiscal = "A50123454"; tipo = "Agencia"; telefono = "976 500 200";
     email = "operaciones@ebroexpress.example"; calle = "Plataforma Logistica PLAZA, calle Osca 4"; codigoPostal = "50197"; poblacion = "Zaragoza" }).id
 $null = Call POST "/transportistas" @{ nombre = "Reparto propio"; codigo = "PROPIO"; tipo = "Propio";
@@ -218,6 +219,27 @@ if ($sujetos[2]) {
         observaciones = "Descarga de 8:00 a 13:00 por el muelle trasero."; zonaRepartoId = $rutaEbro }) }
 }
 Paso "3 transportistas (carretera con flota frigorifica, conductores y acreedor de portes; agencia; medios propios) y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
+# Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
+# de la ficha de TBA; por agencia al Ayuntamiento; una con transportista escrito a mano a la que le faltan datos, y
+# una anulada.
+$vehiculoTba = @{}; foreach ($v in $tbaFicha.vehiculos) { $vehiculoTba[$v.matricula] = $v.id }
+$conductorTba = @{}; foreach ($c in $tbaFicha.conductores) { $conductorTba[$c.nombre] = $c.id }
+$hoy = (Get-Date).ToString("yyyy-MM-dd")
+$null = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[2]; transportistaId = $tba; vehiculoId = $vehiculoTba["4521KBD"];
+    remolqueId = $vehiculoTba["R1837BCF"]; conductorId = $conductorTba["Javier Lahoz Pina"]; fechaCarga = $hoy; portes = "Pagados";
+    observaciones = "Descarga por el muelle trasero de 8:00 a 13:00. Avisar al jefe de almacen.";
+    lineas = @(
+        @{ descripcion = "Stand modular para feria (paneles y estructura)"; bultos = 12; pesoKg = 840; embalaje = "Pale"; lote = "FER-2026-04" },
+        @{ descripcion = "Material promocional impreso"; bultos = 20; pesoKg = 262.5; embalaje = "Caja" }) }
+$null = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[4]; transportistaId = $ebx; fechaCarga = $hoy; portes = "Pagados";
+    lugarDestino = "Plaza de Espana 1, 44600 Alcaniz (Teruel)";
+    lineas = @(@{ descripcion = "Documentacion y material del curso de formacion"; bultos = 3; pesoKg = 45; embalaje = "Caja" }) }
+$null = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[3]; transportistaNombre = "Transportes Martin (autonomo)"; fechaCarga = $hoy;
+    lineas = @(@{ descripcion = "Expositor de mostrador"; bultos = 1; pesoKg = 18; embalaje = "Caja" }) }
+$anulada = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[0]; transportistaId = $ebx; fechaCarga = $hoy;
+    lineas = @(@{ descripcion = "Equipos para el taller de consultoria"; bultos = 2; pesoKg = 30; embalaje = "Caja" }) }
+$null = Call POST "/cartas-porte/$($anulada.id)/anular" @{ motivo = "El cliente recoge el material en nuestras oficinas." }
+Paso "4 cartas de porte: completa con tractora, semirremolque y conductor de TBA; por agencia; con datos pendientes; anulada"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

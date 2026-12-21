@@ -231,20 +231,42 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.Ejercicio).HasColumnName("ejercicio").IsRequired();
         builder.Property(c => c.Numero).HasColumnName("numero").IsRequired();
         builder.Property(c => c.FechaExpedicion).HasColumnName("fecha_expedicion").IsRequired();
+        builder.Property(c => c.Estado).HasColumnName("estado").HasConversion<string>().HasMaxLength(12).IsRequired();
+        builder.Property(c => c.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(CartaPorte.LongitudMaximaMotivo);
+        builder.Property(c => c.AnuladaEn).HasColumnName("anulada_en");
+
         builder.Property(c => c.RemitenteNombre).HasColumnName("remitente_nombre").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
-        builder.Property(c => c.RemitenteNif).HasColumnName("remitente_nif").HasMaxLength(20);
+        builder.Property(c => c.RemitenteNif).HasColumnName("remitente_nif").HasMaxLength(CartaPorte.LongitudMaximaNif);
+        builder.Property(c => c.RemitenteDomicilio).HasColumnName("remitente_domicilio").HasMaxLength(CartaPorte.LongitudMaximaTexto);
         builder.Property(c => c.DestinatarioClienteId).HasColumnName("destinatario_cliente_id");
         builder.Property(c => c.DestinatarioNombre).HasColumnName("destinatario_nombre").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
-        builder.Property(c => c.DestinatarioNif).HasColumnName("destinatario_nif").HasMaxLength(20);
+        builder.Property(c => c.DestinatarioNif).HasColumnName("destinatario_nif").HasMaxLength(CartaPorte.LongitudMaximaNif);
+        builder.Property(c => c.DestinatarioDomicilio).HasColumnName("destinatario_domicilio").HasMaxLength(CartaPorte.LongitudMaximaTexto);
+
+        builder.Property(c => c.Modalidad).HasColumnName("modalidad").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(c => c.TransportistaId).HasColumnName("transportista_id");
         builder.Property(c => c.TransportistaNombre).HasColumnName("transportista_nombre").HasMaxLength(CartaPorte.LongitudMaximaTexto);
-        builder.Property(c => c.TransportistaNif).HasColumnName("transportista_nif").HasMaxLength(20);
-        builder.Property(c => c.Matricula).HasColumnName("matricula").HasMaxLength(20);
+        builder.Property(c => c.TransportistaNif).HasColumnName("transportista_nif").HasMaxLength(CartaPorte.LongitudMaximaNif);
+        builder.Property(c => c.TransportistaDomicilio).HasColumnName("transportista_domicilio").HasMaxLength(CartaPorte.LongitudMaximaTexto);
+        builder.Property(c => c.TransportistaAutorizacion).HasColumnName("transportista_autorizacion").HasMaxLength(CartaPorte.LongitudMaximaAutorizacion);
+        builder.Property(c => c.Matricula).HasColumnName("matricula").HasMaxLength(CartaPorte.LongitudMaximaMatricula);
+        builder.Property(c => c.VehiculoDescripcion).HasColumnName("vehiculo_descripcion").HasMaxLength(CartaPorte.LongitudMaximaDescripcionVehiculo);
+        builder.Property(c => c.RequiereRemolque).HasColumnName("requiere_remolque").IsRequired();
+        builder.Property(c => c.MatriculaRemolque).HasColumnName("matricula_remolque").HasMaxLength(CartaPorte.LongitudMaximaMatricula);
+        builder.Property(c => c.RemolqueDescripcion).HasColumnName("remolque_descripcion").HasMaxLength(CartaPorte.LongitudMaximaDescripcionVehiculo);
+        builder.Property(c => c.ConductorNombre).HasColumnName("conductor_nombre").HasMaxLength(CartaPorte.LongitudMaximaConductor);
+        builder.Property(c => c.ConductorDocumento).HasColumnName("conductor_documento").HasMaxLength(CartaPorte.LongitudMaximaDocumento);
+
         builder.Property(c => c.LugarOrigen).HasColumnName("lugar_origen").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
         builder.Property(c => c.LugarDestino).HasColumnName("lugar_destino").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
         builder.Property(c => c.FechaCarga).HasColumnName("fecha_carga");
-        builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(CartaPorte.LongitudMaximaTexto);
+        builder.Property(c => c.FechaEntrega).HasColumnName("fecha_entrega");
+        builder.Property(c => c.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(c => c.Temperatura).HasColumnName("temperatura").HasMaxLength(CartaPorte.LongitudMaximaTemperatura);
+        builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(CartaPorte.LongitudMaximaObservaciones);
         builder.Property(c => c.AlbaranId).HasColumnName("albaran_id");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         builder.OwnsMany(c => c.Lineas, linea =>
         {
@@ -252,17 +274,23 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
             linea.WithOwner().HasForeignKey("carta_porte_id");
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
-            linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
+            linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
+            linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(LineaCartaPorte.LongitudMaximaDescripcion).IsRequired();
             linea.Property(l => l.Bultos).HasColumnName("bultos").IsRequired();
             linea.Property(l => l.PesoKg).HasColumnName("peso_kg").HasColumnType("numeric(14,3)").IsRequired();
-            linea.Property(l => l.Lote).HasColumnName("lote").HasMaxLength(80);
+            linea.Property(l => l.Lote).HasColumnName("lote").HasMaxLength(LineaCartaPorte.LongitudMaximaLote);
+            linea.Property(l => l.Embalaje).HasColumnName("embalaje").HasMaxLength(LineaCartaPorte.LongitudMaximaEmbalaje);
         });
+        builder.Navigation(c => c.Lineas).HasField("_lineas").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.HasIndex(c => new { c.EmpresaId, c.Serie, c.Ejercicio, c.Numero })
             .IsUnique().HasDatabaseName("ux_carta_porte_empresa_serie_ejercicio_numero");
+        builder.HasIndex(c => c.TransportistaId).HasDatabaseName("ix_carta_porte_transportista");
         builder.Ignore(c => c.EventosDominio);
         builder.Ignore(c => c.TotalBultos);
         builder.Ignore(c => c.TotalPesoKg);
+        builder.Ignore(c => c.NumeroCompleto);
+        builder.Ignore(c => c.DatosPendientes);
     }
 }
 
@@ -273,6 +301,9 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
     public RepositorioCartasPorte(FacturacionDbContext contexto) => _contexto = contexto;
 
     public void Agregar(CartaPorte cartaPorte) => _contexto.CartasPorte.Add(cartaPorte);
+
+    public Task<CartaPorte?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.CartasPorte.Include(c => c.Lineas).SingleOrDefaultAsync(c => c.Id == id, ct);
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, string? serie, int ejercicio, CancellationToken ct = default)
     {
@@ -294,10 +325,8 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
     {
         var cartas = await _contexto.CartasPorte.AsNoTracking().Include(c => c.Lineas)
             .Where(c => c.EmpresaId == empresaId)
-            .OrderByDescending(c => c.FechaExpedicion).ThenByDescending(c => c.Numero)
+            .OrderByDescending(c => c.FechaExpedicion).ThenByDescending(c => c.Ejercicio).ThenByDescending(c => c.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
-        return cartas
-            .Select(c => new CartaPorteResumen(c.Id, c.NumeroCompleto, c.FechaExpedicion, c.DestinatarioNombre, c.LugarDestino, c.TotalBultos, c.TotalPesoKg))
-            .ToList();
+        return cartas.Select(CartaPorteResumen.Desde).ToList();
     }
 }

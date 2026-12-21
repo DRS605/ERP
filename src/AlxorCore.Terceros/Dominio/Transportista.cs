@@ -34,6 +34,43 @@ public enum TipoVehiculo
     Remolque = 5,
 }
 
+/// <summary>Nombres y reglas de las clases de vehículo.</summary>
+public static class TiposVehiculo
+{
+    /// <summary>Nombre de la clase tal como se imprime («Cabeza tractora», «Camión rígido»…).</summary>
+    public static string Nombre(TipoVehiculo tipo) => tipo switch
+    {
+        TipoVehiculo.Furgoneta => "Furgoneta",
+        TipoVehiculo.Rigido => "Camión rígido",
+        TipoVehiculo.Tractora => "Cabeza tractora",
+        TipoVehiculo.Semirremolque => "Semirremolque",
+        TipoVehiculo.Remolque => "Remolque",
+        _ => tipo.ToString(),
+    };
+
+    /// <summary>Semirremolque o remolque: no lleva motor, va enganchado a otro vehículo.</summary>
+    public static bool EsRemolque(TipoVehiculo tipo) => tipo is TipoVehiculo.Semirremolque or TipoVehiculo.Remolque;
+
+    /// <summary>Clase, marca y modelo, y si es frigorífico: «Cabeza tractora · Volvo FH 500 · frigorífico».</summary>
+    public static string Describir(VehiculoTransportista v)
+    {
+        ArgumentNullException.ThrowIfNull(v);
+        var partes = new List<string> { Nombre(v.Tipo) };
+        if (!string.IsNullOrWhiteSpace(v.MarcaModelo))
+        {
+            partes.Add(v.MarcaModelo!);
+        }
+
+        // «frigorífico» una sola vez, aunque ya venga en la marca y el modelo («Lamberet SR2 frigorífico»).
+        if (v.Refrigerado && v.MarcaModelo?.Contains("frigor", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            partes.Add("frigorífico");
+        }
+
+        return string.Join(" · ", partes);
+    }
+}
+
 /// <summary>Datos de la ficha de un transportista (todo menos el código, los vehículos y los conductores).</summary>
 public sealed record DatosFichaTransportista(
     string? Nombre,

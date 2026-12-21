@@ -169,6 +169,24 @@ public class TransportistaTests
         t.Vehiculos[1].Refrigerado.Should().BeTrue();
     }
 
+    [Fact]
+    public void La_descripcion_del_vehiculo_dice_su_clase_modelo_y_frigorifico_una_sola_vez()
+    {
+        var t = Nuevo();
+        t.EstablecerVehiculos([
+            Vehiculo("4521KBD", TipoVehiculo.Tractora, marca: "Volvo FH 500"),
+            Vehiculo("R1837BCF", TipoVehiculo.Semirremolque, refrigerado: true, marca: "Schmitz SKO"),
+            Vehiculo("R1838BCF", TipoVehiculo.Semirremolque, refrigerado: true, marca: "Lamberet SR2 Frigorífico"),
+            Vehiculo("7310JHL", TipoVehiculo.Rigido),
+        ], Reloj).EsCorrecto.Should().BeTrue();
+
+        t.Vehiculos.Select(TiposVehiculo.Describir).Should().Equal(
+            "Cabeza tractora · Volvo FH 500",
+            "Semirremolque · Schmitz SKO · frigorífico",
+            "Semirremolque · Lamberet SR2 Frigorífico",
+            "Camión rígido");
+    }
+
     [Theory]
     [InlineData(null, "transportista.vehiculo_sin_matricula")]
     [InlineData(" - ", "transportista.vehiculo_sin_matricula")]

@@ -33,6 +33,8 @@ interface Props {
   inicial?: string;
   /** Acciones sobre el registro (dar de baja, eliminar…): a la izquierda del pie, con menos peso que Guardar. */
   acciones?: ReactNode;
+  /** El registro ya no se puede modificar (p. ej. un documento anulado): sin «Guardar», solo «Cerrar». */
+  soloLectura?: boolean;
 }
 
 /** La ficha se abre como página completa (en la interfaz React) y no como diálogo (marco de la clásica). */
@@ -84,7 +86,7 @@ export function FichaEnPagina({ children, ...navegacion }: FichaComoPagina & { c
  * izquierda y el bloque elegido a la derecha. Abierta desde la clásica es un diálogo ancho de altura fija con el
  * pie de botones. Si al guardar falla, muestra el motivo y salta a la pestaña del campo.
  */
-export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones }: Props) {
+export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, soloLectura }: Props) {
   const pagina = useContext(ContextoPagina);
   // La pestaña pedida (de un enlace, ?pestana=…) solo si existe en esta ficha.
   const [activa, setActiva] = useState(() => (inicial && pestanas.some((p) => p.id === inicial) ? inicial : (pestanas[0]?.id ?? "")));
@@ -112,7 +114,7 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
   }, [onCerrar, pagina, visible]);
 
   async function guardar() {
-    if (guardando) return;
+    if (guardando || soloLectura) return;
     setGuardando(true);
     setError(null);
     try {
@@ -174,12 +176,13 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
     </div>
   );
 
-  const botonGuardar = (
+  const botonGuardar = soloLectura ? null : (
     <button className="btn small" onClick={() => void guardar()} disabled={guardando} aria-keyshortcuts="Control+S">
       {guardando ? "Guardando…" : textoGuardar}
       {pagina && !guardando && <kbd aria-hidden="true">Ctrl S</kbd>}
     </button>
   );
+  const botonCerrar = <button className={soloLectura ? "btn small" : "btn secondary small"} onClick={onCerrar}>{soloLectura ? "Cerrar" : "Cancelar"}</button>;
 
   if (pagina) {
     return (
@@ -198,7 +201,7 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
               </div>
             )}
             {acciones && <div className="ficha-acciones">{acciones}</div>}
-            <button className="btn secondary small" onClick={onCerrar}>Cancelar</button>
+            {botonCerrar}
             {botonGuardar}
           </div>
         </header>
@@ -228,7 +231,7 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
         <div className="ficha-pie">
           {acciones && <div className="ficha-acciones">{acciones}</div>}
           {error && <span className="ficha-error" role="alert">{error}</span>}
-          <button className="btn secondary small" onClick={onCerrar}>Cancelar</button>
+          {botonCerrar}
           {botonGuardar}
         </div>
       </div>

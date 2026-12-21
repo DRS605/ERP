@@ -1147,6 +1147,54 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     `transportistas.test.tsx` (10), `ficha-embebida.test.tsx` (+1) y `terceros.test.tsx`.
   - *Sigue:* T7c2b, carta de porte con transportista, vehículo, remolque y conductor elegidos de la ficha, y su
     PDF.
+- **T7c2b · Carta de porte como documento de control.**
+  - *Antes:*
+    - la carta llevaba transportista, NIF y matrícula escritos a mano;
+    - no tenía domicilio del cargador, semirremolque, conductor, fecha de entrega, portes, temperatura ni
+      embalaje;
+    - no se podía corregir ni anular;
+    - el PDF no era el documento de control de la Orden FOM/2861/2012;
+    - la pantalla era un modal plano y el PDF se abría con un enlace sin sesión.
+  - *Ahora:*
+    - **Dominio**:
+      - cargador con NIF y domicilio; destinatario con domicilio; modalidad (carretera, agencia, medios
+        propios);
+      - transportista con NIF, domicilio y autorización;
+      - vehículo y semirremolque con su descripción y aviso de tractora sin semirremolque; conductor con
+        DNI/NIE validado;
+      - fecha de carga y de entrega, portes y temperatura;
+      - mercancías en orden con lote y embalaje;
+      - estado emitida o anulada con motivo;
+      - **datos pendientes** del documento de control, que avisan pero no bloquean.
+    - **Del maestro**:
+      - el transportista (de baja no, en una carta nueva o al cambiarlo), su vehículo, su remolque y su
+        conductor se eligen por id, con sus reglas: del mismo transportista, en uso y de la clase correcta;
+      - una matrícula escrita de la flota toma su descripción;
+      - se propone el habitual del cliente o de su ruta;
+      - el destino es la dirección de envío y los portes, los del cliente;
+      - la carta guarda una copia de todo y la conserva al corregirse.
+    - **API**: `PUT /cartas-porte/{id}` parcial y `POST /cartas-porte/{id}/anular`. Un transportista con
+      cartas no se puede eliminar.
+    - **PDF**: documento de control con cargador, destinatario y transportista efectivo; vehículo,
+      semirremolque y conductor; fechas y condiciones; mercancías con lote y embalaje; firmas; aviso de
+      datos pendientes o marca ANULADA.
+    - **Pantalla React**:
+      - lista a página completa con filtro (todas, con datos pendientes, anuladas), matrículas, sumas y
+        estado del documento de control;
+      - ficha con pestañas (Datos, Transporte, Mercancías, Notas) que elige vehículo, remolque y conductor
+        de la flota, imprime con la sesión, anula con motivo y abre las anuladas de solo lectura.
+    - **Baja**: el aviso del transportista vuelve a incluir las cartas de porte.
+    - **Demo**: cuatro cartas, una de cada caso:
+      - completa con la tractora, el semirremolque y el conductor de TBA;
+      - por agencia;
+      - con datos pendientes;
+      - anulada.
+    - Migración `CartaPorteDocumentoControl`, que rellena la fecha de modificación y el orden de las
+      líneas.
+  - *Tests:* unitarios `CartaPorteTests` (33) y `TransportistaTests` (+1); integración
+    `CartaPorteEndpointsTests` (16); React `cartas-porte.test.tsx` (9).
+  - *Pendiente para Ventas:* rellenar la carta desde un albarán (líneas, lotes y transportista).
+  - *Sigue:* T7d, tipos de cliente y proveedor, ficha del agricultor y REAGP/autofactura.
 
 ## Hecho y pusheado (últimos incrementos)
 

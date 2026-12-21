@@ -1013,6 +1013,13 @@ html.embebida body {
   width: 100%;
   min-width: 7.5em;
 }
+/* Mercancías de la carta de porte: la descripción se lleva el ancho; lote y embalaje, cortos. */
+.tabla-mercancias .col-texto {
+  width: 100%;
+}
+.tabla-mercancias .col-corto input {
+  width: 9em;
+}
 .tabla-flota .col-marca {
   text-align: center;
   width: 1%;
@@ -1117,8 +1124,9 @@ html.embebida body {
   align-self: end;
   padding-bottom: 6px;
 }
-/* Rejilla en un fieldset: se deshabilita entera cuando no hay permiso para editarla. */
-fieldset.rejilla {
+/* Rejilla en un fieldset: se deshabilita entera cuando no hay permiso para editarla (o el documento está anulado). */
+fieldset.rejilla,
+fieldset.ficha-campos {
   border: 0;
   padding: 0;
   margin: 0;

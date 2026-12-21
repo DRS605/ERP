@@ -43,7 +43,7 @@ const DOCUMENTOS: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   clientes: "presupuestos, pedidos y facturas nuevos (lo ya pedido se puede seguir sirviendo y facturando)",
   proveedores: "pedidos de compra y facturas de gasto nuevos",
   comerciales: "presupuestos, pedidos ni facturas nuevos con él: los de sus clientes saldrán sin comercial hasta que les asignes otro",
-  transportistas: "pedidos, albaranes ni facturas nuevos con él (lo ya pedido con él se sigue sirviendo y facturando), ni se propondrá a sus clientes, proveedores y rutas",
+  transportistas: "pedidos, albaranes, facturas ni cartas de porte nuevos con él (lo ya pedido con él se sigue sirviendo y facturando), ni se propondrá a sus clientes, proveedores y rutas",
 };
 
 /** Qué se borra al eliminarlo, además de la ficha. */
