@@ -1,6 +1,8 @@
 using System.Text;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Informes.Aplicacion;
@@ -16,22 +18,30 @@ public enum TipoLibroIva
 }
 
 /// <summary>Asiento (fila) de un libro de IVA.</summary>
-public sealed record AsientoIva(DateOnly Fecha, string Documento, string Tercero, string? Nif, decimal Base, decimal Cuota);
+/// <param name="Porcentaje">Tipo de IVA o de compensación del gasto (libro de recibidas); null en el de expedidas, donde una factura puede llevar varios.</param>
+/// <param name="TipoDocumento">Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura» o «Sin factura».</param>
+/// <param name="Compensacion">Compensación del REAGP pagada en lugar de IVA (entonces la cuota de IVA es 0).</param>
+public sealed record AsientoIva(
+    DateOnly Fecha, string Documento, string Tercero, string? Nif, decimal Base, decimal Cuota,
+    decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m);
 
-/// <summary>Libro de IVA de un periodo, con sus asientos y totales.</summary>
+/// <summary>Libro de IVA de un periodo, con sus asientos y totales (la compensación del REAGP, aparte del IVA).</summary>
 public sealed record LibroIvaDto(
-    TipoLibroIva Tipo, DateOnly Desde, DateOnly Hasta, IReadOnlyList<AsientoIva> Asientos, decimal TotalBase, decimal TotalCuota);
+    TipoLibroIva Tipo, DateOnly Desde, DateOnly Hasta, IReadOnlyList<AsientoIva> Asientos, decimal TotalBase, decimal TotalCuota,
+    decimal TotalCompensacion = 0m);
 
 /// <summary>Caso de uso: generar un libro de IVA (repercutido o soportado) de un periodo.</summary>
 public sealed class GenerarLibroIva
 {
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
+    private readonly IConsultaUsoIva? _usoIva;
 
-    public GenerarLibroIva(IConsultaFacturas facturas, IConsultaGastos gastos)
+    public GenerarLibroIva(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaUsoIva? usoIva = null)
     {
         _facturas = facturas;
         _gastos = gastos;
+        _usoIva = usoIva;
     }
 
     public async Task<LibroIvaDto> EjecutarAsync(Guid empresaId, TipoLibroIva tipo, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
@@ -50,20 +60,40 @@ public sealed class GenerarLibroIva
         else
         {
             var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
+            var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
             asientos = gastos
                 .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
                 .OrderBy(g => g.Fecha)
                 // Libro de recibidas: el nº con el que el proveedor expidió la factura y su NIF (el concepto
-                // solo si el gasto no tiene factura, p. ej. un tique).
-                .Select(g => new AsientoIva(
-                    g.Fecha, string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor) ? g.Concepto : g.NumeroFacturaProveedor,
-                    g.ProveedorTexto ?? string.Empty, g.ProveedorNif, g.BaseImponible, g.CuotaIva))
+                // solo si el gasto no tiene factura, p. ej. un tique). En una compra a un agricultor del REAGP
+                // lo pagado es la compensación, que va en su columna y no como cuota de IVA.
+                .Select(g =>
+                {
+                    var compensacion = compensaciones.Es(g);
+                    return new AsientoIva(
+                        g.Fecha, string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor) ? g.Concepto : g.NumeroFacturaProveedor,
+                        g.ProveedorTexto ?? string.Empty, g.ProveedorNif, g.BaseImponible, compensacion ? 0m : g.CuotaIva,
+                        g.PorcentajeIva, TipoDocumento(g), compensacion ? g.CuotaIva : 0m);
+                })
                 .ToList();
         }
 
         var totalBase = Redondeo.Dos(asientos.Sum(a => a.Base));
         var totalCuota = Redondeo.Dos(asientos.Sum(a => a.Cuota));
-        return new LibroIvaDto(tipo, desde, hasta, asientos, totalBase, totalCuota);
+        var totalCompensacion = Redondeo.Dos(asientos.Sum(a => a.Compensacion));
+        return new LibroIvaDto(tipo, desde, hasta, asientos, totalBase, totalCuota, totalCompensacion);
+    }
+
+    /// <summary>Qué documento respalda el gasto en el libro de recibidas.</summary>
+    public static string TipoDocumento(GastoDto gasto)
+    {
+        ArgumentNullException.ThrowIfNull(gasto);
+        return gasto.DocumentoExpedido switch
+        {
+            nameof(DocumentoExpedido.ReciboCompensacion) => "Recibo REAGP",
+            nameof(DocumentoExpedido.Autofactura) => "Autofactura",
+            _ => string.IsNullOrWhiteSpace(gasto.NumeroFacturaProveedor) ? "Sin factura" : "Factura",
+        };
     }
 }
 
@@ -73,6 +103,11 @@ public static class ExportadorLibroIvaCsv
     public static string Generar(LibroIvaDto libro)
     {
         ArgumentNullException.ThrowIfNull(libro);
+
+        if (libro.Tipo == TipoLibroIva.Soportado)
+        {
+            return GenerarRecibidas(libro);
+        }
 
         var sb = new StringBuilder();
         sb.AppendLine("Fecha;Documento;Tercero;NIF;Base;Cuota IVA");
@@ -90,6 +125,33 @@ public static class ExportadorLibroIvaCsv
         sb.Append("TOTALES;;;;")
             .Append(Redondeo.Formatear(libro.TotalBase)).Append(';')
             .Append(Redondeo.Formatear(libro.TotalCuota)).Append('\n');
+
+        return sb.ToString();
+    }
+
+    /// <summary>Libro de recibidas: con el tipo de documento, el porcentaje y la compensación del REAGP en su columna.</summary>
+    private static string GenerarRecibidas(LibroIvaDto libro)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Fecha;Documento;Tipo de documento;Tercero;NIF;Base;% IVA o compensación;Cuota IVA;Compensación REAGP");
+
+        foreach (var a in libro.Asientos)
+        {
+            sb.Append(a.Fecha.ToString("dd/MM/yyyy")).Append(';')
+                .Append(Escapar(a.Documento)).Append(';')
+                .Append(Escapar(a.TipoDocumento ?? string.Empty)).Append(';')
+                .Append(Escapar(a.Tercero)).Append(';')
+                .Append(Escapar(a.Nif ?? string.Empty)).Append(';')
+                .Append(Redondeo.Formatear(a.Base)).Append(';')
+                .Append(a.Porcentaje is { } p ? Redondeo.FormatearCompacto(p) : string.Empty).Append(';')
+                .Append(Redondeo.Formatear(a.Cuota)).Append(';')
+                .Append(Redondeo.Formatear(a.Compensacion)).Append('\n');
+        }
+
+        sb.Append("TOTALES;;;;;")
+            .Append(Redondeo.Formatear(libro.TotalBase)).Append(";;")
+            .Append(Redondeo.Formatear(libro.TotalCuota)).Append(';')
+            .Append(Redondeo.Formatear(libro.TotalCompensacion)).Append('\n');
 
         return sb.ToString();
     }

@@ -21,4 +21,10 @@ public interface IConsultaUsoIva
 {
     /// <summary>Para qué vale el código en la empresa; null si no existe o está desactivado.</summary>
     Task<UsoCodigoIva?> UsoAsync(Guid empresaId, string codigo, CancellationToken ct = default);
+
+    /// <summary>
+    /// Los códigos de la empresa que tienen ese uso, activos o no: un informe de un periodo pasado (303, 390, libro de
+    /// IVA, SII) tiene que reconocer también los que se desactivaron después. Sin distinguir mayúsculas.
+    /// </summary>
+    Task<IReadOnlySet<string>> CodigosAsync(Guid empresaId, UsoCodigoIva uso, CancellationToken ct = default);
 }

@@ -187,7 +187,7 @@ public class RetencionesIrpfTests
         var caso = Caso(
             [
                 GastoClave(ProvA, new DateOnly(2026, 2, 1), 1000m, 15m, "G01"),
-                GastoClave(ProvA, new DateOnly(2026, 3, 1), 2000m, 2m, "H02"),
+                GastoClave(ProvA, new DateOnly(2026, 3, 1), 2000m, 2m, "H01"),
             ],
             [Prov(ProvA, "Agrícola Pérez", "11111111H")]);
 
@@ -196,7 +196,7 @@ public class RetencionesIrpfTests
 
         m190.Perceptores.Should().HaveCount(2);
         m190.Perceptores.Should().Contain(p => p.Clave == "G" && p.Subclave == "01" && p.Retenciones == 150m);
-        m190.Perceptores.Should().Contain(p => p.Clave == "H" && p.Subclave == "02" && p.Retenciones == 40m);
+        m190.Perceptores.Should().Contain(p => p.Clave == "H" && p.Subclave == "01" && p.Retenciones == 40m);
         m111.NumeroPerceptores.Should().Be(1);
         m111.Retenciones.Should().Be(190m);
     }
@@ -205,7 +205,7 @@ public class RetencionesIrpfTests
     public async Task El_fichero_190_escribe_la_clave_y_subclave_de_cada_gasto()
     {
         var caso = Caso(
-            [GastoClave(ProvA, new DateOnly(2026, 2, 1), 2000m, 2m, "H02")],
+            [GastoClave(ProvA, new DateOnly(2026, 2, 1), 2000m, 2m, "H01")],
             [Prov(ProvA, "Agrícola Pérez", "11111111H")],
             EmpresaDeclarante());
 
@@ -213,7 +213,7 @@ public class RetencionesIrpfTests
         var p = texto.Split("\r\n")[1];
 
         p[77].Should().Be('H');
-        p.Substring(78, 2).Should().Be("02");
+        p.Substring(78, 2).Should().Be("01", "H01: actividad agrícola o ganadera");
     }
 
     [Fact]

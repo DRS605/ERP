@@ -58,13 +58,13 @@ public static class FiscalAgricultor
         string.Equals(clave?.Clave, "H", StringComparison.Ordinal);
 
     /// <summary>
-    /// Porcentaje de retención de cada subclave H (art. 95.4.2º y 95.6.2º RIRPF): 1 % en módulos y en engorde de
-    /// porcino y avicultura; 2 % en el resto de actividades agrícolas, ganaderas y forestales.
+    /// Porcentaje de retención de cada subclave H (art. 95.4.2º y 95.6.2º RIRPF): 2 % en las actividades agrícolas o
+    /// ganaderas (H01) y forestales (H03); 1 % en el engorde de porcino y avicultura (H02) y en módulos (H04).
     /// </summary>
     public static decimal PorcentajePropuesto(string? codigoClave) => codigoClave switch
     {
-        "H01" or "H03" => 1m,
-        "H02" or "H04" => 2m,
+        "H02" or "H04" => 1m,
+        "H01" or "H03" => 2m,
         _ => 0m,
     };
 }

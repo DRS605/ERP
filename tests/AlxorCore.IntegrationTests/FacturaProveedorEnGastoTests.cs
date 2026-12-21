@@ -244,8 +244,8 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
 
         var claves = (await c.GetFromJsonAsync<List<ClaveResp>>("/impuestos/claves-retencion"))!;
 
-        claves.Select(k => k.Codigo).Should().Contain(["G01", "H02", "ARR"]);
-        claves.Single(k => k.Codigo == "H02").Should().Match<ClaveResp>(k => k.Clave == "H" && k.Subclave == "02" && k.Modelo == 111);
+        claves.Select(k => k.Codigo).Should().Contain(["G01", "H01", "ARR"]);
+        claves.Single(k => k.Codigo == "H01").Should().Match<ClaveResp>(k => k.Clave == "H" && k.Subclave == "01" && k.Modelo == 111);
         claves.Single(k => k.Codigo == "ARR").Modelo.Should().Be(115);
     }
 
@@ -254,11 +254,11 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var arrendador = await ProveedorAsync(c, "Inmuebles Centro SL", "B12345674", 19m, "ARR");
-        var agricultor = await ProveedorAsync(c, "Agrícola Pérez", Ayudas.GenerarNif(), 2m, "H02");
+        var agricultor = await ProveedorAsync(c, "Agrícola Pérez", Ayudas.GenerarNif(), 2m, "H01");
 
         // El gasto del arrendador hereda la clave de la ficha; el del agricultor la trae explícita.
         var alquiler = await GastoAsync(c, new { Concepto = "Alquiler marzo", BaseImponible = 1000m, CodigoIva = "IVA21", PorcentajeIrpf = 19m, Fecha = "2026-03-01", ProveedorId = arrendador, NumeroFacturaProveedor = "ALQ-3" });
-        await GastoAsync(c, new { Concepto = "Fruta", BaseImponible = 2000m, CodigoIva = "IVA10", PorcentajeIrpf = 2m, Fecha = "2026-03-02", ProveedorId = agricultor, NumeroFacturaProveedor = "1", ClaveRetencion = "H02" });
+        await GastoAsync(c, new { Concepto = "Fruta", BaseImponible = 2000m, CodigoIva = "IVA10", PorcentajeIrpf = 2m, Fecha = "2026-03-02", ProveedorId = agricultor, NumeroFacturaProveedor = "1", ClaveRetencion = "H01" });
         alquiler.ClaveRetencion.Should().Be("ARR");
 
         var m115 = (await c.GetFromJsonAsync<Modelo115Resp>("/informes/modelo-115?anio=2026&trimestre=1"))!;
@@ -269,12 +269,12 @@ public sealed class FacturaProveedorEnGastoTests : IClassFixture<FabricaApiPrueb
         m115.Perceptores.Should().ContainSingle(p => p.Nombre == "Inmuebles Centro SL");
         m111.Retenciones.Should().Be(40m);
         m111.NumeroPerceptores.Should().Be(1);
-        m190.Perceptores.Should().ContainSingle().Which.Should().Match<PerceptorResp>(p => p.Clave == "H" && p.Subclave == "02");
+        m190.Perceptores.Should().ContainSingle().Which.Should().Match<PerceptorResp>(p => p.Clave == "H" && p.Subclave == "01");
 
         var fichero = await c.GetAsync("/informes/modelo-190/fichero?anio=2026");
         fichero.StatusCode.Should().Be(HttpStatusCode.OK);
         var registro = Encoding.Latin1.GetString(await fichero.Content.ReadAsByteArrayAsync()).Split("\r\n")[1];
-        registro.Substring(77, 3).Should().Be("H02");
+        registro.Substring(77, 3).Should().Be("H01");
 
         (await c.GetAsync("/informes/modelo-115/csv?anio=2026&trimestre=1")).StatusCode.Should().Be(HttpStatusCode.OK);
     }

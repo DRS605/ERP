@@ -43,12 +43,12 @@ export const REGIMENES_AGRICULTOR: ReadonlyArray<{ valor: RegimenAgricultor; nom
   { valor: "General", nombre: "Régimen general (repercute IVA)", corto: "General" },
 ];
 
-/** Claves de retención de las actividades agrarias (190) y su porcentaje (art. 95 RIRPF). */
+/** Claves de retención de las actividades agrarias (subclaves H del 190) y su porcentaje (art. 95 RIRPF). */
 export const CLAVES_AGRARIAS: ReadonlyArray<{ codigo: string; nombre: string; porcentaje: number }> = [
-  { codigo: "H01", nombre: "Actividades en módulos", porcentaje: 1 },
-  { codigo: "H02", nombre: "Actividad agrícola o ganadera", porcentaje: 2 },
-  { codigo: "H03", nombre: "Engorde de porcino y avicultura", porcentaje: 1 },
-  { codigo: "H04", nombre: "Actividad forestal", porcentaje: 2 },
+  { codigo: "H01", nombre: "Actividad agrícola o ganadera", porcentaje: 2 },
+  { codigo: "H02", nombre: "Engorde de porcino y avicultura", porcentaje: 1 },
+  { codigo: "H03", nombre: "Actividad forestal", porcentaje: 2 },
+  { codigo: "H04", nombre: "Actividades en módulos", porcentaje: 1 },
 ];
 
 /** Porcentaje de retención de una clave agraria (0 si no lo es). */

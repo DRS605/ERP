@@ -131,14 +131,22 @@ public sealed class ConsultaUsoIva : AlxorCore.Nucleo.Aplicacion.IConsultaUsoIva
     {
         var tipos = await _listar.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
         var tipo = tipos.FirstOrDefault(t => t.Activo && string.Equals(t.Codigo, codigo?.Trim(), StringComparison.OrdinalIgnoreCase));
-        return tipo?.Clase switch
-        {
-            null => null,
-            ClaseIva.Ordinario or ClaseIva.CriterioCaja => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Ordinario,
-            ClaseIva.AgriculturaCompensacion => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.CompensacionAgraria,
-            _ => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Otro,
-        };
+        return tipo is null ? null : Uso(tipo.Clase);
     }
+
+    public async Task<IReadOnlySet<string>> CodigosAsync(Guid empresaId, AlxorCore.Nucleo.Aplicacion.UsoCodigoIva uso, CancellationToken ct = default)
+    {
+        var tipos = await _listar.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
+        return tipos.Where(t => Uso(t.Clase) == uso).Select(t => t.Codigo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>El uso de una clase del catálogo.</summary>
+    public static AlxorCore.Nucleo.Aplicacion.UsoCodigoIva Uso(ClaseIva clase) => clase switch
+    {
+        ClaseIva.Ordinario or ClaseIva.CriterioCaja => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Ordinario,
+        ClaseIva.AgriculturaCompensacion => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.CompensacionAgraria,
+        _ => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Otro,
+    };
 }
 
 /// <summary>Caso de uso: crear un tipo de IVA en la empresa.</summary>

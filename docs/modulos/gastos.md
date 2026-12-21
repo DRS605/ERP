@@ -91,8 +91,19 @@ desde el agricultor enlazado a la ficha (ver [Terceros · Agricultores](terceros
   retención, total, lugar de la operación y la conformidad del proveedor («Aceptada el …»).
 - Un gasto anulado se imprime con la marca **ANULADO**; uno sin documento da 409 `gasto.sin_documento`.
 
-**Efectos fiscales.** El 303 (casilla 42), el 390 (casillas 60 y 61), el SII de recibidas (tipo F6 y clave 02 con los
-importes de la compensación) y el libro de recibidas se completan en T7d3b.
+**Efectos fiscales (T7d3b).** La compensación del recibo no es IVA soportado: se deduce aparte (LIVA art. 130 y 134).
+
+| Dónde | Qué hace |
+|---|---|
+| Modelo 303 | La compensación sale en la **casilla 42** («Compensaciones régimen especial A.G. y P.») y no en el IVA deducible. Se informa también la base de esas compras. Ver [informes](informes.md#resúmenes-fiscales-trimestrales-303-y-130). |
+| Modelo 390 | **Casilla 60**: compras que originan compensaciones (la base). **Casilla 61**: compensaciones. |
+| Libro de recibidas | Columna **Tipo de documento** (*Recibo REAGP*, *Autofactura*, *Factura*, *Sin factura*); en el recibo, **cuota de IVA 0** y el importe en **Compensación REAGP**, con el % de la compensación. |
+| SII de recibidas | **TipoFactura F6**, clave de régimen **02** y, por cada tipo, `BaseImponible`, `PorcentCompensacionREAGYP` e `ImporteCompensacionREAGYP` (sin tipo ni cuota de IVA); `CuotaDeducible` = la compensación. |
+| Modelos 111 y 190 | La retención va con la clave H de la ficha del agricultor (`H01` agrícola o ganadera por defecto). La base de retención es el precio, sin la compensación. |
+
+Qué compra es una compensación: la que lleva un **recibo de compensación** o, en las de antes del recibo, la de un tipo de
+IVA del catálogo de clase *compensación agraria* (`REAGP12`, `REAGP105` o uno propio de esa clase, activo o no). Lo decide
+`Informes.Aplicacion.CompensacionesReagp` con el puerto `IConsultaUsoIva.CodigosAsync`.
 
 ## Vencimientos (T6c2a)
 

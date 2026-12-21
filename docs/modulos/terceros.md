@@ -229,7 +229,7 @@ la pestaña Fiscal manda.
   persona física con un NIF de DNI, NIE o K/L/M, y con el de una entidad en atribución de rentas (CIF
   que empieza por E, comunidad de bienes, o J, sociedad civil). Con el de una sociedad, sin NIF o con
   uno extranjero se aplica la de sociedad.
-- Sin retención no se propone clave. Al transportista autónomo en módulos se le retiene el 1 % (H01):
+- Sin retención no se propone clave. Al transportista autónomo en módulos se le retiene el 1 % (H04):
   lo dice la descripción del tipo, pero no se propone porque depende de su régimen de IRPF.
 - La **cuenta de gasto** es orientativa: hoy se muestra en la ficha («su gasto suele ir a la cuenta
   623»). Los gastos se siguen contabilizando por su categoría y las reglas de contabilización; usarla
@@ -1603,14 +1603,14 @@ un mismo NIF pueda ser a la vez agricultor y, p. ej., cliente sin duplicar su id
 |---|---|
 | **Régimen de IVA** | `Reagp` (régimen especial de la agricultura, ganadería y pesca: no repercute IVA, se le paga la **compensación**) o `General` (repercute IVA). En un alta se propone por el NIF: sociedades (A, B, C, D), cooperativas (F) y SAT (V) no pueden estar en el REAGP (art. 124.Dos LIVA) y van a `General`. El REAGP tampoco cabe fuera de la península y Baleares (país distinto de ES o CP de Canarias, Ceuta o Melilla). |
 | **Impuesto** | En el REAGP, un tipo de IVA del catálogo de clase *compensación agraria* (`REAGP12` agrícola o forestal, `REAGP105` ganadera o pesquera); en el general, uno *ordinario* o de *criterio de caja* (`IVA4` frutas y hortalizas, `IVA10` otros productos agrarios). Vacío = el propuesto para su régimen (`REAGP12` o `IVA4`). Se comprueba contra el catálogo de la empresa (puerto `IConsultaUsoIva`) al darlo de alta y al cambiar régimen o impuesto. |
-| **Retención de IRPF** | 0–60 %, con **clave H** del 190: `H01` módulos (1 %), `H02` actividad agrícola o ganadera (2 %), `H03` engorde de porcino y avicultura (1 %), `H04` forestal (2 %). Con retención y sin clave se pone `H02`. En la ficha, elegir la clave propone su porcentaje. |
+| **Retención de IRPF** | 0–60 %, con **clave H** del 190: `H01` actividad agrícola o ganadera (2 %), `H02` engorde de porcino y avicultura (1 %), `H03` forestal (2 %), `H04` módulos (1 %). Con retención y sin clave se pone `H01`. En la ficha, elegir la clave propone su porcentaje. Hasta T7d3b las subclaves estaban corridas una posición; la migración `SubclavesHDel190` traduce las guardadas (ver [modelos de retenciones](modelos-retenciones-irpf.md)). |
 | **Autofacturación desde** | Solo en régimen general: fecha del acuerdo por el que la empresa le expide las facturas (art. 5 RD 1619/2012). En el REAGP siempre se le expide el recibo de compensación. |
 
 Migración `AgricultorCompleto`: añade `regimen`, `codigo_impuesto`, `clave_retencion`,
 `autofacturacion_desde`, `proveedor_id` (índice único filtrado `ux_agricultor_proveedor`),
 `fecha_baja_socio`, `observaciones` y `fecha_baja`. Las bases en uso se rellenan: régimen general con IVA4
-si el NIF es de sociedad, cooperativa o SAT, o el domicilio está fuera del territorio del REAGP; clave `H02`
-si tenía retención; fecha de baja = última modificación si estaba desactivado.
+si el NIF es de sociedad, cooperativa o SAT, o el domicilio está fuera del territorio del REAGP; la clave de
+actividad agrícola o ganadera si tenía retención (hoy `H01`, tras `SubclavesHDel190`); fecha de baja = última modificación si estaba desactivado.
 
 ### Ficha de proveedor con la que se le compra
 

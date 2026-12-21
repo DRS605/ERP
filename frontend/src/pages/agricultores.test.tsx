@@ -33,7 +33,7 @@ const base = {
 } as const;
 const JOAQUIN: Agricultor = {
   ...base, id: "a1", codigo: "1", nombre: "Joaquín Pérez Lloret", nombreComercial: "Huerta Pérez", nifFiscal: "11111111H", sujetoId: "s1",
-  esSocio: true, numeroSocio: "007", regimen: "Reagp", codigoImpuesto: "REAGP12", porcentajeIrpfDefecto: 2, claveRetencion: "H02",
+  esSocio: true, numeroSocio: "007", regimen: "Reagp", codigoImpuesto: "REAGP12", porcentajeIrpfDefecto: 2, claveRetencion: "H01",
   proveedorId: null, proveedorCodigo: null, proveedorNombre: null, proveedorActivo: null,
 };
 const SAT: Agricultor = {
@@ -93,8 +93,8 @@ describe("Agricultor: reglas fiscales en la ficha", () => {
     expect(fueraDelTerritorioReagp("ES", "52001")).toBe(true);
     expect(fueraDelTerritorioReagp("PT", "")).toBe(true);
     expect(fueraDelTerritorioReagp("ES", "07001")).toBe(false);
-    expect(porcentajeDeClave("H01")).toBe(1);
-    expect(porcentajeDeClave("H04")).toBe(2);
+    expect(porcentajeDeClave("H04")).toBe(1);
+    expect(porcentajeDeClave("H03")).toBe(2);
     expect(porcentajeDeClave("G01")).toBe(0);
   });
 });
@@ -112,7 +112,7 @@ describe("Agricultores: lista y ficha", () => {
     montar();
     const joaquin = (await screen.findByText("Joaquín Pérez Lloret", { selector: "strong" })).closest("tr")!;
     expect(joaquin.textContent).toContain("REAGP · REAGP12");
-    expect(joaquin.textContent).toContain("2% · H02");
+    expect(joaquin.textContent).toContain("2% · H01");
     expect(joaquin.textContent).toContain("Socio 007");
     const sat = screen.getByText("SAT Hortícola del Turia", { selector: "strong" }).closest("tr")!;
     expect(sat.textContent).toContain("General · IVA4");
@@ -134,7 +134,7 @@ describe("Agricultores: lista y ficha", () => {
     expect(opciones("Compensación")).toEqual(["El de su régimen (REAGP12)", "REAGP12 · REAGP agrícola", "REAGP105 · REAGP ganadería y pesca"]);
     expect(screen.queryByLabelText("Autofacturación desde")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Clave de retención (190)"), { target: { value: "H01" } });
+    fireEvent.change(screen.getByLabelText("Clave de retención (190)"), { target: { value: "H04" } });
     expect(screen.getByLabelText("Retención de IRPF (%)")).toHaveValue("1");
 
     // En régimen general repercute IVA: la compensación ya no vale y se vuelve al propuesto.
@@ -153,7 +153,7 @@ describe("Agricultores: lista y ficha", () => {
     const [ruta, cuerpo] = put.mock.calls[0];
     expect(ruta).toBe("/agricultores/a1");
     expect(cuerpo).toMatchObject({
-      regimen: "General", codigoImpuesto: null, claveRetencion: "H01", porcentajeIrpfDefecto: 1, autofacturacionDesde: "2026-01-01",
+      regimen: "General", codigoImpuesto: null, claveRetencion: "H04", porcentajeIrpfDefecto: 1, autofacturacionDesde: "2026-01-01",
       esSocio: true, numeroSocio: "007", fechaBajaSocio: "2026-12-31", observaciones: "Entrega en el almacén de Silla",
     });
     expect(cuerpo).not.toHaveProperty("activo");
@@ -283,7 +283,7 @@ describe("Proveedor con el que se le compra a un agricultor", () => {
   it("su parte fiscal no se edita en la ficha del proveedor", async () => {
     const proveedor: Proveedor = {
       id: "p1", codigo: "40", nombre: "Joaquín Pérez Lloret", nifFiscal: "11111111H", email: null, poblacion: "Catarroja", provincia: "Valencia",
-      porcentajeIrpfDefecto: 2, claveRetencion: "H02", activo: true, esAcreedor: false, regimenIva: "Agricultura", codigoIvaDefecto: "REAGP12",
+      porcentajeIrpfDefecto: 2, claveRetencion: "H01", activo: true, esAcreedor: false, regimenIva: "Agricultura", codigoIvaDefecto: "REAGP12",
       agricultorId: "a1", agricultorNombre: "Joaquín Pérez Lloret",
     };
     render(

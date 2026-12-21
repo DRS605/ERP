@@ -49,8 +49,9 @@ el bloque fiscal:
 - **Criterio de caja (RECC)**: repercute IVA al tipo ordinario con su mención; el **diferimiento del
   devengo al cobro** (libros y modelo 303) se tratará en el bloque fiscal.
 - **Agricultura, ganadería y pesca (REAGP)**: la **compensación a tanto alzado** (12 % / 10,5 %) se
-  añade al importe y se estampa la mención; su tratamiento diferenciado en libros y modelo 303 llega
-  con el bloque fiscal.
+  añade al importe y se estampa la mención. Desde T7d3b, en las compras al agricultor va a la casilla 42
+  del 303, a las 60 y 61 del 390, a su columna del libro de recibidas y al SII como F6 con clave 02
+  (ver [gastos](modulos/gastos.md)).
 - **Ventanilla única (OSS)**: repercute el **IVA del país de destino** con su mención; el modelo 369
   y la selección automática del tipo por país llegan con el bloque fiscal.
 

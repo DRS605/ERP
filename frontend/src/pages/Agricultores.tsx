@@ -67,7 +67,7 @@ export function Agricultores() {
         </>
       ),
     },
-    { clave: "irpf", titulo: "IRPF", numerica: true, render: (a) => (a.porcentajeIrpfDefecto ? `${a.porcentajeIrpfDefecto}% · ${a.claveRetencion ?? "H02"}` : "—") },
+    { clave: "irpf", titulo: "IRPF", numerica: true, render: (a) => (a.porcentajeIrpfDefecto ? `${a.porcentajeIrpfDefecto}% · ${a.claveRetencion ?? "H01"}` : "—") },
     {
       clave: "proveedor",
       titulo: "Se le compra con",

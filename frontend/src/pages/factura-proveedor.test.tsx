@@ -13,7 +13,7 @@ import { PedidosCompra } from "./PedidosCompra";
 
 const CLAVES = [
   { codigo: "G01", clave: "G", subclave: "01", modelo: 111, nombre: "Actividad profesional: tipo general" },
-  { codigo: "H02", clave: "H", subclave: "02", modelo: 111, nombre: "Actividad agrícola o ganadera (2 %)" },
+  { codigo: "H01", clave: "H", subclave: "01", modelo: 111, nombre: "Actividad agrícola o ganadera (2 %)" },
   { codigo: "ARR", clave: "ARR", subclave: "", modelo: 115, nombre: "Arrendamiento de inmueble urbano (modelo 115)" },
 ];
 const PROVEEDORES = [
@@ -113,11 +113,11 @@ describe("Factura del proveedor y clave de retención", () => {
     montar(Proveedores);
     fireEvent.doubleClick(await screen.findByText("Sin NIF SL"));
     fireEvent.click(screen.getByRole("tab", { name: "Fiscal" }));
-    await waitFor(() => expect(screen.getAllByRole("option", { name: /H02/ }).length).toBeGreaterThan(0));
-    cambiar("Clave de retención", "H02");
+    await waitFor(() => expect(screen.getAllByRole("option", { name: /H01/ }).length).toBeGreaterThan(0));
+    cambiar("Clave de retención", "H01");
     fireEvent.click(screen.getByText("Guardar"));
 
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/proveedores/pr2", expect.objectContaining({ claveRetencion: "H02" })));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/proveedores/pr2", expect.objectContaining({ claveRetencion: "H01" })));
   });
 
   it("facturar un pedido pide el nº y la fecha de la factura del proveedor", async () => {

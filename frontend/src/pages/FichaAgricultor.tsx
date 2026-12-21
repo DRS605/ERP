@@ -395,7 +395,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
             </Campo>
             <Campo etiqueta="Clave de retención (190)" id="ag_clave" ancho={4}>
               <select id="ag_clave" value={form.claveRetencion} onChange={(e) => setClave(e.target.value)}>
-                <option value="">{irpf > 0 ? "H02 · Actividad agrícola o ganadera (por defecto)" : "Sin retención"}</option>
+                <option value="">{irpf > 0 ? "H01 · Actividad agrícola o ganadera (por defecto)" : "Sin retención"}</option>
                 {CLAVES_AGRARIAS.map((c) => (
                   <option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre} ({c.porcentaje} %)</option>
                 ))}

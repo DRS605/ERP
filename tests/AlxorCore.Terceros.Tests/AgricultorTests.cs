@@ -152,7 +152,7 @@ public class AgricultorTests
 
         a.EstablecerFiscal(RegimenAgricultor.Reagp, null, null, null).EsCorrecto.Should().BeTrue();
 
-        a.ClaveRetencion.Should().Be("H02");
+        a.ClaveRetencion.Should().Be("H01");
     }
 
     [Fact]
@@ -166,9 +166,9 @@ public class AgricultorTests
     }
 
     [Theory]
-    [InlineData("h03", "H03")]
+    [InlineData("h02", "H02")]
+    [InlineData("H03", "H03")]
     [InlineData("H04", "H04")]
-    [InlineData("H01", "H01")]
     public void Admite_las_claves_agrarias(string clave, string esperada)
     {
         var a = Crear();
@@ -294,10 +294,10 @@ public class AgricultorTests
     }
 
     [Theory]
-    [InlineData("H01", 1)]
-    [InlineData("H02", 2)]
-    [InlineData("H03", 1)]
-    [InlineData("H04", 2)]
+    [InlineData("H04", 1)]
+    [InlineData("H01", 2)]
+    [InlineData("H02", 1)]
+    [InlineData("H03", 2)]
     [InlineData(null, 0)]
     public void Propone_el_porcentaje_de_cada_clave_agraria(string? clave, decimal porcentaje)
     {
@@ -328,12 +328,12 @@ public class ProveedorDeAgricultorTests
         var p = Proveedor.Crear(Guid.NewGuid(), "Joaquín Pérez", "11111111H", null, Direccion.Vacia, 0m, FormaPago.NoIndicada, Reloj).Valor;
         p.EstablecerFiscal(RegimenIvaProveedor.General, "IVA10", criterioCaja: true, excluirModelo347: true);
 
-        p.AplicarFiscalDeAgricultor(RegimenIvaProveedor.Agricultura, "REAGP12", 2m, "H02", Reloj).EsCorrecto.Should().BeTrue();
+        p.AplicarFiscalDeAgricultor(RegimenIvaProveedor.Agricultura, "REAGP12", 2m, "H01", Reloj).EsCorrecto.Should().BeTrue();
 
         p.RegimenIva.Should().Be(RegimenIvaProveedor.Agricultura);
         p.CodigoIvaDefecto.Should().Be("REAGP12");
         p.PorcentajeIrpfDefecto.Should().Be(2m);
-        p.ClaveRetencion.Should().Be("H02");
+        p.ClaveRetencion.Should().Be("H01");
         p.CriterioCaja.Should().BeFalse();
         p.ExcluirModelo347.Should().BeTrue();
     }
@@ -343,7 +343,7 @@ public class ProveedorDeAgricultorTests
     {
         var p = Proveedor.Crear(Guid.NewGuid(), "Joaquín Pérez", "11111111H", null, Direccion.Vacia, 0m, FormaPago.NoIndicada, Reloj).Valor;
 
-        p.AplicarFiscalDeAgricultor(RegimenIvaProveedor.Agricultura, "REAGP12", 70m, "H02", Reloj).Error.Codigo.Should().Be("proveedor.irpf_invalido");
+        p.AplicarFiscalDeAgricultor(RegimenIvaProveedor.Agricultura, "REAGP12", 70m, "H01", Reloj).Error.Codigo.Should().Be("proveedor.irpf_invalido");
     }
 
     [Fact]

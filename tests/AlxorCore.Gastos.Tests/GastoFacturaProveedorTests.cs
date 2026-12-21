@@ -81,7 +81,7 @@ public sealed class GastoFacturaProveedorTests
     {
         var g = Nuevo();
 
-        g.EstablecerClaveRetencion("H02").EsCorrecto.Should().BeTrue();
+        g.EstablecerClaveRetencion("H01").EsCorrecto.Should().BeTrue();
 
         g.ClaveRetencion.Should().BeNull();
     }

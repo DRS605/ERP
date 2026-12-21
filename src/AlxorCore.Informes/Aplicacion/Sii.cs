@@ -3,6 +3,8 @@ using System.Text;
 using System.Xml;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Gastos.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -40,13 +42,16 @@ public sealed class GenerarSii
     private readonly IConsultaEmpresas _empresas;
 
     private readonly IConsultaProveedores? _proveedores;
+    private readonly IConsultaUsoIva? _usoIva;
 
-    public GenerarSii(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaEmpresas empresas, IConsultaProveedores? proveedores = null)
+    public GenerarSii(
+        IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaEmpresas empresas, IConsultaProveedores? proveedores = null, IConsultaUsoIva? usoIva = null)
     {
         _facturas = facturas;
         _gastos = gastos;
         _empresas = empresas;
         _proveedores = proveedores;
+        _usoIva = usoIva;
     }
 
     public async Task<Resultado<string>> EjecutarAsync(Guid empresaId, TipoLibroSii tipo, int ejercicio, int periodo, CancellationToken ct = default)
@@ -105,8 +110,11 @@ public sealed class GenerarSii
                 }
             }
 
+            // Las compras a agricultores del REAGP llevan la compensación, no IVA: van como F6 con clave 02.
+            var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
             EscribirRecibidas(w, empresa, ejercicio, periodoTexto,
-                FacturasRecibidas.Agrupar(gastos, g => g.ProveedorId is { } id && fichas.TryGetValue(id, out var f) ? FacturasRecibidas.ClaveRegimen(f) : "01"));
+                FacturasRecibidas.Agrupar(gastos, g => g.ProveedorId is { } id && fichas.TryGetValue(id, out var f) ? FacturasRecibidas.ClaveRegimen(f) : "01",
+                    compensaciones.Es));
         }
 
         w.WriteEndDocument();
@@ -204,14 +212,16 @@ public sealed class GenerarSii
 
             w.WriteStartElement("IDFactura", NsLr);
             w.WriteStartElement("IDEmisorFactura", NsLr);
-            EscribirIdentificacion(w, f.Nif);
+            // El recibo de compensación lo expide la propia empresa (LIVA art. 130): su NIF va como emisor y el
+            // agricultor, como contraparte. A confirmar con la validación de la AEAT al conectar el envío.
+            EscribirIdentificacion(w, f.ExpedidaPorElTitular ? empresa.Nif : f.Nif);
             w.WriteEndElement();
             w.WriteElementString("NumSerieFacturaEmisor", NsLr, f.Numero);
             w.WriteElementString("FechaExpedicionFacturaEmisor", NsLr, f.Fecha.ToString("dd-MM-yyyy", Inv));
             w.WriteEndElement();
 
             w.WriteStartElement("FacturaRecibida", NsLr);
-            w.WriteElementString("TipoFactura", NsLr, "F1");
+            w.WriteElementString("TipoFactura", NsLr, f.TipoFactura);
             w.WriteElementString("ClaveRegimenEspecialOTrascendencia", NsLr, f.ClaveRegimen);
             w.WriteElementString("ImporteTotal", NsLr, Importe(f.ImporteTotal));
             w.WriteElementString("DescripcionOperacion", NsLr, f.Descripcion);
@@ -221,9 +231,21 @@ public sealed class GenerarSii
             foreach (var tipo in f.Tipos)
             {
                 w.WriteStartElement("DetalleIVA", NsLr);
-                w.WriteElementString("TipoImpositivo", NsLr, tipo.Porcentaje.ToString("0.##", Inv));
-                w.WriteElementString("BaseImponible", NsLr, Importe(tipo.Base));
-                w.WriteElementString("CuotaSoportada", NsLr, Importe(tipo.Cuota));
+                if (tipo.Compensacion)
+                {
+                    // Compensación del REAGP: base (el precio pagado), porcentaje e importe de la compensación;
+                    // sin tipo impositivo ni cuota soportada.
+                    w.WriteElementString("BaseImponible", NsLr, Importe(tipo.Base));
+                    w.WriteElementString("PorcentCompensacionREAGYP", NsLr, tipo.Porcentaje.ToString("0.##", Inv));
+                    w.WriteElementString("ImporteCompensacionREAGYP", NsLr, Importe(tipo.Cuota));
+                }
+                else
+                {
+                    w.WriteElementString("TipoImpositivo", NsLr, tipo.Porcentaje.ToString("0.##", Inv));
+                    w.WriteElementString("BaseImponible", NsLr, Importe(tipo.Base));
+                    w.WriteElementString("CuotaSoportada", NsLr, Importe(tipo.Cuota));
+                }
+
                 w.WriteEndElement();
             }
 
@@ -301,17 +323,29 @@ public sealed class GenerarSii
     private static string Importe(decimal valor) => Redondeo.Dos(valor).ToString("0.00", Inv);
 }
 
-/// <summary>Un tipo de IVA de una factura recibida: porcentaje, base y cuota.</summary>
-public sealed record TipoIvaRecibida(decimal Porcentaje, decimal Base, decimal Cuota);
+/// <summary>
+/// Un tipo de IVA de una factura recibida: porcentaje, base y cuota. Con <paramref name="Compensacion"/>, es la
+/// compensación del REAGP: el porcentaje es el de la compensación (12 o 10,5) y la cuota, su importe.
+/// </summary>
+public sealed record TipoIvaRecibida(decimal Porcentaje, decimal Base, decimal Cuota, bool Compensacion = false);
 
 /// <summary>
 /// Una factura recibida tal como va al SII: la identifican el NIF del proveedor, su nº y su fecha, y
 /// agrupa los gastos registrados con esos datos (uno por tipo de IVA, como los de una importación).
 /// </summary>
 /// <param name="ClaveRegimen">Clave de régimen especial o trascendencia (L3.2): 01 general, 02 REAGP, 07 criterio de caja, 09 adquisición intracomunitaria.</param>
+/// <param name="ExpedidaPorElTitular">El documento lo expidió la empresa (recibo de compensación): su NIF va como emisor.</param>
 public sealed record FacturaRecibidaSii(
     string Nif, string Numero, DateOnly Fecha, string Proveedor, string Descripcion,
-    IReadOnlyList<TipoIvaRecibida> Tipos, decimal ImporteTotal, decimal CuotaDeducible, string ClaveRegimen = "01");
+    IReadOnlyList<TipoIvaRecibida> Tipos, decimal ImporteTotal, decimal CuotaDeducible, string ClaveRegimen = "01",
+    bool ExpedidaPorElTitular = false)
+{
+    /// <summary>¿Es un recibo del REAGP (todo lo pagado es compensación)?</summary>
+    public bool EsCompensacionReagp => Tipos.Count > 0 && Tipos.All(t => t.Compensacion);
+
+    /// <summary>Tipo de factura (L2_RECI): F6 (justificante contable: el recibo del REAGP) o F1 (factura).</summary>
+    public string TipoFactura => EsCompensacionReagp ? "F6" : "F1";
+}
 
 /// <summary>Agrupa los gastos en facturas recibidas para el SII.</summary>
 public static class FacturasRecibidas
@@ -324,30 +358,40 @@ public static class FacturasRecibidas
 
     /// <summary>
     /// Agrupa por (NIF, nº, fecha). Los gastos deben traer nº y NIF. El importe total es la suma de bases
-    /// y cuotas (la retención de IRPF no forma parte del IVA de la factura).
+    /// y cuotas (la retención de IRPF no forma parte del IVA de la factura). Los gastos que
+    /// <paramref name="esCompensacion"/> reconoce llevan la compensación del REAGP: un recibo hecho solo de
+    /// ellos es F6 con clave 02, y la compensación es deducible.
     /// </summary>
-    public static IReadOnlyList<FacturaRecibidaSii> Agrupar(IEnumerable<GastoDto> gastos, Func<GastoDto, string>? claveRegimen = null)
+    public static IReadOnlyList<FacturaRecibidaSii> Agrupar(
+        IEnumerable<GastoDto> gastos, Func<GastoDto, string>? claveRegimen = null, Func<GastoDto, bool>? esCompensacion = null)
     {
         ArgumentNullException.ThrowIfNull(gastos);
+        bool Compensa(GastoDto g) => esCompensacion?.Invoke(g) ?? false;
         return gastos
             .GroupBy(g => (Nif: g.ProveedorNif!.Trim().ToUpperInvariant(), Numero: g.NumeroFacturaProveedor!.Trim(), g.Fecha))
             .Select(grupo =>
             {
                 var primero = grupo.First();
                 var tipos = grupo
-                    .GroupBy(g => g.PorcentajeIva)
-                    .OrderByDescending(t => t.Key)
-                    .Select(t => new TipoIvaRecibida(t.Key, Redondeo.Dos(t.Sum(x => x.BaseImponible)), Redondeo.Dos(t.Sum(x => x.CuotaIva))))
+                    .GroupBy(g => (g.PorcentajeIva, Compensacion: Compensa(g)))
+                    .OrderBy(t => t.Key.Compensacion).ThenByDescending(t => t.Key.PorcentajeIva)
+                    .Select(t => new TipoIvaRecibida(t.Key.PorcentajeIva, Redondeo.Dos(t.Sum(x => x.BaseImponible)), Redondeo.Dos(t.Sum(x => x.CuotaIva)), t.Key.Compensacion))
                     .ToList();
                 var proveedor = Recortar(string.IsNullOrWhiteSpace(primero.ProveedorTexto) ? grupo.Key.Nif : primero.ProveedorTexto!, LongitudMaximaNombre);
                 var descripcion = Recortar(string.Join(" · ", grupo.Select(g => g.Concepto).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct()), LongitudMaximaDescripcion);
+                var reagp = tipos.All(t => t.Compensacion);
                 return new FacturaRecibidaSii(
                     grupo.Key.Nif, grupo.Key.Numero, grupo.Key.Fecha, proveedor, descripcion.Length == 0 ? "Gasto" : descripcion, tipos,
-                    Redondeo.Dos(tipos.Sum(t => t.Base + t.Cuota)), Redondeo.Dos(tipos.Sum(t => t.Cuota)), claveRegimen?.Invoke(primero) ?? "01");
+                    Redondeo.Dos(tipos.Sum(t => t.Base + t.Cuota)), Redondeo.Dos(tipos.Sum(t => t.Cuota)),
+                    reagp ? ClaveReagp : claveRegimen?.Invoke(primero) ?? "01",
+                    grupo.Any(g => g.DocumentoExpedido == nameof(DocumentoExpedido.ReciboCompensacion)));
             })
             .OrderBy(f => f.Fecha).ThenBy(f => f.Nif, StringComparer.Ordinal).ThenBy(f => f.Numero, StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>Clave de régimen (L3.2) del régimen especial de la agricultura, ganadería y pesca.</summary>
+    public const string ClaveReagp = "02";
 
     /// <summary>
     /// Clave de régimen (L3.2) de las facturas de un proveedor según su ficha: 07 si está en el criterio de

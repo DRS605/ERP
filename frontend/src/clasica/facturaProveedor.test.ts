@@ -6,7 +6,7 @@ import { cargarInterfazClasica, type InterfazClasica } from "../test/interfazCla
 
 const CLAVES = [
   { codigo: "G01", clave: "G", subclave: "01", modelo: 111, nombre: "Actividad profesional: tipo general" },
-  { codigo: "H02", clave: "H", subclave: "02", modelo: 111, nombre: "Actividad agrícola o ganadera (2 %)" },
+  { codigo: "H01", clave: "H", subclave: "01", modelo: 111, nombre: "Actividad agrícola o ganadera (2 %)" },
   { codigo: "ARR", clave: "ARR", subclave: "", modelo: 115, nombre: "Arrendamiento de inmueble urbano (modelo 115)" },
 ];
 const PROVEEDORES = [{ id: "pr1", nombre: "Inmuebles Centro SL", nifFiscal: "B12345674", nifIva: null, porcentajeIrpfDefecto: 19, claveRetencion: "ARR" }];
@@ -41,7 +41,7 @@ describe("Interfaz clásica: factura del proveedor y clave de retención", () =>
     ui.responder("/gastos", (p) => (p.metodo === "POST" ? { estado: 201, cuerpo: { id: "g1" } } : { cuerpo: [] }));
     await ui.win.modalGasto();
     expect(ui.tituloModal()).toBe("Nuevo gasto");
-    expect([...(campo("g_clave") as HTMLSelectElement).options].map((o) => o.value)).toEqual(["G01", "H02", "ARR"]);
+    expect([...(campo("g_clave") as HTMLSelectElement).options].map((o) => o.value)).toEqual(["G01", "H01", "ARR"]);
 
     poner("g_conc", "Alquiler marzo");
     poner("g_prov", "pr1");
@@ -93,7 +93,7 @@ describe("Interfaz clásica: factura del proveedor y clave de retención", () =>
     ui.ejecutar("trimSel=1");
     const html = ui.win.panelRetenciones(
       { numeroPerceptores: 2, basePercepciones: 1500, retenciones: 225, totalAIngresar: 225 },
-      { perceptores: [{ clave: "H", subclave: "02", nombre: "Agrícola Pérez", nif: "11111111H", basePercepciones: 2000, retenciones: 40 }], perceptoresSinNif: [], totalPercepciones: 2000, totalRetenciones: 40 },
+      { perceptores: [{ clave: "H", subclave: "01", nombre: "Agrícola Pérez", nif: "11111111H", basePercepciones: 2000, retenciones: 40 }], perceptoresSinNif: [], totalPercepciones: 2000, totalRetenciones: 40 },
       2026,
       { numeroPerceptores: 1, baseRetenciones: 1000, retenciones: 190, totalAIngresar: 190, perceptores: [] },
     ) as string;
@@ -102,7 +102,7 @@ describe("Interfaz clásica: factura del proveedor y clave de retención", () =>
     const texto = div.textContent!.replace(/\s+/g, " ");
 
     expect(texto).toContain("Modelo 115 · Alquileres");
-    expect(texto).toContain("Clave H02");
+    expect(texto).toContain("Clave H01");
     expect(texto).toMatch(/Nº de perceptores\s*2(?!,)/);
     expect(texto).not.toMatch(/Nº de perceptores\s*2,00/);
     expect([...div.querySelectorAll("button")].map((b) => b.textContent)).toContain("↓ CSV 115");

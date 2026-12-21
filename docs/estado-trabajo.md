@@ -1295,6 +1295,35 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     `DocumentosCompraEndpointsTests` (9); React `documentos-compra.test.tsx` (10) y `agricultores.test.tsx` (+3).
   - *Sigue:* T7d3b, efectos fiscales: 303 casilla 42, 390 casillas 60 y 61, SII de recibidas F6 con clave 02 y
     los importes de la compensación, libro de recibidas, y comprobar las claves H en el 111 y el 190.
+- **T7d3b · Efectos fiscales del REAGP y subclaves H del 190.**
+  - *Antes:*
+    - la compensación pagada al agricultor se sumaba al IVA soportado: el 303 y el 390 no tenían las casillas 42,
+      60 y 61, y el libro de recibidas la daba como cuota de IVA;
+    - el SII de recibidas enviaba el recibo como factura F1 con tipo y cuota de IVA;
+    - el libro de recibidas no decía qué documento era (factura, recibo, autofactura);
+    - las subclaves H estaban corridas una posición: el agricultor salía en el 190 con la subclave H02
+      (porcino y avicultura) en vez de H01, y el transportista en módulos con H01 en vez de H04.
+  - *Ahora:*
+    - **Qué es compensación** (`CompensacionesReagp`): el gasto con recibo o, antes del recibo, el de un tipo de
+      IVA de clase *compensación agraria* del catálogo (puerto `IConsultaUsoIva.CodigosAsync`).
+    - **303**: casilla 42 y base de esas compras, fuera del IVA deducible; total a deducir. **390**: casillas 60 y
+      61. CSV de ambos con sus filas.
+    - **Libro de recibidas**: tipo de documento, % de IVA o compensación, cuota 0 y columna de la compensación con
+      su total; pantalla y CSV.
+    - **SII de recibidas**: F6 con clave 02, `BaseImponible`, `PorcentCompensacionREAGYP` e
+      `ImporteCompensacionREAGYP`; el recibo con la empresa como emisor (a confirmar con la AEAT).
+    - **111 y 190**: subclaves H01–H04 del diseño de registro de la AEAT (H01 agrícola o ganadera, H02 porcino y
+      avicultura, H03 forestal, H04 módulos); migración `SubclavesHDel190` en proveedores, agricultores y gastos;
+      la ficha del agricultor propone H01. La retención se calcula sobre el precio, sin la compensación.
+    - **Pantallas**: React (303, 390 y libro de recibidas con sus columnas; los porcentajes sin decimales de
+      relleno y las cifras sin partir) y clásica (paneles del 303 y del 390, indicador «IVA soportado» de Gastos).
+    - **Demo**: la del agricultor pasa a H01 y la del ganadero de porcino a H02.
+  - *Tests:* unitarios `CompensacionesReagpTests` (9), `Modelo347CalculoTests` (+1), `ClaveRetencionTests` (+1) y
+    las de retenciones con las subclaves nuevas; integración `ReagpFiscalEndpointsTests` (5); React
+    `informes.test.tsx` (+4).
+  - *Abierto:* quién figura como emisor del recibo en el SII (hoy la empresa) y si la base de retención excluye la
+    compensación (hoy sí): a confirmar con la validación de la AEAT y la gestoría. No hay prorrata.
+  - *Sigue:* T7e, informe de riesgo, maestro de entidades bancarias e informes de terceros.
 
 ## Hecho y pusheado (últimos incrementos)
 

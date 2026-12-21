@@ -15,7 +15,7 @@ const TIPOS_IVA = [
 const PROVEEDORES = [
   { id: "p1", nombre: "Transportes Reducido SL", nifFiscal: "B12345674", porcentajeIrpfDefecto: 0, regimenIva: "General", codigoIvaDefecto: "IVA10" },
   { id: "p2", nombre: "Maschinen GmbH", nifIva: "DE123456789", porcentajeIrpfDefecto: 0, regimenIva: "Intracomunitario", incoterm: "FCA", portes: "Debidos", plazoEntregaDias: 21 },
-  { id: "p3", nombre: "Joaquín Pérez", nifFiscal: "11111111H", porcentajeIrpfDefecto: 2, claveRetencion: "H02", regimenIva: "Agricultura" },
+  { id: "p3", nombre: "Joaquín Pérez", nifFiscal: "11111111H", porcentajeIrpfDefecto: 2, claveRetencion: "H01", regimenIva: "Agricultura" },
   { id: "p4", nombre: "Papelería Turia SL", nifFiscal: "A11111119", porcentajeIrpfDefecto: 0, regimenIva: "General", codigoIvaDefecto: "IVA21", pedidoMinimo: 60, portes: "Pagados" },
 ];
 
@@ -38,7 +38,7 @@ describe("Interfaz clásica: IVA y condiciones de compra del proveedor", () => {
     ui.iniciarSesion();
     ui.responder("/tipos-iva", { cuerpo: TIPOS_IVA });
     ui.responder("/proveedores", { cuerpo: PROVEEDORES });
-    ui.responder("/impuestos/claves-retencion", { cuerpo: [{ codigo: "G01", nombre: "Profesional", modelo: 111 }, { codigo: "H02", nombre: "Agrícola", modelo: 111 }] });
+    ui.responder("/impuestos/claves-retencion", { cuerpo: [{ codigo: "G01", nombre: "Profesional", modelo: 111 }, { codigo: "H01", nombre: "Agrícola", modelo: 111 }] });
   });
   afterEach(() => ui.cerrar());
 
@@ -55,7 +55,7 @@ describe("Interfaz clásica: IVA y condiciones de compra del proveedor", () => {
     poner("g_prov", "p3");
     expect(campo("g_iva").value).toBe("REAGP12");
     expect(campo("g_irpf").value).toBe("2");
-    expect(campo("g_clave").value).toBe("H02");
+    expect(campo("g_clave").value).toBe("H01");
     poner("g_prov", "p2");
     expect(campo("g_iva").value).toBe("INTRA");
     expect(campo("g_irpf").value).toBe("0");

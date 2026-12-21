@@ -167,4 +167,33 @@ public class Modelo347CalculoTests
         registros[0].Substring(135, 9).Should().Be("000000003");
         registros.Skip(1).Select(r => r.Substring(17, 9)).Should().BeEquivalentTo(["B11111111", "B33333333", "B55555555"]);
     }
+
+    [Fact]
+    public async Task El_390_separa_las_compras_al_REAGP_en_las_casillas_60_y_61()
+    {
+        // Sin catálogo de IVA conectado valen los códigos de compensación estándar (REAGP12, REAGP105).
+        var caso = new GenerarDeclaracionAnual(
+            new FakeFacturas([Factura(Nacional, Enero, 3000m, 630m, 0m, 3630m)]),
+            new FakeGastos([
+                Gasto(ProvNacional.Id, Mayo, 1000m, 210m, 0m),
+                Gasto(null, Mayo, 2000m, 240m, 0m, "Joaquín Pérez Lloret", "11111111H") with { CodigoIva = "REAGP12", PorcentajeIva = 12m },
+            ]),
+            new FakeClientes([Nacional]),
+            new FakeProveedores([ProvNacional]),
+            new FakeEmpresas(null));
+
+        var m = (await caso.EjecutarAsync(Empresa, 2026)).Modelo390;
+
+        m.IvaDeducibleBase.Should().Be(1000m);
+        m.IvaDeducibleCuota.Should().Be(210m);
+        m.ComprasReagpBase.Should().Be(2000m, "casilla 60");
+        m.CompensacionesReagp.Should().Be(240m, "casilla 61");
+        m.TotalADeducir.Should().Be(450m);
+        m.Resultado.Should().Be(180m);
+
+        var csv = ExportadorModelosCsv.Modelo390(m);
+        csv.Should().Contain("Compras que originan compensaciones REAGP (casilla 60);2.000,00")
+            .And.Contain("Compensaciones REAGP (casilla 61);240,00")
+            .And.Contain("Total a deducir;450,00");
+    }
 }

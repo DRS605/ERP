@@ -112,7 +112,7 @@ function respuesta(ruta: string) {
   if (ruta === "/zonas-reparto") return Promise.resolve([{ id: "z1", nombre: "Centro", codigo: "Z1", activa: true }]);
   if (ruta.startsWith("/formas-pago")) return Promise.resolve([{ id: "fp1", nombre: "Recibo 30 días", activo: true }]);
   if (ruta === "/tipos-tercero") return Promise.resolve([{ id: "t1", nombre: "Mayorista", ambito: "Cliente", activo: true }]);
-  if (ruta === "/impuestos/claves-retencion") return Promise.resolve([{ codigo: "H02", nombre: "Agricultura", modelo: 111 }]);
+  if (ruta === "/impuestos/claves-retencion") return Promise.resolve([{ codigo: "H01", nombre: "Agricultura", modelo: 111 }]);
   if (ruta === "/tipos-iva") return Promise.resolve(TIPOS_IVA);
   if (ruta === "/transportistas") return Promise.resolve([{ id: "tr1", nombre: "Transportes Turia", activo: true }]);
   if (ruta === "/proveedores/tipos-acreedor") return Promise.resolve(TIPOS_ACREEDOR);

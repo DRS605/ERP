@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
@@ -9,13 +10,23 @@ namespace AlxorCore.Informes.Aplicacion;
 /// <summary>
 /// Resumen del <b>modelo 390</b> (declaración-resumen anual del IVA): es la suma de los cuatro
 /// trimestres del modelo 303 del ejercicio. IVA devengado (repercutido en las facturas emitidas del
-/// año) menos IVA deducible (soportado en los gastos del año).
+/// año) menos lo deducible: el IVA soportado en los gastos del año y, aparte, las compensaciones del REAGP.
 /// </summary>
+/// <param name="IvaDeducibleBase">Base de los gastos del año con IVA (sin las compras con compensación).</param>
+/// <param name="IvaDeducibleCuota">IVA soportado de esos gastos.</param>
+/// <param name="Resultado">IVA devengado menos el total a deducir (IVA soportado + compensaciones).</param>
+/// <param name="ComprasReagpBase">Casilla 60: importe de las compras a agricultores del REAGP que originan las compensaciones.</param>
+/// <param name="CompensacionesReagp">Casilla 61: compensaciones satisfechas en el año (sin prorrata: la empresa deduce el 100 %).</param>
 public sealed record Modelo390Dto(
     int Anio,
     decimal IvaDevengadoBase, decimal IvaDevengadoCuota,
     decimal IvaDeducibleBase, decimal IvaDeducibleCuota,
-    decimal Resultado);
+    decimal Resultado,
+    decimal ComprasReagpBase = 0m, decimal CompensacionesReagp = 0m)
+{
+    /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
+    public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
+}
 
 /// <summary>
 /// Un tercero (cliente o proveedor) con su volumen de operaciones del año para el modelo 347.
@@ -71,15 +82,18 @@ public sealed class GenerarDeclaracionAnual
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaProveedores _proveedores;
     private readonly IConsultaEmpresas _empresas;
+    private readonly IConsultaUsoIva? _usoIva;
 
     public GenerarDeclaracionAnual(
-        IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaClientes clientes, IConsultaProveedores proveedores, IConsultaEmpresas empresas)
+        IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaClientes clientes, IConsultaProveedores proveedores, IConsultaEmpresas empresas,
+        IConsultaUsoIva? usoIva = null)
     {
         _facturas = facturas;
         _gastos = gastos;
         _clientes = clientes;
         _proveedores = proveedores;
         _empresas = empresas;
+        _usoIva = usoIva;
     }
 
     /// <summary>
@@ -126,18 +140,24 @@ public sealed class GenerarDeclaracionAnual
             .ToList();
         var gastosAnio = gastos.Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta).ToList();
 
+        var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
+
         return new DeclaracionAnualDto(
-            Calcular390(anio, emitidas, gastosAnio),
+            Calcular390(anio, emitidas, gastosAnio, compensaciones),
             Calcular347(anio, emitidas, gastosAnio, clientes, proveedores));
     }
 
-    private static Modelo390Dto Calcular390(int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos)
+    private static Modelo390Dto Calcular390(int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos, CompensacionesReagp compensaciones)
     {
+        var conIva = gastos.Where(g => !compensaciones.Es(g)).ToList();
+        var reagp = gastos.Where(compensaciones.Es).ToList();
         var devBase = Redondeo.Dos(facturas.Sum(f => f.BaseImponible));
         var devCuota = Redondeo.Dos(facturas.Sum(f => f.CuotaIva));
-        var dedBase = Redondeo.Dos(gastos.Sum(g => g.BaseImponible));
-        var dedCuota = Redondeo.Dos(gastos.Sum(g => g.CuotaIva));
-        return new Modelo390Dto(anio, devBase, devCuota, dedBase, dedCuota, Redondeo.Dos(devCuota - dedCuota));
+        var dedBase = Redondeo.Dos(conIva.Sum(g => g.BaseImponible));
+        var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
+        var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));
+        var reagpCompensacion = Redondeo.Dos(reagp.Sum(g => g.CuotaIva));
+        return new Modelo390Dto(anio, devBase, devCuota, dedBase, dedCuota, Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion);
     }
 
     private static Modelo347Dto Calcular347(

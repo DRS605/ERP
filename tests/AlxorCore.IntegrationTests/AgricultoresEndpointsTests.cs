@@ -123,7 +123,7 @@ public sealed class AgricultoresEndpointsTests : IClassFixture<FabricaApiPruebas
             new { Nombre = "Vicente Ferrer Soler", NifFiscal = "11111111H", PorcentajeIrpfDefecto = 2m }), HttpStatusCode.Created);
         persona.Regimen.Should().Be("Reagp");
         persona.CodigoImpuesto.Should().Be("REAGP12");
-        persona.ClaveRetencion.Should().Be("H02");
+        persona.ClaveRetencion.Should().Be("H01");
 
         var sociedad = await LeerAsync<FiscalResp>(await cli.PostAsJsonAsync("/agricultores",
             new { Nombre = "Hortofrutícola del Turia SL", NifFiscal = "B12345674" }), HttpStatusCode.Created);
@@ -149,9 +149,9 @@ public sealed class AgricultoresEndpointsTests : IClassFixture<FabricaApiPruebas
             .Codigo.Should().Be("agricultor.impuesto_desconocido");
 
         var ganadero = await LeerAsync<FiscalResp>(await cli.PostAsJsonAsync("/agricultores",
-            new { Nombre = "Granja Les Moreres", NifFiscal = "22222222J", CodigoImpuesto = "REAGP105", ClaveRetencion = "H03", PorcentajeIrpfDefecto = 1m }), HttpStatusCode.Created);
+            new { Nombre = "Granja Les Moreres", NifFiscal = "22222222J", CodigoImpuesto = "REAGP105", ClaveRetencion = "H02", PorcentajeIrpfDefecto = 1m }), HttpStatusCode.Created);
         ganadero.CodigoImpuesto.Should().Be("REAGP105");
-        ganadero.ClaveRetencion.Should().Be("H03");
+        ganadero.ClaveRetencion.Should().Be("H02");
 
         var general = await LeerAsync<FiscalResp>(await cli.PutAsJsonAsync($"/agricultores/{ganadero.Id}",
             new { Regimen = "General", CodigoImpuesto = "IVA10", AutofacturacionDesde = "2026-01-01", Observaciones = "  Factura él mismo desde 2026.  " }));
@@ -159,7 +159,7 @@ public sealed class AgricultoresEndpointsTests : IClassFixture<FabricaApiPruebas
         general.CodigoImpuesto.Should().Be("IVA10");
         general.AutofacturacionDesde.Should().Be(new DateOnly(2026, 1, 1));
         general.Observaciones.Should().Be("Factura él mismo desde 2026.");
-        general.ClaveRetencion.Should().Be("H03", "un PUT parcial conserva lo que no trae");
+        general.ClaveRetencion.Should().Be("H02", "un PUT parcial conserva lo que no trae");
 
         (await ProblemaAsync(await cli.PutAsJsonAsync($"/agricultores/{ganadero.Id}", new { ClaveRetencion = "G01" }), HttpStatusCode.BadRequest))
             .Codigo.Should().Be("agricultor.clave_retencion");
@@ -184,7 +184,7 @@ public sealed class AgricultoresEndpointsTests : IClassFixture<FabricaApiPruebas
         proveedor.RegimenIva.Should().Be("Agricultura");
         proveedor.CodigoIvaDefecto.Should().Be("REAGP12");
         proveedor.PorcentajeIrpfDefecto.Should().Be(2m);
-        proveedor.ClaveRetencion.Should().Be("H02");
+        proveedor.ClaveRetencion.Should().Be("H01");
         proveedor.AgricultorId.Should().Be(agricultor.Id);
         proveedor.AgricultorNombre.Should().Be("Joaquín Pérez Lloret");
 
@@ -193,12 +193,12 @@ public sealed class AgricultoresEndpointsTests : IClassFixture<FabricaApiPruebas
         lista!.Single(p => p.Id == vinculado.ProveedorId).AgricultorId.Should().Be(agricultor.Id);
 
         // Lo fiscal se cambia en el agricultor y pasa a su proveedor.
-        await LeerAsync<FiscalResp>(await cli.PutAsJsonAsync($"/agricultores/{agricultor.Id}", new { Regimen = "General", CodigoImpuesto = "IVA4", PorcentajeIrpfDefecto = 1m, ClaveRetencion = "H01" }));
+        await LeerAsync<FiscalResp>(await cli.PutAsJsonAsync($"/agricultores/{agricultor.Id}", new { Regimen = "General", CodigoImpuesto = "IVA4", PorcentajeIrpfDefecto = 1m, ClaveRetencion = "H04" }));
         proveedor = await cli.GetFromJsonAsync<ProveedorResp>($"/proveedores/{vinculado.ProveedorId}");
         proveedor!.RegimenIva.Should().Be("General");
         proveedor.CodigoIvaDefecto.Should().Be("IVA4");
         proveedor.PorcentajeIrpfDefecto.Should().Be(1m);
-        proveedor.ClaveRetencion.Should().Be("H01");
+        proveedor.ClaveRetencion.Should().Be("H04");
 
         // En el proveedor no se puede cambiar; lo demás, sí.
         (await ProblemaAsync(await cli.PutAsJsonAsync($"/proveedores/{proveedor.Id}", new { RegimenIva = "Agricultura", CodigoIvaDefecto = "REAGP12" }), HttpStatusCode.Conflict))

@@ -173,7 +173,7 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>
     /// Fija su parte fiscal. El REAGP no admite sociedades mercantiles, cooperativas ni SAT, y es de la península o
     /// Baleares. Sin impuesto se propone el del régimen (o se conserva el que tiene si el régimen no cambia). Con
-    /// retención y sin clave, se declara como actividad agrícola o ganadera (H02).
+    /// retención y sin clave, se declara como actividad agrícola o ganadera (H01).
     /// </summary>
     public Resultado EstablecerFiscal(RegimenAgricultor regimen, string? codigoImpuesto, string? claveRetencion, DateOnly? autofacturacionDesde)
     {
@@ -214,7 +214,7 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
             if (leida.EsFallo || !FiscalAgricultor.EsClaveAgraria(leida.Valor))
             {
                 return Resultado.Fallo(Error.Validacion("agricultor.clave_retencion",
-                    "La retención de un agricultor se declara con clave H: H01 (módulos), H02 (agrícola o ganadera), H03 (porcino y avicultura) o H04 (forestal)."));
+                    "La retención de un agricultor se declara con clave H: H01 (agrícola o ganadera), H02 (porcino y avicultura), H03 (forestal) o H04 (módulos)."));
             }
 
             clave = leida.Valor.Codigo;

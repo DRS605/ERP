@@ -20,6 +20,17 @@ public class ClaveRetencionTests
         ClaveRetencion.PorDefecto.Codigo.Should().Be("G01");
     }
 
+    [Fact]
+    public void Las_subclaves_H_son_las_del_diseno_de_registro_del_190()
+    {
+        // AEAT, diseño del 190: 01 agrícola o ganadera, 02 porcino y avicultura, 03 forestal, 04 estimación objetiva.
+        ClaveRetencion.AgricolaGanadera.Codigo.Should().Be("H01");
+        ClaveRetencion.PorcinoAvicultura.Codigo.Should().Be("H02");
+        ClaveRetencion.Forestal.Codigo.Should().Be("H03");
+        ClaveRetencion.EstimacionObjetiva.Codigo.Should().Be("H04");
+        ClaveRetencion.Todas.Where(c => c.Clave == "H").Should().OnlyContain(c => c.Codigo == c.Clave + c.Subclave);
+    }
+
     [Theory]
     [InlineData("H02", "H", "02")]
     [InlineData("g03", "G", "03")]

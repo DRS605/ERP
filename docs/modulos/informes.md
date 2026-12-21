@@ -78,7 +78,12 @@ Tesorería).
 con sus totales:
 
 - **Repercutido**: a partir de las facturas emitidas (fecha, número, cliente, NIF, base, cuota IVA).
-- **Soportado**: a partir de los gastos (fecha, concepto, proveedor, base, cuota IVA).
+- **Soportado** (libro de facturas recibidas): a partir de los gastos (fecha, documento, **tipo de
+  documento**, proveedor, NIF, base, **% de IVA o de compensación**, cuota IVA y **compensación REAGP**).
+  El tipo de documento es *Factura*, *Recibo REAGP* (expedido por la empresa al agricultor), *Autofactura*
+  o *Sin factura*. En una compra al agricultor del REAGP la cuota de IVA es 0 y el importe va en la
+  columna de la compensación, que se totaliza aparte (`TotalCompensacion`): la compensación no es IVA
+  soportado. La pantalla y el CSV del libro de recibidas llevan esas columnas; el de expedidas no cambia.
 
 > Simplificación del MVP: un asiento por documento con su base y cuota totales. El desglose por tipo
 > de IVA dentro de un mismo documento es una mejora futura.
@@ -95,8 +100,10 @@ los gastos, los dos modelos que un autónomo en estimación directa presenta cad
 **ayuda informativa** para prepararlos con la gestoría, **no** un envío oficial a la AEAT.
 
 - **Modelo 303 (IVA)** — por **trimestre**: `IVA repercutido` (cuota de las facturas del trimestre)
-  menos `IVA soportado` (cuota de los gastos). El **resultado** positivo es *a ingresar*, negativo
-  *a compensar/devolver*.
+  menos `IVA soportado` (cuota de los gastos) menos las **compensaciones del REAGP** pagadas a los
+  agricultores (**casilla 42**, «Compensaciones régimen especial A.G. y P.»), que salen aparte con la base
+  de esas compras y no en el IVA deducible. `TotalADeducir` = IVA deducible + casilla 42. El
+  **resultado** positivo es *a ingresar*, negativo *a compensar/devolver*.
 - **Modelo 130 (IRPF)** — **acumulado** desde el 1 de enero: sobre el rendimiento neto acumulado
   (`ingresos − gastos`, en base imponible) se aplica el **20 %**, del que se descuentan las
   **retenciones soportadas** (el IRPF que los clientes retuvieron en tus facturas) y los **pagos
@@ -119,7 +126,17 @@ analítico por centro. Así el libro de IVA cuadra con el 303.
 anuales. Como los trimestrales, es **ayuda informativa** para la gestoría, no un envío a la AEAT.
 
 - **Modelo 390 (resumen anual de IVA)** — es la suma de los cuatro `303` del año: IVA repercutido
-  (facturas emitidas del ejercicio) menos IVA soportado (gastos del ejercicio).
+  (facturas emitidas del ejercicio) menos IVA soportado (gastos del ejercicio) menos las compensaciones
+  del REAGP: **casilla 60**, compras que originan compensaciones (la base), y **casilla 61**, las
+  compensaciones. El ERP no lleva prorrata, así que la 61 es la compensación entera.
+
+Qué compra es una compensación del REAGP lo decide `CompensacionesReagp`: el gasto con **recibo de
+compensación** o, si es anterior al recibo, el de un tipo de IVA del catálogo de la empresa de clase
+*compensación agraria* (activo o no; puerto `IConsultaUsoIva.CodigosAsync`; sin puerto, `REAGP12` y
+`REAGP105`). Lo usan el 303, el 390, el libro de recibidas y el SII. Los CSV del 303 y del 390 llevan las
+filas de las casillas 42, 60 y 61 y el total a deducir. En la interfaz clásica, los paneles del 303 y del
+390 enseñan la fila de las compensaciones cuando las hay, y el indicador «IVA soportado» de Gastos ya no
+suma la de los recibos.
 - **Modelo 347 (operaciones con terceros)** — relación de **clientes** (clave B) y **proveedores**
   (clave A) con los que las operaciones del año superan el umbral legal de **3.005,06 €** (IVA
   incluido), con su provincia y el desglose por trimestre. No cuentan los documentos con retención
@@ -156,13 +173,23 @@ Cada registro identifica la **factura del proveedor**, no el gasto:
 - `ClaveRegimenEspecialOTrascendencia` sale de la ficha del proveedor (T5a): `07` si está en el
   criterio de caja, `09` si es una adquisición intracomunitaria, `02` si es un agricultor del REAGP y
   `01` en otro caso o sin ficha.
+- **Compras al agricultor del REAGP (T7d3b).** Una factura cuyos gastos son todos compensaciones va con
+  `TipoFactura` **F6** (justificantes contables) y clave **02**, aunque la ficha diga otra cosa. Cada
+  `DetalleIVA` lleva `BaseImponible`, `PorcentCompensacionREAGYP` e `ImporteCompensacionREAGYP`, sin
+  `TipoImpositivo` ni `CuotaSoportada`, y `CuotaDeducible` es la compensación. Si es un **recibo de
+  compensación** expedido por la empresa, `IDEmisorFactura` es el NIF de la empresa y el agricultor va en
+  `Contraparte`; si es una compra anterior al recibo, el emisor es el agricultor.
+  > A confirmar con la validación de la AEAT: quién figura como emisor del recibo. La empresa lo expide
+  > (LIVA art. 130), pero hay quien lo declara con el agricultor como emisor. Está en un solo sitio
+  > (`GenerarSii`, `FacturaRecibidaSii.ExpedidaPorElTitular`).
 - Solo cuentan los gastos registrados. Si alguno del mes no tiene nº o NIF, **no se genera nada**:
   400 `sii.recibidas_incompletas` con los gastos a completar («dd/MM/aaaa proveedor · concepto (sin
   nº / sin NIF / sin nº ni NIF)», hasta 10 y el resto contado). Antes se inventaba el nº
   (`G{año}-{n}`) y el NIF iba vacío, y la AEAT lo habría rechazado.
 
 El **libro de IVA soportado** usa los mismos datos: `Documento` es el nº de la factura del proveedor
-(o el concepto si el gasto no lo tiene) y `Nif`, el NIF guardado en el gasto.
+o el del recibo o la autofactura (o el concepto si el gasto no tiene ninguno) y `Nif`, el NIF guardado en
+el gasto.
 
 ## Beneficio (margen bruto y neto)
 
@@ -317,6 +344,12 @@ y la vista rápida.
   (facturas emitidas y recibidas del periodo, periodo fuera de rango); informes de gestión (ventas por
   cliente ordenadas, ventas por artículo con margen, compras por proveedor, comparativa mensual,
   rotación de stock, y aging + extracto con actualización del pendiente tras un cobro parcial).
+- **Compensaciones del REAGP (T7d3b)**: unitarios `CompensacionesReagpTests` (9: qué gasto es una
+  compensación, códigos del catálogo y desactivados, 303 con la casilla 42 y su CSV, libro y CSV de
+  recibidas, SII F6/02 del recibo con la empresa como emisor, compra antigua sin recibo con el agricultor
+  como emisor, factura al 21 % que sigue F1) y `Modelo347CalculoTests` (390 con las casillas 60 y 61);
+  integración `ReagpFiscalEndpointsTests` (5: 303 y 390 con sus CSV, libro de recibidas, SII, 111 y 190
+  con la subclave H01 y catálogo de claves); React `informes.test.tsx` (+4).
 - **Actividad de terceros** (`ActividadTercerosTests`, `ActividadTercerosEndpointsTests`): ejercicio frente
   al anterior hasta el mismo día y completo, ejercicio pasado, 29 de febrero, pendiente de cualquier
   ejercicio, orden de las últimas facturas, anuladas sin pendiente, compras desde gastos y ejercicio fuera

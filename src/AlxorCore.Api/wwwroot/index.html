@@ -4266,7 +4266,8 @@
           const reg=(gs||[]).filter(g=>g.estado==="Registrado");
           const anioG=reg.filter(g=>(g.fecha||"").slice(0,4)==String(anio));
           const total=anioG.reduce((a,g)=>a+(Number(g.total)||0),0);
-          const iva=anioG.reduce((a,g)=>a+(Number(g.cuotaIva)||0),0);
+          // La compensación del recibo REAGP no es IVA: va aparte (casilla 42 del 303).
+          const iva=anioG.filter(g=>g.documentoExpedido!=="ReciboCompensacion").reduce((a,g)=>a+(Number(g.cuotaIva)||0),0);
           const mesG=anioG.filter(g=>Number((g.fecha||"").slice(5,7))-1===mes).reduce((a,g)=>a+(Number(g.total)||0),0);
           return `<div class="kpis">
             <div class="kpi"><div class="top"><div class="chipico">${kIcon.gasto}</div></div><div class="lbl">Gastado ${anio}</div><div class="val">${eur(total)}</div></div>
@@ -5163,6 +5164,7 @@
       const t390=`<table><tbody>
         ${fila('IVA repercutido (año)',m9.ivaDevengadoCuota)}
         ${fila('IVA soportado (año)',m9.ivaDeducibleCuota)}
+        ${m9.compensacionesReagp?fila('Compensaciones REAGP (casillas 60 y 61: '+eur(m9.comprasReagpBase)+' de compras)',m9.compensacionesReagp):''}
         <tr><td><strong>Resultado anual</strong> <span class="pill ${cls}">${signo}</span></td><td class="num"><strong>${eur(Math.abs(m9.resultado))}</strong></td></tr>
         </tbody></table>`;
       const prov=l=>l.codigoProvincia==="99"?'<span class="pill wait" style="font-size:11px">Sin provincia</span>':`<span class="pill" style="font-size:11px">Prov. ${cpEscapar(l.codigoProvincia)}</span>`;
@@ -5244,6 +5246,7 @@
       const t303=`<table><tbody>
         ${fila('IVA repercutido (facturas)',c3.ivaDevengadoCuota)}
         ${fila('IVA soportado (gastos)',c3.ivaDeducibleCuota)}
+        ${c3.compensacionesReagp?fila('Compensaciones REAGP (casilla 42)',c3.compensacionesReagp):''}
         <tr><td><strong>Resultado</strong> <span class="pill ${cls303}">${signo303}</span></td><td class="num"><strong>${eur(Math.abs(c3.resultado))}</strong></td></tr>
         </tbody></table>`;
       const t130=`<table><tbody>
@@ -6087,7 +6090,7 @@
           <td><strong>${cpEscapar(a.nombre)}</strong>${a.activo?"":' <span class="pill wait">De baja</span>'}</td><td class="mono">${cpEscapar(a.nifFiscal||"—")}</td>
           <td>${a.esSocio?'<span class="pill ok">Socio</span>'+(a.numeroSocio?' '+cpEscapar(a.numeroSocio):''):'—'}</td>
           <td>${a.regimen==="General"?"General":"REAGP"}${a.codigoImpuesto?' <span class="mono muted">· '+cpEscapar(a.codigoImpuesto)+'</span>':''}</td>
-          <td class="num">${a.porcentajeIrpfDefecto>0?a.porcentajeIrpfDefecto+"% · "+cpEscapar(a.claveRetencion||"H02"):"—"}</td>
+          <td class="num">${a.porcentajeIrpfDefecto>0?a.porcentajeIrpfDefecto+"% · "+cpEscapar(a.claveRetencion||"H01"):"—"}</td>
           <td class="mono">${cpEscapar(a.proveedorCodigo||"—")}</td>
           <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalAgricultor('${a.id}')">Abrir</button></td></tr>`).join("");
         cuerpo=`<table><thead><tr><th>Código</th><th>Agricultor</th><th>NIF</th><th>Socio</th><th>Régimen</th><th class="num">IRPF</th><th>Se le compra con</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;

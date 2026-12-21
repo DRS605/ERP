@@ -73,7 +73,7 @@ public static class TiposAcreedor
             "621", RegimenIvaProveedor.General, null, 19m, 19m, ClaveRetencion.Arrendamiento.Codigo),
         new(TipoAcreedor.Suministros, "Suministros", "Electricidad, agua, gas, teléfono e internet.",
             "628", RegimenIvaProveedor.General, null, 0m, 0m, null),
-        new(TipoAcreedor.Transportista, "Transportista", "Transporte de mercancías y mensajería. Si es autónomo en módulos se le retiene el 1 % (clave H01).",
+        new(TipoAcreedor.Transportista, "Transportista", "Transporte de mercancías y mensajería. Si es autónomo en módulos se le retiene el 1 % (clave H04).",
             "624", RegimenIvaProveedor.General, null, 0m, 0m, null),
         new(TipoAcreedor.Comisionista, "Comisionista o agente comercial", "Agentes e intermediarios que cobran comisión: retención del 15 % si es persona física.",
             "623", RegimenIvaProveedor.General, null, 15m, 0m, ClaveRetencion.ProfesionalGeneral.Codigo),

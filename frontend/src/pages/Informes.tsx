@@ -15,6 +15,8 @@ interface Fichero { ruta: (f: Filtros) => string; nombre: (f: Filtros) => string
 interface DefInforme {
   clave: string; etiqueta: string; categoria: string; ruta: string; filtro: Filtro;
   columnas: ColumnaInforme[]; extraer: (dto: Resp) => Row[]; totales?: boolean;
+  /** Columnas que dependen de lo cargado (p. ej. el libro de recibidas lleva más que el de expedidas). */
+  columnasPara?: (dto: Resp) => ColumnaInforme[];
   fichero?: Fichero; soloFichero?: boolean; ayuda?: string;
   /** Avisos que hay que leer antes de presentar (documentos excluidos, datos que faltan…). */
   avisos?: (dto: Resp) => string[];
@@ -97,6 +99,11 @@ const CATALOGO: DefInforme[] = [
   // ---------------------------------------------------------------- Fiscal / AEAT
   { clave: "libro-iva", etiqueta: "Libro registro de IVA", categoria: "Fiscal · AEAT", ruta: "/informes/libro-iva", filtro: "libroiva",
     columnas: [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IVA", "moneda")],
+    // Recibidas: qué documento respalda el gasto y, aparte del IVA, la compensación pagada al agricultor del REAGP.
+    columnasPara: (d) => d.tipo === "Soportado"
+      ? [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tipoDocumento", "Tipo"), col("tercero", "Tercero"), col("nif", "NIF"),
+        col("base", "Base", "moneda"), col("porcentaje", "%", "porcentaje"), col("cuota", "Cuota IVA", "moneda"), col("compensacion", "Compensación", "moneda")]
+      : [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IVA", "moneda")],
     extraer: (d) => lista(d, "asientos"),
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-iva-${f.tipoLibro.toLowerCase()}.csv` } },
   { clave: "modelo-303", etiqueta: "Modelo 303 · IVA trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false,
@@ -104,6 +111,8 @@ const CATALOGO: DefInforme[] = [
     extraer: (d) => { const m = (d.modelo303 ?? {}) as Row; const p = (d.modelo130 ?? {}) as Row; return [
       { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
       { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
+      { concepto: "Compras a agricultores del REAGP · base", importe: m.comprasReagpBase },
+      { concepto: "Compensaciones REAGP (casilla 42)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado modelo 303", importe: m.resultado }, { concepto: "Pago fraccionado IRPF (modelo 130)", importe: p.resultado }]; },
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-303/csv", nombre: (f) => `modelo-303-${f.anio}-${f.trimestre}T.csv` } },
   { clave: "modelo-390", etiqueta: "Modelo 390 · IVA anual", categoria: "Fiscal · AEAT", ruta: "/informes/declaracion-anual", filtro: "anio-solo", totales: false,
@@ -111,6 +120,8 @@ const CATALOGO: DefInforme[] = [
     extraer: (d) => { const m = (d.modelo390 ?? {}) as Row; return [
       { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
       { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
+      { concepto: "Compras que originan compensaciones REAGP (casilla 60)", importe: m.comprasReagpBase },
+      { concepto: "Compensaciones REAGP (casilla 61)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado anual (390)", importe: m.resultado }]; },
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
   { clave: "modelo-111", etiqueta: "Modelo 111 · IRPF trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-111", filtro: "trimestre", totales: false,
@@ -273,6 +284,8 @@ export function Informes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [def, filtros]);
 
+  const columnas = useMemo(() => (dto && def.columnasPara ? def.columnasPara(dto) : def.columnas), [dto, def]);
+
   const subtitulo = useMemo(() => {
     if (!dto) return "";
     if (dto.desde && dto.hasta) return `Del ${dto.desde} al ${dto.hasta}`;
@@ -283,12 +296,12 @@ export function Informes() {
 
   async function hacerPdf() {
     if (!filas) return;
-    const body = { titulo: def.etiqueta, subtitulo, columnas: columnasPdf(def.columnas), filas: filasTexto(def.columnas, filas) };
+    const body = { titulo: def.etiqueta, subtitulo, columnas: columnasPdf(columnas), filas: filasTexto(columnas, filas) };
     await descargarPdf(body, `${def.clave}.pdf`).catch((e: Error) => toast(e.message, "err"));
   }
   async function hacerEnviar() {
     if (!filas) return;
-    const informe = { titulo: def.etiqueta, subtitulo, columnas: columnasPdf(def.columnas), filas: filasTexto(def.columnas, filas) };
+    const informe = { titulo: def.etiqueta, subtitulo, columnas: columnasPdf(columnas), filas: filasTexto(columnas, filas) };
     const r = await api.post("/informes/pdf/email", { email: emailForm.email.trim(), asunto: emailForm.asunto.trim() || null, cuerpo: emailForm.cuerpo.trim() || null, informe })
       .then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
     if (!r) return;
@@ -382,12 +395,12 @@ export function Informes() {
         {filas && (
           <>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-              <button className="btn small secondary" onClick={() => exportarCsv(def.clave, def.columnas, filas)} disabled={filas.length === 0}>CSV</button>
+              <button className="btn small secondary" onClick={() => exportarCsv(def.clave, columnas, filas)} disabled={filas.length === 0}>CSV</button>
               <button className="btn small secondary" onClick={hacerPdf} disabled={filas.length === 0}>PDF</button>
               <button className="btn small secondary" onClick={() => { setEmailForm({ email: "", asunto: def.etiqueta, cuerpo: "" }); setEnviar(true); }} disabled={filas.length === 0}>Enviar por correo</button>
               <button className="btn small" onClick={() => { setVistaForm({ nombre: "", compartir: false }); setGuardarVista(true); }}>Guardar vista</button>
             </div>
-            <ReportGrid columnas={def.columnas} filas={filas} mostrarTotales={def.totales !== false} />
+            <ReportGrid columnas={columnas} filas={filas} mostrarTotales={def.totales !== false} />
           </>
         )}
       </main>

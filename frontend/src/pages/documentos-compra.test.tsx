@@ -14,7 +14,7 @@ import { documentoPara, referenciaDocumento } from "../lib/documentosCompra";
 
 const proveedor = { codigo: null, email: null, nifIva: null, calle: "Camí de la Mar, 4", codigoPostal: "46470", provincia: "Valencia", pais: "ES", activo: true, esAcreedor: false };
 const PROVEEDORES = [
-  { ...proveedor, id: "pa", nombre: "Joaquín Pérez Lloret", nifFiscal: "11111111H", poblacion: "Catarroja", porcentajeIrpfDefecto: 2, claveRetencion: "H02", regimenIva: "Agricultura", codigoIvaDefecto: "REAGP12" },
+  { ...proveedor, id: "pa", nombre: "Joaquín Pérez Lloret", nifFiscal: "11111111H", poblacion: "Catarroja", porcentajeIrpfDefecto: 2, claveRetencion: "H01", regimenIva: "Agricultura", codigoIvaDefecto: "REAGP12" },
   { ...proveedor, id: "ps", nombre: "SAT Hortícola del Turia", nifFiscal: "F46123451", poblacion: "Silla", porcentajeIrpfDefecto: 0, claveRetencion: null, regimenIva: "General", codigoIvaDefecto: "IVA4", autofacturacionDesde: "2026-01-01" },
   { ...proveedor, id: "pn", nombre: "Suministros Turia SL", nifFiscal: "B12345674", poblacion: "Valencia", porcentajeIrpfDefecto: 0, claveRetencion: null, regimenIva: "General", codigoIvaDefecto: "IVA21" },
 ];
@@ -26,7 +26,7 @@ const TIPOS_IVA = [
 const RECIBO = {
   id: "g1", proveedorId: "pa", proveedorTexto: "Joaquín Pérez Lloret", concepto: "Naranja navelina", fecha: "2026-03-10",
   baseImponible: 1200, codigoIva: "REAGP12", porcentajeIva: 12, cuotaIva: 144, porcentajeIrpf: 2, retencionIrpf: 24, total: 1320,
-  estado: "Registrado", numeroFacturaProveedor: "RC2026/000001", proveedorNif: "11111111H", claveRetencion: "H02",
+  estado: "Registrado", numeroFacturaProveedor: "RC2026/000001", proveedorNif: "11111111H", claveRetencion: "H01",
   documentoExpedido: "ReciboCompensacion", lugarOperacion: "Almacén de la cooperativa", firmadoEn: null,
 };
 const AUTOFACTURA = {

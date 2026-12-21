@@ -15,7 +15,7 @@ export function formatearCelda(valor: unknown, tipo: TipoColumna = "texto"): str
   switch (tipo) {
     case "moneda": return eur(Number(valor));
     case "numero": return cantidad(Number(valor));
-    case "porcentaje": return `${(Number(valor)).toFixed(1)} %`;
+    case "porcentaje": return `${Number(valor).toLocaleString("es-ES", { maximumFractionDigits: 1 })} %`;
     case "fecha": return fechaFmt(String(valor));
     default: return String(valor);
   }
@@ -75,7 +75,7 @@ export function ReportGrid({ columnas, filas, vacio = "Sin datos para los filtro
           {filas.map((f, i) => (
             <tr key={i} style={{ borderTop: "1px solid var(--line)" }}>
               {columnas.map((c, j) => (
-                <td key={c.clave} style={{ padding: "7px 12px", textAlign: ALINEADA_DERECHA(c.tipo) ? "right" : "left", fontWeight: j === 0 ? 500 : 400, whiteSpace: c.tipo === "fecha" ? "nowrap" : undefined }}>
+                <td key={c.clave} style={{ padding: "7px 12px", textAlign: ALINEADA_DERECHA(c.tipo) ? "right" : "left", fontWeight: j === 0 ? 500 : 400, whiteSpace: c.tipo === "fecha" || ALINEADA_DERECHA(c.tipo) ? "nowrap" : undefined }}>
                   {formatearCelda(f[c.clave], c.tipo)}
                 </td>
               ))}

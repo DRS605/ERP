@@ -18,6 +18,9 @@ public static class ExportadorModelosCsv
         Fila(sb, "IVA devengado — cuota", m.IvaDevengadoCuota);
         Fila(sb, "IVA deducible — base", m.IvaDeducibleBase);
         Fila(sb, "IVA deducible — cuota", m.IvaDeducibleCuota);
+        Fila(sb, "Compras a agricultores del REAGP — base", m.ComprasReagpBase);
+        Fila(sb, "Compensaciones régimen especial A.G. y P. (casilla 42)", m.CompensacionesReagp);
+        Fila(sb, "Total a deducir", m.TotalADeducir);
         Fila(sb, "Resultado", m.Resultado);
         return sb.ToString();
     }
@@ -30,6 +33,9 @@ public static class ExportadorModelosCsv
         Fila(sb, "IVA devengado — cuota", m.IvaDevengadoCuota);
         Fila(sb, "IVA deducible — base", m.IvaDeducibleBase);
         Fila(sb, "IVA deducible — cuota", m.IvaDeducibleCuota);
+        Fila(sb, "Compras que originan compensaciones REAGP (casilla 60)", m.ComprasReagpBase);
+        Fila(sb, "Compensaciones REAGP (casilla 61)", m.CompensacionesReagp);
+        Fila(sb, "Total a deducir", m.TotalADeducir);
         Fila(sb, "Resultado anual", m.Resultado);
         return sb.ToString();
     }

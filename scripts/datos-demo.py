@@ -406,7 +406,7 @@ def main():
         ("electrica", {"nombre": "Eléctrica del Turia SA", "nifFiscal": "A46111118", "esAcreedor": True,
                        "tipoAcreedor": "Suministros", "tipo": "Suministros"}),
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
-                        "porcentajeIrpfDefecto": 2, "claveRetencion": "H02"}),
+                        "porcentajeIrpfDefecto": 2, "claveRetencion": "H01"}),
     ]:
         proveedores[clave] = llamar("POST", "/proveedores", {**datos, "formaPagoDefectoId": formas[forma_proveedor[clave]]})["id"]
     paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
@@ -421,7 +421,7 @@ def main():
     joaquin = llamar("POST", "/agricultores", {
         "nombre": "Joaquín Pérez Lloret", "nombreComercial": "Huerta Pérez", "nifFiscal": "11111111H", "calle": "Camí de la Mar, 4",
         "codigoPostal": "46470", "poblacion": "Catarroja", "provincia": "Valencia", "esSocio": True, "numeroSocio": "007",
-        "fechaAlta": "2019-03-01", "regimen": "Reagp", "codigoImpuesto": "REAGP12", "porcentajeIrpfDefecto": 2, "claveRetencion": "H02",
+        "fechaAlta": "2019-03-01", "regimen": "Reagp", "codigoImpuesto": "REAGP12", "porcentajeIrpfDefecto": 2, "claveRetencion": "H01",
         "iban": "ES06 3159 0011 1323 4567 8901"})
     llamar("POST", f"/agricultores/{joaquin['id']}/proveedor", {})  # su NIF ya tiene ficha de proveedor: se le compra con ella
     sat = llamar("POST", "/agricultores", {
@@ -433,9 +433,9 @@ def main():
     llamar("POST", "/agricultores", {
         "nombre": "Vicent Sorts Ferrer", "nombreComercial": "Granja Les Sorts", "nifFiscal": "33333333P", "calle": "Partida Les Sorts, 18",
         "codigoPostal": "46200", "poblacion": "Paiporta", "provincia": "Valencia", "regimen": "Reagp", "codigoImpuesto": "REAGP105",
-        "porcentajeIrpfDefecto": 1, "claveRetencion": "H03", "observaciones": "Engorde de porcino: retención del 1 %."})
+        "porcentajeIrpfDefecto": 1, "claveRetencion": "H02", "observaciones": "Engorde de porcino: retención del 1 %."})
     paso("3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en régimen general con "
-         "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H03")
+         "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H02")
 
     # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

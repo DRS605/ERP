@@ -18,7 +18,7 @@ describe("ReportGrid helpers", () => {
   it("formatea moneda, número, porcentaje y fecha", () => {
     expect(formatearCelda(1234.5, "moneda")).toBe(eur(1234.5));
     expect(formatearCelda(2, "numero")).toBe(cantidad(2));
-    expect(formatearCelda(12.34, "porcentaje")).toBe("12.3 %");
+    expect(formatearCelda(12.34, "porcentaje")).toBe("12,3 %");
     expect(formatearCelda("2026-12-01", "fecha")).toBe("01/12/2026");
     expect(formatearCelda(null, "texto")).toBe("—");
   });
@@ -82,6 +82,76 @@ describe("Informes: hub de reporting", () => {
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("Resultado modelo 303")).toBeInTheDocument();
     expect(screen.getByText("IVA devengado · cuota")).toBeInTheDocument();
+  });
+
+  it("Modelo 303 lleva las compensaciones REAGP en la casilla 42, aparte del IVA soportado", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/resumen-trimestral")) return Promise.resolve({ modelo303: { ivaDevengadoBase: 0, ivaDevengadoCuota: 0, ivaDeducibleBase: 400,
+        ivaDeducibleCuota: 84, comprasReagpBase: 1000, compensacionesReagp: 120, totalADeducir: 204, resultado: -204 }, modelo130: { resultado: 0 } });
+      return Promise.resolve([]);
+    });
+    montar();
+    fireEvent.click(screen.getByText("Modelo 303 · IVA trimestral"));
+    fireEvent.click(screen.getByText("Generar"));
+    const fila = (await screen.findByText("Compensaciones REAGP (casilla 42)")).closest("tr")!;
+    expect(fila.textContent).toContain(eur(120));
+    expect(screen.getByText("Compras a agricultores del REAGP · base").closest("tr")!.textContent).toContain(eur(1000));
+    expect(screen.getByText("Total a deducir").closest("tr")!.textContent).toContain(eur(204));
+  });
+
+  it("Modelo 390 lleva las casillas 60 y 61 de las compras al REAGP", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/declaracion-anual")) return Promise.resolve({ modelo390: { ivaDevengadoCuota: 630, ivaDeducibleCuota: 210, comprasReagpBase: 2000,
+        compensacionesReagp: 240, totalADeducir: 450, resultado: 180 }, modelo347: { clientes: [], proveedores: [] } });
+      return Promise.resolve([]);
+    });
+    montar();
+    fireEvent.click(screen.getByText("Modelo 390 · IVA anual"));
+    fireEvent.click(screen.getByText("Generar"));
+    expect((await screen.findByText("Compras que originan compensaciones REAGP (casilla 60)")).closest("tr")!.textContent).toContain(eur(2000));
+    expect(screen.getByText("Compensaciones REAGP (casilla 61)").closest("tr")!.textContent).toContain(eur(240));
+  });
+
+  it("el libro de recibidas muestra el tipo de documento, el porcentaje y la compensación REAGP en su columna", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/libro-iva")) return Promise.resolve(r.includes("tipo=Soportado")
+        ? { tipo: "Soportado", desde: "2026-01-01", hasta: "2026-12-31", totalBase: 1400, totalCuota: 84, totalCompensacion: 120, asientos: [
+          { fecha: "2026-02-10", documento: "RC2026/000001", tipoDocumento: "Recibo REAGP", tercero: "Joaquín Pérez Lloret", nif: "11111111H", base: 1000, porcentaje: 12, cuota: 0, compensacion: 120 },
+          { fecha: "2026-02-12", documento: "F-77", tipoDocumento: "Factura", tercero: "Envases del Turia SL", nif: "B46000001", base: 400, porcentaje: 21, cuota: 84, compensacion: 0 }] }
+        : { tipo: "Repercutido", desde: "2026-01-01", hasta: "2026-12-31", totalBase: 0, totalCuota: 0, asientos: [] });
+      return Promise.resolve([]);
+    });
+    montar();
+    fireEvent.click(screen.getByText("Libro registro de IVA"));
+    fireEvent.change(screen.getByLabelText("Libro"), { target: { value: "Soportado" } });
+    fireEvent.click(screen.getByText("Generar"));
+    const recibo = (await screen.findByText("RC2026/000001")).closest("tr")!;
+    expect(get).toHaveBeenCalledWith(expect.stringContaining("/informes/libro-iva?tipo=Soportado"));
+    expect(screen.getByRole("columnheader", { name: "Compensación" })).toBeInTheDocument();
+    expect(recibo.textContent).toContain("Recibo REAGP");
+    expect(recibo.textContent).toContain("12 %");
+    expect(recibo.textContent).toContain(eur(120));
+  });
+
+  it("el libro de expedidas no lleva las columnas de recibidas", async () => {
+    get.mockImplementation((r: string) => {
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
+      if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
+      if (r.startsWith("/informes/libro-iva")) return Promise.resolve({ tipo: "Repercutido", desde: "2026-01-01", hasta: "2026-12-31", totalBase: 100, totalCuota: 21,
+        asientos: [{ fecha: "2026-02-10", documento: "FA2026/000001", tercero: "Cliente SL", nif: "B12345674", base: 100, cuota: 21 }] });
+      return Promise.resolve([]);
+    });
+    montar();
+    fireEvent.click(screen.getByText("Libro registro de IVA"));
+    fireEvent.click(screen.getByText("Generar"));
+    expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Compensación" })).toBeNull();
   });
 
   it("Modelo 347 muestra los terceros con clave, provincia y trimestres, y avisa de lo excluido", async () => {

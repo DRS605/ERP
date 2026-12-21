@@ -1,19 +1,30 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Informes.Aplicacion;
 
 /// <summary>
 /// Resumen del <b>modelo 303</b> (autoliquidación trimestral de IVA): IVA devengado
-/// (repercutido en las facturas emitidas del trimestre) menos IVA deducible (soportado en los
-/// gastos del trimestre).
+/// (repercutido en las facturas emitidas del trimestre) menos lo deducible: el IVA soportado en los
+/// gastos del trimestre y, aparte, las compensaciones pagadas a agricultores del REAGP.
 /// </summary>
+/// <param name="IvaDeducibleBase">Base de los gastos del trimestre con IVA (sin las compras con compensación).</param>
+/// <param name="IvaDeducibleCuota">IVA soportado de esos gastos.</param>
+/// <param name="Resultado">IVA devengado menos el total a deducir (IVA soportado + compensaciones).</param>
+/// <param name="ComprasReagpBase">Base de las compras a agricultores del REAGP (el precio sobre el que se calcula la compensación).</param>
+/// <param name="CompensacionesReagp">Compensaciones pagadas en el trimestre: casilla 42 del 303 («Compensaciones régimen especial A.G. y P.»).</param>
 public sealed record Modelo303Dto(
     int Anio, int Trimestre, DateOnly Desde, DateOnly Hasta,
     decimal IvaDevengadoBase, decimal IvaDevengadoCuota,
     decimal IvaDeducibleBase, decimal IvaDeducibleCuota,
-    decimal Resultado);
+    decimal Resultado,
+    decimal ComprasReagpBase = 0m, decimal CompensacionesReagp = 0m)
+{
+    /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
+    public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
+}
 
 /// <summary>
 /// Resumen del <b>modelo 130</b> (pago fraccionado del IRPF en estimación directa). Es
@@ -41,11 +52,13 @@ public sealed class GenerarResumenesFiscales
 
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
+    private readonly IConsultaUsoIva? _usoIva;
 
-    public GenerarResumenesFiscales(IConsultaFacturas facturas, IConsultaGastos gastos)
+    public GenerarResumenesFiscales(IConsultaFacturas facturas, IConsultaGastos gastos, IConsultaUsoIva? usoIva = null)
     {
         _facturas = facturas;
         _gastos = gastos;
+        _usoIva = usoIva;
     }
 
     public async Task<ResumenTrimestralDto> EjecutarAsync(Guid empresaId, int anio, int trimestre, CancellationToken ct = default)
@@ -61,25 +74,32 @@ public sealed class GenerarResumenesFiscales
         // Solo cuentan las facturas realmente emitidas (se excluyen las anuladas y las ya
         // sustituidas por una rectificativa, que aportaría los importes corregidos).
         var emitidas = facturas.Where(f => f.Estado == "Emitida").ToList();
+        var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
 
         return new ResumenTrimestralDto(
-            Calcular303(anio, trimestre, emitidas, gastos),
+            Calcular303(anio, trimestre, emitidas, gastos, compensaciones),
             Calcular130(anio, trimestre, emitidas, gastos));
     }
 
-    private static Modelo303Dto Calcular303(int anio, int trimestre, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos)
+    private static Modelo303Dto Calcular303(
+        int anio, int trimestre, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos, CompensacionesReagp compensaciones)
     {
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
 
         var devengado = facturas.Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta).ToList();
-        var deducible = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta).ToList();
+        var delTrimestre = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta).ToList();
+        var conIva = delTrimestre.Where(g => !compensaciones.Es(g)).ToList();
+        var reagp = delTrimestre.Where(compensaciones.Es).ToList();
 
         var devBase = Redondeo.Dos(devengado.Sum(f => f.BaseImponible));
         var devCuota = Redondeo.Dos(devengado.Sum(f => f.CuotaIva));
-        var dedBase = Redondeo.Dos(deducible.Sum(g => g.BaseImponible));
-        var dedCuota = Redondeo.Dos(deducible.Sum(g => g.CuotaIva));
+        var dedBase = Redondeo.Dos(conIva.Sum(g => g.BaseImponible));
+        var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
+        var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));
+        var reagpCompensacion = Redondeo.Dos(reagp.Sum(g => g.CuotaIva));
 
-        return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, dedBase, dedCuota, Redondeo.Dos(devCuota - dedCuota));
+        return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, dedBase, dedCuota,
+            Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion);
     }
 
     private static Modelo130Dto Calcular130(int anio, int trimestre, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos)

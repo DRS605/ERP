@@ -28,11 +28,17 @@ manda; si no tiene, la de la **ficha del proveedor** (`Proveedor.ClaveRetencion`
 | `G01` | G · 01 | 111 y 190 | Actividad profesional, tipo general (15 % / 7 %). |
 | `G02` | G · 02 | 111 y 190 | Recaudadores municipales, mediadores de seguros, delegados de Loterías. |
 | `G03` | G · 03 | 111 y 190 | Art. 101.5.a) LIRPF, segundo párrafo. |
-| `H01` | H · 01 | 111 y 190 | Actividad empresarial en estimación objetiva (1 %). |
-| `H02` | H · 02 | 111 y 190 | Actividad agrícola o ganadera (2 %). |
-| `H03` | H · 03 | 111 y 190 | Engorde de porcino y avicultura (1 %). |
-| `H04` | H · 04 | 111 y 190 | Actividad forestal (2 %). |
+| `H01` | H · 01 | 111 y 190 | Actividad agrícola o ganadera, salvo porcino y avicultura (2 %). |
+| `H02` | H · 02 | 111 y 190 | Engorde de porcino y avicultura (1 %). |
+| `H03` | H · 03 | 111 y 190 | Actividad forestal (2 %). |
+| `H04` | H · 04 | 111 y 190 | Actividad empresarial en estimación objetiva (1 %, art. 95.6.2º RIRPF). |
 | `ARR` | — | 115 | Arrendamiento de inmueble urbano (19 %). |
+
+Las subclaves H son las del diseño de registro del 190 de la AEAT (posiciones 79-80 del registro de
+perceptor). Hasta T7d3b el ERP las tenía corridas una posición (H01 era la estimación objetiva y la
+actividad agrícola salía como H02), y el fichero del 190 declaraba a los agricultores con la subclave
+de otra actividad. La migración `SubclavesHDel190` (Terceros: proveedor y agricultor; Gastos: gasto)
+traduce las claves guardadas: H01→H04, H02→H01, H03→H02 y H04→H03. Su `Down` hace la inversa.
 
 Un mismo perceptor con dos claves sale en dos registros del 190 y cuenta **una vez** en el nº de
 perceptores del 111. `GET /impuestos/claves-retencion` (autenticado) devuelve el catálogo
@@ -107,12 +113,14 @@ Posiciones (contrastadas con el diseño publicado):
   **fichero** (registros de 500, cabecera `1190`, perceptor `2190`, NIF/clave/subclave/provincia y
   campos de importe en sus posiciones, mayúsculas sin acentos con Ñ, codificación del signo, códigos
   de provincia). Claves: el alquiler va al 115 y no al 111/190; sin clave en el gasto manda la ficha;
-  un perceptor con G01 y H02 da dos registros y cuenta una vez; el texto libre usa el NIF del gasto.
+  un perceptor con G01 y H01 da dos registros y cuenta una vez; el texto libre usa el NIF del gasto.
   `ClaveRetencionTests` (Terceros): catálogo, clave/subclave, normalización y ficha del proveedor.
 - **Integración** (`RetencionesIrpfEndpointsTests`, `FacturaProveedorEnGastoTests`): alta de
   proveedor + gasto con retención → modelo 111 y 190 correctos y descarga del fichero (líneas de
   500); aviso cuando no hay perceptores con NIF; arrendador (clave de la ficha) en el 115 y agricultor
-  H02 en el 111 y en el fichero del 190 con «H02»; catálogo de claves; clave inválida → 400.
+  H01 en el 111 y en el fichero del 190 con «H01»; catálogo de claves; clave inválida → 400.
+  `ReagpFiscalEndpointsTests`: un recibo de compensación con retención al 2 % sale en el 111 (base sin
+  la compensación) y en el 190 con clave H y subclave 01, y el fichero lleva «H01».
 
 ## Interfaz
 
