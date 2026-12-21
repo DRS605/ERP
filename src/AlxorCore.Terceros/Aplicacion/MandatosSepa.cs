@@ -83,11 +83,11 @@ public sealed record MandatoSepaDto(
         _ => null,
     };
 
-    public static MandatoSepaDto Desde(MandatoSepa m, CuentaBancariaSujeto? cuenta, UsoMandato uso, DateOnly hoy)
+    public static MandatoSepaDto Desde(MandatoSepa m, CuentaBancariaSujeto? cuenta, UsoMandato uso, DateOnly hoy, IDirectorioEntidadesBancarias? directorio = null)
     {
         ArgumentNullException.ThrowIfNull(m);
         ArgumentNullException.ThrowIfNull(uso);
-        var conocida = cuenta is null ? null : EntidadesBancarias.DeIban(cuenta.Iban);
+        var conocida = cuenta is null ? null : (directorio ?? EntidadesBancarias.Estandar).DeIban(cuenta.Iban);
         var iban = cuenta?.Iban;
         ModificacionMandato? modificacion = null;
         if (uso.Presentado)
@@ -181,10 +181,12 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
     private readonly IContextoEmpresa _contexto;
     private readonly IReloj _reloj;
     private readonly IConsultaUsoMandatos? _uso;
+    private readonly IEntidadesBancarias? _entidades;
 
     public MandatosSepa(IRepositorioMandatos repo, IRepositorioContactabilidad cuentas, IRepositorioSujetos sujetos, IUnidadDeTrabajoTerceros uow,
-        IContextoEmpresa contexto, IReloj reloj, IConsultaUsoMandatos? uso = null)
+        IContextoEmpresa contexto, IReloj reloj, IConsultaUsoMandatos? uso = null, IEntidadesBancarias? entidades = null)
     {
+        _entidades = entidades;
         _repo = repo;
         _cuentas = cuentas;
         _sujetos = sujetos;
@@ -195,6 +197,9 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
     }
 
     private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+
+    private async Task<IDirectorioEntidadesBancarias> DirectorioAsync(CancellationToken ct) =>
+        _entidades is null ? EntidadesBancarias.Estandar : await _entidades.DirectorioAsync(ct).ConfigureAwait(false);
 
     /// <summary>Mandatos del sujeto en la empresa activa: los activos primero y, dentro, los más recientes.</summary>
     public async Task<Resultado<IReadOnlyList<MandatoSepaDto>>> ListarAsync(Guid sujetoId, CancellationToken ct = default)
@@ -254,7 +259,8 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
         }
 
         var hoy = Hoy;
-        return Ordenar(mandatos.Select(m => MandatoSepaDto.Desde(m, CuentaDe(m, cuentas[m.SujetoId]), usos.GetValueOrDefault(m.Id) ?? UsoMandato.Ninguno, hoy))).ToList();
+        var directorio = await DirectorioAsync(ct).ConfigureAwait(false);
+        return Ordenar(mandatos.Select(m => MandatoSepaDto.Desde(m, CuentaDe(m, cuentas[m.SujetoId]), usos.GetValueOrDefault(m.Id) ?? UsoMandato.Ninguno, hoy, directorio))).ToList();
     }
 
     public async Task<Resultado<MandatoSepaDto>> CrearAsync(Guid sujetoId, DatosMandatoSepa datos, CancellationToken ct = default)
@@ -294,7 +300,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
 
         _repo.Agregar(m.Valor);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(MandatoSepaDto.Desde(m.Valor, cuenta.Valor, UsoMandato.Ninguno, Hoy));
+        return Resultado.Ok(MandatoSepaDto.Desde(m.Valor, cuenta.Valor, UsoMandato.Ninguno, Hoy, await DirectorioAsync(ct).ConfigureAwait(false)));
     }
 
     /// <summary>
@@ -335,7 +341,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
         }
 
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(MandatoSepaDto.Desde(m, cuenta.Valor, uso, Hoy));
+        return Resultado.Ok(MandatoSepaDto.Desde(m, cuenta.Valor, uso, Hoy, await DirectorioAsync(ct).ConfigureAwait(false)));
     }
 
     /// <summary>Lo da de baja (revocado, sustituido…): deja de domiciliarse, pero se conserva.</summary>
@@ -601,7 +607,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
     private async Task<MandatoSepaDto> VistaAsync(MandatoSepa m, CancellationToken ct)
     {
         var cuentas = await _cuentas.CuentasAsync(m.SujetoId, ct).ConfigureAwait(false);
-        return MandatoSepaDto.Desde(m, CuentaDe(m, cuentas), await UsoAsync(m, ct).ConfigureAwait(false), Hoy);
+        return MandatoSepaDto.Desde(m, CuentaDe(m, cuentas), await UsoAsync(m, ct).ConfigureAwait(false), Hoy, await DirectorioAsync(ct).ConfigureAwait(false));
     }
 
     private async Task<UsoMandato> UsoAsync(MandatoSepa m, CancellationToken ct) =>

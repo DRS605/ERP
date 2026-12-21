@@ -92,7 +92,8 @@ public sealed class CuentaBancariaSujeto : RaizAgregadoGrupo<Guid>
 
     public bool EsPredeterminada(UsoCuentaBancaria uso) => uso == UsoCuentaBancaria.Cobros ? PredeterminadaCobros : PredeterminadaPagos;
 
-    public static Resultado<CuentaBancariaSujeto> Crear(Guid grupoId, Guid sujetoId, DatosCuenta datos, IReloj reloj)
+    /// <param name="directorio">Dónde buscar el banco y el BIC que no se escriban: el maestro de entidades bancarias del grupo; sin él, la lista estándar.</param>
+    public static Resultado<CuentaBancariaSujeto> Crear(Guid grupoId, Guid sujetoId, DatosCuenta datos, IReloj reloj, IDirectorioEntidadesBancarias? directorio = null)
     {
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -102,15 +103,15 @@ public sealed class CuentaBancariaSujeto : RaizAgregadoGrupo<Guid>
         }
 
         var cuenta = new CuentaBancariaSujeto(Guid.NewGuid(), grupoId, sujetoId, reloj.AhoraUtc);
-        var r = cuenta.Aplicar(datos, reloj);
+        var r = cuenta.Aplicar(datos, reloj, directorio);
         return r.EsFallo ? Resultado.Fallo<CuentaBancariaSujeto>(r.Error) : Resultado.Ok(cuenta);
     }
 
-    public Resultado Actualizar(DatosCuenta datos, IReloj reloj)
+    public Resultado Actualizar(DatosCuenta datos, IReloj reloj, IDirectorioEntidadesBancarias? directorio = null)
     {
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(reloj);
-        return Aplicar(datos, reloj);
+        return Aplicar(datos, reloj, directorio);
     }
 
     /// <summary>La hace predeterminada para ese uso (solo si está activa).</summary>
@@ -164,7 +165,7 @@ public sealed class CuentaBancariaSujeto : RaizAgregadoGrupo<Guid>
         ActualizadoEn = reloj.AhoraUtc;
     }
 
-    private Resultado Aplicar(DatosCuenta datos, IReloj reloj)
+    private Resultado Aplicar(DatosCuenta datos, IReloj reloj, IDirectorioEntidadesBancarias? directorio)
     {
         // Un IBAN ya guardado que no cambia no se vuelve a validar: una cuenta antigua mal escrita no
         // impide tocar su titular o sus notas (la remesa y las transferencias sí la rechazan).
@@ -187,7 +188,7 @@ public sealed class CuentaBancariaSujeto : RaizAgregadoGrupo<Guid>
                 $"La cuenta {CuentaIban.Formatear(iban.Valor)} está de baja: no puede ser la predeterminada para cobros ni para pagos."));
         }
 
-        var conocida = EntidadesBancarias.DeIban(iban.Valor);
+        var conocida = (directorio ?? EntidadesBancarias.Estandar).DeIban(iban.Valor);
         Iban = iban.Valor;
         Bic = bic.Valor ?? conocida?.Bic;
         Entidad = DireccionSujeto.Recortar(datos.Entidad, LongitudMaximaEntidad) ?? conocida?.Nombre;

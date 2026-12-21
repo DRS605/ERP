@@ -126,6 +126,9 @@ public static class RegistroServicios
         servicios.AddScoped<ProveedorAgricultor>();
 
         servicios.AddScoped<IRepositorioZonasReparto, RepositorioZonasReparto>();
+        servicios.AddScoped<IRepositorioEntidadesBancarias, RepositorioEntidadesBancarias>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IEntidadesBancarias, ServicioEntidadesBancarias>();
+        servicios.AddScoped<MaestroEntidadesBancarias>();
         servicios.AddScoped<ListarZonasReparto>();
         servicios.AddScoped<ObtenerZonaReparto>();
         servicios.AddScoped<CrearZonaReparto>();

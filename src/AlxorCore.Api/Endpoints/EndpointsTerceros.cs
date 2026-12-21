@@ -286,6 +286,39 @@ public static class EndpointsTerceros
             .WithSummary("Elimina una zona/ruta de reparto. Si la usa algún cliente o dirección de envío responde 409: se desactiva en su lugar.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        var entidades = rutas.MapGroup("/entidades-bancarias").WithTags("Entidades bancarias");
+        entidades.MapGet("", async (bool? soloActivas, IContextoEmpresa contexto, MaestroEntidadesBancarias caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : Results.Ok(await caso.ListarAsync(contexto.GrupoId.Value, soloActivas ?? false, ct).ConfigureAwait(false)))
+            .WithSummary("Maestro de entidades bancarias del grupo (país, código en el IBAN, nombre, BIC, contacto) con cuántas cuentas de terceros hay en cada una. La primera vez se siembra con la lista estándar; ?soloActivas=true quita las de baja.")
+            .RequireAuthorization();
+        entidades.MapGet("/{id:guid}", async (Guid id, MaestroEntidadesBancarias caso, CancellationToken ct) =>
+            (await caso.ObtenerAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Lee una entidad bancaria.")
+            .RequireAuthorization();
+        entidades.MapGet("/{id:guid}/uso", async (Guid id, MaestroEntidadesBancarias caso, CancellationToken ct) =>
+            (await caso.UsoAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cuentas que están en la entidad: las de los terceros del grupo (con su titular y sus fichas) y las de la empresa activa.")
+            .RequierePermiso(Permisos.ClienteLeer);
+        entidades.MapPost("", async (DatosEntidadBancaria datos, IContextoEmpresa contexto, MaestroEntidadesBancarias caso, CancellationToken ct) =>
+            contexto.GrupoId is null
+                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                : (await caso.CrearAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false)).ACreado("/entidades-bancarias"))
+            .WithSummary("Da de alta una entidad bancaria propia del grupo (un banco extranjero, una caja que no está en la lista).")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+        entidades.MapPut("/{id:guid}", ActualizarEntidadBancariaAsync)
+            .WithSummary("Modifica una entidad bancaria (solo lo que se envía). De las estándar no cambian el país ni el código.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+        entidades.MapPost("/{id:guid}/restablecer", async (Guid id, MaestroEntidadesBancarias caso, CancellationToken ct) =>
+            (await caso.RestablecerAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a poner el nombre y el BIC de la lista estándar.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+        entidades.MapDelete("/{id:guid}", async (Guid id, MaestroEntidadesBancarias caso, CancellationToken ct) =>
+            (await caso.EliminarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una entidad propia sin cuentas. Las estándar y las que tienen cuentas responden 409: se dan de baja.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         var transportistas = rutas.MapGroup("/transportistas").WithTags("Transportistas");
         transportistas.MapGet("", async (bool? soloActivos, IContextoEmpresa contexto, ListarTransportistas caso, CancellationToken ct) =>
             contexto.GrupoId is null
@@ -509,6 +542,15 @@ public static class EndpointsTerceros
         return fusion.EsFallo
             ? ResultadosHttp.AProblema(fusion.Error)
             : (await caso.EjecutarAsync(contexto.GrupoId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> ActualizarEntidadBancariaAsync(Guid id, [FromBody] JsonElement cuerpo, MaestroEntidadesBancarias caso, IOptions<JsonOptions> json,
+        CancellationToken ct)
+    {
+        var fusion = await ActualizacionParcial.FusionarAsync<EntidadBancariaDto, DatosEntidadBancaria>(caso.ObtenerAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        return fusion.EsFallo
+            ? ResultadosHttp.AProblema(fusion.Error)
+            : (await caso.ActualizarAsync(id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ActualizarComercialAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerComercial obtener, IOptions<JsonOptions> json,

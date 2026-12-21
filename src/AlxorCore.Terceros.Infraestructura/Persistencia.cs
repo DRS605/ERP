@@ -52,6 +52,8 @@ public sealed class TercerosDbContext : DbContextEmpresaBase, IUnidadDeTrabajoTe
 
     public DbSet<MandatoSepa> MandatosSepa => Set<MandatoSepa>();
 
+    public DbSet<EntidadBancaria> EntidadesBancarias => Set<EntidadBancaria>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -1548,6 +1550,115 @@ internal sealed class ConfiguracionContactoSujeto : IEntityTypeConfiguration<Con
     }
 }
 
+internal sealed class ConfiguracionEntidadBancaria : IEntityTypeConfiguration<EntidadBancaria>
+{
+    public void Configure(EntityTypeBuilder<EntidadBancaria> builder)
+    {
+        builder.ToTable("entidad_bancaria");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(e => e.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(e => e.Pais).HasColumnName("pais").HasMaxLength(2).IsRequired();
+        builder.Property(e => e.Codigo).HasColumnName("codigo").HasMaxLength(EntidadBancaria.LongitudMaximaCodigo);
+        builder.Property(e => e.Nombre).HasColumnName("nombre").HasMaxLength(EntidadBancaria.LongitudMaximaNombre).IsRequired();
+        builder.Property(e => e.Bic).HasColumnName("bic").HasMaxLength(11);
+        builder.Property(e => e.Telefono).HasColumnName("telefono").HasMaxLength(EntidadBancaria.LongitudMaximaTelefono);
+        builder.Property(e => e.Email).HasColumnName("email").HasMaxLength(EntidadBancaria.LongitudMaximaEmail);
+        builder.Property(e => e.Web).HasColumnName("web").HasMaxLength(EntidadBancaria.LongitudMaximaWeb);
+        builder.Property(e => e.Notas).HasColumnName("notas").HasMaxLength(EntidadBancaria.LongitudMaximaNotas);
+        builder.Property(e => e.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(e => e.Estandar).HasColumnName("estandar").IsRequired();
+        builder.Property(e => e.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(e => e.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.Ignore(e => e.Conocida);
+        builder.Ignore(e => e.DeLaListaEstandar);
+        builder.Ignore(e => e.CambiadaRespectoDeLaLista);
+        builder.HasIndex(e => new { e.GrupoId, e.Pais, e.Codigo }).IsUnique().HasFilter("codigo IS NOT NULL").HasDatabaseName("ux_entidad_bancaria_grupo_pais_codigo");
+        builder.Ignore(e => e.EventosDominio);
+    }
+}
+
+/// <summary>El maestro de entidades bancarias del grupo activo (el filtro por grupo del contexto).</summary>
+internal sealed class RepositorioEntidadesBancarias : IRepositorioEntidadesBancarias
+{
+    private readonly TercerosDbContext _c;
+
+    public RepositorioEntidadesBancarias(TercerosDbContext c) => _c = c;
+
+    public async Task<IReadOnlyList<EntidadBancaria>> ListarAsync(CancellationToken ct = default) =>
+        await _c.EntidadesBancarias.ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<EntidadBancaria?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _c.EntidadesBancarias.SingleOrDefaultAsync(e => e.Id == id, ct);
+
+    public Task<bool> ExisteCodigoAsync(string pais, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
+        _c.EntidadesBancarias.AnyAsync(e => e.Pais == pais && e.Codigo == codigo && (exceptoId == null || e.Id != exceptoId), ct);
+
+    public async Task<IReadOnlyList<string>> IbanesDeTercerosAsync(CancellationToken ct = default) =>
+        await _c.CuentasBancariasSujeto.AsNoTracking().Select(c => c.Iban).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CuentaEnEntidadDto>> CuentasDeTercerosAsync(EntidadBancaria entidad, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entidad);
+        var pais = entidad.Pais;
+        var cuentas = (await _c.CuentasBancariasSujeto.AsNoTracking().Where(c => c.Iban.StartsWith(pais)).ToListAsync(ct).ConfigureAwait(false))
+            .Where(c => entidad.EsDeIban(c.Iban))
+            .ToList();
+        if (cuentas.Count == 0)
+        {
+            return [];
+        }
+
+        var sujetoIds = cuentas.Select(c => c.SujetoId).Distinct().ToList();
+        var sujetos = await _c.Sujetos.AsNoTracking().Where(s => sujetoIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct).ConfigureAwait(false);
+        var fichas = new List<(Guid SujetoId, RolSujetoDto Rol)>();
+        fichas.AddRange((await _c.Clientes.AsNoTracking().Where(c => c.SujetoId != null && sujetoIds.Contains(c.SujetoId.Value))
+            .Select(c => new { S = c.SujetoId!.Value, R = new RolSujetoDto("cliente", c.Id, c.Codigo, c.Nombre, c.NombreComercial, c.Activo) })
+            .ToListAsync(ct).ConfigureAwait(false)).Select(x => (x.S, x.R)));
+        fichas.AddRange((await _c.Proveedores.AsNoTracking().Where(p => p.SujetoId != null && sujetoIds.Contains(p.SujetoId.Value))
+            .Select(p => new { S = p.SujetoId!.Value, R = new RolSujetoDto(p.EsAcreedor ? "acreedor" : "proveedor", p.Id, p.Codigo, p.Nombre, p.NombreComercial, p.Activo) })
+            .ToListAsync(ct).ConfigureAwait(false)).Select(x => (x.S, x.R)));
+        fichas.AddRange((await _c.Agricultores.AsNoTracking().Where(a => a.SujetoId != null && sujetoIds.Contains(a.SujetoId.Value))
+            .Select(a => new { S = a.SujetoId!.Value, R = new RolSujetoDto("agricultor", a.Id, a.Codigo, a.Nombre, a.NombreComercial, a.Activo) })
+            .ToListAsync(ct).ConfigureAwait(false)).Select(x => (x.S, x.R)));
+        var porSujeto = fichas.ToLookup(f => f.SujetoId, f => f.Rol);
+
+        return cuentas
+            .Select(c =>
+            {
+                var s = sujetos.GetValueOrDefault(c.SujetoId);
+                var nombre = s?.NombreCompleto ?? "—";
+                return new CuentaEnEntidadDto(c.Id, c.SujetoId, nombre, s?.Identificador, c.IbanFormateado, c.Titular, c.PredeterminadaCobros, c.PredeterminadaPagos,
+                    c.Activa, porSujeto[c.SujetoId].ToList());
+            })
+            .OrderByDescending(c => c.Activa)
+            .ThenBy(c => c.Sujeto, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public void Agregar(EntidadBancaria entidad) => _c.EntidadesBancarias.Add(entidad);
+
+    public void Eliminar(EntidadBancaria entidad) => _c.EntidadesBancarias.Remove(entidad);
+}
+
+/// <summary>
+/// Implementación del puerto <see cref="IEntidadesBancarias"/>: el maestro del grupo activo como directorio, cargado una
+/// vez por petición.
+/// </summary>
+internal sealed class ServicioEntidadesBancarias : IEntidadesBancarias
+{
+    private readonly TercerosDbContext _c;
+    private IDirectorioEntidadesBancarias? _cargado;
+
+    public ServicioEntidadesBancarias(TercerosDbContext c) => _c = c;
+
+    public async Task<IDirectorioEntidadesBancarias> DirectorioAsync(CancellationToken ct = default) =>
+        _cargado ??= await CargarAsync(_c, ct).ConfigureAwait(false);
+
+    internal static async Task<IDirectorioEntidadesBancarias> CargarAsync(TercerosDbContext c, CancellationToken ct) =>
+        new DirectorioEntidadesBancarias(await c.EntidadesBancarias.AsNoTracking().ToListAsync(ct).ConfigureAwait(false));
+}
+
 internal sealed class ConfiguracionCuentaBancariaSujeto : IEntityTypeConfiguration<CuentaBancariaSujeto>
 {
     public void Configure(EntityTypeBuilder<CuentaBancariaSujeto> builder)
@@ -1633,7 +1744,8 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, 
 
         var ids = sujetoIds.Distinct().ToList();
         var cuentas = await CuentasPredeterminadas.Consulta(_c, ids, uso).AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
-        return cuentas.GroupBy(c => c.SujetoId).ToDictionary(g => g.Key, g => Vista(g.First()));
+        var directorio = await ServicioEntidadesBancarias.CargarAsync(_c, ct).ConfigureAwait(false);
+        return cuentas.GroupBy(c => c.SujetoId).ToDictionary(g => g.Key, g => Vista(g.First(), directorio));
     }
 
     public async Task<IReadOnlyDictionary<Guid, CuentaPredeterminadaDto>> ActivasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct = default)
@@ -1646,12 +1758,13 @@ internal sealed class RepositorioContactabilidad : IRepositorioContactabilidad, 
 
         var ids = cuentaIds.Distinct().ToList();
         var cuentas = await _c.CuentasBancariasSujeto.AsNoTracking().Where(c => ids.Contains(c.Id) && c.Activa).ToListAsync(ct).ConfigureAwait(false);
-        return cuentas.ToDictionary(c => c.Id, Vista);
+        var directorio = await ServicioEntidadesBancarias.CargarAsync(_c, ct).ConfigureAwait(false);
+        return cuentas.ToDictionary(c => c.Id, c => Vista(c, directorio));
     }
 
-    private static CuentaPredeterminadaDto Vista(CuentaBancariaSujeto c)
+    private static CuentaPredeterminadaDto Vista(CuentaBancariaSujeto c, IDirectorioEntidadesBancarias directorio)
     {
-        var conocida = EntidadesBancarias.DeIban(c.Iban);
+        var conocida = directorio.DeIban(c.Iban);
         return new(c.SujetoId, c.Id, c.Iban, c.Bic ?? conocida?.Bic, c.Entidad ?? conocida?.Nombre, c.Titular);
     }
 }

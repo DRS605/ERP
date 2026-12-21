@@ -19,6 +19,10 @@ del **saldo** de cada documento.
 - **P5 — Un vencimiento, una remesa viva**: un plazo de cobro solo puede ir en una remesa a la vez
   (comprobado al generarla y, además, con un índice único parcial en la base de datos). Vuelve a quedar
   libre si se anula la remesa o se devuelve su adeudo.
+- **Banco y BIC de las cuentas propias** (T7e1): al crear una cuenta bancaria de la empresa o cambiarle el
+  IBAN, el banco y el BIC que no se escriban se toman del maestro de entidades bancarias del grupo (ver
+  «Entidades bancarias» en `terceros.md`); una entidad de baja no se propone. La remesa y los pagos usan el BIC
+  guardado en la cuenta; solo si no lo tiene lo buscan en la lista estándar.
 
 ## API
 

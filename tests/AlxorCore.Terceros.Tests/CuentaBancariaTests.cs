@@ -64,7 +64,7 @@ public class CuentaIbanTests
     [Fact]
     public void Entidades_conocidas_dan_nombre_y_bic()
     {
-        EntidadesBancarias.DeIban("ES7000491500010512345678").Should().Be(new EntidadBancaria("0049", "Banco Santander", "BSCHESMMXXX"));
+        EntidadesBancarias.DeIban("ES7000491500010512345678").Should().Be(new EntidadBancariaConocida("0049", "Banco Santander", "BSCHESMMXXX"));
         EntidadesBancarias.DeIban("ES4330580099062712345678")!.Bic.Should().Be("CCRIES2AXXX");
         EntidadesBancarias.DeIban("ES0299991234940201234567").Should().BeNull();
         EntidadesBancarias.DeIban("DE89370400440532013000").Should().BeNull();

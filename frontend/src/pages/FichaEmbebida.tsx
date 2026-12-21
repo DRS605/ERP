@@ -24,6 +24,8 @@ import { FichaTransportista } from "./FichaTransportista";
 import type { Transportista } from "../lib/transportistas";
 import { FichaTipoTercero } from "./FichaTipoTercero";
 import type { TipoTercero } from "../lib/tiposTercero";
+import { FichaEntidadBancaria } from "./FichaEntidadBancaria";
+import type { EntidadBancaria } from "../lib/entidadesBancarias";
 import { FichaAgricultor } from "./FichaAgricultor";
 import type { Agricultor } from "../lib/agricultores";
 import { siguienteCodigo } from "./FormasPago";
@@ -31,6 +33,7 @@ import { siguienteCodigo } from "./FormasPago";
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
+  "entidad-bancaria": "/entidades-bancarias",
 };
 
 export function FichaEmbebida() {
@@ -45,7 +48,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | null | undefined>(alta ? null : undefined);
   const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
   // Alta de una forma de pago: el código que tomará si no se escribe otro.
   const [codigoSiguiente, setCodigoSiguiente] = useState<string | undefined>();
@@ -67,7 +70,7 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
@@ -134,6 +137,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "tipo-tercero") {
     return <FichaTipoTercero {...comun} tipo={tercero as TipoTercero | null} tipos={tipos} onGuardado={(t, mensaje) => terminar("guardada", mensaje, t?.id)} />;
+  }
+  if (entidad === "entidad-bancaria") {
+    return <FichaEntidadBancaria {...comun} entidad={tercero as EntidadBancaria | null} onGuardado={(b, mensaje) => terminar("guardada", mensaje, b?.id)} />;
   }
   if (entidad === "agricultor") {
     return <FichaAgricultor {...comun} agricultor={tercero as Agricultor | null} onGuardado={(a, mensaje) => terminar("guardada", mensaje, a?.id)} />;

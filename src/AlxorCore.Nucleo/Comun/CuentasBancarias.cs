@@ -36,6 +36,20 @@ public static class CuentaIban
         "IS", "IT", "LI", "LT", "LU", "LV", "MC", "MD", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "SE", "SI", "SK", "SM", "VA",
     };
 
+    /// <summary>
+    /// Dónde va el código de la entidad en el IBAN de los países en que tiene posición fija: desde qué carácter (contando
+    /// desde 0, con el país y los dígitos de control), cuántos caracteres y si son letras (o cifras).
+    /// </summary>
+    private static readonly Dictionary<string, (int Desde, int Longitud, bool Letras)> CodigosEntidad = new(StringComparer.Ordinal)
+    {
+        ["ES"] = (4, 4, false), ["PT"] = (4, 4, false), ["AD"] = (4, 4, false),
+        ["FR"] = (4, 5, false), ["MC"] = (4, 5, false),
+        ["IT"] = (5, 5, false), ["SM"] = (5, 5, false),
+        ["DE"] = (4, 8, false), ["AT"] = (4, 5, false), ["CH"] = (4, 5, false), ["LI"] = (4, 5, false),
+        ["BE"] = (4, 3, false), ["LU"] = (4, 3, false),
+        ["NL"] = (4, 4, true), ["GB"] = (4, 4, true), ["IE"] = (4, 4, true),
+    };
+
     private static readonly int[] PesosCcc = [1, 2, 4, 8, 5, 10, 9, 7, 3, 6];
 
     /// <summary>Quita espacios, guiones y puntos y pasa a mayúsculas. Null si está vacío.</summary>
@@ -130,6 +144,58 @@ public static class CuentaIban
     }
 
     /// <summary>
+    /// País y código de la entidad de un IBAN, en los países en que el código tiene posición fija (España, Portugal,
+    /// Andorra, Francia, Mónaco, Italia, San Marino, Alemania, Austria, Suiza, Liechtenstein, Bélgica, Luxemburgo, Países
+    /// Bajos, Reino Unido e Irlanda). Null en los demás o si el IBAN es demasiado corto.
+    /// </summary>
+    public static (string Pais, string Codigo)? Entidad(string? iban)
+    {
+        var n = Normalizar(iban);
+        if (n is not { Length: > 4 } || !CodigosEntidad.TryGetValue(n[..2], out var e) || n.Length < e.Desde + e.Longitud)
+        {
+            return null;
+        }
+
+        var codigo = n.Substring(e.Desde, e.Longitud);
+        return codigo.All(c => e.Letras ? c is >= 'A' and <= 'Z' : c is >= '0' and <= '9') ? (n[..2], codigo) : null;
+    }
+
+    /// <summary>¿En los IBAN de ese país se sabe dónde va el código de la entidad?</summary>
+    public static bool CodigoEntidadConocido(string? pais) => pais is not null && CodigosEntidad.ContainsKey(pais.Trim().ToUpperInvariant());
+
+    /// <summary>
+    /// Normaliza y valida el código de una entidad de ese país. En los países de <see cref="Entidad"/> es obligatorio y
+    /// tiene su longitud y forma («0049» en España, «30004» en Francia, «ABNA» en Países Bajos); en los demás es
+    /// opcional, de hasta 11 letras o cifras.
+    /// </summary>
+    public static Resultado<string?> RevisarCodigoEntidad(string pais, string? texto)
+    {
+        ArgumentNullException.ThrowIfNull(pais);
+        var codigo = string.IsNullOrWhiteSpace(texto)
+            ? null
+            : new string(texto.Where(c => !char.IsWhiteSpace(c)).Select(char.ToUpperInvariant).ToArray());
+        if (!CodigosEntidad.TryGetValue(pais, out var e))
+        {
+            return codigo is null || (codigo.Length <= 11 && codigo.All(char.IsAsciiLetterOrDigit))
+                ? Resultado.Ok(codigo)
+                : Resultado.Fallo<string?>(Error.Validacion("entidad_bancaria.codigo_invalido", "El código de la entidad admite hasta 11 letras o cifras."));
+        }
+
+        var forma = e.Letras ? $"{e.Longitud} letras" : $"{e.Longitud} cifras";
+        var donde = $"las posiciones {e.Desde + 1} a {e.Desde + e.Longitud} del IBAN";
+        if (codigo is null)
+        {
+            return Resultado.Fallo<string?>(Error.Validacion("entidad_bancaria.codigo_requerido",
+                $"Falta el código de la entidad: en {NombrePais(pais)} son {forma}, {donde}."));
+        }
+
+        return codigo.Length == e.Longitud && codigo.All(c => e.Letras ? c is >= 'A' and <= 'Z' : c is >= '0' and <= '9')
+            ? Resultado.Ok<string?>(codigo)
+            : Resultado.Fallo<string?>(Error.Validacion("entidad_bancaria.codigo_invalido",
+                $"El código «{codigo}» no vale: en {NombrePais(pais)} el de la entidad son {forma}, {donde}."));
+    }
+
+    /// <summary>
     /// ¿Dos IBAN son de la misma entidad? En España se compara el código de entidad; en el resto, el
     /// código de banco que va tras los dígitos de control (las cuatro primeras posiciones). Sirve para
     /// saber si un cambio de cuenta es dentro del mismo banco.
@@ -220,7 +286,8 @@ public static class CuentaIban
         return r == 11 ? 0 : r == 10 ? 1 : r;
     }
 
-    private static string NombrePais(string pais) => pais switch
+    /// <summary>Nombre en español de los países más habituales en las cuentas; el código en los demás.</summary>
+    public static string NombrePais(string pais) => pais switch
     {
         "ES" => "España",
         "PT" => "Portugal",
@@ -232,6 +299,12 @@ public static class CuentaIban
         "GB" => "Reino Unido",
         "IE" => "Irlanda",
         "AD" => "Andorra",
+        "AT" => "Austria",
+        "CH" => "Suiza",
+        "LU" => "Luxemburgo",
+        "MC" => "Mónaco",
+        "SM" => "San Marino",
+        "LI" => "Liechtenstein",
         _ => pais,
     };
 }
@@ -272,16 +345,30 @@ public static class CodigoBic
     }
 }
 
-/// <summary>Una entidad bancaria española: su código (el de las posiciones 5 a 8 del IBAN), nombre y BIC.</summary>
-public sealed record EntidadBancaria(string Codigo, string Nombre, string? Bic);
+/// <summary>
+/// Una entidad bancaria tal como se propone en una cuenta: su código en el IBAN (en España, las posiciones 5 a 8),
+/// nombre, BIC y país.
+/// </summary>
+public sealed record EntidadBancariaConocida(string Codigo, string Nombre, string? Bic, string Pais = "ES");
 
 /// <summary>
-/// Entidades bancarias españolas más habituales, para mostrar el banco de un IBAN y proponer su BIC. Si
-/// la entidad no está aquí, el banco y el BIC se escriben a mano (el BIC no es obligatorio en SEPA).
+/// Dónde se busca la entidad de un IBAN para mostrar el banco y proponer su BIC: la lista estándar
+/// (<see cref="EntidadesBancarias.Estandar"/>) o el maestro de entidades bancarias del grupo.
+/// </summary>
+public interface IDirectorioEntidadesBancarias
+{
+    /// <summary>La entidad del IBAN; null si no se conoce o está dada de baja en el maestro.</summary>
+    EntidadBancariaConocida? DeIban(string? iban);
+}
+
+/// <summary>
+/// Lista estándar de las entidades bancarias españolas más habituales: con ella se siembra el maestro de entidades
+/// bancarias de cada grupo, y es la que se usa mientras el grupo no lo tiene. Si la entidad no está, el banco y el BIC
+/// se escriben a mano (el BIC no es obligatorio en SEPA) o se da de alta en el maestro.
 /// </summary>
 public static class EntidadesBancarias
 {
-    private static readonly Dictionary<string, EntidadBancaria> Espana = new EntidadBancaria[]
+    private static readonly Dictionary<string, EntidadBancariaConocida> Espana = new EntidadBancariaConocida[]
     {
         new("0019", "Deutsche Bank", "DEUTESBBXXX"),
         new("0030", "Banesto (hoy Banco Santander)", "ESPCESMMXXX"),
@@ -337,7 +424,22 @@ public static class EntidadesBancarias
         new("3190", "Globalcaja", "BCOEESMM190"),
     }.ToDictionary(e => e.Codigo, StringComparer.Ordinal);
 
-    /// <summary>Entidad de un IBAN español conocida (null si el IBAN no es español o la entidad no está en la lista).</summary>
-    public static EntidadBancaria? DeIban(string? iban) =>
+    /// <summary>La lista estándar como directorio.</summary>
+    public static IDirectorioEntidadesBancarias Estandar { get; } = new DirectorioEstandar();
+
+    /// <summary>Las entidades de la lista estándar, por código.</summary>
+    public static IReadOnlyList<EntidadBancariaConocida> Lista { get; } = Espana.Values.OrderBy(e => e.Codigo, StringComparer.Ordinal).ToList();
+
+    /// <summary>Entidad de un IBAN español de la lista estándar (null si el IBAN no es español o la entidad no está en la lista).</summary>
+    public static EntidadBancariaConocida? DeIban(string? iban) =>
         CuentaIban.CodigoEntidadEspanola(iban) is { } codigo && Espana.TryGetValue(codigo, out var e) ? e : null;
+
+    /// <summary>La entidad estándar de ese país y código (null si no está en la lista).</summary>
+    public static EntidadBancariaConocida? Buscar(string pais, string? codigo) =>
+        pais == "ES" && codigo is not null && Espana.TryGetValue(codigo, out var e) ? e : null;
+
+    private sealed class DirectorioEstandar : IDirectorioEntidadesBancarias
+    {
+        public EntidadBancariaConocida? DeIban(string? iban) => EntidadesBancarias.DeIban(iban);
+    }
 }

@@ -51,6 +51,7 @@ public static class RegistroServicios
         servicios.AddScoped<CancelarFinanciacion>();
         servicios.AddScoped<ListarCuotasPendientes>();
         servicios.AddScoped<IRepositorioCuentasBancarias, RepositorioCuentasBancarias>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaCuentasPropias, ConsultaCuentasPropias>();
         servicios.AddScoped<CrearCuentaBancaria>();
         servicios.AddScoped<ListarCuentasBancarias>();
         servicios.AddScoped<ActualizarCuentaBancaria>();

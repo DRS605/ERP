@@ -709,7 +709,7 @@
         { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_antifraude","Sistema de facturación (VERI*FACTU)",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
-        { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
+        { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_entidades_bancarias","Entidades bancarias",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
       { t:"grupo", k:"admin", l:"Administración", cerrado:false, items:[
         { s:"Seguridad y usuarios", items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["aprobaciones","Aprobaciones",3]] },
@@ -5462,6 +5462,7 @@
       cfg_comerciales:{t:"Comerciales / Agentes",f:panelComercialesHtml},
       cfg_agricultores:{t:"Agricultores / Socios",f:panelAgricultoresHtml},
       cfg_zonas_reparto:{t:"Zonas / rutas de reparto",f:panelZonasRepartoHtml},
+      cfg_entidades_bancarias:{t:"Entidades bancarias",f:panelEntidadesBancariasHtml},
       cfg_transportistas:{t:"Transportistas",f:panelTransportistasHtml},
       cfg_sistema:{t:"Sistema y backups",f:panelSistemaHtml},
     };
@@ -6200,6 +6201,19 @@
       return panel("Tipos de cliente/proveedor",cuerpo,`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
     }
     function modalTipoTercero(id){ abrirFichaReact("tipo-tercero", id||null); }
+    async function panelEntidadesBancariasHtml(){
+      const lista=await api("/entidades-bancarias").catch(()=>[]);
+      let cuerpo;
+      if(!lista.length){
+        cuerpo=vacio("bancos","No hay entidades bancarias","Da de alta la primera para que se proponga al teclear un IBAN.",`<button class="btn small" onclick="modalEntidadBancaria()">+ Nueva entidad</button>`);
+      } else {
+        const filas=lista.map(e=>`<tr style="cursor:pointer" onclick="modalEntidadBancaria('${e.id}')"><td>${cpEscapar(e.paisNombre)}</td><td class="mono">${cpEscapar(e.codigo||"—")}</td><td><strong>${cpEscapar(e.nombre)}</strong>${e.cambiadaRespectoDeLaLista?' <span class="pill wait">Cambiada</span>':""}</td><td class="mono">${cpEscapar(e.bic||"—")}</td><td class="muted">${e.estandar?"Lista estándar":"Del grupo"}</td><td class="num">${e.cuentas||"—"}</td><td>${e.activa?'<span class="pill ok">Activa</span>':'<span class="pill wait">De baja</span>'}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalEntidadBancaria('${e.id}')">Abrir</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>País</th><th>Código</th><th>Entidad</th><th>BIC</th><th>Origen</th><th class="num">Cuentas</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+      }
+      return panel("Entidades bancarias",cuerpo,`<button class="btn small" onclick="modalEntidadBancaria()">+ Nueva entidad</button>`);
+    }
+    function modalEntidadBancaria(id){ abrirFichaReact("entidad-bancaria", id||null); }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);
@@ -6482,7 +6496,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="agricultor"?"Ficha del agricultor":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6506,7 +6520,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

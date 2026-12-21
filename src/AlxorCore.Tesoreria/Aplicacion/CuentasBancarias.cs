@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -39,25 +40,31 @@ public sealed record CuentaBancariaOpcionDto(Guid Id, string Alias, string Iban,
 /// <summary>Datos para crear o editar una cuenta bancaria.</summary>
 public sealed record DatosCuentaBancaria(string Alias, string Iban, string? Bic = null, string? Banco = null, bool Predeterminada = false);
 
-/// <summary>Caso de uso: dar de alta una cuenta bancaria (si es predeterminada, deja de serlo cualquier otra).</summary>
+/// <summary>
+/// Caso de uso: dar de alta una cuenta bancaria (si es predeterminada, deja de serlo cualquier otra). El banco y el BIC que
+/// no se escriban se toman del maestro de entidades bancarias del grupo.
+/// </summary>
 public sealed class CrearCuentaBancaria
 {
     private readonly IRepositorioCuentasBancarias _repositorio;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
+    private readonly IEntidadesBancarias? _entidades;
 
-    public CrearCuentaBancaria(IRepositorioCuentasBancarias repositorio, IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
+    public CrearCuentaBancaria(IRepositorioCuentasBancarias repositorio, IUnidadDeTrabajoTesoreria unidad, IReloj reloj, IEntidadesBancarias? entidades = null)
     {
         _repositorio = repositorio;
         _unidad = unidad;
         _reloj = reloj;
+        _entidades = entidades;
     }
 
     public async Task<Resultado<CuentaBancariaDto>> EjecutarAsync(Guid empresaId, DatosCuentaBancaria datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
 
-        var cuenta = CuentaBancaria.Crear(empresaId, datos.Alias, datos.Iban, datos.Bic, datos.Banco, datos.Predeterminada, _reloj);
+        var directorio = _entidades is null ? null : await _entidades.DirectorioAsync(ct).ConfigureAwait(false);
+        var cuenta = CuentaBancaria.Crear(empresaId, datos.Alias, datos.Iban, datos.Bic, datos.Banco, datos.Predeterminada, _reloj, directorio);
         if (cuenta.EsFallo)
         {
             return Resultado.Fallo<CuentaBancariaDto>(cuenta.Error);
@@ -104,16 +111,18 @@ public sealed class ListarCuentasBancarias
     }
 }
 
-/// <summary>Caso de uso: editar una cuenta bancaria.</summary>
+/// <summary>Caso de uso: editar una cuenta bancaria (el banco y el BIC que falten, del maestro de entidades bancarias).</summary>
 public sealed class ActualizarCuentaBancaria
 {
     private readonly IRepositorioCuentasBancarias _repositorio;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
+    private readonly IEntidadesBancarias? _entidades;
 
-    public ActualizarCuentaBancaria(IRepositorioCuentasBancarias repositorio, IUnidadDeTrabajoTesoreria unidad)
+    public ActualizarCuentaBancaria(IRepositorioCuentasBancarias repositorio, IUnidadDeTrabajoTesoreria unidad, IEntidadesBancarias? entidades = null)
     {
         _repositorio = repositorio;
         _unidad = unidad;
+        _entidades = entidades;
     }
 
     public async Task<Resultado<CuentaBancariaDto>> EjecutarAsync(Guid empresaId, Guid id, DatosCuentaBancaria datos, CancellationToken ct = default)
@@ -126,7 +135,8 @@ public sealed class ActualizarCuentaBancaria
             return Resultado.Fallo<CuentaBancariaDto>(Error.NoEncontrado("cuenta.no_encontrada", "La cuenta bancaria no existe."));
         }
 
-        var r = cuenta.Actualizar(datos.Alias, datos.Iban, datos.Bic, datos.Banco);
+        var directorio = _entidades is null ? null : await _entidades.DirectorioAsync(ct).ConfigureAwait(false);
+        var r = cuenta.Actualizar(datos.Alias, datos.Iban, datos.Bic, datos.Banco, directorio);
         if (r.EsFallo)
         {
             return Resultado.Fallo<CuentaBancariaDto>(r.Error);

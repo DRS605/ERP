@@ -136,7 +136,7 @@ export const AREAS: Area[] = [
           e("/personal", "Personal"),
         ],
       },
-      { titulo: "Cobros y pagos", entradas: [e("/formas-pago", "Formas de pago"), e("/divisas", "Divisas")] },
+      { titulo: "Cobros y pagos", entradas: [e("/formas-pago", "Formas de pago"), e("/entidades-bancarias", "Entidades bancarias"), e("/divisas", "Divisas")] },
       { titulo: "Artículos", entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/tarifas", "Tarifas")] },
     ],
   },

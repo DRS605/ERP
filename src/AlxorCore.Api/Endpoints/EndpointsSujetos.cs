@@ -130,9 +130,9 @@ public static class EndpointsSujetos
         sujetos.MapPut("/{id:guid}/bancos", GuardarBancosAsync)
             .WithSummary("Guarda todas las cuentas del sujeto de una vez (alta, cambio y baja); valida el IBAN y deriva entidad y BIC.")
             .RequierePermiso(Permisos.ClienteGestionar);
-        rutas.MapGet("/comprobar-iban", (string? iban) => Results.Ok(ComprobacionIbanDto.Comprobar(iban)))
+        rutas.MapGet("/comprobar-iban", async (string? iban, CuentasBancariasSujeto caso, CancellationToken ct) => Results.Ok(await caso.ComprobarAsync(iban, ct).ConfigureAwait(false)))
             .WithTags("Sujetos")
-            .WithSummary("Comprueba un IBAN (dígitos de control) y devuelve su formato, país, entidad y BIC si se conocen.")
+            .WithSummary("Comprueba un IBAN (dígitos de control) y devuelve su formato, país, y la entidad y el BIC del maestro de entidades bancarias del grupo (o de la lista estándar).")
             .RequireAuthorization();
         sujetos.MapGet("/{id:guid}/cuentas-bancarias", async (Guid id, CuentasBancariasSujeto caso, CancellationToken ct) => Results.Ok(await caso.ListarAsync(id, ct).ConfigureAwait(false)))
             .WithSummary("Cuentas bancarias de un sujeto.").RequierePermiso(Permisos.ClienteLeer);

@@ -166,6 +166,20 @@ internal sealed class ConfiguracionCuentaBancaria : IEntityTypeConfiguration<Cue
     }
 }
 
+/// <summary>Las cuentas de la empresa activa (el filtro por empresa del contexto) para el maestro de entidades bancarias.</summary>
+internal sealed class ConsultaCuentasPropias : AlxorCore.Nucleo.Aplicacion.IConsultaCuentasPropias
+{
+    private readonly TesoreriaDbContext _contexto;
+
+    public ConsultaCuentasPropias(TesoreriaDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<AlxorCore.Nucleo.Aplicacion.CuentaPropiaResumen>> ListarAsync(CancellationToken ct = default) =>
+        await _contexto.CuentasBancarias.AsNoTracking()
+            .OrderBy(c => c.Alias)
+            .Select(c => new AlxorCore.Nucleo.Aplicacion.CuentaPropiaResumen(c.Id, c.Alias, c.Iban, c.Banco, c.Activa))
+            .ToListAsync(ct).ConfigureAwait(false);
+}
+
 internal sealed class RepositorioCuentasBancarias : IRepositorioCuentasBancarias
 {
     private readonly TesoreriaDbContext _contexto;

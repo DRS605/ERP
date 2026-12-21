@@ -1143,8 +1143,8 @@ ellos; ahora hay una sola fuente.
   Errores con el motivo: «El IBAN «ES76 …» no es válido: los dígitos de control no cuadran. Revisa que
   esté bien copiado.» (`CuentaIban` en `AlxorCore.Nucleo.Comun`, el mismo que usa Tesorería para las
   cuentas propias y Organización para el IBAN de cobro de la empresa).
-- **Banco y BIC** se proponen a partir del IBAN para ~50 entidades españolas (`EntidadesBancarias`);
-  lo escrito a mano manda. El BIC debe tener 8 u 11 caracteres.
+- **Banco y BIC** se proponen a partir del IBAN con el maestro de entidades bancarias del grupo (T7e1, ver
+  «Entidades bancarias»), sembrado con la lista estándar de 52 entidades españolas; lo escrito a mano manda. El BIC debe tener 8 u 11 caracteres.
 - **Titular**, si la cuenta no está a nombre del propio tercero: va como beneficiario en las
   transferencias.
 - **Una predeterminada por uso**: *cobros* (la que se domicilia en las remesas) y *pagos* (la de las
@@ -1225,6 +1225,83 @@ conserva tal cual (no se pierde el dato). La vuelta atrás devuelve a cada ficha
 fichas que comparten NIF, agricultor, regla de obligatorio, comprobar-iban, importación CSV,
 transferencia con BIC y titular, IBAN de la empresa), `BancosSujeto.test.ts` y
 `fichas-terceros.test.tsx` (React).
+
+## Entidades bancarias (T7e1)
+
+Antes la entidad y el BIC de una cuenta salían de una lista fija de bancos españoles en el código: una caja
+rural que no estuviera en ella, o cualquier banco extranjero, se quedaba sin entidad ni BIC, y no había dónde
+guardar el teléfono o el gestor del banco. Ahora hay un **maestro de entidades bancarias** por grupo.
+
+`EntidadBancaria` (del grupo, `RaizAgregadoGrupo`) { **Pais** (ISO, 2 letras; vacío = ES), **Codigo** (el de la
+entidad en el IBAN), **Nombre**, **Bic**, **Telefono**, **Email**, **Web**, **Notas**, **Activa**, **Estandar** }.
+
+- **Código de entidad en el IBAN** (`CuentaIban.Entidad`, `RevisarCodigoEntidad`) para 16 países: España,
+  Portugal y Andorra 4 cifras (posiciones 5 a 8); Francia y Mónaco 5; Italia y San Marino 5 (posiciones 6 a 10,
+  después del CIN); Alemania 8 (la BLZ); Austria, Suiza y Liechtenstein 5; Bélgica y Luxemburgo 3; Países Bajos,
+  Reino Unido e Irlanda 4 letras. Con esos países el código es obligatorio y con su longitud. En otro país es
+  opcional (hasta 11 letras y cifras) y la entidad no se reconoce por el IBAN: queda como ficha de contacto.
+- **BIC**: 8 u 11 caracteres y **del mismo país** (letras 5 y 6), «El BIC CAIXESBBXXX es de España, no de
+  Alemania».
+- **Lista estándar**: la primera vez que se abre el maestro (o se da de alta una entidad) se siembran en el
+  grupo las 52 entidades españolas de la lista (`Estandar = true`); si la lista crece en una versión, las nuevas
+  se añaden la próxima vez sin tocar las que hay. De una estándar no cambian el país ni el código
+  (`entidad_bancaria.codigo_estandar`), sí el nombre, el BIC y el contacto. Si se cambia el nombre o el BIC,
+  queda marcada **Cambiada** y **Restablecer** vuelve a lo de la lista sin tocar el contacto.
+- **Entidades propias**: una caja que falta, un banco extranjero. El código no se repite en el país
+  (`entidad_bancaria.duplicada`, 409; índice único `ux_entidad_bancaria_grupo_pais_codigo` con filtro).
+- **Bajas y borrado**: una entidad de baja deja de proponerse (las cuentas que ya la tienen conservan lo
+  guardado). Las estándar no se eliminan (`entidad_bancaria.estandar`), ni las que tienen cuentas de terceros o
+  de la empresa (`entidad_bancaria.en_uso`, con cuántas): se dan de baja.
+
+### Quién lo usa
+
+El directorio (`IEntidadesBancarias.DirectorioAsync` → `IDirectorioEntidadesBancarias.DeIban`) es el maestro
+del grupo encima de la lista estándar: si el grupo tiene la entidad, manda la suya (o nada, si está de baja); si
+no la tiene todavía (grupo sin sembrar), se usa la lista. Lo consultan:
+
+- la pestaña **Bancos** de cliente, proveedor, acreedor y agricultor, `PUT /sujetos/{id}/bancos`, la importación
+  y la cuenta que se crea desde la ficha (entidad y BIC propuestos al guardar);
+- `GET /comprobar-iban` (lo que la pantalla enseña al teclear el IBAN);
+- los **mandatos SEPA** (entidad de la cuenta) y la vista de contactabilidad;
+- las **cuentas bancarias de la empresa** (Tesorería): el banco y el BIC al crear o cambiar el IBAN.
+
+Queda fuera, a propósito: el BIC que ponen la remesa SEPA y el fichero de pagos para la cuenta **de la
+empresa** cuando no lo tiene escrito (`AcreedorRemesa.Bic`, `CuentaCargoPago.Bic`) sigue saliendo de la lista
+estándar. Las cuentas propias guardan el BIC al crearlas (ya con el maestro), y el IBAN de cobro de los datos de
+la empresa (Organización) no pasa por Terceros. En SEPA el BIC es opcional.
+
+### API
+
+| Método | Ruta | Permiso | Qué hace |
+|---|---|---|---|
+| GET | `/entidades-bancarias?soloActivas=` | autenticado | lista del grupo (siembra la estándar), con `cuentas` de terceros en cada una |
+| GET | `/entidades-bancarias/{id}` | autenticado | una entidad, con `nombreEstandar`/`bicEstandar` y `cambiadaRespectoDeLaLista` |
+| GET | `/entidades-bancarias/{id}/uso` | `cliente.leer` | cuentas de terceros (titular, NIF, fichas, IBAN, uso) y de la empresa activa |
+| POST | `/entidades-bancarias` | `empresa.ajustes` | alta de una propia |
+| PUT | `/entidades-bancarias/{id}` | `empresa.ajustes` | cambia solo lo que se envía (`ActualizacionParcial`) |
+| POST | `/entidades-bancarias/{id}/restablecer` | `empresa.ajustes` | nombre y BIC de la lista |
+| DELETE | `/entidades-bancarias/{id}` | `empresa.ajustes` | elimina una propia sin cuentas |
+
+### Pantallas
+
+- **React → Maestros → Cobros y pagos → Entidades bancarias** (`/entidades-bancarias/:id?`): lista con país,
+  código, entidad (marca *Cambiada* y *De baja*), BIC, origen (lista estándar o del grupo) y cuentas; filtros
+  por columna, búsqueda y «Incluir las de baja». Ficha a página completa con pestañas **Datos** (país, código
+  con su formato «4 cifras, posiciones 5 a 8 del IBAN», nombre, BIC, lo que dice la lista, notas, registro),
+  **Contacto** (teléfono, email, web) y **Cuentas** (las de terceros con sus fichas y las de la empresa).
+  Acciones *Restablecer*, *Dar de baja / de alta* y *Eliminar* (solo las propias). Sin `empresa.ajustes`, de
+  solo lectura.
+- **UI clásica → Ajustes → Condiciones comerciales → Entidades bancarias**: la lista, y cada fila abre la
+  ficha React embebida (`/ficha/entidad-bancaria/{id}`).
+
+### Persistencia y tests
+
+Tabla `entidad_bancaria` (migración `EntidadesBancarias`), filtro multiempresa global por grupo. Tests:
+unitarios `EntidadBancariaTests` (27: código por país para 11 países, validaciones, estándar que no cambia de código
+y se restablece, directorio con el grupo encima de la lista, cuenta de tercero que toma entidad y BIC del
+maestro); integración `EntidadesBancariasEndpointsTests` (9: siembra sin duplicar, propia y extranjera en la
+comprobación de IBAN y en Bancos, duplicados, PUT parcial y restablecer, baja, borrado protegido, uso con fichas
+y cuentas propias, aislamiento por grupo); React `entidades-bancarias.test.tsx` (10).
 
 ## Mandatos SEPA (T4b)
 

@@ -9,6 +9,7 @@ import { Comisiones } from "./pages/Comisiones";
 import { Transportistas } from "./pages/Transportistas";
 import { ZonasReparto } from "./pages/ZonasReparto";
 import { TiposTercero } from "./pages/TiposTercero";
+import { EntidadesBancarias } from "./pages/EntidadesBancarias";
 import { Agricultores } from "./pages/Agricultores";
 import { Familias } from "./pages/Familias";
 import { Productos } from "./pages/Productos";
@@ -82,6 +83,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/caracteristicas", element: <Caracteristicas /> },
   { path: "/series", element: <Series /> },
   { path: "/divisas", element: <Divisas /> },
+  { path: "/entidades-bancarias/:id?", element: <EntidadesBancarias /> },
   { path: "/usuarios", element: <Usuarios /> },
   { path: "/roles", element: <Roles /> },
   { path: "/actividades", element: <Actividades /> },

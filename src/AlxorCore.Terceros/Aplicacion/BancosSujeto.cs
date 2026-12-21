@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -26,10 +27,13 @@ public sealed record CuentaBancariaSujetoDto(
     bool EsSepa,
     bool IbanValido = true)
 {
-    public static CuentaBancariaSujetoDto Desde(CuentaBancariaSujeto c)
+    public static CuentaBancariaSujetoDto Desde(CuentaBancariaSujeto c) => Desde(c, null);
+
+    /// <summary>La cuenta con el banco y el BIC guardados o, si no los tiene, los de su entidad en el directorio.</summary>
+    public static CuentaBancariaSujetoDto Desde(CuentaBancariaSujeto c, IDirectorioEntidadesBancarias? directorio)
     {
         ArgumentNullException.ThrowIfNull(c);
-        var conocida = EntidadesBancarias.DeIban(c.Iban);
+        var conocida = (directorio ?? EntidadesBancarias.Estandar).DeIban(c.Iban);
         return new(c.Id, c.SujetoId, c.Iban, c.IbanFormateado, c.Bic ?? conocida?.Bic, c.Entidad ?? conocida?.Nombre, c.Titular,
             c.PredeterminadaCobros, c.PredeterminadaPagos, c.Activa, c.Notas, c.EsSepa, CuentaIban.EsValido(c.Iban));
     }
@@ -44,7 +48,7 @@ public sealed record CuentaPredeterminadaDto(Guid SujetoId, Guid CuentaId, strin
 /// <summary>Resultado de comprobar un IBAN escrito en pantalla: si vale, su forma impresa, el banco y el BIC.</summary>
 public sealed record ComprobacionIbanDto(bool Valido, string? Iban, string? Formateado, string? Pais, bool EsSepa, string? Entidad, string? Bic, string? Error)
 {
-    public static ComprobacionIbanDto Comprobar(string? valor)
+    public static ComprobacionIbanDto Comprobar(string? valor, IDirectorioEntidadesBancarias? directorio = null)
     {
         var r = CuentaIban.Exigir(valor);
         if (r.EsFallo)
@@ -52,7 +56,7 @@ public sealed record ComprobacionIbanDto(bool Valido, string? Iban, string? Form
             return new ComprobacionIbanDto(false, CuentaIban.Normalizar(valor), null, CuentaIban.Pais(valor), false, null, null, r.Error.Mensaje);
         }
 
-        var entidad = EntidadesBancarias.DeIban(r.Valor);
+        var entidad = (directorio ?? EntidadesBancarias.Estandar).DeIban(r.Valor);
         return new ComprobacionIbanDto(true, r.Valor, CuentaIban.Formatear(r.Valor), CuentaIban.Pais(r.Valor), CuentaIban.EsSepa(r.Valor),
             entidad?.Nombre, entidad?.Bic, null);
     }
@@ -110,10 +114,12 @@ public sealed class CuentasBancariasSujeto
     private readonly IReloj _reloj;
     private readonly IRepositorioMandatos? _mandatos;
     private readonly IRepositorioCondicionesTercero? _condiciones;
+    private readonly IEntidadesBancarias? _entidades;
 
     public CuentasBancariasSujeto(IRepositorioContactabilidad repo, IRepositorioSujetos sujetos, IRolesSujeto roles, IUnidadDeTrabajoTerceros uow, IReloj reloj,
-        IRepositorioMandatos? mandatos = null, IRepositorioCondicionesTercero? condiciones = null)
+        IRepositorioMandatos? mandatos = null, IRepositorioCondicionesTercero? condiciones = null, IEntidadesBancarias? entidades = null)
     {
+        _entidades = entidades;
         _condiciones = condiciones;
         _repo = repo;
         _sujetos = sujetos;
@@ -123,8 +129,18 @@ public sealed class CuentasBancariasSujeto
         _mandatos = mandatos;
     }
 
-    public async Task<IReadOnlyList<CuentaBancariaSujetoDto>> ListarAsync(Guid sujetoId, CancellationToken ct = default) =>
-        Ordenar(await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false)).Select(CuentaBancariaSujetoDto.Desde).ToList();
+    public async Task<IReadOnlyList<CuentaBancariaSujetoDto>> ListarAsync(Guid sujetoId, CancellationToken ct = default)
+    {
+        var directorio = await DirectorioAsync(ct).ConfigureAwait(false);
+        return Ordenar(await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false)).Select(c => CuentaBancariaSujetoDto.Desde(c, directorio)).ToList();
+    }
+
+    /// <summary>Comprueba un IBAN escrito en pantalla y propone el banco y el BIC del maestro de entidades bancarias.</summary>
+    public async Task<ComprobacionIbanDto> ComprobarAsync(string? iban, CancellationToken ct = default) =>
+        ComprobacionIbanDto.Comprobar(iban, await DirectorioAsync(ct).ConfigureAwait(false));
+
+    private async Task<IDirectorioEntidadesBancarias> DirectorioAsync(CancellationToken ct) =>
+        _entidades is null ? EntidadesBancarias.Estandar : await _entidades.DirectorioAsync(ct).ConfigureAwait(false);
 
     /// <summary>Cuentas del sujeto con las fichas que las comparten.</summary>
     public async Task<Resultado<BancosSujetoDto>> ObtenerAsync(Guid sujetoId, CancellationToken ct = default)
@@ -160,6 +176,7 @@ public sealed class CuentasBancariasSujeto
         }
 
         var actuales = (await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false)).ToList();
+        var directorio = await DirectorioAsync(ct).ConfigureAwait(false);
         var conservadas = new HashSet<Guid>();
         var finales = new List<CuentaBancariaSujeto>();
         foreach (var d in lista)
@@ -168,7 +185,7 @@ public sealed class CuentasBancariasSujeto
                 ?? actuales.FirstOrDefault(c => !conservadas.Contains(c.Id) && c.Iban == CuentaIban.Normalizar(d.Iban));
             if (existente is not null && conservadas.Add(existente.Id))
             {
-                var r = existente.Actualizar(d.ADominio(), _reloj);
+                var r = existente.Actualizar(d.ADominio(), _reloj, directorio);
                 if (r.EsFallo)
                 {
                     return Resultado.Fallo<BancosSujetoDto>(r.Error);
@@ -178,7 +195,7 @@ public sealed class CuentasBancariasSujeto
             }
             else
             {
-                var r = CuentaBancariaSujeto.Crear(sujeto.GrupoId, sujetoId, d.ADominio(), _reloj);
+                var r = CuentaBancariaSujeto.Crear(sujeto.GrupoId, sujetoId, d.ADominio(), _reloj, directorio);
                 if (r.EsFallo)
                 {
                     return Resultado.Fallo<BancosSujetoDto>(r.Error);
@@ -224,7 +241,8 @@ public sealed class CuentasBancariasSujeto
         }
 
         var actuales = (await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false)).ToList();
-        var r = CuentaBancariaSujeto.Crear(sujeto.GrupoId, sujetoId, datos.ADominio(), _reloj);
+        var directorio = await DirectorioAsync(ct).ConfigureAwait(false);
+        var r = CuentaBancariaSujeto.Crear(sujeto.GrupoId, sujetoId, datos.ADominio(), _reloj, directorio);
         if (r.EsFallo)
         {
             return Resultado.Fallo<CuentaBancariaSujetoDto>(r.Error);
@@ -238,7 +256,7 @@ public sealed class CuentasBancariasSujeto
         _repo.AgregarCuenta(r.Valor);
         Reordenar(actuales, r.Valor);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CuentaBancariaSujetoDto.Desde(r.Valor));
+        return Resultado.Ok(CuentaBancariaSujetoDto.Desde(r.Valor, directorio));
     }
 
     /// <summary>Modifica una cuenta. Si se marca como predeterminada, deja de serlo la que lo era.</summary>
@@ -251,7 +269,8 @@ public sealed class CuentasBancariasSujeto
             return Resultado.Fallo<CuentaBancariaSujetoDto>(Error.NoEncontrado("cuenta.no_encontrada", "La cuenta no existe."));
         }
 
-        var r = c.Actualizar(datos.ADominio(), _reloj);
+        var directorio = await DirectorioAsync(ct).ConfigureAwait(false);
+        var r = c.Actualizar(datos.ADominio(), _reloj, directorio);
         if (r.EsFallo)
         {
             return Resultado.Fallo<CuentaBancariaSujetoDto>(r.Error);
@@ -265,7 +284,7 @@ public sealed class CuentasBancariasSujeto
 
         Reordenar(otras, c);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CuentaBancariaSujetoDto.Desde(c));
+        return Resultado.Ok(CuentaBancariaSujetoDto.Desde(c, directorio));
     }
 
     public async Task<Resultado> EliminarAsync(Guid id, CancellationToken ct = default)
@@ -332,7 +351,7 @@ public sealed class CuentasBancariasSujeto
         var cuenta = nuevo is null ? null : cuentas.FirstOrDefault(c => c.Iban == nuevo);
         if (nuevo is not null && cuenta is null)
         {
-            var creada = CuentaBancariaSujeto.Crear(grupoId, sujetoId, new DatosCuenta(nuevo), _reloj);
+            var creada = CuentaBancariaSujeto.Crear(grupoId, sujetoId, new DatosCuenta(nuevo), _reloj, await DirectorioAsync(ct).ConfigureAwait(false));
             if (creada.EsFallo)
             {
                 return Resultado.Fallo<CuentaDeFicha>(creada.Error);
@@ -414,7 +433,8 @@ public sealed class CuentasBancariasSujeto
     {
         var cuentas = await _repo.CuentasAsync(sujetoId, ct).ConfigureAwait(false);
         var fichas = await _roles.VistaAsync(sujetoId, ct).ConfigureAwait(false);
-        return new BancosSujetoDto(sujetoId, Ordenar(cuentas).Select(CuentaBancariaSujetoDto.Desde).ToList(), fichas);
+        var directorio = await DirectorioAsync(ct).ConfigureAwait(false);
+        return new BancosSujetoDto(sujetoId, Ordenar(cuentas).Select(c => CuentaBancariaSujetoDto.Desde(c, directorio)).ToList(), fichas);
     }
 
     private static Error SujetoNoEncontrado() => Error.NoEncontrado("sujeto.no_encontrado", "El sujeto no existe.");

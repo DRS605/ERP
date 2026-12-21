@@ -66,7 +66,9 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
         SaldoActualizadoEn = reloj.AhoraUtc;
     }
 
-    public static Resultado<CuentaBancaria> Crear(Guid empresaId, string? alias, string? iban, string? bic, string? banco, bool predeterminada, IReloj reloj)
+    /// <param name="directorio">Dónde buscar el banco y el BIC que falten: el maestro de entidades bancarias del grupo; sin él, la lista estándar.</param>
+    public static Resultado<CuentaBancaria> Crear(Guid empresaId, string? alias, string? iban, string? bic, string? banco, bool predeterminada, IReloj reloj,
+        IDirectorioEntidadesBancarias? directorio = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -81,7 +83,7 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<CuentaBancaria>(Error.Validacion("cuenta.alias_largo", $"El alias no puede superar {LongitudMaximaAlias} caracteres."));
         }
 
-        var datos = Revisar(iban, bic, banco, ibanActual: null);
+        var datos = Revisar(iban, bic, banco, ibanActual: null, directorio);
         if (datos.EsFallo)
         {
             return Resultado.Fallo<CuentaBancaria>(datos.Error);
@@ -92,7 +94,7 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok(cuenta);
     }
 
-    public Resultado Actualizar(string? alias, string? iban, string? bic, string? banco)
+    public Resultado Actualizar(string? alias, string? iban, string? bic, string? banco, IDirectorioEntidadesBancarias? directorio = null)
     {
         var aliasLimpio = (alias ?? string.Empty).Trim();
         if (aliasLimpio.Length == 0)
@@ -105,7 +107,7 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(Error.Validacion("cuenta.alias_largo", $"El alias no puede superar {LongitudMaximaAlias} caracteres."));
         }
 
-        var datos = Revisar(iban, bic, banco, Iban);
+        var datos = Revisar(iban, bic, banco, Iban, directorio);
         if (datos.EsFallo)
         {
             return Resultado.Fallo(datos.Error);
@@ -124,8 +126,9 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
     public static string NormalizarIban(string? iban) => CuentaIban.Normalizar(iban) ?? string.Empty;
 
     // IBAN con sus dígitos de control (regla única de CuentaIban), BIC bien formado y, si faltan, banco y
-    // BIC tomados de la lista de entidades. Un IBAN ya guardado que no cambia no se vuelve a validar.
-    private static Resultado<(string Iban, string? Bic, string? Banco)> Revisar(string? iban, string? bic, string? banco, string? ibanActual)
+    // BIC tomados del maestro de entidades (o de la lista estándar). Un IBAN ya guardado que no cambia no se vuelve a validar.
+    private static Resultado<(string Iban, string? Bic, string? Banco)> Revisar(string? iban, string? bic, string? banco, string? ibanActual,
+        IDirectorioEntidadesBancarias? directorio)
     {
         var normalizado = CuentaIban.Normalizar(iban);
         var revisado = ibanActual is not null && normalizado == ibanActual ? Resultado.Ok(ibanActual) : CuentaIban.Exigir(iban);
@@ -140,7 +143,7 @@ public sealed class CuentaBancaria : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<(string, string?, string?)>(bicRevisado.Error);
         }
 
-        var conocida = EntidadesBancarias.DeIban(revisado.Valor);
+        var conocida = (directorio ?? EntidadesBancarias.Estandar).DeIban(revisado.Valor);
         var bancoLimpio = string.IsNullOrWhiteSpace(banco) ? conocida?.Nombre : banco.Trim();
         if (bancoLimpio is { Length: > LongitudMaximaBanco })
         {

@@ -1324,6 +1324,26 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   - *Abierto:* quién figura como emisor del recibo en el SII (hoy la empresa) y si la base de retención excluye la
     compensación (hoy sí): a confirmar con la validación de la AEAT y la gestoría. No hay prorrata.
   - *Sigue:* T7e, informe de riesgo, maestro de entidades bancarias e informes de terceros.
+- **T7e1 · Maestro de entidades bancarias.**
+  - *Antes:* la entidad y el BIC de una cuenta salían de una lista fija de bancos españoles en el código; una caja
+    que no estuviera, o un banco extranjero, quedaba sin entidad ni BIC, y no había dónde guardar su contacto.
+  - *Ahora:*
+    - `EntidadBancaria` del grupo: país, código de la entidad en el IBAN, nombre, BIC (del mismo país), teléfono,
+      email, web, notas, alta/baja; sembrada con las 52 entidades estándar, que no cambian de código, se pueden
+      ajustar y **restablecer**, y no se eliminan. Las propias se eliminan si no tienen cuentas.
+    - Código de entidad leído del IBAN en 16 países (ES, PT, AD, FR, MC, IT, SM, DE, AT, CH, LI, BE, LU, NL, GB,
+      IE), con la longitud de cada uno.
+    - El maestro manda en la pestaña Bancos, `comprobar-iban`, mandatos SEPA, contactabilidad y las cuentas
+      propias de Tesorería (puertos `IEntidadesBancarias` e `IConsultaCuentasPropias` en el Núcleo).
+    - API `/entidades-bancarias` (lista, ficha, uso, alta, PUT parcial, restablecer, borrado protegido).
+    - React: lista y ficha con pestañas Datos, Contacto y Cuentas en Maestros → Cobros y pagos; clásica:
+      Ajustes → Condiciones comerciales → Entidades bancarias, con la ficha React embebida.
+    - Migración `EntidadesBancarias`.
+  - *Tests:* unitarios `EntidadBancariaTests` (27); integración
+    `EntidadesBancariasEndpointsTests` (9); React `entidades-bancarias.test.tsx` (10).
+  - *Fuera, a propósito:* el BIC de la cuenta de la empresa en la remesa y los pagos, si no lo tiene escrito, sigue
+    saliendo de la lista estándar (las cuentas propias lo guardan al crearse).
+  - *Sigue:* T7e2, informe de riesgo imprimible y ficha de situación de cliente y proveedor.
 
 ## Hecho y pusheado (últimos incrementos)
 
