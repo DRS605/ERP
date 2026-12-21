@@ -415,6 +415,28 @@ def main():
     llamar("POST", "/contabilidad/reglas", {"sentido": "Compra", "tipoTercero": "Suministros", "cuentaCodigo": "628"})
     paso("1 regla de contabilización por tipo: las compras a Suministros van a la 628")
 
+    # 9b) Agricultores y socios: régimen de IVA (REAGP con compensación o general), retención con clave H y la ficha de
+    #     proveedor con la que se le compra, cuya parte fiscal se lleva desde el agricultor.
+    print("Agricultores")
+    joaquin = llamar("POST", "/agricultores", {
+        "nombre": "Joaquín Pérez Lloret", "nombreComercial": "Huerta Pérez", "nifFiscal": "11111111H", "calle": "Camí de la Mar, 4",
+        "codigoPostal": "46470", "poblacion": "Catarroja", "provincia": "Valencia", "esSocio": True, "numeroSocio": "007",
+        "fechaAlta": "2019-03-01", "regimen": "Reagp", "codigoImpuesto": "REAGP12", "porcentajeIrpfDefecto": 2, "claveRetencion": "H02",
+        "iban": "ES06 3159 0011 1323 4567 8901"})
+    llamar("POST", f"/agricultores/{joaquin['id']}/proveedor", {})  # su NIF ya tiene ficha de proveedor: se le compra con ella
+    sat = llamar("POST", "/agricultores", {
+        "nombre": "SAT Hortícola del Turia", "nifFiscal": "V46123451", "calle": "Carretera de Silla, km 3", "codigoPostal": "46460",
+        "poblacion": "Silla", "provincia": "Valencia", "esSocio": True, "numeroSocio": "012", "fechaAlta": f"{anio - 3}-01-15",
+        "regimen": "General", "codigoImpuesto": "IVA4", "autofacturacionDesde": f"{anio}-01-01",
+        "observaciones": "Acuerdo de autofacturación firmado en la asamblea de diciembre."})
+    llamar("POST", f"/agricultores/{sat['id']}/proveedor", {})  # sin ficha de proveedor: se le crea con su régimen e IVA
+    llamar("POST", "/agricultores", {
+        "nombre": "Vicent Sorts Ferrer", "nombreComercial": "Granja Les Sorts", "nifFiscal": "33333333P", "calle": "Partida Les Sorts, 18",
+        "codigoPostal": "46200", "poblacion": "Paiporta", "provincia": "Valencia", "regimen": "Reagp", "codigoImpuesto": "REAGP105",
+        "porcentajeIrpfDefecto": 1, "claveRetencion": "H03", "observaciones": "Engorde de porcino: retención del 1 %."})
+    paso("3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en régimen general con "
+         "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H03")
+
     # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     print("Gastos")
     gastos = [

@@ -141,6 +141,9 @@ export interface Proveedor {
   criterioCaja?: boolean;
   /** Sus facturas no entran en el modelo 347. */
   excluirModelo347?: boolean;
+  /** Agricultor al que se le compra con esta ficha: su régimen, IVA y retención se llevan desde el agricultor. */
+  agricultorId?: string | null;
+  agricultorNombre?: string | null;
 }
 
 /** Tipo de acreedor (mismos valores que TipoAcreedor del servidor). */

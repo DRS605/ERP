@@ -197,7 +197,7 @@ public static class EndpointsTerceros
         var agricultores = rutas.MapGroup("/agricultores").WithTags("Agricultores");
 
         agricultores.MapGet("", ListarAgriAsync)
-            .WithSummary("Lista los agricultores/socios del grupo.")
+            .WithSummary("Lista los agricultores/socios de alta del grupo; ?incluirInactivos=true añade los dados de baja.")
             .RequierePermiso(Permisos.CompraLeer);
 
         agricultores.MapGet("/buscar", BuscarAgriAsync)
@@ -229,9 +229,29 @@ public static class EndpointsTerceros
             .WithSummary("Actualiza un agricultor. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.GastoGestionar);
 
-        agricultores.MapDelete("/{id:guid}", async (Guid id, EliminarAgricultor caso, CancellationToken ct) =>
-                (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
-            .WithSummary("Elimina un agricultor.")
+        agricultores.MapPost("/{id:guid}/baja", async (Guid id, BajasAgricultores caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoAsync(id, false, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja al agricultor: deja de ofrecerse en los documentos nuevos y conserva su histórico.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        agricultores.MapPost("/{id:guid}/reactivar", async (Guid id, BajasAgricultores caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoAsync(id, true, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a dar de alta al agricultor dado de baja.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        agricultores.MapDelete("/{id:guid}", async (Guid id, BajasAgricultores caso, CancellationToken ct) =>
+                (await caso.EliminarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Elimina el agricultor si no se ha usado; si se ha usado responde 409 agricultor.en_uso (se puede dar de baja).")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        agricultores.MapPost("/{id:guid}/proveedor", async (Guid id, ProveedorDeAgricultorPeticion? peticion, ProveedorAgricultor caso, CancellationToken ct) =>
+                (await caso.VincularAsync(id, peticion?.ProveedorId, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Ficha de proveedor con la que se compra al agricultor: la indicada (de su mismo NIF) o, sin indicarla, la única de su NIF o una nueva. Su régimen, IVA y retención pasan a llevarse desde el agricultor; 409 agricultor.proveedor_elegir si su NIF tiene varias.")
+            .RequierePermiso(Permisos.GastoGestionar);
+
+        agricultores.MapDelete("/{id:guid}/proveedor", async (Guid id, ProveedorAgricultor caso, CancellationToken ct) =>
+                (await caso.DesvincularAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Deja de comprar al agricultor con su ficha de proveedor (la ficha sigue y su parte fiscal vuelve a editarse en ella).")
             .RequierePermiso(Permisos.GastoGestionar);
 
         var zonas = rutas.MapGroup("/zonas-reparto").WithTags("Zonas de reparto");
@@ -454,6 +474,9 @@ public static class EndpointsTerceros
     /// <summary>Cuerpo para crear o editar un tipo de tercero.</summary>
     public sealed record PeticionTraspasoTipoTercero(Guid? DestinoId);
 
+    /// <summary>Ficha de proveedor con la que se compra a un agricultor (null = la única de su NIF o una nueva).</summary>
+    public sealed record ProveedorDeAgricultorPeticion(Guid? ProveedorId);
+
     /// <summary>Transportista al que se pasan las rutas y los habituales (null: a ninguno).</summary>
     public sealed record PeticionTraspasoTransportista(Guid? DestinoId);
 
@@ -539,7 +562,8 @@ public static class EndpointsTerceros
         ["iban"] = d.Iban,
     };
 
-    private static async Task<IResult> ListarAgriAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarAgricultores caso, CancellationToken ct)
+    private static async Task<IResult> ListarAgriAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, ListarAgricultores caso,
+        bool? incluirInactivos, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -547,7 +571,7 @@ public static class EndpointsTerceros
         }
 
         var permitidas = await ActividadesPermitidasAsync(usuario, visibilidad, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
-        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false));
+        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, permitidas, incluirInactivos ?? false, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> BuscarAgriAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarAgricultores caso,

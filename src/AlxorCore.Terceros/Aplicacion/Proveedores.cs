@@ -17,16 +17,19 @@ public sealed record ProveedorDto(
     decimal DescuentoProntoPago = 0m, CondicionPortes Portes = CondicionPortes.NoAplica, string? Incoterm = null, Guid? TransportistaHabitualId = null,
     int? PlazoEntregaDias = null, decimal? PedidoMinimo = null, string? ObservacionesDocumentos = null, string? Observaciones = null,
     RegimenIvaProveedor RegimenIva = RegimenIvaProveedor.General, string? CodigoIvaDefecto = null, bool CriterioCaja = false, bool ExcluirModelo347 = false,
-    TipoAcreedor? TipoAcreedor = null, DateTimeOffset? FechaBaja = null)
+    TipoAcreedor? TipoAcreedor = null, DateTimeOffset? FechaBaja = null, Guid? AgricultorId = null, string? AgricultorNombre = null)
 {
-    /// <summary>Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto).</summary>
-    public static ProveedorDto Desde(Proveedor p, string? iban = null) => new(
+    /// <summary>
+    /// Vista del proveedor; <paramref name="iban"/> es el de su cuenta predeterminada para pagos (está en el sujeto) y
+    /// <paramref name="agricultor"/>, el agricultor al que se le compra con esta ficha (lleva su parte fiscal).
+    /// </summary>
+    public static ProveedorDto Desde(Proveedor p, string? iban = null, Agricultor? agricultor = null) => new(
         p.Id, p.Nombre, p.Codigo, p.NifFiscal, p.Email,
         p.Direccion.Calle, p.Direccion.CodigoPostal, p.Direccion.Poblacion, p.Direccion.Provincia, p.Direccion.Pais,
         p.PorcentajeIrpfDefecto, p.Activo, p.FormaPago, p.NifIva, p.Tipo, p.FormaPagoDefectoId, p.LimiteRiesgo, iban, p.ActividadNegocioId, p.EsAcreedor, p.SujetoId,
         p.ClaveRetencion, p.NombreComercial, p.CreadoEn, p.ActualizadoEn,
         p.DescuentoProntoPago, p.Portes, p.Incoterm, p.TransportistaHabitualId, p.PlazoEntregaDias, p.PedidoMinimo, p.ObservacionesDocumentos, p.Observaciones,
-        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor, p.FechaBaja);
+        p.RegimenIva, p.CodigoIvaDefecto, p.CriterioCaja, p.ExcluirModelo347, p.TipoAcreedor, p.FechaBaja, agricultor?.Id, agricultor?.Nombre);
 }
 
 /// <summary>Repositorio de proveedores (escritura).</summary>
@@ -230,9 +233,11 @@ public sealed class ActualizarProveedor
     private readonly IReloj _reloj;
     private readonly IContextoEmpresa? _contexto;
     private readonly IResolverIvaBasico? _resolverIva;
+    private readonly IRepositorioAgricultores? _agricultores;
 
     public ActualizarProveedor(IRepositorioProveedores proveedores, IRepositorioCategoriasTercero categorias, IdentidadTerceros identidad, CuentasBancariasSujeto cuentas,
-        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IContextoEmpresa? contexto = null, IResolverIvaBasico? resolverIva = null)
+        IUnidadDeTrabajoTerceros unidadDeTrabajo, IReloj reloj, IContextoEmpresa? contexto = null, IResolverIvaBasico? resolverIva = null,
+        IRepositorioAgricultores? agricultores = null)
     {
         _proveedores = proveedores;
         _categorias = categorias;
@@ -242,6 +247,7 @@ public sealed class ActualizarProveedor
         _reloj = reloj;
         _contexto = contexto;
         _resolverIva = resolverIva;
+        _agricultores = agricultores;
     }
 
     public async Task<Resultado<ProveedorDto>> EjecutarAsync(Guid proveedorId, DatosProveedor datos, CancellationToken ct = default)
@@ -252,6 +258,14 @@ public sealed class ActualizarProveedor
         if (proveedor is null)
         {
             return Resultado.Fallo<ProveedorDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
+        }
+
+        // Con la ficha de un agricultor, su parte fiscal se lleva desde el agricultor: aquí no se puede cambiar.
+        var agricultor = _agricultores is null ? null : await _agricultores.DeProveedorAsync(proveedorId, ct).ConfigureAwait(false);
+        if (agricultor is not null && CambiaFiscal(proveedor, datos))
+        {
+            return Resultado.Fallo<ProveedorDto>(Error.Conflicto("proveedor.fiscal_de_agricultor",
+                $"El régimen, el IVA y la retención de este proveedor se llevan en la ficha del agricultor «{agricultor.Nombre}»: cámbialos allí."));
         }
 
         var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, proveedor.GrupoId, datos.Tipo, AmbitoCategoria.Proveedor, ct, proveedor.Tipo).ConfigureAwait(false);
@@ -311,7 +325,17 @@ public sealed class ActualizarProveedor
 
         proveedor.EstablecerCodigoExacto(codigo);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ProveedorDto.Desde(proveedor, iban.Valor));
+        return Resultado.Ok(ProveedorDto.Desde(proveedor, iban.Valor, agricultor));
+    }
+
+    /// <summary>¿Los datos cambian el régimen, el IVA por defecto, la retención o su clave?</summary>
+    private static bool CambiaFiscal(Proveedor proveedor, DatosProveedor datos)
+    {
+        var clave = Nucleo.Comun.ClaveRetencion.Normalizar(datos.ClaveRetencion);
+        return datos.RegimenIva != proveedor.RegimenIva
+            || Proveedor.NormalizarCodigoIva(datos.CodigoIvaDefecto) != proveedor.CodigoIvaDefecto
+            || datos.PorcentajeIrpfDefecto != proveedor.PorcentajeIrpfDefecto
+            || clave.EsFallo || clave.Valor != proveedor.ClaveRetencion;
     }
 }
 

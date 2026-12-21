@@ -41,10 +41,25 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<DateOnly?>("AutofacturacionDesde")
+                        .HasColumnType("date")
+                        .HasColumnName("autofacturacion_desde");
+
+                    b.Property<string>("ClaveRetencion")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("clave_retencion");
+
                     b.Property<string>("Codigo")
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("codigo");
+
+                    b.Property<string>("CodigoImpuesto")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("codigo_impuesto");
 
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -62,6 +77,14 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                     b.Property<DateOnly?>("FechaAlta")
                         .HasColumnType("date")
                         .HasColumnName("fecha_alta");
+
+                    b.Property<DateTimeOffset?>("FechaBaja")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_baja");
+
+                    b.Property<DateOnly?>("FechaBajaSocio")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_baja_socio");
 
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
@@ -88,15 +111,35 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("numero_socio");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
+
                     b.Property<decimal>("PorcentajeIrpfDefecto")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("irpf_defecto");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
+                    b.Property<string>("Regimen")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("regimen");
 
                     b.Property<Guid?>("SujetoId")
                         .HasColumnType("uuid")
                         .HasColumnName("sujeto_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProveedorId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_agricultor_proveedor")
+                        .HasFilter("proveedor_id IS NOT NULL");
 
                     b.HasIndex("GrupoId", "Codigo")
                         .IsUnique()

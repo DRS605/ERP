@@ -1579,7 +1579,7 @@ del de nombre) y, en T7b2, `ComercialDevengo` (`comercial.devengo`, `AlFacturar`
 un sujeto propio, y deja de baja con fecha a los inactivos. En Facturación, `FacturaComisionLinea`
 (`linea_factura.porcentaje_comision` y `factura.comision_congelada`).
 
-## Agricultores / socios
+## Agricultores / socios (completado en T7d2)
 
 Maestro de **agricultores y socios** del grupo: el origen de la cadena agro-comercial. Es la persona
 (física o jurídica) que **entrega mercancía** a la empresa para su manipulado y comercialización. A él se
@@ -1587,31 +1587,87 @@ le recepciona género, se le pagan **anticipos** y se le **liquida** el resultad
 se apoyarán en este maestro). Se modela como agregado propio, en paralelo a Cliente y Proveedor, para que
 un mismo NIF pueda ser a la vez agricultor y, p. ej., cliente sin duplicar su identidad (`SujetoId`).
 
-- **Entidad `Agricultor`** (por grupo):
-  - Datos fiscales: nombre (obligatorio), NIF (texto, opcional), email y domicilio. El **IBAN** para
-    abonarle anticipos y liquidaciones es su cuenta predeterminada para pagos (T4a).
-  - **IRPF agrario por defecto** (0–60 %), que se prerrellenará en anticipos y liquidaciones.
-  - **Código** único por grupo (autonumerado y editable), parte significativa de la cuenta contable con
-    **raíz 400** (acreedor por compra de mercancía agrícola): el código `7` → cuenta `40000007`.
-  - Condición de **socio**: casilla «Es socio» + **número de socio** y **fecha de alta**. Un agricultor
-    no socio solo entrega género; el socio pertenece a la cooperativa/S.A.T.
-  - Clasificación opcional por **actividad de negocio** (visibilidad por área, igual que proveedores).
-- **Pantalla**: *Datos maestros → Agricultores / Socios* (crear, editar, activar/desactivar, borrar) con
-  búsqueda por nombre, código, NIF, nº de socio o email.
-- **Ficha React con pestañas** (T4a): Datos (código, nombre, explotación, NIF validado, país, IRPF,
-  domicilio, actividad, activo), Socio, Contacto, Personas, Direcciones y Bancos. Muestra los campos que
-  la pantalla anterior tenía en el dominio pero no enseñaba (código, domicilio, país, actividad, fecha de
-  alta y activo).
+- **Identificación y domicilio**: nombre (obligatorio), explotación o nombre comercial, NIF validado, país,
+  email y domicilio estructurado. El **IBAN** para abonarle anticipos y liquidaciones es su cuenta
+  predeterminada para pagos (T4a).
+- **Código** único por grupo (autonumerado y editable), parte significativa de la cuenta contable con
+  **raíz 400** (acreedor por compra de mercancía agrícola): el código `7` → cuenta `40000007`.
+- **Socio**: casilla «Es socio» + **número de socio**, **fecha de alta** y **baja como socio** (no anterior
+  al alta). Un agricultor no socio solo entrega género; el socio pertenece a la cooperativa o SAT.
+- **Clasificación** opcional por **actividad de negocio** (visibilidad por área, igual que proveedores).
+- **Notas internas** (hasta 2.000 caracteres) y fechas de registro, alta, modificación y baja.
+
+### Parte fiscal
+
+| Campo | Regla |
+|---|---|
+| **Régimen de IVA** | `Reagp` (régimen especial de la agricultura, ganadería y pesca: no repercute IVA, se le paga la **compensación**) o `General` (repercute IVA). En un alta se propone por el NIF: sociedades (A, B, C, D), cooperativas (F) y SAT (V) no pueden estar en el REAGP (art. 124.Dos LIVA) y van a `General`. El REAGP tampoco cabe fuera de la península y Baleares (país distinto de ES o CP de Canarias, Ceuta o Melilla). |
+| **Impuesto** | En el REAGP, un tipo de IVA del catálogo de clase *compensación agraria* (`REAGP12` agrícola o forestal, `REAGP105` ganadera o pesquera); en el general, uno *ordinario* o de *criterio de caja* (`IVA4` frutas y hortalizas, `IVA10` otros productos agrarios). Vacío = el propuesto para su régimen (`REAGP12` o `IVA4`). Se comprueba contra el catálogo de la empresa (puerto `IConsultaUsoIva`) al darlo de alta y al cambiar régimen o impuesto. |
+| **Retención de IRPF** | 0–60 %, con **clave H** del 190: `H01` módulos (1 %), `H02` actividad agrícola o ganadera (2 %), `H03` engorde de porcino y avicultura (1 %), `H04` forestal (2 %). Con retención y sin clave se pone `H02`. En la ficha, elegir la clave propone su porcentaje. |
+| **Autofacturación desde** | Solo en régimen general: fecha del acuerdo por el que la empresa le expide las facturas (art. 5 RD 1619/2012). En el REAGP siempre se le expide el recibo de compensación. |
+
+Migración `AgricultorCompleto`: añade `regimen`, `codigo_impuesto`, `clave_retencion`,
+`autofacturacion_desde`, `proveedor_id` (índice único filtrado `ux_agricultor_proveedor`),
+`fecha_baja_socio`, `observaciones` y `fecha_baja`. Las bases en uso se rellenan: régimen general con IVA4
+si el NIF es de sociedad, cooperativa o SAT, o el domicilio está fuera del territorio del REAGP; clave `H02`
+si tenía retención; fecha de baja = última modificación si estaba desactivado.
+
+### Ficha de proveedor con la que se le compra
+
+Las compras al agricultor (gastos, pedidos y facturas de compra) se hacen con una **ficha de proveedor de
+su mismo NIF**. La ficha del agricultor la enlaza en *Fiscal → Se le compra con*:
+
+- **Usar la de su NIF**: si su NIF tiene una sola ficha de proveedor libre, se ofrece; si tiene varias, hay
+  que elegir una (sin elegir, la API responde 409 `agricultor.proveedor_elegir`).
+- **Crear su ficha de proveedor**: si su NIF no tiene ninguna, se crea con su nombre, domicilio y parte
+  fiscal (hace falta el NIF: `agricultor.proveedor_sin_nif`).
+- No vale la ficha de otro NIF (`agricultor.proveedor_otro_nif`), la de un acreedor
+  (`agricultor.proveedor_acreedor`) ni la que ya usa otro agricultor (409 `agricultor.proveedor_de_otro`).
+- Mientras están enlazados, **la parte fiscal del proveedor la lleva el agricultor**: al guardar el
+  agricultor se copian su régimen (REAGP → `Agricultura`), su impuesto como IVA por defecto, su retención y
+  su clave. Cambiarlos en el proveedor da 409 `proveedor.fiscal_de_agricultor`; el resto de la ficha del
+  proveedor (condiciones de compra, pago, 347, criterio de caja…) se sigue editando allí, y la ficha React
+  del proveedor muestra esos campos bloqueados con el aviso (también al abrirla desde la lista).
+- La ficha de proveedor enlazada no se puede eliminar (`proveedor.en_uso`); **Dejar de usar esta ficha**
+  la suelta y su parte fiscal vuelve a editarse en el proveedor.
+
+### Bajas
+
+Igual que el resto de terceros (T6a): **Dar de baja** (guarda la fecha) y **Reactivar** desde la ficha;
+**Eliminar** solo si no se ha usado (cartera inicial de tesorería, subcuenta contable o documentos
+pendientes de contabilizar: 409 `agricultor.en_uso`). Eliminar no toca su ficha de proveedor. Darlo de
+baja tampoco: si ya no se le compra, la ficha de proveedor se da de baja aparte.
 
 ### API
 
-- `GET /agricultores` — lista los agricultores activos del grupo (filtrado por actividad visible).
+- `GET /agricultores?incluirInactivos=` — lista del grupo (filtrada por actividad visible), con la ficha de
+  proveedor enlazada (código, nombre y si está de alta).
 - `GET /agricultores/buscar?texto=&incluirInactivos=&pagina=&tamanoPagina=` — búsqueda paginada.
 - `GET /agricultores/{id}` · `GET /agricultores/siguiente-codigo`.
-- `POST /agricultores`, `PUT /agricultores/{id}`, `DELETE /agricultores/{id}`.
+- `POST /agricultores`, `PUT /agricultores/{id}` (parcial: lo que no se envía se conserva).
+- `POST /agricultores/{id}/baja`, `POST /agricultores/{id}/reactivar`, `DELETE /agricultores/{id}`.
+- `POST /agricultores/{id}/proveedor` con `{ "proveedorId": … }` opcional; `DELETE /agricultores/{id}/proveedor`.
+- `GET /proveedores` y `GET /proveedores/{id}` devuelven `agricultorId` y `agricultorNombre` cuando con esa
+  ficha se le compra a un agricultor.
+- Las escrituras exigen `gasto.gestionar`.
 
-Migración `Agricultores` (tabla `agricultor`, con `es_socio`, `numero_socio`, `fecha_alta` e índice único
-`ux_agricultor_grupo_codigo`).
+### Pantallas
+
+- **React** (*Compras → Maestros → Agricultores*): lista a página completa con régimen e impuesto,
+  retención con su clave, socio, ficha de proveedor y bajas a petición. La ficha tiene las pestañas Datos,
+  Socio, Fiscal (con *Se le compra con*), Contacto, Personas, Direcciones, Bancos y Notas, y las acciones
+  Dar de baja/Reactivar/Eliminar en el pie. Los errores de la API llevan a su pestaña.
+- **Clásica** (*Datos maestros → Agricultores / Socios*): la lista enseña régimen, retención y ficha de
+  proveedor, y abre la ficha React (`/app/ficha/agricultor/{id|nuevo}`); se retira su modal plano.
+
+### Tests
+
+- Unitarios `AgricultorTests` y `ProveedorDeAgricultorTests` (28): régimen propuesto y excluidos del REAGP,
+  territorio, impuesto y clave, baja como socio, notas, enlace con el proveedor y copia de su parte fiscal.
+- Integración `AgricultoresEndpointsTests` (13): alta con régimen propuesto, impuesto del catálogo, enlace
+  con creación, con la ficha de su NIF y con varias, bloqueo en el proveedor (ficha y lista), bajas y socio.
+- React `agricultores.test.tsx` (10): lista, pestaña Fiscal, alta de una SAT, enlace y desenlace, baja y
+  bloqueo de la ficha del proveedor.
 
 ## Zonas / rutas de reparto
 

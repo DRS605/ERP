@@ -374,6 +374,16 @@ Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomun
 $null = Call POST "/contabilidad/reglas" @{ sentido = "Compra"; tipoTercero = "Suministros"; cuentaCodigo = "628" }
 Paso "1 regla de contabilizacion por tipo: las compras a Suministros van a la 628"
 
+# 9b) Agricultores y socios: regimen de IVA (REAGP con compensacion o general), retencion con clave H y la ficha de
+#     proveedor con la que se le compra, cuya parte fiscal se lleva desde el agricultor.
+Write-Host "Agricultores"
+$joaquin = Call POST "/agricultores" @{ nombre = "Joaquin Perez Lloret"; nombreComercial = "Huerta Perez"; nifFiscal = "11111111H"; calle = "Cami de la Mar, 4"; codigoPostal = "46470"; poblacion = "Catarroja"; provincia = "Valencia"; esSocio = $true; numeroSocio = "007"; fechaAlta = "2019-03-01"; regimen = "Reagp"; codigoImpuesto = "REAGP12"; porcentajeIrpfDefecto = 2; claveRetencion = "H02"; iban = "ES06 3159 0011 1323 4567 8901" }
+$null = Call POST "/agricultores/$($joaquin.id)/proveedor" @{}
+$sat = Call POST "/agricultores" @{ nombre = "SAT Horticola del Turia"; nifFiscal = "V46123451"; calle = "Carretera de Silla, km 3"; codigoPostal = "46460"; poblacion = "Silla"; provincia = "Valencia"; esSocio = $true; numeroSocio = "012"; fechaAlta = "$($anio - 3)-01-15"; regimen = "General"; codigoImpuesto = "IVA4"; autofacturacionDesde = "$anio-01-01"; observaciones = "Acuerdo de autofacturacion firmado en la asamblea de diciembre." }
+$null = Call POST "/agricultores/$($sat.id)/proveedor" @{}
+$null = Call POST "/agricultores" @{ nombre = "Vicent Sorts Ferrer"; nombreComercial = "Granja Les Sorts"; nifFiscal = "33333333P"; calle = "Partida Les Sorts, 18"; codigoPostal = "46200"; poblacion = "Paiporta"; provincia = "Valencia"; regimen = "Reagp"; codigoImpuesto = "REAGP105"; porcentajeIrpfDefecto = 1; claveRetencion = "H03"; observaciones = "Engorde de porcino: retencion del 1 %." }
+Paso "3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en regimen general con autofacturacion (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retencion H03"
+
 # 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 Write-Host "Gastos"
 $gastos = @(

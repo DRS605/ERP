@@ -39,6 +39,7 @@ public static class ReferenciasRegistros
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
                 ("terceros.comercial.proveedor_id", "un comercial que factura sus comisiones con esta ficha"),
                 ("terceros.transportista.proveedor_id", "un transportista que factura sus portes con esta ficha"),
+                ("terceros.agricultor.proveedor_id", "un agricultor al que se le compra con esta ficha"),
                 ("catalogo.producto.proveedor_habitual_id", "artículos de los que es proveedor habitual"),
                 ("catalogo.familia.proveedor_habitual_id", "familias de las que es proveedor habitual"),
                 ("catalogo.proveedor_articulo.proveedor_id", "artículos que sirve (proveedores del artículo)"),
@@ -69,6 +70,12 @@ public static class ReferenciasRegistros
                 ("compras.pedido_compra.transportista_id", "pedidos de compra"),
                 ("compras.albaran_compra.transportista_id", "albaranes de compra"),
                 ("facturacion.carta_porte.transportista_id", "cartas de porte"),
+            ],
+            [TiposRegistro.Agricultor] =
+            [
+                ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
+                ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
+                ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
             ],
         };
 

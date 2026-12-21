@@ -39,6 +39,7 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IResolverIvaBasico>(sp => sp.GetRequiredService<RepositorioTiposIva>());
         servicios.AddScoped<ListarTiposIva>();
         servicios.AddScoped<IIvaPorClase, IvaPorClase>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaUsoIva, ConsultaUsoIva>();
         servicios.AddScoped<CrearTipoIva>();
         servicios.AddScoped<ActualizarTipoIva>();
         servicios.AddScoped<IRepositorioTiposImpositivos, RepositorioTiposImpositivos>();

@@ -120,6 +120,27 @@ public sealed class IvaPorClase : IIvaPorClase
     }
 }
 
+/// <summary>Implementación de <see cref="AlxorCore.Nucleo.Aplicacion.IConsultaUsoIva"/> sobre el catálogo de la empresa.</summary>
+public sealed class ConsultaUsoIva : AlxorCore.Nucleo.Aplicacion.IConsultaUsoIva
+{
+    private readonly ListarTiposIva _listar;
+
+    public ConsultaUsoIva(ListarTiposIva listar) => _listar = listar;
+
+    public async Task<AlxorCore.Nucleo.Aplicacion.UsoCodigoIva?> UsoAsync(Guid empresaId, string codigo, CancellationToken ct = default)
+    {
+        var tipos = await _listar.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
+        var tipo = tipos.FirstOrDefault(t => t.Activo && string.Equals(t.Codigo, codigo?.Trim(), StringComparison.OrdinalIgnoreCase));
+        return tipo?.Clase switch
+        {
+            null => null,
+            ClaseIva.Ordinario or ClaseIva.CriterioCaja => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Ordinario,
+            ClaseIva.AgriculturaCompensacion => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.CompensacionAgraria,
+            _ => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Otro,
+        };
+    }
+}
+
 /// <summary>Caso de uso: crear un tipo de IVA en la empresa.</summary>
 public sealed class CrearTipoIva
 {

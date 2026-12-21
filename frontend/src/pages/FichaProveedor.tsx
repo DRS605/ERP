@@ -179,6 +179,8 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
   const [tiposAcreedor, setTiposAcreedor] = useState<DescripcionTipoAcreedor[]>(tiposDados ?? []);
   const [propuesta, setPropuesta] = useState("");
   const [editando, setEditando] = useState<Proveedor | null>(proveedor);
+  // Se le compra a un agricultor con esta ficha: su parte fiscal la lleva el agricultor (la API rechaza cambiarla aquí).
+  const deAgricultor = !!editando?.agricultorId;
   const [form, setForm] = useState<Formulario>(() => (proveedor ? desde(proveedor) : { ...vacio, esAcreedor: acreedor }));
   const [siguienteCodigo, setSiguienteCodigo] = useState("");
   const [claves, setClaves] = useState<ClaveRetencion[]>([]);
@@ -528,16 +530,21 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
       titulo: "Fiscal",
       contenido: (
         <>
+          {deAgricultor && (
+            <div className="aviso" role="status">
+              Su régimen, IVA y retención se llevan en la ficha del agricultor «{editando?.agricultorNombre}»: cámbialos allí.
+            </div>
+          )}
           <div className="rejilla">
             <Campo etiqueta="Régimen de IVA" id="pr_regimen" ancho={3}>
-              <select id="pr_regimen" value={form.regimenIva} onChange={(e) => setRegimen(e.target.value as RegimenIvaProveedor)}>
+              <select id="pr_regimen" value={form.regimenIva} disabled={deAgricultor} onChange={(e) => setRegimen(e.target.value as RegimenIvaProveedor)}>
                 {REGIMENES_IVA_PROVEEDOR.map((r) => (
                   <option key={r.valor} value={r.valor}>{r.nombre}</option>
                 ))}
               </select>
             </Campo>
             <Campo etiqueta="IVA por defecto en sus gastos" id="pr_iva" ancho={3}>
-              <select id="pr_iva" value={form.codigoIvaDefecto} onChange={(e) => set("codigoIvaDefecto", e.target.value)}>
+              <select id="pr_iva" value={form.codigoIvaDefecto} disabled={deAgricultor} onChange={(e) => set("codigoIvaDefecto", e.target.value)}>
                 <option value="">{ivaPropuesto ? `El de su régimen (${ivaPropuesto})` : "El general de la empresa"}</option>
                 {ivasDelRegimen.map((t) => (
                   <option key={t.codigo} value={t.codigo}>{t.codigo} · {t.nombre}</option>
@@ -548,10 +555,10 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
               </select>
             </Campo>
             <Campo etiqueta="Retención IRPF por defecto (%)" id="pr_irpf">
-              <input id="pr_irpf" inputMode="decimal" className="num" value={form.porcentajeIrpfDefecto} onChange={(e) => set("porcentajeIrpfDefecto", e.target.value)} />
+              <input id="pr_irpf" inputMode="decimal" className="num" value={form.porcentajeIrpfDefecto} disabled={deAgricultor} onChange={(e) => set("porcentajeIrpfDefecto", e.target.value)} />
             </Campo>
             <Campo etiqueta="Clave de retención" id="pr_clave" ancho={4}>
-              <select id="pr_clave" value={form.claveRetencion} onChange={(e) => set("claveRetencion", e.target.value)}>
+              <select id="pr_clave" value={form.claveRetencion} disabled={deAgricultor} onChange={(e) => set("claveRetencion", e.target.value)}>
                 <option value="">G01 · Actividades profesionales (por defecto)</option>
                 {claves.map((c) => (<option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre} (mod. {c.modelo})</option>))}
               </select>

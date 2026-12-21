@@ -6049,36 +6049,25 @@
       return panel("Comerciales / Agentes",cuerpo,`<button class="btn small" onclick="modalComercial()">+ Nuevo comercial</button>`);
     }
     function modalComercial(id){ abrirFichaReact("comercial", id||null); }
+    // Agricultores y socios: la ficha (régimen REAGP o general, socio, ficha de proveedor con la que se le compra, bajas) es la de React.
     async function panelAgricultoresHtml(){
       const as=await api("/agricultores").catch(()=>[]);
-      const intro=``;
       let cuerpo;
       if(!as.length){
         cuerpo=vacio("proveedores","Aún no hay agricultores","Crea el primero para poder recepcionarle género y liquidarle.",`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
       } else {
-        const filas=as.map(a=>`<tr><td class="muted">${a.codigo?cpEscapar(a.codigo):"—"}</td><td><strong>${cpEscapar(a.nombre)}</strong></td><td class="muted">${a.nifFiscal?cpEscapar(a.nifFiscal):"—"}</td><td>${a.esSocio?'<span class="pill ok">Socio</span>'+(a.numeroSocio?' '+cpEscapar(a.numeroSocio):''):'<span class="muted">No socio</span>'}</td><td class="num">${a.porcentajeIrpfDefecto>0?a.porcentajeIrpfDefecto+"%":"—"}</td><td>${a.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
-          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalAgricultor(${JSON.stringify(a).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarAgricultor('${a.id}','${cpEscapar(a.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
-        cuerpo=`<table><thead><tr><th>Código</th><th>Agricultor</th><th>NIF</th><th>Socio</th><th class="num">IRPF</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+        const filas=as.map(a=>`<tr style="cursor:pointer" onclick="modalAgricultor('${a.id}')"><td class="mono">${cpEscapar(a.codigo||"—")}</td>
+          <td><strong>${cpEscapar(a.nombre)}</strong>${a.activo?"":' <span class="pill wait">De baja</span>'}</td><td class="mono">${cpEscapar(a.nifFiscal||"—")}</td>
+          <td>${a.esSocio?'<span class="pill ok">Socio</span>'+(a.numeroSocio?' '+cpEscapar(a.numeroSocio):''):'—'}</td>
+          <td>${a.regimen==="General"?"General":"REAGP"}${a.codigoImpuesto?' <span class="mono muted">· '+cpEscapar(a.codigoImpuesto)+'</span>':''}</td>
+          <td class="num">${a.porcentajeIrpfDefecto>0?a.porcentajeIrpfDefecto+"% · "+cpEscapar(a.claveRetencion||"H02"):"—"}</td>
+          <td class="mono">${cpEscapar(a.proveedorCodigo||"—")}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalAgricultor('${a.id}')">Abrir</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Código</th><th>Agricultor</th><th>NIF</th><th>Socio</th><th>Régimen</th><th class="num">IRPF</th><th>Se le compra con</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
       }
-      return panel("Agricultores / Socios",intro+cuerpo,`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
+      return panel("Agricultores / Socios",cuerpo,`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
     }
-    function modalAgricultor(a){
-      abrir(a?"Editar agricultor":"Nuevo agricultor",`
-        <div class="grid2"><div><label>Nombre</label><input id="ag_nombre"/></div><div><label>Código</label><input id="ag_codigo" placeholder="Automático"/></div></div>
-        <div class="grid2"><div><label>NIF</label><input id="ag_nif"/></div><div><label>Email</label><input id="ag_email"/></div></div>
-        <div class="grid2"><div><label>IBAN (para liquidaciones)</label><input id="ag_iban"/></div><div><label>IRPF agrario por defecto (%)</label><input id="ag_irpf" type="number" step="0.01" min="0" max="60" value="0"/></div></div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="ag_socio" type="checkbox" style="width:auto" onchange="document.getElementById('ag_numsocio').disabled=!this.checked"/> Es socio de la cooperativa / S.A.T.</label>
-        <div class="grid2"><div><label>Nº de socio</label><input id="ag_numsocio" disabled/></div><div><label>Fecha de alta</label><input id="ag_falta" type="date"/></div></div>
-        ${a?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="ag_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
-        async()=>{
-          const esSocio=document.getElementById("ag_socio").checked;
-          const body={codigo:val("ag_codigo")||null,nombre:val("ag_nombre"),nifFiscal:val("ag_nif")||null,email:val("ag_email")||null,iban:val("ag_iban")||null,porcentajeIrpfDefecto:Number(val("ag_irpf")||0),esSocio,numeroSocio:esSocio?(val("ag_numsocio")||null):null,fechaAlta:val("ag_falta")||null,activo:a?document.getElementById("ag_activo").checked:true};
-          await api("/agricultores"+(a?"/"+a.id:""),{method:a?"PUT":"POST",body:JSON.stringify(body)});
-          toast(a?"Agricultor actualizado.":"Agricultor creado.","ok"); vCfg("cfg_agricultores");
-        });
-      if(a){ rellenar({ag_nombre:a.nombre,ag_codigo:a.codigo,ag_nif:a.nifFiscal,ag_email:a.email,ag_iban:a.iban,ag_irpf:a.porcentajeIrpfDefecto,ag_numsocio:a.numeroSocio,ag_falta:a.fechaAlta}); const s=document.getElementById("ag_socio"); if(s){ s.checked=a.esSocio; document.getElementById("ag_numsocio").disabled=!a.esSocio; } if(document.getElementById("ag_activo")) document.getElementById("ag_activo").checked=a.activo; }
-    }
-    async function borrarAgricultor(id,nombre){ if(!confirm(`¿Borrar el agricultor «${nombre}»?`))return; try{ await api("/agricultores/"+id,{method:"DELETE"}); toast("Agricultor borrado.","ok"); vCfg("cfg_agricultores"); }catch(e){ toast(e.message,"err"); } }
+    function modalAgricultor(id){ abrirFichaReact("agricultor", id||null); }
     async function panelTarifasHtml(){
       const ts=await api("/tarifas").catch(()=>[]);
       const intro=``;
@@ -6463,7 +6452,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="agricultor"?"Ficha del agricultor":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6487,7 +6476,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

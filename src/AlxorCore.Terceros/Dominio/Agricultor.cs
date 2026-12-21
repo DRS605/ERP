@@ -21,6 +21,8 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     public const int LongitudMaximaNombreComercial = 200;
     public const int LongitudMaximaCodigo = 12;
     public const int LongitudMaximaNumeroSocio = 20;
+    public const int LongitudMaximaCodigoImpuesto = 15;
+    public const int LongitudMaximaObservaciones = 2000;
     public const decimal IrpfMaximo = 60m;
 
     private Agricultor(Guid id)
@@ -88,7 +90,41 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// </summary>
     public Guid? SujetoId { get; private set; }
 
+    /// <summary>Régimen de IVA en lo que vende a la empresa: REAGP (compensación) o general (IVA).</summary>
+    public RegimenAgricultor Regimen { get; private set; } = RegimenAgricultor.Reagp;
+
+    /// <summary>
+    /// Código del catálogo de IVA de la empresa que llevan sus recibos y autofacturas: la compensación del REAGP
+    /// (<c>REAGP12</c> agrícola o forestal, <c>REAGP105</c> ganadera o pesquera) o, en régimen general, el IVA de
+    /// lo que vende (<c>IVA4</c>, <c>IVA10</c>…).
+    /// </summary>
+    public string CodigoImpuesto { get; private set; } = FiscalAgricultor.CompensacionAgricola;
+
+    /// <summary>Clave de su retención en el 111/190 (H01…H04). Null = no se le retiene.</summary>
+    public string? ClaveRetencion { get; private set; }
+
+    /// <summary>
+    /// Fecha del acuerdo por el que la empresa le emite sus facturas (facturación por el destinatario, art. 5
+    /// RD 1619/2012). La necesita el agricultor en régimen general; en el REAGP la empresa siempre le expide el recibo.
+    /// </summary>
+    public DateOnly? AutofacturacionDesde { get; private set; }
+
+    /// <summary>
+    /// Ficha de proveedor (del mismo sujeto) con la que se le compra: sus gastos, pedidos y facturas de compra. Su
+    /// parte fiscal se lleva desde aquí.
+    /// </summary>
+    public Guid? ProveedorId { get; private set; }
+
+    /// <summary>Fecha en que dejó de ser socio. Null = sigue siéndolo (o nunca lo fue).</summary>
+    public DateOnly? FechaBajaSocio { get; private set; }
+
+    /// <summary>Notas internas de la ficha: no salen en ningún documento.</summary>
+    public string? Observaciones { get; private set; }
+
     public bool Activo { get; private set; }
+
+    /// <summary>Cuándo se dio de baja (null si está de alta).</summary>
+    public DateTimeOffset? FechaBaja { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -120,6 +156,99 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     /// <summary>Fija la fecha de alta del agricultor/socio (null = sin fecha).</summary>
     public void EstablecerFechaAlta(DateOnly? fechaAlta) => FechaAlta = fechaAlta;
+
+    /// <summary>Fija la fecha en que dejó de ser socio: no puede ser anterior a la de alta.</summary>
+    public Resultado EstablecerBajaSocio(DateOnly? fechaBajaSocio)
+    {
+        if (fechaBajaSocio is { } baja && FechaAlta is { } alta && baja < alta)
+        {
+            return Resultado.Fallo(Error.Validacion("agricultor.baja_socio_anterior",
+                $"La baja como socio ({baja:dd/MM/yyyy}) no puede ser anterior a su fecha de alta ({alta:dd/MM/yyyy})."));
+        }
+
+        FechaBajaSocio = fechaBajaSocio;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Fija su parte fiscal. El REAGP no admite sociedades mercantiles, cooperativas ni SAT, y es de la península o
+    /// Baleares. Sin impuesto se propone el del régimen (o se conserva el que tiene si el régimen no cambia). Con
+    /// retención y sin clave, se declara como actividad agrícola o ganadera (H02).
+    /// </summary>
+    public Resultado EstablecerFiscal(RegimenAgricultor regimen, string? codigoImpuesto, string? claveRetencion, DateOnly? autofacturacionDesde)
+    {
+        if (!Enum.IsDefined(regimen))
+        {
+            return Resultado.Fallo(Error.Validacion("agricultor.regimen_invalido", "El régimen del agricultor es «Reagp» o «General»."));
+        }
+
+        if (regimen == RegimenAgricultor.Reagp)
+        {
+            if (FiscalAgricultor.ExcluidoDelReagp(NifFiscal))
+            {
+                return Resultado.Fallo(Error.Validacion("agricultor.reagp_excluido",
+                    "Las sociedades mercantiles, las cooperativas y las SAT no pueden estar en el REAGP: pon al agricultor en régimen general."));
+            }
+
+            var pais = PaisesUe.Normalizar(Direccion.Pais);
+            if ((pais.Length > 0 && pais != "ES") || PaisesUe.FueraDelTerritorioIva(pais, Direccion.CodigoPostal))
+            {
+                return Resultado.Fallo(Error.Validacion("agricultor.reagp_territorio",
+                    "El REAGP con compensación es para agricultores, ganaderos o pescadores de la península o Baleares."));
+            }
+        }
+
+        var codigo = string.IsNullOrWhiteSpace(codigoImpuesto)
+            ? (regimen == Regimen && !string.IsNullOrEmpty(CodigoImpuesto) ? CodigoImpuesto : FiscalAgricultor.ImpuestoPropuesto(regimen))
+            : codigoImpuesto.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+        if (codigo.Length > LongitudMaximaCodigoImpuesto || !codigo.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+        {
+            return Resultado.Fallo(Error.Validacion("agricultor.impuesto_invalido",
+                $"«{codigoImpuesto!.Trim()}» no es un código de tipo de IVA (p. ej. REAGP12, REAGP105, IVA4)."));
+        }
+
+        string? clave = null;
+        if (!string.IsNullOrWhiteSpace(claveRetencion))
+        {
+            var leida = Nucleo.Comun.ClaveRetencion.PorCodigoClave(claveRetencion);
+            if (leida.EsFallo || !FiscalAgricultor.EsClaveAgraria(leida.Valor))
+            {
+                return Resultado.Fallo(Error.Validacion("agricultor.clave_retencion",
+                    "La retención de un agricultor se declara con clave H: H01 (módulos), H02 (agrícola o ganadera), H03 (porcino y avicultura) o H04 (forestal)."));
+            }
+
+            clave = leida.Valor.Codigo;
+        }
+        else if (PorcentajeIrpfDefecto > 0m)
+        {
+            clave = Nucleo.Comun.ClaveRetencion.AgricolaGanadera.Codigo;
+        }
+
+        Regimen = regimen;
+        CodigoImpuesto = codigo;
+        ClaveRetencion = clave;
+        AutofacturacionDesde = autofacturacionDesde;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Notas internas (hasta 2.000 caracteres; vacío = sin notas).</summary>
+    public Resultado EstablecerObservaciones(string? observaciones)
+    {
+        var texto = string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim();
+        if (texto is { Length: > LongitudMaximaObservaciones })
+        {
+            return Resultado.Fallo(Error.Validacion("agricultor.observaciones_largas", $"Las notas admiten hasta {LongitudMaximaObservaciones} caracteres."));
+        }
+
+        Observaciones = texto;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Le asigna la ficha de proveedor con la que se le compra (null = ninguna).</summary>
+    public void VincularProveedor(Guid? proveedorId) => ProveedorId = proveedorId is { } p && p != Guid.Empty ? p : null;
+
+    /// <summary>Régimen de IVA que lleva su ficha de proveedor: agricultura (REAGP) o general.</summary>
+    public RegimenIvaProveedor RegimenDeCompra => Regimen == RegimenAgricultor.Reagp ? RegimenIvaProveedor.Agricultura : RegimenIvaProveedor.General;
 
     /// <summary>Clasifica el agricultor en una actividad de negocio (null o vacío = sin actividad).</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>
@@ -206,9 +335,31 @@ public sealed class Agricultor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>Da de baja al agricultor: deja de ofrecerse en los documentos nuevos y conserva su histórico.</summary>
     public void Desactivar(IReloj reloj)
     {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!Activo)
+        {
+            return;
+        }
+
         Activo = false;
+        FechaBaja = reloj.AhoraUtc;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>Vuelve a dar de alta a un agricultor dado de baja.</summary>
+    public void Reactivar(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Activo)
+        {
+            return;
+        }
+
+        Activo = true;
+        FechaBaja = null;
         ActualizadoEn = reloj.AhoraUtc;
     }
 

@@ -362,8 +362,19 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
             return null;
         }
 
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, [proveedor.SujetoId], UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
-        return ProveedorDto.Desde(proveedor, CuentasPredeterminadas.De(ibanes, proveedor.SujetoId));
+        return (await VistasAsync([proveedor], ct).ConfigureAwait(false))[0];
+    }
+
+    // La vista de cada proveedor lleva su IBAN de pagos y, si con él se le compra a un agricultor, ese agricultor (su parte
+    // fiscal se lleva desde el agricultor: la ficha la bloquea, también al abrirla desde la lista).
+    private async Task<List<ProveedorDto>> VistasAsync(IReadOnlyList<Proveedor> proveedores, CancellationToken ct)
+    {
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, proveedores.Select(p => p.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        var ids = proveedores.Select(p => p.Id).ToList();
+        var agricultores = await _contexto.Agricultores.AsNoTracking()
+            .Where(a => a.ProveedorId != null && ids.Contains(a.ProveedorId.Value))
+            .ToDictionaryAsync(a => a.ProveedorId!.Value, ct).ConfigureAwait(false);
+        return proveedores.Select(p => ProveedorDto.Desde(p, CuentasPredeterminadas.De(ibanes, p.SujetoId), agricultores.GetValueOrDefault(p.Id))).ToList();
     }
 
     public async Task<IReadOnlyList<ProveedorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)
@@ -377,8 +388,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
         var proveedores = await consulta.OrderBy(p => p.Nombre).ToListAsync(ct).ConfigureAwait(false);
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, proveedores.Select(p => p.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
-        return proveedores.Select(p => ProveedorDto.Desde(p, CuentasPredeterminadas.De(ibanes, p.SujetoId))).ToList();
+        return await VistasAsync(proveedores, ct).ConfigureAwait(false);
     }
 
     public async Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
@@ -420,8 +430,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
             .OrderBy(p => p.Nombre)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
             .ToListAsync(ct).ConfigureAwait(false);
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, proveedores.Select(p => p.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
-        return PaginaResultado<ProveedorDto>.Crear(proveedores.Select(p => ProveedorDto.Desde(p, CuentasPredeterminadas.De(ibanes, p.SujetoId))).ToList(), total, paginacion);
+        return PaginaResultado<ProveedorDto>.Crear(await VistasAsync(proveedores, ct).ConfigureAwait(false), total, paginacion);
     }
 
     // Visibilidad por actividad (área Compras): null => sin restricción; con conjunto => solo esas
@@ -465,12 +474,22 @@ internal sealed class ConfiguracionAgricultor : IEntityTypeConfiguration<Agricul
         builder.Property(a => a.FechaAlta).HasColumnName("fecha_alta");
         builder.Property(a => a.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(a => a.SujetoId).HasColumnName("sujeto_id");
+        builder.Property(a => a.Regimen).HasColumnName("regimen").HasMaxLength(10).HasConversion<string>().IsRequired();
+        builder.Property(a => a.CodigoImpuesto).HasColumnName("codigo_impuesto").HasMaxLength(Agricultor.LongitudMaximaCodigoImpuesto).IsRequired();
+        builder.Property(a => a.ClaveRetencion).HasColumnName("clave_retencion").HasMaxLength(3);
+        builder.Property(a => a.AutofacturacionDesde).HasColumnName("autofacturacion_desde");
+        builder.Property(a => a.ProveedorId).HasColumnName("proveedor_id");
+        builder.Property(a => a.FechaBajaSocio).HasColumnName("fecha_baja_socio");
+        builder.Property(a => a.Observaciones).HasColumnName("observaciones").HasMaxLength(Agricultor.LongitudMaximaObservaciones);
         builder.Property(a => a.Activo).HasColumnName("activo").IsRequired();
+        builder.Property(a => a.FechaBaja).HasColumnName("fecha_baja");
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(a => a.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         builder.HasIndex(a => new { a.GrupoId, a.Nombre }).HasDatabaseName("ix_agricultor_grupo_nombre");
         builder.HasIndex(a => new { a.GrupoId, a.Codigo }).IsUnique().HasDatabaseName("ux_agricultor_grupo_codigo");
+        // Con una ficha de proveedor se compra a un solo agricultor.
+        builder.HasIndex(a => a.ProveedorId).IsUnique().HasFilter("proveedor_id IS NOT NULL").HasDatabaseName("ux_agricultor_proveedor");
         builder.Ignore(a => a.EventosDominio);
     }
 }
@@ -511,6 +530,9 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
     public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
         _contexto.Agricultores.AnyAsync(a => a.Codigo == codigo && (exceptoId == null || a.Id != exceptoId), ct);
 
+    public Task<Agricultor?> DeProveedorAsync(Guid proveedorId, CancellationToken ct = default) =>
+        _contexto.Agricultores.SingleOrDefaultAsync(a => a.ProveedorId == proveedorId, ct);
+
     public async Task<AgricultorDto?> ObtenerAsync(Guid agricultorId, CancellationToken ct = default)
     {
         var agricultor = await _contexto.Agricultores.SingleOrDefaultAsync(a => a.Id == agricultorId, ct).ConfigureAwait(false);
@@ -519,8 +541,21 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
             return null;
         }
 
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, [agricultor.SujetoId], UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
-        return AgricultorDto.Desde(agricultor, CuentasPredeterminadas.De(ibanes, agricultor.SujetoId));
+        return (await VistasAsync([agricultor], ct).ConfigureAwait(false))[0];
+    }
+
+    /// <summary>Vistas de los agricultores con el IBAN de pagos de su sujeto y la ficha de proveedor con la que se les compra.</summary>
+    private async Task<IReadOnlyList<AgricultorDto>> VistasAsync(IReadOnlyList<Agricultor> agricultores, CancellationToken ct)
+    {
+        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, agricultores.Select(a => a.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
+        var ids = agricultores.Where(a => a.ProveedorId != null).Select(a => a.ProveedorId!.Value).Distinct().ToList();
+        var proveedores = ids.Count == 0
+            ? new Dictionary<Guid, ProveedorDeAgricultorDto>()
+            : await _contexto.Proveedores.AsNoTracking().Where(p => ids.Contains(p.Id))
+                .Select(p => new ProveedorDeAgricultorDto(p.Id, p.Codigo, p.NombreComercial ?? p.Nombre, p.Activo))
+                .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+        return agricultores.Select(a => AgricultorDto.Desde(a, CuentasPredeterminadas.De(ibanes, a.SujetoId),
+            a.ProveedorId is { } id && proveedores.TryGetValue(id, out var p) ? p : null)).ToList();
     }
 
     public async Task<IReadOnlyList<AgricultorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default)
@@ -534,8 +569,7 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
         var agricultores = await consulta.OrderBy(a => a.Nombre).ToListAsync(ct).ConfigureAwait(false);
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, agricultores.Select(a => a.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
-        return agricultores.Select(a => AgricultorDto.Desde(a, CuentasPredeterminadas.De(ibanes, a.SujetoId))).ToList();
+        return await VistasAsync(agricultores, ct).ConfigureAwait(false);
     }
 
     public async Task<PaginaResultado<AgricultorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default)
@@ -568,8 +602,7 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
             .OrderBy(a => a.Nombre)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
             .ToListAsync(ct).ConfigureAwait(false);
-        var ibanes = await CuentasPredeterminadas.IbanesAsync(_contexto, agricultores.Select(a => a.SujetoId), UsoCuentaBancaria.Pagos, ct).ConfigureAwait(false);
-        return PaginaResultado<AgricultorDto>.Crear(agricultores.Select(a => AgricultorDto.Desde(a, CuentasPredeterminadas.De(ibanes, a.SujetoId))).ToList(), total, paginacion);
+        return PaginaResultado<AgricultorDto>.Crear(await VistasAsync(agricultores, ct).ConfigureAwait(false), total, paginacion);
     }
 
     private static IQueryable<Agricultor> FiltrarPorActividad(IQueryable<Agricultor> consulta, IReadOnlyCollection<Guid>? actividadesPermitidas)

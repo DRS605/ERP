@@ -1226,6 +1226,45 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     `TipoTerceroValidacionTests` (+1) y `CargosDefectoTests` (+1); React `tipos-tercero.test.tsx` (10) e
     `interfazClasica.test.ts` (+1).
   - *Sigue:* T7d2, ficha completa del agricultor.
+- **T7d2 · Agricultor completo.**
+  - *Antes:*
+    - la ficha solo tenía identificación, IRPF y socio (número y alta);
+    - no tenía régimen de IVA: no distinguía al agricultor del REAGP del que repercute IVA, ni sabía qué
+      compensación le toca;
+    - la retención no llevaba clave;
+    - no había baja como socio, notas ni fecha de baja;
+    - y lo que se le compraba iba por una ficha de proveedor suelta, con su propia parte fiscal, que podía
+      contradecir la del agricultor.
+    - Además, guardar un agricultor desactivado lo dejaba desactivado aunque se marcase «Activo», y
+      borrarlo no comprobaba si estaba en uso.
+  - *Ahora:*
+    - **Régimen** REAGP o general, propuesto por el NIF y el territorio (sociedades, cooperativas, SAT,
+      Canarias, Ceuta y Melilla no caben en el REAGP).
+    - **Impuesto** del catálogo de la empresa según el régimen (compensación 12 % o 10,5 %; IVA 4 % o
+      10 %), comprobado con el puerto `IConsultaUsoIva`.
+    - **Retención** con clave H01–H04 del 190.
+    - **Autofacturación** desde una fecha, en régimen general.
+    - **Socio**: baja como socio, además de número y alta.
+    - **Notas** internas.
+    - **Bajas** como el resto de terceros: dar de baja con fecha, reactivar, y eliminar solo si no está
+      en uso.
+    - **Ficha de proveedor con la que se le compra**: la de su NIF, una a elegir si tiene varias, o una
+      nueva creada con sus datos. Mientras están enlazados, la parte fiscal del proveedor la lleva el
+      agricultor y en el proveedor da 409, también al abrirlo desde la lista. Esa ficha de proveedor no
+      se puede eliminar mientras se le compra con ella.
+    - **Pantallas**: React con lista y ficha con pestañas (Datos, Socio, Fiscal, Contacto, Personas,
+      Direcciones, Bancos, Notas); la ficha del proveedor bloquea su parte fiscal; la interfaz clásica
+      abre la ficha React y retira su modal plano.
+    - **Demo**: tres agricultores:
+      - un socio en el REAGP al que se le compra con su ficha de proveedor;
+      - una SAT socia en régimen general con autofacturación, a la que se le crea su ficha de proveedor;
+      - un ganadero al 10,5 % con retención H03.
+    - Migración `AgricultorCompleto`, que rellena régimen, impuesto, clave y fecha de baja de las bases en
+      uso.
+  - *Tests:* unitarios `AgricultorTests` y `ProveedorDeAgricultorTests` (28); integración
+    `AgricultoresEndpointsTests` (13); React `agricultores.test.tsx` (10).
+  - *Sigue:* T7d3, el recibo de compensación del REAGP (autofactura con serie y PDF) y sus efectos en el
+    303, el SII y los modelos 111 y 190.
 
 ## Hecho y pusheado (últimos incrementos)
 

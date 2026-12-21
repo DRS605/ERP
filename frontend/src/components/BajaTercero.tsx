@@ -17,8 +17,8 @@ export interface TerceroConBaja {
 }
 
 interface Opciones<T extends TerceroConBaja> {
-  /** Recurso de la API: «clientes», «proveedores», «comerciales» o «transportistas». */
-  recurso: "clientes" | "proveedores" | "comerciales" | "transportistas";
+  /** Recurso de la API: «clientes», «proveedores», «comerciales», «transportistas» o «agricultores». */
+  recurso: "clientes" | "proveedores" | "comerciales" | "transportistas" | "agricultores";
   /** Cómo se nombra en los textos: «el cliente», «el proveedor», «el acreedor». */
   articulo: string;
   /** La ficha abierta (null en un alta: no hay acciones). */
@@ -36,6 +36,7 @@ type Dialogo = { tipo: "baja" } | { tipo: "eliminar" } | { tipo: "en-uso"; mensa
 /** Permiso que exige la API para dar de baja, reactivar o eliminar (el mismo que para darlo de alta). */
 const PERMISO: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   clientes: "cliente.gestionar", proveedores: "gasto.gestionar", comerciales: "empresa.ajustes", transportistas: "empresa.ajustes",
+  agricultores: "gasto.gestionar",
 };
 
 /** Qué documentos nuevos dejan de admitirlo al darlo de baja. */
@@ -44,6 +45,7 @@ const DOCUMENTOS: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   proveedores: "pedidos de compra y facturas de gasto nuevos",
   comerciales: "presupuestos, pedidos ni facturas nuevos con él: los de sus clientes saldrán sin comercial hasta que les asignes otro",
   transportistas: "pedidos, albaranes, facturas ni cartas de porte nuevos con él (lo ya pedido con él se sigue sirviendo y facturando), ni se propondrá a sus clientes, proveedores y rutas",
+  agricultores: "recibos de compensación ni liquidaciones nuevos; si se le compra con una ficha de proveedor, esa ficha sigue como está (dala de baja aparte si ya no se le compra)",
 };
 
 /** Qué se borra al eliminarlo, además de la ficha. */
@@ -52,6 +54,7 @@ const ELIMINA: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   proveedores: "sus condiciones en todas las empresas del grupo",
   comerciales: "sus comisiones particulares",
   transportistas: "sus vehículos y conductores",
+  agricultores: "sus datos de socio (su ficha de proveedor, si la tiene, no se toca)",
 };
 
 interface BajaRespuesta {

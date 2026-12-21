@@ -406,6 +406,35 @@ public sealed class Proveedor : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>
+    /// Copia la parte fiscal de la ficha de agricultor con la que está vinculado: régimen (agricultura o general),
+    /// impuesto de sus compras, retención y su clave. El criterio de caja solo se conserva en régimen general.
+    /// </summary>
+    public Resultado AplicarFiscalDeAgricultor(RegimenIvaProveedor regimenIva, string codigoImpuesto, decimal porcentajeIrpf, string? claveRetencion, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (porcentajeIrpf is < 0m or > IrpfMaximo)
+        {
+            return Resultado.Fallo(Error.Validacion("proveedor.irpf_invalido", "El porcentaje de IRPF no es válido."));
+        }
+
+        var fiscal = EstablecerFiscal(regimenIva, codigoImpuesto, regimenIva == RegimenIvaProveedor.General && CriterioCaja, ExcluirModelo347);
+        if (fiscal.EsFallo)
+        {
+            return fiscal;
+        }
+
+        var clave = EstablecerClaveRetencion(claveRetencion);
+        if (clave.EsFallo)
+        {
+            return clave;
+        }
+
+        PorcentajeIrpfDefecto = porcentajeIrpf;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
     /// <summary>Clasifica el proveedor en una actividad de negocio (null o vacío = sin actividad).</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
