@@ -81,4 +81,82 @@ public static class ComprobacionUsoSql
             PERFORM set_config('app.empresa_actual', original, true);
         END $f$;
         """;
+
+    /// <summary>
+    /// <c>alxor_uso_tipo_tercero(nombre)</c>: dónde guardan otros módulos, por su nombre, un tipo de cliente/proveedor,
+    /// en cada empresa del grupo: reglas de contabilización de ventas (<c>regla_venta</c>) y de compras
+    /// (<c>regla_compra</c>) y cargos/abonos por defecto de ese tipo de cliente (<c>cargo_defecto</c>). Una fila por
+    /// sitio y empresa con su cantidad. Compara sin distinguir mayúsculas y filtra la empresa también a mano, para no
+    /// depender de que la RLS se aplique al rol de la conexión.
+    /// </summary>
+    public const string FuncionUsoTipoTercero = """
+        DROP FUNCTION IF EXISTS public.alxor_uso_tipo_tercero(text);
+        CREATE FUNCTION public.alxor_uso_tipo_tercero(p_nombre text)
+        RETURNS TABLE (o_origen text, o_empresa text, o_cantidad integer)
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp record;
+            n integer;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_uso_tipo_tercero necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            FOR emp IN SELECT e.id, e.razon_social FROM organizacion.empresa e WHERE e.grupo_id = grupo ORDER BY e.razon_social LOOP
+                PERFORM set_config('app.empresa_actual', emp.id::text, true);
+                SELECT count(*) INTO n FROM contabilidad.regla_contabilizacion r
+                WHERE r.empresa_id = emp.id AND r.sentido = 'Venta' AND lower(r.tipo_tercero) = lower(p_nombre);
+                IF n > 0 THEN o_origen := 'regla_venta'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
+                SELECT count(*) INTO n FROM contabilidad.regla_contabilizacion r
+                WHERE r.empresa_id = emp.id AND r.sentido = 'Compra' AND lower(r.tipo_tercero) = lower(p_nombre);
+                IF n > 0 THEN o_origen := 'regla_compra'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
+                SELECT count(*) INTO n FROM facturacion.cargo_abono_defecto c
+                WHERE c.empresa_id = emp.id AND c.ambito = 'TipoCliente' AND lower(c.tipo_cliente_destino) = lower(p_nombre);
+                IF n > 0 THEN o_origen := 'cargo_defecto'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+        END $f$;
+        """;
+
+    /// <summary>
+    /// <c>alxor_renombrar_tipo_tercero(anterior, nuevo)</c>: lleva el nombre nuevo de un tipo de cliente/proveedor a lo
+    /// que otros módulos guardan con el anterior en todas las empresas del grupo: reglas de contabilización, cargos y
+    /// abonos por defecto y documentos aún pendientes de contabilizar (para que sigan casando con sus reglas). Los ya
+    /// contabilizados conservan el nombre con el que se contabilizaron. Va en la misma transacción que el cambio del
+    /// tipo y los clientes y proveedores.
+    /// </summary>
+    public const string FuncionRenombrarTipoTercero = """
+        DROP FUNCTION IF EXISTS public.alxor_renombrar_tipo_tercero(text, text);
+        CREATE FUNCTION public.alxor_renombrar_tipo_tercero(p_anterior text, p_nuevo text) RETURNS integer
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp uuid;
+            n integer;
+            total integer := 0;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_renombrar_tipo_tercero necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            IF coalesce(btrim(p_nuevo), '') = '' THEN
+                RAISE EXCEPTION 'alxor_renombrar_tipo_tercero necesita el nombre nuevo.';
+            END IF;
+            FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
+                PERFORM set_config('app.empresa_actual', emp::text, true);
+                UPDATE contabilidad.regla_contabilizacion SET tipo_tercero = p_nuevo
+                WHERE empresa_id = emp AND lower(tipo_tercero) = lower(p_anterior);
+                GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                UPDATE facturacion.cargo_abono_defecto SET tipo_cliente_destino = p_nuevo
+                WHERE empresa_id = emp AND lower(tipo_cliente_destino) = lower(p_anterior);
+                GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                UPDATE contabilidad.documento_pendiente SET tipo_tercero = p_nuevo
+                WHERE empresa_id = emp AND estado = 'Pendiente' AND lower(tipo_tercero) = lower(p_anterior);
+                GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+            RETURN total;
+        END $f$;
+        """;
 }

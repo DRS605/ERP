@@ -3815,7 +3815,7 @@
         <select id="rg_sentido"><option value="Venta">Venta (cuenta de ingreso 7xx)</option><option value="Compra">Compra (cuenta de gasto 6xx)</option></select>
         <div class="grid2">
           <div><label>Familia de artículo</label><input id="rg_familia"/></div>
-          <div><label>Tipo de tercero</label><input id="rg_tipo"/></div>
+          <div><label>Tipo de cliente/proveedor</label><select id="rg_tipo"><option value="">Cualquier tipo</option></select></div>
         </div>
         <label style="margin-top:14px">Cuenta contable</label>
         <select id="rg_cuenta">${ctaOpts}</select>
@@ -3825,7 +3825,26 @@
           await api("/contabilidad/reglas"+(r?"/"+r.id:""),{method:r?"PUT":"POST",body:b});
           toast("Regla guardada.","ok"); vContabilidad();
         });
-      if(r) rellenar({rg_sentido:r.sentido,rg_familia:r.familia,rg_tipo:r.tipoTercero,rg_cuenta:r.cuentaCodigo});
+      if(r) rellenar({rg_sentido:r.sentido,rg_familia:r.familia,rg_cuenta:r.cuentaCodigo});
+      // Ventas: tipos de clientes; compras: de proveedores. Se rehace al cambiar la operación.
+      // El tipo que ya lleva la regla se conserva aunque esté desactivado o no figure en el maestro.
+      let tipos=[];
+      const sel=document.getElementById("rg_tipo");
+      const opcionesTipo=()=>{
+        const venta=val("rg_sentido")==="Venta", previo=sel.value || (r && r.tipoTercero) || "";
+        const validos=tipos.filter(t=>t.ambito==="Ambos"||t.ambito===(venta?"Cliente":"Proveedor"));
+        sel.innerHTML=`<option value="">Cualquier tipo</option>`+validos.map(t=>`<option value="${cpEscapar(t.nombre)}">${cpEscapar(t.codigo?t.codigo+" · "+t.nombre:t.nombre)}</option>`).join("");
+        if(r && r.tipoTercero && previo===r.tipoTercero && !validos.some(t=>t.nombre===previo))
+          sel.insertAdjacentHTML("beforeend",`<option value="${cpEscapar(previo)}">${cpEscapar(previo)}</option>`);
+        if([...sel.options].some(o=>o.value===previo)) sel.value=previo;
+      };
+      document.getElementById("rg_sentido").addEventListener("change",opcionesTipo);
+      opcionesTipo();
+      api("/tipos-tercero").then(lista=>{
+        if(!sel.isConnected) return;
+        tipos=(lista||[]).filter(t=>t.activo || (r && r.tipoTercero===t.nombre));
+        opcionesTipo();
+      }).catch(()=>{});
     }
     async function eliminarRegla(id){
       if(!confirm("¿Eliminar esta regla de contabilización?")) return;
@@ -6146,34 +6165,22 @@
       return panel("Transportistas",cuerpo,`<button class="btn small" onclick="modalTransportista()">+ Nuevo transportista</button>`);
     }
     function modalTransportista(id){ abrirFichaReact("transportista", id||null); }
+    // Tipos de cliente/proveedor: la ficha (código, ámbito, criterio, uso y paso a otro tipo) es la de React.
     const TT_AMBITO={Cliente:"Solo clientes",Proveedor:"Solo proveedores",Ambos:"Clientes y proveedores"};
     async function panelTiposTerceroHtml(){
       const tipos=await api("/tipos-tercero").catch(()=>[]);
-      const intro=``;
       let cuerpo;
       if(!tipos.length){
-        cuerpo=vacio("clientes","Aún no hay tipos","Crea el primero: «Mayorista», «Minorista», «Intracomunitario»…",`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
+        cuerpo=vacio("clientes","Aún no hay tipos","Crea el primero para clasificar clientes y proveedores.",`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
       } else {
-        const filas=tipos.map(t=>`<tr><td><strong>${cpEscapar(t.nombre)}</strong></td><td class="muted">${TT_AMBITO[t.ambito]||t.ambito}</td><td>${t.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Inactivo</span>'}</td>
-          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalTipoTercero(${JSON.stringify(t).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarTipoTercero('${t.id}','${cpEscapar(t.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
-        cuerpo=`<table><thead><tr><th>Tipo</th><th>Ámbito</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+        const cuenta=(t,lado)=>(lado==="c"?t.ambito==="Proveedor":t.ambito==="Cliente")?"—":(lado==="c"?t.clientes:t.proveedores)||0;
+        const filas=tipos.map(t=>`<tr style="cursor:pointer" onclick="modalTipoTercero('${t.id}')"><td class="mono">${cpEscapar(t.codigo||"—")}</td><td><strong>${cpEscapar(t.nombre)}</strong></td><td class="muted">${TT_AMBITO[t.ambito]||t.ambito}</td><td class="num">${cuenta(t,"c")}</td><td class="num">${cuenta(t,"p")}</td><td>${t.activo?'<span class="pill ok">Activo</span>':'<span class="pill wait">Desactivado</span>'}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalTipoTercero('${t.id}')">Abrir</button></td></tr>`).join("");
+        cuerpo=`<table><thead><tr><th>Código</th><th>Tipo</th><th>Se aplica a</th><th class="num">Clientes</th><th class="num">Proveedores</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
       }
-      return panel("Tipos de cliente/proveedor",intro+cuerpo,`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
+      return panel("Tipos de cliente/proveedor",cuerpo,`<button class="btn small" onclick="modalTipoTercero()">+ Nuevo tipo</button>`);
     }
-    function modalTipoTercero(t){
-      const ambOpts=[["Cliente","Solo clientes"],["Proveedor","Solo proveedores"],["Ambos","Clientes y proveedores"]].map(o=>`<option value="${o[0]}" ${t&&t.ambito===o[0]?'selected':''}>${o[1]}</option>`).join("");
-      abrir(t?"Editar tipo":"Nuevo tipo de tercero",`
-        <label>Nombre</label><input id="tt_nombre"/>
-        <label style="margin-top:12px">¿A quién se aplica?</label><select id="tt_ambito">${ambOpts}</select>
-        ${t?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="tt_activo" type="checkbox" style="width:auto" checked/> Activo</label>`:''}`,
-        async()=>{
-          const body={nombre:val("tt_nombre"),ambito:val("tt_ambito"),activo:t?document.getElementById("tt_activo").checked:true};
-          await api("/tipos-tercero"+(t?"/"+t.id:""),{method:t?"PUT":"POST",body:JSON.stringify(body)});
-          toast(t?"Tipo actualizado.":"Tipo creado.","ok"); vCfg("cfg_tipos_tercero");
-        });
-      if(t){ rellenar({tt_nombre:t.nombre,tt_ambito:t.ambito}); if(document.getElementById("tt_activo")) document.getElementById("tt_activo").checked=t.activo; }
-    }
-    async function borrarTipoTercero(id,nombre){ if(!confirm(`¿Borrar el tipo «${nombre}»?`))return; try{ await api("/tipos-tercero/"+id,{method:"DELETE"}); toast("Tipo borrado.","ok"); vCfg("cfg_tipos_tercero"); }catch(e){ toast(e.message,"err"); } }
+    function modalTipoTercero(id){ abrirFichaReact("tipo-tercero", id||null); }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);
@@ -6456,7 +6463,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6480,7 +6487,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

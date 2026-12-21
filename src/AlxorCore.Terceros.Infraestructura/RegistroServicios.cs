@@ -102,6 +102,9 @@ public static class RegistroServicios
         servicios.AddScoped<CrearCategoriaTercero>();
         servicios.AddScoped<ActualizarCategoriaTercero>();
         servicios.AddScoped<EliminarCategoriaTercero>();
+        servicios.AddScoped<ObtenerCategoriaTercero>();
+        servicios.AddScoped<UsoCategoriaTercero>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaTiposTercero, ConsultaTiposTercero>();
 
         servicios.AddScoped<IRepositorioComerciales, RepositorioComerciales>();
         servicios.AddScoped<ListarComerciales>();

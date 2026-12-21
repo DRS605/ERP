@@ -1363,34 +1363,115 @@ Migración `CodigoTercero` (columna `codigo` en `cliente` y `proveedor`).
 > Pendiente (incremento de Contabilidad): el estilo de **auxiliares** (la `430` como cuenta de mayor y
 > el código como auxiliar del apunte) frente al desglose en cuentas de último nivel.
 
-## Maestro de tipos de cliente/proveedor
+## Maestro de tipos de cliente/proveedor (completado en T7d1)
 
-Los clientes y proveedores se clasifican por **tipo** elegido de un maestro propio (antes era texto
-libre). Es la forma en que Hispatec agrupa terceros: el tipo aparece en la ficha y alimenta las reglas
-de contabilización para elegir la cuenta.
+Los clientes y proveedores se clasifican por **tipo**, elegido de un maestro propio. Es la forma en que
+Hispatec agrupa terceros: el tipo sale en la ficha y en las listas, elige la cuenta en las reglas de
+contabilización y decide a qué clientes se aplica un cargo o abono por defecto.
 
-- **Entidad `CategoriaTercero`** (por grupo): nombre, **ámbito** (`Cliente` / `Proveedor` / `Ambos`) y
-  activo. El nombre es único por grupo (sin distinguir mayúsculas).
-- **No rompe la contabilización**: la ficha sigue guardando el *nombre* del tipo en el tercero, que es
-  con lo que casan las reglas de contabilización; el maestro solo aporta un vocabulario controlado.
-- **Validación al guardar**: al crear o editar un cliente/proveedor, si se indica un tipo, el servidor
-  comprueba que existe en el maestro y está **activo** para ese ámbito (los de `Ambos` valen para los
-  dos); si no, responde **400** (`cliente.tipo_desconocido` / `proveedor.tipo_desconocido`). Un tipo
-  vacío es válido (tercero sin clasificar).
-- **Ficha**: el campo «Tipo» pasa a ser un desplegable alimentado por el maestro (filtrado por ámbito);
-  si un tercero tenía un valor que ya no está en el maestro, se conserva marcado «(en desuso)» (al
-  reeditar hay que elegir un tipo válido o dejarlo vacío para poder guardar).
-- **Pantalla**: *Datos maestros → Tipos de cliente/proveedor* (crear, editar, activar/desactivar, borrar).
+### Qué guarda
+
+`CategoriaTercero`, por grupo (vale para todas sus empresas):
+
+| Campo | Regla |
+|---|---|
+| Código | opcional, hasta 10 caracteres, sin espacios; único en el grupo (`tipo_tercero.codigo_duplicado`) |
+| Nombre | obligatorio, hasta 100 caracteres; único en el grupo sin distinguir mayúsculas (`tipo_tercero.duplicado`). No se recorta: uno más largo da `categoria_tercero.nombre_largo` |
+| Se aplica a (ámbito) | `Cliente`, `Proveedor` o `Ambos` |
+| Criterio de uso | observaciones, hasta 500 caracteres: cuándo se asigna |
+| Activo | un tipo desactivado ya no se ofrece al clasificar |
+| Alta y modificación | fechas de registro |
+
+El cliente y el proveedor siguen guardando el **nombre** del tipo, que es con lo que casan las reglas y
+los cargos. Por eso el maestro mantiene ese nombre al día en todo lo que lo lleva.
+
+### Reglas
+
+- **Asignar un tipo** (cliente, proveedor, regla de contabilización, cargo por defecto): tiene que
+  existir en el maestro, ser del lado correcto y estar activo. Los errores dicen cuál falla: «no
+  existe», «no es de clientes/proveedores» o «está desactivado» (`cliente.tipo_desconocido`,
+  `proveedor.tipo_desconocido`, `regla.tipo_desconocido`, `cargo.tipo_cliente_desconocido`). Se guarda
+  el nombre tal como está en el maestro aunque se escriba con otras mayúsculas («mayorista» →
+  «Mayorista»). Un tipo vacío es válido (sin clasificar).
+- **Conservar el que ya lleva**: un tercero, una regla o un cargo con un tipo desactivado, o con un
+  valor antiguo que no está en el maestro, se puede seguir editando sin tocar el tipo. Antes, desactivar
+  un tipo impedía guardar la ficha de quien lo llevaba.
+- **Reglas de ventas y de compras**: una regla de ventas solo admite tipos de clientes; una de compras,
+  de proveedores (los de `Ambos` valen para las dos).
+- **Renombrar** propaga el nombre nuevo, en la misma transacción y en todas las empresas del grupo, a:
+  - los clientes y proveedores que lo llevan;
+  - las reglas de contabilización (`regla_contabilizacion.tipo_tercero`);
+  - los cargos y abonos por defecto de ese tipo de cliente (`cargo_abono_defecto.tipo_cliente_destino`);
+  - los documentos pendientes de contabilizar (`documento_pendiente.tipo_tercero`, solo los
+    `Pendiente`; los ya contabilizados no cambian).
+
+  Antes, renombrar dejaba a todos ellos con un tipo que ya no existía y las reglas dejaban de casar.
+- **Cambiar el ámbito** no puede dejar fuera a quien ya lo lleva: un tipo con clientes, reglas de ventas
+  o cargos no deja de ser de clientes; uno con proveedores o reglas de compras no deja de ser de
+  proveedores (409 `tipo_tercero.ambito_en_uso`).
+- **Eliminar** solo se puede si nada lo lleva ni lo usa en ninguna empresa del grupo (409
+  `tipo_tercero.en_uso`, con el detalle: «está en uso por 2 clientes, 1 proveedor y 1 regla de
+  contabilización de ventas (Empresa)»). Si está en uso se desactiva, o se pasan antes sus terceros a
+  otro tipo.
+- **Pasar a otro tipo** (traspaso): mueve todos sus clientes y proveedores a otro tipo activo que valga
+  para ellos, o los deja sin tipo. Errores: `tipo_tercero.traspaso_mismo`, `traspaso_destino` (no
+  existe), `traspaso_inactivo` y `traspaso_ambito` (el destino no es de clientes o de proveedores y hay
+  que mover alguno). Las reglas y los cargos no se tocan: se revisan en cada empresa.
+
+### Cómo se calcula el uso
+
+- Clientes y proveedores: consultas de Terceros (el filtro de grupo ya los limita al grupo).
+- Reglas y cargos de cada empresa: la función SQL `alxor_uso_tipo_tercero(nombre)` (en
+  `ComprobacionUsoSql`), que recorre las empresas del grupo actual y devuelve origen, empresa y cuántos.
+  El renombrado usa `alxor_renombrar_tipo_tercero(anterior, nuevo)` del mismo modo. Las dos filtran por
+  `empresa_id` además de por la variable de sesión.
+- Contabilidad y Facturación comprueban el tipo a través del puerto `IConsultaTiposTercero` (Núcleo),
+  que implementa Terceros: ningún módulo lee las tablas de otro.
 
 ### API
 
-- `GET /tipos-tercero?ambito=<Cliente|Proveedor|Ambos>&soloActivos=` — lista (el ámbito incluye los de
-  `Ambos`).
-- `POST /tipos-tercero`, `PUT /tipos-tercero/{id}`, `DELETE /tipos-tercero/{id}`.
-- `GET /clientes/siguiente-codigo` y `GET /proveedores/siguiente-codigo` — siguiente código libre (para
-  el botón «Siguiente» de la ficha).
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/tipos-tercero?ambito=&soloActivos=` | lista, con cuántos clientes y proveedores lo llevan (el ámbito incluye los de `Ambos`) |
+| `GET` | `/tipos-tercero/{id}` | un tipo |
+| `GET` | `/tipos-tercero/{id}/uso` | sus clientes, sus proveedores y acreedores, y las reglas y cargos que lo usan por empresa |
+| `POST` | `/tipos-tercero` | alta (código, nombre, ámbito, observaciones, activo). **201** |
+| `PUT` | `/tipos-tercero/{id}` | modificación **parcial**: lo que no se envía se conserva. Renombrar propaga |
+| `POST` | `/tipos-tercero/{id}/traspasar` | `{ destinoId }` (nulo = sin tipo); devuelve cuántos clientes y proveedores pasaron |
+| `DELETE` | `/tipos-tercero/{id}` | 409 si está en uso |
 
-Migración `CategoriaTercero` (tabla `categoria_tercero`).
+`GET /clientes/siguiente-codigo` y `GET /proveedores/siguiente-codigo` dan el siguiente código libre
+(para el botón «Siguiente» de la ficha).
+
+### Pantallas
+
+- **React** (*Maestros → Tipos de cliente/proveedor*, `/tipos-tercero/:id?`):
+  - lista a página completa con código, tipo, a quién se aplica y cuántos clientes y proveedores lo
+    llevan; búsqueda e «Incluir desactivados»;
+  - ficha con pestañas:
+    - **Datos**: código, nombre, «Se aplica a» (las opciones que dejarían fuera a quien lo lleva salen
+      desactivadas con el motivo), criterio de uso y registro. Al cambiar el nombre avisa de dónde se va
+      a sustituir.
+    - **Uso**: tablas de clientes, de proveedores y acreedores y de reglas y cargos por empresa; «Pasar sus
+      clientes y proveedores a» otro tipo (solo con el permiso de ajustes de la empresa).
+  - Desactivar/Activar y Eliminar; si está en uso, eliminar explica dónde y no deja.
+- **Interfaz clásica**: la lista de *Terceros → Tipos de cliente/proveedor* muestra código, uso y estado
+  y abre la ficha React. La regla de contabilización elige el tipo de un desplegable que cambia con la operación
+  (clientes en ventas, proveedores en compras) y conserva el que ya tenía.
+- **Demo**: Empresa, Profesional (clientes y proveedores), Mayorista, Hostelería, Administración pública,
+  Suministros y Minorista (desactivado), asignados a los clientes y proveedores de la demo, y una regla de
+  compras para Suministros (cuenta 628).
+
+### Persistencia y tests
+
+- Migración de Terceros `TipoTerceroCodigo`: columnas `codigo` y `observaciones`, índice único
+  `ux_categoria_tercero_grupo_codigo` (solo con código). Migración de Organización
+  `FuncionesTipoTercero`: las dos funciones SQL.
+- Unitarios `CategoriaTerceroTests` (código, longitudes, ámbito, mensajes de uso y de ámbito).
+- Integración `TiposTerceroEndpointsTests` (código y PUT parcial, recuentos, renombrado en dos empresas
+  con cliente, proveedor, regla, cargo y factura, borrado en uso, traspaso, ámbito, reglas),
+  `TipoTerceroValidacionTests` (desactivado sin bloquear a quien lo lleva) y `CargosDefectoTests`.
+- React `tipos-tercero.test.tsx` y, en la clásica, `interfazClasica.test.ts` (tipos de la regla).
 
 ## Acreedores frente a proveedores
 

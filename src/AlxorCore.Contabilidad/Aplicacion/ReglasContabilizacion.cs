@@ -78,10 +78,34 @@ public sealed class GuardarReglaContabilizacion
     private readonly IRepositorioReglasContabilizacion _reglas;
     private readonly IRepositorioCuentas _cuentas;
     private readonly IUnidadDeTrabajoContabilidad _unidad;
+    private readonly IConsultaTiposTercero? _tipos;
 
-    public GuardarReglaContabilizacion(IRepositorioReglasContabilizacion reglas, IRepositorioCuentas cuentas, IUnidadDeTrabajoContabilidad unidad)
+    public GuardarReglaContabilizacion(IRepositorioReglasContabilizacion reglas, IRepositorioCuentas cuentas, IUnidadDeTrabajoContabilidad unidad,
+        IConsultaTiposTercero? tipos = null)
     {
-        _reglas = reglas; _cuentas = cuentas; _unidad = unidad;
+        _reglas = reglas; _cuentas = cuentas; _unidad = unidad; _tipos = tipos;
+    }
+
+    /// <summary>
+    /// El tipo de tercero de la regla tiene que existir en el maestro y ser del lado de la operación (de clientes en
+    /// ventas, de proveedores en compras); se guarda escrito como allí, que es lo que se renombra si el tipo cambia de
+    /// nombre. Si no cambia respecto a lo guardado, se acepta tal cual.
+    /// </summary>
+    private async Task<Resultado<DatosReglaContabilizacion>> ResolverTipoAsync(DatosReglaContabilizacion datos, string? actual, CancellationToken ct)
+    {
+        if (_tipos is null || string.IsNullOrWhiteSpace(datos.TipoTercero)
+            || string.Equals(datos.TipoTercero.Trim(), actual, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resultado.Ok(datos);
+        }
+
+        var deClientes = datos.Sentido == SentidoContable.Venta;
+        var nombre = await _tipos.NombreAsync(datos.TipoTercero, deClientes, ct).ConfigureAwait(false);
+        return nombre is null
+            ? Resultado.Fallo<DatosReglaContabilizacion>(Error.Validacion(
+                "regla.tipo_desconocido",
+                $"El tipo «{datos.TipoTercero.Trim()}» no existe en el maestro de tipos de cliente/proveedor o no es de {(deClientes ? "clientes (ventas)" : "proveedores (compras)")}."))
+            : Resultado.Ok(datos with { TipoTercero = nombre });
     }
 
     public async Task<Resultado<ReglaContabilizacionDto>> EjecutarAsync(Guid empresaId, Guid? id, DatosReglaContabilizacion datos, CancellationToken ct = default)
@@ -111,6 +135,14 @@ public sealed class GuardarReglaContabilizacion
                 return Resultado.Fallo<ReglaContabilizacionDto>(Error.NoEncontrado("regla.no_encontrada", "La regla no existe."));
             }
 
+            var tipoExistente = await ResolverTipoAsync(datos, existente.Sentido == datos.Sentido ? existente.TipoTercero : null, ct).ConfigureAwait(false);
+            if (tipoExistente.EsFallo)
+            {
+                return Resultado.Fallo<ReglaContabilizacionDto>(tipoExistente.Error);
+            }
+
+            datos = tipoExistente.Valor;
+
             var r = existente.Actualizar(datos.Sentido, datos.Familia, datos.TipoTercero, datos.CuentaCodigo);
             if (r.EsFallo)
             {
@@ -121,6 +153,13 @@ public sealed class GuardarReglaContabilizacion
         }
         else
         {
+            var tipoNuevo = await ResolverTipoAsync(datos, null, ct).ConfigureAwait(false);
+            if (tipoNuevo.EsFallo)
+            {
+                return Resultado.Fallo<ReglaContabilizacionDto>(tipoNuevo.Error);
+            }
+
+            datos = tipoNuevo.Valor;
             var creada = ReglaContabilizacion.Crear(empresaId, datos.Sentido, datos.Familia, datos.TipoTercero, datos.CuentaCodigo);
             if (creada.EsFallo)
             {

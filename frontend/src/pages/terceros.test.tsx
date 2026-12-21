@@ -22,7 +22,7 @@ const DATOS: Record<string, unknown[]> = {
     id: "1", nombre: "Centro", codigo: "Z1", diasReparto: [2, 4], diasTexto: "martes y jueves", orden: 1, transportistaId: "1", transportista: "Seur",
     observaciones: null, activa: true, proximoReparto: "2026-12-22", clientes: 3, direcciones: 1,
   }],
-  "/tipos-tercero": [{ id: "1", nombre: "Mayorista", ambito: "Cliente", activo: true }],
+  "/tipos-tercero": [{ id: "1", codigo: "MAY", nombre: "Mayorista", ambito: "Cliente", activo: true, observaciones: null, clientes: 4, proveedores: 0 }],
 };
 
 function montar(Componente: () => React.JSX.Element) {

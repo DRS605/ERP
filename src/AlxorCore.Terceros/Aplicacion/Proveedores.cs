@@ -171,7 +171,7 @@ public sealed class CrearProveedor
             return Resultado.Fallo<ProveedorDto>(proveedor.Error);
         }
 
-        proveedor.Valor.EstablecerTipo(datos.Tipo);
+        proveedor.Valor.EstablecerTipo(tipoValido.Valor);
         proveedor.Valor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         proveedor.Valor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         proveedor.Valor.EstablecerActividad(datos.ActividadNegocioId);
@@ -254,7 +254,7 @@ public sealed class ActualizarProveedor
             return Resultado.Fallo<ProveedorDto>(Error.NoEncontrado("proveedor.no_encontrado", "El proveedor no existe."));
         }
 
-        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, proveedor.GrupoId, datos.Tipo, AmbitoCategoria.Proveedor, ct).ConfigureAwait(false);
+        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, proveedor.GrupoId, datos.Tipo, AmbitoCategoria.Proveedor, ct, proveedor.Tipo).ConfigureAwait(false);
         if (tipoValido.EsFallo)
         {
             return Resultado.Fallo<ProveedorDto>(tipoValido.Error);
@@ -268,7 +268,7 @@ public sealed class ActualizarProveedor
             return Resultado.Fallo<ProveedorDto>(r.Error);
         }
 
-        proveedor.EstablecerTipo(datos.Tipo);
+        proveedor.EstablecerTipo(tipoValido.Valor);
         proveedor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         proveedor.EstablecerLimiteRiesgo(datos.LimiteRiesgo);
         proveedor.EstablecerActividad(datos.ActividadNegocioId);

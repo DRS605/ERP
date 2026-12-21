@@ -339,38 +339,45 @@ public static class EndpointsTerceros
 
                 return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, ambito, soloActivos ?? false, ct).ConfigureAwait(false));
             })
-            .WithSummary("Lista los tipos de tercero (opcionalmente por ámbito y solo activos).")
+            .WithSummary("Lista los tipos de tercero (opcionalmente por ámbito y solo activos), con cuántos clientes y proveedores llevan cada uno.")
             .RequierePermiso(Permisos.ClienteLeer);
 
-        tipos.MapPost("", async (PeticionTipoTercero p, IContextoEmpresa contexto, CrearCategoriaTercero caso, CancellationToken ct) =>
+        tipos.MapGet("/{id:guid}", async (Guid id, ObtenerCategoriaTercero caso, CancellationToken ct) =>
+            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Un tipo de tercero con cuántos clientes y proveedores lo llevan.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        tipos.MapGet("/{id:guid}/uso", async (Guid id, UsoCategoriaTercero caso, CancellationToken ct) =>
+            (await caso.ListarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Clientes y proveedores que llevan el tipo y, en cada empresa del grupo, reglas de contabilización y cargos por defecto que lo usan.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
+        tipos.MapPost("/{id:guid}/traspasar", async (Guid id, PeticionTraspasoTipoTercero p, UsoCategoriaTercero caso, CancellationToken ct) =>
+            (await caso.TraspasarAsync(id, p.DestinoId, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Pasa a otro tipo (o deja sin tipo) los clientes y proveedores que llevan este; las reglas y cargos por defecto no cambian.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
+        tipos.MapPost("", async (DatosCategoriaTercero p, IContextoEmpresa contexto, CrearCategoriaTercero caso, CancellationToken ct) =>
             {
                 if (contexto.GrupoId is null)
                 {
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, new DatosCategoriaTercero(p.Nombre, p.Ambito), ct).ConfigureAwait(false);
-                return r.EsCorrecto ? r.ACreado("/tipos-tercero") : ResultadosHttp.AProblema(r.Error);
+                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, p, ct).ConfigureAwait(false);
+                return r.EsCorrecto ? r.ACreado($"/tipos-tercero/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
             })
             .WithSummary("Crea un tipo de tercero.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
-        tipos.MapPut("/{id:guid}", async (Guid id, PeticionTipoTercero p, IContextoEmpresa contexto, ActualizarCategoriaTercero caso, CancellationToken ct) =>
-            {
-                if (contexto.GrupoId is null)
-                {
-                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-                }
-
-                var r = await caso.EjecutarAsync(contexto.GrupoId.Value, id, new DatosCategoriaTercero(p.Nombre, p.Ambito), p.Activo, ct).ConfigureAwait(false);
-                return r.AOk();
-            })
-            .WithSummary("Edita un tipo de tercero.")
+        tipos.MapPut("/{id:guid}", ActualizarTipoTerceroAsync)
+            .WithSummary("Edita un tipo de tercero (solo cambian los campos enviados). Si cambia el nombre, el nuevo se lleva a sus clientes, " +
+                         "proveedores, reglas de contabilización, cargos por defecto y documentos pendientes de contabilizar de todas las empresas del grupo.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         tipos.MapDelete("/{id:guid}", async (Guid id, EliminarCategoriaTercero caso, CancellationToken ct) =>
             (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
-            .WithSummary("Elimina un tipo de tercero.")
+            .WithSummary("Elimina un tipo de tercero que no lleva nadie (409 si está en uso: desactívalo o pasa antes sus terceros a otro).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
         var comerciales = rutas.MapGroup("/comerciales").WithTags("Comerciales");
@@ -445,7 +452,7 @@ public static class EndpointsTerceros
     }
 
     /// <summary>Cuerpo para crear o editar un tipo de tercero.</summary>
-    public sealed record PeticionTipoTercero(string Nombre, AmbitoCategoria Ambito, bool Activo = true);
+    public sealed record PeticionTraspasoTipoTercero(Guid? DestinoId);
 
     /// <summary>Transportista al que se pasan las rutas y los habituales (null: a ninguno).</summary>
     public sealed record PeticionTraspasoTransportista(Guid? DestinoId);
@@ -465,6 +472,20 @@ public static class EndpointsTerceros
         return fusion.EsFallo
             ? ResultadosHttp.AProblema(fusion.Error)
             : (await caso.ActualizarAsync(contexto.GrupoId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> ActualizarTipoTerceroAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerCategoriaTercero obtener, IOptions<JsonOptions> json,
+        IContextoEmpresa contexto, ActualizarCategoriaTercero caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var fusion = await ActualizacionParcial.FusionarAsync<CategoriaTerceroDto, DatosCategoriaTercero>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        return fusion.EsFallo
+            ? ResultadosHttp.AProblema(fusion.Error)
+            : (await caso.EjecutarAsync(contexto.GrupoId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ActualizarComercialAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerComercial obtener, IOptions<JsonOptions> json,

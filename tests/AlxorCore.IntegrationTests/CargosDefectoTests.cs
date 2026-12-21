@@ -107,10 +107,12 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
     public async Task Un_cargo_por_tipo_de_cliente_solo_alcanza_a_ese_tipo()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Recargo minorista", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "TipoCliente", TipoClienteDestino = "Minorista" });
-
         var minorista = await ClienteTipoAsync(cli, "B12345674", "Minorista");
         var mayorista = await ClienteTipoAsync(cli, "B12345609", "Mayorista");
+
+        // El tipo destino tiene que existir en el maestro (ya lo creó el alta del cliente); se escribe como allí.
+        (await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Recargo minorista", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "TipoCliente", TipoClienteDestino = "minorista" }))
+            .IsSuccessStatusCode.Should().BeTrue();
 
         var fMin = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = minorista, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
         var fMay = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = mayorista, Lineas = new[] { LineaCien } })).Content.ReadFromJsonAsync<FacturaResp>())!;
@@ -132,5 +134,19 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
 
         fA.BaseImponible.Should().Be(110m); // cliente A: + cargo
         fB.BaseImponible.Should().Be(100m); // cliente B: sin cargo
+    }
+
+    [Fact]
+    public async Task Un_cargo_para_un_tipo_de_cliente_que_no_existe_se_rechaza()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        await cli.PostAsJsonAsync("/tipos-tercero", new { Nombre = "Suministros", Ambito = "Proveedor" });
+
+        var inexistente = await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Recargo", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "TipoCliente", TipoClienteDestino = "Minorista" });
+        var deProveedores = await cli.PostAsJsonAsync("/parametros/cargos-defecto", new { Concepto = "Recargo", Valor = 10m, CodigoIva = "IVA21", Porcentaje = false, EsAbono = false, Orden = 1, Ambito = "TipoCliente", TipoClienteDestino = "Suministros" });
+
+        inexistente.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await inexistente.Content.ReadAsStringAsync()).Should().Contain("cargo.tipo_cliente_desconocido");
+        deProveedores.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

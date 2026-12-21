@@ -95,7 +95,7 @@ public sealed class CrearCliente
             return Resultado.Fallo<ClienteDto>(limite.Error);
         }
 
-        cliente.Valor.EstablecerTipo(datos.Tipo);
+        cliente.Valor.EstablecerTipo(tipoValido.Valor);
         cliente.Valor.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         cliente.Valor.EstablecerActividad(datos.ActividadNegocioId);
         cliente.Valor.EstablecerComercial(datos.ComercialId);
@@ -212,7 +212,7 @@ public sealed class ActualizarCliente
             return Resultado.Fallo<ClienteDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
-        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, cliente.GrupoId, datos.Tipo, AmbitoCategoria.Cliente, ct).ConfigureAwait(false);
+        var tipoValido = await ValidacionTipoTercero.ComprobarAsync(_categorias, cliente.GrupoId, datos.Tipo, AmbitoCategoria.Cliente, ct, cliente.Tipo).ConfigureAwait(false);
         if (tipoValido.EsFallo)
         {
             return Resultado.Fallo<ClienteDto>(tipoValido.Error);
@@ -232,7 +232,7 @@ public sealed class ActualizarCliente
             return Resultado.Fallo<ClienteDto>(limite.Error);
         }
 
-        cliente.EstablecerTipo(datos.Tipo);
+        cliente.EstablecerTipo(tipoValido.Valor);
         cliente.EstablecerFormaPagoDefecto(datos.FormaPagoDefectoId);
         cliente.EstablecerActividad(datos.ActividadNegocioId);
         cliente.EstablecerComercial(datos.ComercialId);

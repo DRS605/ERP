@@ -1195,6 +1195,37 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
     `CartaPorteEndpointsTests` (16); React `cartas-porte.test.tsx` (9).
   - *Pendiente para Ventas:* rellenar la carta desde un albarán (líneas, lotes y transportista).
   - *Sigue:* T7d, tipos de cliente y proveedor, ficha del agricultor y REAGP/autofactura.
+- **T7d1 · Tipos de cliente/proveedor.**
+  - *Antes:*
+    - el maestro solo tenía nombre, ámbito y activo; recortaba en silencio un nombre largo;
+    - renombrar un tipo dejaba a sus clientes, proveedores, reglas de contabilización, cargos por defecto
+      y documentos pendientes con un nombre que ya no existía, y las reglas dejaban de casar;
+    - se podía borrar un tipo en uso;
+    - desactivar un tipo impedía guardar la ficha de quien ya lo llevaba;
+    - las reglas y los cargos aceptaban cualquier texto como tipo;
+    - la pantalla era un modal plano de la interfaz clásica.
+  - *Ahora:*
+    - **Dominio**: código (único, sin espacios), nombre validado sin recortes, criterio de uso, fechas de
+      registro.
+    - **Renombrado propagado** en la misma transacción a clientes, proveedores y, en todas las empresas del
+      grupo, a reglas, cargos y documentos pendientes (función SQL `alxor_renombrar_tipo_tercero`).
+    - **Uso**: cuántos clientes y proveedores lo llevan y qué reglas y cargos lo usan por empresa
+      (`alxor_uso_tipo_tercero`). Borrar en uso da 409 con el detalle; el ámbito no puede dejar fuera a
+      quien lo lleva.
+    - **Traspaso** de sus clientes y proveedores a otro tipo o a ninguno.
+    - **Validación común** del tipo en cliente, proveedor, regla (ventas = clientes, compras =
+      proveedores) y cargo por defecto, con el nombre canónico del maestro y sin bloquear a quien ya
+      lleva uno desactivado o antiguo. Contabilidad y Facturación usan el puerto `IConsultaTiposTercero`.
+    - **API**: `GET /tipos-tercero/{id}`, `/uso`, `POST /traspasar`, PUT parcial.
+    - **Pantallas**: React lista a página completa y ficha con pestañas (Datos, Uso); la clásica lista con
+      código y uso, abre la ficha React, y la regla de contabilización elige el tipo de un desplegable.
+    - **Demo**: siete tipos (uno para clientes y proveedores, uno desactivado) asignados a los terceros de
+      la demo y una regla de compras por tipo.
+    - Migraciones `TipoTerceroCodigo` (Terceros) y `FuncionesTipoTercero` (Organización).
+  - *Tests:* unitarios `CategoriaTerceroTests` (26); integración `TiposTerceroEndpointsTests` (+7),
+    `TipoTerceroValidacionTests` (+1) y `CargosDefectoTests` (+1); React `tipos-tercero.test.tsx` (10) e
+    `interfazClasica.test.ts` (+1).
+  - *Sigue:* T7d2, ficha completa del agricultor.
 
 ## Hecho y pusheado (últimos incrementos)
 

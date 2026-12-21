@@ -132,7 +132,7 @@ export const AREAS: Area[] = [
           e("/comerciales", "Comerciales"),
           e("/transportistas", "Transportistas"),
           e("/zonas-reparto", "Zonas de reparto"),
-          e("/tipos-tercero", "Tipos de tercero"),
+          e("/tipos-tercero", "Tipos de cliente/proveedor"),
           e("/personal", "Personal"),
         ],
       },

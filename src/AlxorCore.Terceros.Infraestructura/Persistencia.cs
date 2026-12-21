@@ -1016,13 +1016,16 @@ internal sealed class ConfiguracionCategoriaTercero : IEntityTypeConfiguration<C
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(t => t.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(t => t.Codigo).HasColumnName("codigo").HasMaxLength(CategoriaTercero.LongitudMaximaCodigo);
         builder.Property(t => t.Nombre).HasColumnName("nombre").HasMaxLength(CategoriaTercero.LongitudMaximaNombre).IsRequired();
+        builder.Property(t => t.Observaciones).HasColumnName("observaciones").HasMaxLength(CategoriaTercero.LongitudMaximaObservaciones);
         builder.Property(t => t.Ambito).HasColumnName("ambito").HasConversion<string>().HasMaxLength(12).IsRequired();
         builder.Property(t => t.Activo).HasColumnName("activo").IsRequired();
         builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         builder.HasIndex(t => new { t.GrupoId, t.Nombre }).IsUnique().HasDatabaseName("ux_categoria_tercero_grupo_nombre");
+        builder.HasIndex(t => new { t.GrupoId, t.Codigo }).IsUnique().HasFilter("codigo IS NOT NULL").HasDatabaseName("ux_categoria_tercero_grupo_codigo");
         builder.Ignore(t => t.EventosDominio);
         builder.Ignore(t => t.AplicaACliente);
         builder.Ignore(t => t.AplicaAProveedor);
@@ -1058,17 +1061,115 @@ internal sealed class RepositorioCategoriasTercero : IRepositorioCategoriasTerce
     public Task<CategoriaTercero?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.TiposTercero.SingleOrDefaultAsync(t => t.Id == id, ct);
 
-    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.TiposTercero.AnyAsync(t => EF.Functions.ILike(t.Nombre, nombre) && (exceptoId == null || t.Id != exceptoId), ct);
+    public Task<CategoriaTercero?> ObtenerPorNombreAsync(string nombre, CancellationToken ct = default)
+    {
+        var patron = Patron(nombre);
+        return _contexto.TiposTercero.FirstOrDefaultAsync(t => EF.Functions.ILike(t.Nombre, patron, Escape), ct);
+    }
 
-    public Task<bool> ExisteCategoriaActivaAsync(Guid grupoId, string nombre, AmbitoCategoria lado, CancellationToken ct = default) =>
-        _contexto.TiposTercero.AnyAsync(
-            t => t.Activo && EF.Functions.ILike(t.Nombre, nombre) &&
+    public Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default)
+    {
+        var patron = Patron(nombre);
+        return _contexto.TiposTercero.AnyAsync(t => EF.Functions.ILike(t.Nombre, patron, Escape) && (exceptoId == null || t.Id != exceptoId), ct);
+    }
+
+    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default)
+    {
+        var patron = Patron(codigo);
+        return _contexto.TiposTercero.AnyAsync(
+            t => t.Codigo != null && EF.Functions.ILike(t.Codigo, patron, Escape) && (exceptoId == null || t.Id != exceptoId), ct);
+    }
+
+    public Task<bool> ExisteCategoriaActivaAsync(Guid grupoId, string nombre, AmbitoCategoria lado, CancellationToken ct = default)
+    {
+        var patron = Patron(nombre);
+        return _contexto.TiposTercero.AnyAsync(
+            t => t.Activo && EF.Functions.ILike(t.Nombre, patron, Escape) &&
                  (t.Ambito == lado || t.Ambito == AmbitoCategoria.Ambos), ct);
+    }
+
+    public async Task<IReadOnlyDictionary<string, (int Clientes, int Proveedores)>> ContarTercerosPorTipoAsync(CancellationToken ct = default)
+    {
+        var clientes = await _contexto.Clientes.AsNoTracking().Where(c => c.Tipo != null)
+            .GroupBy(c => c.Tipo!).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct).ConfigureAwait(false);
+        var proveedores = await _contexto.Proveedores.AsNoTracking().Where(p => p.Tipo != null)
+            .GroupBy(p => p.Tipo!).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct).ConfigureAwait(false);
+        var cuentas = new Dictionary<string, (int Clientes, int Proveedores)>(StringComparer.Ordinal);
+        foreach (var c in clientes)
+        {
+            var clave = c.Key.Trim().ToLowerInvariant();
+            cuentas[clave] = cuentas.TryGetValue(clave, out var n) ? (n.Clientes + c.N, n.Proveedores) : (c.N, 0);
+        }
+
+        foreach (var p in proveedores)
+        {
+            var clave = p.Key.Trim().ToLowerInvariant();
+            cuentas[clave] = cuentas.TryGetValue(clave, out var n) ? (n.Clientes, n.Proveedores + p.N) : (0, p.N);
+        }
+
+        return cuentas;
+    }
+
+    public async Task<IReadOnlyList<TerceroDeTipoDto>> ClientesConTipoAsync(string nombre, CancellationToken ct = default)
+    {
+        var patron = Patron(nombre);
+        return await _contexto.Clientes.AsNoTracking().Where(c => c.Tipo != null && EF.Functions.ILike(c.Tipo, patron, Escape))
+            .OrderBy(c => c.Nombre)
+            .Select(c => new TerceroDeTipoDto(c.Id, c.Codigo, c.NombreComercial ?? c.Nombre, c.NifFiscal, c.Activo, false))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TerceroDeTipoDto>> ProveedoresConTipoAsync(string nombre, CancellationToken ct = default)
+    {
+        var patron = Patron(nombre);
+        return await _contexto.Proveedores.AsNoTracking().Where(p => p.Tipo != null && EF.Functions.ILike(p.Tipo, patron, Escape))
+            .OrderBy(p => p.Nombre)
+            .Select(p => new TerceroDeTipoDto(p.Id, p.Codigo, p.NombreComercial ?? p.Nombre, p.NifFiscal, p.Activo, p.EsAcreedor))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<UsoTipoFuera>> UsoFueraAsync(string nombre, CancellationToken ct = default) =>
+        await _contexto.Database
+            .SqlQuery<UsoTipoFuera>($"SELECT o_origen AS \"Origen\", o_empresa AS \"Empresa\", o_cantidad AS \"Cantidad\" FROM public.alxor_uso_tipo_tercero({nombre})")
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task RenombrarAsync(string anterior, string nuevo, CancellationToken ct = default)
+    {
+        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
+        var patron = Patron(anterior);
+        await _contexto.Clientes.Where(c => c.Tipo != null && EF.Functions.ILike(c.Tipo, patron, Escape))
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.Tipo, nuevo), ct).ConfigureAwait(false);
+        await _contexto.Proveedores.Where(p => p.Tipo != null && EF.Functions.ILike(p.Tipo, patron, Escape))
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.Tipo, nuevo), ct).ConfigureAwait(false);
+        await _contexto.Database
+            .SqlQuery<int>($"SELECT public.alxor_renombrar_tipo_tercero({anterior}, {nuevo}) AS \"Value\"")
+            .SingleAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<(int Clientes, int Proveedores)> TraspasarAsync(string nombre, string? destino, bool clientes, bool proveedores, CancellationToken ct = default)
+    {
+        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
+        var patron = Patron(nombre);
+        var c = clientes
+            ? await _contexto.Clientes.Where(x => x.Tipo != null && EF.Functions.ILike(x.Tipo, patron, Escape))
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Tipo, destino), ct).ConfigureAwait(false)
+            : 0;
+        var p = proveedores
+            ? await _contexto.Proveedores.Where(x => x.Tipo != null && EF.Functions.ILike(x.Tipo, patron, Escape))
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Tipo, destino), ct).ConfigureAwait(false)
+            : 0;
+        return (c, p);
+    }
 
     public void Agregar(CategoriaTercero tipo) => _contexto.TiposTercero.Add(tipo);
 
     public void Eliminar(CategoriaTercero tipo) => _contexto.TiposTercero.Remove(tipo);
+
+    private const string Escape = "\\";
+
+    /// <summary>Patrón ILIKE que casa exactamente con el texto, sin distinguir mayúsculas (escapa los comodines).</summary>
+    private static string Patron(string texto) =>
+        texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 }
 
 internal sealed class ConfiguracionSujeto : IEntityTypeConfiguration<Sujeto>

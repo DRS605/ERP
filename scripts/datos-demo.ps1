@@ -133,19 +133,38 @@ $agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterrane
     comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
 Paso "4 familias (Consultoria y Diseno, subfamilias de Servicios profesionales) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
 
-# 5) Clientes, cada uno con su comercial habitual (Bar La Plaza no tiene).
+# Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilizacion, los cargos por
+# defecto y los informes. "Profesional" vale para clientes y proveedores; Minorista queda desactivado (ya no
+# se asigna, pero se conserva en quien lo lleve).
+Write-Host "Tipos de cliente/proveedor"
+$tipos = @{}
+foreach ($t in @(
+    @("EMP", "Empresa", "Cliente", "Sociedades con contrato de servicios."),
+    @("PRO", "Profesional", "Ambos", "Autonomos y profesionales: sus facturas llevan retencion de IRPF."),
+    @("MAY", "Mayorista", "Cliente", "Compra por volumen con tarifa de mayorista."),
+    @("HOR", "Hosteleria", "Cliente", "Bares y restaurantes: cobro al contado y limite de riesgo prudente."),
+    @("AAPP", "Administracion publica", "Cliente", "Factura electronica por FACe y pago a 30 dias."),
+    @("SUM", "Suministros", "Proveedor", "Luz, agua y telefonia: su gasto va a la cuenta 628."),
+    @("MIN", "Minorista", "Cliente", "Sin uso desde que se dejo la venta en tienda.")
+)) {
+    $tipos[$t[0]] = (Call POST "/tipos-tercero" @{ codigo = $t[0]; nombre = $t[1]; ambito = $t[2]; observaciones = $t[3] }).id
+}
+$null = Call PUT "/tipos-tercero/$($tipos['MIN'])" @{ activo = $false }
+Paso "$($tipos.Count) tipos (uno para clientes y proveedores, uno desactivado)"
+
+# 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
 Write-Host "Clientes"
 $clientesDef = @(
-    @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0; forma = "recibo30"; comercial = $vendedor },
-    @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15; forma = "transferencia30"; comercial = $vendedor },
-    @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0; forma = "recibo306090"; comercial = $agente },
-    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0; forma = "efectivo"; comercial = $null },
-    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0; forma = "transferencia30"; comercial = $jefa }
+    @{ nombre = "Consultoria Nebula SL"; nif = "B12345674"; email = "hola@nebula.example"; irpf = 0; forma = "recibo30"; comercial = $vendedor; tipo = "Empresa" },
+    @{ nombre = "Marta Ruiz (autonoma)"; nif = "12345678Z"; email = "marta@ruizdiseno.example"; irpf = 15; forma = "transferencia30"; comercial = $vendedor; tipo = "Profesional" },
+    @{ nombre = "Talleres Ebro SA"; nif = "A58818501"; email = "compras@talleresebro.example"; irpf = 0; forma = "recibo306090"; comercial = $agente; tipo = "Mayorista" },
+    @{ nombre = "Bar La Plaza"; nif = "77889900D"; email = "laplaza@example.com"; irpf = 0; forma = "efectivo"; comercial = $null; tipo = "Hosteleria" },
+    @{ nombre = "Ayuntamiento de Alcaniz"; nif = "P4400900I"; email = "registro@alcaniz.example"; irpf = 0; forma = "transferencia30"; comercial = $jefa; tipo = "Administracion publica" }
 )
 $clientes = @()
 $sujetos = @()
 foreach ($c in $clientesDef) {
-    $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf; formaPagoDefectoId = $formas[$c.forma]; comercialId = $c.comercial }
+    $r = Call POST "/clientes" @{ nombre = $c.nombre; nifFiscal = $c.nif; email = $c.email; porcentajeIrpfDefecto = $c.irpf; formaPagoDefectoId = $formas[$c.forma]; comercialId = $c.comercial; tipo = $c.tipo }
     $clientes += $r.id
     $sujetos += $r.sujetoId
 }
@@ -346,11 +365,14 @@ Write-Host "Proveedores"
 $proveedores = @{}
 $proveedores.papeleria = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Papeleria Turia SL"; nifFiscal = "A11111119"; email = "pedidos@papeleriaturia.example"; codigoIvaDefecto = "IVA21"; criterioCaja = $true; portes = "Pagados"; plazoEntregaDias = 2; pedidoMinimo = 60; observacionesDocumentos = "Entregar en recepcion, de 9:00 a 14:00." }).id
 $proveedores.muller = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.confirming90; nombre = "Maschinenbau Muller GmbH"; nifIva = "DE123456789"; pais = "DE"; poblacion = "Stuttgart"; regimenIva = "Intracomunitario"; incoterm = "FCA"; portes = "Debidos"; plazoEntregaDias = 21; observacionesDocumentos = "Indicar el n. de maquina en cada pedido de recambios." }).id
-$proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
+$proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Laura Gomez Asesora Fiscal"; nifFiscal = "22222222J"; esAcreedor = $true; tipo = "Profesional"; tipoAcreedor = "Profesional"; porcentajeIrpfDefecto = 15; claveRetencion = "G01" }).id
 $proveedores.arrendador = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR" }).id
-$proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros" }).id
+$proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros"; tipo = "Suministros" }).id
 $proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.pagare60; nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H02" }).id
 Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago"
+# Regla de contabilizacion por tipo: lo que se compra a proveedores de Suministros va a la 628.
+$null = Call POST "/contabilidad/reglas" @{ sentido = "Compra"; tipoTercero = "Suministros"; cuentaCodigo = "628" }
+Paso "1 regla de contabilizacion por tipo: las compras a Suministros van a la 628"
 
 # 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 Write-Host "Gastos"

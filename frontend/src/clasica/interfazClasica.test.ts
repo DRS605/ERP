@@ -172,6 +172,43 @@ describe("Interfaz clásica: cada botón llama a su función", () => {
     expect((ui.doc.getElementById("rg_cuenta") as HTMLSelectElement).value).toBe("7001");
   });
 
+  it("Contabilidad · la regla ofrece los tipos de clientes en ventas y los de proveedores en compras", async () => {
+    ui.responder("/contabilidad/config", { cuerpo: { modo: "Completo" } });
+    ui.responder("/contabilidad/reglas", {
+      cuerpo: [{ id: "R1", sentido: "Compra", familia: null, tipoTercero: "Antiguo", cuentaCodigo: "6280" }],
+    });
+    ui.responder("/contabilidad/cuentas", { cuerpo: [{ codigo: "6280", nombre: "Suministros" }] });
+    ui.responder("/tipos-tercero", {
+      cuerpo: [
+        { id: "T1", codigo: "MAY", nombre: "Mayorista", ambito: "Cliente", activo: true },
+        { id: "T2", codigo: null, nombre: "Suministros", ambito: "Proveedor", activo: true },
+        { id: "T3", codigo: null, nombre: "Grupo", ambito: "Ambos", activo: true },
+        { id: "T4", codigo: null, nombre: "Retirado", ambito: "Cliente", activo: false },
+      ],
+    });
+    ui.responder(/^\/contabilidad\/(pyg|balance-situacion|cuentas-anuales|modelo-200|verificacion|presupuesto-vs-real|ratios|comparativa|flujos-efectivo|cambios-patrimonio)/, {
+      estado: 404,
+    });
+    await ui.win.vContabilidad();
+    await ui.esperar();
+    const opciones = () => [...(ui.doc.getElementById("rg_tipo") as HTMLSelectElement).options].map((o) => o.value);
+
+    ui.boton("+ Nueva regla").click();
+    await ui.esperar();
+    expect(opciones()).toEqual(["", "Mayorista", "Grupo"]);
+    const sentido = ui.doc.getElementById("rg_sentido") as HTMLSelectElement;
+    sentido.value = "Compra";
+    sentido.dispatchEvent(new Event("change"));
+    expect(opciones()).toEqual(["", "Suministros", "Grupo"]);
+
+    // Una regla con un tipo que ya no está en el maestro lo conserva al editarla.
+    const fila = [...ui.doc.querySelectorAll("#view tr")].find((tr) => tr.textContent?.includes("6280"))!;
+    ui.boton("Editar", fila).click();
+    await ui.esperar();
+    expect(opciones()).toEqual(["", "Suministros", "Grupo", "Antiguo"]);
+    expect((ui.doc.getElementById("rg_tipo") as HTMLSelectElement).value).toBe("Antiguo");
+  });
+
   it("Inmovilizado · «Cuadro» pide el cuadro del inmovilizado, no el de un préstamo", async () => {
     ui.responder("/contabilidad/inmovilizado", {
       cuerpo: [

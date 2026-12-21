@@ -158,19 +158,38 @@ def main():
     paso("4 familias (Consultoría y Diseño, subfamilias de Servicios profesionales) y 3 comerciales: "
          "jefa de ventas, vendedor que depende de ella y agente (comisión al cobrar) con su ficha de acreedor comisionista")
 
-    # 5) Clientes, cada uno con su comercial habitual (Bar La Plaza no tiene).
+    # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilización, los cargos por
+    # defecto y los informes. «Profesional» vale para clientes y proveedores; Minorista queda desactivado (ya no
+    # se asigna, pero se conserva en quien lo lleve).
+    print("Tipos de cliente/proveedor")
+    tipos = {}
+    for codigo, nombre, ambito, criterio in [
+        ("EMP", "Empresa", "Cliente", "Sociedades con contrato de servicios."),
+        ("PRO", "Profesional", "Ambos", "Autónomos y profesionales: sus facturas llevan retención de IRPF."),
+        ("MAY", "Mayorista", "Cliente", "Compra por volumen con tarifa de mayorista."),
+        ("HOR", "Hostelería", "Cliente", "Bares y restaurantes: cobro al contado y límite de riesgo prudente."),
+        ("AAPP", "Administración pública", "Cliente", "Factura electrónica por FACe y pago a 30 días."),
+        ("SUM", "Suministros", "Proveedor", "Luz, agua y telefonía: su gasto va a la cuenta 628."),
+        ("MIN", "Minorista", "Cliente", "Sin uso desde que se dejó la venta en tienda."),
+    ]:
+        tipos[codigo] = llamar("POST", "/tipos-tercero", {"codigo": codigo, "nombre": nombre, "ambito": ambito,
+                                                         "observaciones": criterio})["id"]
+    llamar("PUT", f"/tipos-tercero/{tipos['MIN']}", {"activo": False})
+    paso(f"{len(tipos)} tipos (uno para clientes y proveedores, uno desactivado)")
+
+    # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
     print("Clientes")
     clientes = []
     sujetos = []
-    for nombre, nif, email, irpf, forma, comercial in [
-        ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0, "recibo30", vendedor),
-        ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15, "transferencia30", vendedor),
-        ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0, "recibo306090", agente),
-        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0, "efectivo", None),
-        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0, "transferencia30", jefa),
+    for nombre, nif, email, irpf, forma, comercial, tipo in [
+        ("Consultoría Nébula SL", "B12345674", "hola@nebula.example", 0, "recibo30", vendedor, "Empresa"),
+        ("Marta Ruiz (autónoma)", "12345678Z", "marta@ruizdiseno.example", 15, "transferencia30", vendedor, "Profesional"),
+        ("Talleres Ebro SA", "A58818501", "compras@talleresebro.example", 0, "recibo306090", agente, "Mayorista"),
+        ("Bar La Plaza", "77889900D", "laplaza@example.com", 0, "efectivo", None, "Hostelería"),
+        ("Ayuntamiento de Alcañiz", "P4400900I", "registro@alcaniz.example", 0, "transferencia30", jefa, "Administración pública"),
     ]:
         c = llamar("POST", "/clientes", {"nombre": nombre, "nifFiscal": nif, "email": email, "porcentajeIrpfDefecto": irpf,
-                                         "formaPagoDefectoId": formas[forma], "comercialId": comercial})
+                                         "formaPagoDefectoId": formas[forma], "comercialId": comercial, "tipo": tipo})
         clientes.append(c["id"])
         sujetos.append(c.get("sujetoId"))
     paso(f"{len(clientes)} clientes")
@@ -380,18 +399,21 @@ def main():
         ("muller", {"nombre": "Maschinenbau Müller GmbH", "nifIva": "DE123456789", "pais": "DE", "poblacion": "Stuttgart",
                     "regimenIva": "Intracomunitario", "incoterm": "FCA", "portes": "Debidos", "plazoEntregaDias": 21,
                     "observacionesDocumentos": "Indicar el nº de máquina en cada pedido de recambios."}),
-        ("asesora", {"nombre": "Laura Gómez Asesora Fiscal", "nifFiscal": "22222222J", "esAcreedor": True,
+        ("asesora", {"nombre": "Laura Gómez Asesora Fiscal", "nifFiscal": "22222222J", "esAcreedor": True, "tipo": "Profesional",
                      "tipoAcreedor": "Profesional", "porcentajeIrpfDefecto": 15, "claveRetencion": "G01"}),
         ("arrendador", {"nombre": "Inmuebles Ruzafa SL", "nifFiscal": "B46123451", "esAcreedor": True,
                         "tipoAcreedor": "Arrendador", "porcentajeIrpfDefecto": 19, "claveRetencion": "ARR"}),
         ("electrica", {"nombre": "Eléctrica del Turia SA", "nifFiscal": "A46111118", "esAcreedor": True,
-                       "tipoAcreedor": "Suministros"}),
+                       "tipoAcreedor": "Suministros", "tipo": "Suministros"}),
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
                         "porcentajeIrpfDefecto": 2, "claveRetencion": "H02"}),
     ]:
         proveedores[clave] = llamar("POST", "/proveedores", {**datos, "formaPagoDefectoId": formas[forma_proveedor[clave]]})["id"]
     paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
          "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago")
+    # Regla de contabilización por tipo: lo que se compra a proveedores de Suministros va a la 628.
+    llamar("POST", "/contabilidad/reglas", {"sentido": "Compra", "tipoTercero": "Suministros", "cuentaCodigo": "628"})
+    paso("1 regla de contabilización por tipo: las compras a Suministros van a la 628")
 
     # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     print("Gastos")
