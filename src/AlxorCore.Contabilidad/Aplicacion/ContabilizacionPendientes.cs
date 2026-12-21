@@ -11,12 +11,12 @@ public sealed record DocumentoPendienteDto(
     Guid? TerceroId, string TerceroNombre, DateOnly FechaDocumento, DateOnly FechaRegistro,
     decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total,
     string? Familia, string? TipoTercero, string Estado, Guid? AsientoId,
-    decimal CuotaRecargo = 0m, string? UltimoError = null, string? CuentaResultado = null)
+    decimal CuotaRecargo = 0m, string? UltimoError = null, string? CuentaResultado = null, bool CuentaManual = false)
 {
     public static DocumentoPendienteDto Desde(DocumentoPendiente d) => new(
         d.Id, d.Sentido.ToString(), d.OrigenTipo, d.OrigenId, d.Referencia, d.TerceroId, d.TerceroNombre,
         d.FechaDocumento, d.FechaRegistro, d.BaseImponible, d.CuotaIva, d.RetencionIrpf, d.Total,
-        d.Familia, d.TipoTercero, d.Estado.ToString(), d.AsientoId, d.CuotaRecargo, d.UltimoError, d.CuentaResultado);
+        d.Familia, d.TipoTercero, d.Estado.ToString(), d.AsientoId, d.CuotaRecargo, d.UltimoError, d.CuentaResultado, d.CuentaManual);
 }
 
 
@@ -42,252 +42,6 @@ public interface IRepositorioDocumentosPendientes
     Task<DocumentoPendiente?> ObtenerPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
     Task<IReadOnlyList<DocumentoPendiente>> ListarPendientesAsync(Guid empresaId, CancellationToken ct = default);
     Task<IReadOnlyList<DocumentoPendiente>> ListarAsync(Guid empresaId, CancellationToken ct = default);
-}
-
-/// <summary>
-/// Resuelve la cuenta de resultado (ingreso 7xx en ventas, gasto 6xx en compras) según la familia
-/// del artículo y el tipo de tercero. Implementación básica devuelve la cuenta genérica; el módulo
-/// de reglas la sustituye por una que aplica las reglas configuradas.
-/// </summary>
-public interface IResolverCuentas
-{
-    Task<string> CuentaResultadoAsync(Guid empresaId, SentidoContable sentido, string? familia, string? tipoTercero, CancellationToken ct = default);
-}
-
-/// <summary>Resolutor básico: cuenta genérica de ingresos/gastos, sin reglas.</summary>
-public sealed class ResolverCuentasBasico : IResolverCuentas
-{
-    public Task<string> CuentaResultadoAsync(Guid empresaId, SentidoContable sentido, string? familia, string? tipoTercero, CancellationToken ct = default)
-        => Task.FromResult(sentido == SentidoContable.Venta ? PlanBasico.CuentaVentas : PlanBasico.CuentaCompras);
-}
-
-/// <summary>Construye y guarda el asiento de partida doble de un documento pendiente.</summary>
-public sealed class PosterDocumento
-{
-    private readonly IRepositorioAsientos _asientos;
-    private readonly IRepositorioCuentas _cuentas;
-    private readonly IResolverCuentas _resolver;
-    private readonly IRepositorioConfigContabilidad _config;
-    private readonly IUnidadDeTrabajoContabilidad _unidad;
-    private readonly IReloj _reloj;
-
-    public PosterDocumento(IRepositorioAsientos asientos, IRepositorioCuentas cuentas, IResolverCuentas resolver, IRepositorioConfigContabilidad config, IUnidadDeTrabajoContabilidad unidad, IReloj reloj)
-    {
-        _asientos = asientos; _cuentas = cuentas; _resolver = resolver; _config = config; _unidad = unidad; _reloj = reloj;
-    }
-
-    /// <summary>Genera el asiento del documento con su fecha de registro. No guarda (lo hace el llamador).</summary>
-    public async Task<Resultado<Asiento>> ConstruirAsync(DocumentoPendiente doc, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(doc);
-
-        // No se contabiliza un documento dentro de un periodo cerrado: queda pendiente hasta que se
-        // reabra el periodo o se ajuste su fecha de registro a un periodo abierto.
-        var periodo = await GuardaPeriodo.VerificarAsync(doc.EmpresaId, doc.FechaRegistro, _config, ct).ConfigureAwait(false);
-        if (periodo.EsFallo)
-        {
-            return Resultado.Fallo<Asiento>(periodo.Error);
-        }
-
-        var concepto = doc.Referencia + (string.IsNullOrWhiteSpace(doc.TerceroNombre) ? "" : " · " + doc.TerceroNombre);
-        await SembradorPlan.AsegurarAsync(doc.EmpresaId, _cuentas, ct).ConfigureAwait(false);
-
-        // Cuenta de gasto o ingreso: la fijada en el documento (condiciones del proveedor o el contable) o la de las reglas.
-        string cuentaResultado;
-        if (doc.CuentaResultado is { } fijada)
-        {
-            var cuenta = await AsegurarCuentaFijadaAsync(doc, fijada, ct).ConfigureAwait(false);
-            if (cuenta.EsFallo)
-            {
-                return Resultado.Fallo<Asiento>(cuenta.Error);
-            }
-
-            cuentaResultado = cuenta.Valor;
-        }
-        else
-        {
-            cuentaResultado = await _resolver.CuentaResultadoAsync(doc.EmpresaId, doc.Sentido, doc.Familia, doc.TipoTercero, ct).ConfigureAwait(false);
-        }
-
-        // Cuenta del tercero: su subcuenta individual si la tiene asignada; si no, la raíz genérica
-        // (430 clientes / 400 proveedores). Así el mayor y el balance muestran el saldo por tercero.
-        var cuentaGenerica = doc.Sentido == SentidoContable.Venta ? PlanBasico.CuentaClientes : PlanBasico.CuentaProveedores;
-        var cuentaTercero = cuentaGenerica;
-        if (doc.TerceroId is Guid terceroId)
-        {
-            var sub = await _cuentas.ObtenerPorTerceroAsync(doc.EmpresaId, terceroId, ct).ConfigureAwait(false);
-            if (sub is not null)
-            {
-                cuentaTercero = sub.Codigo;
-            }
-        }
-
-        var lineas = doc.Sentido == SentidoContable.Venta
-            ? LineasVenta(doc, cuentaResultado, cuentaTercero, concepto)
-            : LineasCompra(doc, cuentaResultado, cuentaTercero, concepto);
-
-        var ejercicio = doc.FechaRegistro.Year;
-        var numero = await _asientos.SiguienteNumeroAsync(doc.EmpresaId, ejercicio, ct).ConfigureAwait(false);
-        var origen = doc.Sentido == SentidoContable.Venta ? "Venta" : "Compra";
-        return Asiento.Crear(doc.EmpresaId, ejercicio, numero, doc.FechaRegistro, concepto, origen, lineas, _reloj);
-    }
-
-    public void Agregar(Asiento asiento) => _asientos.Agregar(asiento);
-
-    // La cuenta fijada ha de estar en el plan. Si no está pero cuelga de una cuenta suya (p. ej. 62900001 de la 629), se
-    // da de alta como subcuenta con el nombre de la cuenta madre y del tercero; si su cuenta de tres dígitos es del PGC
-    // (grupos 2 y 6) y no está, se da de alta también con su nombre oficial. Si no, el documento no se contabiliza.
-    private async Task<Resultado<string>> AsegurarCuentaFijadaAsync(DocumentoPendiente doc, string codigo, CancellationToken ct)
-    {
-        var plan = await _cuentas.CodigosExistentesAsync(doc.EmpresaId, ct).ConfigureAwait(false);
-        if (plan.Contains(codigo))
-        {
-            return Resultado.Ok(codigo);
-        }
-
-        string nombreMadre;
-        if (PlanContable.CuentaOPadre(plan, codigo) is { } madre)
-        {
-            nombreMadre = (await _cuentas.ListarAsync(doc.EmpresaId, ct).ConfigureAwait(false)).FirstOrDefault(c => c.Codigo == madre)?.Nombre
-                ?? PlanBasico.Cuentas.Where(c => c.Codigo == madre).Select(c => c.Nombre).FirstOrDefault()
-                ?? madre;
-        }
-        else if (codigo.Length >= 3 && PlanGeneralContable.CuentasGastoEInversion.TryGetValue(codigo[..3], out var oficial))
-        {
-            var cuenta3 = Cuenta.Crear(doc.EmpresaId, codigo[..3], oficial);
-            if (cuenta3.EsFallo)
-            {
-                return Resultado.Fallo<string>(cuenta3.Error);
-            }
-
-            _cuentas.Agregar(cuenta3.Valor);
-            if (codigo.Length == 3)
-            {
-                return Resultado.Ok(codigo);
-            }
-
-            nombreMadre = oficial;
-        }
-        else
-        {
-            return Resultado.Fallo<string>(Error.Validacion("contabilizacion.cuenta_inexistente",
-                $"La cuenta {codigo} de este documento no existe en el plan contable ni cuelga de ninguna de sus cuentas: créala o cambia la cuenta del documento."));
-        }
-
-        var nombre = string.IsNullOrWhiteSpace(doc.TerceroNombre) ? nombreMadre : $"{nombreMadre} · {doc.TerceroNombre}";
-        var nueva = Cuenta.Crear(doc.EmpresaId, codigo, nombre.Length > Cuenta.LongitudMaximaNombre ? nombre[..Cuenta.LongitudMaximaNombre] : nombre);
-        if (nueva.EsFallo)
-        {
-            return Resultado.Fallo<string>(nueva.Error);
-        }
-
-        _cuentas.Agregar(nueva.Valor);
-        return Resultado.Ok(codigo);
-    }
-
-    public Task GuardarAsync(CancellationToken ct) => _unidad.GuardarCambiosAsync(ct);
-
-    private static List<LineaAsiento> LineasVenta(DocumentoPendiente d, string cuentaIngreso, string cuentaCliente, string concepto)
-    {
-        // Albarán de venta contabilizado (devengo anticipado): Debe 4309 «facturas pendientes de
-        // formalizar» / Haber ingreso, por la base, sin IVA ni cuenta de cliente.
-        if (d.OrigenTipo == OrigenesContabilizacion.AlbaranVenta)
-        {
-            return new List<LineaAsiento>
-            {
-                new(PlanBasico.CuentaClientesPendienteFacturar, d.BaseImponible, 0m, concepto),
-                new(cuentaIngreso, 0m, d.BaseImponible, concepto),
-            };
-        }
-
-        // Factura. Debe: cliente (total a cobrar) + retención soportada. Haber: 4309 (base ya reconocida
-        // en albaranes), ingreso (base restante), IVA repercutido y recargo de equivalencia repercutido.
-        // Los importes pueden ser negativos (rectificativa que rebaja la factura: se contabiliza la
-        // diferencia): cada apunte negativo pasa a la columna contraria, y el asiento sigue cuadrando.
-        var lineas = new List<LineaAsiento> { new(cuentaCliente, d.Total, 0m, concepto) };
-        if (d.RetencionIrpf != 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaRetencionVenta, d.RetencionIrpf, 0m, "Retención IRPF"));
-        }
-
-        var pendiente = d.BaseImponible > 0m ? Math.Clamp(d.BaseReconocidaPendiente, 0m, d.BaseImponible) : 0m;
-        if (pendiente > 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaClientesPendienteFacturar, 0m, pendiente, "Regulariza facturas pendientes de formalizar"));
-        }
-
-        var ingreso = d.BaseImponible - pendiente;
-        if (ingreso != 0m)
-        {
-            lineas.Add(new LineaAsiento(cuentaIngreso, 0m, ingreso, concepto));
-        }
-
-        if (d.CuotaIva != 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaIvaRepercutido, 0m, d.CuotaIva, "IVA repercutido"));
-        }
-
-        if (d.CuotaRecargo != 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaRecargoRepercutido, 0m, d.CuotaRecargo, "Recargo de equivalencia repercutido"));
-        }
-
-        return Normalizar(lineas);
-    }
-
-    /// <summary>
-    /// Pasa a la columna contraria los apuntes con importe negativo (un debe de −10 es un haber de 10) y
-    /// quita los que quedan a cero. El asiento cuadra igual: la suma de cada lado cambia en lo mismo.
-    /// </summary>
-    public static List<LineaAsiento> Normalizar(IEnumerable<LineaAsiento> lineas) =>
-        lineas
-            .Select(l => l.Debe < 0m || l.Haber < 0m
-                ? l with { Debe = Math.Max(l.Debe, 0m) - Math.Min(l.Haber, 0m), Haber = Math.Max(l.Haber, 0m) - Math.Min(l.Debe, 0m) }
-                : l)
-            .Where(l => l.Debe != 0m || l.Haber != 0m)
-            .ToList();
-
-    private static List<LineaAsiento> LineasCompra(DocumentoPendiente d, string cuentaGasto, string cuentaProveedor, string concepto)
-    {
-        // Albarán de compra contabilizado (devengo anticipado): Debe gasto / Haber 4009 «proveedores,
-        // facturas pendientes de recibir», por la base, sin IVA ni cuenta de proveedor.
-        if (d.OrigenTipo == OrigenesContabilizacion.AlbaranCompra)
-        {
-            return new List<LineaAsiento>
-            {
-                new(cuentaGasto, d.BaseImponible, 0m, concepto),
-                new(PlanBasico.CuentaProveedoresPendienteRecibir, 0m, d.BaseImponible, concepto),
-            };
-        }
-
-        // Factura. Debe: 4009 (base ya recibida en albaranes), gasto (base restante) e IVA soportado.
-        // Haber: retención + proveedores (total).
-        var pendiente = Math.Clamp(d.BaseReconocidaPendiente, 0m, d.BaseImponible);
-        var lineas = new List<LineaAsiento>();
-        if (pendiente > 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaProveedoresPendienteRecibir, pendiente, 0m, "Regulariza facturas pendientes de recibir"));
-        }
-
-        var gasto = d.BaseImponible - pendiente;
-        if (gasto > 0m)
-        {
-            lineas.Add(new LineaAsiento(cuentaGasto, gasto, 0m, concepto));
-        }
-
-        if (d.CuotaIva > 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaIvaSoportado, d.CuotaIva, 0m, "IVA soportado"));
-        }
-
-        if (d.RetencionIrpf > 0m)
-        {
-            lineas.Add(new LineaAsiento(PlanBasico.CuentaRetencion, 0m, d.RetencionIrpf, "Retención IRPF"));
-        }
-
-        lineas.Add(new LineaAsiento(cuentaProveedor, 0m, d.Total, concepto));
-        return lineas;
-    }
 }
 
 /// <summary>
@@ -328,9 +82,9 @@ public sealed class EncolarDocumento : IColaContabilizacion
             return;
         }
 
-        if (!contabilizarAlbaranes && documento.BaseReconocidaPendiente != 0m)
+        if (!contabilizarAlbaranes)
         {
-            documento = documento with { BaseReconocidaPendiente = 0m };
+            documento = documento with { BaseReconocidaPendiente = 0m, Lineas = documento.Lineas?.Select(l => l with { BaseReconocida = 0m }).ToList() };
         }
 
         // Idempotencia: si este documento de origen ya se encoló, no lo dupliques (la bandeja de salida

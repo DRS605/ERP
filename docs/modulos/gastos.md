@@ -147,8 +147,9 @@ el total en su fecha (como los trataba la previsión) y `fecha_vencimiento = fec
   pago, y tampoco el de un proveedor con los pagos bloqueados. La lista de lo que se puede pagar es
   `GET /tesoreria/pagos/pendientes`; ver [Ficheros bancarios](ficheros-bancarios.md).
 - **Con qué cuenta se asienta.** El gasto lleva al pendiente de contabilizar la **cuenta de gasto** de
-  las condiciones del proveedor (también cuando se aprueba más tarde), que manda sobre las reglas y se da
-  de alta en el plan si hace falta; ver
+  las condiciones del proveedor (también cuando se aprueba más tarde), que va por delante de las reglas y
+  por detrás de las cuentas del artículo o la familia que se compra, y se da de alta en el plan si hace
+  falta. El reparto por artículos se guarda en `reparto_contable` para usarlo al aprobarlo; ver
   [Contabilidad · Cuenta de gasto del proveedor](contabilidad.md#cuenta-de-gasto-del-proveedor-t6c2b).
 
 ## API

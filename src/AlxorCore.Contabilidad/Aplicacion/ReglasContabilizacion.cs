@@ -22,32 +22,91 @@ public interface IRepositorioReglasContabilizacion
 }
 
 /// <summary>
-/// Resuelve la cuenta de resultado aplicando las reglas configuradas: entre las que encajan (por
-/// familia y/o tipo de tercero) gana la más específica; si ninguna encaja, usa la cuenta genérica.
+/// Elige la cuenta de una línea con las del artículo y sus familias, la del proveedor, las reglas configuradas y, si nada
+/// la da, la genérica (ver <see cref="IResolverCuentas"/>). Una regla de familia vale también para los artículos de sus
+/// subfamilias; entre las que encajan gana la de la familia más cercana al artículo y, en esa, la que además es del tipo
+/// del tercero.
 /// </summary>
 public sealed class ResolverCuentasReglas : IResolverCuentas
 {
     private readonly IRepositorioReglasContabilizacion _reglas;
+    private readonly Dictionary<Guid, IReadOnlyList<ReglaContabilizacion>> _leidas = [];
 
     public ResolverCuentasReglas(IRepositorioReglasContabilizacion reglas) => _reglas = reglas;
 
-    public async Task<string> CuentaResultadoAsync(Guid empresaId, SentidoContable sentido, string? familia, string? tipoTercero, CancellationToken ct = default)
+    public async Task<CuentaResuelta> ResolverAsync(PeticionCuenta peticion, CancellationToken ct = default)
     {
-        var reglas = await _reglas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-        var mejor = reglas
-            .Where(r => r.Sentido == sentido)
-            .Where(r => r.Familia is null || string.Equals(r.Familia, familia, StringComparison.OrdinalIgnoreCase))
-            .Where(r => r.TipoTercero is null || string.Equals(r.TipoTercero, tipoTercero, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(r => r.Especificidad)
-            .ThenByDescending(r => r.Familia is not null)
-            .FirstOrDefault();
-
-        if (mejor is not null)
+        ArgumentNullException.ThrowIfNull(peticion);
+        var niveles = peticion.Niveles ?? [];
+        var venta = peticion.Sentido == SentidoContable.Venta;
+        var deDevolucion = peticion.Devolucion
+            ? DeNiveles(niveles, venta ? UsoCuentaArticulo.DevolucionVentas : UsoCuentaArticulo.DevolucionCompras, peticion.TipoTercero)
+            : null;
+        if ((deDevolucion ?? DeNiveles(niveles, venta ? UsoCuentaArticulo.Ventas : UsoCuentaArticulo.Compras, peticion.TipoTercero)) is { } propia)
         {
-            return mejor.CuentaCodigo;
+            return propia;
         }
 
-        return sentido == SentidoContable.Venta ? PlanBasico.CuentaVentas : PlanBasico.CuentaCompras;
+        if (!string.IsNullOrWhiteSpace(peticion.CuentaTercero))
+        {
+            return new CuentaResuelta(peticion.CuentaTercero, OrigenCuenta.Proveedor, "Cuenta de gasto del proveedor", peticion.TerceroNombre);
+        }
+
+        return await DeReglasAsync(peticion, niveles, ct).ConfigureAwait(false)
+            ?? (venta
+                ? new CuentaResuelta(PlanBasico.CuentaVentas, OrigenCuenta.Generica, "Cuenta general de ingresos")
+                : new CuentaResuelta(PlanBasico.CuentaCompras, OrigenCuenta.Generica, "Cuenta general de gastos"));
+    }
+
+    /// <summary>La cuenta del nivel más cercano que tenga una para ese uso: la del tipo del tercero o, si no, la general.</summary>
+    private static CuentaResuelta? DeNiveles(IReadOnlyList<NivelCuentasArticulo> niveles, UsoCuentaArticulo uso, string? tipoTercero)
+    {
+        foreach (var nivel in niveles)
+        {
+            var suyas = nivel.Cuentas.Where(c => c.Uso == uso).ToList();
+            var cuenta = suyas.Find(c => c.TipoTercero is not null && string.Equals(c.TipoTercero, tipoTercero, StringComparison.OrdinalIgnoreCase))
+                ?? suyas.Find(c => c.TipoTercero is null);
+            if (cuenta is not null)
+            {
+                var motivo = $"{(nivel.EsArticulo ? "Artículo" : "Familia")} «{nivel.Nombre}»"
+                    + (uso is UsoCuentaArticulo.DevolucionVentas or UsoCuentaArticulo.DevolucionCompras ? ", devoluciones" : "")
+                    + (cuenta.TipoTercero is null ? "" : $", tipo «{cuenta.TipoTercero}»");
+                return new CuentaResuelta(cuenta.Cuenta, nivel.EsArticulo ? OrigenCuenta.Articulo : OrigenCuenta.Familia, motivo, nivel.Nombre);
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<CuentaResuelta?> DeReglasAsync(PeticionCuenta peticion, IReadOnlyList<NivelCuentasArticulo> niveles, CancellationToken ct)
+    {
+        if (!_leidas.TryGetValue(peticion.EmpresaId, out var reglas))
+        {
+            _leidas[peticion.EmpresaId] = reglas = await _reglas.ListarAsync(peticion.EmpresaId, ct).ConfigureAwait(false);
+        }
+
+        var familias = niveles.Where(n => !n.EsArticulo).Select(n => n.Nombre).ToList();
+        int Lejania(ReglaContabilizacion r) =>
+            r.Familia is null ? int.MaxValue : familias.FindIndex(f => string.Equals(f, r.Familia, StringComparison.OrdinalIgnoreCase));
+
+        var mejor = reglas
+            .Where(r => r.Sentido == peticion.Sentido)
+            .Where(r => r.TipoTercero is null || string.Equals(r.TipoTercero, peticion.TipoTercero, StringComparison.OrdinalIgnoreCase))
+            .Where(r => Lejania(r) >= 0)
+            .OrderBy(Lejania)
+            .ThenByDescending(r => r.TipoTercero is not null)
+            .FirstOrDefault();
+        if (mejor is null)
+        {
+            return null;
+        }
+
+        var criterio = string.Join(" y ", new[]
+        {
+            mejor.Familia is null ? null : $"familia «{mejor.Familia}»",
+            mejor.TipoTercero is null ? null : $"tipo «{mejor.TipoTercero}»",
+        }.Where(t => t is not null));
+        return new CuentaResuelta(mejor.CuentaCodigo, OrigenCuenta.Regla, $"Regla de {criterio}");
     }
 }
 

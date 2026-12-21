@@ -356,17 +356,47 @@ esquema `catalogo`, tabla `caracteristica` (columna `valores` como `text[]`), mi
 `CatalogoCaracteristicas`. UI: panel **«Características»** en Datos maestros → Catálogo. Tests:
 unitarios de normalización e integración del CRUD y aislamiento por grupo.
 
-## Contabilización e IVA por familia
+## IVA y margen por familia
 
 La familia gana valores por defecto **heredables** por sus artículos (todos opcionales):
 
-- **Cuenta de ventas/ingresos** (700…) y **cuenta de compras/gastos** (600…). **La contabilización automática aún no las
-  usa**: hoy la cuenta sale de las reglas de contabilización. Llega con A3b.
 - **IVA de venta** e **IVA de compra** (del catálogo de la empresa). `CodigoIvaEfectivo` y `CodigoIvaCompraEfectivo` dan los
   que toman sus artículos nuevos: los suyos o los de la familia más cercana de la que cuelga; las pantallas dicen de cuál.
 - **Margen objetivo** (%) informativo.
 
-Campos aditivos de `Familia` (se normalizan: cuentas e IVA en mayúsculas, margen 0-100). Migración
+Campos aditivos de `Familia` (se normalizan: IVA en mayúsculas, margen 0-100). Migración
 `FamiliaContabilizacion`. API: `PeticionFamilia`/`DatosFamilia`/`FamiliaDto` (mismo `POST`/`PUT`
-`/familias`). UI: sección desplegable **«Contabilización e IVA por defecto»** en la ficha de familia.
-Tests: unitarios de normalización e integración de alta/edición y relectura.
+`/familias`). Tests: `FamiliaValoresDefectoTests` y `FamiliaValoresDefectoEndpointsTests`.
+
+## Cuentas contables por empresa (A3b)
+
+Un artículo o una familia tiene sus cuentas **en cada empresa** del grupo (`cuenta_articulo`: el catálogo es del
+grupo, el plan contable es de la empresa). Hay cuatro usos —ventas, devoluciones de ventas, compras y devoluciones de
+compras— y en cada uno una cuenta general y las que hagan falta para un **tipo de cliente o proveedor** (p. ej. libros:
+`700`, y `70001` para la Administración pública).
+
+- **Se heredan** al contabilizar, no se copian: una variante usa las de su plantilla, un artículo las de su familia y una
+  familia las de la que cuelga. Cambiar la de la familia cambia el siguiente asiento de todos sus artículos.
+- Sin cuenta de devoluciones se usa la de la venta o la compra.
+- Valen las cuentas del plan, las subcuentas de las suyas y las del PGC, que se dan de alta al contabilizar: grupo 7 en
+  ventas, y 6, 2 (inmovilizado) o 3 en compras. Errores 400: `cuenta_articulo.cuenta_invalida`, `.grupo_no_valido`,
+  `.cuenta_inexistente`, `.repetida` y `.tipo_desconocido`.
+- Los **tipos** se controlan como en el resto: renombrar uno lo cambia aquí, y no se elimina ni cambia de lado si alguna
+  cuenta lo usa.
+- El orden completo frente a la cuenta del proveedor y las reglas está en
+  [Contabilidad · Qué cuenta lleva cada línea](contabilidad.md#qué-cuenta-lleva-cada-línea-a3b).
+
+| Método | Ruta | Permiso | Descripción |
+|---|---|---|---|
+| `GET` | `/productos/{id}/cuentas`, `/familias/{id}/cuentas` | `producto.leer` | `cuentas` propias y `heredadas`, con su `origen` |
+| `PUT` | `/productos/{id}/cuentas`, `/familias/{id}/cuentas` | `producto.gestionar` | Sustituye el juego completo: `{ cuentas: [{ uso, tipoTercero, cuenta }] }` |
+| `GET` | `/familias/cuentas` | `producto.leer` | Las propias de todas las familias, para el árbol |
+
+**Pantallas.** Pestaña **«Contabilidad»** de la ficha del artículo y las mismas cuentas en la ficha de la familia (React),
+con la que se usa en cada caso y de quién se hereda. En la clásica, la ficha de familia lleva las cuatro generales y enseña
+las que van por tipo, que se conservan al guardar.
+
+**Migración** `CuentasArticulo`: crea la tabla con RLS por empresa y copia las cuentas que tuvieran las familias a cada
+empresa del grupo, porque antes eran del grupo y **la contabilización no las usaba**. Solo pasan las que son cuentas (de 3 a
+12 dígitos y de un grupo válido para su uso); las demás se descartan. Tests: `CuentasArticuloEndpointsTests`,
+`AsientoDocumentoTests`.

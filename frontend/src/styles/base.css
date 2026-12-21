@@ -1023,6 +1023,23 @@ html.embebida body {
 .tabla-mercancias .col-corto input {
   width: 9em;
 }
+/* Cuentas contables: el tipo de tercero entero y la cuenta a su medida; lo que se usa se lleva el resto. */
+.tabla-cuentas td select {
+  min-width: 15em;
+}
+.tabla-cuentas td input {
+  width: 9em;
+}
+.tabla-cuentas td:nth-child(-n + 3) {
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .tabla-cuentas td select,
+  .tabla-cuentas td input {
+    width: 100%;
+    min-width: 0;
+  }
+}
 .tabla-flota .col-tipo-codigo {
   min-width: 104px;
 }

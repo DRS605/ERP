@@ -36,8 +36,15 @@ contabilizar* en vez de asentarse al instante. El contable dispone de un **panel
   `{ contabilizados, errores: [{ id, referencia, codigo, mensaje }] }`;
 - ve **por qué** no se contabilizó un documento: el pendiente guarda su `ultimoError` (también cuando
   falla la contabilización automática) y lo limpia al contabilizarlo;
-- ve y cambia la **cuenta de gasto o de ingreso** con la que se asentará (`cuentaResultado`; vacía = la
-  de las reglas) con `PUT /contabilidad/pendientes/{id}/cuenta` (ver «Cuenta de gasto del proveedor»).
+- ve el **asiento que saldría** (`GET /contabilidad/pendientes/{id}/propuesta`), con la cuenta de cada
+  apunte, de dónde sale («Familia «Libros»», «Cuenta de gasto del proveedor», «Regla de tipo «Suministros»»),
+  si se dará de alta en el plan y, si no se puede contabilizar, por qué. No guarda nada;
+- fija una **cuenta de gasto o de ingreso para todo el documento** (`cuentaResultado`; vacía = cada línea
+  a la de su artículo) con `PUT /contabilidad/pendientes/{id}/cuenta`.
+
+En la interfaz React es la pestaña **«Pendientes»** de Contabilidad: la lista con selección y, al abrir
+un documento, su asiento propuesto, que se vuelve a calcular al cambiar la fecha o la cuenta. En la
+clásica, el panel de Contabilidad tiene «Ver asiento» en cada documento.
 
 La referencia del pendiente de un gasto es `Fra. {nº de la factura del proveedor} · {concepto}`.
 Referencia y clasificación se recortan a 80 caracteres y el tercero a 200 al crear el pendiente
@@ -89,9 +96,11 @@ cuadrando y sin importes negativos. Anular una factura o un ticket ya asentados 
 Las condiciones del proveedor en la empresa pueden fijar su **cuenta de gasto** (grupos 6 o 2, de 3 a 12
 dígitos). El gasto, el gasto aprobado más tarde y el albarán de compra contabilizado la mandan en
 `DocumentoContabilizable.CuentaResultado`, que el pendiente guarda (`documento_pendiente.cuenta_resultado`).
-Al construir el asiento, una cuenta fijada **manda sobre las reglas**; sin ella, deciden las reglas.
+Al construir el asiento se usa en las líneas cuyo artículo no tiene cuenta propia, por delante de las
+reglas (ver «Qué cuenta lleva cada línea»).
 
-Una cuenta fijada que aún no está en el plan **se da de alta al contabilizar**:
+Una cuenta que aún no está en el plan (la del proveedor, la de un artículo o familia, o la fijada en el
+documento) **se da de alta al contabilizar**:
 
 - si cuelga de una cuenta del plan (la más larga de la que es prefijo), se crea como subcuenta con el
   nombre «{nombre de la madre} · {proveedor}» (p. ej. `62900077` «Otros servicios · Asesoría Norte»);
@@ -105,8 +114,8 @@ Por eso las condiciones solo aceptan cuentas que existen o pueden darse de alta 
 y la lista para elegirlas es `GET /contabilidad/cuentas-gasto`: las de los grupos 6 y 2 del plan
 (`enPlan: true`) más las del plan básico y las del PGC que aún no están (`enPlan: false`).
 
-**El contable decide al final.** En el panel de pendientes cada documento enseña su cuenta («Según
-reglas» si no tiene) y la cambia mientras está pendiente:
+**El contable decide al final.** Mientras un documento está pendiente puede fijarle una cuenta, que va
+por delante de todas las demás y recibe toda su base (`cuenta_manual`):
 
 - `PUT /contabilidad/pendientes/{id}/cuenta` con `{ cuenta }` (`null` o vacía la quita);
 - mal escrita (no son de 3 a 12 dígitos) → 400 `pendiente.cuenta_invalida`;
@@ -116,20 +125,42 @@ reglas» si no tiene) y la cambia mientras está pendiente:
 La factura de compra que regulariza un albarán contabilizado sigue saldando la `4009` por lo ya
 reconocido: la cuenta de gasto solo recibe la base restante, así que el gasto no se duplica.
 
+## Qué cuenta lleva cada línea (A3b)
+
+El documento llega con su base **repartida por artículo** (`DocumentoContabilizable.Lineas`: artículo,
+base, base ya reconocida en albaranes y descuento), y cada parte busca su cuenta de ingreso o gasto. Antes
+toda la base iba a la cuenta de la familia del **primer** artículo: una factura con libros y formación
+asentaba los dos ingresos en la misma cuenta. Orden, de más a menos:
+
+1. la fijada por el contable en el documento;
+2. la del **artículo** o la **familia más cercana** que tenga una (artículo → plantilla de la variante →
+   familia → familia de la que cuelga…); en cada nivel, la del **tipo** del cliente o proveedor y, si no,
+   la general. En una devolución se buscan antes las cuentas de devoluciones de todos esos niveles;
+3. en compras, la **cuenta de gasto del proveedor**;
+4. las **reglas de contabilización** (abajo);
+5. la general: `705` en ventas y `629` en compras.
+
+Las líneas que acaban en la misma cuenta se juntan en un apunte. Las cuentas de artículos y familias se
+mantienen en su ficha, por empresa: ver [Catálogo · Cuentas contables](catalogo.md#cuentas-contables-por-empresa-a3b).
+`ResolverCuentasReglas` implementa el puerto `IResolverCuentas` y `PosterDocumento` construye el asiento,
+el mismo para contabilizar y para la propuesta.
+
+- **Descuento de cabecera y pronto pago**: se reparten entre las líneas en proporción a su importe.
+- **IGIC**: su cuota va a `4727` (soportado) o `4777` (repercutido), aparte del IVA; se dan de alta al usarlas.
+- **Rectificativa**: cada artículo, por la diferencia con la factura original.
+- **Albaranes** de venta y de compra: también por líneas y con el tipo del cliente o del proveedor, así que
+  usan las mismas cuentas que usará su factura.
+
 ## Reglas de contabilización (cuenta por familia / tipo)
 
-La cuenta de resultado (ingreso 7xx en ventas, gasto 6xx en compras) se elige con **reglas
-configurables** en lugar de una única cuenta genérica. Cada regla fija una cuenta para una
-combinación de:
+Para lo que no tiene cuenta en su artículo, su familia ni su proveedor. Cada regla fija una cuenta para
+una combinación de:
 
-- **Familia del artículo** (campo `familia` del producto; se toma la del primer artículo de la venta), y/o
+- **Familia del artículo** (vale también para sus subfamilias; gana la más cercana), y/o
 - **Tipo del tercero** (campo `tipo` del cliente/proveedor).
 
-La regla **más específica gana**: familia + tipo (3) &gt; familia (2) &gt; tipo (1) &gt; genérica (0).
-Si ninguna regla encaja se usa la cuenta genérica (`705` ventas, `629` compras). El resolutor
-`ResolverCuentasReglas` implementa el puerto `IResolverCuentas` que usa `PosterDocumento` al construir
-el asiento, de modo que la elección de cuenta es transparente para el resto del flujo. La cuenta de una
-regla debe existir en el plan de la empresa.
+Una regla con familia gana a una sin ella y, dentro de la misma familia, la que además lleva tipo. La
+cuenta de una regla debe existir en el plan de la empresa.
 
 Ejemplos: ventas de familia «Mercaderías» → `700`; compras de proveedores tipo «Profesional» → `623`;
 ventas de familia «Formación» a clientes tipo «Intracomunitario» → una cuenta específica.
@@ -376,6 +407,8 @@ en `config_contabilidad` guardan solo la personalización (`null` = PGC).
 | `GET` | `/contabilidad/pendientes` | `contabilidad.leer` | Documentos pendientes de contabilizar (panel). |
 | `PUT` | `/contabilidad/pendientes/{id}/fecha-registro` | `contabilidad.gestionar` | Cambia la fecha de registro de un pendiente. **204** |
 | `PUT` | `/contabilidad/pendientes/{id}/cuenta` | `contabilidad.gestionar` | Fija o quita la cuenta de gasto/ingreso de un pendiente (T6c2b). **200** con el pendiente. |
+| `GET` | `/contabilidad/pendientes/{id}/propuesta` | `contabilidad.leer` | El asiento que saldría al contabilizarlo ahora, con el porqué de cada cuenta y el impedimento, si lo hay (A3b). **409** si ya está contabilizado. |
+| `GET` | `/contabilidad/cuentas-articulo` | `contabilidad.leer` | Cuentas para elegir las de un artículo o familia: grupos 2, 3, 6 y 7 del plan y las del PGC que se dan de alta al contabilizar (A3b). |
 | `GET` | `/contabilidad/cuentas-gasto` | `contabilidad.leer` | Cuentas para elegir la cuenta de gasto: grupos 6 y 2 del plan y las del plan básico y el PGC que se dan de alta al contabilizar. |
 | `POST` | `/contabilidad/pendientes/contabilizar` | `contabilidad.gestionar` | Contabiliza los pendientes indicados. **200** con `contabilizados` y `errores` (los que no se pudieron, con su motivo). |
 | `GET` | `/contabilidad/reglas` | `contabilidad.leer` | Reglas de contabilización (cuenta por familia/tipo). |
@@ -410,6 +443,8 @@ informes).
 - `RecargoYErrorEnPendientes`: columnas `cuota_recargo` y `ultimo_error` en `documento_pendiente`.
   Repara las ventas pendientes que ya tenían recargo: lo recupera como
   `total − (base + IVA − retención)`, para que se puedan contabilizar.
+- `RepartoPorLineas` (A3b): columnas `lineas` (jsonb), `cuota_igic` y `cuenta_manual` en
+  `documento_pendiente`. Los pendientes que ya tenían cuenta la conservan como fijada.
 
 ## Composición
 
@@ -542,11 +577,13 @@ Contabilidad; solo en modo Completo). Con el ajuste activo:
   reconoce una sola vez** (en el albarán) y el **IVA se devenga en la factura**; 4309 queda saldado.
 
 La base ya reconocida la calcula Facturación como lo **servido** del pedido (`CantidadServida ×
-precio`) y viaja a Contabilidad en `DocumentoContabilizable.BaseReconocidaPendiente`. El *gating* vive
+precio`) y viaja a Contabilidad en la `BaseReconocida` de cada línea. El *gating* vive
 en la contabilización (`EncolarDocumento`): si el ajuste está **desactivado**, el albarán no genera
 asiento y la factura contabiliza el ingreso clásico (sin tocar 4309), ignorando ese importe. La
 idempotencia del *outbox* es por `(empresa, origen, id)`; «AlbaranVenta» y «FacturaVenta» son orígenes
 distintos. Respeta el bloqueo de periodo (un asiento en periodo cerrado queda **pendiente**).
+La `4309` se salda por lo que se reconoció en los albaranes; si la factura lleva un descuento que el
+albarán no tenía, la diferencia baja del ingreso (antes quedaba un resto en la `4309`).
 
 **Compra (espejo):** el mismo ajuste gobierna el **albarán de compra**. Al recibir mercancía se asienta
 **Debe 6xx compra / Haber 4009** «Proveedores, facturas pendientes de recibir» (base recibida, sin IVA);
@@ -554,5 +591,5 @@ la **factura de compra** regulariza **Debe 4009** (base recibida) **+ Debe 472**
 (total), sin duplicar el gasto. La base recibida la calcula Compras como `CantidadRecibida × precio` del
 pedido y viaja por un **outbox propio del módulo Compras** (espejo del de Facturación/Gastos): el albarán
 y su mensaje de contabilización se guardan en la misma transacción, y la base recibida llega a la factura
-a través de `DatosContabilizacion → RegistrarGastoComando → DocumentoContabilizable.BaseReconocidaPendiente`
+a través de `DatosContabilizacion → RegistrarGastoComando → DocumentoContabilizable.Lineas`
 (el gasto de la factura de compra se auto-contabiliza, nunca pasa por aprobación). Cuenta 4009 añadida al plan.

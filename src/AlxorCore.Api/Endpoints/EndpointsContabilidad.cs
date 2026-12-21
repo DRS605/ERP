@@ -68,6 +68,14 @@ public static class EndpointsContabilidad
             .WithSummary("Cuentas para elegir la cuenta de gasto de un proveedor: las de los grupos 6 y 2 del plan y las del PGC que aún no están en él (se dan de alta al contabilizar).")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/cuentas-articulo", async (IContextoEmpresa contexto, ListarCuentasGasto caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId
+                    ? Results.Ok(await caso.DeArticulosAsync(empresaId, ct).ConfigureAwait(false))
+                    : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")))
+            .WithSummary("Cuentas para elegir las de un artículo o familia: las de los grupos 2, 3, 6 y 7 del plan y las del PGC que aún no están en él (se dan de alta al contabilizar).")
+            .Produces<IReadOnlyList<CuentaGastoDto>>()
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapGet("/diario", DiarioAsync)
             .WithSummary("Libro diario: asientos del ejercicio.")
             .RequierePermiso(Permisos.ContabilidadLeer);
@@ -192,12 +200,20 @@ public static class EndpointsContabilidad
             .WithSummary("Documentos pendientes de contabilizar (panel del contable).")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/pendientes/{id:guid}/propuesta", async (Guid id, IContextoEmpresa contexto, ProponerAsientoPendiente caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId
+                    ? (await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false)).AOk()
+                    : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")))
+            .WithSummary("El asiento que saldría al contabilizar ahora el documento, con el porqué de cada cuenta de ingreso o gasto. No guarda nada.")
+            .Produces<PropuestaAsientoDto>()
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapPut("/pendientes/{id:guid}/fecha-registro", FechaRegistroAsync)
             .WithSummary("Cambia la fecha de registro de un documento pendiente (típico en recibidas).")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapPut("/pendientes/{id:guid}/cuenta", CuentaPendienteAsync)
-            .WithSummary("Cambia la cuenta de gasto o ingreso de un documento pendiente (vacía = la de las reglas). Ha de existir en el plan o colgar de una cuenta suya.")
+            .WithSummary("Cambia la cuenta de gasto o ingreso de un documento pendiente para toda su base (vacía = la de sus artículos o las reglas). Ha de existir en el plan o colgar de una cuenta suya.")
             .Produces<DocumentoPendienteDto>()
             .RequierePermiso(Permisos.ContabilidadGestionar);
 

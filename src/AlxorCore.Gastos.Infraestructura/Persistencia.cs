@@ -45,6 +45,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.ProveedorTexto).HasColumnName("proveedor_texto").HasMaxLength(200);
         builder.Property(g => g.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(g => g.CentroCosteId).HasColumnName("centro_coste_id");
+        builder.Property(g => g.RepartoContable).HasColumnName("reparto_contable").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>(),
+                AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>());
         builder.Property(g => g.Concepto).HasColumnName("concepto").HasMaxLength(Gasto.LongitudMaximaConcepto).IsRequired();
         builder.Property(g => g.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(g => g.FormaPagoId).HasColumnName("forma_pago_id");

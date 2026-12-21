@@ -44,6 +44,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<UnidadMedida> UnidadesMedida => Set<UnidadMedida>();
 
+    public DbSet<CuentaArticulo> CuentasArticulo => Set<CuentaArticulo>();
+
     /// <summary>Imagen de cada artículo, aparte de la ficha para no cargarla al listar.</summary>
     internal DbSet<FilaImagenArticulo> ImagenesArticulo => Set<FilaImagenArticulo>();
 
@@ -253,8 +255,6 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.Codigo).HasColumnName("codigo").HasMaxLength(Familia.LongitudMaximaCodigo);
         builder.Property(f => f.PadreId).HasColumnName("padre_id");
         builder.Property(f => f.Activo).HasColumnName("activo").IsRequired();
-        builder.Property(f => f.CuentaVentas).HasColumnName("cuenta_ventas").HasMaxLength(15);
-        builder.Property(f => f.CuentaCompras).HasColumnName("cuenta_compras").HasMaxLength(15);
         builder.Property(f => f.CodigoIvaDefecto).HasColumnName("codigo_iva_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
         builder.Property(f => f.CodigoIvaCompraDefecto).HasColumnName("codigo_iva_compra_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
         builder.Property(f => f.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");

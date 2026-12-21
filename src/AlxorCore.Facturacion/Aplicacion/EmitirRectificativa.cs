@@ -190,35 +190,8 @@ public sealed class EmitirRectificativa
     /// <summary>Documento contable con la diferencia rectificativa − original (null si no cambia ningún importe).</summary>
     private async Task<DocumentoContabilizable?> DocumentoDiferenciaAsync(Factura r, Factura original, CancellationToken ct)
     {
-        var baseImponible = r.BaseImponible - original.BaseImponible;
-        var cuotaIva = r.CuotaIva - original.CuotaIva;
-        var recargo = r.RecargoTotal - original.RecargoTotal;
-        var retencion = r.RetencionIrpf - original.RetencionIrpf;
-        var total = r.Total - original.Total;
-        if (baseImponible == 0m && cuotaIva == 0m && recargo == 0m && retencion == 0m && total == 0m)
-        {
-            return null;
-        }
-
-        var codigoIva = r.Lineas.Count > 0 ? r.Lineas[0].CodigoIva : "IVA21";
-        var productoId = r.Lineas.FirstOrDefault(l => l.ProductoId is not null)?.ProductoId;
-        string? familia = null;
-        if (productoId is { } pid)
-        {
-            familia = (await _productos.ObtenerAsync(pid, ct).ConfigureAwait(false))?.Familia;
-        }
-
-        string? tipoCliente = null;
-        if (r.ClienteId is { } cid)
-        {
-            tipoCliente = (await _clientes.ObtenerAsync(cid, ct).ConfigureAwait(false))?.Tipo;
-        }
-
-        return new DocumentoContabilizable(
-            SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, r.Id,
-            $"{r.NumeroCompleto} (rect. {original.NumeroCompleto})", r.ClienteId, r.ClienteNombre, r.FechaEmision,
-            baseImponible, codigoIva, cuotaIva, r.PorcentajeIrpf, retencion, total, productoId, familia, tipoCliente,
-            CuotaRecargo: recargo);
+        var tipoCliente = r.ClienteId is { } cid ? (await _clientes.ObtenerAsync(cid, ct).ConfigureAwait(false))?.Tipo : null;
+        return DocumentoContableVenta.DeRectificativa(r, original, tipoCliente);
     }
 
     /// <summary>Mueve el stock por la diferencia de cantidades de cada artículo entre la rectificativa y la original.</summary>

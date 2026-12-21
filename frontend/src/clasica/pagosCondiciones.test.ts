@@ -157,10 +157,9 @@ describe("Interfaz clásica: cuenta de gasto de los pendientes de contabilizar",
     expect(seguro.getAttribute("list")).toBe("pend_ctas_gasto");
     const gasto = [...ui.doc.querySelectorAll("#pend_ctas_gasto option")].map((o) => `${(o as HTMLOptionElement).value} ${o.textContent}`);
     expect(gasto).toEqual(["600 Compras de mercaderías", "625 Primas de seguros · se da de alta al contabilizar"]);
-    // La factura de venta propone las cuentas de ingreso del plan y está «según reglas».
+    // La factura de venta propone las cuentas de ingreso del plan; vacía, cada línea va a la de su artículo.
     const factura = campo("FA2026/0007");
     expect(factura.value).toBe("");
-    expect(factura.placeholder).toBe("Según reglas");
     expect([...ui.doc.querySelectorAll("#pend_ctas_ingreso option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["700"]);
 
     seguro.value = " 62900002 ";
@@ -174,7 +173,26 @@ describe("Interfaz clásica: cuenta de gasto de los pendientes de contabilizar",
     seguro.dispatchEvent(new ui.win.Event("change"));
     await ui.esperar();
     expect(ui.peticiones.filter((p) => p.metodo === "PUT" && p.url === "/contabilidad/pendientes/d1/cuenta").pop()?.cuerpo).toEqual({ cuenta: null });
-    expect(ui.textoToast()).toBe("Se contabilizará con la cuenta de las reglas.");
+    expect(ui.textoToast()).toBe("Cada línea se contabilizará en la cuenta de su artículo.");
+  });
+
+  it("enseña el asiento que saldría, con el porqué de cada cuenta", async () => {
+    ui.responder("/contabilidad/pendientes/d2/propuesta", { cuerpo: {
+      documentoId: "d2", referencia: "FA2026/0007", fechaRegistro: "2026-12-02", concepto: "Factura FA2026/0007", totalDebe: 121, totalHaber: 121, impedimento: "El periodo está cerrado.",
+      apuntes: [
+        { cuentaCodigo: "43000001", cuentaNombre: "Frutas Levante", concepto: null, debe: 121, haber: 0, motivo: null, cuentaNueva: false },
+        { cuentaCodigo: "70010", cuentaNombre: "Ventas de miel", concepto: null, debe: 0, haber: 100, motivo: "Familia «Miel»", cuentaNueva: true },
+      ],
+    } });
+    ui.win.ir("contabilidad");
+    await ui.esperar();
+    (ui.doc.querySelector("button[aria-label='Ver el asiento de FA2026/0007']") as HTMLButtonElement).click();
+    await ui.esperar();
+    const cuerpo = ui.doc.getElementById("modalBody") as HTMLElement;
+    expect(ui.doc.getElementById("modalTitle")?.textContent).toBe("Asiento de FA2026/0007");
+    expect(cuerpo.textContent).toContain("No se puede contabilizar: El periodo está cerrado.");
+    expect([...cuerpo.querySelectorAll("tbody tr")].map((f) => [...f.children].map((c) => c.textContent).slice(0, 3))[1]).toEqual(["70010", "Ventas de miel, se da de alta", "Familia «Miel»"]);
+    expect((ui.doc.getElementById("modalOk") as HTMLElement).style.display).toBe("none");
   });
 
   it("no envía una cuenta mal escrita y, si el servidor la rechaza, vuelve a la que tenía", async () => {
@@ -190,7 +208,7 @@ describe("Interfaz clásica: cuenta de gasto de los pendientes de contabilizar",
     seguro.dispatchEvent(new ui.win.Event("change"));
     await ui.esperar();
     expect(ui.peticiones.some((p) => p.metodo === "PUT")).toBe(false);
-    expect(ui.textoToast()).toBe("La cuenta son de 3 a 12 dígitos (vacía: la de las reglas).");
+    expect(ui.textoToast()).toBe("La cuenta son de 3 a 12 dígitos (vacía: la de sus artículos).");
 
     seguro.value = "5550001";
     seguro.dispatchEvent(new ui.win.Event("change"));

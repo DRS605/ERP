@@ -52,13 +52,14 @@ public interface IUnidadDeTrabajoRecepcion : IUnidadDeTrabajo;
 /// Datos con los que se contabiliza una factura de proveedor. <paramref name="NumeroFactura"/> es el nº
 /// con el que la expidió el proveedor (va al gasto, al libro de recibidas y al SII); el NIF, si el
 /// proveedor es de la ficha, se toma de ella. Sin <paramref name="PorcentajeIrpf"/>, la retención es la de su ficha.
+/// <paramref name="Lineas"/> reparte la base por artículos (la factura de un pedido), para llevar cada uno a su cuenta.
 /// </summary>
 public sealed record DatosContabilizacion(
     Guid? ProveedorId, string? ProveedorTexto, string Concepto, DateOnly Fecha,
     decimal BaseImponible, string CodigoIva, decimal? PorcentajeIrpf,
-    decimal BaseReconocidaPendiente = 0m,
     string? NumeroFactura = null,
-    string? ProveedorNif = null);
+    string? ProveedorNif = null,
+    IReadOnlyList<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>? Lineas = null);
 
 /// <summary>Resultado de contabilizar: el gasto generado (y, en el futuro, el asiento).</summary>
 public sealed record ResultadoContabilizacion(Guid GastoId, Guid? AsientoId = null);

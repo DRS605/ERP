@@ -27,6 +27,8 @@ const COMPOSICION = {
   componentes: [{ componenteId: "p1", nombre: "Libro técnico", cantidad: 2, unidad: "ud", costeUnitario: 13.2, costeLinea: 26.4 }],
 };
 
+const CUENTAS_LIBRO = { cuentas: [{ uso: "Compras", tipoTercero: null, cuenta: "60010" }], heredadas: [{ uso: "Ventas", tipoTercero: null, cuenta: "70099", origen: "Libros" }] };
+
 function respuesta(ruta: string): Promise<unknown> {
   const camino = ruta.split("?")[0];
   if (camino === "/productos/buscar") return Promise.resolve({ elementos: ARTICULOS, total: 3, pagina: 1, tamanoPagina: 200 });
@@ -36,6 +38,10 @@ function respuesta(ruta: string): Promise<unknown> {
   if (camino === "/impuestos") return Promise.resolve(IMPUESTOS);
   if (camino === "/proveedores") return Promise.resolve([{ id: "v1", nombre: "Imprenta Sur", activo: true }, { id: "v2", nombre: "Gráficas Norte", activo: true }]);
   if (camino === "/productos/p3/composicion") return Promise.resolve(COMPOSICION);
+  if (camino === "/contabilidad/cuentas-articulo") return Promise.resolve([{ codigo: "700", nombre: "Ventas de mercaderías", enPlan: true }, { codigo: "600", nombre: "Compras de mercaderías", enPlan: true }]);
+  if (camino === "/productos/p1/cuentas") return Promise.resolve(CUENTAS_LIBRO);
+  if (camino === "/familias/f1/cuentas") return Promise.resolve({ cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "700" }], heredadas: [] });
+  if (camino.endsWith("/cuentas")) return Promise.resolve({ cuentas: [], heredadas: [] });
   if (camino.endsWith("/composicion")) return Promise.resolve({ productoId: "p1", esCompuesto: false, costeTotal: 0, componentes: [] });
   const uno = ARTICULOS.find((a) => camino === `/productos/${a.id}`);
   return Promise.resolve(uno ?? []);
@@ -137,6 +143,27 @@ describe("Ficha del artículo", () => {
     expect(screen.queryByRole("note")).toBeNull();
     guardar();
     await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1", expect.objectContaining({ familiaId: "f1", codigoIva: "IVA10", codigoIvaCompra: "IVA4" })));
+  });
+
+  it("la pestaña Contabilidad enseña lo heredado, y al cambiar de familia lo que heredará", async () => {
+    await abrirFicha("Libro técnico");
+    await screen.findByRole("option", { name: "Bebidas" });
+    pestana("Contabilidad");
+    expect(await screen.findByText("70099 Ventas de mercaderías (700), de Libros")).toBeInTheDocument();
+    expect(screen.getByLabelText("Cuenta de compras")).toHaveValue("60010");
+    pestana("Datos");
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f1" } });
+    pestana("Contabilidad");
+    expect(await screen.findByText("700 Ventas de mercaderías, de Bebidas")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Cuenta de ventas"), { target: { value: "70" } });
+    guardar();
+    expect(await screen.findByText(/La cuenta de ventas «70» no es válida/)).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Cuenta de ventas"), { target: { value: "70050" } });
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1/cuentas", {
+      cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "70050" }, { uso: "Compras", tipoTercero: null, cuenta: "60010" }],
+    }));
   });
 
   it("un servicio no tiene pestaña de almacén", async () => {

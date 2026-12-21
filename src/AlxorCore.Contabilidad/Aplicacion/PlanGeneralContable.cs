@@ -1,9 +1,10 @@
 namespace AlxorCore.Contabilidad.Aplicacion;
 
 /// <summary>
-/// Cuentas de tres dígitos del Plan General de Contabilidad (RD 1514/2007) de los grupos 2 (inmovilizado) y
-/// 6 (compras y gastos): las que pueden ser cuenta de gasto de un proveedor. Una cuenta de gasto que no está en el
-/// plan de la empresa se da de alta al contabilizar con el nombre oficial de su cuenta de tres dígitos.
+/// Cuentas de tres dígitos del Plan General de Contabilidad (RD 1514/2007) que pueden ser cuenta de un proveedor, un
+/// artículo o una familia: las de los grupos 2 (inmovilizado) y 6 (compras y gastos), las de existencias (grupo 3) y las de
+/// ventas e ingresos de gestión (grupo 7). Una que no está en el plan de la empresa se da de alta al contabilizar con el
+/// nombre oficial de su cuenta de tres dígitos.
 /// </summary>
 public static class PlanGeneralContable
 {
@@ -103,6 +104,57 @@ public static class PlanGeneralContable
         ["698"] = "Pérdidas por deterioro de participaciones y valores representativos de deuda a corto plazo",
         ["699"] = "Pérdidas por deterioro de créditos a corto plazo",
     };
+
+    /// <summary>Existencias (grupo 3) y ventas e ingresos de gestión (grupo 7): código de tres dígitos → nombre oficial.</summary>
+    public static IReadOnlyDictionary<string, string> CuentasExistenciasEIngresos { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["300"] = "Mercaderías A",
+        ["301"] = "Mercaderías B",
+        ["310"] = "Materias primas A",
+        ["311"] = "Materias primas B",
+        ["320"] = "Elementos y conjuntos incorporables",
+        ["321"] = "Combustibles",
+        ["322"] = "Repuestos",
+        ["325"] = "Materiales diversos",
+        ["326"] = "Embalajes",
+        ["327"] = "Envases",
+        ["328"] = "Material de oficina",
+        ["330"] = "Productos en curso A",
+        ["331"] = "Productos en curso B",
+        ["340"] = "Productos semiterminados A",
+        ["341"] = "Productos semiterminados B",
+        ["350"] = "Productos terminados A",
+        ["351"] = "Productos terminados B",
+        ["360"] = "Subproductos A",
+        ["361"] = "Subproductos B",
+        ["365"] = "Residuos A",
+        ["366"] = "Residuos B",
+        ["368"] = "Materiales recuperados A",
+        ["369"] = "Materiales recuperados B",
+        ["700"] = "Ventas de mercaderías",
+        ["701"] = "Ventas de productos terminados",
+        ["702"] = "Ventas de productos semiterminados",
+        ["703"] = "Ventas de subproductos y residuos",
+        ["704"] = "Ventas de envases y embalajes",
+        ["705"] = "Prestaciones de servicios",
+        ["706"] = "Descuentos sobre ventas por pronto pago",
+        ["708"] = "Devoluciones de ventas y operaciones similares",
+        ["709"] = "«Rappels» sobre ventas",
+        ["710"] = "Variación de existencias de productos en curso",
+        ["711"] = "Variación de existencias de productos semiterminados",
+        ["712"] = "Variación de existencias de productos terminados",
+        ["713"] = "Variación de existencias de subproductos, residuos y materiales recuperados",
+        ["752"] = "Ingresos por arrendamientos",
+        ["753"] = "Ingresos de propiedad industrial cedida en explotación",
+        ["754"] = "Ingresos por comisiones",
+        ["755"] = "Ingresos por servicios al personal",
+        ["759"] = "Ingresos por servicios diversos",
+        ["778"] = "Ingresos excepcionales",
+    };
+
+    /// <summary>Todas las anteriores.</summary>
+    public static IReadOnlyDictionary<string, string> Cuentas { get; } =
+        CuentasGastoEInversion.Concat(CuentasExistenciasEIngresos).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
 }
 
 /// <summary>Búsquedas en el plan contable de la empresa.</summary>
@@ -130,7 +182,8 @@ public static class PlanContable
     /// <summary>
     /// Si <paramref name="codigo"/> puede usarse como cuenta de un documento en una empresa cuyo plan tiene
     /// <paramref name="planEmpresa"/>: está en él o en el plan básico (que se siembra al contabilizar), cuelga de una
-    /// cuenta suya o es de una cuenta de tres dígitos del PGC de los grupos 2 o 6 (se da de alta al contabilizar).
+    /// cuenta suya o es de una cuenta de tres dígitos del PGC (<see cref="PlanGeneralContable.Cuentas"/>; se da de alta al
+    /// contabilizar).
     /// </summary>
     public static bool Admite(IEnumerable<string> planEmpresa, string codigo)
     {
@@ -141,16 +194,17 @@ public static class PlanContable
         }
 
         var plan = planEmpresa.Concat(PlanBasico.Cuentas.Select(c => c.Codigo)).ToHashSet(StringComparer.Ordinal);
-        return CuentaOPadre(plan, codigo) is not null || PlanGeneralContable.CuentasGastoEInversion.ContainsKey(codigo[..3]);
+        return CuentaOPadre(plan, codigo) is not null || PlanGeneralContable.Cuentas.ContainsKey(codigo[..3]);
     }
 }
 
-/// <summary>Una cuenta que puede ser cuenta de gasto de un proveedor. <paramref name="EnPlan"/> = ya está en el plan de la empresa.</summary>
+/// <summary>Una cuenta para elegir en la ficha de un proveedor, un artículo o una familia. <paramref name="EnPlan"/> = ya está en el plan de la empresa.</summary>
 public sealed record CuentaGastoDto(string Codigo, string Nombre, bool EnPlan);
 
 /// <summary>
-/// Cuentas para elegir la cuenta de gasto de un proveedor: las de los grupos 6 y 2 del plan de la empresa y, aunque
-/// aún no estén en él, las del plan básico y las de tres dígitos del PGC de esos grupos (se dan de alta al contabilizar).
+/// Cuentas para elegir la cuenta de gasto de un proveedor (grupos 6 y 2) o las de un artículo o familia (además, existencias
+/// e ingresos: 3 y 7): las del plan de la empresa y, aunque aún no estén en él, las del plan básico y las de tres dígitos
+/// del PGC de esos grupos (se dan de alta al contabilizar).
 /// </summary>
 public sealed class ListarCuentasGasto
 {
@@ -158,17 +212,21 @@ public sealed class ListarCuentasGasto
 
     public ListarCuentasGasto(IRepositorioCuentas cuentas) => _cuentas = cuentas;
 
-    public async Task<IReadOnlyList<CuentaGastoDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    public Task<IReadOnlyList<CuentaGastoDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default) => DeGruposAsync(empresaId, "62", ct);
+
+    public Task<IReadOnlyList<CuentaGastoDto>> DeArticulosAsync(Guid empresaId, CancellationToken ct = default) => DeGruposAsync(empresaId, "2367", ct);
+
+    private async Task<IReadOnlyList<CuentaGastoDto>> DeGruposAsync(Guid empresaId, string grupos, CancellationToken ct)
     {
-        static bool DeGasto(string codigo) => codigo.Length > 0 && codigo[0] is '6' or '2';
+        bool DeEllos(string codigo) => codigo.Length > 0 && grupos.Contains(codigo[0]);
 
         var lista = (await _cuentas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(c => DeGasto(c.Codigo))
+            .Where(c => DeEllos(c.Codigo))
             .Select(c => new CuentaGastoDto(c.Codigo, c.Nombre, true))
             .ToList();
         var codigos = lista.Select(c => c.Codigo).ToHashSet(StringComparer.Ordinal);
-        foreach (var (codigo, nombre) in PlanBasico.Cuentas.Where(c => DeGasto(c.Codigo))
-                     .Concat(PlanGeneralContable.CuentasGastoEInversion.Select(c => (Codigo: c.Key, Nombre: c.Value))))
+        foreach (var (codigo, nombre) in PlanBasico.Cuentas.Where(c => DeEllos(c.Codigo))
+                     .Concat(PlanGeneralContable.Cuentas.Where(c => DeEllos(c.Key)).Select(c => (Codigo: c.Key, Nombre: c.Value))))
         {
             if (codigos.Add(codigo))
             {

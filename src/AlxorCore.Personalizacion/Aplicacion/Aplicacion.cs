@@ -434,8 +434,9 @@ public sealed class ValidarCamposEstandar
             return Resultado.Ok();
         }
 
+        // Una regla de un campo que la ficha ya no tiene (las cuentas de la familia pasaron a ser de cada empresa) no exige nada.
         var obligatorios = (await _repositorio.ListarReglasEstandarAsync(empresaId, ent, ct).ConfigureAwait(false))
-            .Where(r => r.Obligatorio)
+            .Where(r => r.Obligatorio && CamposEstandarCatalogo.EsValido(ent, r.Clave))
             .ToList();
 
         foreach (var regla in obligatorios)

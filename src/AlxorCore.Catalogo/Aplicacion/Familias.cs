@@ -17,8 +17,6 @@ public sealed record FamiliaDto(
     bool Activo,
     string RutaCompleta,
     int Nivel,
-    string? CuentaVentas = null,
-    string? CuentaCompras = null,
     string? CodigoIvaDefecto = null,
     Guid? ProveedorHabitualId = null,
     decimal? MargenObjetivo = null,
@@ -32,7 +30,7 @@ public sealed record FamiliaDto(
         var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
         var rama = ArbolFamilias.Rama(familia, porId).ToList();
         return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
-            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
+            familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
             familia.CodigoIvaCompraDefecto,
             rama.Select(f => f.CodigoIvaDefecto).FirstOrDefault(c => c is not null),
             rama.Select(f => f.CodigoIvaCompraDefecto).FirstOrDefault(c => c is not null));
@@ -49,7 +47,7 @@ public sealed record FamiliaArbolDto(
 
 /// <summary>Datos para crear o actualizar una familia.</summary>
 public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null,
-    string? CuentaVentas = null, string? CuentaCompras = null, string? CodigoIvaDefecto = null,
+    string? CodigoIvaDefecto = null,
     Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null, string? CodigoIvaCompraDefecto = null);
 
 /// <summary>Repositorio de familias (escritura y carga completa del árbol).</summary>
@@ -215,7 +213,7 @@ public sealed class CrearFamilia
             return Resultado.Fallo<FamiliaDto>(familia.Error);
         }
 
-        familia.Valor.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
+        familia.Valor.EstablecerValoresDefecto(datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
         _familias.Agregar(familia.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(await ComponerDtoAsync(grupoId, familia.Valor, ct).ConfigureAwait(false));
@@ -292,7 +290,7 @@ public sealed class ActualizarFamilia
             return Resultado.Fallo<FamiliaDto>(actualizar.Error);
         }
 
-        familia.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
+        familia.EstablecerValoresDefecto(datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
 
         if (activo)
         {

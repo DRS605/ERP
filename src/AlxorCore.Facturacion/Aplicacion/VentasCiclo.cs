@@ -532,12 +532,14 @@ public sealed class EntregarPedido
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
     private readonly IRepositorioTransportistas? _transportistas;
+    private readonly IConsultaClientes _clientes;
 
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
         IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida,
-        ControlBloqueosTercero bloqueos, IReloj reloj, IRepositorioTransportistas? transportistas = null)
+        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, IRepositorioTransportistas? transportistas = null)
     {
         _transportistas = transportistas;
+        _clientes = clientes;
         _bloqueos = bloqueos;
         _pedidos = pedidos;
         _albaranes = albaranes;
@@ -616,17 +618,10 @@ public sealed class EntregarPedido
         // Contabilización del albarán (devengo anticipado). Se encola SIEMPRE en la misma transacción
         // que el albarán; Contabilidad decide si lo contabiliza según el ajuste de la empresa
         // (ContabilizarAlbaranes). La base se valora con los precios del pedido de lo entregado.
-        var baseAlbaran = entregas.Sum(e =>
+        var tipoCliente = pedido.ClienteId is { } clienteId ? (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false))?.Tipo : null;
+        if (DocumentoContableVenta.DeAlbaran(albaran.Valor, pedido, entregas, tipoCliente) is { } contable)
         {
-            var lp = pedido.Lineas.Single(l => l.Id == e.LineaPedidoId);
-            return e.Cantidad * lp.PrecioUnitario * (1m - lp.PorcentajeDescuento / 100m);
-        });
-        if (baseAlbaran > 0m)
-        {
-            var lineaRef = pedido.Lineas.Single(l => l.Id == entregas[0].LineaPedidoId);
-            _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-                SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.Valor.Id, albaran.Valor.NumeroCompleto,
-                pedido.ClienteId, pedido.ClienteNombre, fecha, baseAlbaran, lineaRef.CodigoIva, 0m, 0m, 0m, baseAlbaran, lineaRef.ProductoId));
+            _encolarSalida.Contabilizacion(empresaId, contable);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -688,7 +683,8 @@ public sealed class FacturarPedidoVenta
 
         // Qué se factura ahora: lo entregado con albarán y no facturado o, si no se entregó nada, todo
         // (venta directa). Lo ya servido con albarán salió entonces del almacén: la factura no lo vuelve a
-        // sacar (CantidadEntregada); lo de una venta directa sale con la factura.
+        // sacar (CantidadEntregada); lo de una venta directa sale con la factura. Con esa cantidad, además, si la
+        // empresa contabiliza albaranes la factura regulariza la 4309 en lugar de repetir el ingreso.
         var preparada = pedido.PrepararFactura();
         if (preparada.EsFallo)
         {
@@ -699,11 +695,6 @@ public sealed class FacturarPedidoVenta
         var lineas = aFacturar.Select(x => new LineaComando(
             x.Cantidad, x.Linea.Descripcion, x.Linea.PrecioUnitario, x.Linea.CodigoIva, x.Linea.PorcentajeDescuento, x.Linea.ProductoId,
             CantidadEntregada: x.CantidadEntregada)).ToList();
-
-        // Base de lo facturado que ya se entregó con albarán. Si la empresa contabiliza albaranes, esa base
-        // ya se reconoció como ingreso contra 4309; la factura la regulariza en lugar de volver a llevarla a
-        // ingreso. Si no lo hace, Contabilidad ignora este importe y la factura contabiliza como siempre.
-        var baseReconocida = aFacturar.Sum(x => x.CantidadEntregada * x.Linea.PrecioUnitario * (1m - x.Linea.PorcentajeDescuento / 100m));
 
         // La factura HEREDA la cabecera de gestión del pedido (comercial, almacén, envío, expedición,
         // centro de coste, observaciones) y sus cargos/abonos de documento, que se suman a los cargos/abonos
@@ -725,7 +716,6 @@ public sealed class FacturarPedidoVenta
             TransportistaId: pedido.TransportistaId,
             Portes: pedido.Portes,
             Cargos: cargos,
-            BaseReconocidaPendiente: baseReconocida,
             PedidoOrigenId: pedido.Id);
 
         var factura = await _emitir.EjecutarAsync(empresaId, comandoFactura, ct).ConfigureAwait(false);

@@ -78,6 +78,29 @@ describe("Interfaz clásica: tipos de IVA de la empresa", () => {
     expect(ui.peticiones.find((p) => p.metodo === "POST" && p.url === "/familias")?.cuerpo).toMatchObject({ nombre: "Plátano", padreId: "f1", codigoIvaDefecto: null, codigoIvaCompraDefecto: "IGIC7" });
   });
 
+  it("la familia cambia sus cuentas en la empresa y conserva las que van por tipo de cliente", async () => {
+    ui.responder("/familias", { cuerpo: [{ id: "f2", nombre: "Miel", codigo: "MIE", nivel: 0, rutaCompleta: "Miel", activo: true, padreId: null }] });
+    ui.responder("/familias/f2", { cuerpo: { id: "f2" } });
+    ui.responder("/contabilidad/cuentas-articulo", { cuerpo: [{ codigo: "700", nombre: "Ventas de mercaderías", enPlan: true }, { codigo: "600", nombre: "Compras de mercaderías", enPlan: true }] });
+    const exportacion = { uso: "Ventas", tipoTercero: "Exportación", cuenta: "70020" };
+    ui.responder("/familias/f2/cuentas", (p) => ({ cuerpo: { cuentas: p.metodo === "PUT" ? [] : [{ uso: "Ventas", tipoTercero: null, cuenta: "70010" }, exportacion], heredadas: [{ uso: "Compras", tipoTercero: null, cuenta: "60010", origen: "Alimentación" }] } }));
+    await ui.win.vFamilias();
+    await ui.win.modalFamilia("f2");
+    await ui.esperar();
+    const cuentas = ui.doc.getElementById("fa_cuentas") as HTMLElement;
+    const cuenta = (uso: string) => ui.doc.getElementById(`fa_cta_${uso}`) as HTMLInputElement;
+    expect(cuenta("Ventas").value).toBe("70010");
+    expect(cuentas.textContent).toContain("Vacía: la 60010 de Alimentación");
+    expect(cuentas.textContent).toContain("Por tipo de tercero: ventas a Exportación: 70020.");
+    expect([...ui.doc.querySelectorAll("#fa_ctas_632 option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["600"]);
+    cuenta("DevolucionVentas").value = "708";
+    (ui.doc.getElementById("modalOk") as HTMLButtonElement).click();
+    await ui.esperar();
+    expect(ui.peticiones.find((p) => p.metodo === "PUT" && p.url === "/familias/f2/cuentas")?.cuerpo).toEqual({
+      cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "70010" }, { uso: "DevolucionVentas", tipoTercero: null, cuenta: "708" }, exportacion],
+    });
+  });
+
   it("el resumen trimestral enseña el IGIC aparte del 303", () => {
     const base = { modelo303: { resultado: 0, ivaDevengadoCuota: 0, ivaDeducibleCuota: 0 }, modelo130: { resultado: 0 } };
     const html = ui.win.panelResumen({ ...base, igic: { devengadoCuota: 70, deducibleCuota: 6, resultado: 64 } }, 2026) as string;

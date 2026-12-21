@@ -1564,7 +1564,15 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   de 10 fallaban al grabar). Migraciones `FiscalidadArticulo` y `CodigoIvaQuince`. Tests: `CatalogoIvaTests`,
   `FiscalidadArticuloEndpointsTests`. Ver `docs/modulos/catalogo.md` y `docs/tipos-de-iva.md`. Observado para el módulo de
   Impuestos: el devengado del 303 no incluye la cuota del recargo de equivalencia.
-- Siguiente: A3b cuentas contables por familia y artículo · A3c regularización de existencias y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
+- **A3b Cuentas contables por artículo y familia** — cuentas de ventas, compras y sus devoluciones en cada empresa, con
+  excepciones por tipo de cliente o proveedor y herencia artículo → plantilla → familia → familia madre. El asiento reparte la
+  base por líneas (antes, toda a la cuenta del primer artículo) y se ve antes de contabilizar, con el porqué de cada cuenta:
+  pestaña «Pendientes» de Contabilidad en React y «Ver asiento» en la clásica. De paso: las cuentas que ya se podían escribir
+  en la familia no las usaba la contabilización; las reglas valen también para subfamilias; los albaranes llevan el tipo del
+  tercero; la `4309` queda a cero aunque la factura lleve descuento; el IGIC va a `4727`/`4777`. **Cambia de orden**: la cuenta
+  del artículo o la familia va por delante de la del proveedor. Migraciones `CuentasArticulo`, `RepartoPorLineas`,
+  `RepartoContable` y `TiposEnCuentasDeArticulo`. Ver `docs/modulos/contabilidad.md` y `docs/modulos/catalogo.md`.
+- Siguiente: A3c regularización de existencias y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

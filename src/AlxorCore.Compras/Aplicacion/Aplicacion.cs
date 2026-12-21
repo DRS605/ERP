@@ -560,13 +560,15 @@ public sealed class RecibirMercancia
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros? _condiciones;
     private readonly IRepositorioTransportistas? _transportistas;
+    private readonly IConsultaProveedores _proveedores;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
-        EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos,
+        EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos, IConsultaProveedores proveedores,
         IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
         IRepositorioTransportistas? transportistas = null)
     {
         _transportistas = transportistas;
+        _proveedores = proveedores;
         _bloqueos = bloqueos;
         _condiciones = condiciones;
         _pedidos = pedidos; _albaranes = albaranes; _resolverSerie = resolverSerie; _unidad = unidad;
@@ -641,16 +643,23 @@ public sealed class RecibirMercancia
         // Contabilización del albarán de compra (devengo anticipado). Se encola SIEMPRE en la misma
         // transacción; Contabilidad decide si lo contabiliza según el ajuste de la empresa
         // (ContabilizarAlbaranes). La base se valora con los precios del pedido de lo recibido.
-        var baseAlbaran = recepciones.Sum(r => r.Cantidad * pedido.Lineas.Single(l => l.Id == r.LineaPedidoId).PrecioUnitario);
+        // Cada línea se redondea como lo hará la factura, para que esta regularice el mismo importe.
+        var lineasContables = recepciones
+            .Select(r => (Linea: pedido.Lineas.Single(l => l.Id == r.LineaPedidoId), r.Cantidad))
+            .Select(x => new LineaContabilizable(x.Linea.ProductoId, Redondeo.Dos(x.Cantidad * x.Linea.PrecioUnitario)))
+            .ToList();
+        var baseAlbaran = lineasContables.Sum(l => l.Base);
         if (baseAlbaran > 0m)
         {
-            // Con la cuenta de gasto de las condiciones del proveedor en la empresa, si la fijan (la misma que usará su factura).
+            // Con el tipo del proveedor y la cuenta de gasto de sus condiciones en la empresa (las mismas que usará su factura).
             var cuentaGasto = pedido.ProveedorId is { } provId && _condiciones is not null
                 ? (await _condiciones.ProveedorAsync(empresaId, provId, ct).ConfigureAwait(false))?.CuentaGasto
                 : null;
+            var tipoProveedor = pedido.ProveedorId is { } fichaId ? (await _proveedores.ObtenerAsync(fichaId, ct).ConfigureAwait(false))?.Tipo : null;
             _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
                 SentidoContable.Compra, OrigenesContabilizacion.AlbaranCompra, albaran.Valor.Id, albaran.Valor.NumeroCompleto,
-                pedido.ProveedorId, pedido.ProveedorTexto, fecha, baseAlbaran, "IVA21", 0m, 0m, 0m, baseAlbaran, CuentaResultado: cuentaGasto));
+                pedido.ProveedorId, pedido.ProveedorTexto, fecha, baseAlbaran, Impuesto.IvaGeneral.Codigo, 0m, 0m, 0m, baseAlbaran, TipoTercero: tipoProveedor,
+                CuentaResultado: cuentaGasto, Lineas: RepartoContable.Agrupar(lineasContables)));
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -748,11 +757,11 @@ public sealed class FacturarPedido
         var fecha = comando.FechaFactura ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         foreach (var grupo in reparto.Valor)
         {
-            // Base de lo facturado que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese
+            // El reparto por artículos lleva lo que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese
             // importe ya se reconoció contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto
             // (si no, se ignora).
             var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto, fecha, grupo.Base,
-                grupo.CodigoIva, comando.PorcentajeIrpf, grupo.BaseRecibida, NumeroFactura: comando.NumeroFacturaProveedor);
+                grupo.CodigoIva, comando.PorcentajeIrpf, NumeroFactura: comando.NumeroFacturaProveedor, Lineas: grupo.Reparto);
             var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
             if (contabilizado.EsFallo)
             {

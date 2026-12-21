@@ -1,0 +1,226 @@
+// Cuentas contables de un artículo o una familia en la empresa activa: de cada uso (ventas, compras y sus devoluciones),
+// una general y las excepciones para un tipo de cliente o proveedor. Lo que falta se hereda de la familia más cercana.
+import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { api } from "./cliente";
+import { sesion } from "./sesion";
+
+export type UsoCuenta = "Ventas" | "DevolucionVentas" | "Compras" | "DevolucionCompras";
+
+export interface CuentaContable {
+  uso: UsoCuenta;
+  /** Tipo de cliente o proveedor para el que es; null = para todos. */
+  tipoTercero: string | null;
+  cuenta: string;
+}
+export interface CuentaHeredada extends CuentaContable {
+  /** Quién la pone: una familia, o la plantilla de la variante. */
+  origen: string;
+}
+export interface CuentasContables {
+  cuentas: CuentaContable[];
+  heredadas: CuentaHeredada[];
+}
+/** Cuenta para elegir: del plan de la empresa o del PGC (esas se dan de alta al contabilizar). */
+export interface CuentaElegible {
+  codigo: string;
+  nombre: string;
+  enPlan: boolean;
+}
+
+export interface UsoContable {
+  valor: UsoCuenta;
+  nombre: string;
+  lado: "cliente" | "proveedor";
+  /** Uso cuya cuenta lleva si no tiene la suya (una devolución, la de la venta o la compra). */
+  siNo?: UsoCuenta;
+  /** Grupos del PGC de los que se propone cuenta, por orden. */
+  grupos: string;
+}
+export const USOS_CUENTA: UsoContable[] = [
+  { valor: "Ventas", nombre: "Ventas", lado: "cliente", grupos: "7" },
+  { valor: "DevolucionVentas", nombre: "Devoluciones de ventas", lado: "cliente", siNo: "Ventas", grupos: "7" },
+  { valor: "Compras", nombre: "Compras", lado: "proveedor", grupos: "632" },
+  { valor: "DevolucionCompras", nombre: "Devoluciones de compras", lado: "proveedor", siNo: "Compras", grupos: "632" },
+];
+export const usoContable = (uso: UsoCuenta) => USOS_CUENTA.find((u) => u.valor === uso) as UsoContable;
+
+/** Una fila del formulario: la general de su uso o una excepción para un tipo. */
+export interface FilaCuentaContable {
+  clave: string;
+  uso: UsoCuenta;
+  excepcion: boolean;
+  tipoTercero: string;
+  cuenta: string;
+}
+
+let claves = 0;
+export const filaExcepcion = (uso: UsoCuenta, tipoTercero = "", cuenta = ""): FilaCuentaContable => ({ clave: `c${++claves}`, uso, excepcion: true, tipoTercero, cuenta });
+
+/** Las filas del formulario: la general de cada uso (aunque esté vacía) y, debajo, sus excepciones. */
+export function filasCuentas(cuentas: CuentaContable[]): FilaCuentaContable[] {
+  return USOS_CUENTA.flatMap((u) => {
+    const suyas = cuentas.filter((c) => c.uso === u.valor);
+    const general = suyas.find((c) => !c.tipoTercero);
+    return [
+      { clave: u.valor, uso: u.valor, excepcion: false, tipoTercero: "", cuenta: general?.cuenta ?? "" },
+      ...suyas.filter((c) => c.tipoTercero).map((c) => filaExcepcion(u.valor, c.tipoTercero ?? "", c.cuenta)),
+    ];
+  });
+}
+
+/** Lo que se guarda: las filas con algo escrito. */
+export const cuerpoCuentas = (filas: FilaCuentaContable[]): CuentaContable[] =>
+  filas
+    .filter((f) => f.cuenta.trim() || (f.excepcion && f.tipoTercero))
+    .map((f) => ({ uso: f.uso, tipoTercero: f.excepcion ? f.tipoTercero : null, cuenta: f.cuenta.trim() }));
+
+/** Qué falta o sobra en las filas, o null si se pueden guardar. */
+export function revisarCuentas(filas: FilaCuentaContable[]): string | null {
+  const vistas = new Set<string>();
+  for (const f of filas) {
+    const cuenta = f.cuenta.trim();
+    const que = usoContable(f.uso).nombre.toLowerCase();
+    if (f.excepcion && !f.tipoTercero && cuenta) return `Elige para qué tipo es la cuenta ${cuenta} de ${que}, o quítala.`;
+    if (f.excepcion && f.tipoTercero && !cuenta) return `Indica la cuenta de ${que} para «${f.tipoTercero}», o quita la fila.`;
+    if (!cuenta) continue;
+    if (!/^\d{3,12}$/.test(cuenta)) return `La cuenta de ${que} «${cuenta}» no es válida: han de ser de 3 a 12 dígitos.`;
+    const clave = `${f.uso}|${f.tipoTercero.toLowerCase()}`;
+    if (vistas.has(clave)) return `Hay dos cuentas de ${que} para «${f.tipoTercero}»: deja solo una.`;
+    vistas.add(clave);
+  }
+  return null;
+}
+
+/** Lo que hereda quien cuelga de esta familia: las cuentas de ella y las que ella misma hereda. */
+export function heredadasDe(origen: string, c: CuentasContables): CuentaHeredada[] {
+  const propias = c.cuentas.map((x) => ({ ...x, origen }));
+  return [...propias, ...c.heredadas.filter((h) => !propias.some((p) => p.uso === h.uso && p.tipoTercero === h.tipoTercero))];
+}
+
+/**
+ * Las excepciones que llegan de la familia y se aplican aquí: una cuenta general propia va por delante de todas las de la
+ * familia, y una excepción propia, por delante de la de su mismo tipo.
+ */
+export function excepcionesHeredadas(filas: FilaCuentaContable[], heredadas: CuentaHeredada[], uso: UsoCuenta): CuentaHeredada[] {
+  const suyas = filas.filter((f) => f.uso === uso && f.cuenta.trim());
+  if (suyas.some((f) => !f.excepcion)) return [];
+  return heredadas.filter((h) => h.uso === uso && h.tipoTercero && !suyas.some((f) => f.tipoTercero.toLowerCase() === h.tipoTercero?.toLowerCase()));
+}
+
+/** Nombre de una cuenta y si se dará de alta al contabilizar (también el de la cuenta de la que cuelga). */
+export function describirCuenta(codigo: string, plan: CuentaElegible[]): { nombre: string; nueva: boolean } | null {
+  const suya = plan.find((c) => c.codigo === codigo);
+  if (suya) return { nombre: suya.nombre, nueva: !suya.enPlan };
+  const madre = plan.filter((c) => codigo.startsWith(c.codigo)).sort((a, b) => b.codigo.length - a.codigo.length)[0];
+  return madre ? { nombre: `${madre.nombre} (${madre.codigo})`, nueva: true } : null;
+}
+
+interface TipoTercero { id: string; nombre: string; ambito: string; activo?: boolean }
+
+interface Opciones {
+  recurso: "productos" | "familias";
+  /** Artículo o familia; sin él (un alta) solo se ve lo que heredará. */
+  id?: string;
+  /** En un alta copiada, de quién se copian las cuentas. */
+  copiaDe?: string;
+  /** Familia de la que hereda en el formulario, y la que tiene guardada (si cambia, cambia lo que se hereda). */
+  familia?: { id: string; nombre: string };
+  familiaGuardada?: string | null;
+  permiso?: string;
+}
+
+/** Estado de las cuentas contables de una ficha de artículo o familia: lo leído, lo escrito y cómo se guarda. */
+export function useCuentasContables({ recurso, id, copiaDe, familia, familiaGuardada, permiso = "producto.gestionar" }: Opciones) {
+  const [leidas, setLeidas] = useState<CuentasContables | null>(null);
+  const [fallo, setFallo] = useState(false);
+  const [filas, setFilasLeidas] = useState<FilaCuentaContable[]>(() => filasCuentas([]));
+  // Lo escrito se conserva aunque lleguen las cuentas después (un alta cuyo guardado falló a medias, una lectura lenta).
+  const editado = useRef(false);
+  const [deFamilia, setDeFamilia] = useState<CuentaHeredada[]>([]);
+  const [plan, setPlan] = useState<CuentaElegible[]>([]);
+  const [tipos, setTipos] = useState<TipoTercero[]>([]);
+
+  useEffect(() => {
+    if (sesion.tienePermiso("contabilidad.leer")) {
+      api.get<CuentaElegible[]>("/contabilidad/cuentas-articulo").then((l) => setPlan(Array.isArray(l) ? l : [])).catch(() => setPlan([]));
+    }
+    api.get<TipoTercero[]>("/tipos-tercero").then((l) => setTipos(Array.isArray(l) ? l : [])).catch(() => setTipos([]));
+  }, []);
+
+  useEffect(() => {
+    setFallo(false);
+    if (!id) return;
+    let vigente = true;
+    api.get<CuentasContables>(`/${recurso}/${id}/cuentas`)
+      .then((c) => {
+        if (!vigente || !Array.isArray(c?.cuentas)) return;
+        setLeidas(c);
+        if (!editado.current) setFilasLeidas(filasCuentas(c.cuentas));
+      })
+      .catch(() => vigente && setFallo(true));
+    return () => {
+      vigente = false;
+    };
+  }, [recurso, id]);
+
+  useEffect(() => {
+    if (id || !copiaDe) return;
+    let vigente = true;
+    api.get<CuentasContables>(`/${recurso}/${copiaDe}/cuentas`)
+      .then((c) => {
+        if (!vigente || editado.current || !c?.cuentas?.length) return;
+        editado.current = true;
+        setFilasLeidas(filasCuentas(c.cuentas));
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [recurso, id, copiaDe]);
+
+  // Con la familia guardada, lo que se hereda ya viene con las cuentas; con otra (o en un alta), se lee de ella.
+  const otraFamilia = !id || (familia?.id ?? "") !== (familiaGuardada ?? "");
+  const familiaId = familia?.id;
+  const familiaNombre = familia?.nombre ?? "";
+  useEffect(() => {
+    setDeFamilia([]);
+    if (!otraFamilia || !familiaId) return;
+    let vigente = true;
+    api.get<CuentasContables>(`/familias/${familiaId}/cuentas`)
+      .then((c) => vigente && Array.isArray(c?.cuentas) && setDeFamilia(heredadasDe(familiaNombre, c)))
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [otraFamilia, familiaId, familiaNombre]);
+
+  const cambia = JSON.stringify(cuerpoCuentas(filas)) !== JSON.stringify(cuerpoCuentas(filasCuentas(leidas?.cuentas ?? [])));
+
+  return {
+    filas,
+    setFilas(filas: SetStateAction<FilaCuentaContable[]>) {
+      editado.current = true;
+      setFilasLeidas(filas);
+    },
+    heredadas: otraFamilia ? deFamilia : leidas?.heredadas ?? [],
+    plan,
+    tipos,
+    fallo,
+    /** Aún no se sabe qué cuentas tiene: no se enseñan ni se pueden cambiar. */
+    cargando: !!id && !leidas && !fallo,
+    puede: sesion.tienePermiso(permiso),
+    cambia,
+    revisar: () => (cambia ? revisarCuentas(filas) : null),
+    /** Guarda las cuentas del artículo o familia ya guardado, si algo cambió. */
+    async guardar(idGuardado: string) {
+      if (!cambia) return;
+      const c = await api.put<CuentasContables>(`/${recurso}/${idGuardado}/cuentas`, { cuentas: cuerpoCuentas(filas) });
+      if (Array.isArray(c?.cuentas)) {
+        editado.current = false;
+        setLeidas(c);
+        setFilasLeidas(filasCuentas(c.cuentas));
+      }
+    },
+  };
+}
+export type EstadoCuentasContables = ReturnType<typeof useCuentasContables>;

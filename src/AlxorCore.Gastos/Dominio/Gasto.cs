@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
@@ -95,6 +96,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Centro de coste al que se imputa el gasto (dimensión analítica). Null = sin centro.</summary>
     public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>
+    /// La base repartida por artículos (la factura de un pedido de compra), para contabilizar cada línea en su cuenta y
+    /// regularizar lo ya reconocido con los albaranes. Se guarda con el gasto porque, si espera una aprobación, se
+    /// contabiliza después. Vacía en los gastos corrientes.
+    /// </summary>
+    public IReadOnlyList<LineaContabilizable> RepartoContable { get; private set; } = [];
 
     public string Concepto { get; private set; }
 
@@ -408,6 +416,23 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// <summary>Imputa el gasto a un centro de coste (dimensión analítica). Null/vacío = sin centro.</summary>
     public void EstablecerCentroCoste(Guid? centroCosteId) =>
         CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+
+    /// <summary>
+    /// Fija el reparto de la base por artículos; sus bases han de sumar la del gasto. Sin líneas, el gasto va entero a una
+    /// cuenta.
+    /// </summary>
+    public Resultado EstablecerReparto(IReadOnlyList<LineaContabilizable>? lineas)
+    {
+        var reparto = Nucleo.Aplicacion.RepartoContable.Agrupar(lineas ?? []);
+        if (reparto.Count > 0 && reparto.Sum(l => l.Base) != BaseImponible)
+        {
+            return Resultado.Fallo(Error.Validacion("gasto.reparto_descuadrado",
+                $"Las líneas suman {reparto.Sum(l => l.Base):0.00} y la base del gasto es {BaseImponible:0.00}: han de coincidir."));
+        }
+
+        RepartoContable = reparto;
+        return Resultado.Ok();
+    }
 
     /// <summary>
     /// Modifica los datos <b>no contables</b> del gasto (concepto, fecha, proveedor). Los importes

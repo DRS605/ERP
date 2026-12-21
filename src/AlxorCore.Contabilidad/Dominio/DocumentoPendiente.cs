@@ -26,6 +26,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
 {
     private DocumentoPendiente(Guid id) : base(id, Guid.Empty)
     {
+        Lineas = [];
         OrigenTipo = null!;
         Referencia = null!;
         TerceroNombre = null!;
@@ -50,7 +51,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         PorcentajeIrpf = d.PorcentajeIrpf;
         RetencionIrpf = d.RetencionIrpf;
         Total = d.Total;
-        BaseReconocidaPendiente = d.BaseReconocidaPendiente;
+        CuotaIgic = d.CuotaIgic;
+        Lineas = d.Lineas is { Count: > 0 } lineas ? lineas.ToList() : [];
+        BaseReconocidaPendiente = Lineas.Count > 0 ? Lineas.Sum(l => l.BaseReconocida) : d.BaseReconocidaPendiente;
         ProductoId = d.ProductoId;
         Familia = d.Familia is null ? null : Recortar(d.Familia, LongitudMaximaClasificacion);
         TipoTercero = d.TipoTercero is null ? null : Recortar(d.TipoTercero, LongitudMaximaClasificacion);
@@ -86,6 +89,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     /// <summary>Recargo de equivalencia repercutido (incluido en <see cref="Total"/>).</summary>
     public decimal CuotaRecargo { get; private set; }
 
+    /// <summary>Parte de <see cref="CuotaIva"/> que es IGIC: va a sus propias cuentas.</summary>
+    public decimal CuotaIgic { get; private set; }
+
     public decimal PorcentajeIrpf { get; private set; }
 
     public decimal RetencionIrpf { get; private set; }
@@ -99,6 +105,12 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public decimal BaseReconocidaPendiente { get; private set; }
 
+    /// <summary>
+    /// La base repartida por artículos, para llevar cada línea a su cuenta. Vacía en los documentos sin artículos y en los
+    /// anteriores al reparto: su base va entera a una cuenta.
+    /// </summary>
+    public IReadOnlyList<LineaContabilizable> Lineas { get; private set; }
+
     public Guid? ProductoId { get; private set; }
 
     /// <summary>Familia del artículo (si aplica), para elegir la cuenta contable.</summary>
@@ -108,10 +120,14 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     public string? TipoTercero { get; private set; }
 
     /// <summary>
-    /// Cuenta de gasto o ingreso fijada para este documento (la de las condiciones del proveedor en la empresa, o la
-    /// que ponga el contable): manda sobre las reglas de contabilización. Null = la de las reglas.
+    /// Cuenta de gasto o ingreso de este documento: la de las condiciones del proveedor en la empresa o la que ponga el
+    /// contable (<see cref="CuentaManual"/>). La del proveedor cubre las líneas cuyo artículo y familias no tienen cuenta;
+    /// la del contable, todo el documento. Null = la de los artículos o las reglas.
     /// </summary>
     public string? CuentaResultado { get; private set; }
+
+    /// <summary>El contable fijó <see cref="CuentaResultado"/> para este documento: toda la base va a ella.</summary>
+    public bool CuentaManual { get; private set; }
 
     public EstadoContabilizacion Estado { get; private set; }
 
@@ -156,8 +172,8 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>
-    /// Fija la cuenta de gasto o ingreso de este documento (null o vacía = la de las reglas de contabilización). Solo
-    /// mientras está pendiente; que exista en el plan lo comprueba quien la cambia.
+    /// Fija la cuenta de gasto o ingreso de este documento, para toda su base (null o vacía = la de sus artículos o la de
+    /// las reglas de contabilización). Solo mientras está pendiente; que exista en el plan lo comprueba quien la cambia.
     /// </summary>
     public Resultado CambiarCuentaResultado(string? cuenta)
     {
@@ -174,6 +190,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         }
 
         CuentaResultado = codigo;
+        CuentaManual = codigo is not null;
         return Resultado.Ok();
     }
 

@@ -4,6 +4,7 @@ import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { PendientesContables } from "../components/PendientesContables";
 
 interface Apunte { id: string; cuentaCodigo: string; concepto: string | null; debe: number; haber: number; }
 interface Asiento { id: string; ejercicio: number; numero: number; fecha: string; concepto: string; origen: string; total: number; apuntes: Apunte[]; }
@@ -16,7 +17,7 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 
 export function Contabilidad() {
   const toast = useToast();
-  const [tab, setTab] = useState<"diario" | "cuentas">("diario");
+  const [tab, setTab] = useState<"diario" | "cuentas" | "pendientes">("diario");
   const [diario, setDiario] = useState<Asiento[] | null>(null);
   const [cuentas, setCuentas] = useState<Cuenta[] | null>(null);
   const [error, setError] = useState("");
@@ -93,6 +94,7 @@ export function Contabilidad() {
         <div style={{ display: "flex", gap: 8 }}>
           <button className={tab === "diario" ? "btn small" : "btn small secondary"} onClick={() => setTab("diario")}>Diario</button>
           <button className={tab === "cuentas" ? "btn small" : "btn small secondary"} onClick={() => setTab("cuentas")}>Plan de cuentas</button>
+          <button className={tab === "pendientes" ? "btn small" : "btn small secondary"} onClick={() => setTab("pendientes")}>Pendientes</button>
           <button className="btn small" onClick={abrirNuevo}>+ Nuevo asiento</button>
         </div>
       </div>
@@ -112,6 +114,8 @@ export function Contabilidad() {
           </div>
         )
       )}
+
+      {tab === "pendientes" && <PendientesContables onContabilizado={cargar} />}
 
       {asiento && (
         <Modal titulo={`Asiento ${asiento.numero} · ${fecha(asiento.fecha)}`} onCerrar={() => setAsiento(null)}>

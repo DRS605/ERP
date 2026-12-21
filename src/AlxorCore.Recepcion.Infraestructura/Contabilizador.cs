@@ -29,7 +29,8 @@ internal sealed class ContabilizadorGastos : IContabilizador
             PorcentajeIrpf: datos.PorcentajeIrpf,
             Fecha: datos.Fecha,
             NumeroFacturaProveedor: datos.NumeroFactura,
-            ProveedorNif: datos.ProveedorNif);
+            ProveedorNif: datos.ProveedorNif,
+            Lineas: datos.Lineas);
 
         var resultado = await _registrarGasto.EjecutarAsync(empresaId, comando, solicitanteUsuarioId, ct).ConfigureAwait(false);
         return resultado.EsFallo

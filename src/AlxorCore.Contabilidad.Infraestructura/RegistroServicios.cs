@@ -84,6 +84,8 @@ public static class RegistroServicios
         servicios.AddScoped<GuardarReglaContabilizacion>();
         servicios.AddScoped<EliminarReglaContabilizacion>();
         servicios.AddScoped<PosterDocumento>();
+        servicios.AddScoped<ProponerAsientoPendiente>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaPlanContable, ConsultaPlanContable>();
         servicios.AddScoped<EncolarDocumento>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IColaContabilizacion>(sp => sp.GetRequiredService<EncolarDocumento>());
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IReversionContable, ReversionDocumento>();

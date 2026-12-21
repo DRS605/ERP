@@ -17,6 +17,8 @@ import { cantidadCon, useUnidades } from "../lib/unidades";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
+import { CuentasContables } from "../components/CuentasContables";
+import { useCuentasContables } from "../lib/cuentasContables";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 
 interface Props {
@@ -41,7 +43,7 @@ const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => (Array.isArra
 
 /**
  * Ficha del artículo: identificación (código único, clase, descripciones, alias, usos e imagen), precios con margen y PVP,
- * fiscal (IVA de venta y de compra, recargo), unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
+ * fiscal (IVA de venta y de compra, recargo), cuentas contables en la empresa, unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
  * y notas. Es la misma en la interfaz React y en el marco de la clásica.
  */
 export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, onCambio, onAbrirArticulo, onDuplicar, pestana }: Props) {
@@ -128,6 +130,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
 
   // Un artículo nuevo sin IVA elegido toma el de su familia o, sin él, el general de la empresa.
   const familia = familias.find((f) => f.id === form.familiaId);
+  const contables = useCuentasContables({ recurso: "productos", id, copiaDe: copiaDe?.id, familia, familiaGuardada: editando?.familiaId });
   const ivaVenta = form.codigoIva || familia?.codigoIvaEfectivo || general;
   const ivaPropuesto = editando ? undefined : familia?.codigoIvaEfectivo ? `El de la familia (${familia.codigoIvaEfectivo})` : `El general de la empresa (${general})`;
   const porcentajeIva = impuestos.find((i) => i.codigo === ivaVenta)?.porcentaje ?? editando?.porcentajeIva ?? 21;
@@ -164,6 +167,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       { referencia: "datos", familia: "datos", proveedor: "proveedores", codigo_barras: "unidades" },
     );
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
+    const falloCuentas = contables.revisar();
+    if (falloCuentas) throw new ErrorFicha(falloCuentas, "contabilidad");
     const falloAdicionales = adicionales.revisar();
     if (falloAdicionales) throw new ErrorFicha(falloAdicionales.mensaje, falloAdicionales.pestana);
 
@@ -180,7 +185,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       throw new ErrorFicha(mensaje, pestanaArticulo(mensaje));
     }
 
-    // Reposición, proveedores, composición y datos adicionales van aparte: si falla uno, la ficha queda guardada y abierta para corregirlo.
+    // Reposición, proveedores, composición, cuentas y datos adicionales van aparte: si falla uno, la ficha queda guardada y abierta para corregirlo.
     const idGuardado = guardado?.id ?? editando?.id;
     const pasos: [() => Promise<unknown>, string, string][] = [];
     if (idGuardado) {
@@ -194,6 +199,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           "su composición",
         ]);
       }
+      pasos.push([() => contables.guardar(idGuardado), "contabilidad", "sus cuentas contables"]);
       pasos.push([() => adicionales.guardar(idGuardado), "adicionales", "sus datos adicionales"]);
     }
     for (const [paso, pestanaPaso, que] of pasos) {
@@ -374,6 +380,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       titulo: "Fiscal",
       contenido: <FiscalArticulo form={form} onForm={setForm} impuestos={impuestos} familia={familia} nuevo={!editando} ivaVenta={ivaVenta} vacioVenta={ivaPropuesto} />,
     },
+    { id: "contabilidad", titulo: "Contabilidad", contenido: <CuentasContables estado={contables} /> },
     {
       id: "unidades",
       titulo: "Unidades y logística",

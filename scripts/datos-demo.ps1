@@ -122,6 +122,11 @@ $familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS
 $familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM" }).id
 # Los articulos nuevos de esta familia toman el IVA del 4 % sin escribirlo.
 $familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones"; codigo = "LIB"; codigoIvaDefecto = "IVA4" }).id
+# Cuentas contables de la empresa: las subfamilias y los articulos heredan las de su familia, y los libros tienen una
+# cuenta propia para lo que se vende a la Administracion. Las que no estan en el plan se dan de alta al contabilizar.
+function Cuenta($uso, $cuenta, $tipo = $null) { @{ uso = $uso; tipoTercero = $tipo; cuenta = $cuenta } }
+$null = Call PUT "/familias/$($familias['servicios'])/cuentas" @{ cuentas = @((Cuenta "Ventas" "705")) }
+$null = Call PUT "/familias/$($familias['formacion'])/cuentas" @{ cuentas = @((Cuenta "Ventas" "70501")) }
 # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
 # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibira sus facturas de comisiones. El agente
 # gana la comision cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
@@ -153,6 +158,10 @@ foreach ($t in @(
 }
 $null = Call PUT "/tipos-tercero/$($tipos['MIN'])" @{ activo = $false }
 Paso "$($tipos.Count) tipos (uno para clientes y proveedores, uno desactivado)"
+$null = Call PUT "/familias/$($familias['libros'])/cuentas" @{ cuentas = @(
+    (Cuenta "Ventas" "700"), (Cuenta "Ventas" "70001" "Administracion publica"), (Cuenta "DevolucionVentas" "708"),
+    (Cuenta "Compras" "600"), (Cuenta "DevolucionCompras" "608")) }
+Paso "Cuentas contables de 3 familias: servicios (705), formacion (70501) y libros (700/600, sus devoluciones y otra para la Administracion)"
 
 # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
 Write-Host "Clientes"
@@ -330,10 +339,12 @@ $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100;
 # Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
+$null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600")) }
+$null = Call PUT "/productos/$caja/cuentas" @{ cuentas = @((Cuenta "Compras" "602")) }
 $null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
 $null = Call POST "/productos/$antiguo/baja"
-Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja"
+Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables)"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month

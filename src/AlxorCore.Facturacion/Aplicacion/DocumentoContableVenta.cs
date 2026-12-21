@@ -1,0 +1,70 @@
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>Lo que Contabilidad necesita de una factura, un ticket, una rectificativa o un albarán de venta.</summary>
+internal static class DocumentoContableVenta
+{
+    /// <param name="datos">
+    /// Las líneas con las que se emitió la factura, en su orden: de ellas sale lo ya entregado con albarán de cada una
+    /// (también de las que no son de un artículo, que no guardan esa cantidad porque no mueven almacén).
+    /// </param>
+    public static DocumentoContabilizable DeFactura(Factura f, string origen, Guid? clienteId, string? tipoCliente, IReadOnlyList<NuevaLinea>? datos = null) => new(
+        SentidoContable.Venta, origen, f.Id, f.NumeroCompleto, clienteId, f.ClienteNombre, f.FechaEmision,
+        f.BaseImponible, CodigoIva(f), f.CuotaIva, f.PorcentajeIrpf, f.RetencionIrpf, f.Total, TipoTercero: tipoCliente,
+        CuotaRecargo: f.RecargoTotal, Lineas: RepartoContable.Agrupar(Reparto(f, datos)), CuotaIgic: CuotaIgic(f));
+
+    /// <summary>La diferencia rectificativa − original, artículo a artículo; null si no cambia ningún importe.</summary>
+    public static DocumentoContabilizable? DeRectificativa(Factura r, Factura original, string? tipoCliente)
+    {
+        var baseImponible = r.BaseImponible - original.BaseImponible;
+        var cuotaIva = r.CuotaIva - original.CuotaIva;
+        var recargo = r.RecargoTotal - original.RecargoTotal;
+        var retencion = r.RetencionIrpf - original.RetencionIrpf;
+        var total = r.Total - original.Total;
+        var lineas = RepartoContable.Diferencia(Reparto(r), Reparto(original));
+        if (baseImponible == 0m && cuotaIva == 0m && recargo == 0m && retencion == 0m && total == 0m && lineas.Count == 0)
+        {
+            return null;
+        }
+
+        return new DocumentoContabilizable(
+            SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, r.Id,
+            $"{r.NumeroCompleto} (rect. {original.NumeroCompleto})", r.ClienteId, r.ClienteNombre, r.FechaEmision,
+            baseImponible, CodigoIva(r), cuotaIva, r.PorcentajeIrpf, retencion, total, TipoTercero: tipoCliente,
+            CuotaRecargo: recargo, Lineas: lineas, CuotaIgic: CuotaIgic(r) - CuotaIgic(original));
+    }
+
+    /// <summary>
+    /// El albarán, valorado línea a línea con los precios del pedido; null si lo entregado no tiene importe. Cada línea se
+    /// redondea como lo hará la factura, para que esta regularice el mismo importe.
+    /// </summary>
+    public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, PedidoVenta pedido, IEnumerable<(Guid LineaPedidoId, decimal Cantidad)> entregas, string? tipoCliente)
+    {
+        var lineas = entregas
+            .Select(e => (Linea: pedido.Lineas.Single(l => l.Id == e.LineaPedidoId), e.Cantidad))
+            .Select(x => (x.Linea, Importe: Redondeo.Dos(x.Cantidad * x.Linea.PrecioUnitario * (1m - (x.Linea.PorcentajeDescuento / 100m)))))
+            .ToList();
+        var total = lineas.Sum(l => l.Importe);
+        return total <= 0m
+            ? null
+            : new DocumentoContabilizable(
+                SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.Id, albaran.NumeroCompleto,
+                pedido.ClienteId, pedido.ClienteNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
+                Lineas: RepartoContable.Agrupar(lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, l.Importe))));
+    }
+
+    private static string CodigoIva(Factura f) => f.Lineas.Count > 0 ? f.Lineas[0].CodigoIva : Impuesto.IvaGeneral.Codigo;
+
+    private static decimal CuotaIgic(Factura f) => f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
+
+    // Un abono, un descuento de documento o el pronto pago son líneas sin artículo y en negativo.
+    private static IEnumerable<LineaContabilizable> Reparto(Factura f, IReadOnlyList<NuevaLinea>? datos = null) =>
+        f.Lineas.Select((l, i) => new LineaContabilizable(l.ProductoId, l.Base, Reconocida(l, datos is not null && i < datos.Count ? datos[i].CantidadEntregada : 0m),
+            Descuento: l.ProductoId is null && l.Base < 0m));
+
+    private static decimal Reconocida(LineaFactura l, decimal entregada) =>
+        entregada <= 0m || l.Base <= 0m ? 0m : Math.Min(l.Base, Redondeo.Dos(entregada * l.PrecioUnitario * (1m - (l.PorcentajeDescuento / 100m))));
+}

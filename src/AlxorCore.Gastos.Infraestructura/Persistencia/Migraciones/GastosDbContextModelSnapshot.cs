@@ -134,6 +134,13 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("proveedor_texto");
 
+                    b.Property<string>("RepartoContable")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reparto_contable")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<decimal>("RetencionIrpf")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("retencion_irpf");

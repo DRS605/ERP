@@ -86,6 +86,11 @@ public static class RegistroServicios
         servicios.AddScoped<ListarFamilias>();
         servicios.AddScoped<ListarArbolFamilias>();
 
+        servicios.AddScoped<RepositorioCuentasArticulo>();
+        servicios.AddScoped<IRepositorioCuentasArticulo>(sp => sp.GetRequiredService<RepositorioCuentasArticulo>());
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICuentasArticulo>(sp => sp.GetRequiredService<RepositorioCuentasArticulo>());
+        servicios.AddScoped<CuentasDeArticulo>();
+
         servicios.AddScoped<IRepositorioTarifas, RepositorioTarifas>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa, AdaptadorPrecioTarifa>();
         servicios.AddScoped<ListarTarifas>();

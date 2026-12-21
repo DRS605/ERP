@@ -62,7 +62,6 @@ public sealed record EmitirFacturaComando(
     PortesFactura? Portes = null,
     decimal? DescuentoProntoPago = null,
     bool OmitirCargosDefecto = false,
-    decimal BaseReconocidaPendiente = 0m,
     [property: System.Text.Json.Serialization.JsonIgnore] Guid? PedidoOrigenId = null);
 
 /// <summary>
@@ -538,22 +537,10 @@ public sealed class EmitirFactura
 
         // Bandeja de salida (outbox): el documento a contabilizar se encola en la MISMA transacción que
         // la factura, de modo que "emitir factura" y "encolar su contabilización" son atómicos (ninguna
-        // factura queda sin su documento a contabilizar, ni al revés). La familia (del primer artículo)
-        // y el tipo de cliente permiten aplicar las reglas de cuenta.
+        // factura queda sin su documento a contabilizar, ni al revés). Va repartida por artículos, para que
+        // cada línea entre en la cuenta del suyo, y con lo que ya se reconoció al entregarla.
         var f = factura.Valor;
-        var codigoIva = f.Lineas.Count > 0 ? f.Lineas[0].CodigoIva : "IVA21";
-        var productoId = f.Lineas.FirstOrDefault(l => l.ProductoId is not null)?.ProductoId;
-        string? familia = null;
-        if (productoId is { } pid)
-        {
-            var producto = await _productos.ObtenerAsync(pid, ct).ConfigureAwait(false);
-            familia = producto?.Familia;
-        }
-
-        _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre,
-            f.FechaEmision, f.BaseImponible, codigoIva, f.CuotaIva, f.PorcentajeIrpf, f.RetencionIrpf, f.Total, productoId, familia, cliente.Tipo,
-            comando.BaseReconocidaPendiente, f.RecargoTotal));
+        _encolarSalida.Contabilizacion(empresaId, DocumentoContableVenta.DeFactura(f, OrigenesContabilizacion.FacturaVenta, f.ClienteId, cliente.Tipo, lineas));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 

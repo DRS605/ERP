@@ -70,6 +70,24 @@ public sealed class ReglaContabilizacionTests
         (await Resolver(resolver, SentidoContable.Venta, null, "Profesional")).Should().Be(PlanBasico.CuentaVentas);
     }
 
-    private static Task<string> Resolver(ResolverCuentasReglas r, SentidoContable s, string? fam, string? tipo) =>
-        r.CuentaResultadoAsync(Empresa, s, fam, tipo);
+    [Fact]
+    public async Task Una_regla_de_familia_vale_para_sus_subfamilias_y_gana_la_mas_cercana()
+    {
+        var resolver = new ResolverCuentasReglas(new RepoFake(new[]
+        {
+            Regla(SentidoContable.Venta, "Bebidas", null, "700"),
+            Regla(SentidoContable.Venta, "Vinos", null, "701"),
+            Regla(SentidoContable.Venta, "Bebidas", "Mayorista", "702"),
+        }));
+        async Task<string> DeAsync(string? tipo, params string[] familias) => (await resolver.ResolverAsync(new PeticionCuenta(
+            Empresa, SentidoContable.Venta, tipo, familias.Select(f => new NivelCuentasArticulo(f, false, [])).ToList()))).Cuenta;
+
+        (await DeAsync(null, "Refrescos", "Bebidas")).Should().Be("700", "Refrescos cuelga de Bebidas");
+        (await DeAsync("Mayorista", "Refrescos", "Bebidas")).Should().Be("702");
+        (await DeAsync("Mayorista", "Vinos", "Bebidas")).Should().Be("701", "la regla de su propia familia va antes que la de la familia madre");
+        (await DeAsync(null, "Limpieza")).Should().Be(PlanBasico.CuentaVentas);
+    }
+
+    private static async Task<string> Resolver(ResolverCuentasReglas r, SentidoContable s, string? fam, string? tipo) =>
+        (await r.ResolverAsync(new PeticionCuenta(Empresa, s, tipo, fam is null ? [] : [new NivelCuentasArticulo(fam, false, [])]))).Cuenta;
 }

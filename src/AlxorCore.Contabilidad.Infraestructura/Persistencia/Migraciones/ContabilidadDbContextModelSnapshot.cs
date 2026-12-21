@@ -218,10 +218,22 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<bool>("CuentaManual")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cuenta_manual");
+
                     b.Property<string>("CuentaResultado")
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("cuenta_resultado");
+
+                    b.Property<decimal>("CuotaIgic")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("cuota_igic");
 
                     b.Property<decimal>("CuotaIva")
                         .HasColumnType("numeric(14,2)")
@@ -255,6 +267,13 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                     b.Property<DateOnly>("FechaRegistro")
                         .HasColumnType("date")
                         .HasColumnName("fecha_registro");
+
+                    b.Property<string>("Lineas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lineas")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<Guid>("OrigenId")
                         .HasColumnType("uuid")

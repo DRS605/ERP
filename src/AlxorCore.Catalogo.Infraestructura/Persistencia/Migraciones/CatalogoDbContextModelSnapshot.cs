@@ -66,6 +66,66 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("caracteristica", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CuentaArticulo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Cuenta")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("cuenta");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<string>("TipoTercero")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasDefaultValue("")
+                        .HasColumnName("tipo_tercero");
+
+                    b.Property<string>("Uso")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("uso");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamiliaId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("EmpresaId", "FamiliaId", "Uso", "TipoTercero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cuenta_articulo_familia")
+                        .HasFilter("familia_id IS NOT NULL");
+
+                    b.HasIndex("EmpresaId", "ProductoId", "Uso", "TipoTercero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cuenta_articulo_producto")
+                        .HasFilter("producto_id IS NOT NULL");
+
+                    b.ToTable("cuenta_articulo", "catalogo", t =>
+                        {
+                            t.HasCheckConstraint("ck_cuenta_articulo_dueno", "(producto_id IS NULL) <> (familia_id IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.ExistenciaSimple", b =>
                 {
                     b.Property<Guid>("Id")
@@ -131,16 +191,6 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
-
-                    b.Property<string>("CuentaCompras")
-                        .HasMaxLength(15)
-                        .HasColumnType("character varying(15)")
-                        .HasColumnName("cuenta_compras");
-
-                    b.Property<string>("CuentaVentas")
-                        .HasMaxLength(15)
-                        .HasColumnType("character varying(15)")
-                        .HasColumnName("cuenta_ventas");
 
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
@@ -854,6 +904,19 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.HasKey("ProductoId");
 
                     b.ToTable("imagen_articulo", "catalogo");
+                });
+
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CuentaArticulo", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Familia", null)
+                        .WithMany()
+                        .HasForeignKey("FamiliaId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Producto", b =>

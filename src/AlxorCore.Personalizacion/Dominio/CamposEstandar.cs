@@ -48,8 +48,6 @@ public static class CamposEstandarCatalogo
             ["familia"] =
             [
                 new("codigo", "Código"),
-                new("cuenta_ventas", "Cuenta de ventas"),
-                new("cuenta_compras", "Cuenta de compras"),
                 new("iva_defecto", "IVA por defecto"),
             ],
         };

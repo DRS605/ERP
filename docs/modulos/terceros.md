@@ -1663,6 +1663,7 @@ los cargos. Por eso el maestro mantiene ese nombre al día en todo lo que lo lle
 - **Renombrar** propaga el nombre nuevo, en la misma transacción y en todas las empresas del grupo, a:
   - los clientes y proveedores que lo llevan;
   - las reglas de contabilización (`regla_contabilizacion.tipo_tercero`);
+  - las cuentas contables por tipo de artículos y familias (`cuenta_articulo.tipo_tercero`);
   - los cargos y abonos por defecto de ese tipo de cliente (`cargo_abono_defecto.tipo_cliente_destino`);
   - los documentos pendientes de contabilizar (`documento_pendiente.tipo_tercero`, solo los
     `Pendiente`; los ya contabilizados no cambian).

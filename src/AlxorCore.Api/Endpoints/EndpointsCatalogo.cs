@@ -118,6 +118,18 @@ public static class EndpointsCatalogo
             .WithSummary("Registra un movimiento de stock (entrada, salida o ajuste).")
             .RequierePermiso(Permisos.ProductoGestionar);
 
+        productos.MapGet("/{id:guid}/cuentas", async (Guid id, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.DeArticuloAsync(empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Cuentas contables del artículo en la empresa activa (ventas, compras y sus devoluciones, con excepciones por tipo de tercero) y las que hereda de su plantilla y sus familias.")
+            .Produces<CuentasArticuloDto>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapPut("/{id:guid}/cuentas", async (Guid id, DatosCuentasArticulo datos, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.GuardarDeArticuloAsync(empresaId, id, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Sustituye las cuentas contables del artículo en la empresa activa. Valen las del plan, las subcuentas de las suyas y las del PGC (se dan de alta al contabilizar).")
+            .Produces<CuentasArticuloDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
         productos.MapGet("/{id:guid}/composicion", ComposicionAsync)
             .WithSummary("Lista de materiales (escandallo) de un artículo compuesto.")
             .RequierePermiso(Permisos.ProductoLeer);
@@ -163,6 +175,24 @@ public static class EndpointsCatalogo
         familias.MapPut("/{id:guid}", ActualizarFamiliaAsync)
             .Accepts<PeticionFamilia>("application/json")
             .WithSummary("Actualiza una familia. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        familias.MapGet("/cuentas", async (IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? Results.Ok(await caso.DeFamiliasAsync(empresaId, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Las cuentas contables propias de todas las familias en la empresa activa.")
+            .Produces<IReadOnlyList<CuentaDeFamiliaDto>>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        familias.MapGet("/{id:guid}/cuentas", async (Guid id, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.DeFamiliaAsync(empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Cuentas contables de la familia en la empresa activa (ventas, compras y sus devoluciones, con excepciones por tipo de tercero) y las que hereda de las familias de las que cuelga.")
+            .Produces<CuentasArticuloDto>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        familias.MapPut("/{id:guid}/cuentas", async (Guid id, DatosCuentasArticulo datos, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.GuardarDeFamiliaAsync(empresaId, id, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Sustituye las cuentas contables de la familia en la empresa activa. Valen las del plan, las subcuentas de las suyas y las del PGC (se dan de alta al contabilizar).")
+            .Produces<CuentasArticuloDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
         familias.MapDelete("/{id:guid}", EliminarFamiliaAsync)
@@ -236,11 +266,13 @@ public static class EndpointsCatalogo
 
     /// <summary>Cuerpo de la petición para crear o actualizar una familia.</summary>
     public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true,
-        string? CuentaVentas = null, string? CuentaCompras = null, string? CodigoIvaDefecto = null,
+        string? CodigoIvaDefecto = null,
         Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null, string? CodigoIvaCompraDefecto = null);
 
     private static DatosFamilia ADatos(PeticionFamilia p) =>
-        new(p.Nombre, p.Codigo, p.PadreId, p.CuentaVentas, p.CuentaCompras, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.CodigoIvaCompraDefecto);
+        new(p.Nombre, p.Codigo, p.PadreId, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.CodigoIvaCompraDefecto);
+
+    private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     // Comprueba los campos de serie marcados obligatorios por la empresa antes de guardar.
     private static Task<Resultado> ValidarEstandarAsync(IContextoEmpresa ctx, ValidarCamposEstandar validar, string entidad, Dictionary<string, string?> campos, CancellationToken ct) =>
@@ -249,8 +281,6 @@ public static class EndpointsCatalogo
     private static Dictionary<string, string?> CamposEstandarFamilia(PeticionFamilia p) => new()
     {
         ["codigo"] = p.Codigo,
-        ["cuenta_ventas"] = p.CuentaVentas,
-        ["cuenta_compras"] = p.CuentaCompras,
         ["iva_defecto"] = p.CodigoIvaDefecto,
     };
 

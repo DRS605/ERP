@@ -2588,6 +2588,26 @@
     function faIvaHeredado(){ const p=_cacheFamilias.find(x=>x.id===val("fa_padre")); const nom=c=>`El de ${p.nombre} (${c})`;
       document.getElementById("fa_iva").options[0].textContent=p&&p.codigoIvaEfectivo?nom(p.codigoIvaEfectivo):`El general de la empresa (${ivaGeneral()})`;
       document.getElementById("fa_ivac").options[0].textContent=p&&p.codigoIvaCompraEfectivo?nom(p.codigoIvaCompraEfectivo):"El mismo que el de venta"; }
+    // Cuentas contables de la familia en esta empresa: la general de cada operación. Las que van por tipo de cliente o
+    // proveedor se conservan y se cambian en la ficha de la familia de la nueva interfaz.
+    const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"]];
+    let _famCuentas=null;
+    async function famCuentasCargar(id){ _famCuentas=null; const el=document.getElementById("fa_cuentas"); if(!el) return;
+      let r={cuentas:[],heredadas:[]}, plan=[];
+      try{ if(id) r=await api("/familias/"+id+"/cuentas"); plan=await api("/contabilidad/cuentas-articulo").catch(()=>[])||[]; }
+      catch(e){ el.innerHTML=`<p style="color:var(--neg);margin:0 0 8px">No se han podido leer las cuentas: ${cpEscapar(e.message)}</p>`; return; }
+      if(!Array.isArray(r&&r.cuentas)||document.getElementById("fa_cuentas")!==el) return;
+      _famCuentas=r.cuentas;
+      const campos=FAM_USOS.map(([uso,label,grupos])=>{ const c=r.cuentas.find(x=>x.uso===uso&&!x.tipoTercero), h=(r.heredadas||[]).find(x=>x.uso===uso&&!x.tipoTercero);
+        return `<div><label for="fa_cta_${uso}">${label}</label><input id="fa_cta_${uso}" class="mono" inputmode="numeric" maxlength="12" list="fa_ctas_${grupos}" value="${cpEscapar(c?c.cuenta:"")}"/>${h?`<div style="font-size:12px;margin-top:3px">Vacía: la ${cpEscapar(h.cuenta)} de ${cpEscapar(h.origen)}</div>`:""}</div>`; });
+      const listas=["7","632"].map(g=>`<datalist id="fa_ctas_${g}">${plan.filter(c=>g.includes(c.codigo[0])).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre)}</option>`).join("")}</datalist>`).join("");
+      const porTipo=r.cuentas.filter(c=>c.tipoTercero).map(c=>`${cpEscapar(FAM_USOS.find(u=>u[0]===c.uso)[1].replace("Cuenta de ",""))} a ${cpEscapar(c.tipoTercero)}: ${cpEscapar(c.cuenta)}`);
+      el.innerHTML=`${listas}<div class="grid2">${campos.slice(0,2).join("")}</div><div class="grid2">${campos.slice(2).join("")}</div>${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}`; }
+    async function famCuentasGuardar(id){ if(!id||!_famCuentas||!document.getElementById("fa_cta_Ventas")) return;
+      const cuentas=[...FAM_USOS.filter(([uso])=>val("fa_cta_"+uso).trim()).map(([uso])=>({uso,tipoTercero:null,cuenta:val("fa_cta_"+uso).trim()})), ..._famCuentas.filter(c=>c.tipoTercero)];
+      const firma=l=>JSON.stringify(l.map(c=>c.uso+"|"+(c.tipoTercero||"")+"|"+c.cuenta).sort());
+      if(firma(cuentas)===firma(_famCuentas)) return;
+      await api("/familias/"+id+"/cuentas",{method:"PUT",body:JSON.stringify({cuentas})}); }
     async function modalFamilia(id){
       await cargarImpuestos();
       const f=id?_cacheFamilias.find(x=>x.id===id):null;
@@ -2600,20 +2620,22 @@
          <details style="margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:10px 12px">
            <summary style="cursor:pointer;font-weight:600;font-size:13px">Contabilización e IVA por defecto</summary>
            <div style="margin-top:10px">
-             <div class="grid2"><div><label>Cuenta de ventas (700…)</label><input id="fa_cv" class="mono"/></div><div><label>Cuenta de compras (600…)</label><input id="fa_cc" class="mono"/></div></div>
+             <div id="fa_cuentas"></div>
              <div class="grid2"><div><label>IVA de venta</label><select id="fa_iva" data-nocombo><option value=""></option>${ivaOpts(f&&f.codigoIvaDefecto,"venta")}</select></div><div><label>IVA de compra</label><select id="fa_ivac" data-nocombo><option value=""></option>${ivaOpts(f&&f.codigoIvaCompraDefecto,"compra")}</select></div></div>
              <div class="grid2"><div><label>Margen objetivo (%)</label><input id="fa_margen" type="number" step="0.01"/></div><div></div></div>
            </div>
          </details>
          <p class="muted" style="font-size:12px;margin:10px 0 0">Elige una familia padre para crear una <strong>subfamilia</strong>. Una familia no puede colgar de una de sus propias subfamilias.</p><div id="fa_cp"></div>`,
         async()=>{
-          const b=JSON.stringify({nombre:val("fa_nombre"),codigo:val("fa_codigo")||null,padreId:val("fa_padre")||null,activo:f?document.getElementById("fa_activo").checked:true,cuentaVentas:val("fa_cv")||null,cuentaCompras:val("fa_cc")||null,codigoIvaDefecto:val("fa_iva")||null,codigoIvaCompraDefecto:val("fa_ivac")||null,margenObjetivo:Number(val("fa_margen"))||null});
+          const b=JSON.stringify({nombre:val("fa_nombre"),codigo:val("fa_codigo")||null,padreId:val("fa_padre")||null,activo:f?document.getElementById("fa_activo").checked:true,codigoIvaDefecto:val("fa_iva")||null,codigoIvaCompraDefecto:val("fa_ivac")||null,margenObjetivo:Number(val("fa_margen"))||null});
           const g=await api("/familias"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
+          await famCuentasGuardar(f?f.id:(g&&g.id));
           await cpGuardar("familia", f?f.id:(g&&g.id), "cpfam");
           toast(f?"Familia actualizada.":"Familia creada.","ok"); vFamilias();
         });
-      if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_cv:f.cuentaVentas||"",fa_cc:f.cuentaCompras||"",fa_iva:f.codigoIvaDefecto||"",fa_ivac:f.codigoIvaCompraDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
+      if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_iva:f.codigoIvaDefecto||"",fa_ivac:f.codigoIvaCompraDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
       faIvaHeredado();
+      famCuentasCargar(f?f.id:null);
       cpCargar("familia", f?f.id:null, "fa_cp", "cpfam"); cpEstandarMarcar("familia");
     }
     async function borrarFamilia(id){
@@ -3417,6 +3439,7 @@
 
     // ---- Contabilidad (partida doble: modo, diario, balance, asientos) ----
     let _cachePendientes=[];
+    const PEND_ORIGEN={FacturaVenta:"Factura de venta",AlbaranVenta:"Albarán de venta",Gasto:"Factura de compra",AlbaranCompra:"Albarán de compra"};
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
       const anio=new Date().getFullYear();
@@ -3462,21 +3485,22 @@
       let panelPend="";
       if(modo==="Completo"){
         if(_cachePendientes.length){
-          // Cuenta de gasto / ingreso del documento: vacía = la que digan las reglas; fijada (p. ej. la cuenta de gasto del
-          // proveedor en esta empresa) se usa tal cual y, si no existe aún en el plan, se da de alta al contabilizar.
+          // Cuenta de gasto / ingreso del documento: vacía = cada línea a la de su artículo o familia, la del proveedor o las
+          // reglas; fijada se usa para toda la base y, si no existe aún en el plan, se da de alta al contabilizar.
           const ctasGasto=_cachePendientes.some(p=>p.sentido!=="Venta")?await api("/contabilidad/cuentas-gasto").catch(()=>[]):[];
           const ctasIngreso=(cuentas||[]).filter(c=>String(c.codigo).startsWith("7"));
           const opcionesCta=l=>l.map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre||"")}${c.enPlan===false?" · se da de alta al contabilizar":""}</option>`).join("");
           const filas=_cachePendientes.map((p,i)=>`<tr>
             <td style="width:34px"><input type="checkbox" class="pend-chk" data-id="${p.id}" checked style="width:auto;margin:0"/></td>
-            <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${p.sentido}</span> <strong>${p.referencia}</strong><div class="muted" style="font-size:12px">${p.terceroNombre||''} · ${p.origenTipo}</div>${p.ultimoError?`<div style="font-size:12px;color:var(--neg)">No se pudo contabilizar: ${cpEscapar(p.ultimoError)}</div>`:''}</td>
+            <td><span class="pill ${p.sentido==="Venta"?"ok":"part"}">${p.sentido}</span> <strong>${p.referencia}</strong><div class="muted" style="font-size:12px">${cpEscapar(p.terceroNombre||'')} · ${cpEscapar(PEND_ORIGEN[p.origenTipo]||p.origenTipo)}</div>${p.ultimoError?`<div style="font-size:12px;color:var(--neg)">No se pudo contabilizar: ${cpEscapar(p.ultimoError)}</div>`:''}</td>
             <td class="muted">${fdate(p.fechaDocumento)}</td>
             <td><input type="date" value="${p.fechaRegistro}" onchange="cambiarFechaRegPend('${p.id}',this.value)" style="width:auto;padding:6px 8px;font-size:13px"/></td>
-            <td><input aria-label="Cuenta de ${p.sentido==="Venta"?"ingreso":"gasto"} de ${cpEscapar(p.referencia)}" class="mono" value="${cpEscapar(p.cuentaResultado||"")}" placeholder="Según reglas" maxlength="12" inputmode="numeric" list="${p.sentido==="Venta"?"pend_ctas_ingreso":"pend_ctas_gasto"}" onchange="cambiarCuentaPend('${p.id}',this)" style="width:130px;padding:6px 8px;font-size:13px"/></td>
-            <td class="num"><strong>${eur(p.total)}</strong></td></tr>`).join("");
+            <td><input aria-label="Cuenta de ${p.sentido==="Venta"?"ingreso":"gasto"} de ${cpEscapar(p.referencia)}" class="mono" value="${cpEscapar(p.cuentaResultado||"")}" maxlength="12" inputmode="numeric" list="${p.sentido==="Venta"?"pend_ctas_ingreso":"pend_ctas_gasto"}" onchange="cambiarCuentaPend('${p.id}',this)" style="width:130px;padding:6px 8px;font-size:13px"/></td>
+            <td class="num"><strong>${eur(p.total)}</strong></td>
+            <td class="right"><button class="btn small ghost" aria-label="Ver el asiento de ${cpEscapar(p.referencia)}" onclick="verAsientoPend('${p.id}')">Ver asiento</button></td></tr>`).join("");
           panelPend=panel("Pendientes de contabilizar ("+_cachePendientes.length+")",
             `<datalist id="pend_ctas_gasto">${opcionesCta(ctasGasto)}</datalist><datalist id="pend_ctas_ingreso">${opcionesCta(ctasIngreso)}</datalist>
-             <table><thead><tr><th style="width:34px"></th><th>Documento</th><th>Fecha doc.</th><th>Fecha registro</th><th title="Cuenta de gasto (compras) o de ingreso (ventas) del asiento">Cuenta</th><th class="num">Total</th></tr></thead><tbody>${filas}</tbody></table>`,
+             <table><thead><tr><th style="width:34px"></th><th>Documento</th><th>Fecha doc.</th><th>Fecha registro</th><th title="Cuenta de gasto (compras) o de ingreso (ventas) para todo el documento; vacía, cada línea va a la de su artículo">Cuenta</th><th class="num">Total</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,
             `<button class="btn small" onclick="contabilizarPendientes()">Contabilizar seleccionados</button>`);
         } else {
           panelPend=panel("Pendientes de contabilizar",vacio("informes","Nada pendiente","Cuando emitas facturas o registres gastos aparecerán aquí para contabilizar."));
@@ -3495,7 +3519,7 @@
             <button class="btn small ghost" onclick="eliminarRegla('${r.id}')" title="Eliminar">✕</button></td></tr>`).join("");
         const tablaR=(reglas&&reglas.length)
           ? `<table><thead><tr><th>Operación</th><th>Cuando aplica</th><th>Cuenta</th><th></th></tr></thead><tbody>${filasR}</tbody></table>`
-          : vacio("informes","Sin reglas","Sin reglas, las ventas usan la 705 y las compras la 629. Añade reglas para afinar la cuenta por familia o tipo de tercero.");
+          : vacio("informes","Sin reglas","Lo que no tiene cuenta en su artículo, su familia o su proveedor va a la 705 en ventas y a la 629 en compras. Añade reglas para afinarla por familia o tipo de tercero.");
         panelReglas=panel("Reglas de contabilización",
           ``+tablaR,
           `<button class="btn small" onclick="modalReglaContable()">+ Nueva regla</button>`);
@@ -3950,12 +3974,23 @@
     }
     async function cambiarCuentaPend(id,el){
       const cuenta=(el.value||"").trim();
-      if(cuenta && !/^\d{3,12}$/.test(cuenta)){ toast("La cuenta son de 3 a 12 dígitos (vacía: la de las reglas).","err"); return; }
+      if(cuenta && !/^\d{3,12}$/.test(cuenta)){ toast("La cuenta son de 3 a 12 dígitos (vacía: la de sus artículos).","err"); return; }
       try{ const r=await api("/contabilidad/pendientes/"+id+"/cuenta",{method:"PUT",body:JSON.stringify({cuenta:cuenta||null})});
         el.value=r.cuentaResultado||"";
         const p=_cachePendientes.find(x=>x.id===id); if(p) p.cuentaResultado=r.cuentaResultado;
-        toast(r.cuentaResultado?`Se contabilizará en la cuenta ${r.cuentaResultado}.`:"Se contabilizará con la cuenta de las reglas.","ok");
+        toast(r.cuentaResultado?`Se contabilizará en la cuenta ${r.cuentaResultado}.`:"Cada línea se contabilizará en la cuenta de su artículo.","ok");
       }catch(e){ toast(e.message,"err"); const p=_cachePendientes.find(x=>x.id===id); el.value=(p&&p.cuentaResultado)||""; }
+    }
+    /** El asiento que saldría al contabilizar el documento, con el porqué de cada cuenta de ingreso o gasto. */
+    async function verAsientoPend(id){
+      let p; try{ p=await api("/contabilidad/pendientes/"+id+"/propuesta"); }catch(e){ toast(e.message,"err"); return; }
+      const filas=(p.apuntes||[]).map(a=>`<tr><td class="mono">${cpEscapar(a.cuentaCodigo)}</td><td>${cpEscapar(a.cuentaNombre)}${a.cuentaNueva?", se da de alta":""}</td><td>${cpEscapar(a.motivo||"")}</td><td class="num">${a.debe?eur(a.debe):""}</td><td class="num">${a.haber?eur(a.haber):""}</td></tr>`).join("");
+      abrir("Asiento de "+p.referencia,
+        `<p style="margin:0 0 10px">${cpEscapar(p.concepto)}, registro ${fdate(p.fechaRegistro)}</p>
+         ${p.impedimento?`<p style="color:var(--neg);margin:0 0 10px">No se puede contabilizar: ${cpEscapar(p.impedimento)}</p>`:""}
+         <table><thead><tr><th>Cuenta</th><th>Nombre</th><th>De dónde sale</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>${filas}
+         <tr><td colspan="3"><strong>Totales</strong></td><td class="num"><strong>${eur(p.totalDebe)}</strong></td><td class="num"><strong>${eur(p.totalHaber)}</strong></td></tr></tbody></table>`,null,true);
+      document.getElementById("modalOk").style.display="none";
     }
     async function cambiarFechaRegPend(id,fecha){
       try{ await api("/contabilidad/pendientes/"+id+"/fecha-registro",{method:"PUT",body:JSON.stringify({fecha})});
@@ -6596,7 +6631,7 @@
     async function cpEstandarToggle(entidad,clave,obligatorio){ try{ await api("/personalizacion/estandar",{method:"PUT",body:JSON.stringify({entidad,clave,obligatorio})}); toast(obligatorio?"Campo marcado como obligatorio.":"Campo ya no es obligatorio.","ok"); }catch(e){ toast(e.message,"err"); } }
     // Mapa clave de campo de serie → id del input en cada ficha clásica (para marcar el obligatorio con *).
     // Cliente y proveedor no están: su ficha es la React, que marca sus obligatorios ella misma.
-    const CP_ESTANDAR_MAP={sujeto:{identificador:"su_ident"},articulo:{referencia:"p_ref",familia:"p_familiaId",proveedor:"p_prov",codigo_barras:"p_ean"},familia:{codigo:"fa_codigo",cuenta_ventas:"fa_cv",cuenta_compras:"fa_cc",iva_defecto:"fa_iva"}};
+    const CP_ESTANDAR_MAP={sujeto:{identificador:"su_ident"},articulo:{referencia:"p_ref",familia:"p_familiaId",proveedor:"p_prov",codigo_barras:"p_ean"},familia:{codigo:"fa_codigo",iva_defecto:"fa_iva"}};
     async function cpEstandarMarcar(entidad){
       const map=CP_ESTANDAR_MAP[entidad]; if(!map) return;
       let campos=[]; try{ campos=await api(`/personalizacion/estandar?entidad=${entidad}`); }catch(e){ return; }

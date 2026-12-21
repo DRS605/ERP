@@ -135,7 +135,7 @@ internal static class ValidacionTipoTercero
 public static class UsoTiposTercero
 {
     /// <summary>¿Es del lado de los clientes este sitio de otro módulo?</summary>
-    public static bool EsDeClientes(string origen) => origen is "regla_venta" or "cargo_defecto";
+    public static bool EsDeClientes(string origen) => origen is "regla_venta" or "cargo_defecto" or "cuenta_venta";
 
     public static string Describir(string origen, int cantidad) => (origen, cantidad == 1) switch
     {
@@ -143,6 +143,10 @@ public static class UsoTiposTercero
         ("regla_venta", false) => "reglas de contabilización de ventas",
         ("regla_compra", true) => "regla de contabilización de compras",
         ("regla_compra", false) => "reglas de contabilización de compras",
+        ("cuenta_venta", true) => "cuenta de ventas de un artículo o familia",
+        ("cuenta_venta", false) => "cuentas de ventas de artículos o familias",
+        ("cuenta_compra", true) => "cuenta de compras de un artículo o familia",
+        ("cuenta_compra", false) => "cuentas de compras de artículos o familias",
         ("cargo_defecto", true) => "cargo o abono por defecto de ese tipo de cliente",
         ("cargo_defecto", false) => "cargos y abonos por defecto de ese tipo de cliente",
         _ => origen,

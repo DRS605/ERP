@@ -145,11 +145,11 @@ public sealed record RegistrarGastoComando(
     Guid? FormaPagoId = null,
     Guid? ActividadNegocioId = null,
     Guid? CentroCosteId = null,
-    decimal BaseReconocidaPendiente = 0m,
     string? NumeroFacturaProveedor = null,
     string? ProveedorNif = null,
     string? ClaveRetencion = null,
-    string? LugarOperacion = null);
+    string? LugarOperacion = null,
+    IReadOnlyList<LineaContabilizable>? Lineas = null);
 
 /// <summary>
 /// Qué documento expide la propia empresa por una compra: al agricultor del REAGP, el recibo de compensación (no
@@ -427,6 +427,12 @@ public sealed class RegistrarGasto
         // usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         gasto.Valor.EstablecerActividad(comando.ActividadNegocioId ?? actividadNegocioId);
         gasto.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        var reparto = gasto.Valor.EstablecerReparto(comando.Lineas);
+        if (reparto.EsFallo)
+        {
+            return Resultado.Fallo<GastoDto>(reparto.Error);
+        }
+
         gasto.Valor.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago, plazos.FinDeMes, plazos.Tramos);
 
         // Control de riesgo del proveedor (antes de guardar). Configurable por empresa: avisar o bloquear.
@@ -476,10 +482,7 @@ public sealed class RegistrarGasto
             return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = "Gasto pendiente de aprobación: supera el umbral configurado." });
         }
 
-        _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
-            g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
-            BaseReconocidaPendiente: comando.BaseReconocidaPendiente, CuentaResultado: condiciones?.CuentaGasto));
+        _encolarSalida.Contabilizacion(empresaId, DocumentoContable(g, tipoTercero, condiciones?.CuentaGasto));
 
         _gastos.Agregar(g);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -501,6 +504,16 @@ public sealed class RegistrarGasto
 
         return Resultado.Ok(GastoDto.Desde(g) with { AvisoRiesgo = avisoRiesgo });
     }
+
+    /// <summary>
+    /// Lo que Contabilidad necesita del gasto: sus importes, el reparto por artículos (con lo que ya se reconoció al
+    /// recibir) y la cuenta de gasto del proveedor en la empresa, para lo que no tenga cuenta propia.
+    /// </summary>
+    internal static DocumentoContabilizable DocumentoContable(Gasto g, string? tipoTercero, string? cuentaGasto) => new(
+        SentidoContable.Compra, OrigenesContabilizacion.Gasto, g.Id, GastoDto.Referencia(g.NumeroFacturaProveedor, g.Concepto, g.DocumentoExpedido), g.ProveedorId, g.ProveedorTexto ?? g.Concepto,
+        g.Fecha, g.BaseImponible, g.CodigoIva, g.CuotaIva, g.PorcentajeIrpf, g.RetencionIrpf, g.Total, TipoTercero: tipoTercero,
+        CuentaResultado: cuentaGasto, Lineas: g.RepartoContable,
+        CuotaIgic: AlxorCore.Nucleo.Comun.Impuesto.EsIgic(g.CodigoIva) ? g.CuotaIva : 0m);
 
     /// <summary>
     /// Expide el recibo de compensación o la autofactura del gasto: toma el siguiente número de su serie (la asignada
@@ -661,8 +674,8 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
             return;
         }
 
-        // Ahora sí es efectivo: se contabiliza (en la misma transacción que el cambio de estado), con la cuenta de gasto
-        // de las condiciones del proveedor en la empresa si la fijan.
+        // Ahora sí es efectivo: se contabiliza (en la misma transacción que el cambio de estado), con el reparto por
+        // artículos que se guardó al registrarlo y la cuenta de gasto de las condiciones del proveedor si la fijan.
         string? tipoTercero = null;
         string? cuentaGasto = null;
         if (gasto.ProveedorId is { } pid)
@@ -672,10 +685,7 @@ public sealed class AplicadorResolucionGastos : IAplicadorResolucionAprobacion
             cuentaGasto = _condiciones is null ? null : (await _condiciones.ProveedorAsync(empresaId, pid, ct).ConfigureAwait(false))?.CuentaGasto;
         }
 
-        _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Compra, OrigenesContabilizacion.Gasto, gasto.Id, GastoDto.Referencia(gasto.NumeroFacturaProveedor, gasto.Concepto, gasto.DocumentoExpedido), gasto.ProveedorId, gasto.ProveedorTexto ?? gasto.Concepto,
-            gasto.Fecha, gasto.BaseImponible, gasto.CodigoIva, gasto.CuotaIva, gasto.PorcentajeIrpf, gasto.RetencionIrpf, gasto.Total, TipoTercero: tipoTercero,
-            CuentaResultado: cuentaGasto));
+        _encolarSalida.Contabilizacion(empresaId, RegistrarGasto.DocumentoContable(gasto, tipoTercero, cuentaGasto));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);

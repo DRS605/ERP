@@ -186,19 +186,7 @@ public sealed class EmitirTicket
         // Bandeja de salida (outbox): la contabilización del ticket se encola en la MISMA transacción
         // que el ticket, garantizando atomicidad (igual que una factura ordinaria).
         var t = ticket.Valor;
-        var codigoIva = t.Lineas.Count > 0 ? t.Lineas[0].CodigoIva : "IVA21";
-        var productoId = t.Lineas.FirstOrDefault(l => l.ProductoId is not null)?.ProductoId;
-        string? familia = null;
-        if (productoId is { } pid)
-        {
-            var producto = await _productos.ObtenerAsync(pid, ct).ConfigureAwait(false);
-            familia = producto?.Familia;
-        }
-
-        _encolarSalida.Contabilizacion(empresaId, new DocumentoContabilizable(
-            SentidoContable.Venta, "Ticket", t.Id, t.NumeroCompleto, comando.ClienteId, t.ClienteNombre,
-            t.FechaEmision, t.BaseImponible, codigoIva, t.CuotaIva, t.PorcentajeIrpf, t.RetencionIrpf, t.Total, productoId, familia, tipoTercero,
-            CuotaRecargo: t.RecargoTotal));
+        _encolarSalida.Contabilizacion(empresaId, DocumentoContableVenta.DeFactura(t, "Ticket", comando.ClienteId, tipoTercero));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);

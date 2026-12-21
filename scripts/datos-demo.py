@@ -141,6 +141,12 @@ def main():
     ]:
         padre = datos.pop("padre", None)
         familias[clave] = llamar("POST", "/familias", {**datos, "padreId": familias[padre] if padre else None})["id"]
+    # Cuentas contables de la empresa: las subfamilias y los artículos heredan las de su familia, y los libros tienen una
+    # cuenta propia para lo que se vende a la Administración. Las que no están en el plan se dan de alta al contabilizar.
+    def cuentas(*filas):
+        return {"cuentas": [{"uso": uso, "tipoTercero": tipo, "cuenta": cuenta} for uso, tipo, cuenta in filas]}
+    llamar("PUT", f"/familias/{familias['servicios']}/cuentas", cuentas(("Ventas", None, "705")))
+    llamar("PUT", f"/familias/{familias['formacion']}/cuentas", cuentas(("Ventas", None, "70501")))
     # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
     # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibirá sus facturas de comisiones. El agente
     # gana la comisión cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
@@ -178,6 +184,10 @@ def main():
                                                          "observaciones": criterio})["id"]
     llamar("PUT", f"/tipos-tercero/{tipos['MIN']}", {"activo": False})
     paso(f"{len(tipos)} tipos (uno para clientes y proveedores, uno desactivado)")
+    llamar("PUT", f"/familias/{familias['libros']}/cuentas", cuentas(
+        ("Ventas", None, "700"), ("Ventas", "Administración pública", "70001"), ("DevolucionVentas", None, "708"),
+        ("Compras", None, "600"), ("DevolucionCompras", None, "608")))
+    paso("Cuentas contables de 3 familias: servicios (705), formación (70501) y libros (700/600, sus devoluciones y otra para la Administración)")
 
     # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
     print("Clientes")
@@ -374,11 +384,13 @@ def main():
     lote = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
                                          "precioCompra": 27.25, "codigoIva": "IVA21", "seCompra": False,
                                          "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
+    llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600")))
+    llamar("PUT", f"/productos/{caja}/cuentas", cuentas(("Compras", None, "602")))
     llamar("PUT", f"/productos/{lote}/composicion", {"componentes": [{"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1}]})
     antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,
                                             "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
     llamar("POST", f"/productos/{antiguo}/baja")
-    paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja")
+    paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables)")
 
     anio = date.today().year
     mes_actual = date.today().month

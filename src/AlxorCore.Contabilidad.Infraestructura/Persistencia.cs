@@ -143,6 +143,11 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.RetencionIrpf).HasColumnName("retencion_irpf").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(d => d.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(d => d.BaseReconocidaPendiente).HasColumnName("base_reconocida_pendiente").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
+        builder.Property(d => d.CuotaIgic).HasColumnName("cuota_igic").HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
+        builder.Property(d => d.Lineas).HasColumnName("lineas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>(),
+                AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>());
+        builder.Property(d => d.CuentaManual).HasColumnName("cuenta_manual").IsRequired().HasDefaultValue(false);
         builder.Property(d => d.ProductoId).HasColumnName("producto_id");
         builder.Property(d => d.Familia).HasColumnName("familia").HasMaxLength(80);
         builder.Property(d => d.TipoTercero).HasColumnName("tipo_tercero").HasMaxLength(80);

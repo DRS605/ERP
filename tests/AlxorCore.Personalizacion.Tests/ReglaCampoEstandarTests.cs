@@ -37,7 +37,7 @@ public class ReglaCampoEstandarTests
     [Fact]
     public void Establecer_cambia_la_obligatoriedad()
     {
-        var regla = ReglaCampoEstandar.Crear(Empresa, "familia", "cuenta_ventas", true, Reloj).Valor;
+        var regla = ReglaCampoEstandar.Crear(Empresa, "familia", "iva_defecto", true, Reloj).Valor;
 
         regla.Establecer(false, Reloj);
 
@@ -47,7 +47,8 @@ public class ReglaCampoEstandarTests
     [Theory]
     [InlineData("cliente", "nif", true)]
     [InlineData("articulo", "referencia", true)]
-    [InlineData("familia", "cuenta_compras", true)]
+    [InlineData("familia", "iva_defecto", true)]
+    [InlineData("familia", "cuenta_compras", false)] // Sus cuentas son de cada empresa y se guardan aparte.
     [InlineData("cliente", "inexistente", false)]
     [InlineData("gasto", "nif", false)]
     public void El_catalogo_reconoce_los_campos_de_serie(string entidad, string clave, bool esperado) =>

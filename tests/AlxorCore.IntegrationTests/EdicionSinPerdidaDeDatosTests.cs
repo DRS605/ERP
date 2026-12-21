@@ -300,8 +300,6 @@ public sealed class EdicionSinPerdidaDeDatosTests : IClassFixture<FabricaApiPrue
             nombre = "Semillas certificadas",
             codigo = "SEM",
             padreId = (Guid?)null,
-            cuentaVentas = (string?)null,
-            cuentaCompras = (string?)null,
             codigoIvaDefecto = (string?)null,
             margenObjetivo = 25m,
             activo = true,

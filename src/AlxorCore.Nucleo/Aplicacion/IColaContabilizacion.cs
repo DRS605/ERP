@@ -28,8 +28,12 @@ public static class OrigenesContabilizacion
 /// de compra). Los módulos de negocio los envían a la <see cref="IColaContabilizacion"/> sin conocer
 /// el módulo de Contabilidad. <see cref="CuotaRecargo"/> es el recargo de equivalencia repercutido
 /// (ventas a minoristas en ese régimen): forma parte de <see cref="Total"/> y va a su propia cuenta.
-/// <see cref="CuentaResultado"/> es la cuenta de gasto o ingreso que fija el tercero (la cuenta de gasto de las
-/// condiciones del proveedor en la empresa): si la trae, manda sobre las reglas de contabilización.
+/// <see cref="CuentaResultado"/> es la cuenta de gasto o ingreso del tercero (la cuenta de gasto de las condiciones del
+/// proveedor en la empresa): la llevan las líneas sin artículo o cuyo artículo y familias no tienen cuenta, por delante
+/// de las reglas de contabilización.
+/// <see cref="Lineas"/> reparte la base por artículos, para llevar cada línea a su cuenta; sin ellas, toda la base va a
+/// la de <see cref="ProductoId"/> o <see cref="Familia"/>. <see cref="CuotaIgic"/> es la parte de <see cref="CuotaIva"/>
+/// que es IGIC, que va a sus propias cuentas.
 /// </summary>
 public sealed record DocumentoContabilizable(
     SentidoContable Sentido,
@@ -50,7 +54,55 @@ public sealed record DocumentoContabilizable(
     string? TipoTercero = null,
     decimal BaseReconocidaPendiente = 0m,
     decimal CuotaRecargo = 0m,
-    string? CuentaResultado = null);
+    string? CuentaResultado = null,
+    IReadOnlyList<LineaContabilizable>? Lineas = null,
+    decimal CuotaIgic = 0m);
+
+/// <summary>
+/// Una parte de la base imponible de un documento contabilizable. La suma de las bases es la base del documento.
+/// </summary>
+/// <param name="ProductoId">Artículo de la línea; null si es un concepto escrito a mano, un cargo o un descuento.</param>
+/// <param name="Base">Base de la línea (negativa en devoluciones y descuentos).</param>
+/// <param name="BaseReconocida">Parte de la base que ya se contabilizó con el albarán (4309/4009): la factura la regulariza.</param>
+/// <param name="Descuento">
+/// Descuento, abono o pronto pago de todo el documento: no tiene cuenta propia, rebaja las de las demás líneas en
+/// proporción a su base (un descuento incluido en factura es menor importe de la venta o de la compra).
+/// </param>
+public sealed record LineaContabilizable(Guid? ProductoId, decimal Base, decimal BaseReconocida = 0m, bool Descuento = false);
+
+/// <summary>Reparto de la base de un documento por artículos.</summary>
+public static class RepartoContable
+{
+    /// <summary>
+    /// Junta las líneas del mismo artículo y del mismo signo (las devoluciones van aparte: pueden tener su cuenta) y quita
+    /// las que no llevan importe. Así un documento de cien líneas de tres artículos guarda tres.
+    /// </summary>
+    public static IReadOnlyList<LineaContabilizable> Agrupar(IEnumerable<LineaContabilizable> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        return lineas
+            .Where(l => l.Base != 0m || l.BaseReconocida != 0m)
+            .GroupBy(l => (l.ProductoId, l.Descuento, Negativa: l.Base < 0m))
+            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), g.Sum(l => l.BaseReconocida), g.Key.Descuento))
+            .ToList();
+    }
+
+    /// <summary>
+    /// La diferencia entre dos repartos, artículo a artículo (lo que cambia una rectificativa sobre la factura que
+    /// corrige); los que no cambian no salen. Las devoluciones se netean con las ventas del mismo artículo.
+    /// </summary>
+    public static IReadOnlyList<LineaContabilizable> Diferencia(IEnumerable<LineaContabilizable> nuevas, IEnumerable<LineaContabilizable> anteriores)
+    {
+        ArgumentNullException.ThrowIfNull(nuevas);
+        ArgumentNullException.ThrowIfNull(anteriores);
+        return nuevas.Select(l => l with { BaseReconocida = 0m })
+            .Concat(anteriores.Select(l => l with { Base = -l.Base, BaseReconocida = 0m }))
+            .GroupBy(l => (l.ProductoId, l.Descuento))
+            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), 0m, g.Key.Descuento))
+            .Where(l => l.Base != 0m)
+            .ToList();
+    }
+}
 
 /// <summary>
 /// Cola de contabilización: recibe los documentos contabilizables y los deja <b>pendientes</b> de que
