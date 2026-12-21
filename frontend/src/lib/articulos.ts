@@ -1,4 +1,6 @@
 import { numeroDeTexto } from "./tabla";
+import { mismaUnidad } from "./unidades";
+import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
 
 // Artículos del catálogo (compartidos por el grupo): tipos de la API, el formulario de la ficha y los cálculos que
 // enseña (margen, PVP con IVA). Lo usan la lista de artículos y la ficha, en la interfaz React y en el marco de la clásica.
@@ -35,6 +37,25 @@ export interface ProveedorArticulo {
   referenciaProveedor: string | null;
   preferente: boolean;
   cantidadMinima: number;
+}
+
+/** Otra unidad en la que se maneja el artículo: contiene `cantidad` de `enUnidad` (null = la base); `factor`, unidades base. */
+export interface UnidadArticulo {
+  unidad: string;
+  cantidad: number;
+  enUnidad: string | null;
+  factor: number;
+  tara: number | null;
+  pesoBruto: number | null;
+}
+
+/** Código de barras del artículo; `unidad` es la que lo lleva (null = la base). */
+export interface CodigoBarrasArticulo {
+  codigo: string;
+  tipo: TipoCodigoBarras;
+  unidad: string | null;
+  principal: boolean;
+  factor: number;
 }
 
 export interface Articulo {
@@ -86,6 +107,8 @@ export interface Articulo {
   seVende: boolean;
   seCompra: boolean;
   tieneImagen: boolean;
+  unidades?: UnidadArticulo[] | null;
+  codigosBarras?: CodigoBarrasArticulo[] | null;
   creadoEn?: string | null;
   actualizadoEn?: string | null;
 }
@@ -152,6 +175,24 @@ export interface FilaProveedor {
   preferente: boolean;
 }
 
+/** Fila editable de una unidad del artículo: contiene `cantidad` de `en` (vacío = la unidad base). */
+export interface FilaUnidad {
+  clave: string;
+  unidad: string;
+  cantidad: string;
+  en: string;
+  tara: string;
+}
+
+/** Fila editable de un código de barras; `unidad` vacía = la base. `interno`: código propio, sin dígito de control que comprobar. */
+export interface FilaCodigo {
+  clave: string;
+  codigo: string;
+  unidad: string;
+  principal: boolean;
+  interno: boolean;
+}
+
 /** Fila editable de la composición (escandallo). */
 export interface FilaComponente {
   clave: string;
@@ -174,10 +215,10 @@ export interface FormularioArticulo {
   precioCompra: string;
   codigoIva: string;
   unidad: string;
+  /** Unidad en la que se compra y en la que se vende: una de las del artículo; vacía = la base. */
   unidadCompra: string;
-  factorCompra: string;
   unidadVenta: string;
-  factorVenta: string;
+  unidades: FilaUnidad[];
   pesoNeto: string;
   pesoBruto: string;
   alto: string;
@@ -185,7 +226,7 @@ export interface FormularioArticulo {
   fondo: string;
   paisOrigen: string;
   codigoIntrastat: string;
-  codigoBarras: string;
+  codigosBarras: FilaCodigo[];
   marca: string;
   fabricante: string;
   controlarStock: boolean;
@@ -211,9 +252,8 @@ const txtSinCero = (n: number | null | undefined) => (n ? txt(n) : "");
 export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
-    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", unidad: "ud", unidadCompra: "", factorCompra: "1",
-    unidadVenta: "", factorVenta: "1", pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
-    codigoBarras: "", marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", stockInicial: "", stockMinimo: "", stockMaximo: "",
+    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
+    codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", stockInicial: "", stockMinimo: "", stockMaximo: "",
     stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", proveedores: [], actividadNegocioId: "", componentes: [],
   };
 }
@@ -223,9 +263,11 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     referencia: a.referencia ?? "", nombre: a.nombre, clase: a.clase, familiaId: a.familiaId ?? "", descripcionCorta: a.descripcionCorta ?? "",
     descripcion: a.descripcion ?? "", alias: a.alias ?? "", observaciones: a.observaciones ?? "", seVende: a.seVende, seCompra: a.seCompra,
     precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), codigoIva: a.codigoIva ?? "", unidad: a.unidad ?? "ud",
-    unidadCompra: a.unidadCompra ?? "", factorCompra: txt(a.factorCompra ?? 1), unidadVenta: a.unidadVenta ?? "", factorVenta: txt(a.factorVenta ?? 1),
+    unidadCompra: a.unidadCompra ?? "", unidadVenta: a.unidadVenta ?? "",
+    unidades: (a.unidades ?? []).map((u) => ({ clave: nuevaClave(), unidad: u.unidad, cantidad: txt(u.cantidad), en: u.enUnidad ?? "", tara: txt(u.tara) })),
     pesoNeto: txt(a.pesoNeto), pesoBruto: txt(a.pesoBruto), alto: txt(a.alto), ancho: txt(a.ancho), fondo: txt(a.fondo),
-    paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", codigoBarras: a.codigoBarras ?? "", marca: a.marca ?? "",
+    paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", marca: a.marca ?? "",
+    codigosBarras: (a.codigosBarras ?? []).map((c) => ({ clave: nuevaClave(), codigo: c.codigo, unidad: c.unidad ?? "", principal: c.principal, interno: c.tipo === "Interno" })),
     fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", stockInicial: "",
     stockMinimo: txtSinCero(a.stockMinimo), stockMaximo: txtSinCero(a.stockMaximo), stockSeguridad: txtSinCero(a.stockSeguridad),
     plazoEntregaDias: a.plazoEntregaDias ? String(a.plazoEntregaDias) : "", proveedorHabitualId: a.proveedorHabitualId ?? "",
@@ -239,9 +281,9 @@ export function formularioDe(a: Articulo): FormularioArticulo {
   };
 }
 
-/** Formulario de un artículo nuevo copiado de otro: todo menos lo que lo identifica (código y código de barras). */
+/** Formulario de un artículo nuevo copiado de otro: todo menos lo que lo identifica (código y códigos de barras). */
 export function formularioCopia(a: Articulo): FormularioArticulo {
-  return { ...formularioDe(a), referencia: "", codigoBarras: "", nombre: `${a.nombre} (copia)`.slice(0, 200) };
+  return { ...formularioDe(a), referencia: "", codigosBarras: [], nombre: `${a.nombre} (copia)`.slice(0, 200) };
 }
 
 export const filasComposicion = (c: Composicion | null): FilaComponente[] =>
@@ -265,13 +307,117 @@ function numero(texto: string, campo: string, pestana: string, opciones: { enter
   return n;
 }
 
+/**
+ * Unidades base que contiene cada unidad del formulario, siguiendo la cadena (palé = 80 cajas de 6 = 480). La que no se
+ * puede calcular (sin cantidad, contada en una que no está o en sí misma) vale null.
+ */
+export function factoresUnidades(f: Pick<FormularioArticulo, "unidad" | "unidades">): Map<string, number | null> {
+  const factor = (fila: FilaUnidad, vistas: FilaUnidad[]): number | null => {
+    const n = numeroDeTexto(fila.cantidad);
+    if (n === null || n <= 0 || vistas.includes(fila)) return null;
+    if (!fila.en || mismaUnidad(fila.en, f.unidad)) return n;
+    const dentro = f.unidades.find((x) => mismaUnidad(x.unidad, fila.en));
+    const suyo = dentro ? factor(dentro, [...vistas, fila]) : null;
+    return suyo === null ? null : Math.round(n * suyo * 1e6) / 1e6;
+  };
+  return new Map(f.unidades.map((u) => [u.clave, factor(u, [])]));
+}
+
+/** Peso bruto de cada unidad: el de lo que contiene más su tara. Null si falta el peso de la unidad base. */
+export function pesosUnidades(f: Pick<FormularioArticulo, "unidad" | "unidades" | "pesoBruto" | "pesoNeto">): Map<string, number | null> {
+  const base = numeroDeTexto(f.pesoBruto) ?? numeroDeTexto(f.pesoNeto);
+  const peso = (fila: FilaUnidad, vistas: FilaUnidad[]): number | null => {
+    const n = numeroDeTexto(fila.cantidad);
+    if (n === null || n <= 0 || base === null || vistas.includes(fila)) return null;
+    const dentro = !fila.en || mismaUnidad(fila.en, f.unidad) ? null : f.unidades.find((x) => mismaUnidad(x.unidad, fila.en));
+    if (dentro === undefined) return null;
+    const contenido = dentro ? peso(dentro, [...vistas, fila]) : base;
+    return contenido === null ? null : Math.round((n * contenido + (numeroDeTexto(fila.tara) ?? 0)) * 1000) / 1000;
+  };
+  return new Map(f.unidades.map((u) => [u.clave, peso(u, [])]));
+}
+
+/** Unidades base que hay en una unidad del formulario (1 si es la base o no se puede calcular). */
+export function factorDe(f: Pick<FormularioArticulo, "unidad" | "unidades">, unidad: string): number {
+  const fila = unidad && !mismaUnidad(unidad, f.unidad) ? f.unidades.find((u) => mismaUnidad(u.unidad, unidad)) : undefined;
+  return (fila && factoresUnidades(f).get(fila.clave)) || 1;
+}
+
+/** Cambia la unidad de una fila y, con ella, todo lo que la nombra: lo que se cuenta en ella, la compra, la venta y sus códigos. */
+export function cambiarUnidad(f: FormularioArticulo, clave: string, unidad: string): FormularioArticulo {
+  const antes = f.unidades.find((u) => u.clave === clave)?.unidad ?? "";
+  const otra = (u: string) => (antes && mismaUnidad(u, antes) ? unidad : u);
+  return {
+    ...f,
+    unidades: f.unidades.map((u) => (u.clave === clave ? { ...u, unidad } : { ...u, en: otra(u.en) })),
+    unidadCompra: otra(f.unidadCompra),
+    unidadVenta: otra(f.unidadVenta),
+    codigosBarras: f.codigosBarras.map((c) => ({ ...c, unidad: otra(c.unidad) })),
+  };
+}
+
+/**
+ * Quita una unidad y sus códigos de barras. Las que se contaban en ella siguen conteniendo lo mismo: al quitar la caja
+ * de 6, el palé de 80 cajas pasa a ser de 480 unidades. Si se compraba o se vendía en ella, pasa a la base.
+ */
+export function quitarUnidad(f: FormularioArticulo, clave: string): FormularioArticulo {
+  const fila = f.unidades.find((u) => u.clave === clave);
+  if (!fila) return f;
+  const es = (u: string) => !!fila.unidad && mismaUnidad(u, fila.unidad);
+  const contiene = numeroDeTexto(fila.cantidad);
+  const codigos = f.codigosBarras.filter((c) => !es(c.unidad));
+  return {
+    ...f,
+    unidades: f.unidades.filter((u) => u.clave !== clave).map((u) => {
+      if (!es(u.en)) return u;
+      const n = numeroDeTexto(u.cantidad);
+      return { ...u, en: fila.en, cantidad: n === null || contiene === null ? "" : txt(Math.round(n * contiene * 1e6) / 1e6) };
+    }),
+    unidadCompra: es(f.unidadCompra) ? "" : f.unidadCompra,
+    unidadVenta: es(f.unidadVenta) ? "" : f.unidadVenta,
+    codigosBarras: codigos.some((c) => c.principal) ? codigos : codigos.map((c, i) => ({ ...c, principal: i === 0 })),
+  };
+}
+
+function cuerpoUnidades(f: FormularioArticulo) {
+  const factores = factoresUnidades(f);
+  const vistas = new Set<string>();
+  return f.unidades.filter((u) => u.unidad.trim() || u.cantidad.trim()).map((u) => {
+    const unidad = u.unidad.trim();
+    if (!unidad) throw new ErrorArticulo("Elige la unidad en cada fila de envases y otras unidades.", "unidades");
+    if (mismaUnidad(unidad, f.unidad)) throw new ErrorArticulo(`«${unidad}» es la unidad base: no puede estar además entre las otras unidades.`, "unidades");
+    if (vistas.has(unidad.toLowerCase())) throw new ErrorArticulo(`La unidad «${unidad}» está repetida.`, "unidades");
+    vistas.add(unidad.toLowerCase());
+    const cantidad = numero(u.cantidad, `Cuánto contiene «${unidad}»`, "unidades") ?? 0;
+    if (cantidad <= 0) throw new ErrorArticulo(`Indica cuánto contiene «${unidad}»: tiene que ser mayor que cero.`, "unidades");
+    if (factores.get(u.clave) === null) throw new ErrorArticulo(`Revisa en qué se cuenta «${unidad}»: no se puede calcular cuántas unidades base son.`, "unidades");
+    return { unidad, cantidad, enUnidad: u.en && !mismaUnidad(u.en, f.unidad) ? u.en : null, tara: numero(u.tara, `Tara de «${unidad}»`, "unidades") };
+  });
+}
+
+function cuerpoCodigos(f: FormularioArticulo) {
+  const filas = f.codigosBarras.filter((c) => c.codigo.trim());
+  const vistos = new Set<string>();
+  for (const c of filas) {
+    const codigo = limpiarCodigo(c.codigo);
+    if (vistos.has(codigo)) throw new ErrorArticulo(`El código de barras ${codigo} está repetido.`, "unidades");
+    vistos.add(codigo);
+  }
+  const existe = (unidad: string) => f.unidades.some((u) => mismaUnidad(u.unidad, unidad));
+  return filas.map((c) => ({
+    codigo: limpiarCodigo(c.codigo),
+    unidad: c.unidad && existe(c.unidad) ? c.unidad : null,
+    principal: c.principal,
+    tipo: c.interno ? "Interno" : null,
+  }));
+}
+
 /** Cuerpo de alta o modificación de la ficha (lo que va a POST/PUT /productos). */
 export function cuerpoArticulo(f: FormularioArticulo) {
   if (!f.nombre.trim()) throw new ErrorArticulo("El nombre del artículo es obligatorio.", "datos");
   const precio = numero(f.precioUnitario, "Precio de venta", "precios");
-  const factorCompra = numero(f.factorCompra, "Factor de la unidad de compra", "unidades") ?? 1;
-  const factorVenta = numero(f.factorVenta, "Factor de la unidad de venta", "unidades") ?? 1;
-  if (factorCompra <= 0 || factorVenta <= 0) throw new ErrorArticulo("Los factores de las unidades tienen que ser mayores que cero.", "unidades");
+  const unidades = cuerpoUnidades(f);
+  const deLasSuyas = (unidad: string) => unidades.find((u) => mismaUnidad(u.unidad, unidad))?.unidad ?? null;
   return {
     referencia: f.referencia.trim() || null,
     nombre: f.nombre.trim(),
@@ -288,10 +434,10 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     precioCompra: numero(f.precioCompra, "Precio de compra", "precios") ?? 0,
     codigoIva: f.codigoIva || null,
     unidad: f.unidad.trim() || null,
-    unidadCompra: f.unidadCompra.trim() || null,
-    factorCompra,
-    unidadVenta: f.unidadVenta.trim() || null,
-    factorVenta,
+    // Los factores de compra y de venta los calcula la API con la lista de unidades.
+    unidadCompra: deLasSuyas(f.unidadCompra),
+    unidadVenta: deLasSuyas(f.unidadVenta),
+    unidades,
     pesoNeto: numero(f.pesoNeto, "Peso neto", "unidades"),
     pesoBruto: numero(f.pesoBruto, "Peso bruto", "unidades"),
     alto: numero(f.alto, "Alto", "unidades"),
@@ -299,7 +445,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     fondo: numero(f.fondo, "Fondo", "unidades"),
     paisOrigen: f.paisOrigen.trim().toUpperCase() || null,
     codigoIntrastat: f.codigoIntrastat.trim() || null,
-    codigoBarras: f.codigoBarras.trim() || null,
+    codigosBarras: cuerpoCodigos(f),
     marca: f.marca.trim() || null,
     fabricante: f.fabricante.trim() || null,
     controlarStock: f.clase === "Servicio" ? false : f.controlarStock,
@@ -396,6 +542,7 @@ export function sinIva(pvp: number, porcentaje: number): number {
 export function pestanaArticulo(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/componente|composición/.test(m)) return "composicion";
+  if (/código de barras|dígito de control|unidad/.test(m)) return "unidades";
   if (/código|nombre|descripción|alias|clase|familia/.test(m)) return "datos";
   if (/precio|iva/.test(m)) return "precios";
   if (/unidad|factor|peso|país|intrastat|barras/.test(m)) return "unidades";

@@ -73,7 +73,10 @@ textarea {
 }
 input[type="checkbox"],
 input[type="radio"] {
+  width: 16px;
+  height: 16px;
   min-height: 0;
+  padding: 0;
   accent-color: var(--accent-ink);
 }
 input:focus,
@@ -1020,12 +1023,33 @@ html.embebida body {
 .tabla-mercancias .col-corto input {
   width: 9em;
 }
+.tabla-flota .col-tipo-codigo {
+  min-width: 104px;
+}
 .tabla-flota .col-marca {
   text-align: center;
   width: 1%;
 }
 .acciones-fila .btn + .btn {
   margin-left: 6px;
+}
+/* Lector de códigos de barras de un documento: el código, su botón y lo último que se ha leído. */
+.lector-codigos {
+  margin-top: 14px;
+}
+.lector-fila {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.lector-fila input {
+  width: 260px;
+  max-width: 100%;
+}
+.lector-fila .ayuda-error {
+  margin: 0;
 }
 .pie-lista {
   display: flex;

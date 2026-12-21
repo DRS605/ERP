@@ -14,7 +14,13 @@ describe("lib/articulos", () => {
   it("guardar una ficha sin tocarla devuelve los mismos datos y no pide reposición, proveedores ni composición", () => {
     const f = formularioDe(ARTICULO);
     const cuerpo = cuerpoArticulo(f) as Record<string, unknown>;
-    for (const [campo, valor] of Object.entries(ARTICULO)) if (campo in cuerpo) expect([campo, cuerpo[campo]]).toEqual([campo, valor]);
+    // Las unidades y los códigos van sin lo que calcula la API (factor, peso bruto, tipo).
+    const sinCalculados = (campo: string, valor: unknown) => (campo === "unidades"
+      ? (valor as { unidad: string }[]).map((u) => ({ ...u, factor: undefined, pesoBruto: undefined }))
+      : campo === "codigosBarras" ? (valor as { codigo: string }[]).map((c) => ({ ...c, factor: undefined, tipo: undefined })) : valor);
+    for (const [campo, valor] of Object.entries(ARTICULO)) {
+      if (campo in cuerpo) expect([campo, sinCalculados(campo, cuerpo[campo])]).toEqual([campo, sinCalculados(campo, valor)]);
+    }
     expect(cuerpo).toMatchObject({ actividadNegocioId: "act1", clase: "Mercaderia", tipo: "Bien" });
     expect(cambianNiveles(ARTICULO, f)).toBe(false);
     expect(cambianProveedores(ARTICULO, f)).toBe(false);
@@ -34,7 +40,8 @@ describe("lib/articulos", () => {
 
   it("la copia lleva todo menos lo que identifica al original", () => {
     const c = formularioCopia(ARTICULO);
-    expect(c).toMatchObject({ nombre: "Libro técnico (copia)", referencia: "", codigoBarras: "", precioUnitario: "24,5", stockMinimo: "20" });
+    expect(c).toMatchObject({ nombre: "Libro técnico (copia)", referencia: "", codigosBarras: [], precioUnitario: "24,5", stockMinimo: "20" });
+    expect(c.unidades).toHaveLength(1);
     expect(c.proveedores).toHaveLength(1);
   });
 
@@ -49,7 +56,6 @@ describe("lib/articulos", () => {
 
   it("rechaza números mal escritos, máximos menores que el mínimo y proveedores repetidos", () => {
     expect(() => cuerpoArticulo({ ...formularioVacio(), nombre: "X", precioUnitario: "doce" })).toThrow("Precio de venta");
-    expect(() => cuerpoArticulo({ ...formularioVacio(), nombre: "X", factorCompra: "0" })).toThrow("mayores que cero");
     expect(() => cuerpoNiveles({ ...formularioVacio(), stockMinimo: "10", stockMaximo: "5" })).toThrow("no puede ser menor");
     const p = formularioDe(ARTICULO).proveedores[0];
     expect(() => cuerpoProveedores({ ...formularioVacio(), proveedores: [p, { ...p, clave: "otra" }] })).toThrow("dos veces");

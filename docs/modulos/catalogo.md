@@ -79,24 +79,52 @@ Endpoints: `GET /familias` (lista plana con ruta y nivel), `GET /familias/arbol`
 `DELETE /familias/{id}` (solo hojas sin artículos). La gestión se hace desde **Artículos → Familias**;
 el formulario de artículo ofrece la familia en un desplegable jerárquico.
 
-### Unidades y envases
+### Unidades de medida
 
-El artículo tiene una **unidad base** (`Unidad`) —la unidad canónica en la que se guardan las
-existencias y se expresan los precios— y, opcionalmente, una **unidad de compra** y una **unidad de
-venta** distintas, cada una con su **factor de conversión** (cuántas unidades base contiene):
+El maestro `unidad_medida` es del **grupo**. La primera vez que se consulta se crean las **43 estándar** (unidades, envases,
+peso, volumen, longitud, superficie, tiempo y energía) y, además, las que ya usaran los artículos. Cada una tiene código,
+nombre y plural, **otras formas de escribirla** (`cj`, `cjs`, `cajas` → `caja`; `palet`, `pallet` → `palé`), qué mide, los
+decimales con los que se cuenta y el **código EDI** de la Recomendación 20/21 de la UNECE (`KGM`, `XBX`…), que es el que piden
+los pedidos y albaranes electrónicos.
 
-- `UnidadCompra` + `FactorCompra` (p. ej. *caja* = 12 ud): se compra en cajas pero el stock se lleva
-  en unidades.
-- `UnidadVenta` + `FactorVenta` (p. ej. *garrafa* = 5 l): se compra a granel y se vende en envases, o
-  al revés (envases que se venden partidos).
+- Los artículos guardan siempre el **código del maestro**: al escribir «Cajas» en una ficha, un fichero o un pedido se guarda
+  `caja`. Una unidad que no exista se crea como **propia**, en lugar de rechazar el artículo.
+- **Cambiar el código** lo cambia en todos los artículos. Las estándar no se eliminan: se dan de **baja** y se pueden
+  **restablecer** a los datos de la lista. Las propias se eliminan si ningún artículo las usa o se **unifican** con otra.
+- Una sola es la de los **artículos nuevos** (`porDefecto`; de origen, `ud`), y no se puede dar de baja.
 
-Los factores deben ser **> 0** (por defecto 1 = misma unidad que la base). El dominio ofrece las
-conversiones puras `CompraABase(q)` y `VentaABase(q)` y los precios derivados
-`PrecioCompraPorUnidadCompra` y `PrecioVentaPorUnidadVenta`. **Todo lo demás del sistema opera en
-unidad base** (inventario, facturación y —a futuro— producción), y la conversión se hace solo en los
-bordes: p. ej. al **recibir un pedido de compra**, la cantidad recibida (en unidad de compra) se
-convierte a unidades base antes de dar entrada al almacén. Así el stock y el consumo de producción
-son siempre inequívocos.
+### Unidades y envases del artículo
+
+El artículo tiene una **unidad base** (`Unidad`), en la que se guardan las existencias y se expresan los precios, y hasta 20
+**unidades más** (`unidades`), cada una con lo que contiene: *caja* = 6 ud, *palé* = 80 **cajas** (`enUnidad`). El sistema
+calcula las unidades base de cada una siguiendo la cadena (`factor`: 480) y rechaza las que se contienen a sí mismas. La
+**tara** es el peso del envase vacío; con ella y el peso del artículo sale el peso bruto de cada envase (el del palé incluye el
+de sus cajas).
+
+`UnidadCompra` y `UnidadVenta` son dos de esas unidades (o la base). `FactorCompra`/`FactorVenta` salen de la tabla; se
+admiten aún en la API para quien solo indique unidad y factor.
+
+**Todo el sistema opera en unidad base** (inventario, facturación, producción) y convierte en los bordes:
+
+- **Pedido de compra**: cada línea lleva su unidad y **congela las unidades base que contenía** al pedirla. Al recibir entran
+  esas, aunque después cambie el envase en la ficha.
+- **Reposición y encargos**: lo que falta se calcula en unidades base y se propone en la unidad de compra, redondeado hacia
+  arriba a envases completos, con el precio de esa unidad (20 botellas que faltan → 4 cajas de 6).
+
+### Códigos de barras
+
+Un artículo tiene **los códigos que haga falta** (`codigosBarras`), cada uno en su unidad: el EAN-13 en la botella y el DUN-14
+en la caja. El código no se repite en el grupo y se guarda una **clave** de 14 cifras, de modo que un UPC-A y su EAN-13
+equivalente son el mismo. Se comprueba el **dígito de control** de EAN-13, EAN-8, UPC-A y DUN-14; los que no lo cumplan solo se
+admiten como código **interno**. Uno de ellos es el **principal** (`codigoBarras`, el que se imprime).
+
+`GET /productos/por-codigo?codigo=` es la única puerta de lectura. Entiende el código de barras de cualquier unidad, las
+**etiquetas GS1** (GS1-128, DataMatrix, QR; de ellas salen lote, caducidad, serie, cantidad y peso) y el código del artículo, y
+devuelve el artículo, la unidad leída, su `factor` y la `cantidad` en unidades base. Con `uso=Venta|Compra` avisa si el artículo
+no se vende o no se compra. Lo usan el punto de venta, las líneas de los documentos, los movimientos, los recuentos y los
+pedidos de compra: leer una caja de 6 en el mostrador añade 6 botellas.
+
+Las importaciones de artículos, precios, facturas de proveedor y existencias reconocen también cualquiera de los códigos.
 
 ### Trazabilidad: lote o número de serie
 
@@ -203,6 +231,7 @@ pedido usa ese proveedor y su precio, de modo que se encarga a quien más convie
 | `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto. |
 | `POST` | `/productos` | permiso `producto.gestionar` | Crea un producto. **201** |
 | `PUT` | `/productos/{id}` | permiso `producto.gestionar` | Actualiza un producto. |
+| `GET` | `/productos/por-codigo` | JWT + empresa | Artículo de un código leído (`codigo`, `uso=Venta\|Compra`): de barras de cualquier unidad, etiqueta GS1 o código del artículo, con la unidad y las unidades base. |
 | `GET` | `/productos/siguiente-codigo` | JWT + empresa | Código que tomaría un alta sin código (`prefijo` opcional). |
 | `POST` | `/productos/{id}/baja` · `/reactivar` | permiso `producto.gestionar` | Da de baja o reactiva. |
 | `DELETE` | `/productos/{id}` | permiso `producto.gestionar` | Elimina si no se ha usado; si no, **409** `producto.en_uso`. |
@@ -214,18 +243,24 @@ pedido usa ese proveedor y su precio, de modo que se encarga a quien más convie
 | `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
 | `PUT` | `/productos/{id}/proveedores` | permiso `producto.gestionar` | Fija los proveedores del artículo (multiproveedor). **204** |
 | `GET` | `/productos/reposicion` | JWT + empresa | Artículos a reponer con punto de pedido, consumo medio, cobertura y proveedor recomendado (`criterio=precio\|plazo`). |
+| `GET` · `POST` | `/unidades-medida` | JWT + empresa · permiso `producto.gestionar` | Lista (`soloActivas`) con cuántos artículos usan cada una; crea una propia. |
+| `GET` · `PUT` · `DELETE` | `/unidades-medida/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar el código lo cambia en los artículos; solo se eliminan las propias sin uso. |
+| `GET` | `/unidades-medida/{id}/uso` | JWT + empresa | Artículos que la usan. |
+| `POST` | `/unidades-medida/{id}/baja` · `/reactivar` · `/restablecer` · `/unificar/{destinoId}` | permiso `producto.gestionar` | Baja, reactivar, volver a los datos estándar y juntar una repetida con otra. |
 | `GET` | `/familias` | JWT + empresa | Familias en plano (con ruta completa y nivel). |
 | `GET` | `/familias/arbol` | JWT + empresa | Árbol de familias (subfamilias anidadas). |
 | `POST` | `/familias` | permiso `producto.gestionar` | Crea una familia o subfamilia. **201** |
 | `PUT` | `/familias/{id}` | permiso `producto.gestionar` | Renombra, recoloca o (des)activa una familia. |
 | `DELETE` | `/familias/{id}` | permiso `producto.gestionar` | Elimina una familia hoja sin artículos. **204** |
 
-La importación CSV admite una columna opcional de **precio de compra** (`precio compra`, `coste`,
-`compra`).
+La importación CSV admite, además de nombre, código, precio, IVA y tipo, el **precio de compra** (`precio compra`, `coste`), el
+**código de barras** (`codigo de barras`, `ean`), la `unidad` y las unidades de compra y venta con su factor (`unidad compra`,
+`factor compra`, `unidad venta`, `factor venta`). Solo da de alta: una fila
+con un código o un código de barras que ya tenga otro artículo se devuelve como error.
 
 ## Persistencia
 
-Esquema **`catalogo`**, tablas `producto`, `familia` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
+Esquema **`catalogo`**, tablas `producto`, `familia`, `unidad_medida`, `unidad_articulo`, `codigo_barras_articulo` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
 `movimiento_stock`, archivo de solo lectura). El repositorio ofrece escritura (`IRepositorioProductos`,
 `IRepositorioFamilias`, `IRepositorioHistoricoPrecios`) y consultas (`IConsultaProductos`,
 `IConsultaFamilias`, `IConsultaHistoricoPrecios`), que consumen **Facturación** e **Informes**. El stock
@@ -277,7 +312,7 @@ de centro); integración de alta/edición/baja y del vigente según la fecha de 
 Además de precio, IVA, unidades y stock, el artículo guarda su **ficha logística** (todo opcional):
 
 - **Dimensiones** (alto/ancho/fondo, cm) y **peso** neto y bruto (kg).
-- **Código de barras / EAN** y **marca** y **fabricante**.
+- **Marca** y **fabricante** (los códigos de barras están en su propia lista, por unidad).
 - **País de origen** (ISO-3166 alfa-2) y **código Intrastat/TARIC** de la nomenclatura combinada, para
   comercio exterior y etiquetado.
 

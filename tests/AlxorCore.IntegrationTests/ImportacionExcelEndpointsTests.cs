@@ -21,7 +21,7 @@ public sealed class ImportacionExcelEndpointsTests : IClassFixture<FabricaApiPru
     private sealed record ProductoResp(Guid Id, decimal Stock);
 
     /// <summary>Genera un .xlsx mínimo (una hoja, celdas inline) desde una rejilla de textos.</summary>
-    private static string XlsxBase64(string[][] filas)
+    internal static string XlsxBase64(string[][] filas)
     {
         string Ref(int col, int fila) => $"{(char)('A' + col)}{fila}";
         var sb = new StringBuilder();

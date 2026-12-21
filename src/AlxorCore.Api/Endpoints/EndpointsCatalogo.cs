@@ -7,6 +7,7 @@ using AlxorCore.Api.Comun;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -31,6 +32,10 @@ public static class EndpointsCatalogo
 
         productos.MapGet("/buscar", BuscarAsync)
             .WithSummary("Busca artículos por nombre, código, alias, descripción corta o código de barras, con filtros (familia, clase, uso venta/compra, incluir de baja) y paginación.")
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapGet("/por-codigo", PorCodigoAsync)
+            .WithSummary("Artículo de un código leído: de barras (EAN, DUN-14 de la caja o propio), de una etiqueta GS1 (con su lote y caducidad) o el código exacto del artículo. Devuelve también la unidad leída y cuántas unidades base son.")
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/siguiente-codigo", async (string? prefijo, IContextoEmpresa contexto, IRepositorioProductos repositorio, CancellationToken ct) =>
@@ -254,7 +259,7 @@ public static class EndpointsCatalogo
         ["referencia"] = d.Referencia,
         ["familia"] = d.FamiliaId?.ToString(),
         ["proveedor"] = d.ProveedorHabitualId?.ToString(),
-        ["codigo_barras"] = d.CodigoBarras,
+        ["codigo_barras"] = d.CodigoBarras ?? (d.CodigosBarras is [var primero, ..] ? primero.Codigo : null),
     };
 
     private static async Task<IResult> ListarFamiliasAsync(IContextoEmpresa contexto, ListarFamilias caso, CancellationToken ct)
@@ -342,7 +347,8 @@ public static class EndpointsCatalogo
     public sealed record ReposicionDto(Guid ProductoId, string? Referencia, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo,
         decimal CantidadSugerida, Guid? ProveedorHabitualId, string? ProveedorHabitual, decimal PrecioCompra,
         decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias,
-        Guid? ProveedorRecomendadoId, string? ProveedorRecomendado, decimal PrecioRecomendado, int PlazoRecomendado, string Criterio);
+        Guid? ProveedorRecomendadoId, string? ProveedorRecomendado, decimal PrecioRecomendado, int PlazoRecomendado, string Criterio,
+        string Unidad, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra);
 
     public sealed record PeticionProveedores(IReadOnlyList<LineaProveedorPeticion> Proveedores);
     public sealed record LineaProveedorPeticion(Guid ProveedorId, decimal PrecioCompra, int PlazoEntregaDias = 0, string? ReferenciaProveedor = null, bool Preferente = false, decimal CantidadMinima = 0m);
@@ -384,7 +390,7 @@ public static class EndpointsCatalogo
     private const int VentanaConsumoDias = 90;
 
     private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
-        ListarProductos productosCaso, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
+        ListarProductos productosCaso, MaestroUnidades maestroUnidades, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
         AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
     {
         if (contexto.GrupoId is null || contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
@@ -395,6 +401,7 @@ public static class EndpointsCatalogo
         var productos = await productosCaso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
         var proveedores = await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false);
         var nombreProveedor = proveedores.ToDictionary(x => x.Id, x => x.Nombre);
+        var unidades = await maestroUnidades.UnidadesAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false);
 
         // Consumo medio diario por artículo = unidades vendidas en la ventana / días de la ventana.
         var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
@@ -432,9 +439,14 @@ public static class EndpointsCatalogo
                 var recPlazo = mejor?.PlazoEntregaDias ?? p.PlazoEntregaDias;
                 var recNombre = recId is { } rid && nombreProveedor.TryGetValue(rid, out var rn) ? rn : null;
 
+                // Lo que falta está en unidades base; al proveedor se le pide en la de compra (30 botellas = 3 cajas de 12).
+                var unidadCompra = p.UnidadCompra ?? p.Unidad;
+                var cantidadCompra = UnidadMedida.AlAlza(unidades, unidadCompra, sugerida / p.FactorCompra);
+
                 return new ReposicionDto(p.Id, p.Referencia, p.Nombre, p.Stock, p.StockMinimo, p.StockMaximo, sugerida,
                     p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, puntoPedido, p.PlazoEntregaDias, coberturaDias,
-                    recId, recNombre, recPrecio, recPlazo, etiquetaCriterio);
+                    recId, recNombre, recPrecio, recPlazo, etiquetaCriterio,
+                    p.Unidad, unidadCompra, p.FactorCompra, cantidadCompra, Redondeo.Precio(recPrecio * p.FactorCompra));
             })
             .OrderBy(r => r.CoberturaDias ?? decimal.MaxValue)
             .ThenByDescending(r => r.PuntoPedido - r.StockActual)
@@ -454,6 +466,18 @@ public static class EndpointsCatalogo
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> PorCodigoAsync(string? codigo, UsoArticulo? uso, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
+        LeerCodigoArticulo caso, CancellationToken ct)
+    {
+        if (contexto.GrupoId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
+        return (await caso.EjecutarAsync(contexto.GrupoId.Value, codigo, uso, permitidas, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerProducto caso, CancellationToken ct) =>
@@ -546,19 +570,29 @@ public static class EndpointsCatalogo
             // Sin columna «tipo», el artículo es un bien (mercancía): solo «servicio» lo marca como servicio,
             // que no lleva recargo de equivalencia ni existencias.
             var tipo = tipoTexto is "servicio" or "servicios" ? TipoProducto.Servicio : TipoProducto.Bien;
+            // Un fichero que solo trae el EAN lo usa también como código del artículo; si no es un EAN válido, solo como código.
+            var referencia = fila.Campo("referencia", "codigo", "sku");
+            var barras = fila.Campo("codigo de barras", "codigo barras", "codigo_barras", "ean", "ean13", "gtin");
             var datos = new DatosProducto(
                 Nombre: fila.Campo("nombre", "producto", "articulo", "descripcion") ?? string.Empty,
                 PrecioUnitario: ImportacionCsv.Numero(fila.Campo("precio", "precio unitario", "importe", "pvp")),
-                Referencia: fila.Campo("referencia", "codigo", "ean", "sku", "código"),
+                Referencia: referencia ?? barras,
                 Tipo: tipo,
                 CodigoIva: ImportacionCsv.CodigoIva(fila.Campo("iva", "codigo iva", "tipo iva")),
                 Unidad: fila.Campo("unidad"),
-                PrecioCompra: ImportacionCsv.Numero(fila.Campo("precio compra", "coste", "compra", "precio de compra")));
+                PrecioCompra: ImportacionCsv.Numero(fila.Campo("precio compra", "coste", "compra", "precio de compra")),
+                UnidadCompra: fila.Campo("unidad compra", "unidad de compra", "unidad_compra"),
+                FactorCompra: Factor(fila.Campo("factor compra", "factor_compra", "unidades por unidad de compra")),
+                UnidadVenta: fila.Campo("unidad venta", "unidad de venta", "unidad_venta"),
+                FactorVenta: Factor(fila.Campo("factor venta", "factor_venta", "unidades por unidad de venta")),
+                CodigoBarras: referencia is not null || CodigosBarras.EsGtin(barras) ? barras : null);
             filas.Add(new FilaImportacionProducto(fila.Numero, datos));
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);
         return Results.Ok(resultado);
+
+        static decimal Factor(string? texto) => string.IsNullOrWhiteSpace(texto) ? 1m : ImportacionCsv.Numero(texto);
     }
 }
 

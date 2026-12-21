@@ -10,9 +10,9 @@ namespace AlxorCore.Compras.Infraestructura;
 /// por defecto de la empresa para los artículos con control de stock), resolviendo la ubicación por
 /// defecto por proveedor+almacén (o, si no hay, la general del almacén).
 ///
-/// La cantidad recibida llega en la <b>unidad de compra</b> del pedido (p. ej. cajas); aquí se
-/// convierte a <b>unidades base</b> con el factor de compra del artículo (Catálogo), porque el stock
-/// —y, a futuro, el consumo de producción— siempre se lleva en la unidad base canónica.
+/// La cantidad recibida llega en la <b>unidad del pedido</b> (p. ej. cajas); aquí se convierte a
+/// <b>unidades base</b> con el factor que quedó fijado en la línea del pedido, porque el stock
+/// siempre se lleva en la unidad base del artículo.
 /// </summary>
 internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
 {
@@ -30,7 +30,7 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
     }
 
     public async Task<bool> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenIndicado, Guid? proveedorId,
-        decimal cantidad, string? referencia, DateOnly fecha, string? lote, decimal costeUnitarioCompra, CancellationToken ct = default)
+        decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, string? lote, decimal costeUnitarioCompra, CancellationToken ct = default)
     {
         var producto = await _productos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
         if (almacenIndicado is null && producto is not { ControlarStock: true })
@@ -39,10 +39,9 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         }
 
         var almacenId = almacenIndicado ?? await _almacenPorDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
-        var factor = (producto is not null && producto.FactorCompra > 0m) ? producto.FactorCompra : 1m;
-        var cantidadBase = Math.Round(cantidad * factor, 3, MidpointRounding.AwayFromZero);
-        // El precio del pedido es por unidad de compra; el coste por unidad base = precio / factor.
-        var costeBase = Math.Round(costeUnitarioCompra / factor, 4, MidpointRounding.AwayFromZero);
+        var cantidadBase = Math.Round(cantidad * factorUnidad, 3, MidpointRounding.AwayFromZero);
+        // El precio del pedido es por su unidad; el coste por unidad base = precio / factor.
+        var costeBase = Math.Round(costeUnitarioCompra / factorUnidad, 4, MidpointRounding.AwayFromZero);
 
         var ubicacionId = await _ubicaciones.ResolverAsync(empresaId, productoId, almacenId, proveedorId, ct).ConfigureAwait(false);
         var entrada = await _movimientos.EntradaAsync(empresaId,

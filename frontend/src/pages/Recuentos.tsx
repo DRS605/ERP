@@ -4,6 +4,8 @@ import { useToast } from "../lib/toast";
 import { cantidad, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { LectorCodigos } from "../components/LectorCodigos";
+import type { ArticuloLeido } from "../lib/codigosBarras";
 
 interface Almacen { id: string; nombre: string; }
 interface Producto { id: string; referencia: string; nombre: string; }
@@ -58,6 +60,18 @@ export function Recuentos() {
     const c: Record<string, string> = {};
     for (const l of r.detalle ?? []) c[l.id] = l.cantidadContada != null ? String(l.cantidadContada) : "";
     setConteo(c);
+  }
+  /** Cada lectura suma a lo contado en la línea del artículo (y del lote que diga la etiqueta). */
+  function contar(l: ArticuloLeido): string | undefined {
+    const suyas = (detalle?.detalle ?? []).filter((x) => x.productoId === l.producto.id);
+    const linea = l.lote ? suyas.find((x) => x.lote === l.lote) : suyas.length === 1 ? suyas[0] : undefined;
+    if (!linea) {
+      return suyas.length === 0 || l.lote
+        ? `${l.producto.nombre}${l.lote ? `, lote ${l.lote},` : ""} no está en este recuento.`
+        : `${l.producto.nombre} tiene varias líneas (lote o ubicación): anota la suya a mano.`;
+    }
+    setConteo((c) => ({ ...c, [linea.id]: String((Number(c[linea.id]) || 0) + l.cantidad) }));
+    return undefined;
   }
   async function guardarConteo() {
     if (!detalle) return;
@@ -130,7 +144,8 @@ export function Recuentos() {
               </div>
             )}
           </div>
-          <div style={{ maxHeight: 400, overflow: "auto" }}>
+          {detalle.estado === "Abierto" && <LectorCodigos textoBoton="Contar" onLeido={contar} />}
+          <div style={{ maxHeight: 400, overflow: "auto", marginTop: 12 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ color: "var(--muted)", textAlign: "left" }}>

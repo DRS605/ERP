@@ -707,7 +707,7 @@
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:false, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:false, items:[
         { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
-        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
+        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_unidades","Unidades de medida",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_antifraude","Sistema de facturación (VERI*FACTU)",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_entidades_bancarias","Entidades bancarias",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
@@ -1909,11 +1909,13 @@
     }
     // Artículos que se ofrecen en documentos de venta, tickets y tarifas.
     const seVenden=ps=>(ps||[]).filter(p=>p.seVende!==false);
+    // Para el buscador de las líneas: código y nombre a la vista, y además se encuentra por sus códigos de barras.
+    const comboArticulos=ps=>seVenden(ps).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre,b:codigosDe(p)}));
     async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
-      _comboData['prod']=seVenden(prods).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
+      _comboData['prod']=comboArticulos(prods);
       const editando=src&&src.id;
       _facLineas=(src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0}))
@@ -2180,16 +2182,30 @@
       if(!tpvUltimoTicket){ el.innerHTML=""; return; }
       el.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin-bottom:14px"><span>Último ticket: <strong class="mono">${tpvUltimoTicket.numero}</strong> · ${eur(tpvUltimoTicket.total)} <span class="muted">(${tpvUltimoTicket.metodo})</span></span><button class="btn small ghost" onclick="imprimirTicket('${tpvUltimoTicket.id}')">Imprimir ticket</button></div>`; }
     function tpvSinCamara(){ toast("Tu navegador no permite escáner de cámara aquí. Usa un lector USB o el buscador.","err"); }
-    function tpvBuscarKey(e){ if(e.key!=="Enter")return; const q=e.target.value.trim(); if(!q)return;
-      const p=tpvProductos.find(x=>x.referencia&&x.referencia.toLowerCase()===q.toLowerCase());
-      if(p){ tpvAdd(p.id); e.target.value=""; tpvPintarResultados(); } }
-    function tpvPintarResultados(){ const q=(document.getElementById("tpvBuscar")?.value||"").toLowerCase().trim();
-      const lista=tpvProductos.filter(p=>!q||(p.nombre+" "+(p.referencia||"")).toLowerCase().includes(q)).slice(0,12);
-      const html=lista.map(p=>`<div class="tpv-card" onclick="tpvAdd('${p.id}')"><div class="n">${p.nombre}</div><div class="c mono">${p.referencia||"—"}</div><div class="p">${eur(p.precioUnitario*(1+(p.porcentajeIva||0)/100))}</div></div>`).join("");
+    // Intro (o el lector de códigos): añade el artículo de ese código o, si se buscaba por nombre y solo sale uno, ese.
+    async function tpvBuscarKey(e){ if(e.key!=="Enter")return; const inp=e.target, q=inp.value.trim(); if(!q)return;
+      const lista=tpvEncontrados(q), esCodigo=/^\S*\d\S*$/.test(q);
+      if(esCodigo) inp.value="";   // el lector puede mandar el siguiente sin esperar
+      const leido=await tpvLeer(q);
+      if(leido||(lista.length===1&&tpvAdd(lista[0].id))){ if(inp.value===q) inp.value=""; }
+      else if(esCodigo&&lista.length>1){ if(!inp.value) inp.value=q; }
+      else if(!lista.length) toast("Ningún artículo tiene el código "+q+".","err");
+      tpvPintarResultados(); }
+    const tpvEncontrados=q=>{ const t=q.toLowerCase().trim(); return tpvProductos.filter(p=>!t||(p.nombre+" "+(p.referencia||"")+" "+codigosDe(p)).toLowerCase().includes(t)); };
+    // Códigos de barras de un artículo (el suyo y los de sus envases), para buscarlo por cualquiera de ellos.
+    const codigosDe=p=>(p.codigosBarras||[]).map(c=>c.codigo).join(" ");
+    // Añade al ticket el artículo de un código con las unidades que lleve (una caja de 6 añade 6). false si no es de ninguno.
+    async function tpvLeer(code){ let l; try{ l=await api("/productos/por-codigo?uso=Venta&codigo="+encodeURIComponent(code)); }catch(e){ return false; }
+      if(!l||!l.producto) return false;
+      if(!tpvProductos.some(p=>p.id===l.producto.id)) tpvProductos.push(l.producto);
+      tpvAdd(l.producto.id,l.cantidad||1);
+      toast("Añadido: "+l.producto.nombre+(l.factor!==1?" · "+l.unidad+" de "+numCant(l.factor):""),"ok"); return true; }
+    function tpvPintarResultados(){ const lista=tpvEncontrados(document.getElementById("tpvBuscar")?.value||"").slice(0,12);
+      const html=lista.map(p=>`<div class="tpv-card" onclick="tpvAdd('${p.id}')"><div class="n">${cpEscapar(p.nombre)}</div><div class="c mono">${cpEscapar(p.referencia||"—")}</div><div class="p">${eur(p.precioUnitario*(1+(p.porcentajeIva||0)/100))}</div></div>`).join("");
       const el=document.getElementById("tpvResultados"); if(el) el.innerHTML=html||`<div class="muted" style="padding:10px">Sin artículos. Créalos en Artículos con su código.</div>`; }
-    function tpvAdd(id){ const p=tpvProductos.find(x=>x.id===id); if(!p)return;
-      const ex=tpvCart.find(l=>l.productoId===id); if(ex) ex.cantidad++; else tpvCart.push({productoId:id,descripcion:p.nombre,referencia:p.referencia,precioUnitario:p.precioUnitario,codigoIva:p.codigoIva,porcentajeIva:p.porcentajeIva,cantidad:1});
-      tpvPintarCarrito(); }
+    function tpvAdd(id,n=1){ const p=tpvProductos.find(x=>x.id===id); if(!p)return false;
+      const ex=tpvCart.find(l=>l.productoId===id); if(ex) ex.cantidad=Math.round((ex.cantidad+n)*1000)/1000; else tpvCart.push({productoId:id,descripcion:p.nombre,referencia:p.referencia,precioUnitario:p.precioUnitario,codigoIva:p.codigoIva,porcentajeIva:p.porcentajeIva,cantidad:n});
+      tpvPintarCarrito(); return true; }
     function tpvPaso(i,d){ tpvCart[i].cantidad=Math.round((tpvCart[i].cantidad+d)*1000)/1000; if(tpvCart[i].cantidad<=0) tpvCart.splice(i,1); tpvPintarCarrito(); }
     function tpvSetCant(i,v){ const n=Number(String(v).replace(",",".")); tpvCart[i].cantidad=isNaN(n)||n<0?0:n; if(tpvCart[i].cantidad===0) tpvCart.splice(i,1); tpvPintarCarrito(); }
     function tpvCantidad(i){ const l=tpvCart[i]; if(!l)return; const v=prompt("Cantidad de "+l.descripcion+":",numCant(l.cantidad)); if(v===null)return; tpvSetCant(i,String(v)); }
@@ -2208,7 +2224,7 @@
         const lineaFinal=r2(l.cantidad*pFinalU);                    // 2 uds × 1,35 = 2,70 (no 2,71)
         const bLinea=r2(lineaFinal/(1+l.porcentajeIva/100));
         base+=bLinea; iva+=lineaFinal-bLinea;
-        return `<div class="cart-line"><div class="cl-n">${l.descripcion}<br><small>${eur(pFinalU)} · IVA ${l.porcentajeIva}%</small></div><div class="step"><button onclick="tpvPaso(${i},-1)">−</button><button onclick="tpvCantidad(${i})" title="Tocar para escribir la cantidad" style="min-width:50px;padding:6px 8px;font-weight:700;font-size:15px;cursor:pointer">${numCant(l.cantidad)}</button><button onclick="tpvPaso(${i},1)">+</button></div><div class="num" style="width:78px;text-align:right"><strong>${eur(lineaFinal)}</strong></div></div>`; }).join("");
+        return `<div class="cart-line"><div class="cl-n">${cpEscapar(l.descripcion)}<br><small>${eur(pFinalU)} · IVA ${l.porcentajeIva}%</small></div><div class="step"><button onclick="tpvPaso(${i},-1)">−</button><button onclick="tpvCantidad(${i})" title="Tocar para escribir la cantidad" style="min-width:50px;padding:6px 8px;font-weight:700;font-size:15px;cursor:pointer">${numCant(l.cantidad)}</button><button onclick="tpvPaso(${i},1)">+</button></div><div class="num" style="width:78px;text-align:right"><strong>${eur(lineaFinal)}</strong></div></div>`; }).join("");
       base=r2(base); iva=r2(iva);
       const total=r2(base+iva);
       const metodos=["Efectivo","Tarjeta","Bizum"].map(m=>`<option value="${m}"${m===tpvMetodo?" selected":""}>${m}</option>`).join("");
@@ -2233,7 +2249,7 @@
         <div class="cart-tot big"><span>Neto en caja</span><span>${eur(c.neto)}</span></div>
         `,()=>{}); }
     async function tpvCobrar(){ if(!tpvCart.length){ toast("Añade artículos al ticket.","err"); return; }
-      const lineas=tpvCart.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precioUnitario,codigoIva:l.codigoIva}));
+      const lineas=tpvCart.map(l=>({productoId:l.productoId,descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precioUnitario,codigoIva:l.codigoIva}));
       try{ const t=await api("/tickets",{method:"POST",body:JSON.stringify({lineas})});
         // El ticket se cobra en el acto: registramos el cobro por el total con su método de pago.
         try{ await api("/cobros",{method:"POST",body:JSON.stringify({facturaId:t.id,importe:t.total,metodo:tpvMetodo})}); }catch(e){ toast("Ticket emitido, pero el cobro no se registró: "+e.message,"err"); }
@@ -2318,12 +2334,12 @@
       try{ tpvStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
         const v=document.getElementById("tpvVideo"); v.srcObject=tpvStream; await v.play();
         document.getElementById("tpvVideoWrap").style.display="block";
-        tpvDetector=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","qr_code"]});
+        tpvDetector=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","itf","code_128","qr_code","data_matrix"]});
         tpvTimer=setInterval(async()=>{ try{ const cs=await tpvDetector.detect(v); if(cs&&cs.length) tpvPorCodigo(cs[0].rawValue); }catch{} },350);
       }catch(e){ toast("No se pudo abrir la cámara: "+e.message,"err"); } }
     function tpvParar(){ if(tpvTimer){clearInterval(tpvTimer);tpvTimer=null;} if(tpvStream){tpvStream.getTracks().forEach(t=>t.stop());tpvStream=null;} const w=document.getElementById("tpvVideoWrap"); if(w)w.style.display="none"; }
-    function tpvPorCodigo(code){ const now=Date.now(); if(now-tpvUltimo<1200)return;
-      const p=tpvProductos.find(x=>x.referencia&&x.referencia===code); if(p){ tpvUltimo=now; tpvAdd(p.id); toast("Añadido: "+p.nombre,"ok"); } else { tpvUltimo=now; toast("Código "+code+" no encontrado en Artículos","err"); } }
+    async function tpvPorCodigo(code){ const now=Date.now(); if(now-tpvUltimo<1200)return; tpvUltimo=now;
+      if(!await tpvLeer(code)) toast("Ningún artículo tiene el código "+code+".","err"); }
     let toastT=null;
     function toast(msg,tipo=""){ let el=document.getElementById("toast"); if(!el){ el=document.createElement("div"); el.id="toast"; el.className="toast"; document.body.appendChild(el);} el.className="toast "+tipo; el.textContent=msg; requestAnimationFrame(()=>el.classList.add("show")); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("show"),2600); }
 
@@ -3100,12 +3116,12 @@
       window._repos=rep;
       const filas=rep.map((r,i)=>{
         const cob=r.coberturaDias==null?'<span class="muted">—</span>':`<span class="pill ${r.coberturaDias<=r.plazoEntregaDias?'neg':(r.coberturaDias<=r.plazoEntregaDias*2?'wait':'ok')}">${numCant(r.coberturaDias)} d</span>`;
-        const prov=r.proveedorRecomendado?`${cpEscapar(r.proveedorRecomendado)} <span class="muted" style="font-size:11px">· ${eurPrecio(r.precioRecomendado)}${r.plazoRecomendado?' · '+r.plazoRecomendado+' d':''}</span>`:'<span class="muted">—</span>';
-        return `<tr><td><strong>${cpEscapar(r.nombre)}</strong>${r.referencia?` <span class="muted" style="font-size:12px">${cpEscapar(r.referencia)}</span>`:''}</td><td class="num"><span class="pill ${r.stockActual<=0?'neg':'wait'}">${numCant(r.stockActual)}</span></td><td class="num muted">${numCant(r.consumoMedioDiario)}</td><td class="num muted">${numCant(r.puntoPedido)}</td><td class="num">${cob}</td><td class="num"><strong>${numCant(r.cantidadSugerida)}</strong></td><td>${prov}</td><td class="right"><button class="btn small secondary" onclick="reposPedir(${i})">Pedir</button></td></tr>`;}).join("");
-      const sel=`<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0">Mejor por <select onchange="invReposicion(this.value)" style="width:auto;padding:4px 8px"><option value="precio"${criterio==="precio"?" selected":""}>precio</option><option value="plazo"${criterio==="plazo"?" selected":""}>plazo</option></select></label>`;
-      cont.innerHTML=panel("Reposición necesaria",`<table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Consumo/día</th><th class="num">Punto pedido</th><th class="num">Cobertura</th><th class="num">Sugerido</th><th>Proveedor recomendado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,sel);
+        const prov=r.proveedorRecomendado?`${cpEscapar(r.proveedorRecomendado)} <span class="muted" style="font-size:11px">· ${eurPrecio(r.precioUnidadCompra??r.precioRecomendado)}${r.unidadCompra?'/'+cpEscapar(r.unidadCompra):''}${r.plazoRecomendado?' · '+r.plazoRecomendado+' d':''}</span>`:'<span class="muted">—</span>';
+        return `<tr><td><strong>${cpEscapar(r.nombre)}</strong>${r.referencia?` <span class="muted" style="font-size:12px">${cpEscapar(r.referencia)}</span>`:''}</td><td class="num"><span class="pill ${r.stockActual<=0?'neg':'wait'}">${numCant(r.stockActual)}</span></td><td class="num muted">${numCant(r.consumoMedioDiario)}</td><td class="num muted">${numCant(r.puntoPedido)}</td><td class="num">${cob}</td><td class="num"><strong>${cantidadCon(r.cantidadCompra??r.cantidadSugerida,r.unidadCompra)}</strong>${r.factorCompra&&r.factorCompra!==1?`<div class="muted" style="font-size:11px">faltan ${cantidadCon(r.cantidadSugerida,r.unidad)}</div>`:''}</td><td>${prov}</td><td class="right"><button class="btn small secondary" onclick="reposPedir(${i})">Pedir</button></td></tr>`;}).join("");
+      const sel=`<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0">Mejor por <select onchange="invReposicion(this.value)" style="width:auto;padding:4px 30px 4px 8px"><option value="precio"${criterio==="precio"?" selected":""}>precio</option><option value="plazo"${criterio==="plazo"?" selected":""}>plazo</option></select></label>`;
+      cont.innerHTML=panel("Reposición necesaria",`<table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Consumo/día</th><th class="num">Punto pedido</th><th class="num">Cobertura</th><th class="num">A pedir</th><th>Proveedor recomendado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,sel);
     }
-    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorRecomendadoId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadSugerida,p:r.precioRecomendado??r.precioCompra,prodId:r.productoId}]); }
+    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorRecomendadoId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadCompra??r.cantidadSugerida,u:r.unidadCompra,p:r.precioUnidadCompra??r.precioRecomendado??r.precioCompra,prodId:r.productoId}]); }
     async function verValoracion(){
       const cont=document.getElementById("inv_stock"); cont.innerHTML='<div class="muted">Calculando…</div>';
       const v=await api("/inventario/valoracion");
@@ -3183,13 +3199,31 @@
       return `<span class="pill ${c}">${e}</span>`;
     };
     function lineaSolHtml(){ return `<div class="cmp-lsol" style="display:grid;grid-template-columns:3fr 1fr;gap:8px;margin-bottom:6px"><input class="ls-desc" placeholder="Descripción"/><input class="ls-cant" type="number" step="0.001" placeholder="Cantidad"/></div>`; }
-    function lineaPedHtml(d,c,p,prodId){ const po=(window._prodOpts||''); const opts=po?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):''; return `<div class="cmp-lped" style="display:grid;grid-template-columns:${po?'2fr ':''}3fr 1fr 1fr;gap:8px 8px;margin-bottom:6px;align-items:start">${po?`<select class="lp-prod" title="Artículo del catálogo (permite la entrada automática al recibir)" onchange="pedLineaProd(this)"><option value="">— Sin artículo —</option>${opts}</select>`:''}<div><input class="lp-desc" placeholder="Descripción" value="${d||''}"/></div><div><input class="lp-cant" type="number" step="0.001" placeholder="Cantidad" value="${c??''}"/><div class="lp-unidad muted" style="font-size:11px;margin-top:2px"></div></div><input class="lp-prec" type="number" step="0.0001" placeholder="Precio" value="${p??''}"/></div>`; }
-    // Al elegir un artículo en una línea de pedido: rellena descripción/precio y muestra la unidad de compra.
+    // Unidades en las que se puede pedir un artículo: la base y las suyas, con las unidades base que contiene cada una.
+    const unidadesDe=p=>{ const l=[{unidad:p.unidad||"ud",factor:1},...(p.unidades||[])]; if(p.unidadCompra&&!l.some(u=>u.unidad===p.unidadCompra)) l.push({unidad:p.unidadCompra,factor:p.factorCompra||1}); return l; };
+    const factorUnidad=(p,u)=>(unidadesDe(p).find(x=>x.unidad===u)||{}).factor||1;
+    const pedUnidadesHtml=(prod,u)=>prod?unidadesDe(prod).map(x=>`<option value="${cpEscapar(x.unidad)}"${x.unidad===u?' selected':''}>${cpEscapar(x.unidad)}${x.factor!==1?` (${cantidadCon(x.factor,prod.unidad||"ud")})`:''}</option>`).join(""):'<option value="">—</option>';
+    function lineaPedHtml(d,c,p,prodId,unidad){ const po=(window._prodOpts||''); const opts=po?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):''; const prod=(window._prodMap||{})[prodId]; const uni=prod?(unidad||prod.unidadCompra||prod.unidad||"ud"):"";
+      return `<div class="cmp-lped" style="display:grid;grid-template-columns:${po?'2fr ':''}2.4fr .8fr 1.7fr .9fr;gap:8px 8px;margin-bottom:6px;align-items:start">${po?`<select class="lp-prod" title="Artículo del catálogo (permite la entrada automática al recibir)" onchange="pedLineaProd(this)"><option value="">— Sin artículo —</option>${opts}</select>`:''}<div><input class="lp-desc" placeholder="Descripción" value="${cpEscapar(d||'')}"/></div><div><input class="lp-cant" type="number" step="0.001" placeholder="Cantidad" value="${c??''}"/></div><select class="lp-unidad" data-nocombo data-u="${cpEscapar(uni)}" title="Unidad en la que se pide" onchange="pedLineaUnidad(this)"${prod?'':' disabled'}>${pedUnidadesHtml(prod,uni)}</select><input class="lp-prec" type="number" step="0.0001" placeholder="Precio" value="${p??''}"/></div>`; }
+    const r4=n=>Math.round(n*10000)/10000;
+    // Cantidad con su unidad como se lee: 1 caja, 5 cajas, 3 palés, 6 bidones; las abreviaturas (ud, kg, doc) no cambian.
+    function unidadPara(n,u){ if(!u||Math.abs(n)===1) return u||""; const p={par:"pares",día:"días",mes:"meses",año:"años"}[u]; if(p) return p;
+      if(u.length<4||!/^[a-záéíóúüñ]+$/.test(u)||u.endsWith("s")) return u;
+      if(/[aeiouáéó]$/.test(u)) return u+"s"; if(u.endsWith("z")) return u.slice(0,-1)+"ces";
+      return /[lnrdjy]$/.test(u)?u.replace(/([áéíóú])([nrld])$/,(_,v,c)=>"aeiou"["áéíóú".indexOf(v)]+c)+"es":u+"s"; }
+    const cantidadCon=(n,u)=>u?`${numCant(n)} ${cpEscapar(unidadPara(n,u))}`:numCant(n);
+    // Al elegir un artículo en una línea de pedido: descripción, unidad de compra (o la del código leído) y precio de esa unidad.
     function pedLineaProd(sel){ const row=sel.closest('.cmp-lped'); const prod=(window._prodMap||{})[sel.value]; const desc=row.querySelector('.lp-desc'), prec=row.querySelector('.lp-prec'), uni=row.querySelector('.lp-unidad');
-      if(!prod){ if(uni) uni.textContent=""; return; }
+      if(!prod){ uni.innerHTML=pedUnidadesHtml(null); uni.disabled=true; uni.dataset.u=""; return; }
+      const leido=(prod.codigosBarras||[]).find(c=>c.codigo===window._comboTecleado); window._comboTecleado="";
+      const u=leido?(leido.unidad||prod.unidad||"ud"):(prod.unidadCompra||prod.unidad||"ud");
+      uni.innerHTML=pedUnidadesHtml(prod,u); uni.disabled=false; uni.dataset.u=u;
       if(!desc.value) desc.value=prod.nombre;
-      if(!prec.value||Number(prec.value)===0) prec.value=(prod.precioCompraPorUnidadCompra??prod.precioCompra)||0;
-      if(uni){ const uc=prod.unidadCompra||prod.unidad||"ud"; uni.textContent = (prod.factorCompra&&prod.factorCompra!==1)?`en ${uc} (×${numCant(prod.factorCompra)} ${prod.unidad||"ud"})`:`en ${uc}`; } }
+      if(!prec.value||Number(prec.value)===0) prec.value=r4((prod.precioCompra||0)*factorUnidad(prod,u)); }
+    // Cambiar la unidad lleva el precio a la nueva: 1,50 € la caja de 6 son 0,25 € la botella.
+    function pedLineaUnidad(uni){ const row=uni.closest('.cmp-lped'); const prod=(window._prodMap||{})[(row.querySelector('.lp-prod')||{}).value]; const prec=row.querySelector('.lp-prec');
+      if(prod&&prec.value) prec.value=r4(Number(prec.value)*factorUnidad(prod,uni.value)/factorUnidad(prod,uni.dataset.u));
+      uni.dataset.u=uni.value; }
 
     async function vSolicitudes(){
       view('<div class="muted">Cargando…</div>');
@@ -3266,11 +3300,11 @@
     function panelNecesidades(nec){
       if(!nec||!nec.length) return "";
       const conProv=nec.filter(n=>n.proveedorHabitualId);
-      const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor habitual</span>'}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num"><strong>${numCant(n.aComprar)}</strong></td><td class="num">${eurPrecio(n.precioCompra)}</td></tr>`).join("");
+      const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor habitual</span>'}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num">${cantidadCon(n.aComprar,n.unidad)}</td><td class="num"><strong>${cantidadCon(n.cantidadCompra??n.aComprar,n.unidadCompra)}</strong></td><td class="num">${eurPrecio(n.precioUnidadCompra??n.precioCompra)}</td></tr>`).join("");
       const accion=conProv.length?`<button class="btn small" onclick="generarEncargos()">Generar ${conProv.length} encargo(s)</button>`:"";
       return panel("Necesidades de compra (por ventas)",
         `
-         <table><thead><tr><th>Artículo</th><th>Proveedor habitual</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">A comprar</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
+         <table><thead><tr><th>Artículo</th><th>Proveedor habitual</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">Falta</th><th class="num">A pedir</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
         accion);
     }
     async function generarEncargos(){
@@ -3282,23 +3316,26 @@
     async function modalPedido(prov, lineas, solId){
       const [provs,prods]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[])]);
       window._pedProvs=provs;
-      const opts=provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
+      // «prov» es el proveedor de la lista (de la reposición) o un nombre escrito (de una solicitud).
+      const deLista=provs.some(p=>p.id===prov);
+      const opts=provs.map(p=>`<option value="${p.id}"${p.id===prov?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
       // Solo lo que se compra, y lo que ya traigan las líneas (de una solicitud).
       const yaEnLineas=new Set((lineas||[]).map(l=>l.prodId));
-      window._prodOpts=prods.filter(p=>p.seCompra!==false||yaEnLineas.has(p.id)).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
+      window._prodOpts=prods.filter(p=>p.seCompra!==false||yaEnLineas.has(p.id)).map(p=>`<option value="${p.id}" data-b="${cpEscapar(codigosDe(p)+" "+(p.referencia||""))}">${cpEscapar(p.nombre)}</option>`).join("");
       window._prodMap=Object.fromEntries(prods.map(p=>[p.id,p]));
-      const filasIni=(lineas&&lineas.length?lineas:[{},{}]).map(l=>lineaPedHtml(l.d,l.c,l.p,l.prodId)).join("");
+      const filasIni=(lineas&&lineas.length?lineas:[{},{}]).map(l=>lineaPedHtml(l.d,l.c,l.p,l.prodId,l.u)).join("");
       abrir("Nuevo pedido de compra",``+tabs([
-        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Proveedor (de la lista)</label><select id="ped_provid" onchange="pedSugProveedor()"><option value="">— Escribir a mano —</option>${opts}</select></div><div><label>o nombre del proveedor</label><input id="ped_provtxt" value="${prov||''}"/></div></div>
+        {id:'gen',label:'General',html:`<div class="grid2"><div><label>Proveedor (de la lista)</label><select id="ped_provid" onchange="pedSugProveedor()"><option value="">— Escribir a mano —</option>${opts}</select></div><div><label>o nombre del proveedor</label><input id="ped_provtxt" value="${deLista?'':cpEscapar(prov||'')}"/></div></div>
           <div id="ped_cond" style="margin-top:10px"></div><div id="ped_sug" style="margin-top:10px"></div>`},
         {id:'lin',label:'Líneas',html:`<label style="margin-top:4px">Líneas del pedido${window._prodOpts?' <span class="tip" data-tip="Asigna un artículo a la línea para que entre en el almacén automáticamente al recibir.">i</span>':''}</label><div id="ped_lineas">${filasIni}</div>
           <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('ped_lineas').insertAdjacentHTML('beforeend',lineaPedHtml())">+ Añadir línea</button>`},
       ]),
-        async()=>{ const provId=val("ped_provid")||null; const lin=[...document.querySelectorAll('#ped_lineas .cmp-lped')].map(r=>({productoId:(r.querySelector('.lp-prod')?.value||null),descripcion:(r.querySelector('.lp-desc').value||'').trim(),cantidad:Number(r.querySelector('.lp-cant').value||0),precioUnitario:Number(r.querySelector('.lp-prec').value||0)})).filter(l=>l.descripcion&&l.cantidad>0);
+        async()=>{ const provId=val("ped_provid")||null; const lin=[...document.querySelectorAll('#ped_lineas .cmp-lped')].map(r=>({productoId:(r.querySelector('.lp-prod')?.value||null),descripcion:(r.querySelector('.lp-desc').value||'').trim(),cantidad:Number(r.querySelector('.lp-cant').value||0),unidad:(r.querySelector('.lp-unidad')?.value||null),precioUnitario:Number(r.querySelector('.lp-prec').value||0)})).filter(l=>l.descripcion&&l.cantidad>0);
           const fichaProv=(window._pedProvs||[]).find(x=>x.id===provId); const totalPed=lin.reduce((t,l)=>t+l.cantidad*l.precioUnitario,0);
           if(fichaProv&&fichaProv.pedidoMinimo!=null&&totalPed>0&&totalPed<fichaProv.pedidoMinimo&&!confirm(`${fichaProv.nombre} pide un mínimo de ${eur(fichaProv.pedidoMinimo)} por pedido y este suma ${eur(totalPed)}. ¿Crear el pedido igualmente?`)) throw new Error("Pedido sin crear: no llega al mínimo del proveedor.");
           await api("/compras/pedidos",{method:"POST",body:JSON.stringify({proveedorId:provId,proveedorTexto:provId?null:(val("ped_provtxt")||null),solicitudOrigenId:solId||null,lineas:lin})});
           toast("Pedido creado.","ok"); ir('pedidos'); },true);
+      if(deLista) pedSugProveedor();
     }
     // Condiciones de compra de la ficha que el pedido toma al crearse (portes, Incoterm, transportista, observaciones).
     function pedCondiciones(p){ if(!p) return ""; const partes=[];
@@ -3317,10 +3354,10 @@
       try{ const s=await api("/compras/sugerencias/proveedor/"+id+"/articulos"); window._pedSug=s;
         if(!s.length){ box.innerHTML='<span class="muted" style="font-size:12px">Aún no hay histórico con este proveedor.</span>'; return; }
         box.innerHTML='<div class="muted" style="font-size:12px;margin:0 0 6px">Artículos habituales de este proveedor <span style="opacity:.7">(clic para añadir con su último precio)</span>:</div>'
-          +s.map((x,i)=>`<button type="button" class="btn small ghost" style="margin:0 6px 6px 0" onclick="pedAddSug(${i})">${cpEscapar(x.descripcion)} · ${eurPrecio(x.ultimoPrecio)} <span class="muted">×${x.veces}</span></button>`).join("");
+          +s.map((x,i)=>`<button type="button" class="btn small ghost" style="margin:0 6px 6px 0" onclick="pedAddSug(${i})">${cpEscapar(x.descripcion)} · ${eurPrecio(x.ultimoPrecio)}${x.unidad?"/"+cpEscapar(x.unidad):""} <span class="muted">×${x.veces}</span></button>`).join("");
       }catch(e){ box.innerHTML=""; }
     }
-    function pedAddSug(i){ const s=(window._pedSug||[])[i]; if(!s) return; document.getElementById("ped_lineas").insertAdjacentHTML("beforeend",lineaPedHtml(s.descripcion,1,s.ultimoPrecio,s.productoId)); toast("Línea añadida.","ok"); }
+    function pedAddSug(i){ const s=(window._pedSug||[])[i]; if(!s) return; document.getElementById("ped_lineas").insertAdjacentHTML("beforeend",lineaPedHtml(s.descripcion,1,s.ultimoPrecio,s.productoId,s.unidad)); toast("Línea añadida.","ok"); }
     async function accionPedido(id,accion){ try{ await api(`/compras/pedidos/${id}/${accion}`,{method:"POST"}); toast("Pedido "+(accion==="confirmar"?"confirmado":"cancelado")+".","ok"); vPedidos(); }catch(e){ toast(e.message,"err"); } }
     async function modalRecibir(id){
       const [p,almacenes,prods]=await Promise.all([api("/compras/pedidos/"+id),api("/inventario/almacenes").catch(()=>[]),api("/productos").catch(()=>[])]);
@@ -3328,7 +3365,7 @@
       const conArticulo=p.lineas.some(l=>l.productoId);
       const filas=p.lineas.filter(l=>l.pendienteRecibir>0).map(l=>{ const seg=segDe(l.productoId);
         const loteInput=seg!=="Ninguno"?`<input class="rec-lote" placeholder="${seg==="Serie"?"Nº de serie":"Lote"}" title="${seg==="Serie"?"Número de serie":"Lote"}"/>`:'<span></span>';
-        return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="display:grid;grid-template-columns:3fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${l.pendienteRecibir})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/>${loteInput}</div>`;}).join("");
+        return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="display:grid;grid-template-columns:3fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${cantidadCon(l.pendienteRecibir,l.unidad)}${l.factorUnidad&&l.factorUnidad!==1?" de "+numCant(l.factorUnidad):""})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/>${loteInput}</div>`;}).join("");
       const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
       const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="tip" data-tip="Da entrada al stock y reserva lo recibido a los pedidos de venta que lo esperan.">i</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
       abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${new Date().toISOString().slice(0,10)}"/></div><div><label>Nº albarán proveedor</label><input id="rec_ref"/></div></div>
@@ -3967,7 +4004,7 @@
       if(!cs.length){ alert("Primero crea un cliente."); return; }
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
-      _comboData['prod']=seVenden(prods).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
+      _comboData['prod']=comboArticulos(prods);
       _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo pedido de venta",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
@@ -5710,6 +5747,7 @@
       cfg_iva:{t:"Tipos de IVA",f:panelTiposIvaHtml},
       cfg_actividades:{t:"Actividades de negocio",f:panelActividadesHtml},
       cfg_caracteristicas:{t:"Características",f:panelCaracteristicasHtml},
+      cfg_unidades:{t:"Unidades de medida",f:panelUnidadesHtml},
       cfg_usuarios:{t:"Usuarios",f:panelUsuariosHtml},
       cfg_roles:{t:"Roles y permisos",f:panelRolesHtml},
       cfg_seguridad:{t:"Seguridad · verificación en dos pasos",f:panelSeguridadHtml},
@@ -5898,7 +5936,7 @@
       const cuerpo=`
         ${fila('saldos','Saldos contables (asiento de apertura)','cuenta, debe, haber')}
         ${fila('cartera','Cartera inicial (cobros/pagos pendientes)','sentido (cobro/pago), tercero, referencia, importe, vencimiento')}
-        ${fila('stock','Existencias iniciales','referencia, cantidad')}`;
+        ${fila('stock','Existencias iniciales','referencia (o código de barras: el de una caja cuenta sus unidades), cantidad')}`;
       return panel("Importación de arranque (Excel)",cuerpo);
     }
     async function importarExcel(tipo,input){
@@ -6479,6 +6517,15 @@
       return panel("Entidades bancarias",cuerpo,`<button class="btn small" onclick="modalEntidadBancaria()">+ Nueva entidad</button>`);
     }
     function modalEntidadBancaria(id){ abrirFichaReact("entidad-bancaria", id||null); }
+    // Unidades de medida del grupo: la lista estándar y las propias. Su ficha es la de React.
+    async function panelUnidadesHtml(){
+      const lista=await api("/unidades-medida").catch(()=>[]);
+      const mide={Unidades:"Unidades",Envase:"Envases",Peso:"Peso",Volumen:"Volumen",Longitud:"Longitud",Superficie:"Superficie",Tiempo:"Tiempo",Otra:"Otras"};
+      const filas=lista.map(u=>`<tr style="cursor:pointer" onclick="modalUnidadMedida('${u.id}')"><td class="muted">${mide[u.magnitud]||u.magnitud}</td><td class="mono"><strong>${cpEscapar(u.codigo)}</strong></td><td>${cpEscapar(u.nombre)}${u.porDefecto?' <span class="pill part">De los artículos nuevos</span>':''}${u.activa?'':' <span class="pill neg">De baja</span>'}</td><td class="muted">${cpEscapar(u.sinonimos||"")}</td><td class="mono muted">${cpEscapar(u.codigoEdi||"")}</td><td class="muted">${u.estandar?"Estándar":"Propia"}</td><td class="num">${u.articulos||"—"}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalUnidadMedida('${u.id}')">Abrir</button></td></tr>`).join("");
+      return panel("Unidades de medida",`<table class="lista-limpia"><thead><tr><th>Mide</th><th>Código</th><th>Unidad</th><th>También</th><th>EDI</th><th>Origen</th><th class="num">Artículos</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,`<button class="btn small" onclick="modalUnidadMedida()">+ Nueva unidad</button>`);
+    }
+    function modalUnidadMedida(id){ abrirFichaReact("unidad-medida", id||null); }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);
@@ -6656,7 +6703,8 @@
     async function guardarModal(){ if(modalSave){ try{ await modalSave(); cerrarModal(); }catch(e){ alert(e.message); } } }
     /* ---------- Combo buscable (filtra por «contiene texto»; sin listas interminables) ----------
        _comboData[clave] = [{v:valor, l:etiqueta}]. comboHtml pinta un input con su oculto;
-       al teclear se filtra por «contiene» (sin acentos) y se muestran pocos resultados. */
+       al teclear se filtra por «contiene» (sin acentos) y se muestran pocos resultados. Con `b` (códigos de
+       barras) se encuentra también por ellos: el lector escribe el código y su Intro elige el artículo. */
     window._comboData = window._comboData || {};
     function cmpNorm(s){ return (s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
     function comboHtml(hid, dataKey, sel, ph, onpick, arg){
@@ -6667,7 +6715,7 @@
     function comboFiltrar(inp){
       const key=inp.dataset.key, q=cmpNorm(inp.value), list=_comboData[key]||[];
       const box=inp.parentElement.querySelector('.combo-list'); if(!box) return;
-      const todos=q?list.filter(x=>cmpNorm(x.l).includes(q)):list; const items=todos.slice(0,8);
+      const todos=q?list.filter(x=>cmpNorm(x.l).includes(q)||(x.b&&cmpNorm(x.b).includes(q))):list; const items=todos.slice(0,8);
       let h=items.map((x,i)=>`<div class="combo-opt${i===0?' sel':''}" data-v="${(''+x.v).replace(/"/g,'&quot;')}" onmousedown="comboElegir(event,this)">${cpEscapar(x.l)}</div>`).join("");
       if(!items.length) h='<div class="combo-empty">Sin resultados</div>';
       else if(todos.length>items.length) h+=`<div class="combo-more">+${todos.length-items.length} más — sigue escribiendo…</div>`;
@@ -6675,6 +6723,7 @@
     }
     function comboElegir(e,opt){ if(e&&e.preventDefault) e.preventDefault();
       const box=opt.parentElement, inp=box.parentElement.querySelector('.combo-inp'), hid=document.getElementById(inp.dataset.hid);
+      window._comboTecleado=inp.value.trim();   // lo que se escribió o leyó, por si es el código de una caja
       inp.value=opt.textContent; if(hid) hid.value=opt.dataset.v; box.style.display='none';
       const fn=inp.dataset.onpick; let arg=inp.dataset.arg;
       if(arg!==undefined && arg!=="" && !isNaN(arg)) arg=Number(arg);
@@ -6710,13 +6759,13 @@
         sel.style.display='none';
         const etiqueta=()=>{ const o=sel.options[sel.selectedIndex]; return o?o.textContent:''; };
         inp.value=etiqueta();
-        const pintar=()=>{ const q=cmpNorm(inp.value); const all=[...sel.options].filter(o=>!o.disabled).map(o=>({v:o.value,l:o.textContent}));
-          const todos=q?all.filter(o=>cmpNorm(o.l).includes(q)):all; const items=todos.slice(0,8);
+        const pintar=()=>{ const q=cmpNorm(inp.value); const all=[...sel.options].filter(o=>!o.disabled).map(o=>({v:o.value,l:o.textContent,b:o.dataset.b}));
+          const todos=q?all.filter(o=>cmpNorm(o.l).includes(q)||(o.b&&cmpNorm(o.b).includes(q))):all; const items=todos.slice(0,8);
           let h=items.map((o,i)=>`<div class="combo-opt${i===0?' sel':''}" data-v="${(''+o.v).replace(/"/g,'&quot;')}">${cpEscapar(o.l)}</div>`).join("");
           if(!items.length) h='<div class="combo-empty">Sin resultados</div>';
           else if(todos.length>items.length) h+=`<div class="combo-more">+${todos.length-items.length} más — sigue escribiendo…</div>`;
           list.innerHTML=h; list.style.display='block'; };
-        const elegir=(v,l)=>{ sel.value=v; inp.value=l; list.style.display='none'; sel.dispatchEvent(new Event('change',{bubbles:true})); };
+        const elegir=(v,l)=>{ window._comboTecleado=inp.value.trim(); sel.value=v; inp.value=l; list.style.display='none'; sel.dispatchEvent(new Event('change',{bubbles:true})); };
         inp.addEventListener('focus',pintar); inp.addEventListener('input',pintar);
         list.addEventListener('mousedown',ev=>{ const o=ev.target.closest('.combo-opt'); if(!o)return; ev.preventDefault(); elegir(o.dataset.v,o.textContent); });
         inp.addEventListener('keydown',ev=>{ if(list.style.display==='none'){ if(ev.key==='ArrowDown') pintar(); return; }
@@ -6759,7 +6808,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6783,7 +6832,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){
@@ -6868,8 +6917,8 @@
     /* Importación CSV (clientes / productos) */
     let impTipo=null, impContenido=null;
     function modalImportar(tipo){ impTipo=tipo; impContenido=null;
-      const cols=(tipo==="clientes"||tipo==="proveedores")?"nombre (obligatorio), nif, email, irpf":"nombre (obligatorio), codigo/ean, precio, iva, tipo";
-      const ej=(tipo==="clientes"||tipo==="proveedores")?"nombre;nif;email":"nombre;codigo;precio;iva";
+      const cols=(tipo==="clientes"||tipo==="proveedores")?"nombre (obligatorio), nif, email, irpf":"nombre (obligatorio), codigo, codigo de barras (o ean), precio, precio compra, iva, tipo, unidad, unidad compra, factor compra, unidad venta, factor venta";
+      const ej=(tipo==="clientes"||tipo==="proveedores")?"nombre;nif;email":"nombre;codigo;ean;precio;iva;unidad;unidad compra;factor compra";
       const q=tipo==="clientes"?"clientes":tipo==="proveedores"?"proveedores":"artículos";
       abrir(`Importar ${q} desde CSV`,`<p class="muted" style="margin:0 0 6px">Sube un CSV. Columnas reconocidas: <strong>${cols}</strong>. Separador <span class="mono">;</span> o <span class="mono">,</span>.</p>
         <p class="muted" style="margin:0 0 14px;font-size:12px">Ejemplo de cabecera: <span class="mono">${ej}</span></p>
@@ -6895,7 +6944,7 @@
     function _leerB64(input,cb){ const f=input.files[0]; if(!f)return; const rd=new FileReader(); rd.onload=()=>{ _impB64=(rd.result+"").split(",").pop(); cb(f.name); }; rd.readAsDataURL(f); }
     function _impMsgs(id,r){ document.getElementById(id).innerHTML=(r.mensajes||[]).map(m=>`<div style="font-size:12.5px;margin-bottom:2px">${m}</div>`).join("")+`<p class="muted" style="margin-top:10px;font-size:12.5px">Pulsa <strong>Guardar</strong> para aplicar.</p>`; }
     function modalImportarFactura(){ _impB64=null;
-      abrir("Importar factura de proveedor",`<p class="muted" style="margin:0 0 6px">Sube el Excel/CSV de la factura. Columnas: <strong>ean, descripción, cantidad, coste, iva</strong>. Crea los artículos que no existan (con su IVA y coste), da entrada de stock y registra el gasto.</p>
+      abrir("Importar factura de proveedor",`<p class="muted" style="margin:0 0 6px">Sube el Excel/CSV de la factura. Columnas: <strong>ean, descripción, cantidad, coste, iva</strong>. Reconoce el artículo por cualquiera de sus códigos de barras (el de la caja entra con sus unidades) o por su código. Crea los que no existan (con su IVA y coste), da entrada de stock y registra el gasto.</p>
         <div class="grid2"><div><label>Proveedor (texto)</label><input id="imf_prov"/></div><div><label>NIF del proveedor</label><input id="imf_nif" maxlength="20"/></div></div>
         <div class="grid2"><div><label>Nº de la factura del proveedor</label><input id="imf_num" maxlength="60"/></div><div><label>Fecha de la factura</label><input id="imf_fecha" type="date"/></div></div>
         <label style="display:flex;align-items:center;gap:8px;margin:8px 0 2px"><input type="checkbox" id="imf_solo" style="width:auto"/> <strong>Solo crear artículos</strong> (sin sumar stock ni registrar gasto) — ideal para dar de alta EANs de facturas antiguas</label>
@@ -6909,7 +6958,7 @@
       const r=await api("/importar/factura-proveedor",{method:"POST",body:JSON.stringify({contenidoBase64:_impB64,previsualizar:false,proveedorTexto:val("imf_prov")||null,proveedorNif:val("imf_nif")||null,numeroFactura:val("imf_num")||null,fecha:val("imf_fecha")||null,soloArticulos:document.getElementById("imf_solo").checked,preciosConIva:document.getElementById("imf_coniva").checked})});
       toast((r.mensajes&&r.mensajes[0])||"Factura importada","ok"); vProductos(); }
     function modalImportarPrecios(){ _impB64=null;
-      abrir("Importar precios de venta",`<p class="muted" style="margin:0 0 6px">Sube el Excel/CSV con columnas <strong>ean, precio</strong>. Actualiza el precio de venta de los artículos por su EAN.</p>
+      abrir("Importar precios de venta",`<p class="muted" style="margin:0 0 6px">Sube el Excel/CSV con columnas <strong>ean, precio</strong>. Actualiza el precio de venta de los artículos por cualquiera de sus códigos de barras o por su código; con el código de una caja, el precio es el de la caja.</p>
         <label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" id="imp_coniva" checked style="width:auto"/> Los precios vienen <strong>con IVA</strong> (se calcula la base automáticamente)</label>
         <label class="btn small" style="cursor:pointer;width:auto;margin:6px 0 0">Elegir archivo…<input type="file" accept=".xlsx,.csv,text/csv,text/plain" style="display:none" onchange="_leerB64(this,n=>impvPrever(n))"/></label> <span id="impv_fname" class="muted" style="font-size:12.5px;margin-left:8px"></span>
         <div id="impv_res" style="margin-top:14px"></div>`, impvConfirmar); }
@@ -6975,7 +7024,7 @@
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+seVenden(prods).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));
-      _comboData['prod']=seVenden(prods).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
+      _comboData['prod']=comboArticulos(prods);
       const comOpts=`<option value="">— Según el cliente —</option>`+(coms||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join("");
       const almOpts=`<option value="">— Sin almacén —</option>`+(alms||[]).filter(a=>a.activo!==false).map(a=>`<option value="${a.id}">${cpEscapar((a.codigo?a.codigo+" · ":"")+a.nombre)}</option>`).join("");
       const trOpts=`<option value="">— Según el cliente —</option>`+(trs||[]).map(t=>`<option value="${t.id}">${cpEscapar(t.nombre)}</option>`).join("");
@@ -7067,6 +7116,9 @@
       const l=_facLineas[i]; if(!l) return;
       if(!pid){ l.productoId=null; facRefrescar(); return; }
       const p=_facProdMap[pid]; if(!p) return;
+      // Leído con el código de la caja: la línea va en unidades, las que trae la caja.
+      const leido=(p.codigosBarras||[]).find(c=>c.codigo===window._comboTecleado); window._comboTecleado="";
+      if(leido&&leido.factor!==1&&(l.cantidad||1)===1) l.cantidad=leido.factor;
       l.productoId=pid; l.descripcion=p.nombre; if(p.codigoIva&&IVAPCT[p.codigoIva]!==undefined) l.iva=p.codigoIva;
       l.pep=null; l.up=null; l.fp=1;
       // El pedido de venta llama a su cliente «pv_cli»; factura y presupuesto, «f_cli».

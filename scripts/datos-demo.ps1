@@ -316,13 +316,22 @@ $null = Call PUT "/productos/$($productos['CONS-H'])" @{ descripcionCorta = "Hor
 $null = Call PUT "/productos/$($productos['LIBRO'])" @{ descripcionCorta = "Libro tecnico"; alias = "manual"; codigoBarras = "9788412345674"; marca = "Ediciones Levante"; pesoNeto = 0.62; pesoBruto = 0.7; alto = 24; ancho = 17; fondo = 2.5; paisOrigen = "ES"; codigoIntrastat = "49019900"; controlarStock = $true }
 $null = Call POST "/productos/$($productos['LIBRO'])/stock" @{ tipo = "Entrada"; cantidad = 120; motivo = "Primera edicion" }
 $null = Call PUT "/productos/$($productos['LIBRO'])/niveles-stock" @{ minimo = 20; maximo = 150; plazoEntregaDias = 10; stockSeguridad = 5 }
+# Uno con sus envases: se vende por paquetes, se compra por cajas de 5 y llega en pales de 40 cajas. El paquete lleva su
+# EAN-13 y la caja su DUN-14. Esta por debajo del minimo: la reposicion propone pedirlo en cajas a la papeleria.
+$papel = (Call POST "/productos" @{ nombre = "Papel A4 80 g"; referencia = "PAPEL-A4"; clase = "Mercaderia"; precioUnitario = 5.2; precioCompra = 3.1; codigoIva = "IVA21"
+    descripcionCorta = "Papel A4 500 h"; alias = "folios, resma"; unidad = "paquete"; unidadCompra = "caja"; pesoNeto = 2.5; pesoBruto = 2.53
+    unidades = @(@{ unidad = "caja"; cantidad = 5; tara = 0.35 }, @{ unidad = "palet"; cantidad = 40; enUnidad = "caja"; tara = 22 })
+    codigosBarras = @(@{ codigo = "8412345671012"; principal = $true }, @{ codigo = "18412345671019"; unidad = "caja" })
+    controlarStock = $true }).id
+$null = Call POST "/productos/$papel/stock" @{ tipo = "Entrada"; cantidad = 12; motivo = "Existencias iniciales" }
+$null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100; plazoEntregaDias = 2; stockSeguridad = 15 }
 # Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
 $null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
 $null = Call POST "/productos/$antiguo/baja"
-Paso "9 articulos: servicios, mercaderia con stock, envase que no se vende, lote compuesto y uno de baja"
+Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
@@ -432,6 +441,11 @@ $sat = Call POST "/agricultores" @{ nombre = "SAT Horticola del Turia"; nifFisca
 $proveedores.sat = (Call POST "/agricultores/$($sat.id)/proveedor" @{}).proveedorId
 $null = Call POST "/agricultores" @{ nombre = "Vicent Sorts Ferrer"; nombreComercial = "Granja Les Sorts"; nifFiscal = "33333333P"; calle = "Partida Les Sorts, 18"; codigoPostal = "46200"; poblacion = "Paiporta"; provincia = "Valencia"; regimen = "Reagp"; codigoImpuesto = "REAGP105"; porcentajeIrpfDefecto = 1; claveRetencion = "H02"; observaciones = "Engorde de porcino: retencion del 1 %." }
 Paso "3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en regimen general con autofacturacion (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retencion H02"
+
+# El papel se le compra a la papeleria, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50.
+$null = Call PUT "/productos/$papel" @{ proveedorHabitualId = $proveedores.papeleria }
+$null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4; unidad = "caja"; precioUnitario = 15.5 }) }
+Paso "1 pedido de compra de papel en cajas"
 
 # 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 #     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de

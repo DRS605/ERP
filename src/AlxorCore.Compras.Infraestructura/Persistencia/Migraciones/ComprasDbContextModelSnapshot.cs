@@ -418,6 +418,12 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("descripcion");
 
+                            b1.Property<decimal>("FactorUnidad")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("numeric(18,6)")
+                                .HasDefaultValue(1m)
+                                .HasColumnName("factor_unidad");
+
                             b1.Property<decimal>("PrecioUnitario")
                                 .HasColumnType("numeric(14,4)")
                                 .HasColumnName("precio_unitario");
@@ -425,6 +431,11 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<string>("Unidad")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("unidad");
 
                             b1.Property<Guid>("pedido_id")
                                 .HasColumnType("uuid");

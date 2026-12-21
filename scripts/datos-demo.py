@@ -356,6 +356,16 @@ def main():
         "controlarStock": True})
     llamar("POST", f"/productos/{productos['LIBRO']}/stock", {"tipo": "Entrada", "cantidad": 120, "motivo": "Primera edición"})
     llamar("PUT", f"/productos/{productos['LIBRO']}/niveles-stock", {"minimo": 20, "maximo": 150, "plazoEntregaDias": 10, "stockSeguridad": 5})
+    # Uno con sus envases: se vende por paquetes, se compra por cajas de 5 y llega en palés de 40 cajas. El paquete lleva su
+    # EAN-13 y la caja su DUN-14. Está por debajo del mínimo: la reposición propone pedirlo en cajas a la papelería.
+    papel = llamar("POST", "/productos", {
+        "nombre": "Papel A4 80 g", "referencia": "PAPEL-A4", "clase": "Mercaderia", "precioUnitario": 5.2, "precioCompra": 3.1, "codigoIva": "IVA21",
+        "descripcionCorta": "Papel A4 500 h", "alias": "folios, resma", "unidad": "paquete", "unidadCompra": "caja", "pesoNeto": 2.5, "pesoBruto": 2.53,
+        "unidades": [{"unidad": "caja", "cantidad": 5, "tara": 0.35}, {"unidad": "palé", "cantidad": 40, "enUnidad": "caja", "tara": 22}],
+        "codigosBarras": [{"codigo": "8412345671012", "principal": True}, {"codigo": "18412345671019", "unidad": "caja"}],
+        "controlarStock": True})["id"]
+    llamar("POST", f"/productos/{papel}/stock", {"tipo": "Entrada", "cantidad": 12, "motivo": "Existencias iniciales"})
+    llamar("PUT", f"/productos/{papel}/niveles-stock", {"minimo": 25, "maximo": 100, "plazoEntregaDias": 2, "stockSeguridad": 15})
     # Un envase que solo se compra, un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
     caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
                                          "codigoIva": "IVA21", "seVende": False})["id"]
@@ -366,7 +376,7 @@ def main():
     antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,
                                             "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
     llamar("POST", f"/productos/{antiguo}/baja")
-    paso("9 artículos: servicios, mercadería con stock, envase que no se vende, lote compuesto y uno de baja")
+    paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja")
 
     anio = date.today().year
     mes_actual = date.today().month
@@ -506,6 +516,12 @@ def main():
         "porcentajeIrpfDefecto": 1, "claveRetencion": "H02", "observaciones": "Engorde de porcino: retención del 1 %."})
     paso("3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en régimen general con "
          "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H02")
+
+    # El papel se le compra a la papelería, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50 €.
+    llamar("PUT", f"/productos/{papel}", {"proveedorHabitualId": proveedores["papeleria"]})
+    llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["papeleria"], "lineas": [
+        {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4, "unidad": "caja", "precioUnitario": 15.5}]})
+    paso("1 pedido de compra de papel en cajas")
 
     # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

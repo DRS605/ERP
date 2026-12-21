@@ -24,7 +24,9 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    desde una solicitud aprobada (que queda `Convertida`). Estados: `Borrador → Confirmado →
    Recibido → Facturado` / `Cancelado`. Cada línea lleva **cantidad**, **cantidad recibida**,
    **cantidad facturada** y, opcionalmente, el **artículo del catálogo** (`ProductoId`) que habilita
-   la entrada automática al almacén. Numeración **por empresa · ejercicio · proveedor** (serie propia
+   la entrada automática al almacén, con la **unidad en la que se pide** (`unidad`; por defecto, la de
+   compra del artículo) y las unidades base que contenía al pedirla (`factorUnidad`): el precio es el de
+   esa unidad y, al recibir, entran las unidades base que correspondan. Numeración **por empresa · ejercicio · proveedor** (serie propia
    por proveedor y año): el `Numero` se asigna al crear el pedido.
 3. **Albarán de recepción** (`AlbaranCompra`) — registra qué y cuánto se recibe contra el pedido;
    al crearse **actualiza** las cantidades recibidas del pedido (casación por línea). Admite

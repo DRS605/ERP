@@ -30,6 +30,10 @@ public class RegimenIvaVentaTests
 
         public Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default) =>
             throw new NotSupportedException();
+
+        public Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<ProductoDto?> PorReferenciaAsync(string referencia, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     /// <summary>Catálogo de la empresa: los cuatro tipos fijos más NOSUJETO e INTRA.</summary>

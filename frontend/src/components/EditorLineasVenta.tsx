@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { eur } from "../lib/format";
 import type { IvaRegimen } from "../lib/regimenIva";
+import type { ArticuloLeido } from "../lib/codigosBarras";
+import { LectorCodigos } from "./LectorCodigos";
 
 // Editor de líneas de documento de venta (presupuestos, pedidos, facturas): selector de artículo
 // que rellena descripción/precio/IVA desde el catálogo, descuento por línea, IVA elegible y
@@ -71,6 +73,19 @@ export function lineasUtiles(lineas: LineaVenta[]) {
   return lineas.filter((l) => l.descripcion.trim() !== "" || l.productoId);
 }
 
+/**
+ * Las líneas con el artículo leído por su código: suma a la que ya lo lleva (al mismo precio) o lo añade, en la primera
+ * línea vacía si la hay. La cantidad va en la unidad base del artículo: una caja de 6 son 6.
+ */
+export function conArticuloLeido<L extends LineaVenta>(lineas: L[], leido: ArticuloLeido): L[] {
+  const { producto: p, cantidad } = leido;
+  const suya = lineas.findIndex((l) => l.productoId === p.id && Number(l.precioUnitario) === p.precioUnitario);
+  if (suya >= 0) return lineas.map((l, i) => (i === suya ? { ...l, cantidad: (Number(l.cantidad) || 0) + cantidad } : l));
+  const nueva = { ...lineaVentaVacia, productoId: p.id, descripcion: p.nombre, cantidad, precioUnitario: p.precioUnitario, codigoIva: p.codigoIva || "IVA21" } as L;
+  const vacia = lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
+  return vacia >= 0 ? lineas.map((l, i) => (i === vacia ? { ...l, ...nueva } : l)) : [...lineas, nueva];
+}
+
 interface Props {
   value: LineaVenta[];
   onChange: (lineas: LineaVenta[]) => void;
@@ -97,7 +112,8 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, ivaRe
 
   return (
     <div style={{ marginTop: 14 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1.4fr 54px 80px 56px 76px 26px", gap: 6, fontSize: 11.5, color: "var(--muted)", padding: "0 2px 4px" }}>
+      <LectorCodigos uso="Venta" onLeido={(l) => { onChange(conArticuloLeido(value, l)); }} />
+      <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1.4fr 54px 80px 56px 76px 26px", gap: 6, fontSize: 11.5, color: "var(--muted)", padding: "0 2px 4px" }}>
         <span>Artículo / descripción</span><span className="num">Cant.</span><span className="num">Precio</span><span className="num">Dto%</span><span className="num">IVA</span><span />
       </div>
       {value.map((l, i) => (

@@ -38,7 +38,7 @@ public static class EndpointsImportacion
             .RequierePermiso(Permisos.CobroRegistrar);
 
         grupo.MapPost("/stock", StockAsync)
-            .WithSummary("Importa existencias iniciales desde Excel (columnas: referencia, cantidad) ajustando el stock.")
+            .WithSummary("Importa existencias iniciales desde Excel (columnas: referencia o código de barras, y cantidad) ajustando el stock.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         return rutas;
@@ -191,45 +191,53 @@ public static class EndpointsImportacion
             return err!;
         }
 
-        var catalogo = await productos.ListarAsync(contexto.EmpresaId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false);
-        var porReferencia = catalogo.Where(p => !string.IsNullOrWhiteSpace(p.Referencia))
-            .GroupBy(p => p.Referencia!.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoRequerido, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 
-        var ajustes = new List<(Guid Id, decimal Cantidad)>();
+        // Un artículo contado en varias filas (cajas por un lado y sueltas por otro) suma: el ajuste fija el total.
+        var contado = new Dictionary<Guid, (ProductoDto Articulo, decimal Cantidad, int Filas)>();
         var mensajes = new List<string>();
         foreach (var f in filas)
         {
-            var referencia = f.Campo("referencia", "codigo", "ean", "sku");
+            var referencia = f.Campo("referencia", "codigo", "codigo de barras", "codigo barras", "ean", "ean13", "gtin", "sku");
             var cantidad = ImportacionCsv.Numero(f.Campo("cantidad", "stock", "existencias"));
-            if (string.IsNullOrWhiteSpace(referencia) || !porReferencia.TryGetValue(referencia!, out var prod))
+            if (string.IsNullOrWhiteSpace(referencia) || articulos.Buscar(referencia) is not { } leido)
             {
-                mensajes.Add($"Fila {f.Numero}: artículo con referencia «{referencia}» no encontrado.");
+                mensajes.Add($"Fila {f.Numero}: artículo con código «{referencia}» no encontrado.");
                 continue;
             }
 
+            var prod = leido.Producto;
             if (!prod.ControlarStock)
             {
                 mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» no lleva control de stock.");
                 continue;
             }
 
-            ajustes.Add((prod.Id, cantidad));
+            // Contado por el código de la caja: entran las unidades que contiene.
+            var previo = contado.GetValueOrDefault(prod.Id);
+            contado[prod.Id] = (prod, previo.Cantidad + (cantidad * leido.Factor), previo.Filas + 1);
         }
 
-        mensajes.Insert(0, $"{ajustes.Count} ajuste(s) de stock válidos de {filas.Count} fila(s).");
+        var filasValidas = contado.Values.Sum(c => c.Filas);
+        mensajes.InsertRange(0, contado.Values.Where(c => c.Filas > 1)
+            .Select(c => $"«{c.Articulo.Nombre}»: sus {c.Filas} filas suman {c.Cantidad:0.###} {c.Articulo.Unidad}."));
+        mensajes.Insert(0, $"{contado.Count} ajuste(s) de stock válidos de {filas.Count} fila(s).");
         if (peticion.Previsualizar)
         {
-            return Results.Ok(new ResultadoImportacionExcel(filas.Count, ajustes.Count, filas.Count - ajustes.Count, false, mensajes));
+            return Results.Ok(new ResultadoImportacionExcel(filas.Count, filasValidas, filas.Count - filasValidas, false, mensajes));
         }
 
         var aplicados = 0;
-        foreach (var a in ajustes)
+        foreach (var a in contado.Values)
         {
-            var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, a.Id, new DatosMovimientoStock(TipoMovimientoStock.Ajuste, a.Cantidad, "Importación de existencias iniciales"), ct).ConfigureAwait(false);
+            var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, a.Articulo.Id, new DatosMovimientoStock(TipoMovimientoStock.Ajuste, a.Cantidad, "Importación de existencias iniciales"), ct).ConfigureAwait(false);
             if (r.EsCorrecto)
             {
-                aplicados++;
+                aplicados += a.Filas;
+            }
+            else
+            {
+                mensajes.Add($"«{a.Articulo.Nombre}»: {r.Error.Mensaje}");
             }
         }
 

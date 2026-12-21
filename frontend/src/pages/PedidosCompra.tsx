@@ -7,10 +7,16 @@ import { Modal } from "../components/Modal";
 import { INCOTERMS, PORTES_COMPRA } from "../lib/comercioExterior";
 import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
 import type { CondicionPortes, Opcion, Proveedor } from "../lib/tipos";
+import type { ArticuloLeido } from "../lib/codigosBarras";
+import { cantidadCon, mismaUnidad, useUnidades } from "../lib/unidades";
+import { LectorCodigos } from "../components/LectorCodigos";
+import { SelectorUnidad } from "../components/SelectorUnidad";
 
 interface LineaPedido {
   id: string; productoId: string | null; descripcion: string; cantidad: number; precioUnitario: number;
   importe: number; cantidadRecibida: number; cantidadFacturada: number; pendienteRecibir: number;
+  /** Unidad en la que se pide y las unidades base que contenía al pedirla. */
+  unidad?: string | null; factorUnidad?: number;
 }
 interface Pedido {
   id: string; estado: string; ejercicio: number; numero: number; numeroCompleto: string;
@@ -22,14 +28,28 @@ interface Pedido {
   /** Si hay algo por facturar: lo recibido sin facturar o, si no hay recepciones, el pedido entero. */
   hayQueFacturar?: boolean;
 }
-interface Producto { id: string; referencia: string; nombre: string; precioCompra?: number; seCompra?: boolean; }
+interface Producto {
+  id: string; referencia: string; nombre: string; precioCompra?: number; seCompra?: boolean;
+  unidad?: string; unidadCompra?: string | null; factorCompra?: number; unidades?: { unidad: string; factor: number }[] | null;
+}
 interface Almacen { id: string; nombre: string; }
 interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
 interface FacturaForm { numeroFacturaProveedor: string; fechaFactura: string; codigoIva: string; porcentajeIrpf: string; }
-interface LineaForm { productoId: string; descripcion: string; cantidad: string; precioUnitario: string; }
+interface LineaForm { productoId: string; descripcion: string; cantidad: string; unidad: string; precioUnitario: string; }
 
 const hoy = () => new Date().toISOString().slice(0, 10);
-const lineaVacia = (): LineaForm => ({ productoId: "", descripcion: "", cantidad: "1", precioUnitario: "" });
+const lineaVacia = (): LineaForm => ({ productoId: "", descripcion: "", cantidad: "1", unidad: "", precioUnitario: "" });
+
+/** Unidades en las que se puede pedir un artículo, con las unidades base que contiene cada una. */
+function unidadesDe(p: Producto): { unidad: string; factor: number }[] {
+  const lista = [{ unidad: p.unidad ?? "ud", factor: 1 }, ...(p.unidades ?? [])];
+  if (p.unidadCompra && !lista.some((u) => mismaUnidad(u.unidad, p.unidadCompra))) lista.push({ unidad: p.unidadCompra, factor: p.factorCompra || 1 });
+  return lista;
+}
+const factorDe = (p: Producto | undefined, unidad: string) => (p && unidadesDe(p).find((u) => mismaUnidad(u.unidad, unidad))?.factor) || 1;
+const redondea4 = (n: number) => Math.round(n * 10000) / 10000;
+/** Cantidad con su unidad; una línea antigua o libre puede no llevarla. */
+const conUnidad = (n: number, l: LineaPedido) => cantidadCon(n, l.unidad);
 interface CabeceraForm {
   proveedorId: string; proveedorTexto: string; fecha: string;
   incoterm: string; portes: CondicionPortes; transportistaId: string; observaciones: string;
@@ -71,6 +91,7 @@ export function PedidosCompra() {
   const [facturando, setFacturando] = useState<Pedido | null>(null);
   const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "IVA21", porcentajeIrpf: "0" });
   const [impuestos, setImpuestos] = useState<Impuesto[]>([]);
+  const unidades = useUnidades() ?? [];
   const [recForm, setRecForm] = useState<{ almacenId: string; referencia: string; lineas: Record<string, { cantidad: string; lote: string }> }>({ almacenId: "", referencia: "", lineas: {} });
 
   const cargar = useCallback(() => {
@@ -116,9 +137,40 @@ export function PedidosCompra() {
       next[i] = { ...next[i], [campo]: valor };
       if (campo === "productoId" && valor) {
         const p = prodMap.get(valor);
-        if (p) { next[i].descripcion = p.nombre; if (p.precioCompra != null) next[i].precioUnitario = String(p.precioCompra); }
+        if (p) {
+          // Se pide en la unidad de compra de la ficha y al precio de esa unidad: la ficha lo guarda por unidad base.
+          next[i].descripcion = p.nombre;
+          next[i].unidad = p.unidadCompra ?? p.unidad ?? "";
+          if (p.precioCompra != null) next[i].precioUnitario = String(redondea4(p.precioCompra * factorDe(p, next[i].unidad)));
+        }
+      } else if (campo === "productoId") {
+        next[i].unidad = "";
       }
       return next;
+    });
+  }
+  /** Cambiar la unidad de la línea lleva el precio a la nueva: 1,50 € la caja de 6 son 0,25 € la botella. */
+  function setUnidad(i: number, unidad: string) {
+    setLineas((prev) => prev.map((l, j) => {
+      if (j !== i) return l;
+      const p = prodMap.get(l.productoId);
+      const precio = Number(l.precioUnitario);
+      const factor = factorDe(p, unidad) / factorDe(p, l.unidad);
+      return { ...l, unidad, precioUnitario: p && l.precioUnitario !== "" && factor !== 1 ? String(redondea4(precio * factor)) : l.precioUnitario };
+    }));
+  }
+  /** Un código leído añade su unidad (la caja, si es el de la caja) o la suma a la línea que ya la lleva. */
+  function anadirLeido(leido: ArticuloLeido) {
+    const p = leido.producto;
+    const cantidadLeida = leido.cantidad / (leido.factor || 1);
+    setLineas((prev) => {
+      const suya = prev.findIndex((l) => l.productoId === p.id && mismaUnidad(l.unidad, leido.unidad));
+      if (suya >= 0) return prev.map((l, j) => (j === suya ? { ...l, cantidad: String((Number(l.cantidad) || 0) + cantidadLeida) } : l));
+      const nueva: LineaForm = {
+        productoId: p.id, descripcion: p.nombre, cantidad: String(cantidadLeida), unidad: leido.unidad, precioUnitario: String(redondea4(p.precioCompra * (leido.factor || 1))),
+      };
+      const vacia = prev.findIndex((l) => !l.productoId && !l.descripcion.trim());
+      return vacia >= 0 ? prev.map((l, j) => (j === vacia ? nueva : l)) : [...prev, nueva];
     });
   }
   const totalNuevo = useMemo(() => lineas.reduce((s, l) => s + (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0), 0), [lineas]);
@@ -135,7 +187,7 @@ export function PedidosCompra() {
       portes: cab.portes,
       transportistaId: cab.transportistaId || null,
       observaciones: cab.observaciones.trim(),
-      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion.trim(), cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0 })),
+      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion.trim(), cantidad: Number(l.cantidad) || 0, unidad: l.unidad || null, precioUnitario: Number(l.precioUnitario) || 0 })),
     }).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
     setNuevo(false); setCab(cabeceraVacia()); setLineas([lineaVacia()]);
@@ -208,7 +260,7 @@ export function PedidosCompra() {
       )}
 
       {nuevo && (
-        <Modal titulo="Nuevo pedido de compra" onGuardar={crear} onCerrar={() => setNuevo(false)} textoGuardar="Crear pedido">
+        <Modal titulo="Nuevo pedido de compra" ancho={760} onGuardar={crear} onCerrar={() => setNuevo(false)} textoGuardar="Crear pedido">
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="pc_prov">Proveedor</label>
@@ -254,8 +306,10 @@ export function PedidosCompra() {
             <strong>Líneas</strong>
             <button className="btn small secondary" onClick={() => setLineas([...lineas, lineaVacia()])}>Añadir línea</button>
           </div>
+          <LectorCodigos uso="Compra" onLeido={anadirLeido} />
+          <div style={{ height: 12 }} />
           {lineas.map((l, i) => (
-            <div key={i} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr auto", gap: 8, marginBottom: 8, alignItems: "end" }}>
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "2fr 90px 1.3fr 1fr auto", gap: 8, marginBottom: 8, alignItems: "end" }}>
               <div>
                 {i === 0 && <label htmlFor={`l_desc_${i}`}>Artículo / descripción</label>}
                 <select value={l.productoId} onChange={(e) => setLinea(i, "productoId", e.target.value)} style={{ marginBottom: 4 }}>
@@ -267,6 +321,18 @@ export function PedidosCompra() {
               <div>
                 {i === 0 && <label>Cantidad</label>}
                 <input type="number" step="0.001" value={l.cantidad} onChange={(e) => setLinea(i, "cantidad", e.target.value)} aria-label={`Cantidad línea ${i + 1}`} />
+              </div>
+              <div>
+                {i === 0 && <label>Unidad</label>}
+                {prodMap.has(l.productoId) ? (
+                  <select value={l.unidad} onChange={(e) => setUnidad(i, e.target.value)} aria-label={`Unidad línea ${i + 1}`}>
+                    {unidadesDe(prodMap.get(l.productoId)!).map((u) => (
+                      <option key={u.unidad} value={u.unidad}>{u.factor === 1 ? u.unidad : `${u.unidad} (${cantidadCon(u.factor, prodMap.get(l.productoId)?.unidad)})`}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <SelectorUnidad etiqueta={`Unidad línea ${i + 1}`} valor={l.unidad} unidades={unidades} vacioTexto="Sin unidad" onCambio={(v) => setUnidad(i, v)} />
+                )}
               </div>
               <div>
                 {i === 0 && <label>Precio</label>}
@@ -318,7 +384,7 @@ export function PedidosCompra() {
               {detalle.lineas.map((l) => (
                 <tr key={l.id} style={{ borderTop: "1px solid var(--line)" }}>
                   <td style={{ padding: "6px 8px" }}>{l.descripcion}</td>
-                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidad)}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }} title={l.unidad && (l.factorUnidad ?? 1) !== 1 ? `${l.unidad} de ${cantidad(l.factorUnidad ?? 1)}` : undefined}>{conUnidad(l.cantidad, l)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidadRecibida)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.cantidadFacturada)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{eurPrecio(l.precioUnitario)}</td>
@@ -390,7 +456,7 @@ export function PedidosCompra() {
               {recibir.lineas.filter((l) => l.pendienteRecibir > 0).map((l) => (
                 <tr key={l.id} style={{ borderTop: "1px solid var(--line)" }}>
                   <td style={{ padding: "6px 8px" }}>{l.descripcion}</td>
-                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{cantidad(l.pendienteRecibir)}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{conUnidad(l.pendienteRecibir, l)}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>
                     <input type="number" step="0.001" style={{ width: 90, textAlign: "right" }} value={recForm.lineas[l.id]?.cantidad ?? ""} aria-label={`Recibir ${l.descripcion}`}
                       onChange={(e) => setRecForm({ ...recForm, lineas: { ...recForm.lineas, [l.id]: { ...recForm.lineas[l.id], cantidad: e.target.value } } })} />

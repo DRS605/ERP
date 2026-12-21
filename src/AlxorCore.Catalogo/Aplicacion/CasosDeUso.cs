@@ -41,7 +41,45 @@ public sealed record DatosProducto(
     string? Alias = null,
     string? Observaciones = null,
     bool SeVende = true,
-    bool SeCompra = true);
+    bool SeCompra = true,
+    IReadOnlyList<DatosUnidadArticulo>? Unidades = null,
+    IReadOnlyList<DatosCodigoBarras>? CodigosBarras = null)
+{
+    /// <summary>
+    /// Todos los datos de una ficha tal como están, para cambiar solo alguno (<c>with { … }</c>) sin borrar los demás. El
+    /// stock inicial no se repite: las existencias no son de la ficha.
+    /// </summary>
+    public static DatosProducto Desde(ProductoDto p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new DatosProducto(p.Nombre, p.PrecioUnitario, p.Referencia, p.Tipo, p.CodigoIva, p.Unidad, p.PrecioCompra, p.ProveedorHabitualId,
+            p.ControlarStock, 0m, p.UnidadCompra, p.FactorCompra, p.UnidadVenta, p.FactorVenta, p.Seguimiento, p.Familia, p.FamiliaId, p.ActividadNegocioId,
+            p.PesoNeto, p.PesoBruto, p.Alto, p.Ancho, p.Fondo, p.PaisOrigen, p.CodigoIntrastat, p.CodigoBarras, p.Marca, p.Fabricante,
+            p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra,
+            p.Unidades?.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara)).ToList(),
+            p.CodigosBarras?.Select(c => new DatosCodigoBarras(c.Codigo, c.Unidad, c.Principal, c.Tipo)).ToList());
+    }
+}
+
+/// <summary>Comprueba que los códigos de barras de un artículo no los tenga otro del grupo.</summary>
+internal static class CodigosBarrasDelGrupo
+{
+    public static async Task<Resultado> ComprobarAsync(IRepositorioProductos productos, Producto producto, CancellationToken ct)
+    {
+        if (producto.CodigosBarras.Count == 0)
+        {
+            return Resultado.Ok();
+        }
+
+        var ocupado = await productos.CodigoBarrasOcupadoAsync(producto.CodigosBarras.Select(c => c.Clave).ToList(), producto.Id, ct).ConfigureAwait(false);
+        return ocupado is null ? Resultado.Ok() : Resultado.Fallo(Duplicado(ocupado.Codigo, ocupado.Articulo));
+    }
+
+    public static Error Duplicado(string codigo, string? articulo) =>
+        Error.Conflicto("producto.codigo_barras_duplicado", articulo is null
+            ? $"El código de barras {codigo} está repetido."
+            : $"El código de barras {codigo} ya lo tiene el artículo «{articulo}».");
+}
 
 /// <summary>Caso de uso: crear un producto en la empresa activa.</summary>
 public sealed class CrearProducto
@@ -50,11 +88,13 @@ public sealed class CrearProducto
     private readonly IRepositorioHistoricoPrecios _historico;
     private readonly ILibroExistencias _existencias;
     private readonly IConsultaFamilias _familias;
+    private readonly MaestroUnidades _unidades;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, ILibroExistencias existencias, IConsultaFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, ILibroExistencias existencias, IConsultaFamilias familias, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _unidades = unidades;
         _productos = productos;
         _historico = historico;
         _existencias = existencias;
@@ -72,13 +112,20 @@ public sealed class CrearProducto
     {
         ArgumentNullException.ThrowIfNull(datos);
 
+        var conUnidades = await _unidades.ResolverAsync(grupoId, datos, null, ct).ConfigureAwait(false);
+        if (conUnidades.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(conUnidades.Error);
+        }
+
+        datos = conUnidades.Valor;
         var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, datos.Referencia, null, ct: ct).ConfigureAwait(false);
         if (codigo.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(codigo.Error);
         }
 
-        var producto = Producto.Crear(grupoId, codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento);
+        var producto = Producto.Crear(grupoId, codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento, datos.Unidades);
         if (producto.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(producto.Error);
@@ -97,7 +144,19 @@ public sealed class CrearProducto
         }
 
         producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
-        producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.CodigoBarras, datos.Marca, datos.Fabricante);
+        producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.Marca, datos.Fabricante);
+        var codigosBarras = producto.Valor.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
+        if (codigosBarras.EsCorrecto)
+        {
+            codigosBarras = await CodigosBarrasDelGrupo.ComprobarAsync(_productos, producto.Valor, ct).ConfigureAwait(false);
+        }
+
+        if (codigosBarras.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(codigosBarras.Error);
+        }
+
+        await _unidades.GuardarNuevasAsync([producto.Valor], ct).ConfigureAwait(false);
         _productos.Agregar(producto.Valor);
         _historico.Agregar(HistoricoPrecio.Registrar(grupoId, producto.Valor.Id, producto.Valor.PrecioUnitario, producto.Valor.PrecioCompra, _reloj.AhoraUtc));
 
@@ -124,11 +183,13 @@ public sealed class ActualizarProducto
     private readonly IRepositorioProductos _productos;
     private readonly IRepositorioHistoricoPrecios _historico;
     private readonly IConsultaFamilias _familias;
+    private readonly MaestroUnidades _unidades;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ActualizarProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _unidades = unidades;
         _productos = productos;
         _historico = historico;
         _familias = familias;
@@ -146,6 +207,13 @@ public sealed class ActualizarProducto
             return Resultado.Fallo<ProductoDto>(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
         }
 
+        var conUnidades = await _unidades.ResolverAsync(producto.GrupoId, datos, producto, ct).ConfigureAwait(false);
+        if (conUnidades.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(conUnidades.Error);
+        }
+
+        datos = conUnidades.Valor;
         var precioVentaAnterior = producto.PrecioUnitario;
         var precioCompraAnterior = producto.PrecioCompra;
         var claseAnterior = producto.Clase;
@@ -157,7 +225,7 @@ public sealed class ActualizarProducto
             return Resultado.Fallo<ProductoDto>(codigo.Error);
         }
 
-        var r = producto.Actualizar(codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento);
+        var r = producto.Actualizar(codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento, datos.Unidades);
         if (r.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(r.Error);
@@ -180,7 +248,17 @@ public sealed class ActualizarProducto
         }
 
         producto.EstablecerActividad(datos.ActividadNegocioId);
-        producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.CodigoBarras, datos.Marca, datos.Fabricante);
+        producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.Marca, datos.Fabricante);
+        var codigosBarras = producto.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
+        if (codigosBarras.EsCorrecto)
+        {
+            codigosBarras = await CodigosBarrasDelGrupo.ComprobarAsync(_productos, producto, ct).ConfigureAwait(false);
+        }
+
+        if (codigosBarras.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(codigosBarras.Error);
+        }
 
         // Solo dejamos rastro en el histórico si algún precio cambió.
         if (producto.PrecioUnitario != precioVentaAnterior || producto.PrecioCompra != precioCompraAnterior)
@@ -188,6 +266,7 @@ public sealed class ActualizarProducto
             _historico.Agregar(HistoricoPrecio.Registrar(producto.GrupoId, producto.Id, producto.PrecioUnitario, producto.PrecioCompra, _reloj.AhoraUtc));
         }
 
+        await _unidades.GuardarNuevasAsync([producto], ct).ConfigureAwait(false);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProductoDto.Desde(producto));
     }
@@ -435,13 +514,14 @@ public sealed class CrearVariante
         }
 
         var variante = Producto.Crear(padre.GrupoId, codigo.Valor, nombre, padre.Tipo, precio, precioCompra, padre.CodigoIva, padre.Unidad, _reloj,
-            padre.ProveedorHabitualId, padre.ControlarStock, padre.UnidadCompra, padre.FactorCompra, padre.UnidadVenta, padre.FactorVenta, padre.Seguimiento);
+            padre.ProveedorHabitualId, padre.ControlarStock, padre.UnidadCompra, padre.FactorCompra, padre.UnidadVenta, padre.FactorVenta, padre.Seguimiento,
+            padre.Unidades.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara)).ToList());
         if (variante.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(variante.Error);
         }
 
-        // Hereda la clase y los usos del padre.
+        // Hereda la clase, los usos y las unidades del padre; los códigos de barras son de cada variante.
         var identificacion = variante.Valor.EstablecerClase(padre.Clase, _reloj);
         if (identificacion.EsCorrecto)
         {

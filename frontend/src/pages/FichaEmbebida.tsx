@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
-// de agricultor o de artículo sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
+// de agricultor, de artículo o de unidad de medida sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo} y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo} y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -31,11 +31,14 @@ import type { Agricultor } from "../lib/agricultores";
 import { siguienteCodigo } from "./FormasPago";
 import { FichaArticulo } from "./FichaArticulo";
 import type { Articulo } from "../lib/articulos";
+import { FichaUnidadMedida } from "./FichaUnidadMedida";
+import type { UnidadMedida } from "../lib/unidades";
 
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
+  "unidad-medida": "/unidades-medida",
 };
 
 export function FichaEmbebida() {
@@ -50,7 +53,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | null | undefined>(alta ? null : undefined);
   // Alta de un artículo copiado de otro: undefined mientras se lee el original.
   const idCopia = entidad === "articulo" && alta ? consulta.get("copia") : null;
   const [copia, setCopia] = useState<Articulo | null | undefined>(idCopia ? undefined : null);
@@ -75,7 +78,7 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
@@ -162,6 +165,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "articulo") {
     return <FichaArticulo {...comun} articulo={tercero as Articulo | null} copiaDe={copia} onGuardado={(a, mensaje) => terminar("guardada", mensaje, a?.id)} />;
+  }
+  if (entidad === "unidad-medida") {
+    return <FichaUnidadMedida {...comun} unidad={tercero as UnidadMedida | null} onGuardado={(u, mensaje) => terminar("guardada", mensaje, u?.id)} />;
   }
   if (entidad === "transportista") {
     return <FichaTransportista {...comun} transportista={tercero as Transportista | null} onGuardado={(t, mensaje) => terminar("guardada", mensaje, t?.id)} />;

@@ -34,6 +34,10 @@ public class RecargoEquivalenciaLineasTests
         public Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
+        public Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<ProductoDto?> PorReferenciaAsync(string referencia, CancellationToken ct = default) => throw new NotSupportedException();
+
         private static ProductoDto Producto(Guid id, string nombre, TipoProducto tipo) => new(
             id, null, nombre, tipo, 100m, "IVA21", 21m, "ud", true, 0m, null, false, 0m, null, 1m, null, 1m, 0m, 100m,
             SeguimientoArticulo.Ninguno, false, null, false, string.Empty, null, null);

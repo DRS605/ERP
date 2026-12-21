@@ -6,7 +6,8 @@ import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
-import { codigoIvaEfectivo, productosDeVenta } from "../components/EditorLineasVenta";
+import { codigoIvaEfectivo, conArticuloLeido, productosDeVenta } from "../components/EditorLineasVenta";
+import { LectorCodigos } from "../components/LectorCodigos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 
 interface LineaForm {
@@ -579,7 +580,8 @@ export function Facturas() {
           </label>
 
           <div style={{ marginTop: 14 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1.4fr 54px 80px 56px 76px 26px", gap: 6, fontSize: 11.5, color: "var(--muted)", padding: "0 2px 4px" }}>
+            <LectorCodigos uso="Venta" onLeido={(l) => { setLineas((ls) => conArticuloLeido(ls, l)); }} />
+            <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1.4fr 54px 80px 56px 76px 26px", gap: 6, fontSize: 11.5, color: "var(--muted)", padding: "0 2px 4px" }}>
               <span>Artículo / descripción</span><span className="num">Cant.</span><span className="num">Precio</span><span className="num">Dto%</span><span className="num">IVA</span><span />
             </div>
             {lineas.map((l, i) => (

@@ -28,13 +28,18 @@ public enum EstadoPedido
     PendienteAprobacion = 6,
 }
 
+/// <summary>Línea de un pedido de compra al crearlo: cantidad y precio van en <paramref name="Unidad"/>, que contiene <paramref name="Factor"/> unidades base.</summary>
+public sealed record DatosLineaPedidoCompra(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, string? Unidad = null, decimal Factor = 1m);
+
 /// <summary>Línea de un pedido de compra, con seguimiento de lo recibido y lo facturado.</summary>
 public sealed class LineaPedido
 {
     private LineaPedido() { Descripcion = null!; }
 
-    internal LineaPedido(Guid id, Guid? productoId, string descripcion, decimal cantidad, decimal precioUnitario)
+    internal LineaPedido(Guid id, Guid? productoId, string descripcion, decimal cantidad, decimal precioUnitario, string? unidad, decimal factorUnidad)
     {
+        Unidad = unidad;
+        FactorUnidad = factorUnidad;
         Id = id;
         ProductoId = productoId;
         Descripcion = descripcion;
@@ -49,8 +54,19 @@ public sealed class LineaPedido
 
     public string Descripcion { get; private set; }
 
+    /// <summary>Cantidad pedida, en <see cref="Unidad"/> (3 cajas).</summary>
     public decimal Cantidad { get; private set; }
 
+    /// <summary>Unidad en la que se pide y se factura (la de compra del artículo u otra de las suyas). Null = sin indicar.</summary>
+    public string? Unidad { get; private set; }
+
+    /// <summary>
+    /// Unidades base del artículo que hay en una <see cref="Unidad"/>, tal como era al hacer el pedido: si después cambia
+    /// el envase en la ficha, lo que se reciba de este pedido entra con el que se pidió.
+    /// </summary>
+    public decimal FactorUnidad { get; private set; } = 1m;
+
+    /// <summary>Precio de una <see cref="Unidad"/>.</summary>
     public decimal PrecioUnitario { get; private set; }
 
     public decimal CantidadRecibida { get; private set; }
@@ -126,6 +142,7 @@ public sealed class FacturacionPedidoCompra
 /// </summary>
 public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 {
+    public const int LongitudMaximaUnidad = 20;
     public const int LongitudMaximaTexto = 200;
     private readonly List<LineaPedido> _lineas = new();
     private readonly List<FacturacionPedidoCompra> _facturaciones = new();
@@ -334,6 +351,14 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
         DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio)> lineas, IReloj reloj, string? serie = null)
     {
+        ArgumentNullException.ThrowIfNull(lineas);
+        return Crear(empresaId, proveedorId, proveedorTexto, fecha, numero, solicitudOrigenId,
+            lineas.Select(l => new DatosLineaPedidoCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.Precio)).ToList(), reloj, serie);
+    }
+
+    public static Resultado<PedidoCompra> Crear(Guid empresaId, Guid? proveedorId, string? proveedorTexto,
+        DateOnly fecha, int numero, Guid? solicitudOrigenId, IReadOnlyList<DatosLineaPedidoCompra> lineas, IReloj reloj, string? serie = null)
+    {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
         if (string.IsNullOrWhiteSpace(proveedorTexto))
@@ -357,12 +382,18 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
             {
                 return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.linea_invalida", "Cantidad > 0 y precio ≥ 0."));
             }
+
+            if (l.Factor <= 0m || l.Unidad is { Length: > LongitudMaximaUnidad })
+            {
+                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.unidad_invalida", $"La unidad de «{l.Descripcion}» no es válida."));
+            }
         }
 
         var pedido = new PedidoCompra(Guid.NewGuid(), empresaId, proveedorId, proveedorTexto.Trim(), fecha, fecha.Year, numero, serie, solicitudOrigenId, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            pedido._lineas.Add(new LineaPedido(Guid.NewGuid(), l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.Precio(l.Precio)));
+            pedido._lineas.Add(new LineaPedido(Guid.NewGuid(), l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.Precio(l.Precio),
+                string.IsNullOrWhiteSpace(l.Unidad) ? null : l.Unidad.Trim(), l.Factor));
         }
 
         return Resultado.Ok(pedido);

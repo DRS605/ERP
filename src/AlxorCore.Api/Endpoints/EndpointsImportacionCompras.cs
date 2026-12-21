@@ -71,7 +71,11 @@ public static class EndpointsImportacionCompras
         return true;
     }
 
-    private sealed record LineaFactura(string Ean, string Descripcion, decimal Cantidad, decimal Coste, string CodigoIva, bool Nuevo, Guid? ProductoId, decimal? PrecioVentaBase);
+    /// <summary>
+    /// Una línea del fichero. Cantidad y coste, tal como vienen (en la unidad del código: 3 cajas a 6 €);
+    /// <paramref name="Factor"/>, las unidades base que hay en ella; el precio de venta, por unidad base.
+    /// </summary>
+    private sealed record LineaFactura(string Ean, string Descripcion, decimal Cantidad, decimal Coste, string CodigoIva, ProductoDto? Producto, decimal Factor, decimal? PrecioVentaBase);
 
     /// <summary>Porcentaje de IVA a partir del código del catálogo (IVA21…).</summary>
     private static decimal PorcentajeDe(string codigoIva) => codigoIva switch
@@ -97,10 +101,7 @@ public static class EndpointsImportacionCompras
             return err!;
         }
 
-        var catalogo = await productos.ListarAsync(contexto.EmpresaId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false);
-        var porRef = catalogo.Where(p => !string.IsNullOrWhiteSpace(p.Referencia))
-            .GroupBy(p => p.Referencia!.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 
         var lineas = new List<LineaFactura>();
         var mensajes = new List<string>();
@@ -126,17 +127,18 @@ public static class EndpointsImportacionCompras
                 cantidad = 1m;
             }
 
-            var existe = porRef.TryGetValue(ean, out var prod);
-            var codigoIvaEfectivo = existe ? prod!.CodigoIva : codigoIva;
+            var hallado = articulos.Buscar(ean);
+            var factor = hallado?.Factor ?? 1m;
+            var codigoIvaEfectivo = hallado?.Producto.CodigoIva ?? codigoIva;
             decimal? ventaBase = null;
             if (pvp is { } p && p > 0m)
             {
-                ventaBase = peticion.PreciosConIva ? Math.Round(p / (1 + (PorcentajeDe(codigoIvaEfectivo) / 100m)), 4) : p;
+                ventaBase = Math.Round((peticion.PreciosConIva ? p / (1 + (PorcentajeDe(codigoIvaEfectivo) / 100m)) : p) / factor, 4);
             }
 
-            if (existe)
+            if (hallado is { Producto: var prod })
             {
-                lineas.Add(new LineaFactura(ean, prod!.Nombre, cantidad, coste, prod.CodigoIva, false, prod.Id, ventaBase));
+                lineas.Add(new LineaFactura(ean, prod.Nombre, cantidad, coste, prod.CodigoIva, prod, factor, ventaBase));
             }
             else
             {
@@ -145,12 +147,12 @@ public static class EndpointsImportacionCompras
                     descripcion = "Artículo " + ean;
                 }
 
-                lineas.Add(new LineaFactura(ean, descripcion!, cantidad, coste, codigoIva, true, null, ventaBase));
+                lineas.Add(new LineaFactura(ean, descripcion!, cantidad, coste, codigoIva, null, 1m, ventaBase));
             }
         }
 
-        var nuevos = lineas.Count(l => l.Nuevo);
-        var existentes = lineas.Count(l => !l.Nuevo);
+        var nuevos = lineas.Where(l => l.Producto is null).Select(l => l.Ean).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var existentes = lineas.Count(l => l.Producto is not null);
         var totalBase = lineas.Sum(l => l.Cantidad * l.Coste);
         mensajes.Insert(0, peticion.SoloArticulos
             ? $"{lineas.Count} línea(s): se crearán {nuevos} artículo(s) nuevo(s); {existentes} ya existen (se omiten). Sin stock ni gasto."
@@ -170,24 +172,24 @@ public static class EndpointsImportacionCompras
 
         foreach (var l in lineas)
         {
-            var productoId = l.ProductoId;
-            var controlaStock = !l.Nuevo && porRef.TryGetValue(l.Ean, out var p) && p.ControlarStock;
+            // El mismo código nuevo puede venir en varias líneas: la primera crea el artículo.
+            var producto = l.Producto ?? articulos.Buscar(l.Ean)?.Producto;
 
             // En artículos ya existentes: si llega PVP, se actualiza el precio de venta.
-            if (!l.Nuevo && l.PrecioVentaBase is { } nuevoPrecio && porRef.TryGetValue(l.Ean, out var pex))
+            if (l.Producto is { } existente && l.PrecioVentaBase is { } nuevoPrecio)
             {
-                var r = await actualizar.EjecutarAsync(pex.Id, DesdeDto(pex, nuevoPrecio), ct).ConfigureAwait(false);
+                var r = await actualizar.EjecutarAsync(existente.Id, DatosProducto.Desde(existente) with { PrecioUnitario = nuevoPrecio }, ct).ConfigureAwait(false);
                 if (r.EsCorrecto)
                 {
                     preciosActualizados++;
                 }
             }
 
-            if (l.Nuevo)
+            if (producto is null)
             {
                 var datos = new DatosProducto(
                     Nombre: l.Descripcion, PrecioUnitario: l.PrecioVentaBase ?? 0m, Referencia: l.Ean, Tipo: TipoProducto.Bien,
-                    CodigoIva: l.CodigoIva, PrecioCompra: l.Coste, ControlarStock: true);
+                    CodigoIva: l.CodigoIva, PrecioCompra: l.Coste, ControlarStock: true, CodigoBarras: CodigosBarras.EsGtin(l.Ean) ? l.Ean : null);
                 var creado = await crear.EjecutarAsync(grupoId, empresaId, datos, ct).ConfigureAwait(false);
                 if (creado.EsFallo)
                 {
@@ -195,18 +197,18 @@ public static class EndpointsImportacionCompras
                     continue;
                 }
 
-                productoId = creado.Valor.Id;
-                controlaStock = true;
+                producto = creado.Valor;
+                articulos.Agregar(producto);
                 creados++;
             }
 
-            if (!peticion.SoloArticulos && productoId is { } pid && controlaStock)
+            if (!peticion.SoloArticulos && producto.ControlarStock)
             {
-                await stock.EjecutarAsync(empresaId, pid, new DatosMovimientoStock(TipoMovimientoStock.Entrada, l.Cantidad, "Importación factura proveedor"), ct).ConfigureAwait(false);
+                var unidadesBase = Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero);
+                await stock.EjecutarAsync(empresaId, producto.Id, new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, "Importación factura proveedor"), ct).ConfigureAwait(false);
             }
 
-            var iva = l.Nuevo ? l.CodigoIva : (porRef.TryGetValue(l.Ean, out var pe) ? pe.CodigoIva : l.CodigoIva);
-            baseporIva[iva] = baseporIva.GetValueOrDefault(iva) + (l.Cantidad * l.Coste);
+            baseporIva[l.CodigoIva] = baseporIva.GetValueOrDefault(l.CodigoIva) + (l.Cantidad * l.Coste);
         }
 
         if (peticion.SoloArticulos)
@@ -236,7 +238,7 @@ public static class EndpointsImportacionCompras
         ActualizarProducto actualizar, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
-        if (contexto.EmpresaId is null)
+        if (contexto.EmpresaId is null || contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
@@ -246,18 +248,15 @@ public static class EndpointsImportacionCompras
             return err!;
         }
 
-        var catalogo = await productos.ListarAsync(contexto.EmpresaId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false);
-        var porRef = catalogo.Where(p => !string.IsNullOrWhiteSpace(p.Referencia))
-            .GroupBy(p => p.Referencia!.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 
         var cambios = new List<(ProductoDto Prod, decimal Base)>();
         var mensajes = new List<string>();
         foreach (var f in filas)
         {
-            var ean = f.Campo("ean", "codigo", "referencia", "sku", "código")?.Trim();
+            var ean = f.Campo("ean", "codigo", "referencia", "sku", "código", "codigo de barras")?.Trim();
             var precio = ImportacionCsv.Numero(f.Campo("precio", "pvp", "precio venta", "precio de venta", "importe"));
-            if (string.IsNullOrWhiteSpace(ean) || !porRef.TryGetValue(ean, out var prod))
+            if (string.IsNullOrWhiteSpace(ean) || articulos.Buscar(ean) is not { Producto: var prod, Factor: var factor })
             {
                 mensajes.Add($"Fila {f.Numero}: EAN «{ean}» no encontrado.");
                 continue;
@@ -269,7 +268,8 @@ public static class EndpointsImportacionCompras
                 continue;
             }
 
-            var baseUnit = peticion.PreciosConIva ? Math.Round(precio / (1 + (prod.PorcentajeIva / 100m)), 4) : precio;
+            // El precio del código de una caja es el de la caja; la ficha lleva el de la unidad base.
+            var baseUnit = Math.Round((peticion.PreciosConIva ? precio / (1 + (prod.PorcentajeIva / 100m)) : precio) / factor, 4);
             cambios.Add((prod, baseUnit));
         }
 
@@ -282,8 +282,7 @@ public static class EndpointsImportacionCompras
         var aplicados = 0;
         foreach (var (prod, baseUnit) in cambios)
         {
-            var datos = DesdeDto(prod, baseUnit);
-            var r = await actualizar.EjecutarAsync(prod.Id, datos, ct).ConfigureAwait(false);
+            var r = await actualizar.EjecutarAsync(prod.Id, DatosProducto.Desde(prod) with { PrecioUnitario = baseUnit }, ct).ConfigureAwait(false);
             if (r.EsCorrecto)
             {
                 aplicados++;
@@ -292,12 +291,4 @@ public static class EndpointsImportacionCompras
 
         return Results.Ok(new ResultadoImportacionExcel(filas.Count, aplicados, filas.Count - aplicados, true, mensajes));
     }
-
-    /// <summary>Reconstruye los datos del producto cambiando sólo el precio de venta (no pisa el resto).</summary>
-    private static DatosProducto DesdeDto(ProductoDto p, decimal nuevoPrecio) => new(
-        Nombre: p.Nombre, PrecioUnitario: nuevoPrecio, Referencia: p.Referencia, Tipo: p.Tipo, CodigoIva: p.CodigoIva,
-        Unidad: p.Unidad, PrecioCompra: p.PrecioCompra, ProveedorHabitualId: p.ProveedorHabitualId,
-        ControlarStock: p.ControlarStock, StockInicial: 0m, UnidadCompra: p.UnidadCompra, FactorCompra: p.FactorCompra,
-        UnidadVenta: p.UnidadVenta, FactorVenta: p.FactorVenta, Seguimiento: p.Seguimiento, Familia: p.Familia,
-        FamiliaId: p.FamiliaId, ActividadNegocioId: p.ActividadNegocioId);
 }

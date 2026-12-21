@@ -6,10 +6,12 @@ interface Props {
   onGuardar?: () => Promise<void> | void;
   onCerrar: () => void;
   textoGuardar?: string;
+  /** Ancho máximo en píxeles. */
+  ancho?: number;
 }
 
 /** Diálogo modal reutilizable con botón de guardar que muestra el error si la acción falla. */
-export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "Guardar" }: Props) {
+export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "Guardar", ancho = 520 }: Props) {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +36,7 @@ export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "G
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={titulo}
-        style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", width: "min(520px, 100%)", maxHeight: "90vh", overflow: "auto", boxShadow: "var(--shadow)" }}
+        style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", width: `min(${ancho}px, 100%)`, maxHeight: "90vh", overflow: "auto", boxShadow: "var(--shadow)" }}
       >
         <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h2 style={{ margin: 0, fontSize: 17 }}>{titulo}</h2>

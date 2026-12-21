@@ -329,11 +329,6 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("clase");
 
-                    b.Property<string>("CodigoBarras")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("codigo_barras");
-
                     b.Property<string>("CodigoIntrastat")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -377,11 +372,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("fabricante");
 
                     b.Property<decimal>("FactorCompra")
-                        .HasColumnType("numeric(14,4)")
+                        .HasColumnType("numeric(18,6)")
                         .HasColumnName("factor_compra");
 
                     b.Property<decimal>("FactorVenta")
-                        .HasColumnType("numeric(14,4)")
+                        .HasColumnType("numeric(18,6)")
                         .HasColumnName("factor_venta");
 
                     b.Property<string>("Familia")
@@ -742,6 +737,79 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("tipo_iva", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.UnidadMedida", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo");
+
+                    b.Property<string>("CodigoEdi")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("codigo_edi");
+
+                    b.Property<string>("CodigoEstandar")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo_estandar");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<int>("Decimales")
+                        .HasColumnType("integer")
+                        .HasColumnName("decimales");
+
+                    b.Property<decimal?>("Equivalencia")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("equivalencia");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Magnitud")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("magnitud");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Plural")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("plural");
+
+                    b.Property<string>("Sinonimos")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("sinonimos");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("unidad_medida", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Infraestructura.FilaImagenArticulo", b =>
                 {
                     b.Property<Guid>("ProductoId")
@@ -800,6 +868,60 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                             b1.HasIndex("producto_id");
 
                             b1.ToTable("atributo_variante", "catalogo");
+
+                            b1.WithOwner()
+                                .HasForeignKey("producto_id");
+                        });
+
+                    b.OwnsMany("AlxorCore.Catalogo.Dominio.CodigoBarrasArticulo", "CodigosBarras", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("Clave")
+                                .IsRequired()
+                                .HasMaxLength(48)
+                                .HasColumnType("character varying(48)")
+                                .HasColumnName("clave");
+
+                            b1.Property<string>("Codigo")
+                                .IsRequired()
+                                .HasMaxLength(48)
+                                .HasColumnType("character varying(48)")
+                                .HasColumnName("codigo");
+
+                            b1.Property<Guid>("GrupoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("grupo_id");
+
+                            b1.Property<bool>("Principal")
+                                .HasColumnType("boolean")
+                                .HasColumnName("principal");
+
+                            b1.Property<string>("Tipo")
+                                .IsRequired()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("tipo");
+
+                            b1.Property<string>("Unidad")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("unidad");
+
+                            b1.Property<Guid>("producto_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("producto_id");
+
+                            b1.HasIndex("GrupoId", "Clave")
+                                .IsUnique()
+                                .HasDatabaseName("ux_codigo_barras_grupo_clave");
+
+                            b1.ToTable("codigo_barras_articulo", "catalogo");
 
                             b1.WithOwner()
                                 .HasForeignKey("producto_id");
@@ -878,11 +1000,63 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                                 .HasForeignKey("producto_id");
                         });
 
+                    b.OwnsMany("AlxorCore.Catalogo.Dominio.UnidadArticulo", "Unidades", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Cantidad")
+                                .HasColumnType("numeric(18,6)")
+                                .HasColumnName("cantidad");
+
+                            b1.Property<string>("EnUnidad")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("en_unidad");
+
+                            b1.Property<decimal>("Factor")
+                                .HasColumnType("numeric(18,6)")
+                                .HasColumnName("factor");
+
+                            b1.Property<Guid>("GrupoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("grupo_id");
+
+                            b1.Property<decimal?>("Tara")
+                                .HasColumnType("numeric(12,3)")
+                                .HasColumnName("tara");
+
+                            b1.Property<string>("Unidad")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("unidad");
+
+                            b1.Property<Guid>("producto_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("producto_id", "Unidad")
+                                .IsUnique()
+                                .HasDatabaseName("ux_unidad_articulo_unidad");
+
+                            b1.ToTable("unidad_articulo", "catalogo");
+
+                            b1.WithOwner()
+                                .HasForeignKey("producto_id");
+                        });
+
                     b.Navigation("Atributos");
+
+                    b.Navigation("CodigosBarras");
 
                     b.Navigation("Componentes");
 
                     b.Navigation("Proveedores");
+
+                    b.Navigation("Unidades");
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Infraestructura.FilaImagenArticulo", b =>

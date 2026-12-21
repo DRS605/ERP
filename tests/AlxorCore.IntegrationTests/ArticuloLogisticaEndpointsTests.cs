@@ -33,7 +33,7 @@ public sealed class ArticuloLogisticaEndpointsTests : IClassFixture<FabricaApiPr
             Fondo = 40m,
             PaisOrigen = "es",
             CodigoIntrastat = "07020000",
-            CodigoBarras = "8412345678901",
+            CodigoBarras = "8412345678905",
             Marca = "Bonnysa",
             Fabricante = "Cooperativa",
         });
@@ -45,7 +45,7 @@ public sealed class ArticuloLogisticaEndpointsTests : IClassFixture<FabricaApiPr
         p.Alto.Should().Be(12m);
         p.PaisOrigen.Should().Be("ES");
         p.CodigoIntrastat.Should().Be("07020000");
-        p.CodigoBarras.Should().Be("8412345678901");
+        p.CodigoBarras.Should().Be("8412345678905");
         p.Marca.Should().Be("Bonnysa");
         p.Fabricante.Should().Be("Cooperativa");
     }

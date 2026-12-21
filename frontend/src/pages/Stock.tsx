@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { cantidad, fecha } from "../lib/format";
+import { cantidadCon } from "../lib/unidades";
 import { Modal } from "../components/Modal";
+import { LectorCodigos } from "../components/LectorCodigos";
 
 interface Almacen { id: string; codigo: string; nombre: string; activo: boolean; }
-interface Producto { id: string; referencia: string; nombre: string; }
+interface Producto { id: string; referencia: string; nombre: string; unidad?: string; }
 interface Existencia { productoId: string; almacenId: string; almacenNombre: string; ubicacionId: string | null; ubicacionCodigo: string | null; cantidad: number; lote: string | null; }
 interface KardexLinea { fecha: string; tipo: string; cantidad: number; saldo: number; almacenId: string; lote: string | null; motivo: string | null; referencia: string | null; }
 interface Kardex { productoId: string; saldoInicial: number; saldoFinal: number; lineas: KardexLinea[]; }
@@ -119,7 +121,7 @@ export function Stock() {
                     <td style={{ padding: "8px 12px" }}><strong>{p?.nombre ?? "Artículo"}</strong>{p?.referencia && <span className="muted mono" style={{ marginLeft: 6 }}>{p.referencia}</span>}</td>
                     <td style={{ padding: "8px 12px" }}>{e.ubicacionCodigo || "—"}</td>
                     <td style={{ padding: "8px 12px" }}>{e.lote || "—"}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{cantidad(e.cantidad)}</td>
+                    <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{cantidadCon(e.cantidad, p?.unidad)}</td>
                     <td style={{ padding: "8px 12px", textAlign: "right" }}><button className="btn small ghost" onClick={() => verKardex(e.productoId)}>Kardex</button></td>
                   </tr>
                 );
@@ -131,13 +133,18 @@ export function Stock() {
 
       {mov && (
         <Modal titulo={ETIQUETA[mov]} onGuardar={registrar} onCerrar={() => setMov(null)} textoGuardar="Registrar">
+          {/* El código de barras elige el artículo y pone la cantidad que lleve (una caja, sus unidades) y su lote. */}
+          <LectorCodigos textoBoton="Leer" onLeido={(l) => setForm((f) => ({
+            ...f, productoId: l.producto.id, lote: l.lote ?? (f.productoId === l.producto.id ? f.lote : ""),
+            cantidad: String((f.productoId === l.producto.id && (l.lote ?? f.lote) === f.lote ? Number(f.cantidad) || 0 : 0) + l.cantidad),
+          }))} />
           <label htmlFor="mv_prod">Artículo</label>
           <select id="mv_prod" value={form.productoId} onChange={(e) => setForm({ ...form, productoId: e.target.value })}>
             {productos.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
           </select>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
-              <label htmlFor="mv_cant">{mov === "ajuste" ? "Cantidad contada" : "Cantidad"}</label>
+              <label htmlFor="mv_cant">{mov === "ajuste" ? "Cantidad contada" : "Cantidad"}{nombreProd.get(form.productoId)?.unidad ? ` (${nombreProd.get(form.productoId)?.unidad})` : ""}</label>
               <input id="mv_cant" type="number" step="0.001" value={form.cantidad} onChange={(e) => setForm({ ...form, cantidad: e.target.value })} />
             </div>
             <div>

@@ -119,7 +119,7 @@ public sealed class ArticuloIdentificacionEndpointsTests : IClassFixture<Fabrica
     public async Task Busca_por_alias_codigo_de_barras_y_descripcion_corta_y_filtra_por_uso_clase_y_baja()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var tomate = await CrearAsync(c, new { Nombre = "Tomate rama", Referencia = "T1", PrecioUnitario = 1m, Tipo = "Bien", Alias = "jitomate", CodigoBarras = "8412345000019" });
+        var tomate = await CrearAsync(c, new { Nombre = "Tomate rama", Referencia = "T1", PrecioUnitario = 1m, Tipo = "Bien", Alias = "jitomate", CodigoBarras = "8412345000010" });
         var abono = await CrearAsync(c, new { Nombre = "Abono foliar", Referencia = "A1", PrecioUnitario = 1m, Tipo = "Bien", Clase = "MateriaPrima", SeVende = false, DescripcionCorta = "Foliar 5L" });
         var porte = await CrearAsync(c, new { Nombre = "Porte", Referencia = "P1", PrecioUnitario = 1m, Tipo = "Servicio", SeCompra = false });
 

@@ -35,6 +35,9 @@ public sealed class ArticulosFisicosComoBienTests : IClassFixture<FabricaApiPrue
 
         var sql = string.Concat(new ArticulosFisicosComoBien().UpOperations.OfType<SqlOperation>().Select(o => o.Sql));
         sql.Should().Contain("UPDATE catalogo.producto");
+        // Esta migración corre antes que UnidadesYCodigosBarras, que retira la columna del código de barras
+        // (hoy es una lista aparte). Sobre el esquema actual se prueba el resto del criterio.
+        sql = sql.Replace("p.codigo_barras", "NULL::text", StringComparison.Ordinal);
         await using (var conexion = new NpgsqlConnection(FabricaApiPruebas.Conexion))
         {
             await conexion.OpenAsync();

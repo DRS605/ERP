@@ -9,4 +9,6 @@ export const ARTICULO: Articulo = {
   paisOrigen: "ES", codigoIntrastat: null, codigoBarras: "9788412345674", marca: null, fabricante: null, plazoEntregaDias: 10, stockSeguridad: 5,
   proveedores: [{ proveedorId: "v1", precioCompra: 13.2, plazoEntregaDias: 10, referenciaProveedor: null, preferente: true, cantidadMinima: 0 }],
   descripcionCorta: null, descripcion: null, alias: "manual", observaciones: null, seVende: true, seCompra: true, tieneImagen: false,
+  unidades: [{ unidad: "caja", cantidad: 12, enUnidad: null, factor: 12, tara: 0.4, pesoBruto: 7.84 }],
+  codigosBarras: [{ codigo: "9788412345674", tipo: "Ean13", unidad: null, principal: true, factor: 1 }],
 };

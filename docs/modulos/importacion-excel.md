@@ -10,7 +10,7 @@ importación admite **previsualizar** (valida y cuenta sin aplicar) antes de gua
 |---|---|---|---|
 | **Saldos** | `POST /importar/saldos` | `cuenta`, `debe`, `haber` | Crea el **asiento de apertura** (1 de enero del ejercicio). Debe cuadrar (Σ debe = Σ haber). |
 | **Cartera** | `POST /importar/cartera` | `sentido` (cobro/pago), `concepto`, `importe`, `fecha` | Crea **previsiones** de tesorería (ingreso/gasto) para poblar la previsión y el aging. |
-| **Stock** | `POST /importar/stock` | `referencia`, `cantidad` | **Ajusta** las existencias del artículo (por referencia) al valor contado. |
+| **Stock** | `POST /importar/stock` | `referencia` (o `ean` / `código de barras`), `cantidad` | **Ajusta** las existencias del artículo al valor contado. Con el código de una caja, entran las unidades que contiene; varias filas del mismo artículo se suman. |
 
 Cuerpo: `{ contenidoBase64, previsualizar }`. Respuesta: `{ total, correctas, errores, aplicado,
 mensajes[] }`.

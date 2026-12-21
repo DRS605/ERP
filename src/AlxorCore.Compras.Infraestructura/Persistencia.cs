@@ -100,6 +100,8 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.ProductoId).HasColumnName("producto_id");
             l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(PedidoCompra.LongitudMaximaTexto).IsRequired();
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.Unidad).HasColumnName("unidad").HasMaxLength(PedidoCompra.LongitudMaximaUnidad);
+            l.Property(x => x.FactorUnidad).HasColumnName("factor_unidad").HasColumnType("numeric(18,6)").HasDefaultValue(1m).IsRequired();
             l.Property(x => x.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
             l.Property(x => x.CantidadRecibida).HasColumnName("cantidad_recibida").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
@@ -246,14 +248,14 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, p.Fecha }))
+                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProductoId!.Value)
             .Select(g =>
             {
-                var ultima = g.OrderByDescending(x => x.Fecha).First();
-                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), ultima.PrecioUnitario, ultima.Fecha);
+                var ultima = g.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.CreadoEn).First();
+                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), ultima.PrecioUnitario, ultima.Fecha, ultima.Unidad);
             })
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
@@ -264,14 +266,14 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId != null)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId == productoId)
-                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, p.Fecha }))
+                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProveedorId!.Value)
             .Select(g =>
             {
-                var ultima = g.OrderByDescending(x => x.Fecha).First();
-                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), ultima.PrecioUnitario, ultima.Fecha);
+                var ultima = g.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.CreadoEn).First();
+                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), ultima.PrecioUnitario, ultima.Fecha, ultima.Unidad);
             })
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
@@ -279,11 +281,11 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> PendienteRecibirPorProductoAsync(Guid empresaId, CancellationToken ct = default)
     {
-        // Lo ya pedido a proveedor y aún no recibido: pedidos confirmados o parcialmente recibidos.
+        // Lo ya pedido a proveedor y aún no recibido, en unidades base: pedidos confirmados o parcialmente recibidos.
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido))
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { ProductoId = l.ProductoId!.Value, Pendiente = l.Cantidad - l.CantidadRecibida }))
+                .Select(l => new { ProductoId = l.ProductoId!.Value, Pendiente = (l.Cantidad - l.CantidadRecibida) * l.FactorUnidad }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.Where(x => x.Pendiente > 0m)

@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { cantidad, eurPrecio } from "../lib/format";
+import { cantidadCon } from "../lib/unidades";
 
 interface Necesidad {
   productoId: string; descripcion: string; demandaVenta: number; fisico: number; pendienteRecibir: number;
   aComprar: number; proveedorHabitualId: string | null; proveedorNombre: string | null; precioCompra: number;
+  /** Unidad base y la de compra, con lo que hay que pedir en ella y su precio. */
+  unidad?: string; unidadCompra?: string; factorCompra?: number; cantidadCompra?: number; precioUnidadCompra?: number;
 }
 interface EncargosGenerados { pedidos: { id: string; numeroCompleto: string }[]; sinProveedor: Necesidad[]; }
 
@@ -61,7 +64,8 @@ export function Aprovisionamiento() {
                 <th style={{ padding: "10px 12px", textAlign: "right" }}>Demanda</th>
                 <th style={{ padding: "10px 12px", textAlign: "right" }}>Físico</th>
                 <th style={{ padding: "10px 12px", textAlign: "right" }}>En camino</th>
-                <th style={{ padding: "10px 12px", textAlign: "right" }}>A comprar</th>
+                <th style={{ padding: "10px 12px", textAlign: "right" }}>Falta</th>
+                <th style={{ padding: "10px 12px", textAlign: "right" }}>A pedir</th>
                 <th style={{ padding: "10px 12px", textAlign: "right" }}>Precio</th>
               </tr>
             </thead>
@@ -78,8 +82,11 @@ export function Aprovisionamiento() {
                     <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidad(n.demandaVenta)}</td>
                     <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidad(n.fisico)}</td>
                     <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidad(n.pendienteRecibir)}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{cantidad(n.aComprar)}</td>
-                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{eurPrecio(n.precioCompra)}</td>
+                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{cantidadCon(n.aComprar, n.unidad)}</td>
+                    <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }} title={(n.factorCompra ?? 1) !== 1 ? `${n.unidadCompra} de ${cantidadCon(n.factorCompra ?? 1, n.unidad)}` : undefined}>
+                      {cantidadCon(n.cantidadCompra ?? n.aComprar, n.unidadCompra ?? n.unidad)}
+                    </td>
+                    <td style={{ padding: "8px 12px", textAlign: "right" }}>{eurPrecio(n.precioUnidadCompra ?? n.precioCompra)}</td>
                   </tr>
                 );
               })}

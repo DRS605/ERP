@@ -8,11 +8,13 @@ import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { numeroDeTexto } from "../lib/tabla";
 import {
   cambiaComposicion, cambianNiveles, cambianProveedores, CLASES_ARTICULO, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
-  cuerpoProveedores, ErrorArticulo, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SEGUIMIENTOS, sinIva,
+  cuerpoProveedores, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SEGUIMIENTOS, sinIva,
   type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FilaProveedor, type FormularioArticulo, type HistoricoPrecio,
   type ImpuestoArticulo, type MovimientoStock, type SeguimientoArticulo,
 } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
+import { cantidadCon, useUnidades } from "../lib/unidades";
+import { UnidadesArticulo } from "../components/UnidadesArticulo";
 
 interface Props {
   /** El artículo a editar; null para darlo de alta. */
@@ -54,6 +56,14 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const [actividades, setActividades] = useState<Opcion[]>([]);
   const [variantes, setVariantes] = useState<Articulo[] | null>(null);
   const [padre, setPadre] = useState<Articulo | null>(null);
+
+  const maestroUnidades = useUnidades();
+  const unidades = maestroUnidades ?? [];
+  // Un artículo nuevo se cuenta en la unidad de los ajustes de la empresa, si no se elige otra.
+  useEffect(() => {
+    const porDefecto = maestroUnidades?.find((u) => u.porDefecto)?.codigo;
+    if (!articulo && porDefecto) setForm((f) => (f.unidad ? f : { ...f, unidad: porDefecto }));
+  }, [articulo, maestroUnidades]);
 
   const id = editando?.id;
   useEffect(() => {
@@ -150,7 +160,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
     if (copiaDe && !composicionLeida && !falloComposicion) throw new ErrorFicha("Aún se está leyendo la composición del artículo que copias: guarda de nuevo en un momento.", "composicion");
     const falta = faltaObligatorio(
       obligatorios,
-      { referencia: form.referencia || siguienteCodigo || editando?.referencia, familia: form.familiaId, proveedor: form.proveedorHabitualId, codigo_barras: form.codigoBarras },
+      { referencia: form.referencia || siguienteCodigo || editando?.referencia, familia: form.familiaId, proveedor: form.proveedorHabitualId, codigo_barras: form.codigosBarras.find((c) => c.codigo.trim())?.codigo ?? "" },
       { referencia: "datos", familia: "datos", proveedor: "proveedores", codigo_barras: "unidades" },
     );
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
@@ -328,11 +338,13 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               <span className={`cifra-valor${margenVenta !== null && margenVenta < 0 ? " neg" : ""}`}>{margenVenta === null ? "—" : `${margenVenta.toLocaleString("es-ES")} %`}</span>
               <span className="cifra-detalle">{venta ? `${eurPrecio((venta ?? 0) - coste)} por ${form.unidad || "ud"}` : "Sin precio de venta"}</span>
             </div>
-            {editando && (editando.unidadVenta || editando.unidadCompra) && (
+            {(form.unidadVenta || form.unidadCompra) && (
               <div className="cifra-riesgo">
                 <span className="cifra-titulo">Por envase</span>
-                <span className="cifra-valor">{eurPrecio(editando.precioUnitario * (editando.factorVenta || 1))}</span>
-                <span className="cifra-detalle">venta por {editando.unidadVenta ?? editando.unidad}; compra {eurPrecio(editando.precioCompra * (editando.factorCompra || 1))} por {editando.unidadCompra ?? editando.unidad}</span>
+                <span className="cifra-valor">{eurPrecio((venta ?? 0) * factorDe(form, form.unidadVenta))}</span>
+                <span className="cifra-detalle">
+                  venta por {form.unidadVenta || form.unidad}; compra {eurPrecio(coste * factorDe(form, form.unidadCompra))} por {form.unidadCompra || form.unidad}
+                </span>
               </div>
             )}
           </div>
@@ -367,61 +379,45 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       id: "unidades",
       titulo: "Unidades y logística",
       contenido: (
-        <div className="rejilla">
-          <h3 className="seccion-ficha">Unidades</h3>
-          <Campo etiqueta="Unidad base" id="ar_unidad">
-            <input id="ar_unidad" maxLength={20} value={form.unidad} onChange={(e) => set("unidad", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Unidad de compra" id="ar_ucompra" ancho={1}>
-            <input id="ar_ucompra" maxLength={20} value={form.unidadCompra} onChange={(e) => set("unidadCompra", e.target.value)} />
-          </Campo>
-          <Campo etiqueta={`${form.unidad || "ud"} por unidad de compra`} id="ar_fcompra" ancho={1}>
-            <input id="ar_fcompra" className="num" inputMode="decimal" value={form.factorCompra} onChange={(e) => set("factorCompra", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Unidad de venta" id="ar_uventa" ancho={1}>
-            <input id="ar_uventa" maxLength={20} value={form.unidadVenta} onChange={(e) => set("unidadVenta", e.target.value)} />
-          </Campo>
-          <Campo etiqueta={`${form.unidad || "ud"} por unidad de venta`} id="ar_fventa" ancho={1}>
-            <input id="ar_fventa" className="num" inputMode="decimal" value={form.factorVenta} onChange={(e) => set("factorVenta", e.target.value)} />
-          </Campo>
-          <h3 className="seccion-ficha">Identificación comercial</h3>
-          <Campo etiqueta="Código de barras (EAN)" id="ar_ean">
-            <input id="ar_ean" className="mono" maxLength={20} inputMode="numeric" value={form.codigoBarras} onChange={(e) => set("codigoBarras", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Marca" id="ar_marca">
-            <input id="ar_marca" maxLength={80} value={form.marca} onChange={(e) => set("marca", e.target.value)} />
-          </Campo>
-          <Campo etiqueta="Fabricante" id="ar_fabricante">
-            <input id="ar_fabricante" maxLength={120} value={form.fabricante} onChange={(e) => set("fabricante", e.target.value)} />
-          </Campo>
-          {!esServicio && (
-            <>
-              <h3 className="seccion-ficha">Pesos y medidas</h3>
-              <Campo etiqueta="Peso neto (kg)" id="ar_pneto" ancho={1}>
-                <input id="ar_pneto" className="num" inputMode="decimal" value={form.pesoNeto} onChange={(e) => set("pesoNeto", e.target.value)} />
-              </Campo>
-              <Campo etiqueta="Peso bruto (kg)" id="ar_pbruto" ancho={1}>
-                <input id="ar_pbruto" className="num" inputMode="decimal" value={form.pesoBruto} onChange={(e) => set("pesoBruto", e.target.value)} />
-              </Campo>
-              <Campo etiqueta="Alto (cm)" id="ar_alto" ancho={1}>
-                <input id="ar_alto" className="num" inputMode="decimal" value={form.alto} onChange={(e) => set("alto", e.target.value)} />
-              </Campo>
-              <Campo etiqueta="Ancho (cm)" id="ar_ancho" ancho={1}>
-                <input id="ar_ancho" className="num" inputMode="decimal" value={form.ancho} onChange={(e) => set("ancho", e.target.value)} />
-              </Campo>
-              <Campo etiqueta="Fondo (cm)" id="ar_fondo" ancho={1}>
-                <input id="ar_fondo" className="num" inputMode="decimal" value={form.fondo} onChange={(e) => set("fondo", e.target.value)} />
-              </Campo>
-              <h3 className="seccion-ficha">Comercio exterior</h3>
-              <Campo etiqueta="País de origen" id="ar_pais" ancho={1}>
-                <input id="ar_pais" className="mono" maxLength={2} value={form.paisOrigen} onChange={(e) => set("paisOrigen", e.target.value.toUpperCase())} />
-              </Campo>
-              <Campo etiqueta="Código Intrastat (NC)" id="ar_nc">
-                <input id="ar_nc" className="mono" maxLength={20} value={form.codigoIntrastat} onChange={(e) => set("codigoIntrastat", e.target.value)} />
-              </Campo>
-            </>
-          )}
-        </div>
+        <>
+          <UnidadesArticulo form={form} onForm={setForm} unidades={unidades} baseGuardada={editando?.unidad} />
+          <div className="rejilla">
+            <h3 className="seccion-ficha">Identificación comercial</h3>
+            <Campo etiqueta="Marca" id="ar_marca">
+              <input id="ar_marca" maxLength={80} value={form.marca} onChange={(e) => set("marca", e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Fabricante" id="ar_fabricante">
+              <input id="ar_fabricante" maxLength={120} value={form.fabricante} onChange={(e) => set("fabricante", e.target.value)} />
+            </Campo>
+            {!esServicio && (
+              <>
+                <h3 className="seccion-ficha">Pesos y medidas</h3>
+                <Campo etiqueta="Peso neto (kg)" id="ar_pneto" ancho={1}>
+                  <input id="ar_pneto" className="num" inputMode="decimal" value={form.pesoNeto} onChange={(e) => set("pesoNeto", e.target.value)} />
+                </Campo>
+                <Campo etiqueta="Peso bruto (kg)" id="ar_pbruto" ancho={1}>
+                  <input id="ar_pbruto" className="num" inputMode="decimal" value={form.pesoBruto} onChange={(e) => set("pesoBruto", e.target.value)} />
+                </Campo>
+                <Campo etiqueta="Alto (cm)" id="ar_alto" ancho={1}>
+                  <input id="ar_alto" className="num" inputMode="decimal" value={form.alto} onChange={(e) => set("alto", e.target.value)} />
+                </Campo>
+                <Campo etiqueta="Ancho (cm)" id="ar_ancho" ancho={1}>
+                  <input id="ar_ancho" className="num" inputMode="decimal" value={form.ancho} onChange={(e) => set("ancho", e.target.value)} />
+                </Campo>
+                <Campo etiqueta="Fondo (cm)" id="ar_fondo" ancho={1}>
+                  <input id="ar_fondo" className="num" inputMode="decimal" value={form.fondo} onChange={(e) => set("fondo", e.target.value)} />
+                </Campo>
+                <h3 className="seccion-ficha">Comercio exterior</h3>
+                <Campo etiqueta="País de origen" id="ar_pais" ancho={1}>
+                  <input id="ar_pais" className="mono" maxLength={2} value={form.paisOrigen} onChange={(e) => set("paisOrigen", e.target.value.toUpperCase())} />
+                </Campo>
+                <Campo etiqueta="Código Intrastat (NC)" id="ar_nc">
+                  <input id="ar_nc" className="mono" maxLength={20} value={form.codigoIntrastat} onChange={(e) => set("codigoIntrastat", e.target.value)} />
+                </Campo>
+              </>
+            )}
+          </div>
+        </>
       ),
     },
     ...(esServicio
@@ -467,7 +463,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 </div>
                 {editando && editando.controlarStock && (
                   <>
-                    <h3 className="seccion-ficha">Existencias en esta empresa: {cantidad(editando.stock)} {editando.unidad}</h3>
+                    <h3 className="seccion-ficha">Existencias en esta empresa: {cantidadCon(editando.stock, editando.unidad)}</h3>
                     {movimientos === null ? (
                       <p className="vacio-ficha">Cargando…</p>
                     ) : movimientos.length === 0 ? (

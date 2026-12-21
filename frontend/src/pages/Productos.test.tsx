@@ -19,8 +19,8 @@ const IMPUESTOS = [
   { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 },
   { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
 ];
-const CAJA = { ...ARTICULO, id: "p2", referencia: "001", nombre: "Caja de cartón", clase: "Envase", precioUnitario: 0, precioCompra: 0.85, seVende: false, proveedores: [], stockMinimo: 0, stockMaximo: 0, codigoBarras: null };
-const LOTE = { ...ARTICULO, id: "p3", referencia: "LOTE", nombre: "Lote de formación", clase: "ProductoTerminado", precioUnitario: 65, precioCompra: 27, esCompuesto: true, controlarStock: false, proveedores: [], codigoBarras: "123" };
+const CAJA = { ...ARTICULO, id: "p2", referencia: "001", nombre: "Caja de cartón", clase: "Envase", precioUnitario: 0, precioCompra: 0.85, seVende: false, proveedores: [], stockMinimo: 0, stockMaximo: 0, codigoBarras: null, unidades: [], codigosBarras: [] };
+const LOTE = { ...ARTICULO, id: "p3", referencia: "LOTE", nombre: "Lote de formación", clase: "ProductoTerminado", precioUnitario: 65, precioCompra: 27, esCompuesto: true, controlarStock: false, proveedores: [], codigoBarras: "123", codigosBarras: [{ codigo: "123", tipo: "Interno", unidad: null, principal: true, factor: 1 }] };
 const ARTICULOS = [ARTICULO, CAJA, LOTE];
 const COMPOSICION = {
   productoId: "p3", esCompuesto: true, costeTotal: 26.4,
@@ -166,7 +166,7 @@ describe("Ficha del artículo", () => {
     pestana("Composición");
     await waitFor(() => expect(screen.getByLabelText("Componente 1")).toBeInTheDocument());
     guardar();
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Lote de formación (copia)", referencia: null, codigoBarras: null })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Lote de formación (copia)", referencia: null, codigosBarras: [] })));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/composicion", { componentes: [{ componenteId: "p1", cantidad: 2 }] }));
   });
 

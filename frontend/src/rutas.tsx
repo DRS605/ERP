@@ -16,6 +16,7 @@ import { Agricultores } from "./pages/Agricultores";
 import { Familias } from "./pages/Familias";
 import { Productos } from "./pages/Productos";
 import { Tarifas } from "./pages/Tarifas";
+import { UnidadesMedida } from "./pages/UnidadesMedida";
 import { FormasPago } from "./pages/FormasPago";
 import { CentrosCoste } from "./pages/CentrosCoste";
 import { Caracteristicas } from "./pages/Caracteristicas";
@@ -81,6 +82,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/agricultores/:id?", element: <Agricultores /> },
   { path: "/familias", element: <Familias /> },
   { path: "/productos/:id?", element: <Productos /> },
+  { path: "/unidades-medida/:id?", element: <UnidadesMedida /> },
   { path: "/tarifas", element: <Tarifas /> },
   { path: "/formas-pago/:id?", element: <FormasPago /> },
   { path: "/centros-coste", element: <CentrosCoste /> },

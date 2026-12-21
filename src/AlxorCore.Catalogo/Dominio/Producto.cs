@@ -164,7 +164,7 @@ public sealed class AtributoVariante
 /// <see cref="ExistenciaSimple"/> y el módulo de Inventario). Guarda su precio y el tipo de IVA por
 /// defecto, que se prerrellenan al añadirlo a una factura.
 /// </summary>
-public sealed class Producto : RaizAgregadoGrupo<Guid>
+public sealed partial class Producto : RaizAgregadoGrupo<Guid>
 {
     public const int LongitudMaximaNombre = 200;
     public const int LongitudMaximaCodigo = 40;
@@ -187,7 +187,7 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         FactorVenta = 1m;
     }
 
-    private Producto(Guid id, Guid grupoId, string? referencia, string nombre, TipoProducto tipo, decimal precio, decimal precioCompra, string codigoIva, string unidad, Guid? proveedorHabitualId, bool controlarStock, string? unidadCompra, decimal factorCompra, string? unidadVenta, decimal factorVenta, SeguimientoArticulo seguimiento, DateTimeOffset ahora)
+    private Producto(Guid id, Guid grupoId, string? referencia, string nombre, TipoProducto tipo, decimal precio, decimal precioCompra, string codigoIva, string unidad, Guid? proveedorHabitualId, bool controlarStock, SeguimientoArticulo seguimiento, DateTimeOffset ahora)
         : base(id, grupoId)
     {
         Referencia = referencia;
@@ -197,10 +197,8 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         PrecioCompra = Redondeo.Precio(precioCompra);
         CodigoIva = codigoIva;
         Unidad = unidad;
-        UnidadCompra = unidadCompra;
-        FactorCompra = factorCompra;
-        UnidadVenta = unidadVenta;
-        FactorVenta = factorVenta;
+        FactorCompra = 1m;
+        FactorVenta = 1m;
         Seguimiento = seguimiento;
         ProveedorHabitualId = proveedorHabitualId;
         ControlarStock = controlarStock;
@@ -675,9 +673,6 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Código de la nomenclatura combinada (TARIC/Intrastat) de la mercancía.</summary>
     public string? CodigoIntrastat { get; private set; }
 
-    /// <summary>Código de barras / EAN-13 principal del artículo.</summary>
-    public string? CodigoBarras { get; private set; }
-
     /// <summary>Marca comercial del artículo.</summary>
     public string? Marca { get; private set; }
 
@@ -686,7 +681,7 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
 
     /// <summary>Establece la ficha logística y de comercio exterior (todos los campos opcionales).</summary>
     public void EstablecerFichaLogistica(decimal? pesoNeto, decimal? pesoBruto, decimal? alto, decimal? ancho, decimal? fondo,
-        string? paisOrigen, string? codigoIntrastat, string? codigoBarras, string? marca, string? fabricante)
+        string? paisOrigen, string? codigoIntrastat, string? marca, string? fabricante)
     {
         PesoNeto = Positivo(pesoNeto);
         PesoBruto = Positivo(pesoBruto);
@@ -695,7 +690,6 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         Fondo = Positivo(fondo);
         PaisOrigen = NormalizarPais(paisOrigen);
         CodigoIntrastat = TextoCorto(codigoIntrastat, 20);
-        CodigoBarras = TextoCorto(codigoBarras, 20);
         Marca = TextoCorto(marca, 80);
         Fabricante = TextoCorto(fabricante, 120);
     }
@@ -718,11 +712,12 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
 
     public static Resultado<Producto> Crear(
         Guid grupoId, string? referencia, string? nombre, TipoProducto tipo, decimal precioUnitario, decimal precioCompra, string? codigoIva, string? unidad, IReloj reloj, Guid? proveedorHabitualId = null, bool controlarStock = false,
-        string? unidadCompra = null, decimal factorCompra = 1m, string? unidadVenta = null, decimal factorVenta = 1m, SeguimientoArticulo seguimiento = SeguimientoArticulo.Ninguno)
+        string? unidadCompra = null, decimal factorCompra = 1m, string? unidadVenta = null, decimal factorVenta = 1m, SeguimientoArticulo seguimiento = SeguimientoArticulo.Ninguno,
+        IReadOnlyList<DatosUnidadArticulo>? unidades = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
-        var error = Validar(nombre, precioUnitario, precioCompra, ref codigoIva) ?? ValidarFactores(factorCompra, factorVenta)
+        var error = Validar(nombre, precioUnitario, precioCompra, ref codigoIva)
             ?? (Normalizar(referencia) is { } codigo ? ValidarCodigo(codigo) : null);
         if (error is not null)
         {
@@ -730,8 +725,12 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         }
 
         var producto = new Producto(
-            Guid.NewGuid(), grupoId, Normalizar(referencia), nombre!.Trim(), tipo, precioUnitario, precioCompra, codigoIva!, NormalizarUnidad(unidad), proveedorHabitualId, controlarStock,
-            NormalizarUnidadOpcional(unidadCompra), factorCompra, NormalizarUnidadOpcional(unidadVenta), factorVenta, seguimiento, reloj.AhoraUtc);
+            Guid.NewGuid(), grupoId, Normalizar(referencia), nombre!.Trim(), tipo, precioUnitario, precioCompra, codigoIva!, NormalizarUnidad(unidad), proveedorHabitualId, controlarStock, seguimiento, reloj.AhoraUtc);
+        if (producto.FijarUnidades(producto.Unidad, unidadCompra, factorCompra, unidadVenta, factorVenta, unidades ?? []) is { } errorUnidades)
+        {
+            return Resultado.Fallo<Producto>(errorUnidades);
+        }
+
         producto.RegistrarEvento(new ProductoCreado(producto.Id, grupoId, reloj.AhoraUtc));
         return Resultado.Ok(producto);
     }
@@ -741,11 +740,12 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
 
     public Resultado Actualizar(string? referencia, string? nombre, TipoProducto tipo, decimal precioUnitario, decimal precioCompra, string? codigoIva, string? unidad, IReloj reloj, Guid? proveedorHabitualId = null, bool controlarStock = false,
-        string? unidadCompra = null, decimal factorCompra = 1m, string? unidadVenta = null, decimal factorVenta = 1m, SeguimientoArticulo seguimiento = SeguimientoArticulo.Ninguno)
+        string? unidadCompra = null, decimal factorCompra = 1m, string? unidadVenta = null, decimal factorVenta = 1m, SeguimientoArticulo seguimiento = SeguimientoArticulo.Ninguno,
+        IReadOnlyList<DatosUnidadArticulo>? unidades = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
-        var error = Validar(nombre, precioUnitario, precioCompra, ref codigoIva) ?? ValidarFactores(factorCompra, factorVenta);
+        var error = Validar(nombre, precioUnitario, precioCompra, ref codigoIva);
         if (error is not null)
         {
             return Resultado.Fallo(error);
@@ -757,6 +757,12 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo(errorCodigo);
         }
 
+        // Las unidades se comprueban y se fijan juntas: si algo no cuadra, el artículo queda como estaba.
+        if (FijarUnidades(NormalizarUnidad(unidad), unidadCompra, factorCompra, unidadVenta, factorVenta, unidades) is { } errorUnidades)
+        {
+            return Resultado.Fallo(errorUnidades);
+        }
+
         // Sin código se conserva el que tiene: el artículo siempre tiene uno.
         Referencia = codigo ?? Referencia;
         Nombre = nombre!.Trim();
@@ -766,11 +772,6 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         ProveedorHabitualId = proveedorHabitualId;
         ControlarStock = controlarStock;
         CodigoIva = codigoIva!;
-        Unidad = NormalizarUnidad(unidad);
-        UnidadCompra = NormalizarUnidadOpcional(unidadCompra);
-        FactorCompra = factorCompra;
-        UnidadVenta = NormalizarUnidadOpcional(unidadVenta);
-        FactorVenta = factorVenta;
         Seguimiento = seguimiento;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
@@ -847,16 +848,6 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         }
 
         codigoIva = impuesto.Valor.Codigo;
-        return null;
-    }
-
-    private static Error? ValidarFactores(decimal factorCompra, decimal factorVenta)
-    {
-        if (factorCompra <= 0m || factorVenta <= 0m)
-        {
-            return Error.Validacion("producto.factor_invalido", "Los factores de conversión de unidades deben ser mayores que cero.");
-        }
-
         return null;
     }
 

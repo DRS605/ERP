@@ -42,6 +42,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<PrecioTarifa> PreciosTarifa => Set<PrecioTarifa>();
 
+    public DbSet<UnidadMedida> UnidadesMedida => Set<UnidadMedida>();
+
     /// <summary>Imagen de cada artículo, aparte de la ficha para no cargarla al listar.</summary>
     internal DbSet<FilaImagenArticulo> ImagenesArticulo => Set<FilaImagenArticulo>();
 
@@ -80,9 +82,9 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
         builder.Property(p => p.Unidad).HasColumnName("unidad").HasMaxLength(20).IsRequired();
         builder.Property(p => p.UnidadCompra).HasColumnName("unidad_compra").HasMaxLength(20);
-        builder.Property(p => p.FactorCompra).HasColumnName("factor_compra").HasColumnType("numeric(14,4)").IsRequired();
+        builder.Property(p => p.FactorCompra).HasColumnName("factor_compra").HasColumnType("numeric(18,6)").IsRequired();
         builder.Property(p => p.UnidadVenta).HasColumnName("unidad_venta").HasMaxLength(20);
-        builder.Property(p => p.FactorVenta).HasColumnName("factor_venta").HasColumnType("numeric(14,4)").IsRequired();
+        builder.Property(p => p.FactorVenta).HasColumnName("factor_venta").HasColumnType("numeric(18,6)").IsRequired();
         builder.Property(p => p.Seguimiento).HasColumnName("seguimiento").HasMaxLength(10).HasConversion<string>().IsRequired();
         builder.Property(p => p.EsCompuesto).HasColumnName("es_compuesto").IsRequired();
         builder.Property(p => p.ProductoPadreId).HasColumnName("producto_padre_id");
@@ -101,7 +103,6 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Fondo).HasColumnName("fondo").HasColumnType("numeric(10,2)");
         builder.Property(p => p.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
         builder.Property(p => p.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(20);
-        builder.Property(p => p.CodigoBarras).HasColumnName("codigo_barras").HasMaxLength(20);
         builder.Property(p => p.Marca).HasColumnName("marca").HasMaxLength(80);
         builder.Property(p => p.Fabricante).HasColumnName("fabricante").HasMaxLength(120);
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
@@ -112,6 +113,7 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.HasIndex(p => p.FamiliaId).HasDatabaseName("ix_producto_familia");
         builder.Ignore(p => p.EventosDominio);
         // Propiedades calculadas (no se persisten).
+        builder.Ignore(p => p.CodigoBarras);
         builder.Ignore(p => p.UnidadCompraEfectiva);
         builder.Ignore(p => p.UnidadVentaEfectiva);
         builder.Ignore(p => p.PrecioCompraPorUnidadCompra);
@@ -127,6 +129,35 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             c.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
             c.Property(x => x.ComponenteId).HasColumnName("componente_id").IsRequired();
             c.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+        });
+        builder.OwnsMany(p => p.Unidades, u =>
+        {
+            u.ToTable("unidad_articulo");
+            u.WithOwner().HasForeignKey("producto_id");
+            u.HasKey(x => x.Id);
+            u.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            u.Property(x => x.GrupoId).HasColumnName("grupo_id").IsRequired();
+            u.Property(x => x.Unidad).HasColumnName("unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo).IsRequired();
+            u.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(18,6)").IsRequired();
+            u.Property(x => x.EnUnidad).HasColumnName("en_unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
+            u.Property(x => x.Factor).HasColumnName("factor").HasColumnType("numeric(18,6)").IsRequired();
+            u.Property(x => x.Tara).HasColumnName("tara").HasColumnType("numeric(12,3)");
+            u.HasIndex("producto_id", nameof(UnidadArticulo.Unidad)).IsUnique().HasDatabaseName("ux_unidad_articulo_unidad");
+        });
+        // Un código de barras es de un solo artículo del grupo: si no, al leerlo no se sabría cuál es.
+        builder.OwnsMany(p => p.CodigosBarras, c =>
+        {
+            c.ToTable("codigo_barras_articulo");
+            c.WithOwner().HasForeignKey("producto_id");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            c.Property(x => x.GrupoId).HasColumnName("grupo_id").IsRequired();
+            c.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(CodigosBarras.LongitudMaxima).IsRequired();
+            c.Property(x => x.Clave).HasColumnName("clave").HasMaxLength(CodigosBarras.LongitudMaxima).IsRequired();
+            c.Property(x => x.Tipo).HasColumnName("tipo").HasMaxLength(10).HasConversion<string>().IsRequired();
+            c.Property(x => x.Unidad).HasColumnName("unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
+            c.Property(x => x.Principal).HasColumnName("principal").IsRequired();
+            c.HasIndex(x => new { x.GrupoId, x.Clave }).IsUnique().HasDatabaseName("ux_codigo_barras_grupo_clave");
         });
         builder.OwnsMany(p => p.Atributos, a =>
         {
@@ -151,6 +182,31 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             pr.Property(x => x.CantidadMinima).HasColumnName("cantidad_minima").HasColumnType("numeric(14,3)").IsRequired();
             pr.HasIndex("producto_id", nameof(Dominio.ProveedorArticulo.ProveedorId)).IsUnique().HasDatabaseName("ix_proveedor_articulo_unico");
         });
+    }
+}
+
+internal sealed class ConfiguracionUnidadMedida : IEntityTypeConfiguration<UnidadMedida>
+{
+    public void Configure(EntityTypeBuilder<UnidadMedida> builder)
+    {
+        builder.ToTable("unidad_medida");
+        builder.HasKey(u => u.Id);
+        builder.Property(u => u.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(u => u.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(u => u.Codigo).HasColumnName("codigo").HasMaxLength(UnidadMedida.LongitudMaximaCodigo).IsRequired();
+        builder.Property(u => u.Nombre).HasColumnName("nombre").HasMaxLength(UnidadMedida.LongitudMaximaNombre).IsRequired();
+        builder.Property(u => u.Plural).HasColumnName("plural").HasMaxLength(UnidadMedida.LongitudMaximaNombre);
+        builder.Property(u => u.Sinonimos).HasColumnName("sinonimos").HasMaxLength(UnidadMedida.LongitudMaximaSinonimos);
+        builder.Property(u => u.CodigoEdi).HasColumnName("codigo_edi").HasMaxLength(UnidadMedida.LongitudMaximaCodigoEdi);
+        builder.Property(u => u.Magnitud).HasColumnName("magnitud").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(u => u.Equivalencia).HasColumnName("equivalencia").HasColumnType("numeric(18,6)");
+        builder.Property(u => u.Decimales).HasColumnName("decimales").IsRequired();
+        builder.Property(u => u.CodigoEstandar).HasColumnName("codigo_estandar").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
+        builder.Property(u => u.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(u => u.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(u => u.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.Ignore(u => u.Estandar);
+        builder.Ignore(u => u.EventosDominio);
     }
 }
 
@@ -442,8 +498,10 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         _empresa = empresa;
     }
 
+    // Las colecciones de la ficha (unidades, códigos, componentes, proveedores…) se leen en consultas aparte: juntas en
+    // una multiplicarían las filas entre sí.
     public Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
-        _contexto.Productos.SingleOrDefaultAsync(p => p.Id == id, ct);
+        _contexto.Productos.AsSplitQuery().SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public void Agregar(Producto producto) => _contexto.Productos.Add(producto);
 
@@ -469,6 +527,16 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             .Select(p => p.Referencia!)
             .ToListAsync(ct).ConfigureAwait(false);
         return CodigosArticulo.Siguiente(codigos, prefijo);
+    }
+
+    public async Task<CodigoBarrasOcupado?> CodigoBarrasOcupadoAsync(IReadOnlyCollection<string> claves, Guid? excluir, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(claves);
+        var buscadas = claves.ToList();
+        return await _contexto.Productos
+            .Where(p => excluir == null || p.Id != excluir)
+            .SelectMany(p => p.CodigosBarras.Where(c => buscadas.Contains(c.Clave)).Select(c => new CodigoBarrasOcupado(c.Codigo, p.Nombre)))
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
 
     public Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default) =>
@@ -508,16 +576,30 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     private static string EscaparLike(string texto) =>
         texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
-    public async Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default)
+    public Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default) =>
+        UnoAsync(_contexto.Productos.Where(p => p.Id == productoId), ct);
+
+    public Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default) =>
+        claves.Count == 0 ? Task.FromResult<ProductoDto?>(null)
+            : UnoAsync(_contexto.Productos.Where(p => p.CodigosBarras.Any(c => claves.Contains(c.Clave))), ct);
+
+    public Task<ProductoDto?> PorReferenciaAsync(string referencia, CancellationToken ct = default)
     {
-        var producto = await _contexto.Productos.SingleOrDefaultAsync(p => p.Id == productoId, ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(referencia);
+        var exacto = EscaparLike(referencia.Trim());
+        return UnoAsync(_contexto.Productos.Where(p => EF.Functions.ILike(p.Referencia!, exacto, "\\")), ct);
+    }
+
+    private async Task<ProductoDto?> UnoAsync(IQueryable<Producto> consulta, CancellationToken ct)
+    {
+        var producto = await consulta.OrderBy(p => p.Id).AsSplitQuery().FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (producto is null)
         {
             return null;
         }
 
-        var stocks = await StocksAsync([productoId], ct).ConfigureAwait(false);
-        return ProductoDto.Desde(producto, stocks.GetValueOrDefault(productoId));
+        var stocks = await StocksAsync([producto.Id], ct).ConfigureAwait(false);
+        return ProductoDto.Desde(producto, stocks.GetValueOrDefault(producto.Id));
     }
 
     // El catálogo se comparte por grupo (filtro global); las existencias son por empresa y las lleva el
@@ -532,7 +614,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
         consulta = FiltrarPorActividad(consulta, actividadesPermitidas);
 
-        var productos = await consulta.OrderBy(p => p.Nombre).ToListAsync(ct).ConfigureAwait(false);
+        var productos = await consulta.OrderBy(p => p.Nombre).ThenBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         return await ConDtoAsync(productos, ct).ConfigureAwait(false);
     }
 
@@ -549,14 +631,14 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
-            // Nombre, código, alias, descripción corta o código de barras.
+            // Nombre, código, alias, descripción corta o cualquiera de sus códigos de barras.
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(p =>
                 EF.Functions.ILike(p.Nombre, patron) ||
                 (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron)) ||
                 (p.Alias != null && EF.Functions.ILike(p.Alias, patron)) ||
                 (p.DescripcionCorta != null && EF.Functions.ILike(p.DescripcionCorta, patron)) ||
-                (p.CodigoBarras != null && EF.Functions.ILike(p.CodigoBarras, patron)));
+                p.CodigosBarras.Any(c => EF.Functions.ILike(c.Codigo, patron)));
         }
 
         consulta = filtro.Uso switch
@@ -580,8 +662,9 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
         var total = await consulta.CountAsync(ct).ConfigureAwait(false);
         var productos = await consulta
-            .OrderBy(p => p.Nombre)
+            .OrderBy(p => p.Nombre).ThenBy(p => p.Id)
             .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
+            .AsSplitQuery()
             .ToListAsync(ct).ConfigureAwait(false);
         return PaginaResultado<ProductoDto>.Crear(await ConDtoAsync(productos, ct).ConfigureAwait(false), total, paginacion);
     }
@@ -589,7 +672,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     public async Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default)
     {
         var variantes = await _contexto.Productos.Where(p => p.ProductoPadreId == padreId)
-            .OrderBy(p => p.Nombre).ToListAsync(ct).ConfigureAwait(false);
+            .OrderBy(p => p.Nombre).ThenBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         return await ConDtoAsync(variantes, ct).ConfigureAwait(false);
     }
 
@@ -623,6 +706,64 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         _empresa.EmpresaId is { } empresaId
             ? await _existencias.TotalesAsync(empresaId, ids, ct).ConfigureAwait(false)
             : new Dictionary<Guid, decimal>();
+}
+
+internal sealed class RepositorioUnidadesMedida : IRepositorioUnidadesMedida
+{
+    private readonly CatalogoDbContext _contexto;
+
+    public RepositorioUnidadesMedida(CatalogoDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyList<UnidadMedida>> ListarAsync(Guid grupoId, CancellationToken ct = default) =>
+        await _contexto.UnidadesMedida.OrderBy(u => u.Codigo).ToListAsync(ct).ConfigureAwait(false);
+
+    public Task<UnidadMedida?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
+        _contexto.UnidadesMedida.SingleOrDefaultAsync(u => u.Id == id, ct);
+
+    public void Agregar(UnidadMedida unidad) => _contexto.UnidadesMedida.Add(unidad);
+
+    public void Eliminar(UnidadMedida unidad) => _contexto.UnidadesMedida.Remove(unidad);
+
+    // El índice único (grupo, código sin mayúsculas) decide: lo que ya esté, o lo que esté sembrando otra petición a la
+    // vez, se queda como está.
+    public async Task InsertarSiFaltanAsync(IReadOnlyCollection<UnidadMedida> unidades, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(unidades);
+        foreach (var u in unidades)
+        {
+            var magnitud = u.Magnitud.ToString();
+            await _contexto.Database.ExecuteSqlAsync($"""
+                INSERT INTO catalogo.unidad_medida (id, grupo_id, codigo, nombre, plural, sinonimos, codigo_edi, magnitud, equivalencia, decimales, codigo_estandar, activa, creado_en, actualizado_en)
+                VALUES ({u.Id}, {u.GrupoId}, {u.Codigo}, {u.Nombre}, {u.Plural}, {u.Sinonimos}, {u.CodigoEdi}, {magnitud}, {u.Equivalencia}, {u.Decimales}, {u.CodigoEstandar}, {u.Activa}, {u.CreadoEn}, {u.ActualizadoEn})
+                ON CONFLICT DO NOTHING
+                """, ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<IReadOnlyList<UnidadEnUso>> EnUsoAsync(CancellationToken ct = default)
+    {
+        // La unidad de compra y la de venta están siempre entre las del artículo.
+        var bases = await _contexto.Productos.GroupBy(p => p.Unidad)
+            .Select(g => new { Codigo = g.Key, Articulos = g.Count() }).ToListAsync(ct).ConfigureAwait(false);
+        var otras = await _contexto.Productos.SelectMany(p => p.Unidades).GroupBy(u => u.Unidad)
+            .Select(g => new { Codigo = g.Key, Articulos = g.Count() }).ToListAsync(ct).ConfigureAwait(false);
+        return bases.Select(b => new UnidadEnUso(b.Codigo, b.Articulos, true))
+            .Concat(otras.Select(o => new UnidadEnUso(o.Codigo, o.Articulos, false)))
+            .OrderByDescending(u => u.Articulos).ThenBy(u => u.Codigo, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<Producto>> ArticulosConAsync(string codigo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(codigo);
+        // Sin comodines: un código puede llevar «%» o «_».
+        var exacto = codigo.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+        return await _contexto.Productos
+            .Where(p => EF.Functions.ILike(p.Unidad, exacto, "\\") || p.Unidades.Any(u => EF.Functions.ILike(u.Unidad, exacto, "\\")))
+            .OrderBy(p => p.Id)
+            .AsSplitQuery()
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
 }
 
 internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamilias

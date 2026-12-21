@@ -1,5 +1,6 @@
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Catalogo.Aplicacion;
@@ -16,11 +17,13 @@ public sealed class ImportarProductos
 {
     private readonly IRepositorioProductos _productos;
     private readonly IRepositorioHistoricoPrecios _historico;
+    private readonly MaestroUnidades _unidades;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _unidades = unidades;
         _productos = productos;
         _historico = historico;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -36,11 +39,20 @@ public sealed class ImportarProductos
         var validos = new List<Producto>();
         // Códigos ya tomados por filas anteriores del mismo fichero (sin distinguir mayúsculas).
         var reservados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var clavesBarras = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var fila in filas)
         {
-            var d = fila.Datos;
-            var producto = Producto.Crear(grupoId, d.Referencia, d.Nombre, d.Tipo, d.PrecioUnitario, d.PrecioCompra, d.CodigoIva, d.Unidad, _reloj);
+            var conUnidades = await _unidades.ResolverAsync(grupoId, fila.Datos, null, ct).ConfigureAwait(false);
+            if (conUnidades.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, conUnidades.Error.Mensaje));
+                continue;
+            }
+
+            var d = conUnidades.Valor;
+            var producto = Producto.Crear(grupoId, d.Referencia, d.Nombre, d.Tipo, d.PrecioUnitario, d.PrecioCompra, d.CodigoIva, d.Unidad, _reloj,
+                unidadCompra: d.UnidadCompra, factorCompra: d.FactorCompra, unidadVenta: d.UnidadVenta, factorVenta: d.FactorVenta, unidades: d.Unidades);
             if (producto.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, producto.Error.Mensaje));
@@ -54,6 +66,23 @@ public sealed class ImportarProductos
                 continue;
             }
 
+            var barras = producto.Valor.EstablecerCodigosBarras(d.CodigoBarras, d.CodigosBarras, _reloj);
+            if (barras.EsCorrecto && producto.Valor.CodigosBarras.FirstOrDefault(c => clavesBarras.Contains(c.Clave)) is { } repetido)
+            {
+                barras = Resultado.Fallo(CodigosBarrasDelGrupo.Duplicado(repetido.Codigo, null));
+            }
+
+            if (barras.EsCorrecto)
+            {
+                barras = await CodigosBarrasDelGrupo.ComprobarAsync(_productos, producto.Valor, ct).ConfigureAwait(false);
+            }
+
+            if (barras.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, barras.Error.Mensaje));
+                continue;
+            }
+
             var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, d.Referencia, null, reservados, ct: ct).ConfigureAwait(false);
             if (codigo.EsFallo)
             {
@@ -62,11 +91,13 @@ public sealed class ImportarProductos
             }
 
             _ = producto.Valor.AsignarCodigo(codigo.Valor, _reloj);
+            clavesBarras.UnionWith(producto.Valor.CodigosBarras.Select(c => c.Clave));
             validos.Add(producto.Valor);
         }
 
         if (!previsualizar && validos.Count > 0)
         {
+            await _unidades.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
             foreach (var producto in validos)
             {
                 _productos.Agregar(producto);

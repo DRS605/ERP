@@ -59,7 +59,9 @@ public sealed record ProductoDto(
     bool SeCompra = true,
     bool TieneImagen = false,
     DateTimeOffset? CreadoEn = null,
-    DateTimeOffset? ActualizadoEn = null)
+    DateTimeOffset? ActualizadoEn = null,
+    IReadOnlyList<UnidadArticuloDto>? Unidades = null,
+    IReadOnlyList<CodigoBarrasDto>? CodigosBarras = null)
 {
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
@@ -75,9 +77,22 @@ public sealed record ProductoDto(
             p.PesoNeto, p.PesoBruto, p.Alto, p.Ancho, p.Fondo, p.PaisOrigen, p.CodigoIntrastat, p.CodigoBarras, p.Marca, p.Fabricante,
             p.PlazoEntregaDias, p.StockSeguridad,
             p.Proveedores.Select(pr => new ProveedorArticuloDto(pr.ProveedorId, pr.PrecioCompra, pr.PlazoEntregaDias, pr.ReferenciaProveedor, pr.Preferente, pr.CantidadMinima)).ToList(),
-            p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra, p.TieneImagen, p.CreadoEn, p.ActualizadoEn);
+            p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra, p.TieneImagen, p.CreadoEn, p.ActualizadoEn,
+            p.Unidades.OrderBy(u => u.Factor).ThenBy(u => u.Unidad, StringComparer.OrdinalIgnoreCase)
+                .Select(u => new UnidadArticuloDto(u.Unidad, u.Cantidad, u.EnUnidad, u.Factor, u.Tara, p.PesoBrutoDe(u.Unidad))).ToList(),
+            p.CodigosBarras.Select(c => new CodigoBarrasDto(c.Codigo, c.Tipo, c.Unidad, c.Principal, p.FactorDe(c.Unidad) ?? 1m))
+                .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList());
     }
 }
+
+/// <summary>
+/// Otra unidad en la que se maneja el artículo: contiene <paramref name="Cantidad"/> <paramref name="EnUnidad"/> (null = la
+/// base), que son <paramref name="Factor"/> unidades base. <paramref name="PesoBruto"/> es el calculado con lo que contiene y su tara.
+/// </summary>
+public sealed record UnidadArticuloDto(string Unidad, decimal Cantidad, string? EnUnidad, decimal Factor, decimal? Tara, decimal? PesoBruto);
+
+/// <summary>Código de barras del artículo. <paramref name="Unidad"/> es la que lo lleva (null = la base), con sus unidades base.</summary>
+public sealed record CodigoBarrasDto(string Codigo, TipoCodigoBarras Tipo, string? Unidad, bool Principal, decimal Factor);
 
 /// <summary>Condiciones de compra de un artículo a un proveedor concreto (multiproveedor).</summary>
 public sealed record ProveedorArticuloDto(
@@ -127,6 +142,9 @@ public interface IRepositorioProductos
     /// <summary>Siguiente código libre del grupo con ese prefijo (véase <see cref="CodigosArticulo.Siguiente"/>).</summary>
     Task<string> SiguienteCodigoAsync(Guid grupoId, string prefijo, CancellationToken ct = default);
 
+    /// <summary>Cuál de esas claves de código de barras ya la tiene otro artículo del grupo (también de baja) y cómo se llama; null si ninguna.</summary>
+    Task<CodigoBarrasOcupado?> CodigoBarrasOcupadoAsync(IReadOnlyCollection<string> claves, Guid? excluir, CancellationToken ct = default);
+
     Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default);
 
     Task<ImagenArticulo?> ImagenAsync(Guid productoId, CancellationToken ct = default);
@@ -136,9 +154,12 @@ public interface IRepositorioProductos
     Task QuitarImagenAsync(Guid productoId, CancellationToken ct = default);
 }
 
+/// <summary>Un código de barras que ya tiene otro artículo.</summary>
+public sealed record CodigoBarrasOcupado(string Codigo, string Articulo);
+
 /// <summary>
 /// Filtros de búsqueda de productos en servidor (todos opcionales). <paramref name="Texto"/> busca en
-/// nombre, código, alias, descripción corta y código de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo.
+/// nombre, código, alias, descripción corta y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo.
 /// </summary>
 public sealed record FiltroProductos(
     string? Texto = null,
@@ -166,6 +187,12 @@ public interface IConsultaProductos
     Task<PaginaResultado<ProductoDto>> BuscarAsync(Guid empresaId, FiltroProductos filtro, Paginacion paginacion, CancellationToken ct = default);
 
     Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default);
+
+    /// <summary>Artículo con alguna de esas claves de código de barras (véase <see cref="CodigosBarras.Claves"/>); null si ninguno.</summary>
+    Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default);
+
+    /// <summary>Artículo con ese código exacto, sin distinguir mayúsculas; null si ninguno.</summary>
+    Task<ProductoDto?> PorReferenciaAsync(string referencia, CancellationToken ct = default);
 }
 
 /// <summary>Repositorio del histórico de precios (solo escritura: se añaden filas).</summary>
