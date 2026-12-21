@@ -54,8 +54,14 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
     /// <summary>Cuenta contable de <b>compras/gastos</b> por defecto (600…). Null = según reglas.</summary>
     public string? CuentaCompras { get; private set; }
 
-    /// <summary>Código de IVA por defecto para los artículos de la familia (p. ej. <c>IVA21</c>). Null = sin defecto.</summary>
+    /// <summary>
+    /// IVA de venta que toman los artículos nuevos de la familia (p. ej. <c>IVA21</c>). Null = el de la familia de la que
+    /// cuelga y, sin ninguno, el general de la empresa.
+    /// </summary>
     public string? CodigoIvaDefecto { get; private set; }
+
+    /// <summary>IVA de compra que toman los artículos nuevos de la familia. Null = el de la familia de la que cuelga o el de venta.</summary>
+    public string? CodigoIvaCompraDefecto { get; private set; }
 
     /// <summary>Proveedor habitual por defecto de la familia. Null = sin proveedor.</summary>
     public Guid? ProveedorHabitualId { get; private set; }
@@ -68,16 +74,21 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
     public DateTimeOffset ActualizadoEn { get; private set; }
 
     /// <summary>Fija la contabilización y los valores por defecto de la familia (todos opcionales).</summary>
-    public void EstablecerContabilizacion(string? cuentaVentas, string? cuentaCompras, string? codigoIvaDefecto, Guid? proveedorHabitualId, decimal? margenObjetivo, IReloj reloj)
+    public void EstablecerContabilizacion(string? cuentaVentas, string? cuentaCompras, string? codigoIvaDefecto, Guid? proveedorHabitualId, decimal? margenObjetivo, IReloj reloj,
+        string? codigoIvaCompraDefecto = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         CuentaVentas = NormalizarCuenta(cuentaVentas);
         CuentaCompras = NormalizarCuenta(cuentaCompras);
-        CodigoIvaDefecto = string.IsNullOrWhiteSpace(codigoIvaDefecto) ? null : codigoIvaDefecto.Trim().ToUpperInvariant();
+        CodigoIvaDefecto = NormalizarIva(codigoIvaDefecto);
+        CodigoIvaCompraDefecto = NormalizarIva(codigoIvaCompraDefecto);
         ProveedorHabitualId = proveedorHabitualId is { } g && g != Guid.Empty ? g : null;
         MargenObjetivo = margenObjetivo is >= 0m and <= 100m ? margenObjetivo : null;
         ActualizadoEn = reloj.AhoraUtc;
     }
+
+    private static string? NormalizarIva(string? codigo) =>
+        string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim().ToUpperInvariant();
 
     private static string? NormalizarCuenta(string? v)
     {

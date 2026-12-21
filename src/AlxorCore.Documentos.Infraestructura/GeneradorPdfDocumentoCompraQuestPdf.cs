@@ -1,5 +1,6 @@
 using System.Globalization;
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -222,7 +223,7 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
                 {
                     Cabecera(h.Cell(), color).Text("Concepto").Bold();
                     Cabecera(h.Cell(), color).AlignRight().Text("Base imponible").Bold();
-                    Cabecera(h.Cell(), color).AlignRight().Text("IVA").Bold();
+                    Cabecera(h.Cell(), color).AlignRight().Text(Impuesto.NombreDe([d.CodigoIva])).Bold();
                     Cabecera(h.Cell(), color).AlignRight().Text("Cuota").Bold();
                 });
 
@@ -235,7 +236,7 @@ internal sealed class GeneradorPdfDocumentoCompraQuestPdf : IGeneradorPdfDocumen
             col.Item().AlignRight().Width(260).Column(t =>
             {
                 Total(t, "Base imponible", Euros(d.BaseImponible));
-                Total(t, $"IVA ({Porcentaje(d.PorcentajeIva)})", Euros(d.CuotaIva));
+                Total(t, $"{Impuesto.NombreDe([d.CodigoIva])} ({Porcentaje(d.PorcentajeIva)})", Euros(d.CuotaIva));
                 if (d.RetencionIrpf > 0m)
                 {
                     Total(t, $"Retención IRPF ({Porcentaje(d.PorcentajeIrpf)}{(string.IsNullOrWhiteSpace(d.ClaveRetencion) ? string.Empty : $", clave {d.ClaveRetencion}")})",

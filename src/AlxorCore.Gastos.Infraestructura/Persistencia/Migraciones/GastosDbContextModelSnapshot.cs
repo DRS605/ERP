@@ -53,8 +53,8 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("CodigoIva")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva");
 
                     b.Property<string>("Concepto")

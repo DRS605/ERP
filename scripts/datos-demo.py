@@ -136,6 +136,8 @@ def main():
         ("consultoria", {"nombre": "Consultoría", "codigo": "CONS", "padre": "servicios"}),
         ("diseno", {"nombre": "Diseño", "codigo": "DIS", "padre": "servicios"}),
         ("formacion", {"nombre": "Formación", "codigo": "FORM"}),
+        # Los artículos nuevos de esta familia toman el IVA del 4 % sin escribirlo.
+        ("libros", {"nombre": "Libros y publicaciones", "codigo": "LIB", "codigoIvaDefecto": "IVA4"}),
     ]:
         padre = datos.pop("padre", None)
         familias[clave] = llamar("POST", "/familias", {**datos, "padreId": familias[padre] if padre else None})["id"]
@@ -155,7 +157,7 @@ def main():
                                               "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente, "devengo": "AlCobrar",
                                               "calle": "Calle de Colón 12", "codigoPostal": "46004", "poblacion": "Valencia",
                                               "comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8}]})["id"]
-    paso("4 familias (Consultoría y Diseño, subfamilias de Servicios profesionales) y 3 comerciales: "
+    paso("5 familias (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %) y 3 comerciales: "
          "jefa de ventas, vendedor que depende de ella y agente (comisión al cobrar) con su ficha de acreedor comisionista")
 
     # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilización, los cargos por
@@ -338,7 +340,7 @@ def main():
         ("Diseño de marca", "DIS-MARCA", 900, "IVA21", "diseno"),
         ("Mantenimiento mensual", "MANT-MES", 150, "IVA21", "servicios"),
         ("Curso de formación", "CURSO", 300, "IVA21", "formacion"),
-        ("Libro técnico", "LIBRO", 24, "IVA4", None),
+        ("Libro técnico", "LIBRO", 24, None, "libros"),  # sin IVA: el de su familia
         ("Menú del día", "MENU", 13, "IVA10", None),
     ]:
         # Precio de compra ~55% del de venta (para que el informe de beneficio muestre margen).
@@ -517,11 +519,13 @@ def main():
     paso("3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en régimen general con "
          "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H02")
 
-    # El papel se le compra a la papelería, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50 €.
+    # El papel se le compra a la papelería, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50 €. Lleva también
+    # libros, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
     llamar("PUT", f"/productos/{papel}", {"proveedorHabitualId": proveedores["papeleria"]})
     llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["papeleria"], "lineas": [
-        {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4, "unidad": "caja", "precioUnitario": 15.5}]})
-    paso("1 pedido de compra de papel en cajas")
+        {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4, "unidad": "caja", "precioUnitario": 15.5},
+        {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 10, "precioUnitario": 13.2}]})
+    paso("1 pedido de compra de papel en cajas y libros, con dos tipos de IVA")
 
     # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

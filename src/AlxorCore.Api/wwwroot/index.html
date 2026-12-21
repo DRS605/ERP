@@ -1911,7 +1911,7 @@
     const seVenden=ps=>(ps||[]).filter(p=>p.seVende!==false);
     // Para el buscador de las líneas: código y nombre a la vista, y además se encuentra por sus códigos de barras.
     const comboArticulos=ps=>seVenden(ps).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre,b:codigosDe(p)}));
-    async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
+    async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
@@ -1919,7 +1919,7 @@
       const editando=src&&src.id;
       _facLineas=(src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0}))
-        : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
+        : [{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}];
       abrir(editando?"Editar presupuesto":"Nuevo presupuesto",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('f_cli','cli','','Buscar')}</div><div><label>Validez</label><select id="f_validez"><option value="15">15 días</option><option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></div></div>`},
         {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
@@ -2584,30 +2584,36 @@
     }
     function filtrarFamilias(){ const q=document.getElementById("famBuscar").value.toLowerCase().trim();
       document.querySelectorAll("#famBody tr").forEach(tr=>{ tr.style.display=tr.dataset.b.includes(q)?"":"none"; }); }
-    function modalFamilia(id){
+    // Lo que recibe la familia si no fija su IVA: el de la familia de la que cuelga o, sin ella, el general de la empresa.
+    function faIvaHeredado(){ const p=_cacheFamilias.find(x=>x.id===val("fa_padre")); const nom=c=>`El de ${p.nombre} (${c})`;
+      document.getElementById("fa_iva").options[0].textContent=p&&p.codigoIvaEfectivo?nom(p.codigoIvaEfectivo):`El general de la empresa (${ivaGeneral()})`;
+      document.getElementById("fa_ivac").options[0].textContent=p&&p.codigoIvaCompraEfectivo?nom(p.codigoIvaCompraEfectivo):"El mismo que el de venta"; }
+    async function modalFamilia(id){
+      await cargarImpuestos();
       const f=id?_cacheFamilias.find(x=>x.id===id):null;
       // Opciones de padre: todas menos la propia familia (evitar el ciclo directo en la UI).
       const padreOpts=`<option value="">— Ninguna (familia raíz) —</option>`+_cacheFamilias.filter(x=>!f||x.id!==f.id).map(x=>`<option value="${x.id}">${'  '.repeat(x.nivel)}${x.nombre}</option>`).join("");
       abrir(f?"Editar familia":"Nueva familia",
         `<label>Nombre</label><input id="fa_nombre"/>
-         <div class="grid2"><div><label>Código</label><input id="fa_codigo"/></div><div><label>Familia padre</label><select id="fa_padre">${padreOpts}</select></div></div>
+         <div class="grid2"><div><label>Código</label><input id="fa_codigo"/></div><div><label>Familia padre</label><select id="fa_padre" onchange="faIvaHeredado()">${padreOpts}</select></div></div>
          ${f?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fa_activo" type="checkbox" style="width:auto" checked/> Familia activa</label>`:''}
          <details style="margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:10px 12px">
            <summary style="cursor:pointer;font-weight:600;font-size:13px">Contabilización e IVA por defecto</summary>
            <div style="margin-top:10px">
              <div class="grid2"><div><label>Cuenta de ventas (700…)</label><input id="fa_cv" class="mono"/></div><div><label>Cuenta de compras (600…)</label><input id="fa_cc" class="mono"/></div></div>
-             <div class="grid2"><div><label>IVA por defecto</label><input id="fa_iva" class="mono"/></div><div><label>Margen objetivo (%)</label><input id="fa_margen" type="number" step="0.01"/></div></div>
-             
+             <div class="grid2"><div><label>IVA de venta</label><select id="fa_iva" data-nocombo><option value=""></option>${ivaOpts(f&&f.codigoIvaDefecto,"venta")}</select></div><div><label>IVA de compra</label><select id="fa_ivac" data-nocombo><option value=""></option>${ivaOpts(f&&f.codigoIvaCompraDefecto,"compra")}</select></div></div>
+             <div class="grid2"><div><label>Margen objetivo (%)</label><input id="fa_margen" type="number" step="0.01"/></div><div></div></div>
            </div>
          </details>
          <p class="muted" style="font-size:12px;margin:10px 0 0">Elige una familia padre para crear una <strong>subfamilia</strong>. Una familia no puede colgar de una de sus propias subfamilias.</p><div id="fa_cp"></div>`,
         async()=>{
-          const b=JSON.stringify({nombre:val("fa_nombre"),codigo:val("fa_codigo")||null,padreId:val("fa_padre")||null,activo:f?document.getElementById("fa_activo").checked:true,cuentaVentas:val("fa_cv")||null,cuentaCompras:val("fa_cc")||null,codigoIvaDefecto:val("fa_iva")||null,margenObjetivo:Number(val("fa_margen"))||null});
+          const b=JSON.stringify({nombre:val("fa_nombre"),codigo:val("fa_codigo")||null,padreId:val("fa_padre")||null,activo:f?document.getElementById("fa_activo").checked:true,cuentaVentas:val("fa_cv")||null,cuentaCompras:val("fa_cc")||null,codigoIvaDefecto:val("fa_iva")||null,codigoIvaCompraDefecto:val("fa_ivac")||null,margenObjetivo:Number(val("fa_margen"))||null});
           const g=await api("/familias"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
           await cpGuardar("familia", f?f.id:(g&&g.id), "cpfam");
           toast(f?"Familia actualizada.":"Familia creada.","ok"); vFamilias();
         });
-      if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_cv:f.cuentaVentas||"",fa_cc:f.cuentaCompras||"",fa_iva:f.codigoIvaDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
+      if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_cv:f.cuentaVentas||"",fa_cc:f.cuentaCompras||"",fa_iva:f.codigoIvaDefecto||"",fa_ivac:f.codigoIvaCompraDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
+      faIvaHeredado();
       cpCargar("familia", f?f.id:null, "fa_cp", "cpfam"); cpEstandarMarcar("familia");
     }
     async function borrarFamilia(id){
@@ -3380,19 +3386,34 @@
           toast(val("rec_alm")?"Recepción registrada: stock dado de alta y asignado a ventas.":"Recepción registrada (albarán).","ok"); vPedidos(); });
     }
     async function modalFacturarPedido(id,conRecepciones){
-      // IVA e IRPF de la ficha del proveedor del pedido (se pueden cambiar en esta factura).
+      // El IVA lo reparte el servidor (régimen del proveedor o el de compra de cada artículo) y se puede fijar uno; la
+      // retención, de la ficha del proveedor.
       const [pedido,tiposIva]=await Promise.all([api("/compras/pedidos/"+id).catch(()=>null),api("/tipos-iva").catch(()=>[])]);
       const prov=pedido&&pedido.proveedorId?await api("/proveedores/"+pedido.proveedorId).catch(()=>null):null;
-      const iva=ivaCompraOpts(tiposIva,ivaCompraProveedor(prov,tiposIva)||"IVA21");
+      const iva=`<option value="">Según proveedor y artículos</option>`+ivaCompraOpts(tiposIva,"");
       const irpfProv=(prov&&prov.porcentajeIrpfDefecto)||0;
       const hoy=new Date().toISOString().slice(0,10);
       abrir(conRecepciones?"Facturar lo recibido":"Facturar pedido",`
         <p style="margin:0 0 10px">${conRecepciones?"Se factura lo recibido con albarán que aún no está facturado. Lo que falte por llegar se facturará cuando se reciba.":"Aún no hay recepciones: se factura el pedido completo."}</p>
         <div class="grid2"><div><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="fac_num" maxlength="60"/></div><div><label>Fecha de la factura</label><input id="fac_fecha" type="date" value="${hoy}"/></div></div>
-        <div class="grid2"><div><label>IVA</label><select id="fac_iva" data-nocombo>${iva}</select></div><div><label>Retención IRPF (%)</label><input id="fac_irpf" type="number" step="0.01" value="${irpfProv}"/></div></div>`,
-        async()=>{ await api(`/compras/pedidos/${id}/facturar`,{method:"POST",body:JSON.stringify({codigoIva:val("fac_iva"),porcentajeIrpf:Number(val("fac_irpf")||0),numeroFacturaProveedor:val("fac_num")||null,fechaFactura:val("fac_fecha")||null})});
-          toast("Pedido facturado y contabilizado.","ok"); vPedidos(); });
+        <div class="grid2"><div><label>IVA</label><select id="fac_iva" data-nocombo onchange="facPropuestaPedido('${id}')">${iva}</select></div><div><label>Retención IRPF (%)</label><input id="fac_irpf" type="number" step="0.01" value="${irpfProv}" oninput="facPropuestaPintar()"/></div></div>
+        <div id="fac_prop" style="margin-top:14px"></div>`,
+        async()=>{ await api(`/compras/pedidos/${id}/facturar`,{method:"POST",body:JSON.stringify({codigoIva:val("fac_iva")||null,porcentajeIrpf:Number(val("fac_irpf")||0),numeroFacturaProveedor:val("fac_num")||null,fechaFactura:val("fac_fecha")||null})});
+          const n=((window._facPropuesta||{}).impuestos||[]).length;
+          toast(n>1?`Pedido facturado: ${n} gastos, uno por tipo de IVA.`:"Pedido facturado y contabilizado.","ok"); vPedidos(); });
+      await facPropuestaPedido(id);
     }
+    // Base y cuota de cada tipo antes de registrar, para cotejarlas con la factura del proveedor.
+    async function facPropuestaPedido(id){ const iva=val("fac_iva"); window._facPropuesta=null; const el=document.getElementById("fac_prop");
+      try{ window._facPropuesta=await api("/compras/pedidos/"+id+"/propuesta-factura"+(iva?"?codigoIva="+encodeURIComponent(iva):"")); facPropuestaPintar(); }
+      catch(e){ if(el) el.innerHTML=`<p style="color:var(--neg);margin:0">${cpEscapar(e.message)}</p>`; } }
+    function facPropuestaPintar(){ const p=window._facPropuesta, el=document.getElementById("fac_prop"); if(!el||!p||!Array.isArray(p.impuestos)) return;
+      const irpf=Number(val("fac_irpf"))||0; const ret=p.impuestos.reduce((t,i)=>t+Math.round(i.base*irpf)/100,0);
+      const filas=p.impuestos.map(i=>`<tr><td>${cpEscapar(ivaLargo(i))}</td><td class="num">${eur(i.base)}</td><td class="num">${eur(i.cuota)}</td></tr>`).join("");
+      el.innerHTML=`<table><thead><tr><th>Impuesto</th><th class="num">Base</th><th class="num">Cuota</th></tr></thead><tbody>${filas}
+        ${ret>0?`<tr><td colspan="2">Retención IRPF (${numCant(irpf)}%)</td><td class="num" style="color:var(--neg)">−${eur(ret)}</td></tr>`:""}
+        <tr><td colspan="2"><strong>Total de la factura</strong></td><td class="num"><strong>${eur(p.base+p.cuota-ret)}</strong></td></tr></tbody></table>
+        ${p.impuestos.length>1?`<p style="margin:10px 0 0">Se registrarán ${p.impuestos.length} gastos con este nº de factura, uno por tipo de IVA.</p>`:""}`; }
 
     // ---- Contabilidad (partida doble: modo, diario, balance, asientos) ----
     let _cachePendientes=[];
@@ -4000,12 +4021,12 @@
       view(panel("Pedidos de venta",cuerpo,`<button class="btn small" onclick="modalPedidoVenta()">+ Nuevo pedido</button>`));
     }
     async function modalPedidoVenta(){
-      const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
+      const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente."); return; }
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
       _comboData['prod']=comboArticulos(prods);
-      _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
+      _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}];
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo pedido de venta",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('pv_cli','cli','','Buscar')}</div><div><label>Fecha</label><input id="pv_fecha" type="date" value="${hoy}"/></div></div>`},
@@ -4237,10 +4258,11 @@
         const u=URL.createObjectURL(await r.blob()); window.open(u,"_blank");
         setTimeout(()=>URL.revokeObjectURL(u),60000);
       }catch(e){ toast(e.message,"err"); } }
-    function modalValidarRecibida(id){
+    async function modalValidarRecibida(id){
+      await cargarImpuestos();
       const f=_cacheRecibidas.find(x=>x.id===id)||{};
       const opts=_cacheProvRec.map(p=>`<option value="${p.id}"${p.id===f.proveedorId?" selected":""}>${p.nombre}</option>`).join("");
-      const iva=["IVA21","IVA10","IVA4","IVA0"].map(c=>`<option value="${c}"${(f.codigoIva||"IVA21")===c?" selected":""}>${c.replace("IVA","")+" %"}</option>`).join("");
+      const iva=ivaOpts(f.codigoIva||ivaGeneral(),"compra");
       abrir("Revisar factura recibida",`
         
         <label>Proveedor</label>
@@ -5497,7 +5519,7 @@
     }
     async function descargarCasillas(modelo,anio,trimestre){
       const q=modelo==="390"?`anio=${anio}`:`anio=${anio}&trimestre=${trimestre}`;
-      try{ const r=await fetch(`/informes/modelo-${modelo}/csv?${q}`,{headers:{Authorization:"Bearer "+token}});
+      try{ const r=await fetch(`/informes/${modelo==="420"?"igic":"modelo-"+modelo}/csv?${q}`,{headers:{Authorization:"Bearer "+token}});
         if(!r.ok){ toast("No se pudo generar el CSV.","err"); return; }
         const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=`modelo-${modelo}-${anio}${trimestre?("-"+trimestre+"T"):""}.csv`; a.click(); URL.revokeObjectURL(u);
       }catch(e){ toast(e.message,"err"); } }
@@ -5560,11 +5582,18 @@
         ${fila('− Pagos anteriores',c1.pagosAnteriores)}
         <tr><td><strong>Resultado</strong> <span class="pill ${cls130}">${signo130}</span></td><td class="num"><strong>${eur(c1.resultado)}</strong></td></tr>
         </tbody></table>`;
+      const ig=r.igic;
+      const tIgic=ig?`<h4 style="margin:18px 0 8px">Modelo 420 · IGIC <span class="muted" style="font-weight:400;font-size:12.5px">(trimestral)</span></h4><table><tbody>
+        ${fila('IGIC repercutido (facturas)',ig.devengadoCuota)}
+        ${fila('IGIC soportado (gastos)',ig.deducibleCuota)}
+        <tr><td><strong>Resultado</strong> <span class="pill ${ig.resultado>0.005?'neg':(ig.resultado<-0.005?'ok':'part')}">${ig.resultado>0.005?'A ingresar':(ig.resultado<-0.005?'A compensar':'Sin cuota')}</span></td><td class="num"><strong>${eur(Math.abs(ig.resultado))}</strong></td></tr>
+        </tbody></table>`:"";
       const cuerpo=`<div class="grid2">
         <div><h4 style="margin:0 0 8px">Modelo 303 · IVA <span class="muted" style="font-weight:400;font-size:12.5px">(trimestral)</span></h4>${t303}</div>
         <div><h4 style="margin:0 0 8px">Modelo 130 · IRPF <span class="muted" style="font-weight:400;font-size:12.5px">(acumulado)</span></h4>${t130}</div></div>
+        ${tIgic}
         <p class="muted" style="font-size:12px;margin:14px 0 0">Ayuda informativa para preparar la autoliquidación con tu gestoría; no es un envío oficial a la AEAT.</p>`;
-      return panel(`Resumen trimestral · ${anio}`,cuerpo,selTrim(anio)+` <button class="btn small ghost" onclick="descargarCasillas('303',${anio},${trimSel})">↓ CSV 303</button>`);
+      return panel(`Resumen trimestral · ${anio}`,cuerpo,selTrim(anio)+` <button class="btn small ghost" onclick="descargarCasillas('303',${anio},${trimSel})">↓ CSV 303</button>`+(ig?` <button class="btn small ghost" onclick="descargarCasillas('420',${anio},${trimSel})">↓ CSV 420</button>`:""));
     }
     async function vInstalaciones() {
       view('<div class="muted">Cargando…</div>');
@@ -5616,7 +5645,7 @@
       const intro=``;
       return panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
     }
-    const CLASES_IVA=[["Ordinario","Ordinario (repercute IVA)"],["Exento","Exento (art. 20 LIVA)"],["NoSujeto","No sujeto (art. 7 LIVA)"],["InversionSujetoPasivo","Inversión del sujeto pasivo"],["Importacion","Importación"],["Intracomunitario","Intracomunitario (exento)"],["Viajeros","Régimen de viajeros (DIVA)"],["BienesUsados","Bienes usados · REBU"],["AgenciasViajes","Agencias de viajes"],["OroInversion","Oro de inversión"],["CriterioCaja","Criterio de caja"],["AgriculturaCompensacion","Agricultura · REAGP"],["Exportacion","Exportación (exenta)"],["VentanillaUnicaOSS","Ventanilla única · OSS"]];
+    const CLASES_IVA=[["Ordinario","Ordinario (repercute IVA)"],["Exento","Exento (art. 20 LIVA)"],["NoSujeto","No sujeto (art. 7 LIVA)"],["InversionSujetoPasivo","Inversión del sujeto pasivo"],["Importacion","Importación"],["Intracomunitario","Intracomunitario (exento)"],["Viajeros","Régimen de viajeros (DIVA)"],["BienesUsados","Bienes usados · REBU"],["AgenciasViajes","Agencias de viajes"],["OroInversion","Oro de inversión"],["CriterioCaja","Criterio de caja"],["AgriculturaCompensacion","Agricultura · REAGP"],["Exportacion","Exportación (exenta)"],["VentanillaUnicaOSS","Ventanilla única · OSS"],["Igic","IGIC (Canarias)"]];
     const claseIvaLabel=c=>(CLASES_IVA.find(x=>x[0]===c)||[c,c])[1];
     async function panelTiposIvaHtml(){
       const lista=await api("/tipos-iva"); window._iva=lista;
@@ -5629,8 +5658,10 @@
       const cuerpo=lista.length?`<table><thead><tr><th>Código</th><th>Nombre</th><th class="num">Tipo</th><th class="num">R. equiv.</th><th>Clase</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("ajustes","Sin tipos de IVA","El catálogo estándar español (21 %, 10 %, 4 %, exento…) se siembra automáticamente la primera vez que se factura.",`<button class="btn small" onclick="modalTipoIva()">+ Nuevo tipo de IVA</button>`);
       const intro=``;
-      return panel("Tipos de IVA",intro+cuerpo,`<button class="btn small" onclick="modalTipoIva()">+ Nuevo tipo de IVA</button>`);
+      const canarias=lista.some(t=>t.clase==="Igic")?"":`<button class="btn small ghost" onclick="anadirIgic()">Añadir tipos del IGIC (Canarias)</button> `;
+      return panel("Tipos de IVA",intro+cuerpo,canarias+`<button class="btn small" onclick="modalTipoIva()">+ Nuevo tipo de IVA</button>`);
     }
+    async function anadirIgic(){ try{ const n=await api("/tipos-iva/canarias",{method:"POST"}); toast(n&&n.length?n.length+" tipos del IGIC añadidos.":"Los tipos del IGIC ya estaban.","ok"); ir("cfg_iva"); }catch(e){ toast(e.message,"err"); } }
     function modalTipoIva(id){
       const t=id?(window._iva||[]).find(x=>x.id===id):null;
       const claseSel=k=>`<select id="iva_clase">${CLASES_IVA.map(([v,n])=>`<option value="${v}"${(k||"Ordinario")===v?" selected":""}>${n}</option>`).join("")}</select>`;
@@ -6192,6 +6223,7 @@
         api("/parametros/cargos-defecto").catch(()=>[]),
         api("/tipos-tercero?ambito=Cliente&soloActivos=true").catch(()=>[]),
         api("/clientes").catch(()=>[]),
+        cargarImpuestos(),
       ]);
       const cliMap={}; (clientes||[]).forEach(c=>cliMap[c.id]=c.nombre);
       const ambTxt=c=>c.ambito==="TipoCliente"?`Tipo «${cpEscapar(c.tipoClienteDestino||'')}»`
@@ -6216,7 +6248,7 @@
           <div style="display:grid;grid-template-columns:1fr 110px 110px 150px;gap:10px;align-items:end">
             <div><label>Concepto</label><input id="cd_con" maxlength="100"/></div>
             <div><label>Valor</label><input id="cd_val" type="number" step="0.01" min="0" value="0"/></div>
-            <div><label>Código IVA</label><input id="cd_iva" value="IVA21"/></div>
+            <div><label>IVA</label><select id="cd_iva" data-nocombo>${ivaOpts(ivaGeneral(),"venta")}</select></div>
             <div><label>Tipo</label>
               <select id="cd_tipo"><option value="cargo">Cargo (+)</option><option value="abono">Abono (−)</option></select>
               <label style="font-weight:400;font-size:12px;display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="cd_pct"/> Es porcentaje</label>
@@ -6780,9 +6812,25 @@
     // Resincroniza el texto de los buscadores con el valor actual de su <select> (tras precargas).
     function sincronizarSelects(root){ if(!root) return; root.querySelectorAll('select[data-enh="1"]').forEach(sel=>{ const inp=sel.parentElement&&sel.parentElement.querySelector('.combo-inp'); if(inp){ const o=sel.options[sel.selectedIndex]; inp.value=o?o.textContent:''; } }); }
     const val=id=>document.getElementById(id).value;
-    const ivaSel=id=>`<select id="${id}"><option value="IVA21">IVA 21%</option><option value="IVA10">IVA 10%</option><option value="IVA4">IVA 4%</option><option value="IVA0">Exento</option></select>`;
-    // Porcentaje de IVA segun el codigo (para convertir base <-> precio final con IVA en la ficha).
-    const ivaPct=c=>({IVA21:21,IVA10:10,IVA4:4,IVA0:0}[c]??0);
+    // Tipos de IVA (y del IGIC) que se pueden elegir en la empresa: GET /impuestos, el general primero y solo los activos.
+    // Los cargan los editores de documentos al abrirse; sin poder leerlos, los estándar.
+    const IMPUESTOS_ESTANDAR=[{codigo:"IVA21",nombre:"IVA general",porcentaje:21,recargoEquivalencia:5.2,clase:"Ordinario"},{codigo:"IVA10",nombre:"IVA reducido",porcentaje:10,recargoEquivalencia:1.4,clase:"Ordinario"},{codigo:"IVA4",nombre:"IVA superreducido",porcentaje:4,recargoEquivalencia:0.5,clase:"Ordinario"},{codigo:"IVA0",nombre:"Exento",porcentaje:0,recargoEquivalencia:0,clase:"Exento"}];
+    let _impuestos=IMPUESTOS_ESTANDAR;
+    async function cargarImpuestos(){ const l=await api("/impuestos").catch(()=>[]); _impuestos=Array.isArray(l)&&l.length?l:IMPUESTOS_ESTANDAR; return _impuestos; }
+    const impuestoDe=c=>_impuestos.find(i=>i.codigo===c);
+    const ivaPct=c=>(impuestoDe(c)||{}).porcentaje||0;
+    const recargoPct=c=>(impuestoDe(c)||{}).recargoEquivalencia||0;
+    const ivaGeneral=()=>_impuestos[0].codigo;
+    const esIgic=c=>/^IGIC/i.test(c||"");
+    const nombreImpuesto=cods=>cods.some(esIgic)?(cods.every(esIgic)?"IGIC":"Impuestos"):"IVA";
+    const pctTxt=n=>(Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:2})+"%";
+    const ivaCorto=i=>/^IVA\d+$/i.test(i.codigo)?pctTxt(i.porcentaje):esIgic(i.codigo)?"IGIC "+pctTxt(i.porcentaje):i.codigo;
+    const ivaLargo=i=>i.nombre.includes("%")||!i.porcentaje?i.nombre:`${i.nombre} (${pctTxt(i.porcentaje)})`;
+    // Opciones de un desplegable de IVA. uso: "venta" (sin los de importación) o "compra" (sin los que solo se dan al vender).
+    // El elegido sale siempre, aunque la empresa ya no lo tenga activo.
+    function ivaOpts(sel,uso,corto){ const fuera=uso==="compra"?["Exportacion","Viajeros","VentanillaUnicaOSS"]:["Importacion"];
+      const l=_impuestos.filter(i=>!fuera.includes(i.clase)); const falta=sel&&!l.some(i=>i.codigo===sel);
+      return l.map(i=>`<option value="${cpEscapar(i.codigo)}"${i.codigo===sel?" selected":""}>${cpEscapar(corto?ivaCorto(i):ivaLargo(i))}</option>`).join("")+(falta?`<option value="${cpEscapar(sel)}" selected>${cpEscapar(sel)}</option>`:""); }
 
 
 
@@ -6984,13 +7032,13 @@
     // Opciones de IVA de una factura recibida: el catálogo de la empresa sin los tipos que solo sirven para vender.
     function ivaCompraOpts(tipos,sel){ const soloVenta=["Exportacion","Viajeros","VentanillaUnicaOSS"];
       let l=(tipos||[]).filter(t=>t.activo&&!soloVenta.includes(t.clase)).sort((a,b)=>(b.clase==="Ordinario")-(a.clase==="Ordinario")||b.porcentaje-a.porcentaje||a.codigo.localeCompare(b.codigo));
-      if(!l.length) l=[{codigo:"IVA21",nombre:"IVA general",porcentaje:21},{codigo:"IVA10",nombre:"IVA reducido",porcentaje:10},{codigo:"IVA4",nombre:"IVA superreducido",porcentaje:4},{codigo:"IVA0",nombre:"Exento",porcentaje:0}];
+      if(!l.length) l=IMPUESTOS_ESTANDAR;
       if(sel&&!l.some(t=>t.codigo===sel)) l=[...l,{codigo:sel,nombre:sel,porcentaje:0}];
-      return l.map(t=>`<option value="${cpEscapar(t.codigo)}"${t.codigo===sel?" selected":""}>${/^IVA\d+$/.test(t.codigo)?"IVA "+t.porcentaje+"%":cpEscapar(t.codigo+" · "+t.nombre)}</option>`).join(""); }
+      return l.map(t=>`<option value="${cpEscapar(t.codigo)}"${t.codigo===sel?" selected":""}>${/^IVA\d+$/.test(t.codigo)?"IVA "+pctTxt(t.porcentaje):cpEscapar(t.codigo+" · "+t.nombre)}</option>`).join(""); }
     function ponerIvaCompra(id,codigo){ const sel=document.getElementById(id); if(!sel||!codigo) return;
       if(![...sel.options].some(o=>o.value===codigo)) sel.insertAdjacentHTML("beforeend",`<option value="${cpEscapar(codigo)}">${cpEscapar(codigo)}</option>`);
       sel.value=codigo; }
-    async function modalGasto(){ const [provs,formas,,acts,claves,tiposIva]=await Promise.all([api("/proveedores"),api("/formas-pago?uso=pagos").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[]),clavesRetencion(),api("/tipos-iva").catch(()=>[])]); _cacheFormasPago=formas;
+    async function modalGasto(){ const [provs,formas,,acts,claves,tiposIva]=await Promise.all([api("/proveedores"),api("/formas-pago?uso=pagos").catch(()=>[]),cargarCentros(),api("/actividades").catch(()=>[]),clavesRetencion(),api("/tipos-iva").catch(()=>[]),cargarImpuestos()]); _cacheFormasPago=formas;
       window._cacheProvGasto=provs; window._tiposIvaGasto=tiposIva;
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
@@ -6999,7 +7047,7 @@
         <div class="grid2"><div><label>Proveedor</label><select id="g_prov" onchange="gIrpfProveedor()">${opts}</select></div><div><label>Fecha de la factura</label><input id="g_fecha" type="date" value="${hoy}" onchange="gDocCompra()"/></div></div>
         <div id="g_docwrap" style="display:none"><label>Lugar de la entrega</label><input id="g_lugar" maxlength="120"/><div class="sub" id="g_docnota" style="font-size:12px;margin-top:4px"></div></div>
         <div class="grid2"><div id="g_numwrap"><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="g_num" maxlength="60"/></div><div><label>NIF del proveedor <span class="tip" data-tip="Se toma de la ficha del proveedor; escríbelo si el proveedor no está dado de alta o su ficha no lo tiene.">i</span></label><input id="g_nif" maxlength="20"/></div></div>
-        <div class="grid2"><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div><div><label>IVA</label><select id="g_iva" data-nocombo>${ivaCompraOpts(tiposIva,"IVA21")}</select></div></div>
+        <div class="grid2"><div><label>Base (€)</label><input id="g_base" type="number" value="0"/></div><div><label>IVA</label><select id="g_iva" data-nocombo>${ivaCompraOpts(tiposIva,ivaGeneral())}</select></div></div>
         <div class="grid2"><div><label>Forma de pago</label>${formaPagoSel("g_forma")}</div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF del gasto (p. ej. alquileres 19%, servicios profesionales 15%). Se descuenta del pago al proveedor.">i</span></label><input id="g_irpf" type="number" min="0" max="100" step="0.01" value="0"/></div></div>
         <div class="grid2"><div><label>Clave de retención <span class="tip" data-tip="Decide en qué modelo se declara la retención: 111 y 190 (G profesionales, H agrícolas) o 115 (alquiler). Solo cuenta si hay retención.">i</span></label><select id="g_clave" data-nocombo>${claveRetOpts(claves,"G01")}</select></div><div></div></div>
         <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa el gasto (análisis por actividad y libros de IVA soportado por actividad).">i</span></label><select id="g_actividad">${actOpts}</select></div><div></div></div>${centroCosteSel("g_centro")}<div id="g_cp"></div>`,
@@ -7017,10 +7065,10 @@
     // NIF; se pueden cambiar en este gasto.
     function gIrpfProveedor(){ const sel=document.getElementById("g_prov"), inp=document.getElementById("g_irpf"); if(!sel||!inp) return;
       const p=(window._cacheProvGasto||[]).find(x=>x.id===sel.value); inp.value=(p&&p.porcentajeIrpfDefecto)||0;
-      if(p) ponerIvaCompra("g_iva",ivaCompraProveedor(p,window._tiposIvaGasto)||"IVA21");
+      if(p) ponerIvaCompra("g_iva",ivaCompraProveedor(p,window._tiposIvaGasto)||ivaGeneral());
       const clave=document.getElementById("g_clave"); if(clave) clave.value=(p&&p.claveRetencion)||"G01"; gDocCompra();
       const nif=document.getElementById("g_nif"); if(nif) nif.value=p?(p.nifFiscal||p.nifIva||""):""; }
-    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
+    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+seVenden(prods).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));
@@ -7038,7 +7086,7 @@
       const hoy=new Date().toISOString().slice(0,10);
       _facLineas = (src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1}))
-        : [{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
+        : [{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}];
       _facCargos=[]; _facObsPropuesta="";
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_cli_resumen" class="muted" style="font-size:13px"></div><div id="f_total" style="font-weight:650;white-space:nowrap;text-align:right"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('f_cli','cli','','Buscar','facClientePick')}</div><div><label>Vencimiento</label>${vencSel}</div></div>
@@ -7095,8 +7143,6 @@
     function facClientePick(){ ajustarRecargoCliente(); facSugCliente(); facResumenCli(); facIrpfCliente(); facCondicionesCliente(); }
     let _facLineas=[];
     let _facProdMap={},_facProdOpts="";
-    const IVAPCT={IVA21:21,IVA10:10,IVA4:4,IVA0:0};
-    const REPCT={IVA21:5.2,IVA10:1.4,IVA4:0.5,IVA0:0};
     // Línea tal como la espera la API: con su artículo (sin él no se descuenta stock, ni se sabe si es
     // un servicio, ni sale el margen ni la cuenta de la familia) y el precio por unidad pactada si lo hay.
     function facLineaCuerpo(l){ const b={productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,codigoIva:l.iva,porcentajeDescuento:l.dto||0};
@@ -7107,7 +7153,7 @@
       <div><label>Cant.</label><input type="number" step="0.001" value="${l.cantidad}" oninput="_facLineas[${i}].cantidad=Number(this.value);facTotal()"/></div>
       <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${escTk(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input type="number" step="0.0001" value="${l.pep?(Math.round(l.pep*(l.fp||1)*10000)/10000):l.precio}" ${l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="_facLineas[${i}].precio=Number(this.value);facTotal()"/></div>
       <div><label>Dto %</label><input type="number" step="0.01" value="${l.dto||0}" oninput="_facLineas[${i}].dto=Number(this.value);facTotal()"/></div>
-      <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':IVAPCT[c]+'%'}</option>`).join("")}</select></div>
+      <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${ivaOpts(l.iva,"venta",true)}</select></div>
       <div style="min-width:58px"><label>Margen</label><div class="num" id="fac_m_${i}" style="font-size:12px">—</div></div>
       <div><button class="btn small ghost" title="Precio por unidad pactada (kg/caja/palé)" onclick="facPrecioUnidad(${i})">⚖</button></div>
       <div><button class="btn small secondary" onclick="facQuitarLinea(${i})" ${_facLineas.length<=1?'disabled':''}>✕</button></div>
@@ -7119,7 +7165,7 @@
       // Leído con el código de la caja: la línea va en unidades, las que trae la caja.
       const leido=(p.codigosBarras||[]).find(c=>c.codigo===window._comboTecleado); window._comboTecleado="";
       if(leido&&leido.factor!==1&&(l.cantidad||1)===1) l.cantidad=leido.factor;
-      l.productoId=pid; l.descripcion=p.nombre; if(p.codigoIva&&IVAPCT[p.codigoIva]!==undefined) l.iva=p.codigoIva;
+      l.productoId=pid; l.descripcion=p.nombre; if(p.codigoIva) l.iva=p.codigoIva;
       l.pep=null; l.up=null; l.fp=1;
       // El pedido de venta llama a su cliente «pv_cli»; factura y presupuesto, «f_cli».
       const cliId=(document.getElementById("f_cli")||document.getElementById("pv_cli")||{}).value;
@@ -7128,7 +7174,7 @@
       try{ const r=await api(`/tarifas/resolver-precio?productoId=${pid}${tar}`); l.precio=(r&&typeof r.precio==="number")?r.precio:p.precioUnitario; if(r&&r.origen&&r.origen!=="Catalogo"&&r.tarifaNombre) toast("Precio de tarifa «"+r.tarifaNombre+"»","ok"); }
       catch(e){ l.precio=p.precioUnitario; }
       // Entrada rápida: al asignar artículo a la última línea, se abre otra en blanco.
-      if(i===_facLineas.length-1) _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0});
+      if(i===_facLineas.length-1) _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0});
       facRefrescar(); facTotal();
     }
     function facPrecioUnidad(i){ const l=_facLineas[i];
@@ -7145,11 +7191,11 @@
         <div><label>Valor</label><input type="number" step="0.01" value="${c.valor}" oninput="_facCargos[${i}].valor=Number(this.value);facTotal()"/></div>
         <div><label>Tipo</label><select onchange="_facCargos[${i}].pct=(this.value==='1');facTotal()"><option value="0"${c.pct?'':' selected'}>€ fijo</option><option value="1"${c.pct?' selected':''}>% s/neto</option></select></div>
         <div><label>Signo</label><select onchange="_facCargos[${i}].abono=(this.value==='1');facTotal()"><option value="0"${c.abono?'':' selected'}>Cargo (+)</option><option value="1"${c.abono?' selected':''}>Abono (−)</option></select></div>
-        <div><label>IVA</label><select onchange="_facCargos[${i}].iva=this.value;facTotal()">${Object.keys(IVAPCT).map(k=>`<option value="${k}"${k===c.iva?' selected':''}>${k==='IVA0'?'Exento':'IVA '+IVAPCT[k]+'%'}</option>`).join("")}</select></div>
+        <div><label>IVA</label><select onchange="_facCargos[${i}].iva=this.value;facTotal()">${ivaOpts(c.iva,"venta",true)}</select></div>
         <div><button class="btn small secondary" onclick="facQuitarCargo(${i})">✕</button></div>
       </div>`).join(""); }
     function facCargosRefrescar(){ const el=document.getElementById("f_cargos"); if(el) el.innerHTML=facCargosHtml(); facTotal(); }
-    function facAnadirCargo(){ _facCargos.push({concepto:"",valor:0,iva:"IVA21",pct:false,abono:false}); facCargosRefrescar(); }
+    function facAnadirCargo(){ _facCargos.push({concepto:"",valor:0,iva:ivaGeneral(),pct:false,abono:false}); facCargosRefrescar(); }
     function facQuitarCargo(i){ _facCargos.splice(i,1); facCargosRefrescar(); }
     function facRefrescar(){ document.getElementById("f_lineas").innerHTML=facLineasHtml(); facTotal(); }
     async function facSugCliente(){
@@ -7162,39 +7208,40 @@
           +s.map((x,i)=>`<button type="button" class="btn small ghost" style="margin:0 6px 6px 0" onclick="facAddSug(${i})">${cpEscapar(x.descripcion)} · ${eurPrecio(x.ultimoPrecio)} <span class="muted">×${x.veces}</span></button>`).join("");
       }catch(e){ box.innerHTML=""; }
     }
-    function facAddSug(i){ const s=(window._facSug||[])[i]; if(!s) return; _facLineas.push({descripcion:s.descripcion,cantidad:1,precio:s.ultimoPrecio,iva:"IVA21",dto:0}); facRefrescar(); toast("Línea añadida.","ok"); }
-    function facAnadirLinea(){ _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}); facRefrescar(); }
+    function facAddSug(i){ const s=(window._facSug||[])[i]; if(!s) return; _facLineas.push({descripcion:s.descripcion,cantidad:1,precio:s.ultimoPrecio,iva:ivaGeneral(),dto:0}); facRefrescar(); toast("Línea añadida.","ok"); }
+    function facAnadirLinea(){ _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}); facRefrescar(); }
     function facQuitarLinea(i){ if(_facLineas.length<=1)return; _facLineas.splice(i,1); facRefrescar(); }
     const MARGEN_MIN_PCT=15; // umbral de aviso: por debajo, el margen se pinta en ámbar; en pérdida, en rojo.
     function facColorMargen(margen,pct){ return margen<0?'var(--neg)':(pct!=null&&pct<MARGEN_MIN_PCT?'#c99700':'var(--pos)'); }
     function facTotal(){ const el=document.getElementById("f_total"); if(!el)return;
       let base=0,iva=0,neto=0,coste=0,rec=0; const buckets={};
-      // Recargo de equivalencia: solo entregas de bienes con IVA (ni servicios ni líneas exentas).
+      // Recargo de equivalencia: solo entregas de bienes con IVA (ni servicios, ni líneas exentas, ni artículos sin recargo en su ficha).
       const conRec=!!(document.getElementById("f_recargo")||{}).checked;
-      const reg=facRegimenCli(); const claveIva=k=>(reg&&(IVAPCT[k]||0)>0)?"REG":k; const pctIva=k=>claveIva(k)==="REG"?0:(IVAPCT[k]||0);
+      const reg=facRegimenCli(); const claveIva=k=>(reg&&ivaPct(k)>0)?"REG":k; const pctIva=k=>claveIva(k)==="REG"?0:ivaPct(k);
       _facLineas.forEach((l,i)=>{ const ing=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=ing; base+=ing; const pIva=pctIva(l.iva); const cuota=ing*pIva/100; iva+=cuota;
-        const prod=l.productoId?_facProdMap[l.productoId]:null; if(conRec&&pIva>0&&!(prod&&prod.tipo==="Servicio")) rec+=ing*(REPCT[l.iva]||0)/100;
+        const prod=l.productoId?_facProdMap[l.productoId]:null; if(conRec&&pIva>0&&!(prod&&(prod.tipo==="Servicio"||prod.sinRecargo))) rec+=ing*recargoPct(l.iva)/100;
         const kb=claveIva(l.iva); buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=ing; buckets[kb].cuota+=cuota;
         const pc=(l.productoId&&_facProdMap[l.productoId])?(_facProdMap[l.productoId].precioCompra||0):0;
         coste+=pc*(l.cantidad||0);
         const sp=document.getElementById("fac_m_"+i);
         if(sp){ if(l.productoId&&pc>0){ const m=ing-pc*(l.cantidad||0); const pct=ing>0?Math.round(m/ing*1000)/10:null; sp.innerHTML=`<span style="color:${facColorMargen(m,pct)}">${eur(m)}${pct!=null?` · ${numCant(pct)}%`:''}</span>`; } else sp.innerHTML='<span class="muted">—</span>'; } });
-      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; const pIva=pctIva(c.iva); const cuota=imp*pIva/100; iva+=cuota; const kb=claveIva(c.iva); buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=imp; buckets[kb].cuota+=cuota; if(conRec&&pIva>0) rec+=imp*(REPCT[c.iva]||0)/100; });
+      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; const pIva=pctIva(c.iva); const cuota=imp*pIva/100; iva+=cuota; const kb=claveIva(c.iva); buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=imp; buckets[kb].cuota+=cuota; if(conRec&&pIva>0) rec+=imp*recargoPct(c.iva)/100; });
       const irpf=Number((document.getElementById("f_irpf")||{}).value)||0;
       const ret=Math.round(base*irpf)/100;
       rec=Math.round(rec*100)/100;
       const totalDoc=base+iva+rec-ret;
       const margen=neto-coste, mpct=neto>0?Math.round(margen/neto*1000)/10:null;
       const mTxt=coste>0?` · <span style="color:${facColorMargen(margen,mpct)}">Margen ${eur(margen)}${mpct!=null?` (${numCant(mpct)}%)`:''}</span>`:'';
-      el.innerHTML=`Base ${eur(base)} · IVA ${eur(iva)}${rec>0?` · Recargo ${eur(rec)}`:''}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}`;
+      const conBase=Object.keys(buckets).filter(k=>Math.abs(buckets[k].base)>0.0001); const impuesto=nombreImpuesto(conBase);
+      el.innerHTML=`Base ${eur(base)} · ${impuesto} ${eur(iva)}${rec>0?` · Recargo ${eur(rec)}`:''}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}`;
       const tt=document.getElementById("f_totales");
-      if(tt){ const filas=Object.keys(buckets).filter(k=>Math.abs(buckets[k].base)>0.0001).map(k=>`<tr><td>Base ${k==="REG"?REGIMEN_IVA_TXT[reg]:(buckets[k].pct?buckets[k].pct+'%':'exenta')}</td><td class="num">${eur(buckets[k].base)}</td><td class="num muted">IVA ${eur(buckets[k].cuota)}</td></tr>`).join("");
+      if(tt){ const filas=conBase.map(k=>`<tr><td>Base ${k==="REG"?REGIMEN_IVA_TXT[reg]:(buckets[k].pct?ivaCorto(impuestoDe(k)):'exenta')}</td><td class="num">${eur(buckets[k].base)}</td><td class="num muted">${esIgic(k)?"IGIC":"IVA"} ${eur(buckets[k].cuota)}</td></tr>`).join("");
         const fecha=(document.getElementById("f_fecha")||{}).value; const dias=Number((document.getElementById("f_venc")||{}).value)||0;
         let venc="";
         if(fecha){ const d=new Date(fecha+"T00:00:00"); d.setDate(d.getDate()+dias); venc=`<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span class="muted" style="font-size:12px">Vencimiento estimado</span><br><strong>${d.toLocaleDateString('es-ES')}</strong> · ${eur(totalDoc)} <span class="muted">(${dias===0?'al contado':dias+' días'})</span></div>`; }
         tt.innerHTML=`<table style="width:100%"><tbody>${filas||'<tr><td class="muted">Añade líneas para ver el desglose.</td></tr>'}
           <tr style="border-top:1px solid var(--line)"><td>Base imponible</td><td class="num"><strong>${eur(base)}</strong></td><td></td></tr>
-          <tr><td>Total IVA</td><td class="num">${eur(iva)}</td><td></td></tr>
+          <tr><td>Total ${impuesto}</td><td class="num">${eur(iva)}</td><td></td></tr>
           ${rec>0?`<tr><td>Recargo de equivalencia</td><td class="num">${eur(rec)}</td><td></td></tr>`:''}
           ${ret>0?`<tr><td>Retención IRPF (${numCant(irpf)}%)</td><td class="num" style="color:var(--neg)">−${eur(ret)}</td><td></td></tr>`:''}
           <tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${eur(totalDoc)}</strong></td><td></td></tr>
@@ -7209,9 +7256,9 @@
     // Rectificativa por sustitución: parte de TODAS las líneas de la original (con su artículo, para que el
     // stock se mueva solo por la diferencia) y se corrigen cantidades, precios, descuentos o IVA.
     let _rcLineas=[];
-    async function modalRectificar(id){ const f=await api("/facturas/"+id);
-      _rcLineas=(f.lineas&&f.lineas.length?f.lineas:[{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:"IVA21"}])
-        .map(l=>({productoId:l.productoId||null,descripcion:l.descripcion||"",cantidad:l.cantidad,precio:l.precioUnitario,dto:l.porcentajeDescuento||0,iva:l.codigoIva||"IVA21"}));
+    async function modalRectificar(id){ const [f]=await Promise.all([api("/facturas/"+id),cargarImpuestos()]);
+      _rcLineas=(f.lineas&&f.lineas.length?f.lineas:[{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:ivaGeneral()}])
+        .map(l=>({productoId:l.productoId||null,descripcion:l.descripcion||"",cantidad:l.cantidad,precio:l.precioUnitario,dto:l.porcentajeDescuento||0,iva:l.codigoIva||ivaGeneral()}));
       abrir(`Rectificar ${f.numeroCompleto}`,`<p style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa (R1)</strong> para ${cpEscapar(f.clienteNombre)} que sustituye a esta: su propia numeración, encadenada en VeriFactu, contabiliza solo la diferencia y hereda los plazos y los cobros. La original quedará <em>rectificada</em>.</p>
         <label>Motivo de la rectificación</label><input id="rc_motivo"/>
         <label style="margin-top:16px">Líneas corregidas</label>
@@ -7226,18 +7273,18 @@
       <div><label>Cant.</label><input id="rc_cant_${i}" type="number" step="0.001" value="${l.cantidad}" oninput="_rcLineas[${i}].cantidad=Number(this.value);rcTotal()"/></div>
       <div><label>Precio €</label><input id="rc_prec_${i}" type="number" step="0.0001" value="${l.precio}" oninput="_rcLineas[${i}].precio=Number(this.value);rcTotal()"/></div>
       <div><label>Dto %</label><input id="rc_dto_${i}" type="number" step="0.01" value="${l.dto}" oninput="_rcLineas[${i}].dto=Number(this.value);rcTotal()"/></div>
-      <div><label>IVA</label><select id="rc_iva_${i}" onchange="_rcLineas[${i}].iva=this.value;rcTotal()">${Object.keys(IVAPCT).map(c=>`<option value="${c}"${c===l.iva?' selected':''}>${c==='IVA0'?'Exento':IVAPCT[c]+'%'}</option>`).join("")}</select></div>
+      <div><label>IVA</label><select id="rc_iva_${i}" onchange="_rcLineas[${i}].iva=this.value;rcTotal()">${ivaOpts(l.iva,"venta",true)}</select></div>
       <div><button class="btn small secondary" title="Quitar la línea" onclick="rcQuitar(${i})" ${_rcLineas.length<=1?'disabled':''}>✕</button></div>
     </div>`).join(""); }
     function rcQuitar(i){ if(_rcLineas.length<=1)return; _rcLineas.splice(i,1); document.getElementById("rc_lineas").innerHTML=rcLineasHtml(); rcTotal(); }
-    function rcTotal(){ let base=0,iva=0; for(const l of _rcLineas){ const b=(Number(l.cantidad)||0)*(Number(l.precio)||0)*(1-(Number(l.dto)||0)/100); base+=b; iva+=b*((IVAPCT[l.iva]||0)/100); }
+    function rcTotal(){ let base=0,iva=0; for(const l of _rcLineas){ const b=(Number(l.cantidad)||0)*(Number(l.precio)||0)*(1-(Number(l.dto)||0)/100); base+=b; iva+=b*ivaPct(l.iva)/100; }
       const el=document.getElementById("rc_total"); if(el) el.textContent="Total corregido (sin recargo ni retención): "+eur(Math.round((base+iva)*100)/100); }
     function modalAnular(id,numero){
       abrir(`Anular ${numero}`,`<p style="margin:0 0 10px">La factura <strong>no se borra</strong> (ley antifraude): pasará a <em>Anulada</em> con un <strong>registro de anulación</strong> encadenado. Se revierte su asiento, la mercancía vuelve al almacén y sale de la cartera.</p>
         <p style="margin:0 0 14px">Si tiene cobros, deshazlos antes desde la ficha de la factura. Para corregir importes usa mejor una <em>rectificativa</em>.</p>
         <label>Motivo de la anulación</label><input id="an_motivo"/>`,
         async()=>{ await api("/facturas/"+id+"/anular",{method:"POST",body:JSON.stringify({motivo:val("an_motivo")})}); toast("Factura anulada.","ok"); vFacturas(); }); }
-    async function modalRecurrente(){ const cs=await api("/clientes");
+    async function modalRecurrente(){ const [cs]=await Promise.all([api("/clientes"),cargarImpuestos()]);
       if(!cs.length){ alert("Primero crea un cliente para poder facturarle de forma periódica."); return; }
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       const per=`<select id="r_per"><option value="Semanal">Semanal</option><option value="Mensual" selected>Mensual</option><option value="Trimestral">Trimestral</option><option value="Semestral">Semestral</option><option value="Anual">Anual</option></select>`;
@@ -7246,7 +7293,7 @@
         <div class="grid2"><div><label>Cliente</label><select id="r_cli">${opts}</select></div><div><label>Se factura</label>${per}</div></div>
         <div class="grid2"><div><label>Primera emisión</label><input id="r_fecha" type="date" value="${hoy}"/></div><div><label>IRPF (%)</label><input id="r_irpf" type="number" value="0"/></div></div>
         <label style="margin-top:16px">Concepto a facturar</label>
-        <div class="row"><div><input id="r_desc" placeholder="Descripción"/></div><div><label>Cant.</label><input id="r_cant" type="number" value="1"/></div><div><label>Precio €</label><input id="r_prec" type="number" value="0"/></div><div><label>IVA</label>${ivaSel("r_iva")}</div></div>`,
+        <div class="row"><div><input id="r_desc" placeholder="Descripción"/></div><div><label>Cant.</label><input id="r_cant" type="number" value="1"/></div><div><label>Precio €</label><input id="r_prec" type="number" value="0"/></div><div><label>IVA</label><select id="r_iva">${ivaOpts(ivaGeneral(),"venta")}</select></div></div>`,
         async()=>{ await api("/facturas-recurrentes",{method:"POST",body:JSON.stringify({nombre:val("r_nom"),clienteId:val("r_cli"),periodicidad:val("r_per"),primeraEmision:val("r_fecha"),porcentajeIrpf:Number(val("r_irpf")),lineas:[{descripcion:val("r_desc"),cantidad:Number(val("r_cant")),precioUnitario:Number(val("r_prec")),codigoIva:val("r_iva")}]})}); vRecurrentes(); }); }
 
     // Atajos de teclado: ⌘K / Ctrl+K abre la búsqueda global; flechas y Enter dentro de ella.

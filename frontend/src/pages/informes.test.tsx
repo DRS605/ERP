@@ -261,3 +261,31 @@ describe("Informes desde el menú (UI-1b)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Ventas por cliente" })).toBeInTheDocument();
   });
 });
+
+describe("Informes del IGIC (Canarias)", () => {
+  const responder = (impuestos: unknown[]) => get.mockImplementation((r: string) => {
+    if (r === "/impuestos") return Promise.resolve(impuestos);
+    if (r.startsWith("/informes/resumen-trimestral")) return Promise.resolve({ modelo303: {}, modelo130: {}, igic: { devengadoBase: 1000, devengadoCuota: 70, deducibleBase: 200, deducibleCuota: 6, resultado: 64 } });
+    return Promise.resolve([]);
+  });
+  beforeEach(() => { get.mockReset(); });
+
+  it("solo salen en una empresa con tipos del IGIC", async () => {
+    responder([{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }]);
+    montar();
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/impuestos"));
+    expect(screen.queryByText("IGIC trimestral (modelo 420)")).not.toBeInTheDocument();
+  });
+
+  it("liquida el trimestre aparte del 303 y pide el libro con su impuesto", async () => {
+    responder([{ codigo: "IGIC7", nombre: "IGIC general", porcentaje: 7, clase: "Igic" }]);
+    montar();
+    fireEvent.click(await screen.findByText("IGIC trimestral (modelo 420)"));
+    fireEvent.click(screen.getByText("Generar"));
+    expect(await screen.findByText("IGIC devengado · cuota")).toBeInTheDocument();
+    expect(screen.getByText(/^64,00/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Libro registro de IGIC"));
+    fireEvent.click(screen.getByText("Generar"));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/informes\/libro-iva\?impuesto=IGIC&tipo=Repercutido/)));
+  });
+});

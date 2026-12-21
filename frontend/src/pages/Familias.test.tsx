@@ -10,8 +10,8 @@ vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 import { Familias } from "./Familias";
 
 const FAMILIAS = [
-  { id: "1", nombre: "Bebidas", codigo: "BEB", padreId: null, activo: true, rutaCompleta: "Bebidas", nivel: 0, cuentaVentas: "700000", cuentaCompras: null, codigoIvaDefecto: "IVA21", margenObjetivo: null },
-  { id: "2", nombre: "Refrescos", codigo: "REF", padreId: "1", activo: true, rutaCompleta: "Bebidas / Refrescos", nivel: 1, cuentaVentas: null, cuentaCompras: null, codigoIvaDefecto: null, margenObjetivo: null },
+  { id: "1", nombre: "Bebidas", codigo: "BEB", padreId: null, activo: true, rutaCompleta: "Bebidas", nivel: 0, cuentaVentas: "700000", cuentaCompras: null, codigoIvaDefecto: "IVA10", codigoIvaCompraDefecto: "IVA4", codigoIvaEfectivo: "IVA10", codigoIvaCompraEfectivo: "IVA4", margenObjetivo: null },
+  { id: "2", nombre: "Refrescos", codigo: "REF", padreId: "1", activo: true, rutaCompleta: "Bebidas / Refrescos", nivel: 1, cuentaVentas: null, cuentaCompras: null, codigoIvaDefecto: null, codigoIvaCompraDefecto: null, codigoIvaEfectivo: "IVA10", codigoIvaCompraEfectivo: "IVA4", margenObjetivo: null },
   { id: "3", nombre: "Descatalogado", codigo: "OLD", padreId: null, activo: false, rutaCompleta: "Descatalogado", nivel: 0, cuentaVentas: null, cuentaCompras: null, codigoIvaDefecto: null, margenObjetivo: null },
 ];
 
@@ -54,6 +54,22 @@ describe("Familias (pantalla piloto)", () => {
     fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Snacks" } });
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/familias", expect.objectContaining({ nombre: "Snacks" })));
+  });
+
+  it("dice qué IVA hereda una subfamilia y guarda el de compra", async () => {
+    put.mockResolvedValue({});
+    montar();
+    expect(await screen.findByText("Compra IVA4")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Refrescos"));
+    const elegida = (id: string) => (document.getElementById(id) as HTMLSelectElement).selectedOptions[0].text;
+    expect(elegida("f_iva")).toBe("El de Bebidas (IVA10)");
+    expect(elegida("f_ivac")).toBe("El de Bebidas (IVA4)");
+    fireEvent.change(screen.getByLabelText("Familia padre"), { target: { value: "" } });
+    expect(elegida("f_iva")).toBe("El general de la empresa (IVA21)");
+    expect(elegida("f_ivac")).toBe("El mismo que el de venta");
+    fireEvent.change(screen.getByLabelText("IVA de compra"), { target: { value: "IVA21" } });
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/familias/2", expect.objectContaining({ codigoIvaDefecto: null, codigoIvaCompraDefecto: "IVA21" })));
   });
 
   it("muestra las reglas de contabilización y crea una nueva", async () => {

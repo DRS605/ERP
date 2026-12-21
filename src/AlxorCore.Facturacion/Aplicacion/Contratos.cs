@@ -123,11 +123,23 @@ public static class EstadosVentaFactura
         !string.Equals(estado, "Rectificada", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Resumen de factura para listados y libros de IVA.</summary>
+/// <summary>
+/// Resumen de factura para listados y libros de IVA. <paramref name="BaseImponible"/> y <paramref name="CuotaIva"/> son las
+/// de toda la factura; <paramref name="BaseIgic"/> y <paramref name="CuotaIgic"/>, la parte de sus líneas con IGIC, que no
+/// va a los libros ni a los modelos del IVA.
+/// </summary>
 public sealed record FacturaResumen(
     Guid Id, string NumeroCompleto, DateOnly FechaEmision, DateOnly FechaVencimiento, string ClienteNombre,
     string? ClienteNif, decimal BaseImponible, decimal CuotaIva, decimal RetencionIrpf, decimal Total, string Estado, string Tipo,
-    Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null, decimal ImporteComision = 0m, bool ComisionPorLinea = false);
+    Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null, decimal ImporteComision = 0m, bool ComisionPorLinea = false,
+    decimal BaseIgic = 0m, decimal CuotaIgic = 0m, bool SoloIgic = false)
+{
+    /// <summary>Base de las líneas que no llevan IGIC.</summary>
+    public decimal BaseSinIgic => BaseImponible - BaseIgic;
+
+    /// <summary>Cuota de IVA, sin el IGIC.</summary>
+    public decimal CuotaSinIgic => CuotaIva - CuotaIgic;
+}
 
 /// <summary>
 /// Filtros de búsqueda de facturas en servidor. Todos son opcionales (null = no filtra por ese

@@ -137,4 +137,21 @@ public class ContenidoLegalFacturaTests
     [InlineData(0, "0%")]
     public void El_porcentaje_usa_coma_decimal_y_sin_ceros_de_mas(decimal valor, string esperado) =>
         ContenidoLegalFactura.Porcentaje(valor).Should().Be(esperado);
+
+    [Fact]
+    public void El_cuadro_separa_el_igic_del_iva_y_la_factura_lo_llama_por_su_nombre()
+    {
+        static LineaFacturaDto Igic(decimal baseImponible, decimal porcentaje) =>
+            Linea(baseImponible, porcentaje) with { CodigoIva = $"IGIC{porcentaje}" };
+
+        var canaria = Factura(lineas: [Igic(100m, 7m), Igic(50m, 7m), Igic(10m, 3m)]);
+        ContenidoLegalFactura.NombreImpuesto(canaria).Should().Be("IGIC");
+        ContenidoLegalFactura.CuadroImpuestos(canaria).Select(c => (c.EsIgic, c.PorcentajeIva, c.Base, c.CuotaIva))
+            .Should().Equal((true, 7m, 150m, 10.5m), (true, 3m, 10m, 0.3m));
+
+        // Con los dos impuestos al mismo porcentaje no se mezclan sus bases.
+        var mixta = Factura(lineas: [Linea(100m, 7m), Igic(100m, 7m)]);
+        ContenidoLegalFactura.NombreImpuesto(mixta).Should().Be("Impuestos");
+        ContenidoLegalFactura.CuadroImpuestos(mixta).Select(c => c.EsIgic).Should().Equal(false, true);
+    }
 }

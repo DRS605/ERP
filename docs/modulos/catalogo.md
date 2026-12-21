@@ -4,17 +4,28 @@ Gestión de **productos y servicios** y catálogo de **impuestos (IVA)**.
 
 ## Impuestos
 
-Los tipos de IVA españoles (21 %, 10 %, 4 %, 0 %) se modelan como **catálogo de código**
-(`AlxorCore.Nucleo.Comun.Impuesto`), no como datos editables: son tipos nacionales y estables. Las
-facturas guardarán una **copia del porcentaje** aplicado, de modo que un cambio futuro de tipos no
-altere las facturas ya emitidas. `GET /impuestos` los expone.
+Los tipos de IVA son un **maestro editable por empresa** (`TipoIva`, ver [tipos de IVA](../tipos-de-iva.md)), también con
+los del **IGIC** en Canarias. `GET /impuestos` devuelve los activos, primero el general de la empresa, con su `clase`; es la
+lista que ofrecen los desplegables de las dos interfaces. Los documentos guardan una **copia del código y del porcentaje**
+aplicado, de modo que un cambio de tipos no altera los ya emitidos.
+
+`CatalogoIva` (puerto `ICatalogoIvaEmpresa`) comprueba los códigos que se ponen en un artículo o una familia:
+
+| Uso | Se rechaza | Código |
+|---|---|---|
+| Venta y compra | el tipo que la empresa no tiene | `impuesto.desconocido` |
+| Venta y compra | el desactivado | `impuesto.inactivo` |
+| Venta | los de importación | `impuesto.solo_compra` |
+| Compra | exportación, viajeros y ventanilla única | `impuesto.solo_venta` |
+
+El código que el artículo ya tenía se conserva sin comprobarlo: el catálogo de artículos es del grupo y el de IVA de cada
+empresa, así que puede ser de otra o haberse desactivado después.
 
 ## Productos
 
 `Producto` { **Referencia** (el código: obligatorio y único en el grupo), Nombre, **Clase**, Tipo (Bien/Servicio),
 DescripcionCorta (40), Descripcion (comercial), Alias, Observaciones (internas), **SeVende**, **SeCompra**,
-TieneImagen, **PrecioUnitario** (venta), **PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, CodigoIva por defecto (validado contra el
-catálogo), Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; referencia opcional a
+TieneImagen, **PrecioUnitario** (venta), **PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, **CodigoIva** (venta), **CodigoIvaCompra**, **SinRecargo**, Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; referencia opcional a
 Terceros), **FamiliaId** (familia/categoría opcional del artículo, ver más abajo; usada por las reglas
 de contabilización para elegir la cuenta de ingreso/gasto), ActividadNegocioId, Activo }. El catálogo es del **grupo**: lo
 comparten sus empresas (RLS por grupo); las existencias son de cada empresa.
@@ -35,10 +46,21 @@ comparten sus empresas (RLS por grupo); las existencias son de cada empresa.
 - **Baja y borrado**: la baja lo saca de los documentos nuevos y conserva su histórico; se puede reactivar. Eliminar solo
   borra lo que no se ha usado en ninguna empresa del grupo (`ComprobadorUso`); si no, 409 `producto.en_uso`.
 
+### Fiscal
+
+- **IVA de venta**: uno del catálogo de la empresa. Un artículo nuevo sin IVA toma el de su familia (o el de la más cercana de
+  la que cuelga que lo tenga) y, sin él, el general de la empresa (ajuste `ventas.iva_defecto` o, si no, IVA21).
+- **IVA de compra** (opcional): el que se propone al comprarlo. Vacío es el de venta, salvo que ese tipo solo se dé en las
+  ventas: con criterio de caja se compra al ordinario del mismo porcentaje; con exportación o régimen de margen decide el
+  proveedor. Un artículo nuevo sin IVA hereda también el de compra de la familia.
+- **Sin recargo**: sus líneas no suman recargo de equivalencia aunque el cliente esté en ese régimen (el inmovilizado o lo que
+  el minorista no va a revender). Vale en facturas, tickets y rectificativas.
+- Cambiar el IVA de una familia no toca los artículos que ya existen. En la ficha, «Usar el IVA de la familia» lo copia.
+
 ### Ficha y lista
 
 La ficha React (`FichaArticulo`) es la única, también en la interfaz clásica, que la abre en su marco
-(`/app/ficha/articulo/{id|nuevo}[?copia={id}]`). Pestañas: Datos (con imagen), Precios (margen, PVP con IVA, histórico),
+(`/app/ficha/articulo/{id|nuevo}[?copia={id}]`). Pestañas: Datos (con imagen), Precios (margen, PVP con IVA, histórico), Fiscal,
 Unidades y logística, Almacén (no en los servicios), Proveedores, Composición, Variantes, Datos adicionales y Notas.
 **Duplicar** abre un alta con todo lo del original menos su código, su código de barras, su imagen y sus datos adicionales.
 La lista busca por código, nombre, alias, descripción corta y código de barras, y filtra por uso, familia, clase y bajas.
@@ -224,7 +246,7 @@ pedido usa ese proveedor y su precio, de modo que se encarga a quien más convie
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/impuestos` | JWT | Tipos de IVA disponibles. |
+| `GET` | `/impuestos` | JWT | Tipos de IVA e IGIC activos de la empresa, el general primero. |
 | `GET` | `/productos` | JWT + empresa | Lista de productos activos. |
 | `GET` | `/productos/buscar` | JWT + empresa | Búsqueda paginada: `texto` (nombre, código, alias, descripción corta o código de barras), `familiaId`, `clase`, `uso` (`Venta`\|`Compra`), `incluirInactivos`, `pagina`, `tamanoPagina`. |
 | `GET` | `/productos/{id}` | JWT + empresa | Obtiene un producto. |
@@ -253,7 +275,7 @@ pedido usa ese proveedor y su precio, de modo que se encarga a quien más convie
 | `PUT` | `/familias/{id}` | permiso `producto.gestionar` | Renombra, recoloca o (des)activa una familia. |
 | `DELETE` | `/familias/{id}` | permiso `producto.gestionar` | Elimina una familia hoja sin artículos. **204** |
 
-La importación CSV admite, además de nombre, código, precio, IVA y tipo, el **precio de compra** (`precio compra`, `coste`), el
+La importación CSV admite, además de nombre, código, precio, IVA (código o porcentaje) y tipo, el **IVA de compra** (`iva compra`), el **precio de compra** (`precio compra`, `coste`), el
 **código de barras** (`codigo de barras`, `ean`), la `unidad` y las unidades de compra y venta con su factor (`unidad compra`,
 `factor compra`, `unidad venta`, `factor venta`). Solo da de alta: una fila
 con un código o un código de barras que ya tenga otro artículo se devuelve como error.
@@ -338,10 +360,11 @@ unitarios de normalización e integración del CRUD y aislamiento por grupo.
 
 La familia gana valores por defecto **heredables** por sus artículos (todos opcionales):
 
-- **Cuenta de ventas/ingresos** (700…) y **cuenta de compras/gastos** (600…): las usa la
-  contabilización automática cuando el artículo no tiene cuenta propia (complementa las reglas de
-  contabilización existentes).
-- **IVA por defecto** (código, p. ej. `IVA21`) y **margen objetivo** (%) informativo.
+- **Cuenta de ventas/ingresos** (700…) y **cuenta de compras/gastos** (600…). **La contabilización automática aún no las
+  usa**: hoy la cuenta sale de las reglas de contabilización. Llega con A3b.
+- **IVA de venta** e **IVA de compra** (del catálogo de la empresa). `CodigoIvaEfectivo` y `CodigoIvaCompraEfectivo` dan los
+  que toman sus artículos nuevos: los suyos o los de la familia más cercana de la que cuelga; las pantallas dicen de cuál.
+- **Margen objetivo** (%) informativo.
 
 Campos aditivos de `Familia` (se normalizan: cuentas e IVA en mayúsculas, margen 0-100). Migración
 `FamiliaContabilizacion`. API: `PeticionFamilia`/`DatosFamilia`/`FamiliaDto` (mismo `POST`/`PUT`

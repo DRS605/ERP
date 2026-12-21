@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Terceros.Aplicacion;
 
@@ -210,12 +211,12 @@ public static class GeneradorXmlFacturae
         El(w, "LanguageName", "es");
         w.WriteEndElement();
 
-        // IVA (y recargo de equivalencia) repercutido, agrupado por tipo.
+        // IVA (y recargo de equivalencia) o IGIC repercutido, agrupado por tipo.
         Ini(w, "TaxesOutputs");
-        foreach (var grupo in factura.Lineas.GroupBy(l => l.PorcentajeIva))
+        foreach (var grupo in factura.Lineas.GroupBy(l => (Codigo: CodigoImpuesto(l), Porcentaje: l.PorcentajeIva)))
         {
             EscribirTax(
-                w, "01", grupo.Key,
+                w, grupo.Key.Codigo, grupo.Key.Porcentaje,
                 grupo.Sum(l => l.Base), grupo.Sum(l => l.CuotaIva),
                 grupo.Where(l => l.CuotaRecargo > 0m).Select(l => l.PorcentajeRecargo).DefaultIfEmpty(0m).First(),
                 grupo.Sum(l => l.CuotaRecargo));
@@ -281,7 +282,7 @@ public static class GeneradorXmlFacturae
             El(w, "GrossAmount", Dec(l.Base));
 
             Ini(w, "TaxesOutputs");
-            EscribirTax(w, "01", l.PorcentajeIva, l.Base, l.CuotaIva, l.PorcentajeRecargo, l.CuotaRecargo);
+            EscribirTax(w, CodigoImpuesto(l), l.PorcentajeIva, l.Base, l.CuotaIva, l.PorcentajeRecargo, l.CuotaRecargo);
             w.WriteEndElement();
 
             w.WriteEndElement(); // InvoiceLine
@@ -289,6 +290,9 @@ public static class GeneradorXmlFacturae
 
         w.WriteEndElement(); // Items
     }
+
+    /// <summary>TaxTypeCode de Facturae: 01 = IVA, 03 = IGIC.</summary>
+    private static string CodigoImpuesto(LineaFacturaDto linea) => Impuesto.EsIgic(linea.CodigoIva) ? "03" : "01";
 
     private static void EscribirTax(XmlWriter w, string tipo, decimal tasa, decimal baseImp, decimal cuota, decimal tasaRecargo, decimal cuotaRecargo)
     {

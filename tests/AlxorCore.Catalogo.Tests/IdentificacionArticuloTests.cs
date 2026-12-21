@@ -114,19 +114,19 @@ public class IdentificacionArticuloTests
     public void Articulo_en_documento_segun_baja_y_usos()
     {
         var p = Nuevo();
-        ArticuloEnDocumento.ParaVender(ProductoDto.Desde(p)).Should().BeNull();
-        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p)).Should().BeNull();
+        ArticuloEnDocumento.ParaVender(ProductoDto.Desde(p, CatalogoIva.Estandar)).Should().BeNull();
+        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p, CatalogoIva.Estandar)).Should().BeNull();
 
         p.EstablecerIdentificacion(null, null, null, null, seVende: false, seCompra: true, Reloj);
-        ArticuloEnDocumento.ParaVender(ProductoDto.Desde(p))!.Codigo.Should().Be("producto.no_se_vende");
-        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p)).Should().BeNull();
+        ArticuloEnDocumento.ParaVender(ProductoDto.Desde(p, CatalogoIva.Estandar))!.Codigo.Should().Be("producto.no_se_vende");
+        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p, CatalogoIva.Estandar)).Should().BeNull();
 
         p.EstablecerIdentificacion(null, null, null, null, seVende: true, seCompra: false, Reloj);
-        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p))!.Codigo.Should().Be("producto.no_se_compra");
+        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p, CatalogoIva.Estandar))!.Codigo.Should().Be("producto.no_se_compra");
 
         p.Desactivar(Reloj);
-        ArticuloEnDocumento.ParaVender(ProductoDto.Desde(p))!.Codigo.Should().Be("producto.de_baja");
-        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p))!.Mensaje.Should().Contain("ART1 Caja de tomate 5kg").And.Contain("dado de baja");
+        ArticuloEnDocumento.ParaVender(ProductoDto.Desde(p, CatalogoIva.Estandar))!.Codigo.Should().Be("producto.de_baja");
+        ArticuloEnDocumento.ParaComprar(ProductoDto.Desde(p, CatalogoIva.Estandar))!.Mensaje.Should().Contain("ART1 Caja de tomate 5kg").And.Contain("dado de baja");
     }
 
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];

@@ -4,7 +4,8 @@ import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
-import { EditorLineasVenta, IVA_FALLBACK, codigoIvaEfectivo, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, codigoIvaEfectivo, conIvaGeneral, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
@@ -24,6 +25,7 @@ interface LineaDet {
   cantidad: number;
   precioUnitario: number;
   porcentajeDescuento: number;
+  codigoIva: string;
   porcentajeIva: number;
   base: number;
 }
@@ -57,10 +59,11 @@ export function Presupuestos() {
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
-  const [impuestos, setImpuestos] = useState<ImpuestoOpcion[]>(IVA_FALLBACK);
   const [clienteId, setClienteId] = useState("");
   const [diasValidez, setDiasValidez] = useState("30");
-  const [lineas, setLineas] = useState<LineaVenta[]>([{ ...lineaVentaVacia }]);
+  const { impuestos, general } = useImpuestos(creando);
+  const [lineas, setLineas] = useState<LineaVenta[]>([lineaNueva(general)]);
+  useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
   // El régimen de IVA del cliente (intracomunitario, exportación…) fija el IVA de las líneas sujetas.
   const tiposIva = useTiposIvaEmpresa(creando);
   const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
@@ -73,10 +76,9 @@ export function Presupuestos() {
   function abrirNuevo() {
     setClienteId("");
     setDiasValidez("30");
-    setLineas([{ ...lineaVentaVacia }]);
+    setLineas([lineaNueva(general)]);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<ImpuestoOpcion[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
     setCreando(true);
   }
   async function crear() {
@@ -178,7 +180,7 @@ export function Presupuestos() {
                   <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario)}</td>
-                  <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeIva}%</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
               ))}
@@ -186,7 +188,7 @@ export function Presupuestos() {
           </table>
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
-            <Tot etiqueta="IVA" valor={eur(detalle.cuotaIva)} />
+            <Tot etiqueta={nombreImpuesto(detalle.lineas.map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
             <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {pendiente && (

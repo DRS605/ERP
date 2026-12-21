@@ -381,8 +381,17 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Precio de compra/coste unitario (para el cálculo de márgenes). 0 si no se conoce.</summary>
     public decimal PrecioCompra { get; private set; }
 
-    /// <summary>Código del IVA por defecto (del catálogo <see cref="Impuesto"/>).</summary>
+    /// <summary>IVA con el que se vende (un código del catálogo de IVA de la empresa, <see cref="TipoIva"/>).</summary>
     public string CodigoIva { get; private set; }
+
+    /// <summary>IVA con el que se compra, si no es el mismo que el de venta. Null = el de venta.</summary>
+    public string? CodigoIvaCompra { get; private set; }
+
+    /// <summary>
+    /// No lleva recargo de equivalencia aunque el cliente esté en ese régimen: lo que el minorista no revende (un expositor,
+    /// un bien de inversión, material para su propio uso).
+    /// </summary>
+    public bool SinRecargo { get; private set; }
 
     /// <summary>
     /// Unidad base del artículo: en ella se guardan las existencias y se expresan sus precios. Es la
@@ -735,6 +744,13 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         return Resultado.Ok(producto);
     }
 
+    /// <summary>Fija el IVA de compra (null o vacío = el de venta) y si está libre de recargo de equivalencia.</summary>
+    public void EstablecerFiscalidadAdicional(string? codigoIvaCompra, bool sinRecargo)
+    {
+        CodigoIvaCompra = Normalizar(codigoIvaCompra)?.ToUpperInvariant();
+        SinRecargo = sinRecargo;
+    }
+
     /// <summary>Clasifica el artículo en una actividad de negocio (null o vacío = sin actividad).</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
@@ -840,15 +856,11 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
             return Error.Validacion("producto.precio_compra_negativo", "El precio de compra no puede ser negativo.");
         }
 
-        var codigo = string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva.Trim();
-        var impuesto = Impuesto.PorCodigoImpuesto(codigo);
-        if (impuesto.EsFallo)
-        {
-            return impuesto.Error;
-        }
-
-        codigoIva = impuesto.Valor.Codigo;
-        return null;
+        // Que el código exista en la empresa lo comprueba el caso de uso, que conoce su catálogo de IVA.
+        codigoIva = string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva.Trim().ToUpperInvariant();
+        return codigoIva.Length > TipoIva.LongitudMaximaCodigo
+            ? Error.Validacion("producto.iva_largo", $"El código de IVA no puede superar {TipoIva.LongitudMaximaCodigo} caracteres.")
+            : null;
     }
 
     private static string? Normalizar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();

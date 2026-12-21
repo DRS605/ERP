@@ -132,15 +132,19 @@ public static class ImportacionCsv
             : (Terceros.Dominio.TipoAcreedor)(-1);
     }
 
-    /// <summary>Normaliza un valor de IVA (21, "21%", "IVA21") al código del catálogo (IVA21…).</summary>
-    public static string? CodigoIva(string? valor)
+    /// <summary>
+    /// Normaliza un valor de IVA (21, "21%", "IVA21") al código del catálogo de la empresa. Un porcentaje sin tipo en el
+    /// catálogo se devuelve como «IVA» y el número: al validarlo dará el error de tipo desconocido con ese código.
+    /// </summary>
+    public static string? CodigoIva(string? valor, AlxorCore.Catalogo.Aplicacion.CatalogoIva catalogo)
     {
+        ArgumentNullException.ThrowIfNull(catalogo);
         if (string.IsNullOrWhiteSpace(valor))
         {
             return null;
         }
 
-        var v = valor.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal);
+        var v = valor.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal).Replace("%", string.Empty, StringComparison.Ordinal);
         if (v.StartsWith("IVA", StringComparison.Ordinal))
         {
             return v;
@@ -150,7 +154,7 @@ public static class ImportacionCsv
         // NOSUJETO…) se respeta tal cual.
         if (v.StartsWith("EXENT", StringComparison.Ordinal))
         {
-            return "IVA0";
+            return catalogo.PorPorcentaje(0m) ?? "IVA0";
         }
 
         if (v.Any(char.IsAsciiLetter))
@@ -159,13 +163,6 @@ public static class ImportacionCsv
         }
 
         var porcentaje = Numero(v);
-        return porcentaje switch
-        {
-            21m => "IVA21",
-            10m => "IVA10",
-            4m => "IVA4",
-            0m => "IVA0",
-            _ => "IVA21",
-        };
+        return catalogo.PorPorcentaje(porcentaje) ?? "IVA" + porcentaje.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 }

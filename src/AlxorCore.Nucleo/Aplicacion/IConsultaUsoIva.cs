@@ -3,7 +3,7 @@ namespace AlxorCore.Nucleo.Aplicacion;
 /// <summary>Para qué vale un código del catálogo de IVA de la empresa, visto desde fuera del catálogo.</summary>
 public enum UsoCodigoIva
 {
-    /// <summary>Sujeta y no exenta: repercute IVA (21, 10, 4…), también con criterio de caja.</summary>
+    /// <summary>Sujeta y no exenta: repercute IVA (21, 10, 4…), también con criterio de caja, o IGIC en Canarias.</summary>
     Ordinario = 1,
 
     /// <summary>Compensación a tanto alzado del régimen especial de la agricultura (REAGP12, REAGP105…).</summary>

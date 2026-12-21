@@ -39,8 +39,8 @@ namespace AlxorCore.Recepcion.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("base_imponible");
 
                     b.Property<string>("CodigoIva")
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva");
 
                     b.Property<byte[]>("Contenido")

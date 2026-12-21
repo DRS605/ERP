@@ -51,7 +51,7 @@ internal sealed class ConfiguracionFacturaRecibida : IEntityTypeConfiguration<Fa
         builder.Property(f => f.NumeroFactura).HasColumnName("numero_factura").HasMaxLength(60);
         builder.Property(f => f.FechaFactura).HasColumnName("fecha_factura");
         builder.Property(f => f.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)");
-        builder.Property(f => f.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10);
+        builder.Property(f => f.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo);
         builder.Property(f => f.PorcentajeIrpf).HasColumnName("porcentaje_irpf").HasColumnType("numeric(5,2)");
         builder.Property(f => f.GastoId).HasColumnName("gasto_id");
         builder.Property(f => f.MotivoRechazo).HasColumnName("motivo_rechazo").HasMaxLength(500);

@@ -66,14 +66,29 @@ describe("Interfaz clásica: IVA y condiciones de compra del proveedor", () => {
     expect(cuerpoDe("POST", "/gastos")).toMatchObject({ proveedorId: "p2", codigoIva: "INTRA", porcentajeIrpf: 0 });
   });
 
-  it("al facturar un pedido propone el IVA y la retención del proveedor", async () => {
+  it("al facturar un pedido enseña el IVA repartido por tipos y la retención del proveedor", async () => {
     ui.responder("/compras/pedidos/pc1", { cuerpo: { id: "pc1", proveedorId: "p3", lineas: [] } });
     ui.responder("/proveedores/p3", { cuerpo: PROVEEDORES[2] });
     ui.responder("/compras/pedidos/pc1/facturar", { cuerpo: {} });
+    const REPARTO = { porcentajeIrpf: 2, base: 300, cuota: 33, impuestos: [
+      { codigoIva: "IVA21", nombre: "IVA general (21%)", porcentaje: 21, base: 100, cuota: 21 },
+      { codigoIva: "IVA10", nombre: "IVA reducido", porcentaje: 10, base: 200, cuota: 12 },
+    ] };
+    const CON_UNO = { porcentajeIrpf: 2, base: 300, cuota: 36, impuestos: [{ codigoIva: "REAGP12", nombre: "REAGP agrícola", porcentaje: 12, base: 300, cuota: 36 }] };
+    ui.responder("/compras/pedidos/pc1/propuesta-factura", (p) => ({ cuerpo: p.url.includes("codigoIva=REAGP12") ? CON_UNO : REPARTO }));
     await ui.win.modalFacturarPedido("pc1", true);
     await ui.esperar();
-    expect(campo("fac_iva").value).toBe("REAGP12");
+    // Sin fijar un tipo, lo reparte el servidor: régimen del proveedor o IVA de compra de cada artículo.
+    expect(campo("fac_iva").value).toBe("");
     expect(campo("fac_irpf").value).toBe("2");
+    const propuesta = () => ui.doc.getElementById("fac_prop")!.textContent!.replace(/\s+/g, " ");
+    expect(propuesta()).toContain("IVA reducido (10%)");
+    expect(propuesta()).toContain("Se registrarán 2 gastos");
+    expect(propuesta()).toContain("Total de la factura327,00");
+    poner("fac_iva", "REAGP12");
+    await ui.esperar();
+    expect(propuesta()).toContain("REAGP agrícola (12%)");
+    expect(propuesta()).not.toContain("Se registrarán");
     poner("fac_num", "JP-12");
     await guardar();
     expect(cuerpoDe("POST", "/compras/pedidos/pc1/facturar")).toMatchObject({ codigoIva: "REAGP12", porcentajeIrpf: 2, numeroFacturaProveedor: "JP-12" });

@@ -68,6 +68,10 @@ export interface Articulo {
   precioCompra: number;
   codigoIva: string;
   porcentajeIva: number;
+  /** IVA con el que se compra, si no es el de venta. */
+  codigoIvaCompra?: string | null;
+  /** No lleva recargo de equivalencia aunque el cliente esté en ese régimen. */
+  sinRecargo?: boolean;
   unidad: string;
   activo: boolean;
   proveedorHabitualId: string | null;
@@ -125,13 +129,10 @@ export interface FamiliaArticulo {
   nombre: string;
   rutaCompleta: string;
   codigoIvaDefecto: string | null;
+  /** Los que recibe un artículo nuevo: los suyos o los de la familia de la que cuelga. */
+  codigoIvaEfectivo?: string | null;
+  codigoIvaCompraEfectivo?: string | null;
   activo?: boolean;
-}
-
-export interface ImpuestoArticulo {
-  codigo: string;
-  nombre: string;
-  porcentaje: number;
 }
 
 export interface HistoricoPrecio {
@@ -213,7 +214,11 @@ export interface FormularioArticulo {
   seCompra: boolean;
   precioUnitario: string;
   precioCompra: string;
+  /** Vacío en un artículo nuevo: el de su familia o el general de la empresa. */
   codigoIva: string;
+  /** Vacío: el mismo que el de venta. */
+  codigoIvaCompra: string;
+  sinRecargo: boolean;
   unidad: string;
   /** Unidad en la que se compra y en la que se vende: una de las del artículo; vacía = la base. */
   unidadCompra: string;
@@ -252,7 +257,7 @@ const txtSinCero = (n: number | null | undefined) => (n ? txt(n) : "");
 export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
-    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
+    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", stockInicial: "", stockMinimo: "", stockMaximo: "",
     stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", proveedores: [], actividadNegocioId: "", componentes: [],
   };
@@ -262,7 +267,8 @@ export function formularioDe(a: Articulo): FormularioArticulo {
   return {
     referencia: a.referencia ?? "", nombre: a.nombre, clase: a.clase, familiaId: a.familiaId ?? "", descripcionCorta: a.descripcionCorta ?? "",
     descripcion: a.descripcion ?? "", alias: a.alias ?? "", observaciones: a.observaciones ?? "", seVende: a.seVende, seCompra: a.seCompra,
-    precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), codigoIva: a.codigoIva ?? "", unidad: a.unidad ?? "ud",
+    precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), codigoIva: a.codigoIva ?? "", codigoIvaCompra: a.codigoIvaCompra ?? "",
+    sinRecargo: !!a.sinRecargo, unidad: a.unidad ?? "ud",
     unidadCompra: a.unidadCompra ?? "", unidadVenta: a.unidadVenta ?? "",
     unidades: (a.unidades ?? []).map((u) => ({ clave: nuevaClave(), unidad: u.unidad, cantidad: txt(u.cantidad), en: u.enUnidad ?? "", tara: txt(u.tara) })),
     pesoNeto: txt(a.pesoNeto), pesoBruto: txt(a.pesoBruto), alto: txt(a.alto), ancho: txt(a.ancho), fondo: txt(a.fondo),
@@ -433,6 +439,8 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     precioUnitario: precio ?? 0,
     precioCompra: numero(f.precioCompra, "Precio de compra", "precios") ?? 0,
     codigoIva: f.codigoIva || null,
+    codigoIvaCompra: f.codigoIvaCompra || null,
+    sinRecargo: f.clase !== "Servicio" && f.sinRecargo,
     unidad: f.unidad.trim() || null,
     // Los factores de compra y de venta los calcula la API con la lista de unidades.
     unidadCompra: deLasSuyas(f.unidadCompra),
@@ -542,9 +550,11 @@ export function sinIva(pvp: number, porcentaje: number): number {
 export function pestanaArticulo(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/componente|composición/.test(m)) return "composicion";
+  if (/tipo de iva|recargo/.test(m)) return "fiscal";
   if (/código de barras|dígito de control|unidad/.test(m)) return "unidades";
   if (/código|nombre|descripción|alias|clase|familia/.test(m)) return "datos";
-  if (/precio|iva/.test(m)) return "precios";
+  if (/precio/.test(m)) return "precios";
+  if (/\biva\b/.test(m)) return "fiscal";
   if (/unidad|factor|peso|país|intrastat|barras/.test(m)) return "unidades";
   if (/stock|lote|serie/.test(m)) return "almacen";
   if (/proveedor/.test(m)) return "proveedores";

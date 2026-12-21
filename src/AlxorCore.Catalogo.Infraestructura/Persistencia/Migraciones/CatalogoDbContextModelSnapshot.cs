@@ -118,6 +118,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("codigo");
 
+                    b.Property<string>("CodigoIvaCompraDefecto")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("codigo_iva_compra_defecto");
+
                     b.Property<string>("CodigoIvaDefecto")
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)")
@@ -336,9 +341,14 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("CodigoIva")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva");
+
+                    b.Property<string>("CodigoIvaCompra")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("codigo_iva_compra");
 
                     b.Property<bool>("ControlarStock")
                         .HasColumnType("boolean")
@@ -470,6 +480,12 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("seguimiento");
+
+                    b.Property<bool>("SinRecargo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sin_recargo");
 
                     b.Property<decimal>("StockMaximo")
                         .HasColumnType("numeric(14,3)")

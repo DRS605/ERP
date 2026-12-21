@@ -195,11 +195,12 @@ public class UnidadesMedidaTests
         var p = Producto.Crear(Grupo, "AGUA", "Agua", TipoProducto.Bien, 0.6m, 0.25m, "IVA10", "botella", Reloj, proveedorHabitualId: Guid.NewGuid(), controlarStock: true,
             unidadCompra: "caja", factorCompra: 6m, unidadVenta: "pack", factorVenta: 3m, seguimiento: SeguimientoArticulo.Lote).Valor;
         p.EstablecerCodigosBarras("8412345678905", null, Reloj);
-        var dto = ProductoDto.Desde(p) with
+        var dto = ProductoDto.Desde(p, CatalogoIva.Estandar) with
         {
             FamiliaId = Guid.NewGuid(), Familia = "Bebidas", ActividadNegocioId = Guid.NewGuid(), PesoNeto = 1.5m, PesoBruto = 1.6m, Alto = 30m, Ancho = 8m, Fondo = 8.5m, PaisOrigen = "ES",
             CodigoIntrastat = "22011011", Marca = "Marca", Fabricante = "Fabricante", Clase = ClaseArticulo.ProductoTerminado, DescripcionCorta = "Agua", Descripcion = "Agua mineral",
             Alias = "water", Observaciones = "Nota", SeVende = false, SeCompra = false,
+            CodigoIvaCompra = "IVA4", SinRecargo = true,
         };
 
         var datos = DatosProducto.Desde(dto);

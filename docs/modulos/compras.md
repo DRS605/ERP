@@ -44,12 +44,19 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    `EstablecerCentroCoste` / `EstablecerObservaciones`.
 4. **Factura** — facturar el pedido lo **contabiliza**: crea el gasto con IVA soportado (modo Simple)
    y, en modo Completo, además el asiento de partida doble. La petición lleva:
-   - `codigoIva` y `porcentajeIrpf`;
+   - `codigoIva` (opcional: un solo tipo para toda la factura) y `porcentajeIrpf` (sin él, el de la ficha del proveedor);
    - el **nº de la factura del proveedor** (`numeroFacturaProveedor`);
    - su **fecha** (`fechaFactura`, hoy si no se indica).
 
    El gasto guarda el número y la fecha para el libro de IVA soportado y el SII; el NIF sale de la ficha
    del proveedor.
+
+   **Con qué IVA.** Sin `codigoIva`, si el proveedor es de un régimen especial (intracomunitario, REAGP, ISP…), el de su
+   régimen; si es del general, **cada línea el IVA de compra de su artículo** y, las que no tienen artículo, el del proveedor o
+   el general de la empresa (`IvaDePedido`). Como un gasto lleva un solo tipo, se registra **un gasto por tipo de IVA**, todos
+   con el mismo nº de factura y fecha. En un proveedor con autofacturación, cada uno es su propia autofactura.
+   `GET /compras/pedidos/{id}/propuesta-factura?codigoIva=&porcentajeIrpf=` devuelve antes de registrar qué líneas, bases y
+   cuotas saldrían, para cotejarlas con la factura del proveedor; es lo que enseña la ventana **Facturar**.
 
    **Qué se factura:**
    - **Con recepciones:** lo **recibido y aún sin facturar**, línea a línea. Lo que falte por llegar se
@@ -101,6 +108,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 | `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `SolicitudOrigenId`). **201** |
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
 | `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción. **201** |
+| `GET` | `/compras/pedidos/{id}/propuesta-factura` | `compra.leer` | Lo que se registraría al facturar ahora, por tipo de IVA. |
 | `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura lo recibido sin facturar, o el pedido entero si no hay recepciones (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |
 

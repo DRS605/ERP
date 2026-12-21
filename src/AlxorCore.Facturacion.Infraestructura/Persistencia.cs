@@ -157,7 +157,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.FactorPrecio).HasColumnName("factor_precio").HasColumnType("numeric(14,4)").IsRequired();
             linea.Property(l => l.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)").IsRequired();
             linea.Property(l => l.PorcentajeDescuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
-            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
             linea.Property(l => l.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.PorcentajeRecargo).HasColumnName("porcentaje_recargo").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
@@ -223,7 +223,7 @@ internal sealed class ConfiguracionFacturaRecurrente : IEntityTypeConfiguration<
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
             linea.Property(l => l.PorcentajeDescuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
-            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
             linea.Property(l => l.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
@@ -367,6 +367,15 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         return rectificada is null ? dto : dto with { RectificaNumero = rectificada.NumeroCompleto, RectificaFecha = rectificada.FechaEmision };
     }
 
+    private static FacturaResumen Resumen(Factura f)
+    {
+        var igic = f.Lineas.Where(l => AlxorCore.Nucleo.Comun.Impuesto.EsIgic(l.CodigoIva)).ToList();
+        return new FacturaResumen(
+            f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.ClienteNombre, f.ClienteNif, f.BaseImponible, f.CuotaIva, f.RetencionIrpf, f.Total,
+            f.Estado.ToString(), f.TipoFactura.ToString(), f.ClienteId, f.ActividadNegocioId, f.ComercialId, f.ImporteComision, f.ComisionCongelada,
+            igic.Sum(l => l.Base), igic.Sum(l => l.CuotaIva), igic.Count > 0 && igic.Count == f.Lineas.Count);
+    }
+
     public async Task<IReadOnlyList<FacturaResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas
@@ -375,9 +384,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .ToListAsync(ct).ConfigureAwait(false);
 
         return facturas
-            .Select(f => new FacturaResumen(
-                f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.ClienteNombre, f.ClienteNif, f.BaseImponible, f.CuotaIva, f.RetencionIrpf, f.Total, f.Estado.ToString(), f.TipoFactura.ToString(), f.ClienteId, f.ActividadNegocioId, f.ComercialId,
-                f.ImporteComision, f.ComisionCongelada))
+            .Select(Resumen)
             .ToList();
     }
 
@@ -434,9 +441,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .ToListAsync(ct).ConfigureAwait(false);
 
         var elementos = facturas
-            .Select(f => new FacturaResumen(
-                f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.ClienteNombre, f.ClienteNif, f.BaseImponible, f.CuotaIva, f.RetencionIrpf, f.Total, f.Estado.ToString(), f.TipoFactura.ToString(), f.ClienteId, f.ActividadNegocioId, f.ComercialId,
-                f.ImporteComision, f.ComisionCongelada))
+            .Select(Resumen)
             .ToList();
         return PaginaResultado<FacturaResumen>.Crear(elementos, total, paginacion);
     }
@@ -546,7 +551,7 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
             linea.Property(l => l.PorcentajeDescuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
-            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
             linea.Property(l => l.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
@@ -610,7 +615,7 @@ internal sealed class ConfiguracionCargoAbonoDefecto : IEntityTypeConfiguration<
         builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(c => c.Concepto).HasColumnName("concepto").HasMaxLength(CargoAbonoDefecto.LongitudConcepto).IsRequired();
         builder.Property(c => c.Valor).HasColumnName("valor").HasColumnType("numeric(14,4)").IsRequired();
-        builder.Property(c => c.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+        builder.Property(c => c.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
         builder.Property(c => c.Porcentaje).HasColumnName("porcentaje").IsRequired();
         builder.Property(c => c.EsAbono).HasColumnName("es_abono").IsRequired();
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();

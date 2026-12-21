@@ -174,8 +174,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     b.Property<string>("CodigoIva")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva");
 
                     b.Property<string>("Concepto")
@@ -1292,8 +1292,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
-                                .HasMaxLength(10)
-                                .HasColumnType("character varying(10)")
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
                                 .HasColumnName("codigo_iva");
 
                             b1.Property<decimal>("CosteUnitario")
@@ -1428,8 +1428,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
-                                .HasMaxLength(10)
-                                .HasColumnType("character varying(10)")
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
                                 .HasColumnName("codigo_iva");
 
                             b1.Property<decimal>("CuotaIva")
@@ -1600,8 +1600,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
-                                .HasMaxLength(10)
-                                .HasColumnType("character varying(10)")
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
                                 .HasColumnName("codigo_iva");
 
                             b1.Property<string>("Concepto")
@@ -1655,8 +1655,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
-                                .HasMaxLength(10)
-                                .HasColumnType("character varying(10)")
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
                                 .HasColumnName("codigo_iva");
 
                             b1.Property<string>("Descripcion")
@@ -1715,8 +1715,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
-                                .HasMaxLength(10)
-                                .HasColumnType("character varying(10)")
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
                                 .HasColumnName("codigo_iva");
 
                             b1.Property<decimal>("CuotaIva")

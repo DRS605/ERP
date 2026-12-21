@@ -3,6 +3,7 @@ using System.Text;
 using AlxorCore.Api.Comun;
 using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Seguridad;
@@ -26,7 +27,7 @@ public static class EndpointsInformes
             .RequierePermiso(Permisos.InformeLeer);
 
         informes.MapGet("/libro-iva", LibroIvaAsync)
-            .WithSummary("Libro de IVA (repercutido o soportado) de un periodo.")
+            .WithSummary("Libro de IVA (repercutido o soportado) de un periodo; con impuesto=IGIC, el del IGIC.")
             .RequierePermiso(Permisos.InformeLeer);
 
         informes.MapGet("/libro-iva/csv", LibroIvaCsvAsync)
@@ -34,12 +35,16 @@ public static class EndpointsInformes
             .RequierePermiso(Permisos.DatosExportar);
 
         informes.MapGet("/resumen-trimestral", ResumenTrimestralAsync)
-            .WithSummary("Resúmenes fiscales del trimestre: modelo 303 (IVA) y modelo 130 (IRPF).")
+            .WithSummary("Resúmenes fiscales del trimestre: modelo 303 (IVA), modelo 130 (IRPF) y, si lo hay, IGIC.")
             .RequierePermiso(Permisos.InformeLeer);
 
         informes.MapGet("/declaracion-anual", DeclaracionAnualAsync)
             .WithSummary("Declaraciones anuales: modelo 390 (resumen IVA) y modelo 347 (operaciones con terceros).")
             .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapGet("/igic/csv", IgicCsvAsync)
+            .WithSummary("Exporta a CSV la liquidación del IGIC de un trimestre (modelo 420) o, sin trimestre, del año (modelo 425).")
+            .RequierePermiso(Permisos.DatosExportar);
 
         informes.MapGet("/modelo-303/csv", Modelo303CsvAsync)
             .WithSummary("Exporta las casillas del modelo 303 a CSV (gestoría).")
@@ -314,7 +319,7 @@ public static class EndpointsInformes
 
     private static async Task<IResult> LibroIvaAsync(
         IContextoEmpresa contexto, GenerarLibroIva caso, CancellationToken ct,
-        TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null)
+        TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null, string? impuesto = null)
     {
         if (contexto.EmpresaId is null)
         {
@@ -322,12 +327,12 @@ public static class EndpointsInformes
         }
 
         var (d, h) = RangoPorDefecto(desde, hasta);
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, ct).ConfigureAwait(false));
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, Impuesto.EsIgic(impuesto), ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> LibroIvaCsvAsync(
         IContextoEmpresa contexto, GenerarLibroIva caso, CancellationToken ct,
-        TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null)
+        TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null, string? impuesto = null)
     {
         if (contexto.EmpresaId is null)
         {
@@ -335,10 +340,10 @@ public static class EndpointsInformes
         }
 
         var (d, h) = RangoPorDefecto(desde, hasta);
-        var libro = await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, ct).ConfigureAwait(false);
+        var libro = await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, Impuesto.EsIgic(impuesto), ct).ConfigureAwait(false);
         var csv = ExportadorLibroIvaCsv.Generar(libro);
         var bytes = Encoding.UTF8.GetBytes(csv);
-        return Results.File(bytes, "text/csv", $"libro-iva-{tipo}-{d:yyyyMMdd}-{h:yyyyMMdd}.csv");
+        return Results.File(bytes, "text/csv", $"libro-{libro.Impuesto.ToLowerInvariant()}-{tipo}-{d:yyyyMMdd}-{h:yyyyMMdd}.csv");
     }
 
     private static async Task<IResult> ResumenTrimestralAsync(
@@ -390,6 +395,28 @@ public static class EndpointsInformes
         var ejercicio = anio ?? DateTime.UtcNow.Year;
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
         return CsvFile(ExportadorModelosCsv.Modelo303(r.Modelo303), $"modelo-303-{ejercicio}-{trimestre}T.csv");
+    }
+
+    private static async Task<IResult> IgicCsvAsync(
+        IContextoEmpresa contexto, GenerarResumenesFiscales trimestral, GenerarDeclaracionAnual anual, CancellationToken ct, int? anio = null, int? trimestre = null)
+    {
+        if (contexto.EmpresaId is null)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        switch (trimestre)
+        {
+            case null:
+                var delAnio = await anual.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
+                return CsvFile(ExportadorModelosCsv.Igic(delAnio.Igic, "Modelo 425", $"{ejercicio}"), $"igic-{ejercicio}.csv");
+            case >= 1 and <= 4:
+                var delTrimestre = await trimestral.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre.Value, ct).ConfigureAwait(false);
+                return CsvFile(ExportadorModelosCsv.Igic(delTrimestre.Igic, "Modelo 420", $"{ejercicio} · {trimestre}T"), $"igic-{ejercicio}-{trimestre}T.csv");
+            default:
+                return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
+        }
     }
 
     private static async Task<IResult> Modelo390CsvAsync(

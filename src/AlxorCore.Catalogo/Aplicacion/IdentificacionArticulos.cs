@@ -259,11 +259,13 @@ public sealed class ImagenesArticulo
     public const int TamanoMaximo = 1024 * 1024;
 
     private readonly IRepositorioProductos _productos;
+    private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidad;
     private readonly IReloj _reloj;
 
-    public ImagenesArticulo(IRepositorioProductos productos, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
+    public ImagenesArticulo(IRepositorioProductos productos, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
     {
+        _iva = iva;
         _productos = productos;
         _unidad = unidad;
         _reloj = reloj;
@@ -289,7 +291,7 @@ public sealed class ImagenesArticulo
         await _productos.GuardarImagenAsync(id, datos.Valor, ct).ConfigureAwait(false);
         producto.MarcarImagen(true, _reloj);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ProductoDto.Desde(producto));
+        return Resultado.Ok(ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false)));
     }
 
     public async Task<Resultado<ProductoDto>> QuitarAsync(Guid id, CancellationToken ct = default)
@@ -303,7 +305,7 @@ public sealed class ImagenesArticulo
         await _productos.QuitarImagenAsync(id, ct).ConfigureAwait(false);
         producto.MarcarImagen(false, _reloj);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(ProductoDto.Desde(producto));
+        return Resultado.Ok(ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false)));
     }
 
     /// <summary>Decodifica la imagen y comprueba su formato y su tamaño.</summary>

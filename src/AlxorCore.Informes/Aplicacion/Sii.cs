@@ -75,17 +75,18 @@ public sealed class GenerarSii
         using var w = XmlWriter.Create(sb, new XmlWriterSettings { Indent = true, Encoding = Encoding.UTF8, OmitXmlDeclaration = false });
         w.WriteStartDocument();
 
+        // Lo gravado con IGIC se suministra a la Agencia Tributaria Canaria, no al SII de la AEAT.
         if (tipo == TipoLibroSii.Emitidas)
         {
             var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
+                .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta && ImpuestoIndirecto.LlevaIva(f))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto).ToList();
             EscribirEmitidas(w, empresa, ejercicio, periodoTexto, facturas);
         }
         else
         {
             var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
+                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta && !ImpuestoIndirecto.EsIgic(g))
                 .OrderBy(g => g.Fecha).ToList();
 
             // Cada registro identifica la factura del proveedor (su NIF, su nº y su fecha): sin esos datos
@@ -170,7 +171,7 @@ public sealed class GenerarSii
 
             w.WriteEndElement();
 
-            EscribirDesgloseSujeta(w, "CuotaRepercutida", f.BaseImponible, f.CuotaIva);
+            EscribirDesgloseSujeta(w, "CuotaRepercutida", f.BaseSinIgic, f.CuotaSinIgic);
             w.WriteEndElement(); // FacturaExpedida
             w.WriteEndElement(); // RegistroLRFacturasEmitidas
         }

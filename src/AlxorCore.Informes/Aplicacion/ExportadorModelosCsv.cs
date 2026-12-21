@@ -40,6 +40,18 @@ public static class ExportadorModelosCsv
         return sb.ToString();
     }
 
+    /// <summary>Liquidación del IGIC de un trimestre o de un año (<paramref name="periodo"/>: «2026 · 1T»).</summary>
+    public static string Igic(ResumenIgicDto? m, string modelo, string periodo)
+    {
+        var sb = Cabecera($"{modelo} · IGIC · {periodo}");
+        Fila(sb, "IGIC devengado — base", m?.DevengadoBase ?? 0m);
+        Fila(sb, "IGIC devengado — cuota", m?.DevengadoCuota ?? 0m);
+        Fila(sb, "IGIC deducible — base", m?.DeducibleBase ?? 0m);
+        Fila(sb, "IGIC deducible — cuota", m?.DeducibleCuota ?? 0m);
+        Fila(sb, "Resultado", m?.Resultado ?? 0m);
+        return sb.ToString();
+    }
+
     public static string Modelo111(Modelo111Dto m)
     {
         ArgumentNullException.ThrowIfNull(m);

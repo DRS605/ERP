@@ -87,9 +87,10 @@ public class ProductoTests
     }
 
     [Fact]
-    public void Crear_rechaza_iva_desconocido()
+    public void Crear_rechaza_un_codigo_de_iva_que_no_cabe()
     {
-        Producto.Crear(Empresa, null, "X", TipoProducto.Servicio, 10m, 0m, "IVA99", null, Reloj).EsFallo.Should().BeTrue();
+        // Que el tipo exista lo comprueba el caso de uso contra el catálogo de la empresa (CatalogoIvaTests).
+        Producto.Crear(Empresa, null, "X", TipoProducto.Servicio, 10m, 0m, new string('X', 16), null, Reloj).EsFallo.Should().BeTrue();
     }
 
     [Fact]

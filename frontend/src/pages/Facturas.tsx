@@ -6,8 +6,10 @@ import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
-import { codigoIvaEfectivo, conArticuloLeido, productosDeVenta } from "../components/EditorLineasVenta";
+import { codigoIvaEfectivo, conArticuloLeido, conIvaGeneral, lineaNueva, productosDeVenta } from "../components/EditorLineasVenta";
 import { LectorCodigos } from "../components/LectorCodigos";
+import { SelectorIva } from "../components/SelectorIva";
+import { etiquetaCorta, impuestosDeVenta, nombreImpuesto, useImpuestos, type Impuesto } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 
 interface LineaForm {
@@ -18,7 +20,6 @@ interface LineaForm {
   descuento: number;
   codigoIva: string;
 }
-const lineaVacia: LineaForm = { productoId: "", descripcion: "", cantidad: 1, precioUnitario: 0, descuento: 0, codigoIva: "IVA21" };
 
 interface LineaDetalle {
   productoId?: string | null;
@@ -69,12 +70,7 @@ interface Producto {
   codigoIva: string;
   tipo?: string;
   seVende?: boolean;
-}
-interface Impuesto {
-  codigo: string;
-  nombre: string;
-  porcentaje: number;
-  recargoEquivalencia?: number;
+  sinRecargo?: boolean;
 }
 interface LineaRect {
   productoId: string | null;
@@ -95,13 +91,6 @@ function estadoPill(estado: string) {
   return <span className={`pill ${tipo}`}>{estado}</span>;
 }
 
-const IVA_FALLBACK: Impuesto[] = [
-  { codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 },
-  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, recargoEquivalencia: 1.4 },
-  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4, recargoEquivalencia: 0.5 },
-  { codigo: "IVA0", nombre: "Exento", porcentaje: 0, recargoEquivalencia: 0 },
-];
-
 export function Facturas() {
   const toast = useToast();
   const riesgo = useControlRiesgo();
@@ -117,7 +106,8 @@ export function Facturas() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [actividades, setActividades] = useState<Actividad[]>([]);
   const [productos, setProductos] = useState<Producto[]>([]);
-  const [impuestos, setImpuestos] = useState<Impuesto[]>(IVA_FALLBACK);
+  const { impuestos, general } = useImpuestos(creando || rect !== null);
+  const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
   const [comerciales, setComerciales] = useState<Comercial[]>([]);
   const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
   const [clienteId, setClienteId] = useState("");
@@ -125,7 +115,8 @@ export function Facturas() {
   const [comercialId, setComercialId] = useState("");
   const [formaPagoId, setFormaPagoId] = useState("");
   const [recargo, setRecargo] = useState(false);
-  const [lineas, setLineas] = useState<LineaForm[]>([{ ...lineaVacia }]);
+  const [lineas, setLineas] = useState<LineaForm[]>([lineaNueva(general)]);
+  useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
 
   const cargar = useCallback(() => {
     api.get<FacturaResumen[]>("/facturas").then(setFacturas).catch((e: Error) => setError(e.message));
@@ -149,7 +140,7 @@ export function Facturas() {
   const ivaLinea = useCallback((codigo: string) => codigoIvaEfectivo(codigo, impuestos, ivaRegimen), [impuestos, ivaRegimen]);
 
   // Totales en vivo de las líneas que se están tecleando. El recargo solo grava entregas de bienes
-  // con IVA: ni servicios ni líneas exentas.
+  // con IVA: ni servicios, ni líneas exentas, ni artículos sin recargo en su ficha.
   const totales = useMemo(() => {
     let base = 0;
     let iva = 0;
@@ -162,8 +153,8 @@ export function Facturas() {
       const pIva = imp?.porcentaje ?? 0;
       base += b;
       iva += b * (pIva / 100);
-      const servicio = productos.find((p) => p.id === l.productoId)?.tipo === "Servicio";
-      if (conRecargo && pIva > 0 && !servicio) rec += b * ((imp?.recargoEquivalencia ?? 0) / 100);
+      const articulo = productos.find((p) => p.id === l.productoId);
+      if (conRecargo && pIva > 0 && articulo?.tipo !== "Servicio" && !articulo?.sinRecargo) rec += b * ((imp?.recargoEquivalencia ?? 0) / 100);
     }
     rec = Math.round(rec * 100) / 100;
     return { base, iva, rec, total: base + iva + rec };
@@ -175,11 +166,10 @@ export function Facturas() {
     setComercialId("");
     setFormaPagoId("");
     setRecargo(false);
-    setLineas([{ ...lineaVacia }]);
+    setLineas([lineaNueva(general)]);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<Actividad[]>("/actividades/visibles?area=Ventas").then(setActividades).catch(() => setActividades([]));
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
     api.get<Comercial[]>("/comerciales").then(setComerciales).catch(() => setComerciales([]));
     api.get<FormaPago[]>("/formas-pago?uso=cobros").then(setFormasPago).catch(() => setFormasPago([]));
     setCreando(true);
@@ -195,7 +185,7 @@ export function Facturas() {
       setLinea(i, { productoId: "" });
       return;
     }
-    setLinea(i, { productoId: id, descripcion: p.nombre, precioUnitario: p.precioUnitario, codigoIva: p.codigoIva || "IVA21" });
+    setLinea(i, { productoId: id, descripcion: p.nombre, precioUnitario: p.precioUnitario, codigoIva: p.codigoIva || general });
   }
 
   async function emitir() {
@@ -290,7 +280,6 @@ export function Facturas() {
   // stock se mueva solo por la diferencia; la original queda rectificada.
   function abrirRectificar() {
     if (!detalle) return;
-    api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
     setRect({
       factura: detalle,
       motivo: "",
@@ -300,7 +289,7 @@ export function Facturas() {
         cantidad: l.cantidad,
         precioUnitario: l.precioUnitario,
         descuento: l.porcentajeDescuento,
-        codigoIva: l.codigoIva || "IVA21",
+        codigoIva: l.codigoIva || general,
       })),
     });
     setDetalle(null);
@@ -419,7 +408,7 @@ export function Facturas() {
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario)}</td>
                   {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${l.porcentajeDescuento}%` : ""}</td>}
-                  <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeIva}%</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
               ))}
@@ -428,7 +417,7 @@ export function Facturas() {
 
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
-            <Tot etiqueta="IVA" valor={eur(detalle.cuotaIva)} />
+            <Tot etiqueta={nombreImpuesto(detalle.lineas.map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
             {detalle.recargoTotal > 0 && <Tot etiqueta="Recargo de equivalencia" valor={eur(detalle.recargoTotal)} />}
             {detalle.retencionIrpf > 0 && <Tot etiqueta={`Retención IRPF (${detalle.porcentajeIrpf}%)`} valor={`−${eur(detalle.retencionIrpf)}`} />}
             <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
@@ -521,9 +510,7 @@ export function Facturas() {
                 </div>
                 <div>
                   <label htmlFor={`rc_iva_${i}`}>IVA</label>
-                  <select id={`rc_iva_${i}`} value={l.codigoIva} onChange={(e) => setLineaRect(i, { codigoIva: e.target.value })}>
-                    {impuestos.map((imp) => (<option key={imp.codigo} value={imp.codigo}>{imp.porcentaje ? `${imp.porcentaje}%` : "Exento"}</option>))}
-                  </select>
+                  <SelectorIva corto id={`rc_iva_${i}`} valor={l.codigoIva} opciones={deVenta} onCambio={(codigoIva) => setLineaRect(i, { codigoIva })} />
                 </div>
                 <button
                   className="btn small secondary"
@@ -534,7 +521,7 @@ export function Facturas() {
               </div>
             </div>
           ))}
-          <div style={{ textAlign: "right", marginTop: 12 }}>Base + IVA corregidos: <strong>{eur(totalRect)}</strong></div>
+          <div style={{ textAlign: "right", marginTop: 12 }}>Base + {nombreImpuesto(rect.lineas.map((l) => l.codigoIva))} corregidos: <strong>{eur(totalRect)}</strong></div>
         </Modal>
       )}
 
@@ -600,17 +587,15 @@ export function Facturas() {
                 <input type="number" value={l.descuento} onChange={(e) => setLinea(i, { descuento: Number(e.target.value) })} />
                 {ivaRegimen && ivaLinea(l.codigoIva) === ivaRegimen.codigo ? (
                   <select value={ivaRegimen.codigo} disabled aria-label={`IVA de la línea ${i + 1}`} title={`${ivaRegimen.nombre} (${ivaRegimen.codigo})`}>
-                    <option value={ivaRegimen.codigo}>{ivaRegimen.porcentaje}%</option>
+                    <option value={ivaRegimen.codigo}>{etiquetaCorta(ivaRegimen)}</option>
                   </select>
                 ) : (
-                  <select value={l.codigoIva} aria-label={`IVA de la línea ${i + 1}`} onChange={(e) => setLinea(i, { codigoIva: e.target.value })}>
-                    {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
-                  </select>
+                  <SelectorIva corto valor={l.codigoIva} opciones={deVenta} nombre={`IVA de la línea ${i + 1}`} onCambio={(codigoIva) => setLinea(i, { codigoIva })} />
                 )}
                 <button className="btn small secondary" type="button" aria-label="Quitar línea" onClick={() => setLineas(lineas.length > 1 ? lineas.filter((_, j) => j !== i) : lineas)}>×</button>
               </div>
             ))}
-            <button className="btn small ghost" type="button" onClick={() => setLineas([...lineas, { ...lineaVacia }])}>+ Añadir línea</button>
+            <button className="btn small ghost" type="button" onClick={() => setLineas([...lineas, lineaNueva(general)])}>+ Añadir línea</button>
             {ivaRegimen && (
               <p className="aviso" role="note">IVA según el régimen del cliente: {ivaRegimen.nombre} ({ivaRegimen.codigo}, {ivaRegimen.porcentaje} %).</p>
             )}
@@ -618,7 +603,7 @@ export function Facturas() {
 
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <Tot etiqueta="Base imponible" valor={eur(totales.base)} />
-            <Tot etiqueta="IVA" valor={eur(totales.iva)} />
+            <Tot etiqueta={nombreImpuesto(lineas.filter((l) => l.descripcion.trim() || l.productoId).map((l) => ivaLinea(l.codigoIva)))} valor={eur(totales.iva)} />
             {totales.rec > 0 && <Tot etiqueta="Recargo de equivalencia" valor={eur(totales.rec)} />}
             <Tot etiqueta="Total" valor={eur(totales.total)} fuerte />
           </div>

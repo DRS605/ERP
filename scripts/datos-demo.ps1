@@ -120,6 +120,8 @@ $familias["servicios"] = (Call POST "/familias" @{ nombre = "Servicios profesion
 $familias["consultoria"] = (Call POST "/familias" @{ nombre = "Consultoria"; codigo = "CONS"; padreId = $familias["servicios"] }).id
 $familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS"; padreId = $familias["servicios"] }).id
 $familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM" }).id
+# Los articulos nuevos de esta familia toman el IVA del 4 % sin escribirlo.
+$familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones"; codigo = "LIB"; codigoIvaDefecto = "IVA4" }).id
 # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
 # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibira sus facturas de comisiones. El agente
 # gana la comision cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
@@ -131,7 +133,7 @@ $acreedorAgente = (Call POST "/proveedores" @{ nombre = "Agentes Comerciales Med
 $agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; tipo = "Agente"; email = "pedidos@acmediterraneo.example";
     comisionPorcentaje = 5; proveedorId = $acreedorAgente; devengo = "AlCobrar"; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
     comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
-Paso "4 familias (Consultoria y Diseno, subfamilias de Servicios profesionales) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
+Paso "5 familias (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
 
 # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilizacion, los cargos por
 # defecto y los informes. "Profesional" vale para clientes y proveedores; Minorista queda desactivado (ya no
@@ -301,7 +303,7 @@ $articulos = @(
     @{ n = "Diseno de marca"; ref = "DIS-MARCA"; p = 900; iva = "IVA21"; fam = "diseno" },
     @{ n = "Mantenimiento mensual"; ref = "MANT-MES"; p = 150; iva = "IVA21"; fam = "servicios" },
     @{ n = "Curso de formacion"; ref = "CURSO"; p = 300; iva = "IVA21"; fam = "formacion" },
-    @{ n = "Libro tecnico"; ref = "LIBRO"; p = 24; iva = "IVA4"; fam = $null },
+    @{ n = "Libro tecnico"; ref = "LIBRO"; p = 24; iva = $null; fam = "libros" },
     @{ n = "Menu del dia"; ref = "MENU"; p = 13; iva = "IVA10"; fam = $null }
 )
 $productos = @{}
@@ -442,10 +444,11 @@ $proveedores.sat = (Call POST "/agricultores/$($sat.id)/proveedor" @{}).proveedo
 $null = Call POST "/agricultores" @{ nombre = "Vicent Sorts Ferrer"; nombreComercial = "Granja Les Sorts"; nifFiscal = "33333333P"; calle = "Partida Les Sorts, 18"; codigoPostal = "46200"; poblacion = "Paiporta"; provincia = "Valencia"; regimen = "Reagp"; codigoImpuesto = "REAGP105"; porcentajeIrpfDefecto = 1; claveRetencion = "H02"; observaciones = "Engorde de porcino: retencion del 1 %." }
 Paso "3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en regimen general con autofacturacion (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retencion H02"
 
-# El papel se le compra a la papeleria, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50.
+# El papel se le compra a la papeleria, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50. Lleva tambien
+# libros, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
 $null = Call PUT "/productos/$papel" @{ proveedorHabitualId = $proveedores.papeleria }
-$null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4; unidad = "caja"; precioUnitario = 15.5 }) }
-Paso "1 pedido de compra de papel en cajas"
+$null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4; unidad = "caja"; precioUnitario = 15.5 }, @{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 10; precioUnitario = 13.2 }) }
+Paso "1 pedido de compra de papel en cajas y libros, con dos tipos de IVA"
 
 # 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 #     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de

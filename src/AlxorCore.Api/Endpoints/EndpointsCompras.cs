@@ -29,6 +29,7 @@ public static class EndpointsCompras
         ped.MapPost("", CrearPedidoAsync).WithSummary("Crea un pedido de compra (opcionalmente desde una solicitud).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/confirmar", ConfirmarPedidoAsync).WithSummary("Confirma un pedido.").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/recibir", RecibirAsync).WithSummary("Registra un albarán de recepción.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapGet("/{id:guid}/propuesta-factura", PropuestaFacturaAsync).WithSummary("Lo que se registraría al facturar ahora el pedido: líneas, base y cuota de cada tipo de IVA y retención. «codigoIva» fuerza un tipo para todo.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("/{id:guid}/facturar", FacturarAsync).WithSummary("Factura lo recibido y aún sin facturar, o el pedido entero si no hay recepciones (genera el gasto y, en modo Completo, el asiento).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/cancelar", CancelarPedidoAsync).WithSummary("Cancela un pedido.").RequierePermiso(Permisos.CompraGestionar);
 
@@ -120,6 +121,12 @@ public static class EndpointsCompras
         if (Empresa(contexto) is null) return SinEmpresa();
         var r = await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, comando, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/compras/pedidos/{id}/albaranes") : ResultadosHttp.AProblema(r.Error);
+    }
+
+    private static async Task<IResult> PropuestaFacturaAsync(Guid id, string? codigoIva, decimal? porcentajeIrpf, IContextoEmpresa contexto, ProponerFacturaPedido caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is null) return SinEmpresa();
+        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, codigoIva, porcentajeIrpf, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> FacturarAsync(Guid id, FacturarPedidoComando comando, IContextoEmpresa contexto, FacturarPedido caso, CancellationToken ct)

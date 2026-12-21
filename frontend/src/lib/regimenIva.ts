@@ -92,7 +92,7 @@ const CLASE_REGIMEN_PROVEEDOR: Record<Exclude<RegimenIvaProveedor, "General">, {
 
 /** Clases de IVA que admite el IVA por defecto de un proveedor con ese régimen. */
 export function clasesIvaProveedor(regimen: RegimenIvaProveedor | undefined | null): string[] {
-  if (!regimen || regimen === "General") return ["Ordinario", "Exento", "NoSujeto", "Importacion"];
+  if (!regimen || regimen === "General") return ["Ordinario", "Igic", "Exento", "NoSujeto", "Importacion"];
   return [CLASE_REGIMEN_PROVEEDOR[regimen].clase];
 }
 

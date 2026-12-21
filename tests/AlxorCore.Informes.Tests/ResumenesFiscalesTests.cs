@@ -173,4 +173,33 @@ public class ResumenesFiscalesTests
         var accion = async () => await caso.EjecutarAsync(Empresa, 2026, trimestre);
         await accion.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
+
+    [Fact]
+    public async Task El_igic_se_liquida_aparte_y_no_entra_en_el_303()
+    {
+        var febrero = new DateOnly(2026, 2, 10);
+        var caso = Caso(
+            [
+                Factura(febrero, 1000m, 210m),
+                Factura(febrero, 500m, 35m) with { BaseIgic = 500m, CuotaIgic = 35m, SoloIgic = true },
+                // Una factura con los dos: 100 € al 21 % y 200 € al 7 %.
+                Factura(febrero, 300m, 35m) with { BaseIgic = 200m, CuotaIgic = 14m },
+                Factura(new DateOnly(2026, 5, 1), 900m, 63m) with { BaseIgic = 900m, CuotaIgic = 63m, SoloIgic = true },
+            ],
+            [Gasto(febrero, 400m, 84m), Gasto(febrero, 100m, 3m) with { CodigoIva = "IGIC3", PorcentajeIva = 3m }]);
+
+        var r = await caso.EjecutarAsync(Empresa, 2026, 1);
+
+        (r.Modelo303.IvaDevengadoBase, r.Modelo303.IvaDevengadoCuota).Should().Be((1100m, 231m));
+        (r.Modelo303.IvaDeducibleBase, r.Modelo303.IvaDeducibleCuota).Should().Be((400m, 84m));
+        r.Igic.Should().Be(new ResumenIgicDto(new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), 700m, 49m, 100m, 3m, 46m));
+    }
+
+    [Fact]
+    public async Task Sin_operaciones_con_igic_no_hay_liquidacion()
+    {
+        var r = await Caso([Factura(new DateOnly(2026, 2, 10), 1000m, 210m)], []).EjecutarAsync(Empresa, 2026, 1);
+
+        r.Igic.Should().BeNull();
+    }
 }

@@ -28,15 +28,15 @@ describe("Tipos de IVA (React)", () => {
     post.mockResolvedValue({});
   });
 
-  it("ofrece las 14 clases del servidor", async () => {
+  it("ofrece las 15 clases del servidor", async () => {
     montar();
     fireEvent.click(await screen.findByText("IVA21"));
     const opciones = Array.from((screen.getByLabelText("Clase") as HTMLSelectElement).options).map((o) => o.value);
     expect(opciones).toEqual(expect.arrayContaining([
       "Ordinario", "Exento", "NoSujeto", "InversionSujetoPasivo", "Importacion", "Intracomunitario", "Viajeros",
-      "BienesUsados", "AgenciasViajes", "OroInversion", "CriterioCaja", "AgriculturaCompensacion", "Exportacion", "VentanillaUnicaOSS",
+      "BienesUsados", "AgenciasViajes", "OroInversion", "CriterioCaja", "AgriculturaCompensacion", "Exportacion", "VentanillaUnicaOSS", "Igic",
     ]));
-    expect(opciones).toHaveLength(14);
+    expect(opciones).toHaveLength(15);
   });
 
   it.each([
@@ -68,5 +68,21 @@ describe("Tipos de IVA (React)", () => {
     expect(screen.queryByLabelText("Mención legal en factura")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-iva/t1", expect.objectContaining({ clase: "Ordinario", porcentaje: 21, recargoEquivalencia: 5.2 })));
+  });
+
+  it("añade los tipos del IGIC a una empresa que no los tiene, y uno del IGIC no lleva recargo ni mención", async () => {
+    const igic = { ...base, id: "t9", codigo: "IGIC7", nombre: "IGIC general (7%)", porcentaje: 7, clase: "Igic", repercute: true };
+    post.mockResolvedValue([igic]);
+    montar();
+    await screen.findByText("IVA21");
+    get.mockResolvedValue([...TIPOS, igic]);
+    fireEvent.click(screen.getByText("Añadir tipos del IGIC (Canarias)"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tipos-iva/canarias"));
+    fireEvent.click(await screen.findByText("IGIC7"));
+    expect(screen.queryByText("Añadir tipos del IGIC (Canarias)")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Recargo equiv. (%)")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Mención legal en factura")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/tipos-iva/t9", expect.objectContaining({ clase: "Igic", porcentaje: 7, recargoEquivalencia: 0 })));
   });
 });

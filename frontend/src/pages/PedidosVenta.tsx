@@ -5,7 +5,8 @@ import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
-import { EditorLineasVenta, IVA_FALLBACK, codigoIvaEfectivo, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, codigoIvaEfectivo, conIvaGeneral, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
@@ -59,9 +60,10 @@ export function PedidosVenta() {
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
-  const [impuestos, setImpuestos] = useState<ImpuestoOpcion[]>(IVA_FALLBACK);
   const [clienteId, setClienteId] = useState("");
-  const [lineas, setLineas] = useState<LineaVenta[]>([{ ...lineaVentaVacia }]);
+  const { impuestos, general } = useImpuestos(creando);
+  const [lineas, setLineas] = useState<LineaVenta[]>([lineaNueva(general)]);
+  useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
   // El régimen de IVA del cliente (intracomunitario, exportación…) fija el IVA de las líneas sujetas.
   const tiposIva = useTiposIvaEmpresa(creando);
   const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
@@ -73,10 +75,9 @@ export function PedidosVenta() {
 
   function abrirNuevo() {
     setClienteId("");
-    setLineas([{ ...lineaVentaVacia }]);
+    setLineas([lineaNueva(general)]);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<ImpuestoOpcion[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
     setCreando(true);
   }
   async function crear() {

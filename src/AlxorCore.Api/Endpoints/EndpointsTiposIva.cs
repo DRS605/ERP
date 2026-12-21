@@ -28,6 +28,10 @@ public static class EndpointsTiposIva
             .WithSummary("Crea un tipo de IVA (con su clase: ordinario, exento, no sujeto, ISP, importación, intracomunitario).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        g.MapPost("/canarias", AnadirCanariasAsync)
+            .WithSummary("Añade los tipos del IGIC canario que falten (editables). Devuelve los añadidos.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         g.MapPut("/{id:guid}", ActualizarAsync)
             .Accepts<PeticionTipoIva>("application/json")
             .WithSummary("Actualiza un tipo de IVA (nombre, porcentaje, recargo, clase, mención y estado).")
@@ -82,6 +86,11 @@ public static class EndpointsTiposIva
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/tipos-iva/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
+
+    private static async Task<IResult> AnadirCanariasAsync(IContextoEmpresa contexto, AnadirTiposCanarias caso, CancellationToken ct) =>
+        contexto.EmpresaId is { } empresaId
+            ? Results.Ok(await caso.EjecutarAsync(empresaId, ct).ConfigureAwait(false))
+            : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     private static async Task<IResult> ActualizarAsync(Guid id, [FromBody] JsonElement cuerpo, IRepositorioTiposIva repositorio, IOptions<JsonOptions> json, ActualizarTipoIva caso, CancellationToken ct)
     {

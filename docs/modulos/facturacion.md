@@ -54,6 +54,7 @@ La rectificativa lleva el de la original o, si la original no lo llevaba, el de 
 |---|---|
 | Artículo de tipo `Bien`, o línea libre | sí |
 | Artículo de tipo `Servicio` | no |
+| Artículo marcado «No lleva recargo de equivalencia» en su ficha | no |
 | Línea libre con `Servicio = true` (p. ej. la mano de obra al facturar un proyecto) | no |
 | Línea con IVA 0 (exenta, ISP, no sujeta) | no |
 | Cargo de documento (portes…) | sí, si su IVA no es 0 |

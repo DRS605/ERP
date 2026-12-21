@@ -38,8 +38,11 @@ public sealed record Modelo130Dto(
     decimal PagoFraccionadoBruto, decimal RetencionesAcumuladas, decimal PagosAnteriores,
     decimal Resultado);
 
-/// <summary>Resumen fiscal de un trimestre: modelos 303 (IVA) y 130 (IRPF).</summary>
-public sealed record ResumenTrimestralDto(Modelo303Dto Modelo303, Modelo130Dto Modelo130);
+/// <summary>
+/// Resumen fiscal de un trimestre: modelos 303 (IVA) y 130 (IRPF) y, si ha habido operaciones con IGIC,
+/// <paramref name="Igic"/> (lo que se declara en el modelo 420 de Canarias); null en otro caso.
+/// </summary>
+public sealed record ResumenTrimestralDto(Modelo303Dto Modelo303, Modelo130Dto Modelo130, ResumenIgicDto? Igic = null);
 
 /// <summary>
 /// Caso de uso: calcula los resúmenes fiscales de un trimestre (303 y 130) a partir de las facturas
@@ -76,9 +79,11 @@ public sealed class GenerarResumenesFiscales
         var emitidas = facturas.Where(f => f.Estado == "Emitida").ToList();
         var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
 
+        var (desde, hasta) = RangoTrimestre(anio, trimestre);
         return new ResumenTrimestralDto(
             Calcular303(anio, trimestre, emitidas, gastos, compensaciones),
-            Calcular130(anio, trimestre, emitidas, gastos));
+            Calcular130(anio, trimestre, emitidas, gastos),
+            ImpuestoIndirecto.Resumir(desde, hasta, emitidas, gastos));
     }
 
     private static Modelo303Dto Calcular303(
@@ -87,12 +92,12 @@ public sealed class GenerarResumenesFiscales
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
 
         var devengado = facturas.Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta).ToList();
-        var delTrimestre = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta).ToList();
+        var delTrimestre = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta && !ImpuestoIndirecto.EsIgic(g)).ToList();
         var conIva = delTrimestre.Where(g => !compensaciones.Es(g)).ToList();
         var reagp = delTrimestre.Where(compensaciones.Es).ToList();
 
-        var devBase = Redondeo.Dos(devengado.Sum(f => f.BaseImponible));
-        var devCuota = Redondeo.Dos(devengado.Sum(f => f.CuotaIva));
+        var devBase = Redondeo.Dos(devengado.Sum(f => f.BaseSinIgic));
+        var devCuota = Redondeo.Dos(devengado.Sum(f => f.CuotaSinIgic));
         var dedBase = Redondeo.Dos(conIva.Sum(g => g.BaseImponible));
         var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
         var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));

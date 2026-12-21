@@ -804,13 +804,14 @@ public static class EndpointsTerceros
         return resultado.EsCorrecto ? resultado.ACreado($"/proveedores/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ImportarProveedoresAsync(ImportarCsvPeticion peticion, IContextoEmpresa contexto, ImportarProveedores caso, CancellationToken ct)
+    private static async Task<IResult> ImportarProveedoresAsync(ImportarCsvPeticion peticion, IContextoEmpresa contexto, ImportarProveedores caso, AlxorCore.Catalogo.Aplicacion.ICatalogoIvaEmpresa catalogoIva, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var ivaEmpresa = await catalogoIva.ObtenerAsync(ct).ConfigureAwait(false);
         var filas = new List<FilaImportacionProveedor>();
         foreach (var fila in LectorCsv.Parsear(peticion.Contenido ?? string.Empty))
         {
@@ -846,7 +847,7 @@ public static class EndpointsTerceros
                 PlazoEntregaDias: fila.Campo("plazo entrega", "plazo de entrega", "dias entrega") is { Length: > 0 } plazo ? (int)ImportacionCsv.Numero(plazo) : null,
                 PedidoMinimo: fila.Campo("pedido minimo", "importe minimo") is { Length: > 0 } minimo ? ImportacionCsv.Numero(minimo) : null,
                 RegimenIva: regimen is not null ? ImportacionCsv.RegimenIvaProveedor(regimen) : propuesta?.RegimenIva ?? RegimenIvaProveedor.General,
-                CodigoIvaDefecto: iva is not null ? ImportacionCsv.CodigoIva(iva) : propuesta?.CodigoIvaDefecto,
+                CodigoIvaDefecto: iva is not null ? ImportacionCsv.CodigoIva(iva, ivaEmpresa) : propuesta?.CodigoIvaDefecto,
                 CriterioCaja: ImportacionCsv.Si(fila.Campo("criterio caja", "criterio de caja", "recc")),
                 ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")));
             filas.Add(new FilaImportacionProveedor(fila.Numero, datos));

@@ -5,6 +5,7 @@ import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { fechaIso } from "../lib/tabla";
 import { Modal } from "../components/Modal";
+import { conElActual, esIgic, etiquetaCorta, nombreImpuesto, useImpuestos, type Impuesto } from "../lib/impuestos";
 import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
 import type { RegimenIvaProveedor } from "../lib/tipos";
 import { descargarDocumentoCompra, documentoPara, nombreDocumento, referenciaDocumento, textoFirma, type DocumentoExpedido } from "../lib/documentosCompra";
@@ -51,7 +52,6 @@ interface Proveedor {
 interface FormaPago { id: string; nombre: string; activo: boolean; generaVencimiento: boolean; resumenPlazos?: string; }
 /** Condiciones del proveedor en la empresa activa (las que deciden cómo vence un gasto suyo sin forma indicada). */
 interface CondicionesProveedor { formaPagoId: string | null; diasVencimiento: number; diasPago: number[]; }
-interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
 interface ClaveRetencion { codigo: string; nombre: string; modelo: number; }
 
 const ESTADOS: Record<string, { texto: string; clase: string }> = {
@@ -60,13 +60,6 @@ const ESTADOS: Record<string, { texto: string; clase: string }> = {
   Anulado: { texto: "Anulado", clase: "err" },
 };
 const nifDe = (p?: Proveedor) => (p?.nifFiscal || p?.nifIva || "").trim();
-
-const IVA_FALLBACK: Impuesto[] = [
-  { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
-  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 },
-  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
-  { codigo: "IVA0", nombre: "Exento", porcentaje: 0 },
-];
 
 interface Form {
   concepto: string;
@@ -94,7 +87,7 @@ interface FormEdicion {
 /** Qué gastos se ven en la lista: todos, solo los recibos o las autofacturas, o los que esperan la firma. */
 type FiltroDocumento = "" | "ReciboCompensacion" | "Autofactura" | "SinFirmar";
 const hoy = () => new Date().toISOString().slice(0, 10);
-const vacio = (): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva: "IVA21", porcentajeIrpf: "0", claveRetencion: "", fecha: hoy(), formaPagoId: "", lugarOperacion: "" });
+const vacio = (codigoIva: string): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva, porcentajeIrpf: "0", claveRetencion: "", fecha: hoy(), formaPagoId: "", lugarOperacion: "" });
 const pendienteDeFirma = (g: Gasto) => !!g.documentoExpedido && !g.firmadoEn && g.estado !== "Anulado";
 const listaDias = (dias: number[]) => (dias.length > 1 ? `${dias.slice(0, -1).join(", ")} y ${dias[dias.length - 1]}` : String(dias[0] ?? ""));
 
@@ -102,14 +95,14 @@ export function Gastos() {
   const toast = useToast();
   const [gastos, setGastos] = useState<Gasto[] | null>(null);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [impuestos, setImpuestos] = useState<Impuesto[]>(IVA_FALLBACK);
+  const { impuestos, general } = useImpuestos();
   const [tiposIva, setTiposIva] = useState<TipoIvaEmpresa[]>([]);
   const [claves, setClaves] = useState<ClaveRetencion[]>([]);
   const [edicion, setEdicion] = useState<FormEdicion | null>(null);
   const [error, setError] = useState("");
   const [creando, setCreando] = useState(false);
   const [detalle, setDetalle] = useState<Gasto | null>(null);
-  const [form, setForm] = useState<Form>(vacio());
+  const [form, setForm] = useState<Form>(vacio(general));
   const [formas, setFormas] = useState<FormaPago[]>([]);
   const [condiciones, setCondiciones] = useState<CondicionesProveedor | null>(null);
   const [filtroDoc, setFiltroDoc] = useState<FiltroDocumento>("");
@@ -121,7 +114,6 @@ export function Gastos() {
   useEffect(cargar, [cargar]);
   useEffect(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
-    api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
     // El catálogo de la empresa trae también los tipos de los regímenes especiales (INTRA, ISP, REAGP…).
     api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
     api.get<ClaveRetencion[]>("/impuestos/claves-retencion").then(setClaves).catch(() => setClaves([]));
@@ -131,8 +123,7 @@ export function Gastos() {
   const porId = useMemo(() => new Map(proveedores.map((p) => [p.id, p])), [proveedores]);
   const opcionesIva = useMemo(() => {
     const catalogo = ivasDeCompra(tiposIva);
-    const lista: Impuesto[] = catalogo.length ? catalogo : impuestos;
-    return lista.some((i) => i.codigo === form.codigoIva) ? lista : [...lista, { codigo: form.codigoIva, nombre: form.codigoIva, porcentaje: 0 }];
+    return conElActual(catalogo.length ? catalogo : impuestos, form.codigoIva);
   }, [tiposIva, impuestos, form.codigoIva]);
   const quienEs = (g: Gasto) => g.proveedorTexto || (g.proveedorId ? porId.get(g.proveedorId)?.nombre ?? "Proveedor" : "—");
   const nifFicha = nifDe(porId.get(form.proveedorId));
@@ -158,7 +149,7 @@ export function Gastos() {
   }
 
   function abrirNuevo() {
-    setForm(vacio());
+    setForm(vacio(general));
     setCondiciones(null);
     setCreando(true);
   }
@@ -173,7 +164,7 @@ export function Gastos() {
       proveedorId: id,
       proveedorNif: p ? nifDe(p) : form.proveedorNif,
       // De la ficha: el IVA de su régimen o su IVA por defecto (si no tiene, el general) y su retención.
-      codigoIva: p ? ivaDeCompra(p, tiposIva) ?? vacio().codigoIva : form.codigoIva,
+      codigoIva: p ? ivaDeCompra(p, tiposIva) ?? general : form.codigoIva,
       porcentajeIrpf: p ? String(p.porcentajeIrpfDefecto ?? 0) : form.porcentajeIrpf,
       claveRetencion: p ? p.claveRetencion ?? "" : form.claveRetencion,
     });
@@ -295,7 +286,7 @@ export function Gastos() {
       ),
     },
     { clave: "base", titulo: "Base", suma: (t) => eur(t), numerica: true, render: (g) => eur(g.baseImponible) },
-    { clave: "iva", titulo: "IVA", numerica: true, render: (g) => `${g.porcentajeIva}%` },
+    { clave: "iva", titulo: "IVA", numerica: true, render: (g) => (esIgic(g.codigoIva) ? etiquetaCorta({ codigo: g.codigoIva, porcentaje: g.porcentajeIva }) : `${g.porcentajeIva}%`) },
     { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (g) => <strong>{eur(g.total)}</strong> },
     { clave: "estado", titulo: "Estado", filtro: "opciones", render: (g) => <span className={`pill ${ESTADOS[g.estado]?.clase ?? "ok"}`}>{ESTADOS[g.estado]?.texto ?? g.estado}</span> },
   ];
@@ -377,7 +368,7 @@ export function Gastos() {
             </div>
             <div style={{ minWidth: 240 }}>
               <Tot etiqueta={detalle.documentoExpedido === "ReciboCompensacion" ? "Precio" : "Base imponible"} valor={eur(detalle.baseImponible)} />
-              <Tot etiqueta={`${detalle.documentoExpedido === "ReciboCompensacion" ? "Compensación" : "IVA"} (${detalle.porcentajeIva}%)`} valor={eur(detalle.cuotaIva)} />
+              <Tot etiqueta={`${detalle.documentoExpedido === "ReciboCompensacion" ? "Compensación" : nombreImpuesto([detalle.codigoIva])} (${detalle.porcentajeIva}%)`} valor={eur(detalle.cuotaIva)} />
               {detalle.retencionIrpf > 0 && <Tot etiqueta={`Retención IRPF (${detalle.porcentajeIrpf}%)`} valor={`−${eur(detalle.retencionIrpf)}`} />}
               <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
             </div>
@@ -518,6 +509,7 @@ export function Gastos() {
 
 /** «21 %» para los tipos ordinarios; el nombre para los demás (INTRA, ISP, REAGP…), que no se distinguen por el %. */
 function etiquetaIva(im: Impuesto) {
+  if (im.nombre === im.codigo) return im.codigo;
   return /^IVA\d+$/.test(im.codigo) ? `${im.porcentaje}%` : `${im.codigo} · ${im.nombre}`;
 }
 

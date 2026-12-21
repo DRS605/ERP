@@ -5,7 +5,9 @@ import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { INCOTERMS, PORTES_COMPRA } from "../lib/comercioExterior";
-import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
+import { etiquetaImpuesto, impuestosDeCompra, useImpuestos } from "../lib/impuestos";
+import { SelectorIva } from "../components/SelectorIva";
+import { ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
 import type { CondicionPortes, Opcion, Proveedor } from "../lib/tipos";
 import type { ArticuloLeido } from "../lib/codigosBarras";
 import { cantidadCon, mismaUnidad, useUnidades } from "../lib/unidades";
@@ -33,7 +35,11 @@ interface Producto {
   unidad?: string; unidadCompra?: string | null; factorCompra?: number; unidades?: { unidad: string; factor: number }[] | null;
 }
 interface Almacen { id: string; nombre: string; }
-interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
+/** Lo que se registraría al facturar ahora el pedido (GET /compras/pedidos/{id}/propuesta-factura). */
+interface PropuestaFactura {
+  porcentajeIrpf: number; base: number; cuota: number;
+  impuestos: { codigoIva: string; nombre: string; porcentaje: number; base: number; cuota: number }[];
+}
 interface FacturaForm { numeroFacturaProveedor: string; fechaFactura: string; codigoIva: string; porcentajeIrpf: string; }
 interface LineaForm { productoId: string; descripcion: string; cantidad: string; unidad: string; precioUnitario: string; }
 
@@ -89,8 +95,10 @@ export function PedidosCompra() {
   const [detalle, setDetalle] = useState<Pedido | null>(null);
   const [recibir, setRecibir] = useState<Pedido | null>(null);
   const [facturando, setFacturando] = useState<Pedido | null>(null);
-  const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "IVA21", porcentajeIrpf: "0" });
-  const [impuestos, setImpuestos] = useState<Impuesto[]>([]);
+  const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "", porcentajeIrpf: "0" });
+  const [propuesta, setPropuesta] = useState<PropuestaFactura | null>(null);
+  const [errorPropuesta, setErrorPropuesta] = useState("");
+  const { impuestos } = useImpuestos(facturando !== null);
   const unidades = useUnidades() ?? [];
   const [recForm, setRecForm] = useState<{ almacenId: string; referencia: string; lineas: Record<string, { cantidad: string; lote: string }> }>({ almacenId: "", referencia: "", lineas: {} });
 
@@ -102,7 +110,6 @@ export function PedidosCompra() {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
     api.get<Almacen[]>("/inventario/almacenes").then(setAlmacenes).catch(() => setAlmacenes([]));
-    api.get<Impuesto[]>("/impuestos").then(setImpuestos).catch(() => setImpuestos([]));
     api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
     api.get<Opcion[]>("/transportistas").then((t) => setTransportistas(Array.isArray(t) ? t : [])).catch(() => setTransportistas([]));
   }, [cargar]);
@@ -112,8 +119,21 @@ export function PedidosCompra() {
   const ficha = cab.proveedorId ? fichaProv.get(cab.proveedorId) : undefined;
   const opcionesIva = useMemo(() => {
     const catalogo = ivasDeCompra(tiposIva);
-    return catalogo.length ? catalogo : impuestos.length ? impuestos : [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }];
+    return catalogo.length ? catalogo : impuestosDeCompra(impuestos);
   }, [tiposIva, impuestos]);
+  // Base y cuota de cada tipo antes de registrar, para cotejarlas con la factura del proveedor.
+  const idFacturando = facturando?.id;
+  useEffect(() => {
+    if (!idFacturando) return;
+    let vivo = true;
+    setErrorPropuesta("");
+    api.get<PropuestaFactura>(`/compras/pedidos/${idFacturando}/propuesta-factura${facForm.codigoIva ? `?codigoIva=${encodeURIComponent(facForm.codigoIva)}` : ""}`)
+      .then((p) => { if (vivo) setPropuesta(p); })
+      .catch((e: Error) => { if (vivo) { setPropuesta(null); setErrorPropuesta(e.message); } });
+    return () => { vivo = false; };
+  }, [idFacturando, facForm.codigoIva]);
+  // Cada tipo de IVA es un gasto y redondea su retención, como al registrar.
+  const retencion = (propuesta?.impuestos ?? []).reduce((t, i) => t + Math.round(i.base * (Number(facForm.porcentajeIrpf) || 0)) / 100, 0);
   const nombreTransportista = (id: string) => transportistas.find((t) => t.id === id)?.nombre;
 
   /** Al elegir el proveedor, la cabecera toma sus condiciones de compra (se pueden cambiar en este pedido). */
@@ -201,25 +221,26 @@ export function PedidosCompra() {
     setDetalle(null); cargar();
   }
   function abrirFacturar(p: Pedido) {
-    // IVA e IRPF de la ficha del proveedor: el de su régimen o su IVA por defecto, y su retención.
+    // El IVA lo reparte el servidor (régimen del proveedor o el de compra de cada artículo); la retención, de la ficha.
     const prov = p.proveedorId ? fichaProv.get(p.proveedorId) : undefined;
     setFacForm({
       numeroFacturaProveedor: "", fechaFactura: hoy(),
-      codigoIva: ivaDeCompra(prov, tiposIva) ?? "IVA21",
+      codigoIva: "",
       porcentajeIrpf: String(prov?.porcentajeIrpfDefecto ?? 0),
     });
-    setFacturando(p); setDetalle(null);
+    setPropuesta(null); setFacturando(p); setDetalle(null);
   }
   async function facturar() {
     if (!facturando) return;
     // El error lo muestra el propio diálogo (Modal) y lo deja abierto para corregir.
     await api.post<Pedido>(`/compras/pedidos/${facturando.id}/facturar`, {
-      codigoIva: facForm.codigoIva,
+      codigoIva: facForm.codigoIva || null,
       porcentajeIrpf: Number(facForm.porcentajeIrpf) || 0,
       numeroFacturaProveedor: facForm.numeroFacturaProveedor.trim() || null,
       fechaFactura: facForm.fechaFactura || null,
     });
-    toast("Pedido facturado.", "ok"); setFacturando(null); cargar();
+    const tipos = propuesta?.impuestos.length ?? 1;
+    toast(tipos > 1 ? `Pedido facturado: ${tipos} gastos, uno por tipo de IVA.` : "Pedido facturado.", "ok"); setFacturando(null); cargar();
   }
   function abrirRecibir(p: Pedido) {
     const l: Record<string, { cantidad: string; lote: string }> = {};
@@ -415,16 +436,47 @@ export function PedidosCompra() {
             </div>
             <div>
               <label htmlFor="fac_iva">IVA</label>
-              <select id="fac_iva" value={facForm.codigoIva} onChange={(e) => setFacForm({ ...facForm, codigoIva: e.target.value })}>
-                {opcionesIva.map((im) => (<option key={im.codigo} value={im.codigo}>{im.nombre} ({im.porcentaje}%)</option>))}
-                {!opcionesIva.some((im) => im.codigo === facForm.codigoIva) && <option value={facForm.codigoIva}>{facForm.codigoIva}</option>}
-              </select>
+              <SelectorIva id="fac_iva" valor={facForm.codigoIva} opciones={opcionesIva} vacio="Según proveedor y artículos" onCambio={(codigoIva) => setFacForm({ ...facForm, codigoIva })} />
             </div>
             <div>
               <label htmlFor="fac_irpf">IRPF (%)</label>
               <input id="fac_irpf" type="number" value={facForm.porcentajeIrpf} onChange={(e) => setFacForm({ ...facForm, porcentajeIrpf: e.target.value })} />
             </div>
           </div>
+          {errorPropuesta && <p role="alert" style={{ color: "var(--neg)", margin: "12px 0 0" }}>{errorPropuesta}</p>}
+          {propuesta && (
+            <table aria-label="Impuestos de la factura" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 16 }}>
+              <thead>
+                <tr style={{ textAlign: "left" }}>
+                  <th style={{ padding: "6px 8px" }}>Impuesto</th>
+                  <th style={{ padding: "6px 8px", textAlign: "right" }}>Base</th>
+                  <th style={{ padding: "6px 8px", textAlign: "right" }}>Cuota</th>
+                </tr>
+              </thead>
+              <tbody>
+                {propuesta.impuestos.map((i) => (
+                  <tr key={i.codigoIva} style={{ borderTop: "1px solid var(--line)" }}>
+                    <td style={{ padding: "6px 8px" }}>{etiquetaImpuesto(i)}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(i.base)}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(i.cuota)}</td>
+                  </tr>
+                ))}
+                {retencion > 0 && (
+                  <tr style={{ borderTop: "1px solid var(--line)" }}>
+                    <td style={{ padding: "6px 8px" }} colSpan={2}>Retención IRPF ({facForm.porcentajeIrpf}%)</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right" }}>−{eur(retencion)}</td>
+                  </tr>
+                )}
+                <tr style={{ borderTop: "1px solid var(--line)", fontWeight: 700 }}>
+                  <td style={{ padding: "6px 8px" }} colSpan={2}>Total de la factura</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{eur(propuesta.base + propuesta.cuota - retencion)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+          {propuesta && propuesta.impuestos.length > 1 && (
+            <p className="aviso" role="note">Se registrarán {propuesta.impuestos.length} gastos con este nº de factura, uno por tipo de IVA.</p>
+          )}
         </Modal>
       )}
 

@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 
 namespace AlxorCore.Api.Comun;
@@ -56,16 +57,17 @@ public static class GeneradorXmlVerifactu
             w.WriteEndElement();
         }
 
-        // Desglose por tipo de IVA.
+        // Desglose por impuesto (01 = IVA, 03 = IGIC) y tipo.
         w.WriteStartElement("Desglose");
-        foreach (var grupo in factura.Lineas.GroupBy(l => l.PorcentajeIva))
+        foreach (var grupo in factura.Lineas.GroupBy(l => (Porcentaje: l.PorcentajeIva, Igic: Impuesto.EsIgic(l.CodigoIva))))
         {
             var baseImp = Redondear(grupo.Sum(l => l.Base));
             var cuota = Redondear(grupo.Sum(l => l.CuotaIva));
             w.WriteStartElement("DetalleDesglose");
+            w.WriteElementString("Impuesto", grupo.Key.Igic ? "03" : "01");
             w.WriteElementString("ClaveRegimen", "01"); // régimen general
             w.WriteElementString("CalificacionOperacion", "S1"); // sujeta y no exenta
-            w.WriteElementString("TipoImpositivo", grupo.Key.ToString("F2", Inv));
+            w.WriteElementString("TipoImpositivo", grupo.Key.Porcentaje.ToString("F2", Inv));
             w.WriteElementString("BaseImponibleOimporteNoSujeto", baseImp.ToString("F2", Inv));
             w.WriteElementString("CuotaRepercutida", cuota.ToString("F2", Inv));
 

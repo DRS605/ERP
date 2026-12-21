@@ -28,6 +28,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                 pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
 
                 var color = PlantillaImpreso.ColorMarca(emisor);
+                var impuesto = Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva));
                 pagina.Header().Row(fila =>
                 {
                     fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
@@ -65,7 +66,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             Celda(encabezado.Cell(), color).Text("Descripción").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Cantidad").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Precio").Bold().FontColor(color);
-                            Celda(encabezado.Cell(), color).AlignRight().Text("IVA").Bold().FontColor(color);
+                            Celda(encabezado.Cell(), color).AlignRight().Text(impuesto).Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Base").Bold().FontColor(color);
                         });
 
@@ -74,7 +75,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             tabla.Cell().Text(linea.Descripcion);
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
                             tabla.Cell().AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
-                            tabla.Cell().AlignRight().Text($"{linea.PorcentajeIva:0}%");
+                            tabla.Cell().AlignRight().Text(ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva));
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Base));
                         }
                     });
@@ -82,7 +83,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                     col.Item().AlignRight().PaddingTop(15).Column(totales =>
                     {
                         totales.Item().Text($"Base imponible: {Redondeo.Formatear(presupuesto.BaseImponible)} €");
-                        totales.Item().Text($"IVA: {Redondeo.Formatear(presupuesto.CuotaIva)} €");
+                        totales.Item().Text($"{impuesto}: {Redondeo.Formatear(presupuesto.CuotaIva)} €");
                         totales.Item().Text($"TOTAL: {Redondeo.Formatear(presupuesto.Total)} €").Bold().FontSize(13).FontColor(color);
                     });
 

@@ -159,7 +159,7 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
                         {
                             c.Item().Text("Factura del agente").Bold().FontColor(color);
                             c.Item().Text($"Nº {fa.Numero ?? "—"} · {fa.Fecha:dd/MM/yyyy}{(fa.Estado == "Anulado" ? " · ANULADA" : string.Empty)}");
-                            c.Item().Text($"Base: {Redondeo.Formatear(fa.BaseImponible)} € · IVA ({fa.CodigoIva}): {Redondeo.Formatear(fa.CuotaIva)} €"
+                            c.Item().Text($"Base: {Redondeo.Formatear(fa.BaseImponible)} € · {Impuesto.NombreDe([fa.CodigoIva])} ({fa.CodigoIva}): {Redondeo.Formatear(fa.CuotaIva)} €"
                                 + (fa.RetencionIrpf != 0m ? $" · Retención IRPF ({Redondeo.Formatear(fa.PorcentajeIrpf)} %): -{Redondeo.Formatear(fa.RetencionIrpf)} €" : string.Empty));
                             c.Item().Text($"Total a pagar: {Redondeo.Formatear(fa.Total)} €").SemiBold();
                         });

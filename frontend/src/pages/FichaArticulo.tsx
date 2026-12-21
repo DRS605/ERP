@@ -10,11 +10,14 @@ import {
   cambiaComposicion, cambianNiveles, cambianProveedores, CLASES_ARTICULO, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
   cuerpoProveedores, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SEGUIMIENTOS, sinIva,
   type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FilaProveedor, type FormularioArticulo, type HistoricoPrecio,
-  type ImpuestoArticulo, type MovimientoStock, type SeguimientoArticulo,
+  type MovimientoStock, type SeguimientoArticulo,
 } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
 import { cantidadCon, useUnidades } from "../lib/unidades";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
+import { FiscalArticulo } from "../components/FiscalArticulo";
+import { SelectorIva } from "../components/SelectorIva";
+import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 
 interface Props {
   /** El artículo a editar; null para darlo de alta. */
@@ -38,7 +41,7 @@ const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => (Array.isArra
 
 /**
  * Ficha del artículo: identificación (código único, clase, descripciones, alias, usos e imagen), precios con margen y PVP,
- * unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
+ * fiscal (IVA de venta y de compra, recargo), unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
  * y notas. Es la misma en la interfaz React y en el marco de la clásica.
  */
 export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, onCambio, onAbrirArticulo, onDuplicar, pestana }: Props) {
@@ -46,7 +49,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const [form, setForm] = useState<FormularioArticulo>(() => (articulo ? formularioDe(articulo) : copiaDe ? formularioCopia(copiaDe) : formularioVacio()));
   const [siguienteCodigo, setSiguienteCodigo] = useState("");
   const [familias, setFamilias] = useState<FamiliaArticulo[]>([]);
-  const [impuestos, setImpuestos] = useState<ImpuestoArticulo[]>([]);
+  const { impuestos, general } = useImpuestos();
   const [proveedores, setProveedores] = useState<Opcion[]>([]);
   const [historico, setHistorico] = useState<HistoricoPrecio[] | null>(null);
   const [movimientos, setMovimientos] = useState<MovimientoStock[] | null>(null);
@@ -72,7 +75,6 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   }, [articulo]);
   useEffect(() => {
     lista<FamiliaArticulo>("/familias").then(setFamilias);
-    lista<ImpuestoArticulo>("/impuestos").then(setImpuestos);
     lista<Opcion>("/proveedores?incluirInactivos=true").then(setProveedores);
     lista<Opcion>("/actividades").then(setActividades);
   }, []);
@@ -120,17 +122,15 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
 
   const set = <K extends keyof FormularioArticulo>(campo: K, valor: FormularioArticulo[K]) => setForm((f) => ({ ...f, [campo]: valor }));
 
-  // Al elegir familia, si aún no se ha fijado un IVA se hereda el de la familia.
-  function elegirFamilia(familiaId: string) {
-    const familia = familias.find((f) => f.id === familiaId);
-    setForm((f) => ({ ...f, familiaId, codigoIva: !f.codigoIva && familia?.codigoIvaDefecto ? familia.codigoIvaDefecto : f.codigoIva }));
-  }
   function elegirClase(clase: ClaseArticulo) {
     setForm((f) => ({ ...f, clase, ...(clase === "Servicio" ? { controlarStock: false, seguimiento: "Ninguno" as SeguimientoArticulo } : {}) }));
   }
 
-  const ivaFamilia = familias.find((f) => f.id === form.familiaId)?.codigoIvaDefecto ?? null;
-  const porcentajeIva = impuestos.find((i) => i.codigo === (form.codigoIva || "IVA21"))?.porcentaje ?? editando?.porcentajeIva ?? 21;
+  // Un artículo nuevo sin IVA elegido toma el de su familia o, sin él, el general de la empresa.
+  const familia = familias.find((f) => f.id === form.familiaId);
+  const ivaVenta = form.codigoIva || familia?.codigoIvaEfectivo || general;
+  const ivaPropuesto = editando ? undefined : familia?.codigoIvaEfectivo ? `El de la familia (${familia.codigoIvaEfectivo})` : `El general de la empresa (${general})`;
+  const porcentajeIva = impuestos.find((i) => i.codigo === ivaVenta)?.porcentaje ?? editando?.porcentajeIva ?? 21;
   const venta = numeroDeTexto(form.precioUnitario);
   const coste = numeroDeTexto(form.precioCompra) ?? 0;
   const pvp = conIva(venta, porcentajeIva);
@@ -258,7 +258,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               </select>
             </Campo>
             <Campo etiqueta="Familia" id="ar_familia" ancho={3}>
-              <SelectorMaestro id="ar_familia" valor={form.familiaId} opciones={opcionesFamilia} onCambio={elegirFamilia} vacioTexto="Sin familia" />
+              <SelectorMaestro id="ar_familia" valor={form.familiaId} opciones={opcionesFamilia} onCambio={(v) => set("familiaId", v)} vacioTexto="Sin familia" />
             </Campo>
             {(actividades.length > 0 || form.actividadNegocioId) && (
               <Campo etiqueta="Actividad de negocio" id="ar_actividad" ancho={6}>
@@ -316,12 +316,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               <input id="ar_venta" className="num" inputMode="decimal" value={form.precioUnitario} onChange={(e) => set("precioUnitario", e.target.value)} />
             </Campo>
             <Campo etiqueta="IVA" id="ar_iva">
-              <select id="ar_iva" value={form.codigoIva} onChange={(e) => set("codigoIva", e.target.value)}>
-                <option value="">General</option>
-                {impuestos.map((i) => (
-                  <option key={i.codigo} value={i.codigo}>{i.nombre.includes("%") ? i.nombre : `${i.nombre} (${i.porcentaje} %)`}</option>
-                ))}
-              </select>
+              <SelectorIva id="ar_iva" valor={form.codigoIva} opciones={impuestosDeVenta(impuestos)} vacio={ivaPropuesto} onCambio={(v) => set("codigoIva", v)} />
             </Campo>
             <Campo etiqueta="PVP con IVA" id="ar_pvp">
               <input id="ar_pvp" key={`${form.precioUnitario}|${porcentajeIva}`} className="num" inputMode="decimal"
@@ -330,7 +325,6 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
             <Campo etiqueta="Precio de compra" id="ar_coste">
               <input id="ar_coste" className="num" inputMode="decimal" value={form.precioCompra} onChange={(e) => set("precioCompra", e.target.value)} />
             </Campo>
-            {ivaFamilia && form.codigoIva === ivaFamilia && <p className="nota-campo nota-lado">IVA heredado de la familia.</p>}
           </div>
           <div className="cifras-riesgo" aria-label="Resumen de precios">
             <div className="cifra-riesgo">
@@ -374,6 +368,11 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           )}
         </>
       ),
+    },
+    {
+      id: "fiscal",
+      titulo: "Fiscal",
+      contenido: <FiscalArticulo form={form} onForm={setForm} impuestos={impuestos} familia={familia} nuevo={!editando} ivaVenta={ivaVenta} vacioVenta={ivaPropuesto} />,
     },
     {
       id: "unidades",

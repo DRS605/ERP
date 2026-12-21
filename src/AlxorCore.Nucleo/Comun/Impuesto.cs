@@ -10,6 +10,9 @@ public enum TipoImpuesto
 
     /// <summary>Retención de IRPF.</summary>
     Irpf = 2,
+
+    /// <summary>Impuesto General Indirecto Canario (operaciones en Canarias).</summary>
+    Igic = 3,
 }
 
 /// <summary>
@@ -48,6 +51,41 @@ public sealed class Impuesto
     /// <summary>Nombre legible en español.</summary>
     public string Nombre { get; }
 
+    /// <summary>Longitud máxima de un código de IVA en cualquier documento (la del catálogo de la empresa).</summary>
+    public const int LongitudMaximaCodigo = 15;
+
+    /// <summary>Prefijo reservado a los tipos del IGIC canario (IGIC7, IGIC3…).</summary>
+    public const string PrefijoIgic = "IGIC";
+
+    /// <summary>
+    /// ¿El código es de un tipo del IGIC? Lo dice el propio código, porque el catálogo de la empresa reserva el prefijo
+    /// <see cref="PrefijoIgic"/> a esa clase: así una factura ya emitida se imprime y se declara bien aunque el tipo cambie
+    /// después.
+    /// </summary>
+    public static bool EsIgic(string? codigo) =>
+        codigo is not null && codigo.TrimStart().StartsWith(PrefijoIgic, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Nombre del impuesto que llevan unos códigos: «IVA», «IGIC» o «Impuestos» si se mezclan.</summary>
+    public static string NombreDe(IEnumerable<string?> codigos)
+    {
+        ArgumentNullException.ThrowIfNull(codigos);
+        var igic = false;
+        var iva = false;
+        foreach (var codigo in codigos)
+        {
+            if (EsIgic(codigo))
+            {
+                igic = true;
+            }
+            else
+            {
+                iva = true;
+            }
+        }
+
+        return igic ? iva ? "Impuestos" : "IGIC" : "IVA";
+    }
+
     /// <summary>Todos los tipos de IVA disponibles.</summary>
     public static IReadOnlyCollection<Impuesto> TodosIva => PorCodigo.Values;
 
@@ -59,7 +97,7 @@ public sealed class Impuesto
             return Resultado.Ok(impuesto);
         }
 
-        return Resultado.Fallo<Impuesto>(Error.Validacion("impuesto.desconocido", $"El impuesto «{codigo}» no existe."));
+        return Resultado.Fallo<Impuesto>(Error.Validacion("impuesto.desconocido", $"El tipo de IVA «{codigo}» no existe en la empresa: créalo en Tipos de IVA o elige otro."));
     }
 
     /// <summary>

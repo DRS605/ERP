@@ -61,16 +61,20 @@ public sealed record ProductoDto(
     DateTimeOffset? CreadoEn = null,
     DateTimeOffset? ActualizadoEn = null,
     IReadOnlyList<UnidadArticuloDto>? Unidades = null,
-    IReadOnlyList<CodigoBarrasDto>? CodigosBarras = null)
+    IReadOnlyList<CodigoBarrasDto>? CodigosBarras = null,
+    string? CodigoIvaCompra = null,
+    bool SinRecargo = false)
 {
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
-    /// comparte por grupo), por lo que se pasan aparte; 0 cuando no procede o no hay existencias.
+    /// comparte por grupo), por lo que se pasan aparte; 0 cuando no procede o no hay existencias. El porcentaje
+    /// de IVA es el del catálogo de la empresa activa (<paramref name="iva"/>).
     /// </summary>
-    public static ProductoDto Desde(Producto p, decimal stock = 0m)
+    public static ProductoDto Desde(Producto p, CatalogoIva iva, decimal stock = 0m)
     {
         ArgumentNullException.ThrowIfNull(p);
-        var porcentaje = Impuesto.PorCodigoImpuesto(p.CodigoIva).Valor.Porcentaje;
+        ArgumentNullException.ThrowIfNull(iva);
+        var porcentaje = iva.Porcentaje(p.CodigoIva);
         return new ProductoDto(p.Id, p.Referencia, p.Nombre, p.Tipo, p.PrecioUnitario, p.CodigoIva, porcentaje, p.Unidad, p.Activo, p.PrecioCompra, p.ProveedorHabitualId, p.ControlarStock, stock,
             p.UnidadCompra, p.FactorCompra, p.UnidadVenta, p.FactorVenta, p.PrecioCompraPorUnidadCompra, p.PrecioVentaPorUnidadVenta, p.Seguimiento, p.EsCompuesto,
             p.ProductoPadreId, p.EsPlantilla, p.ResumenVariante, p.Familia, p.FamiliaId, p.ActividadNegocioId, p.StockMinimo, p.StockMaximo,
@@ -81,7 +85,8 @@ public sealed record ProductoDto(
             p.Unidades.OrderBy(u => u.Factor).ThenBy(u => u.Unidad, StringComparer.OrdinalIgnoreCase)
                 .Select(u => new UnidadArticuloDto(u.Unidad, u.Cantidad, u.EnUnidad, u.Factor, u.Tara, p.PesoBrutoDe(u.Unidad))).ToList(),
             p.CodigosBarras.Select(c => new CodigoBarrasDto(c.Codigo, c.Tipo, c.Unidad, c.Principal, p.FactorDe(c.Unidad) ?? 1m))
-                .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList());
+                .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList(),
+            p.CodigoIvaCompra, p.SinRecargo);
     }
 }
 
@@ -121,11 +126,12 @@ public sealed record HistoricoPrecioDto(DateTimeOffset RegistradoEn, decimal Pre
     public static HistoricoPrecioDto Desde(HistoricoPrecio h) => new(h.RegistradoEn, h.PrecioVenta, h.PrecioCompra);
 }
 
-/// <summary>Vista de un tipo de impuesto del catálogo.</summary>
-public sealed record ImpuestoDto(string Codigo, string Nombre, TipoImpuesto Tipo, decimal Porcentaje, decimal RecargoEquivalencia = 0m)
-{
-    public static ImpuestoDto Desde(Impuesto i) => new(i.Codigo, i.Nombre, i.Tipo, i.Porcentaje, Impuesto.RecargoEquivalencia(i.Porcentaje));
-}
+/// <summary>
+/// Un tipo de IVA (o IGIC) que se puede elegir en la empresa. <paramref name="Porcentaje"/> es el que se repercute: 0 en los
+/// exentos, no sujetos, con inversión del sujeto pasivo…; la <paramref name="Clase"/> dice cuál de ellos es.
+/// </summary>
+public sealed record ImpuestoDto(string Codigo, string Nombre, TipoImpuesto Tipo, decimal Porcentaje, decimal RecargoEquivalencia = 0m,
+    ClaseIva Clase = ClaseIva.Ordinario);
 
 /// <summary>Repositorio de productos (escritura).</summary>
 public interface IRepositorioProductos

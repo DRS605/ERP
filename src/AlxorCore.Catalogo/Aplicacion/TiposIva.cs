@@ -83,6 +83,46 @@ public sealed class ListarTiposIva
 }
 
 /// <summary>
+/// Caso de uso: añadir a la empresa los tipos del IGIC canario que le falten. Primero siembra el catálogo estándar si aún no
+/// lo tiene: una empresa canaria sigue necesitando los tipos de IVA para sus operaciones en la Península. Repetirlo no
+/// duplica ni cambia los que ya tiene.
+/// </summary>
+public sealed class AnadirTiposCanarias
+{
+    private readonly ListarTiposIva _listar;
+    private readonly IRepositorioTiposIva _tipos;
+    private readonly IUnidadDeTrabajoCatalogo _uow;
+    private readonly IReloj _reloj;
+
+    public AnadirTiposCanarias(ListarTiposIva listar, IRepositorioTiposIva tipos, IUnidadDeTrabajoCatalogo uow, IReloj reloj)
+    {
+        _listar = listar;
+        _tipos = tipos;
+        _uow = uow;
+        _reloj = reloj;
+    }
+
+    /// <summary>Devuelve los tipos que ha añadido (ninguno si ya los tenía todos).</summary>
+    public async Task<IReadOnlyList<TipoIvaDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var tiene = (await _listar.EjecutarAsync(empresaId, ct).ConfigureAwait(false)).Select(t => t.Codigo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nuevos = new List<TipoIvaDto>();
+        foreach (var (codigo, nombre, porcentaje, recargo, clase, mencion) in TipoIva.PredeterminadosCanarias.Where(p => !tiene.Contains(p.Codigo)))
+        {
+            var creado = TipoIva.Crear(empresaId, codigo, nombre, porcentaje, recargo, clase, mencion, _reloj);
+            if (creado.EsCorrecto)
+            {
+                _tipos.Agregar(creado.Valor);
+                nuevos.Add(TipoIvaDto.Desde(creado.Valor));
+            }
+        }
+
+        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return nuevos;
+    }
+}
+
+/// <summary>
 /// Tipo de IVA de la empresa para una <b>clase</b> (entrega intracomunitaria, exportación, exento,
 /// inversión del sujeto pasivo…). Lo usan los documentos de venta de un cliente con régimen de IVA
 /// especial. Si la empresa aún no tiene catálogo, lo siembra con el estándar.
@@ -143,7 +183,7 @@ public sealed class ConsultaUsoIva : AlxorCore.Nucleo.Aplicacion.IConsultaUsoIva
     /// <summary>El uso de una clase del catálogo.</summary>
     public static AlxorCore.Nucleo.Aplicacion.UsoCodigoIva Uso(ClaseIva clase) => clase switch
     {
-        ClaseIva.Ordinario or ClaseIva.CriterioCaja => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Ordinario,
+        ClaseIva.Ordinario or ClaseIva.CriterioCaja or ClaseIva.Igic => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Ordinario,
         ClaseIva.AgriculturaCompensacion => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.CompensacionAgraria,
         _ => AlxorCore.Nucleo.Aplicacion.UsoCodigoIva.Otro,
     };

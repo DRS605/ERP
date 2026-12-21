@@ -1,10 +1,11 @@
 using System.Globalization;
+using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
-/// <summary>Una fila del cuadro de impuestos de la factura: base y cuotas de un mismo tipo de IVA y recargo.</summary>
+/// <summary>Una fila del cuadro de impuestos de la factura: base y cuotas de un mismo tipo de IVA (o de IGIC) y recargo.</summary>
 public sealed record LineaCuadroImpuestos(
-    decimal PorcentajeIva, decimal Base, decimal CuotaIva, decimal PorcentajeRecargo, decimal CuotaRecargo);
+    decimal PorcentajeIva, decimal Base, decimal CuotaIva, decimal PorcentajeRecargo, decimal CuotaRecargo, bool EsIgic = false);
 
 /// <summary>
 /// Contenido que la factura impresa debe llevar por el Reglamento de facturación (RD 1619/2012):
@@ -128,16 +129,25 @@ public static class ContenidoLegalFactura
     {
         ArgumentNullException.ThrowIfNull(factura);
         return factura.Lineas
-            .GroupBy(l => (l.PorcentajeIva, PorcentajeRecargo: l.CuotaRecargo != 0m ? l.PorcentajeRecargo : 0m))
+            .GroupBy(l => (l.PorcentajeIva, Igic: Impuesto.EsIgic(l.CodigoIva), PorcentajeRecargo: l.CuotaRecargo != 0m ? l.PorcentajeRecargo : 0m))
             .Select(g => new LineaCuadroImpuestos(
                 g.Key.PorcentajeIva,
                 g.Sum(l => l.Base),
                 g.Sum(l => l.CuotaIva),
                 g.Key.PorcentajeRecargo,
-                g.Sum(l => l.CuotaRecargo)))
-            .OrderByDescending(c => c.PorcentajeIva)
+                g.Sum(l => l.CuotaRecargo),
+                g.Key.Igic))
+            .OrderBy(c => c.EsIgic)
+            .ThenByDescending(c => c.PorcentajeIva)
             .ThenByDescending(c => c.PorcentajeRecargo)
             .ToList();
+    }
+
+    /// <summary>Nombre del impuesto indirecto de la factura: «IVA», «IGIC» (Canarias) o «Impuestos» si lleva los dos.</summary>
+    public static string NombreImpuesto(FacturaDto factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        return Impuesto.NombreDe(factura.Lineas.Select(l => l.CodigoIva));
     }
 
     /// <summary>True si alguna línea lleva descuento (entonces debe imprimirse la columna de descuento).</summary>

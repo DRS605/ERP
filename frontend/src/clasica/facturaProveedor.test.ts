@@ -86,7 +86,7 @@ describe("Interfaz clásica: factura del proveedor y clave de retención", () =>
     poner("fac_fecha", "2026-03-20");
     await guardar();
 
-    expect(cuerpoDe("POST", "/compras/pedidos/pc1/facturar")).toEqual({ codigoIva: "IVA21", porcentajeIrpf: 0, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20" });
+    expect(cuerpoDe("POST", "/compras/pedidos/pc1/facturar")).toEqual({ codigoIva: null, porcentajeIrpf: 0, numeroFacturaProveedor: "E-7781", fechaFactura: "2026-03-20" });
   });
 
   it("Informes enseña el 115 y cuenta los perceptores como número, no como euros", () => {

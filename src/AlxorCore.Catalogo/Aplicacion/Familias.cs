@@ -5,7 +5,10 @@ using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Catalogo.Aplicacion;
 
-/// <summary>Vista plana de una familia, con su ruta completa y nivel calculados.</summary>
+/// <summary>
+/// Vista plana de una familia, con su ruta completa y nivel calculados. Los IVA «efectivos» son los que toman sus artículos
+/// nuevos: los suyos o los de la familia más cercana de la que cuelga que los tenga (null = el general de la empresa).
+/// </summary>
 public sealed record FamiliaDto(
     Guid Id,
     string Nombre,
@@ -18,7 +21,23 @@ public sealed record FamiliaDto(
     string? CuentaCompras = null,
     string? CodigoIvaDefecto = null,
     Guid? ProveedorHabitualId = null,
-    decimal? MargenObjetivo = null);
+    decimal? MargenObjetivo = null,
+    string? CodigoIvaCompraDefecto = null,
+    string? CodigoIvaEfectivo = null,
+    string? CodigoIvaCompraEfectivo = null)
+{
+    public static FamiliaDto Desde(Familia familia, IReadOnlyDictionary<Guid, Familia> porId)
+    {
+        ArgumentNullException.ThrowIfNull(familia);
+        var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
+        var rama = ArbolFamilias.Rama(familia, porId).ToList();
+        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
+            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
+            familia.CodigoIvaCompraDefecto,
+            rama.Select(f => f.CodigoIvaDefecto).FirstOrDefault(c => c is not null),
+            rama.Select(f => f.CodigoIvaCompraDefecto).FirstOrDefault(c => c is not null));
+    }
+}
 
 /// <summary>Nodo del árbol de familias (una familia con sus subfamilias anidadas).</summary>
 public sealed record FamiliaArbolDto(
@@ -31,7 +50,7 @@ public sealed record FamiliaArbolDto(
 /// <summary>Datos para crear o actualizar una familia.</summary>
 public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null,
     string? CuentaVentas = null, string? CuentaCompras = null, string? CodigoIvaDefecto = null,
-    Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null);
+    Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null, string? CodigoIvaCompraDefecto = null);
 
 /// <summary>Repositorio de familias (escritura y carga completa del árbol).</summary>
 public interface IRepositorioFamilias
@@ -84,9 +103,43 @@ internal static class ResolverFamilia
     }
 }
 
+/// <summary>Comprueba los IVA por defecto de una familia contra el catálogo de la empresa (los que ya tenía se conservan).</summary>
+internal static class IvaDeFamilia
+{
+    public static async Task<Resultado> ComprobarAsync(ICatalogoIvaEmpresa catalogo, DatosFamilia datos, Familia? actual, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(datos.CodigoIvaDefecto) && string.IsNullOrWhiteSpace(datos.CodigoIvaCompraDefecto))
+        {
+            return Resultado.Ok();
+        }
+
+        var iva = await catalogo.ObtenerAsync(ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(datos.CodigoIvaDefecto) && iva.ParaVenta(datos.CodigoIvaDefecto, actual?.CodigoIvaDefecto) is { EsFallo: true } venta)
+        {
+            return Resultado.Fallo(venta.Error);
+        }
+
+        return !string.IsNullOrWhiteSpace(datos.CodigoIvaCompraDefecto) && iva.ParaCompra(datos.CodigoIvaCompraDefecto, actual?.CodigoIvaCompraDefecto) is { EsFallo: true } compra
+            ? Resultado.Fallo(compra.Error)
+            : Resultado.Ok();
+    }
+}
+
 /// <summary>Utilidades para trabajar con el árbol de familias en memoria.</summary>
 public static class ArbolFamilias
 {
+    /// <summary>La familia y sus antecesoras, de abajo arriba: el orden en que se busca un valor heredado.</summary>
+    public static IEnumerable<Familia> Rama(Familia? familia, IReadOnlyDictionary<Guid, Familia> porId)
+    {
+        ArgumentNullException.ThrowIfNull(porId);
+        var visitados = new HashSet<Guid>();
+        for (var actual = familia; actual is not null && visitados.Add(actual.Id);)
+        {
+            yield return actual;
+            actual = actual.PadreId is { } p && porId.TryGetValue(p, out var padre) ? padre : null;
+        }
+    }
+
     /// <summary>Construye la ruta completa de una familia («Padre &gt; Hija &gt; Nieta») y su nivel.</summary>
     public static (string Ruta, int Nivel) RutaYNivel(Familia familia, IReadOnlyDictionary<Guid, Familia> porId)
     {
@@ -125,11 +178,13 @@ public static class ArbolFamilias
 public sealed class CrearFamilia
 {
     private readonly IRepositorioFamilias _familias;
+    private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearFamilia(IRepositorioFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _iva = iva;
         _familias = familias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
@@ -148,13 +203,19 @@ public sealed class CrearFamilia
             }
         }
 
+        var iva = await IvaDeFamilia.ComprobarAsync(_iva, datos, null, ct).ConfigureAwait(false);
+        if (iva.EsFallo)
+        {
+            return Resultado.Fallo<FamiliaDto>(iva.Error);
+        }
+
         var familia = Familia.Crear(grupoId, datos.Nombre, datos.PadreId, datos.Codigo, _reloj);
         if (familia.EsFallo)
         {
             return Resultado.Fallo<FamiliaDto>(familia.Error);
         }
 
-        familia.Valor.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj);
+        familia.Valor.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
         _familias.Agregar(familia.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(await ComponerDtoAsync(grupoId, familia.Valor, ct).ConfigureAwait(false));
@@ -163,10 +224,7 @@ public sealed class CrearFamilia
     private async Task<FamiliaDto> ComponerDtoAsync(Guid grupoId, Familia familia, CancellationToken ct)
     {
         var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
-        var porId = todas.ToDictionary(f => f.Id);
-        var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
-            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo);
+        return FamiliaDto.Desde(familia, todas.ToDictionary(f => f.Id));
     }
 }
 
@@ -174,11 +232,13 @@ public sealed class CrearFamilia
 public sealed class ActualizarFamilia
 {
     private readonly IRepositorioFamilias _familias;
+    private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarFamilia(IRepositorioFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _iva = iva;
         _familias = familias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
@@ -192,6 +252,12 @@ public sealed class ActualizarFamilia
         if (familia is null)
         {
             return Resultado.Fallo<FamiliaDto>(Error.NoEncontrado("familia.no_encontrada", "La familia no existe."));
+        }
+
+        var iva = await IvaDeFamilia.ComprobarAsync(_iva, datos, familia, ct).ConfigureAwait(false);
+        if (iva.EsFallo)
+        {
+            return Resultado.Fallo<FamiliaDto>(iva.Error);
         }
 
         var todas = await _familias.ListarTodasAsync(familia.GrupoId, ct).ConfigureAwait(false);
@@ -226,7 +292,7 @@ public sealed class ActualizarFamilia
             return Resultado.Fallo<FamiliaDto>(actualizar.Error);
         }
 
-        familia.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj);
+        familia.EstablecerContabilizacion(datos.CuentaVentas, datos.CuentaCompras, datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
 
         if (activo)
         {
@@ -240,9 +306,7 @@ public sealed class ActualizarFamilia
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         porId[familia.Id] = familia;
-        var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        return Resultado.Ok(new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
-            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo));
+        return Resultado.Ok(FamiliaDto.Desde(familia, porId));
     }
 }
 
@@ -295,12 +359,7 @@ public sealed class ListarFamilias
         var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
         return todas
-            .Select(f =>
-            {
-                var (ruta, nivel) = ArbolFamilias.RutaYNivel(f, porId);
-                return new FamiliaDto(f.Id, f.Nombre, f.Codigo, f.PadreId, f.Activo, ruta, nivel,
-                    f.CuentaVentas, f.CuentaCompras, f.CodigoIvaDefecto, f.ProveedorHabitualId, f.MargenObjetivo);
-            })
+            .Select(f => FamiliaDto.Desde(f, porId))
             .OrderBy(f => f.RutaCompleta, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }

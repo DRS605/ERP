@@ -31,6 +31,7 @@ con **inversión del sujeto pasivo (ISP)**, de **importación** y **intracomunit
   | `CriterioCaja` | Sí | RECC — devengo al cobro (art. 163 decies) |
   | `AgriculturaCompensacion` | Sí* | REAGP — compensación a tanto alzado (art. 130) |
   | `VentanillaUnicaOSS` | Sí | OSS — IVA del país de destino en ventas B2C UE (art. 163 unvicies) |
+  | `Igic` | Sí | Impuesto General Indirecto Canario |
 
   \* En el REAGP no se repercute IVA en sentido estricto: se añade una **compensación a tanto
   alzado** (12 % agrícola/forestal, 10,5 % ganadera/pesquera) que el modelo trata como porcentaje
@@ -54,6 +55,24 @@ el bloque fiscal:
   (ver [gastos](modulos/gastos.md)).
 - **Ventanilla única (OSS)**: repercute el **IVA del país de destino** con su mención; el modelo 369
   y la selección automática del tipo por país llegan con el bloque fiscal.
+
+### IGIC (Canarias)
+
+Una empresa con operaciones en Canarias añade los tipos del IGIC desde Tipos de IVA (`POST /tipos-iva/canarias`): 7 %
+general, 3 %, 5 %, 1 %, 0 %, 9,5 %, 15 % y 20 %. Solo entran los que falten y son editables, como los demás.
+
+> Los porcentajes salen de fuentes secundarias (la web del Gobierno de Canarias no se pudo consultar al hacerlo). Antes de
+> facturar con ellos conviene que los confirme la asesoría.
+
+- Sus códigos **empiezan por IGIC** y ese prefijo está reservado a la clase (`tipoiva.igic_codigo`, `tipoiva.igic_clase`): el
+  código guardado en la línea basta para saber qué impuesto lleva un documento, aunque el tipo cambie o se desactive.
+- Facturas, presupuestos, pedidos y sus PDF dicen «IGIC» (o «Impuestos» si una factura lleva los dos, con su cuadro separado).
+- No entra en el 303, el 390, los libros de IVA ni el SII de la AEAT. Tiene su libro y su liquidación trimestral (modelo 420)
+  y anual (425): ver [informes](modulos/informes.md#igic-canarias).
+- En el registro VeriFactu y en Facturae va con el código de impuesto 03.
+- Para que sea el impuesto que se propone, se fija «IVA por defecto» en los ajustes de ventas.
+
+Sin hacer: el AIEM, la presentación telemática de los modelos canarios y el SII de la Agencia Tributaria Canaria.
 
 ### Regímenes del contribuyente (no son clases de línea)
 

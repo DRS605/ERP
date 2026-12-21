@@ -1557,7 +1557,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   compras y punto de venta, y compras en la unidad de compra con el factor congelado en la línea. De paso: los tickets del
   punto de venta clásico descuentan existencias, la reposición ya no mezcla unidades base y de compra, y pedir desde ella deja
   el proveedor elegido. Migraciones `UnidadesYCodigosBarras` y `UnidadEnPedidoCompra`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A3 fiscal y contabilización · A4 familias · A5 proveedores · A6 tarifas ·
+- **A3a Fiscal del artículo** — IVA de venta y de compra del catálogo de la empresa (antes, cuatro tipos fijos en el código),
+  «sin recargo» por artículo, herencia de la familia más cercana, tipos e informes del IGIC, y los desplegables de IVA de las
+  dos interfaces con los tipos de la empresa. Al facturar un pedido de compra, cada artículo va a su IVA y sale un gasto por
+  tipo, con propuesta previa. De paso: los documentos guardan códigos de IVA de hasta 15 caracteres, como el catálogo (con más
+  de 10 fallaban al grabar). Migraciones `FiscalidadArticulo` y `CodigoIvaQuince`. Tests: `CatalogoIvaTests`,
+  `FiscalidadArticuloEndpointsTests`. Ver `docs/modulos/catalogo.md` y `docs/tipos-de-iva.md`. Observado para el módulo de
+  Impuestos: el devengado del 303 no incluye la cuota del recargo de equivalencia.
+- Siguiente: A3b cuentas contables por familia y artículo · A3c regularización de existencias y centro de coste · A4 familias · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

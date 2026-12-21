@@ -16,6 +16,7 @@ const CLIENTES = [
 const PRODUCTOS = [
   { id: "p1", nombre: "Detergente", referencia: null, precioUnitario: 100, codigoIva: "IVA21", tipo: "Bien" },
   { id: "p2", nombre: "Reparto", referencia: null, precioUnitario: 100, codigoIva: "IVA21", tipo: "Servicio" },
+  { id: "p3", nombre: "Maquinaria", referencia: null, precioUnitario: 100, codigoIva: "IVA21", tipo: "Bien", sinRecargo: true },
 ];
 const IMPUESTOS = [
   { codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 },
@@ -98,6 +99,14 @@ describe("Nueva factura: recargo de equivalencia", () => {
     fireEvent.click(screen.getByText("Emitir factura"));
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1]).toMatchObject({ clienteId: "c1", recargoEquivalencia: true });
+  });
+
+  it("un artículo marcado sin recargo en su ficha no lo suma", async () => {
+    await abrirFactura();
+    fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "c1" } });
+    elegirArticulo("p3");
+    await waitFor(() => expect(screen.getByText("121,00 €")).toBeInTheDocument());
+    expect(screen.queryByText("Recargo de equivalencia", { selector: "span" })).toBeNull();
   });
 
   it("un artículo de servicio no suma recargo", async () => {

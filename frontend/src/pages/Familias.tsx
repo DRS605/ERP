@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { Modal } from "../components/Modal";
+import { SelectorIva } from "../components/SelectorIva";
+import { impuestosDeCompra, impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 
 // Maestro de familias de artículos como ÁRBOL visual (familia → subfamilia) con su contabilización
 // por familia a la vista, y las reglas por familia + tipo de tercero (que caen a una cuenta general).
@@ -17,17 +19,20 @@ interface Familia {
   cuentaVentas: string | null;
   cuentaCompras: string | null;
   codigoIvaDefecto: string | null;
+  codigoIvaCompraDefecto?: string | null;
+  /** Los que reciben sus artículos nuevos: los suyos o los de la familia de la que cuelga. */
+  codigoIvaEfectivo?: string | null;
+  codigoIvaCompraEfectivo?: string | null;
   margenObjetivo: number | null;
 }
-interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
 interface TipoTercero { id: string; nombre: string; ambito: string; }
 interface Regla { id: string; sentido: string; familia: string | null; tipoTercero: string | null; cuentaCodigo: string; especificidad: number; }
 
 interface Form {
   nombre: string; codigo: string; padreId: string;
-  cuentaVentas: string; cuentaCompras: string; codigoIvaDefecto: string; margenObjetivo: string; activo: boolean;
+  cuentaVentas: string; cuentaCompras: string; codigoIvaDefecto: string; codigoIvaCompraDefecto: string; margenObjetivo: string; activo: boolean;
 }
-const vacio: Form = { nombre: "", codigo: "", padreId: "", cuentaVentas: "", cuentaCompras: "", codigoIvaDefecto: "", margenObjetivo: "", activo: true };
+const vacio: Form = { nombre: "", codigo: "", padreId: "", cuentaVentas: "", cuentaCompras: "", codigoIvaDefecto: "", codigoIvaCompraDefecto: "", margenObjetivo: "", activo: true };
 
 interface ReglaForm { sentido: string; familia: string; tipoTercero: string; cuentaCodigo: string; }
 const reglaVacia: ReglaForm = { sentido: "Venta", familia: "", tipoTercero: "", cuentaCodigo: "" };
@@ -35,7 +40,7 @@ const reglaVacia: ReglaForm = { sentido: "Venta", familia: "", tipoTercero: "", 
 export function Familias() {
   const toast = useToast();
   const [familias, setFamilias] = useState<Familia[] | null>(null);
-  const [impuestos, setImpuestos] = useState<Impuesto[]>([]);
+  const { impuestos, general } = useImpuestos();
   const [tipos, setTipos] = useState<TipoTercero[]>([]);
   const [reglas, setReglas] = useState<Regla[] | null>(null);
   const [error, setError] = useState("");
@@ -59,7 +64,6 @@ export function Familias() {
   useEffect(cargar, [cargar]);
   useEffect(cargarReglas, [cargarReglas]);
   useEffect(() => {
-    api.get<Impuesto[]>("/impuestos").then(setImpuestos).catch(() => setImpuestos([]));
     api.get<TipoTercero[]>("/tipos-tercero").then(setTipos).catch(() => setTipos([]));
   }, []);
 
@@ -84,7 +88,8 @@ export function Familias() {
     setForm({
       nombre: f.nombre, codigo: f.codigo ?? "", padreId: f.padreId ?? "",
       cuentaVentas: f.cuentaVentas ?? "", cuentaCompras: f.cuentaCompras ?? "",
-      codigoIvaDefecto: f.codigoIvaDefecto ?? "", margenObjetivo: f.margenObjetivo != null ? String(f.margenObjetivo) : "", activo: f.activo,
+      codigoIvaDefecto: f.codigoIvaDefecto ?? "", codigoIvaCompraDefecto: f.codigoIvaCompraDefecto ?? "",
+      margenObjetivo: f.margenObjetivo != null ? String(f.margenObjetivo) : "", activo: f.activo,
     });
     setEditando(f); setAbierto(true);
   }
@@ -93,7 +98,7 @@ export function Familias() {
     const cuerpo = {
       nombre: form.nombre.trim(), codigo: form.codigo.trim() || null, padreId: form.padreId || null,
       cuentaVentas: form.cuentaVentas.trim() || null, cuentaCompras: form.cuentaCompras.trim() || null,
-      codigoIvaDefecto: form.codigoIvaDefecto || null,
+      codigoIvaDefecto: form.codigoIvaDefecto || null, codigoIvaCompraDefecto: form.codigoIvaCompraDefecto || null,
       margenObjetivo: form.margenObjetivo.trim() === "" ? null : Number(form.margenObjetivo), activo: form.activo,
     };
     try {
@@ -133,6 +138,10 @@ export function Familias() {
 
   const padres = (familias ?? []).filter((f) => f.id !== editando?.id);
   const raices = porPadre.get(null) ?? [];
+  // Lo que recibe la familia si no fija su IVA: el de la familia de la que cuelga, o el de la empresa.
+  const padre = (familias ?? []).find((f) => f.id === form.padreId);
+  const ivaHeredado = padre?.codigoIvaEfectivo ? `El de ${padre.nombre} (${padre.codigoIvaEfectivo})` : `El general de la empresa (${general})`;
+  const ivaCompraHeredado = padre?.codigoIvaCompraEfectivo ? `El de ${padre.nombre} (${padre.codigoIvaCompraEfectivo})` : "El mismo que el de venta";
 
   function ambitoRegla(r: Regla): string {
     if (r.familia && r.tipoTercero) return `${r.familia} · ${r.tipoTercero}`;
@@ -158,7 +167,8 @@ export function Familias() {
           <span className="fam-nom" style={{ fontWeight: f.nivel === 0 ? 650 : 500 }}>{f.nombre}</span>
           {!f.activo && <span className="pill" style={{ fontSize: 11 }}>Inactiva</span>}
           <span className="fam-chips">
-            {f.codigoIvaDefecto && <span className="fam-chip">{f.codigoIvaDefecto}</span>}
+            {f.codigoIvaDefecto && <span className="fam-chip" title="IVA de venta">{f.codigoIvaDefecto}</span>}
+            {f.codigoIvaCompraDefecto && <span className="fam-chip" title="IVA de compra">Compra {f.codigoIvaCompraDefecto}</span>}
             {f.cuentaVentas && <span className="fam-chip" title="Cuenta de ventas">V·<span className="mono">{f.cuentaVentas}</span></span>}
             {f.cuentaCompras && <span className="fam-chip" title="Cuenta de compras">C·<span className="mono">{f.cuentaCompras}</span></span>}
           </span>
@@ -265,12 +275,15 @@ export function Familias() {
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
-              <label htmlFor="f_iva">IVA por defecto</label>
-              <select id="f_iva" value={form.codigoIvaDefecto} onChange={(e) => setForm({ ...form, codigoIvaDefecto: e.target.value })}>
-                <option value="">— Hereda / sin fijar —</option>
-                {impuestos.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre} ({i.porcentaje}%)</option>)}
-              </select>
+              <label htmlFor="f_iva">IVA de venta</label>
+              <SelectorIva id="f_iva" valor={form.codigoIvaDefecto} opciones={impuestosDeVenta(impuestos)} vacio={ivaHeredado} onCambio={(codigoIvaDefecto) => setForm({ ...form, codigoIvaDefecto })} />
             </div>
+            <div>
+              <label htmlFor="f_ivac">IVA de compra</label>
+              <SelectorIva id="f_ivac" valor={form.codigoIvaCompraDefecto} opciones={impuestosDeCompra(impuestos)} vacio={ivaCompraHeredado} onCambio={(codigoIvaCompraDefecto) => setForm({ ...form, codigoIvaCompraDefecto })} />
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <label htmlFor="f_margen">Margen objetivo (%)</label>
               <input id="f_margen" type="number" value={form.margenObjetivo} onChange={(e) => setForm({ ...form, margenObjetivo: e.target.value })} />

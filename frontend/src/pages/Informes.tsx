@@ -4,6 +4,7 @@ import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { useConsulta } from "../lib/ruta";
 import { Modal } from "../components/Modal";
+import { esIgic, useImpuestos } from "../lib/impuestos";
 import { ReportGrid, exportarCsv, columnasPdf, filasTexto, type ColumnaInforme } from "../components/ReportGrid";
 
 type Row = Record<string, unknown>;
@@ -20,6 +21,10 @@ interface DefInforme {
   fichero?: Fichero; soloFichero?: boolean; ayuda?: string;
   /** Avisos que hay que leer antes de presentar (documentos excluidos, datos que faltan…). */
   avisos?: (dto: Resp) => string[];
+  /** Parámetros fijos de la consulta y del fichero. */
+  parametros?: Record<string, string>;
+  /** Solo para empresas que tienen tipos del IGIC canario. */
+  igic?: boolean;
 }
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -50,6 +55,15 @@ function avisos349(d: Resp): string[] {
     ? [`${plural(rect.length, "operador tiene", "operadores tienen")} base negativa en el trimestre (${rect.map((o) => `${String(o.nombre)} ${String(o.nifIva)}`).join(", ")}): son rectificaciones de periodos anteriores y no van en el fichero.`]
     : [];
 }
+
+/** Liquidación del IGIC de un trimestre o del año; sin operaciones con IGIC en el periodo, nada. */
+const liquidacionIgic = (d: Resp): Row[] => {
+  const m = d.igic as Row | null | undefined;
+  return m ? [
+    { concepto: "IGIC devengado · base", importe: m.devengadoBase }, { concepto: "IGIC devengado · cuota", importe: m.devengadoCuota },
+    { concepto: "IGIC deducible · base", importe: m.deducibleBase }, { concepto: "IGIC deducible · cuota", importe: m.deducibleCuota },
+    { concepto: "Resultado", importe: m.resultado }] : [];
+};
 
 const CATALOGO: DefInforme[] = [
   { clave: "ventas-cliente", etiqueta: "Ventas por cliente", categoria: "Comercial", ruta: "/informes/ventas-cliente", filtro: "rango",
@@ -124,6 +138,18 @@ const CATALOGO: DefInforme[] = [
       { concepto: "Compensaciones REAGP (casilla 61)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado anual (390)", importe: m.resultado }]; },
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
+  { clave: "libro-igic", etiqueta: "Libro registro de IGIC", categoria: "Fiscal · Canarias", ruta: "/informes/libro-iva", filtro: "libroiva", igic: true, parametros: { impuesto: "IGIC" },
+    columnas: [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IGIC", "moneda")],
+    extraer: (d) => lista(d, "asientos"),
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-igic-${f.tipoLibro.toLowerCase()}.csv` } },
+  { clave: "igic-trimestral", etiqueta: "IGIC trimestral (modelo 420)", categoria: "Fiscal · Canarias", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false, igic: true,
+    columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
+    extraer: liquidacionIgic,
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/igic/csv", nombre: (f) => `igic-420-${f.anio}-${f.trimestre}T.csv` } },
+  { clave: "igic-anual", etiqueta: "IGIC anual (modelo 425)", categoria: "Fiscal · Canarias", ruta: "/informes/declaracion-anual", filtro: "anio-solo", totales: false, igic: true,
+    columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
+    extraer: liquidacionIgic,
+    fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/igic/csv", nombre: (f) => `igic-425-${f.anio}.csv` } },
   { clave: "modelo-111", etiqueta: "Modelo 111 · IRPF trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-111", filtro: "trimestre", totales: false,
     columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
     extraer: (d) => [{ concepto: "Base de las percepciones", importe: d.basePercepciones }, { concepto: "Retenciones", importe: d.retenciones }, { concepto: "Total a ingresar", importe: d.totalAIngresar }],
@@ -153,7 +179,6 @@ const CATALOGO: DefInforme[] = [
     fichero: { etiqueta: "Descargar XML", ruta: () => "/informes/sii", nombre: (f) => `sii-${f.tipoSii.toLowerCase()}-${f.anio}-${String(f.periodo).padStart(2, "0")}.xml` } },
 ];
 
-const CATEGORIAS = [...new Set(CATALOGO.map((d) => d.categoria))];
 const anioActual = new Date().getFullYear();
 const hoy = () => new Date().toISOString().slice(0, 10);
 const inicioAnio = () => `${anioActual}-01-01`;
@@ -226,6 +251,12 @@ export function Informes() {
   const [emailForm, setEmailForm] = useState({ email: "", asunto: "", cuerpo: "" });
   const [presentacion, setPresentacion] = useState<{ justificante: string; sustituye: string; contacto: string } | null>(null);
 
+  // Los informes del IGIC solo salen en las empresas que lo usan (o si se llega a uno por su enlace).
+  const { impuestos } = useImpuestos();
+  const conIgic = impuestos.some((i) => esIgic(i.codigo));
+  const visibles = useMemo(() => CATALOGO.filter((d) => !d.igic || conIgic || d.clave === claveSel), [conIgic, claveSel]);
+  const categorias = [...new Set(visibles.map((d) => d.categoria))];
+
   const def = useMemo(() => CATALOGO.find((d) => d.clave === claveSel)!, [claveSel]);
 
   useEffect(() => {
@@ -239,7 +270,7 @@ export function Informes() {
   useEffect(() => { cargarVistas(); setDto(null); setFilas(null); setError(""); }, [cargarVistas]);
 
   function construirQuery(f: Filtros = filtros): string {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams(def.parametros);
     if (def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto") { q.set("desde", f.desde); q.set("hasta", f.hasta); }
     if (def.filtro === "libroiva") { q.set("tipo", f.tipoLibro); q.set("desde", f.desde); q.set("hasta", f.hasta); }
     if (def.filtro === "dia") q.set("dia", f.dia);
@@ -333,10 +364,10 @@ export function Informes() {
     <div style={{ display: "grid", gridTemplateColumns: "230px 1fr", gap: 20, alignItems: "start" }}>
       <aside style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 10, position: "sticky", top: 0 }}>
         <h2 style={{ fontSize: 14, margin: "4px 8px 10px", color: "var(--muted)" }}>Informes</h2>
-        {CATEGORIAS.map((cat) => (
+        {categorias.map((cat) => (
           <div key={cat} style={{ marginBottom: 10 }}>
             <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", padding: "4px 8px" }}>{cat}</div>
-            {CATALOGO.filter((d) => d.categoria === cat).map((d) => (
+            {visibles.filter((d) => d.categoria === cat).map((d) => (
               <button key={d.clave} onClick={() => setClaveSel(d.clave)}
                 style={{ display: "block", width: "100%", textAlign: "left", font: "inherit", fontSize: 13, padding: "7px 8px", borderRadius: 4, border: "none", cursor: "pointer", background: d.clave === claveSel ? "var(--accent-soft)" : "transparent", boxShadow: d.clave === claveSel ? "inset 3px 0 0 var(--accent)" : "none", color: "inherit", fontWeight: d.clave === claveSel ? 600 : 400 }}>
                 {d.etiqueta}

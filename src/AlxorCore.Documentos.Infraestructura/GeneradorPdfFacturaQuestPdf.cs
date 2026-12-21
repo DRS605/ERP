@@ -49,6 +49,8 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         var titulo = ContenidoLegalFactura.Titulo(factura);
         var hayDescuentos = ContenidoLegalFactura.HayDescuentos(factura);
         var cuadro = ContenidoLegalFactura.CuadroImpuestos(factura);
+        var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
+        var mezcla = cuadro.Any(c => c.EsIgic) && cuadro.Any(c => !c.EsIgic);
         var hayRecargo = cuadro.Any(c => c.CuotaRecargo != 0m);
 
         var documento = Document.Create(contenedor =>
@@ -199,7 +201,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                                 Celda(encabezado.Cell(), color).AlignRight().Text("Dto.").Bold().FontColor(color);
                             }
 
-                            Celda(encabezado.Cell(), color).AlignRight().Text("IVA").Bold().FontColor(color);
+                            Celda(encabezado.Cell(), color).AlignRight().Text(impuesto).Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Base").Bold().FontColor(color);
                         });
 
@@ -239,8 +241,8 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             {
                                 static IContainer Celda(IContainer c) => c.BorderBottom(0.75f).BorderColor(Colors.Grey.Lighten1).PaddingBottom(2);
                                 Celda(encabezado.Cell()).AlignRight().Text("Base").SemiBold().FontSize(9);
-                                Celda(encabezado.Cell()).AlignRight().Text("% IVA").SemiBold().FontSize(9);
-                                Celda(encabezado.Cell()).AlignRight().Text("Cuota IVA").SemiBold().FontSize(9);
+                                Celda(encabezado.Cell()).AlignRight().Text(mezcla ? "Tipo" : $"% {impuesto}").SemiBold().FontSize(9);
+                                Celda(encabezado.Cell()).AlignRight().Text(mezcla ? "Cuota" : $"Cuota {impuesto}").SemiBold().FontSize(9);
                                 if (hayRecargo)
                                 {
                                     Celda(encabezado.Cell()).AlignRight().Text("% RE").SemiBold().FontSize(9);
@@ -251,7 +253,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             foreach (var tipo in cuadro)
                             {
                                 tabla.Cell().AlignRight().Text(Redondeo.Formatear(tipo.Base)).FontSize(9);
-                                tabla.Cell().AlignRight().Text(ContenidoLegalFactura.Porcentaje(tipo.PorcentajeIva)).FontSize(9);
+                                tabla.Cell().AlignRight().Text(mezcla ? $"{(tipo.EsIgic ? "IGIC" : "IVA")} {ContenidoLegalFactura.Porcentaje(tipo.PorcentajeIva)}" : ContenidoLegalFactura.Porcentaje(tipo.PorcentajeIva)).FontSize(9);
                                 tabla.Cell().AlignRight().Text(Redondeo.Formatear(tipo.CuotaIva)).FontSize(9);
                                 if (hayRecargo)
                                 {
@@ -265,7 +267,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         fila.RelativeItem(2).AlignRight().Column(totales =>
                         {
                             totales.Item().AlignRight().Text($"Base imponible: {Redondeo.Formatear(factura.BaseImponible)} €");
-                            totales.Item().AlignRight().Text($"IVA: {Redondeo.Formatear(factura.CuotaIva)} €");
+                            totales.Item().AlignRight().Text($"{impuesto}: {Redondeo.Formatear(factura.CuotaIva)} €");
                             if (factura.RecargoTotal != 0m)
                             {
                                 totales.Item().AlignRight().Text($"Recargo de equivalencia: {Redondeo.Formatear(factura.RecargoTotal)} €");
@@ -342,6 +344,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     /// <summary>Genera el PDF de un ticket (factura simplificada) en formato rollo de 80 mm.</summary>
     private static byte[] GenerarTicket(FacturaDto factura, EmpresaDto emisor)
     {
+        var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
         var documento = Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
@@ -383,20 +386,20 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         col.Item().Row(fila =>
                         {
                             fila.RelativeItem().Text($"{Redondeo.Formatear(linea.Cantidad)} × {Redondeo.Formatear(precioFinalUnidad)} €").FontSize(7);
-                            fila.ConstantItem(70).AlignRight().Text($"IVA {linea.PorcentajeIva:0}%").FontSize(7);
+                            fila.ConstantItem(70).AlignRight().Text($"{Impuesto.NombreDe([linea.CodigoIva])} {ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva)}").FontSize(7);
                         });
                     }
 
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
 
                     col.Item().Row(f => { f.RelativeItem().Text("Base imponible").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.BaseImponible)} €").FontSize(7); });
-                    col.Item().Row(f => { f.RelativeItem().Text("Cuota IVA").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.CuotaIva)} €").FontSize(7); });
+                    col.Item().Row(f => { f.RelativeItem().Text($"Cuota {impuesto}").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.CuotaIva)} €").FontSize(7); });
                     col.Item().PaddingTop(3).BorderTop(1.4f).BorderColor(Colors.Black).PaddingTop(3).Row(f =>
                     {
                         f.RelativeItem().Text("TOTAL").Bold().FontSize(13);
                         f.ConstantItem(80).AlignRight().Text($"{Redondeo.Formatear(factura.Total)} €").Bold().FontSize(13);
                     });
-                    col.Item().AlignCenter().Text("IVA incluido").FontSize(7);
+                    col.Item().AlignCenter().Text($"{impuesto} incluido{(impuesto == "Impuestos" ? "s" : string.Empty)}").FontSize(7);
 
                     if (!string.IsNullOrWhiteSpace(factura.MencionFiscal))
                     {

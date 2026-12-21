@@ -17,7 +17,7 @@ fiscal ya emitido e inmutable.
   con su identificación fiscal (tipo de persona física/jurídica deducido del NIF, residencia) y su
   dirección (nacional o de ultramar). El comprador toma su **dirección congelada** de la factura.
 - **Invoice** — cabecera (número, tipo de documento FC/FA, clase OO/OR), fecha e idioma, el
-  **desglose de IVA** repercutido por tipo (con recargo de equivalencia si aplica), la **retención de
+  **desglose de IVA** (o IGIC, código 03) repercutido por tipo (con recargo de equivalencia si aplica), la **retención de
   IRPF** como impuesto retenido, los **totales** y las **líneas** (`Items`) con su descripción,
   cantidad, precio, descuento e impuestos por línea.
 

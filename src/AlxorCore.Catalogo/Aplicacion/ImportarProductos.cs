@@ -18,11 +18,13 @@ public sealed class ImportarProductos
     private readonly IRepositorioProductos _productos;
     private readonly IRepositorioHistoricoPrecios _historico;
     private readonly MaestroUnidades _unidades;
+    private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, MaestroUnidades unidades, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _iva = iva;
         _unidades = unidades;
         _productos = productos;
         _historico = historico;
@@ -50,7 +52,14 @@ public sealed class ImportarProductos
                 continue;
             }
 
-            var d = conUnidades.Valor;
+            var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, null, conUnidades.Valor, null, ct).ConfigureAwait(false);
+            if (fiscal.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, fiscal.Error.Mensaje));
+                continue;
+            }
+
+            var d = fiscal.Valor;
             var producto = Producto.Crear(grupoId, d.Referencia, d.Nombre, d.Tipo, d.PrecioUnitario, d.PrecioCompra, d.CodigoIva, d.Unidad, _reloj,
                 unidadCompra: d.UnidadCompra, factorCompra: d.FactorCompra, unidadVenta: d.UnidadVenta, factorVenta: d.FactorVenta, unidades: d.Unidades);
             if (producto.EsFallo)
@@ -59,6 +68,7 @@ public sealed class ImportarProductos
                 continue;
             }
 
+            producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
             var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, d, _reloj, nuevo: true);
             if (identificacion.EsFallo)
             {

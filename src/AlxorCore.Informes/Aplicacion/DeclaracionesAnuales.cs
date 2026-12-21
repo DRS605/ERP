@@ -64,8 +64,11 @@ public sealed record Modelo347Dto(
     int DocumentosExtranjero = 0,
     int DocumentosExcluidosFicha = 0);
 
-/// <summary>Declaraciones anuales de una empresa: modelo 390 (IVA) y modelo 347 (operaciones con terceros).</summary>
-public sealed record DeclaracionAnualDto(Modelo390Dto Modelo390, Modelo347Dto Modelo347);
+/// <summary>
+/// Declaraciones anuales de una empresa: modelo 390 (IVA), modelo 347 (operaciones con terceros) y, si ha habido
+/// operaciones con IGIC, <paramref name="Igic"/> (resumen anual, modelo 425 de Canarias).
+/// </summary>
+public sealed record DeclaracionAnualDto(Modelo390Dto Modelo390, Modelo347Dto Modelo347, ResumenIgicDto? Igic = null);
 
 /// <summary>
 /// Caso de uso: calcula las declaraciones anuales (390 y 347) a partir de las facturas emitidas, los
@@ -144,15 +147,16 @@ public sealed class GenerarDeclaracionAnual
 
         return new DeclaracionAnualDto(
             Calcular390(anio, emitidas, gastosAnio, compensaciones),
-            Calcular347(anio, emitidas, gastosAnio, clientes, proveedores));
+            Calcular347(anio, emitidas, gastosAnio, clientes, proveedores),
+            ImpuestoIndirecto.Resumir(desde, hasta, emitidas, gastosAnio));
     }
 
     private static Modelo390Dto Calcular390(int anio, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos, CompensacionesReagp compensaciones)
     {
-        var conIva = gastos.Where(g => !compensaciones.Es(g)).ToList();
+        var conIva = gastos.Where(g => !compensaciones.Es(g) && !ImpuestoIndirecto.EsIgic(g)).ToList();
         var reagp = gastos.Where(compensaciones.Es).ToList();
-        var devBase = Redondeo.Dos(facturas.Sum(f => f.BaseImponible));
-        var devCuota = Redondeo.Dos(facturas.Sum(f => f.CuotaIva));
+        var devBase = Redondeo.Dos(facturas.Sum(f => f.BaseSinIgic));
+        var devCuota = Redondeo.Dos(facturas.Sum(f => f.CuotaSinIgic));
         var dedBase = Redondeo.Dos(conIva.Sum(g => g.BaseImponible));
         var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
         var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));

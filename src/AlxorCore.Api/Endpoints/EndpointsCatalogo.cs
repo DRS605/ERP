@@ -134,9 +134,9 @@ public static class EndpointsCatalogo
             .WithSummary("Crea una variante (talla/color/…) de un artículo.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
-        rutas.MapGet("/impuestos", () => Results.Ok(ListarImpuestos.Ejecutar()))
+        rutas.MapGet("/impuestos", async (ListarImpuestos caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(ct).ConfigureAwait(false)))
             .WithTags("Impuestos")
-            .WithSummary("Lista los tipos de IVA disponibles.")
+            .WithSummary("Lista los tipos de IVA (e IGIC) activos de la empresa, el general primero.")
             .RequierePermiso(Permisos.ProductoLeer);
 
         // Catálogo legal fijo (sin datos de la empresa): lo usan la ficha del proveedor y el gasto.
@@ -237,10 +237,10 @@ public static class EndpointsCatalogo
     /// <summary>Cuerpo de la petición para crear o actualizar una familia.</summary>
     public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true,
         string? CuentaVentas = null, string? CuentaCompras = null, string? CodigoIvaDefecto = null,
-        Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null);
+        Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null, string? CodigoIvaCompraDefecto = null);
 
     private static DatosFamilia ADatos(PeticionFamilia p) =>
-        new(p.Nombre, p.Codigo, p.PadreId, p.CuentaVentas, p.CuentaCompras, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo);
+        new(p.Nombre, p.Codigo, p.PadreId, p.CuentaVentas, p.CuentaCompras, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.CodigoIvaCompraDefecto);
 
     // Comprueba los campos de serie marcados obligatorios por la empresa antes de guardar.
     private static Task<Resultado> ValidarEstandarAsync(IContextoEmpresa ctx, ValidarCamposEstandar validar, string entidad, Dictionary<string, string?> campos, CancellationToken ct) =>
@@ -556,8 +556,9 @@ public static class EndpointsCatalogo
         return r.EsCorrecto ? r.ACreado($"/productos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ImportarAsync(ImportarCsvPeticion peticion, IContextoEmpresa contexto, ImportarProductos caso, CancellationToken ct)
+    private static async Task<IResult> ImportarAsync(ImportarCsvPeticion peticion, IContextoEmpresa contexto, ImportarProductos caso, ICatalogoIvaEmpresa catalogoIva, CancellationToken ct)
     {
+        var iva = await catalogoIva.ObtenerAsync(ct).ConfigureAwait(false);
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
@@ -578,7 +579,8 @@ public static class EndpointsCatalogo
                 PrecioUnitario: ImportacionCsv.Numero(fila.Campo("precio", "precio unitario", "importe", "pvp")),
                 Referencia: referencia ?? barras,
                 Tipo: tipo,
-                CodigoIva: ImportacionCsv.CodigoIva(fila.Campo("iva", "codigo iva", "tipo iva")),
+                CodigoIva: ImportacionCsv.CodigoIva(fila.Campo("iva", "codigo iva", "tipo iva"), iva),
+                CodigoIvaCompra: ImportacionCsv.CodigoIva(fila.Campo("iva compra", "iva de compra", "codigo iva compra"), iva),
                 Unidad: fila.Campo("unidad"),
                 PrecioCompra: ImportacionCsv.Numero(fila.Campo("precio compra", "coste", "compra", "precio de compra")),
                 UnidadCompra: fila.Campo("unidad compra", "unidad de compra", "unidad_compra"),

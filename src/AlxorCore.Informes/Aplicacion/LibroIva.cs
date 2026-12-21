@@ -25,12 +25,15 @@ public sealed record AsientoIva(
     DateOnly Fecha, string Documento, string Tercero, string? Nif, decimal Base, decimal Cuota,
     decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m);
 
-/// <summary>Libro de IVA de un periodo, con sus asientos y totales (la compensación del REAGP, aparte del IVA).</summary>
+/// <summary>
+/// Libro de IVA de un periodo, con sus asientos y totales (la compensación del REAGP, aparte del IVA). <paramref name="Impuesto"/>
+/// es «IVA» o «IGIC»: cada impuesto tiene su libro.
+/// </summary>
 public sealed record LibroIvaDto(
     TipoLibroIva Tipo, DateOnly Desde, DateOnly Hasta, IReadOnlyList<AsientoIva> Asientos, decimal TotalBase, decimal TotalCuota,
-    decimal TotalCompensacion = 0m);
+    decimal TotalCompensacion = 0m, string Impuesto = "IVA");
 
-/// <summary>Caso de uso: generar un libro de IVA (repercutido o soportado) de un periodo.</summary>
+/// <summary>Caso de uso: generar un libro de IVA o de IGIC (repercutido o soportado) de un periodo.</summary>
 public sealed class GenerarLibroIva
 {
     private readonly IConsultaFacturas _facturas;
@@ -44,7 +47,7 @@ public sealed class GenerarLibroIva
         _usoIva = usoIva;
     }
 
-    public async Task<LibroIvaDto> EjecutarAsync(Guid empresaId, TipoLibroIva tipo, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    public async Task<LibroIvaDto> EjecutarAsync(Guid empresaId, TipoLibroIva tipo, DateOnly desde, DateOnly hasta, bool igic = false, CancellationToken ct = default)
     {
         List<AsientoIva> asientos;
 
@@ -52,9 +55,10 @@ public sealed class GenerarLibroIva
         {
             var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
             asientos = facturas
-                .Where(f => EstadosVentaFactura.Cuenta(f.Estado) && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+                .Where(f => EstadosVentaFactura.Cuenta(f.Estado) && f.FechaEmision >= desde && f.FechaEmision <= hasta && (igic ? ImpuestoIndirecto.LlevaIgic(f) : ImpuestoIndirecto.LlevaIva(f)))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto)
-                .Select(f => new AsientoIva(f.FechaEmision, f.NumeroCompleto, f.ClienteNombre, f.ClienteNif, f.BaseImponible, f.CuotaIva))
+                .Select(f => new AsientoIva(f.FechaEmision, f.NumeroCompleto, f.ClienteNombre, f.ClienteNif,
+                    igic ? f.BaseIgic : f.BaseSinIgic, igic ? f.CuotaIgic : f.CuotaSinIgic))
                 .ToList();
         }
         else
@@ -62,7 +66,7 @@ public sealed class GenerarLibroIva
             var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
             var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
             asientos = gastos
-                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta)
+                .Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta && ImpuestoIndirecto.EsIgic(g) == igic)
                 .OrderBy(g => g.Fecha)
                 // Libro de recibidas: el nº con el que el proveedor expidió la factura y su NIF (el concepto
                 // solo si el gasto no tiene factura, p. ej. un tique). En una compra a un agricultor del REAGP
@@ -81,7 +85,7 @@ public sealed class GenerarLibroIva
         var totalBase = Redondeo.Dos(asientos.Sum(a => a.Base));
         var totalCuota = Redondeo.Dos(asientos.Sum(a => a.Cuota));
         var totalCompensacion = Redondeo.Dos(asientos.Sum(a => a.Compensacion));
-        return new LibroIvaDto(tipo, desde, hasta, asientos, totalBase, totalCuota, totalCompensacion);
+        return new LibroIvaDto(tipo, desde, hasta, asientos, totalBase, totalCuota, totalCompensacion, igic ? "IGIC" : "IVA");
     }
 
     /// <summary>Qué documento respalda el gasto en el libro de recibidas.</summary>
@@ -110,7 +114,7 @@ public static class ExportadorLibroIvaCsv
         }
 
         var sb = new StringBuilder();
-        sb.AppendLine("Fecha;Documento;Tercero;NIF;Base;Cuota IVA");
+        sb.AppendLine($"Fecha;Documento;Tercero;NIF;Base;Cuota {libro.Impuesto}");
 
         foreach (var a in libro.Asientos)
         {
@@ -133,7 +137,7 @@ public static class ExportadorLibroIvaCsv
     private static string GenerarRecibidas(LibroIvaDto libro)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Fecha;Documento;Tipo de documento;Tercero;NIF;Base;% IVA o compensación;Cuota IVA;Compensación REAGP");
+        sb.AppendLine($"Fecha;Documento;Tipo de documento;Tercero;NIF;Base;% {libro.Impuesto} o compensación;Cuota {libro.Impuesto};Compensación REAGP");
 
         foreach (var a in libro.Asientos)
         {

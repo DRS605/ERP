@@ -103,7 +103,7 @@ public class RecargoEquivalenciaLineasTests
     [Fact]
     public void El_catalogo_de_impuestos_publica_el_recargo_de_cada_tipo()
     {
-        ListarImpuestos.Ejecutar().Where(i => i.Codigo is "IVA21" or "IVA10" or "IVA4" or "IVA0")
+        CatalogoIva.Estandar.Activos.Where(i => i.Codigo is "IVA21" or "IVA10" or "IVA4" or "IVA0")
             .ToDictionary(i => i.Codigo, i => i.RecargoEquivalencia)
             .Should().BeEquivalentTo(new Dictionary<string, decimal> { ["IVA21"] = 5.2m, ["IVA10"] = 1.4m, ["IVA4"] = 0.5m, ["IVA0"] = 0m });
     }

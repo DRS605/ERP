@@ -88,6 +88,18 @@ con sus totales:
 > Simplificación del MVP: un asiento por documento con su base y cuota totales. El desglose por tipo
 > de IVA dentro de un mismo documento es una mejora futura.
 
+### IGIC (Canarias)
+
+Lo facturado y lo comprado con tipos del IGIC no entra en el libro de IVA, el 303, el 390 ni el SII de la AEAT
+(`ImpuestoIndirecto`). De una factura con los dos impuestos entra en cada sitio solo su parte.
+
+- **Libro**: el mismo informe con `impuesto=IGIC` (también en CSV).
+- **Liquidación**: `resumen-trimestral` y `declaracion-anual` devuelven `igic` (devengado, deducible y resultado; null si no hay
+  operaciones) para preparar los modelos **420** y **425**. `GET /informes/igic/csv?anio=&trimestre=` lo descarga; sin
+  trimestre, el año.
+- React los agrupa en «Fiscal · Canarias», solo si la empresa tiene tipos del IGIC; la clásica enseña el bloque en el resumen
+  trimestral cuando hay operaciones.
+
 ## Exportación para la gestoría
 
 `GET /informes/libro-iva/csv?tipo=&desde=&hasta=` descarga el libro en **CSV** (separador `;`,
@@ -339,6 +351,7 @@ A4 de etiquetas (`GenerarPdfEtiquetas`) y exporta el CSV del mailing. El detalle
 | `GET` | `/informes/dashboard` | permiso `informe.leer` | Panel principal. |
 | `GET` | `/informes/libro-iva` | permiso `informe.leer` | Libro de IVA del periodo. |
 | `GET` | `/informes/libro-iva/csv` | permiso `datos.exportar` | Exportación CSV. |
+| `GET` | `/informes/igic/csv` | permiso `datos.exportar` | Liquidación del IGIC de un trimestre (420) o del año (425). |
 | `GET` | `/informes/resumen-trimestral` | permiso `informe.leer` | Resúmenes 303 (IVA) y 130 (IRPF) del trimestre. |
 | `GET` | `/informes/declaracion-anual` | permiso `informe.leer` | Declaraciones anuales 390 (IVA) y 347 (terceros). |
 | `GET` | `/informes/sii` | permiso `datos.exportar` | XML del SII (libro de facturas emitidas o recibidas de un mes). |

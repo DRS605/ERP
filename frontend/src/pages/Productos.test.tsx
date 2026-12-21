@@ -11,13 +11,13 @@ import { Productos } from "./Productos";
 import { ARTICULO } from "../lib/articulos.fixture";
 
 const FAMILIAS = [
-  { id: "f1", nombre: "Bebidas", rutaCompleta: "Bebidas", codigoIvaDefecto: "IVA10", activo: true },
+  { id: "f1", nombre: "Bebidas", rutaCompleta: "Bebidas", codigoIvaDefecto: "IVA10", codigoIvaEfectivo: "IVA10", codigoIvaCompraEfectivo: "IVA4", activo: true },
   { id: "f2", nombre: "Sanidad", rutaCompleta: "Sanidad", codigoIvaDefecto: null, activo: true },
 ];
 const IMPUESTOS = [
   { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
-  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 },
-  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
+  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, recargoEquivalencia: 1.4, clase: "Ordinario" },
+  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4, recargoEquivalencia: 0.5, clase: "Ordinario" },
 ];
 const CAJA = { ...ARTICULO, id: "p2", referencia: "001", nombre: "Caja de cartón", clase: "Envase", precioUnitario: 0, precioCompra: 0.85, seVende: false, proveedores: [], stockMinimo: 0, stockMaximo: 0, codigoBarras: null, unidades: [], codigosBarras: [] };
 const LOTE = { ...ARTICULO, id: "p3", referencia: "LOTE", nombre: "Lote de formación", clase: "ProductoTerminado", precioUnitario: 65, precioCompra: 27, esCompuesto: true, controlarStock: false, proveedores: [], codigoBarras: "123", codigosBarras: [{ codigo: "123", tipo: "Interno", unidad: null, principal: true, factor: 1 }] };
@@ -90,10 +90,11 @@ describe("Ficha del artículo", () => {
     fireEvent.change(document.getElementById("ar_nombre")!, { target: { value: "Zumo" } });
     fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f1" } });
     pestana("Precios");
-    expect((document.getElementById("ar_iva") as HTMLSelectElement).value).toBe("IVA10");
+    // Sin elegir IVA, el artículo toma el de su familia: lo resuelve el servidor y la ficha enseña cuál será.
+    expect((document.getElementById("ar_iva") as HTMLSelectElement).selectedOptions[0].text).toBe("El de la familia (IVA10)");
     escribir("Precio de venta sin IVA", "2,5");
     guardar();
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Zumo", referencia: null, familiaId: "f1", codigoIva: "IVA10", precioUnitario: 2.5, clase: "Mercaderia" })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Zumo", referencia: null, familiaId: "f1", codigoIva: null, codigoIvaCompra: null, sinRecargo: false, precioUnitario: 2.5, clase: "Mercaderia" })));
     // Nada que guardar aparte: ni reposición, ni proveedores, ni composición.
     expect(put).not.toHaveBeenCalled();
     expect(await screen.findByText("Artículo 002 dado de alta.")).toBeInTheDocument();
@@ -107,6 +108,35 @@ describe("Ficha del artículo", () => {
     fireEvent.blur(pvp);
     expect((document.getElementById("ar_venta") as HTMLInputElement).value).toBe("25");
     expect(screen.getByText("47,2 %")).toBeInTheDocument();
+  });
+
+  it("la pestaña Fiscal fija el IVA de venta y el de compra y quita el recargo", async () => {
+    await abrirFicha("Libro técnico");
+    pestana("Fiscal");
+    const compra = document.getElementById("ar_iva_compra") as HTMLSelectElement;
+    expect(compra.selectedOptions[0].text).toBe("El de venta (IVA4)");
+    const tabla = screen.getByRole("table", { name: "Impuestos en los documentos" });
+    expect(within(tabla).getByText("0,5%")).toBeInTheDocument();
+    fireEvent.change(document.getElementById("ar_iva_venta")!, { target: { value: "IVA10" } });
+    fireEvent.change(compra, { target: { value: "IVA4" } });
+    fireEvent.click(screen.getByLabelText("No lleva recargo de equivalencia"));
+    expect(within(tabla).queryByText("1,4%")).toBeNull();
+    expect(within(tabla).getByRole("row", { name: /Compra a un proveedor/ })).toHaveTextContent("IVA superreducido (4%)");
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1", expect.objectContaining({ codigoIva: "IVA10", codigoIvaCompra: "IVA4", sinRecargo: true })));
+  });
+
+  it("al cambiar de familia avisa si lleva otro IVA y lo aplica con un botón", async () => {
+    await abrirFicha("Libro técnico");
+    await screen.findByRole("option", { name: "Bebidas" });
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f1" } });
+    pestana("Fiscal");
+    expect((document.getElementById("ar_iva_venta") as HTMLSelectElement).value).toBe("IVA4");
+    expect(screen.getByRole("note")).toHaveTextContent("La familia Bebidas lleva IVA reducido (10%) en ventas");
+    fireEvent.click(screen.getByRole("button", { name: "Usar el IVA de la familia" }));
+    expect(screen.queryByRole("note")).toBeNull();
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1", expect.objectContaining({ familiaId: "f1", codigoIva: "IVA10", codigoIvaCompra: "IVA4" })));
   });
 
   it("un servicio no tiene pestaña de almacén", async () => {

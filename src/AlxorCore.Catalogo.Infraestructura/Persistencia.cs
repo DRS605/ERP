@@ -79,7 +79,9 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(p => p.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
         builder.Property(p => p.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(14,4)").IsRequired();
-        builder.Property(p => p.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(10).IsRequired();
+        builder.Property(p => p.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(TipoIva.LongitudMaximaCodigo).IsRequired();
+        builder.Property(p => p.CodigoIvaCompra).HasColumnName("codigo_iva_compra").HasMaxLength(TipoIva.LongitudMaximaCodigo);
+        builder.Property(p => p.SinRecargo).HasColumnName("sin_recargo").IsRequired().HasDefaultValue(false);
         builder.Property(p => p.Unidad).HasColumnName("unidad").HasMaxLength(20).IsRequired();
         builder.Property(p => p.UnidadCompra).HasColumnName("unidad_compra").HasMaxLength(20);
         builder.Property(p => p.FactorCompra).HasColumnName("factor_compra").HasColumnType("numeric(18,6)").IsRequired();
@@ -253,7 +255,8 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.Activo).HasColumnName("activo").IsRequired();
         builder.Property(f => f.CuentaVentas).HasColumnName("cuenta_ventas").HasMaxLength(15);
         builder.Property(f => f.CuentaCompras).HasColumnName("cuenta_compras").HasMaxLength(15);
-        builder.Property(f => f.CodigoIvaDefecto).HasColumnName("codigo_iva_defecto").HasMaxLength(15);
+        builder.Property(f => f.CodigoIvaDefecto).HasColumnName("codigo_iva_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
+        builder.Property(f => f.CodigoIvaCompraDefecto).HasColumnName("codigo_iva_compra_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
         builder.Property(f => f.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");
         builder.Property(f => f.MargenObjetivo).HasColumnName("margen_objetivo").HasColumnType("numeric(5,2)");
         builder.Property(f => f.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -397,6 +400,58 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
     }
 }
 
+/// <summary>El catálogo de IVA de la empresa activa. Se lee una vez por petición (los listados de artículos lo piden por cada página).</summary>
+internal sealed class CatalogoIvaEmpresa : ICatalogoIvaEmpresa
+{
+    // CatalogoAjustes.VentasIvaDefecto de Organización: Catálogo solo conoce el puerto de ajustes de Núcleo.
+    private const string AjusteIvaDefecto = "ventas.iva_defecto";
+
+    private readonly CatalogoDbContext _contexto;
+    private readonly IContextoEmpresa _empresa;
+    private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
+    private (Guid Empresa, CatalogoIva Catalogo)? _leido;
+
+    public CatalogoIvaEmpresa(CatalogoDbContext contexto, IContextoEmpresa empresa, AlxorCore.Nucleo.Aplicacion.IAjustes ajustes)
+    {
+        _contexto = contexto;
+        _empresa = empresa;
+        _ajustes = ajustes;
+    }
+
+    public async Task<CatalogoIva> ObtenerAsync(CancellationToken ct = default)
+    {
+        if (_empresa.EmpresaId is not { } empresaId)
+        {
+            return CatalogoIva.Estandar;
+        }
+
+        if (_leido is { } leido && leido.Empresa == empresaId)
+        {
+            return leido.Catalogo;
+        }
+
+        var tipos = await _contexto.TiposIva.AsNoTracking().Where(t => t.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false);
+        var catalogo = CatalogoIva.De(tipos);
+        _leido = (empresaId, catalogo);
+        return catalogo;
+    }
+
+    public async Task<string> GeneralAsync(CancellationToken ct = default)
+    {
+        var catalogo = await ObtenerAsync(ct).ConfigureAwait(false);
+        if (_empresa.EmpresaId is { } empresaId)
+        {
+            var ajuste = await _ajustes.ObtenerTextoAsync(_empresa.GrupoId ?? Guid.Empty, empresaId, AjusteIvaDefecto, ct).ConfigureAwait(false);
+            if (catalogo.Buscar(ajuste) is { Activo: true } elegido)
+            {
+                return elegido.Codigo;
+            }
+        }
+
+        return catalogo.PorDefecto;
+    }
+}
+
 internal sealed class ConfiguracionTipoImpositivo : IEntityTypeConfiguration<TipoImpositivo>
 {
     public void Configure(EntityTypeBuilder<TipoImpositivo> builder)
@@ -489,10 +544,12 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 {
     private readonly CatalogoDbContext _contexto;
     private readonly ILibroExistencias _existencias;
+    private readonly ICatalogoIvaEmpresa _iva;
     private readonly IContextoEmpresa _empresa;
 
-    public RepositorioProductos(CatalogoDbContext contexto, ILibroExistencias existencias, IContextoEmpresa empresa)
+    public RepositorioProductos(CatalogoDbContext contexto, ILibroExistencias existencias, ICatalogoIvaEmpresa iva, IContextoEmpresa empresa)
     {
+        _iva = iva;
         _contexto = contexto;
         _existencias = existencias;
         _empresa = empresa;
@@ -599,7 +656,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         }
 
         var stocks = await StocksAsync([producto.Id], ct).ConfigureAwait(false);
-        return ProductoDto.Desde(producto, stocks.GetValueOrDefault(producto.Id));
+        return ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false), stocks.GetValueOrDefault(producto.Id));
     }
 
     // El catálogo se comparte por grupo (filtro global); las existencias son por empresa y las lleva el
@@ -698,7 +755,8 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         }
 
         var stocks = await StocksAsync(productos.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
-        return productos.Select(p => ProductoDto.Desde(p, stocks.GetValueOrDefault(p.Id))).ToList();
+        var iva = await _iva.ObtenerAsync(ct).ConfigureAwait(false);
+        return productos.Select(p => ProductoDto.Desde(p, iva, stocks.GetValueOrDefault(p.Id))).ToList();
     }
 
     // Sin empresa activa (petición solo de grupo) no hay existencias que mostrar.
@@ -794,10 +852,7 @@ internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamil
         }
 
         var todas = await _contexto.Familias.ToListAsync(ct).ConfigureAwait(false);
-        var porId = todas.ToDictionary(f => f.Id);
-        var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
-            familia.CuentaVentas, familia.CuentaCompras, familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo);
+        return FamiliaDto.Desde(familia, todas.ToDictionary(f => f.Id));
     }
 }
 

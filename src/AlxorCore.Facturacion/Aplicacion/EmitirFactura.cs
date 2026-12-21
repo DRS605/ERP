@@ -624,6 +624,7 @@ internal static class ResolucionLineasFactura
             string? codigoIva = linea.CodigoIva;
             decimal? coste = linea.CosteUnitario;
             var esServicio = linea.Servicio;
+            var sinRecargo = false;
 
             if (linea.ProductoId is not null)
             {
@@ -634,6 +635,7 @@ internal static class ResolucionLineasFactura
                 }
 
                 esServicio |= producto.Tipo == AlxorCore.Catalogo.Dominio.TipoProducto.Servicio;
+                sinRecargo = producto.SinRecargo;
 
                 descripcion ??= producto.Nombre;
                 if (precio is null)
@@ -668,8 +670,9 @@ internal static class ResolucionLineasFactura
             var codigo = codigoIva ?? (string.IsNullOrWhiteSpace(ivaDefecto) ? Impuesto.IvaGeneral.Codigo : ivaDefecto!);
 
             // El recargo solo grava entregas de bienes sujetas y no exentas (art. 156 LIVA): ni servicios
-            // ni líneas sin cuota de IVA (exentas, ISP, no sujetas) lo llevan.
-            var aplicaRecargo = recargoEquivalencia && !esServicio;
+            // ni líneas sin cuota de IVA (exentas, ISP, no sujetas) lo llevan, ni los artículos que su ficha
+            // excluye (no son objeto del comercio habitual del cliente).
+            var aplicaRecargo = recargoEquivalencia && !esServicio && !sinRecargo;
             string codigoResuelto;
             decimal porcentaje;
             decimal porcentajeRecargo;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
@@ -122,20 +122,48 @@ describe("Pedido de compra con las condiciones del proveedor", () => {
     })));
   });
 
-  it("al facturar propone el IVA del régimen del proveedor", async () => {
+  it("al facturar enseña la base y la cuota de cada tipo antes de registrar", async () => {
     const pedido = {
       id: "pc2", estado: "Recibido", ejercicio: 2026, numero: 2, numeroCompleto: "PC2026/000002",
       proveedorId: "p2", proveedorTexto: "Maschinen GmbH", fecha: "2026-03-01", solicitudOrigenId: null, total: 1000, recibidoCompleto: true, gastoIds: [], hayQueFacturar: true,
       incoterm: "FCA", portes: "Debidos", transportistaId: null, transportistaNombre: null, observaciones: "Pedir con 2 semanas",
       lineas: [{ id: "l1", productoId: null, descripcion: "Torno", cantidad: 1, precioUnitario: 1000, importe: 1000, cantidadRecibida: 1, cantidadFacturada: 0, pendienteRecibir: 0 }],
     };
-    get.mockImplementation(respuesta({ "/compras/pedidos": [pedido] }));
+    get.mockImplementation(respuesta({
+      "/compras/pedidos": [pedido],
+      "/compras/pedidos/pc2/propuesta-factura": {
+        porcentajeIrpf: 0, base: 1000, cuota: 164.5,
+        impuestos: [
+          { codigoIva: "IVA21", nombre: "IVA general", porcentaje: 21, base: 700, cuota: 147 },
+          { codigoIva: "IVA10", nombre: "IVA reducido", porcentaje: 10, base: 175, cuota: 17.5 },
+          { codigoIva: "IVA0", nombre: "Exento", porcentaje: 0, base: 125, cuota: 0 },
+        ],
+      },
+      "/compras/pedidos/pc2/propuesta-factura?codigoIva=INTRA": { porcentajeIrpf: 0, base: 1000, cuota: 0, impuestos: [{ codigoIva: "INTRA", nombre: "Adquisición intracomunitaria", porcentaje: 0, base: 1000, cuota: 0 }] },
+    }));
+    post.mockResolvedValue({});
     montar(PedidosCompra);
     fireEvent.click(await screen.findByText("PC2026/000002"));
     expect(await screen.findByText("Pedir con 2 semanas")).toBeInTheDocument();
     expect(screen.getByText("FCA")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Facturar lo recibido"));
-    await screen.findByLabelText("IVA");
-    expect((screen.getByLabelText("IVA") as HTMLSelectElement).value).toBe("INTRA");
+    const iva = await screen.findByLabelText("IVA") as HTMLSelectElement;
+    expect(iva.selectedOptions[0].text).toBe("Según proveedor y artículos");
+    const tabla = await screen.findByRole("table", { name: "Impuestos de la factura" });
+    expect(within(tabla).getByRole("row", { name: /IVA general \(21%\)/ })).toHaveTextContent("147,00");
+    expect(within(tabla).getByRole("row", { name: /Total de la factura/ })).toHaveTextContent(/1\.?164,50/);
+    expect(screen.getByRole("note")).toHaveTextContent("3 gastos");
+    // La retención se descuenta tipo a tipo, como al registrar.
+    cambiar("IRPF (%)", "15");
+    expect(within(tabla).getByRole("row", { name: /Retención IRPF/ })).toHaveTextContent("150,00");
+    // Con un tipo fijado, todo va con él.
+    cambiar("IVA", "INTRA");
+    await waitFor(() => expect(screen.queryByRole("note")).not.toBeInTheDocument());
+    cambiar("IVA", "");
+    cambiar("IRPF (%)", "0");
+    await screen.findByRole("note");
+    fireEvent.click(screen.getByText("Registrar factura"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos/pc2/facturar", expect.objectContaining({ codigoIva: null, porcentajeIrpf: 0 })));
+    expect(await screen.findByText("Pedido facturado: 3 gastos, uno por tipo de IVA.")).toBeInTheDocument();
   });
 });

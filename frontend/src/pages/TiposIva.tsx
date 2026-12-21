@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { cantidad } from "../lib/format";
 import { useToast } from "../lib/toast";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-/** Las 14 clases de `ClaseIva` del servidor (Catálogo). */
+/** Las 15 clases de `ClaseIva` del servidor (Catálogo). */
 type Clase =
   | "Ordinario" | "Exento" | "NoSujeto" | "InversionSujetoPasivo" | "Importacion" | "Intracomunitario"
   | "Viajeros" | "BienesUsados" | "AgenciasViajes" | "OroInversion" | "CriterioCaja"
-  | "AgriculturaCompensacion" | "Exportacion" | "VentanillaUnicaOSS";
+  | "AgriculturaCompensacion" | "Exportacion" | "VentanillaUnicaOSS" | "Igic";
 
 const CLASES: { valor: Clase; etiqueta: string }[] = [
   { valor: "Ordinario", etiqueta: "Ordinario (repercute IVA)" },
@@ -25,6 +26,7 @@ const CLASES: { valor: Clase; etiqueta: string }[] = [
   { valor: "CriterioCaja", etiqueta: "Criterio de caja (repercute IVA)" },
   { valor: "AgriculturaCompensacion", etiqueta: "Agricultura · REAGP (compensación)" },
   { valor: "VentanillaUnicaOSS", etiqueta: "Ventanilla única · OSS (IVA de destino)" },
+  { valor: "Igic", etiqueta: "IGIC (Canarias)" },
 ];
 
 /** Las que NO llevan porcentaje desglosado (el servidor rechaza un % distinto de 0). */
@@ -58,16 +60,16 @@ const vacio: Form = { codigo: "", nombre: "", porcentaje: 0, recargoEquivalencia
 
 /**
  * ¿Lleva porcentaje? Igual que `ClaseIva.Repercute()` del servidor: Ordinario, Importación, Criterio de
- * caja, REAGP (compensación) y OSS. Una clase que esta pantalla no conozca conserva su porcentaje y
+ * caja, REAGP (compensación), OSS e IGIC. Una clase que esta pantalla no conozca conserva su porcentaje y
  * decide el servidor, en vez de ponerlo a 0 sin avisar.
  */
 function repercute(clase: string) {
   return !SIN_PORCENTAJE.has(clase);
 }
 
-/** Todas piden mención legal en la factura salvo el IVA ordinario y el de importación. */
+/** Todas piden mención legal en la factura salvo el IVA ordinario, el de importación y el IGIC. */
 function llevaMencion(clase: string) {
-  return clase !== "Ordinario" && clase !== "Importacion";
+  return clase !== "Ordinario" && clase !== "Importacion" && clase !== "Igic";
 }
 
 export function TiposIva() {
@@ -107,7 +109,7 @@ export function TiposIva() {
   async function guardar() {
     // Las clases sin repercusión no llevan porcentaje.
     const porcentaje = repercute(form.clase) ? Number(form.porcentaje) || 0 : 0;
-    const recargo = repercute(form.clase) ? Number(form.recargoEquivalencia) || 0 : 0;
+    const recargo = repercute(form.clase) && form.clase !== "Igic" ? Number(form.recargoEquivalencia) || 0 : 0;
     const cuerpo = {
       codigo: form.codigo,
       nombre: form.nombre,
@@ -129,10 +131,20 @@ export function TiposIva() {
     }
   }
 
+  async function anadirCanarias() {
+    try {
+      const nuevos = await api.post<TipoIva[]>("/tipos-iva/canarias");
+      toast(Array.isArray(nuevos) && nuevos.length ? `${nuevos.length} tipos del IGIC añadidos.` : "Los tipos del IGIC ya estaban.", "ok");
+      cargar();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se pudieron añadir.", "err");
+    }
+  }
+
   const columnas: Columna<TipoIva>[] = [
     { clave: "codigo", titulo: "Código", render: (t) => <strong className="mono">{t.codigo}</strong> },
     { clave: "nombre", titulo: "Nombre", render: (t) => t.nombre },
-    { clave: "pct", titulo: "%", numerica: true, render: (t) => (t.repercute ? `${t.porcentaje}%` : "—") },
+    { clave: "pct", titulo: "%", numerica: true, valor: (t) => t.porcentaje, render: (t) => (t.repercute ? `${cantidad(t.porcentaje)}%` : "—") },
     { clave: "clase", titulo: "Clase", filtro: "opciones", render: (t) => CLASES.find((c) => c.valor === t.clase)?.etiqueta ?? t.clase },
     { clave: "estado", titulo: "Estado", filtro: "opciones", render: (t) => (t.activo ? <span className="pill">Activo</span> : <span className="muted">Inactivo</span>) },
   ];
@@ -141,7 +153,10 @@ export function TiposIva() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Tipos de IVA</h1>
-        <button className="btn small" onClick={abrirNuevo}>+ Nuevo tipo</button>
+        <div style={{ display: "flex", gap: 8 }}>
+          {tipos && !tipos.some((t) => t.clase === "Igic") && <button className="btn small secondary" onClick={anadirCanarias}>Añadir tipos del IGIC (Canarias)</button>}
+          <button className="btn small" onClick={abrirNuevo}>+ Nuevo tipo</button>
+        </div>
       </div>
 
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
@@ -170,12 +185,14 @@ export function TiposIva() {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
                 <label htmlFor="t_pct">Porcentaje (%)</label>
-                <input id="t_pct" type="number" value={form.porcentaje} onChange={(e) => setForm({ ...form, porcentaje: Number(e.target.value) })} />
+                <input id="t_pct" type="number" step="0.01" min="0" value={form.porcentaje} onChange={(e) => setForm({ ...form, porcentaje: Number(e.target.value) })} />
               </div>
-              <div>
-                <label htmlFor="t_rec">Recargo equiv. (%)</label>
-                <input id="t_rec" type="number" value={form.recargoEquivalencia} onChange={(e) => setForm({ ...form, recargoEquivalencia: Number(e.target.value) })} />
-              </div>
+              {form.clase !== "Igic" && (
+                <div>
+                  <label htmlFor="t_rec">Recargo equiv. (%)</label>
+                  <input id="t_rec" type="number" step="0.01" min="0" value={form.recargoEquivalencia} onChange={(e) => setForm({ ...form, recargoEquivalencia: Number(e.target.value) })} />
+                </div>
+              )}
             </div>
           )}
           {llevaMencion(form.clase) && (

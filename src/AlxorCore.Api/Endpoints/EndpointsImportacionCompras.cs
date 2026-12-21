@@ -77,18 +77,9 @@ public static class EndpointsImportacionCompras
     /// </summary>
     private sealed record LineaFactura(string Ean, string Descripcion, decimal Cantidad, decimal Coste, string CodigoIva, ProductoDto? Producto, decimal Factor, decimal? PrecioVentaBase);
 
-    /// <summary>Porcentaje de IVA a partir del código del catálogo (IVA21…).</summary>
-    private static decimal PorcentajeDe(string codigoIva) => codigoIva switch
-    {
-        "IVA21" => 21m,
-        "IVA10" => 10m,
-        "IVA4" => 4m,
-        _ => 0m,
-    };
-
     private static async Task<IResult> FacturaProveedorAsync(
         ImportarFacturaPeticion peticion, IContextoEmpresa contexto, IConsultaProductos productos,
-        CrearProducto crear, ActualizarProducto actualizar, RegistrarMovimientoStock stock, RegistrarGasto gasto, CancellationToken ct)
+        CrearProducto crear, ActualizarProducto actualizar, RegistrarMovimientoStock stock, RegistrarGasto gasto, ICatalogoIvaEmpresa catalogoIva, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
         if (contexto.EmpresaId is null || contexto.GrupoId is null)
@@ -103,6 +94,8 @@ public static class EndpointsImportacionCompras
 
         var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 
+        var iva = await catalogoIva.ObtenerAsync(ct).ConfigureAwait(false);
+        var ivaGeneral = await catalogoIva.GeneralAsync(ct).ConfigureAwait(false);
         var lineas = new List<LineaFactura>();
         var mensajes = new List<string>();
         foreach (var f in filas)
@@ -111,7 +104,7 @@ public static class EndpointsImportacionCompras
             var descripcion = f.Campo("descripcion", "nombre", "articulo", "artículo", "producto", "concepto");
             var cantidad = ImportacionCsv.Numero(f.Campo("cantidad", "uds", "unidades", "cant"));
             var coste = ImportacionCsv.Numero(f.Campo("coste", "precio compra", "precio de compra", "importe", "neto"));
-            var codigoIva = ImportacionCsv.CodigoIva(f.Campo("iva", "tipo iva", "codigo iva", "% iva")) ?? "IVA21";
+            var ivaFichero = ImportacionCsv.CodigoIva(f.Campo("iva", "tipo iva", "codigo iva", "% iva"), iva);
             // Precio de venta opcional (PVP). No se usa el alias «precio» a secas para no chocar con el coste.
             var pvpTexto = f.Campo("pvp", "precio venta", "precio de venta", "precioventa", "p.v.p", "pvp venta");
             var pvp = string.IsNullOrWhiteSpace(pvpTexto) ? (decimal?)null : ImportacionCsv.Numero(pvpTexto);
@@ -127,18 +120,34 @@ public static class EndpointsImportacionCompras
                 cantidad = 1m;
             }
 
+            if (ivaFichero is not null && iva.ParaCompra(ivaFichero) is { EsFallo: true } ivaMalo)
+            {
+                mensajes.Add($"Fila {f.Numero}: {ivaMalo.Error.Mensaje}");
+                continue;
+            }
+
             var hallado = articulos.Buscar(ean);
             var factor = hallado?.Factor ?? 1m;
-            var codigoIvaEfectivo = hallado?.Producto.CodigoIva ?? codigoIva;
+
+            // El IVA de la factura es el que trae el fichero; sin él, el de compra del artículo. El PVP lleva el de venta.
+            var articulo = hallado?.Producto;
+            var ivaArticulo = articulo is null ? null : iva.DeCompra(articulo.CodigoIva, articulo.CodigoIvaCompra);
+            var codigoIva = ivaFichero ?? ivaArticulo ?? ivaGeneral;
+            if (ivaFichero is not null && ivaArticulo is not null && !string.Equals(ivaFichero, ivaArticulo, StringComparison.OrdinalIgnoreCase))
+            {
+                mensajes.Add($"Fila {f.Numero}: la factura trae {ivaFichero} y «{articulo!.Nombre}» se compra con {ivaArticulo}; se registra con {ivaFichero}.");
+            }
+
+            var ivaVenta = articulo?.PorcentajeIva ?? iva.Porcentaje(codigoIva);
             decimal? ventaBase = null;
             if (pvp is { } p && p > 0m)
             {
-                ventaBase = Math.Round((peticion.PreciosConIva ? p / (1 + (PorcentajeDe(codigoIvaEfectivo) / 100m)) : p) / factor, 4);
+                ventaBase = Math.Round((peticion.PreciosConIva ? p / (1 + (ivaVenta / 100m)) : p) / factor, 4);
             }
 
-            if (hallado is { Producto: var prod })
+            if (articulo is { } prod)
             {
-                lineas.Add(new LineaFactura(ean, prod.Nombre, cantidad, coste, prod.CodigoIva, prod, factor, ventaBase));
+                lineas.Add(new LineaFactura(ean, prod.Nombre, cantidad, coste, codigoIva, prod, factor, ventaBase));
             }
             else
             {
@@ -187,9 +196,12 @@ public static class EndpointsImportacionCompras
 
             if (producto is null)
             {
+                // Un tipo que solo se da en compras (importación) no sirve para vender: el artículo se vende al general.
+                var seVendeIgual = iva.ParaVenta(l.CodigoIva).EsCorrecto;
                 var datos = new DatosProducto(
                     Nombre: l.Descripcion, PrecioUnitario: l.PrecioVentaBase ?? 0m, Referencia: l.Ean, Tipo: TipoProducto.Bien,
-                    CodigoIva: l.CodigoIva, PrecioCompra: l.Coste, ControlarStock: true, CodigoBarras: CodigosBarras.EsGtin(l.Ean) ? l.Ean : null);
+                    CodigoIva: seVendeIgual ? l.CodigoIva : ivaGeneral, PrecioCompra: l.Coste, ControlarStock: true, CodigoBarras: CodigosBarras.EsGtin(l.Ean) ? l.Ean : null,
+                    CodigoIvaCompra: seVendeIgual ? null : l.CodigoIva);
                 var creado = await crear.EjecutarAsync(grupoId, empresaId, datos, ct).ConfigureAwait(false);
                 if (creado.EsFallo)
                 {
@@ -221,11 +233,11 @@ public static class EndpointsImportacionCompras
         var concepto = string.IsNullOrWhiteSpace(peticion.ProveedorTexto)
             ? "Factura de proveedor (importada)"
             : $"Factura de {peticion.ProveedorTexto!.Trim()}";
-        foreach (var (iva, baseImp) in baseporIva.Where(x => x.Value > 0m))
+        foreach (var (codigo, baseImp) in baseporIva.Where(x => x.Value > 0m))
         {
             // Un gasto por tipo de IVA, todos con el nº de la misma factura (el SII los agrupa en un registro).
             await gasto.EjecutarAsync(empresaId, new RegistrarGastoComando(
-                Concepto: concepto, BaseImponible: baseImp, ProveedorTexto: peticion.ProveedorTexto, CodigoIva: iva, Fecha: fecha,
+                Concepto: concepto, BaseImponible: baseImp, ProveedorTexto: peticion.ProveedorTexto, CodigoIva: codigo, Fecha: fecha,
                 NumeroFacturaProveedor: peticion.NumeroFactura, ProveedorNif: peticion.ProveedorNif), ct).ConfigureAwait(false);
         }
 

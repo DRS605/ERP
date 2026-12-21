@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -95,18 +96,24 @@ public enum ClaseIva
     /// llegan con el bloque fiscal; aquí se modela la repercusión del tipo indicado y su mención.
     /// </remarks>
     VentanillaUnicaOSS = 14,
+
+    /// <summary>
+    /// Impuesto General Indirecto Canario: grava las operaciones hechas en Canarias en lugar del IVA. Repercute su
+    /// porcentaje, pero no entra en los modelos ni en los libros de IVA. Sus códigos empiezan por IGIC.
+    /// </summary>
+    Igic = 15,
 }
 
 /// <summary>Utilidades de la clase de IVA.</summary>
 public static class ClaseIvaExtensiones
 {
     /// <summary>
-    /// ¿La clase repercute un porcentaje en la factura emitida (IVA ordinario, IVA de destino OSS, o
+    /// ¿La clase repercute un porcentaje en la factura emitida (IVA ordinario, IVA de destino OSS, IGIC o
     /// compensación a tanto alzado del REAGP)? Las clases exentas/no sujetas devuelven <c>false</c>.
     /// </summary>
     public static bool Repercute(this ClaseIva clase) =>
         clase is ClaseIva.Ordinario or ClaseIva.Importacion or ClaseIva.CriterioCaja
-            or ClaseIva.AgriculturaCompensacion or ClaseIva.VentanillaUnicaOSS;
+            or ClaseIva.AgriculturaCompensacion or ClaseIva.VentanillaUnicaOSS or ClaseIva.Igic;
 }
 
 /// <summary>
@@ -117,7 +124,7 @@ public static class ClaseIvaExtensiones
 /// </summary>
 public sealed class TipoIva : RaizAgregadoEmpresa<Guid>
 {
-    public const int LongitudMaximaCodigo = 15;
+    public const int LongitudMaximaCodigo = Impuesto.LongitudMaximaCodigo;
     public const int LongitudMaximaNombre = 100;
     public const int LongitudMaximaMencion = 300;
     public const decimal PorcentajeMaximo = 100m;
@@ -227,6 +234,14 @@ public sealed class TipoIva : RaizAgregadoEmpresa<Guid>
             return Error.Validacion("tipoiva.porcentaje_invalido", "El porcentaje no es válido.");
         }
 
+        // El prefijo IGIC es de la clase IGIC, en los dos sentidos: el código basta para saber qué impuesto lleva un documento.
+        if (Impuesto.EsIgic(codigo) != (clase == ClaseIva.Igic))
+        {
+            return clase == ClaseIva.Igic
+                ? Error.Validacion("tipoiva.igic_codigo", "El código de un tipo del IGIC tiene que empezar por IGIC (por ejemplo, IGIC7).")
+                : Error.Validacion("tipoiva.igic_clase", $"El código «{codigo}» empieza por IGIC: su clase tiene que ser IGIC.");
+        }
+
         // En las clases sin repercusión el porcentaje debe ser 0 (no se factura cuota desglosada).
         if (!clase.Repercute() && porcentaje != 0m)
         {
@@ -266,5 +281,21 @@ public sealed class TipoIva : RaizAgregadoEmpresa<Guid>
         ("CAJA21", "Criterio de caja (21%)", 21m, 5.2m, ClaseIva.CriterioCaja, "Régimen especial del criterio de caja (art. 163 decies y siguientes Ley 37/1992)."),
         ("REAGP12", "REAGP agrícola/forestal (comp. 12%)", 12m, 0m, ClaseIva.AgriculturaCompensacion, "Compensación a tanto alzado del régimen especial de la agricultura, ganadería y pesca (art. 130 Ley 37/1992)."),
         ("REAGP105", "REAGP ganadera/pesquera (comp. 10,5%)", 10.5m, 0m, ClaseIva.AgriculturaCompensacion, "Compensación a tanto alzado del régimen especial de la agricultura, ganadería y pesca (art. 130 Ley 37/1992)."),
+    };
+
+    /// <summary>
+    /// Tipos del IGIC que se añaden a una empresa que opera en Canarias (no se siembran solos). Son editables: si la norma
+    /// canaria cambia un tipo, se cambia en el catálogo.
+    /// </summary>
+    public static IReadOnlyList<(string Codigo, string Nombre, decimal Porcentaje, decimal Recargo, ClaseIva Clase, string? Mencion)> PredeterminadosCanarias { get; } = new[]
+    {
+        ("IGIC7", "IGIC general (7%)", 7m, 0m, ClaseIva.Igic, (string?)null),
+        ("IGIC3", "IGIC reducido (3%)", 3m, 0m, ClaseIva.Igic, null),
+        ("IGIC5", "IGIC reducido (5%)", 5m, 0m, ClaseIva.Igic, null),
+        ("IGIC1", "IGIC (1%)", 1m, 0m, ClaseIva.Igic, null),
+        ("IGIC0", "IGIC tipo cero (0%)", 0m, 0m, ClaseIva.Igic, null),
+        ("IGIC95", "IGIC incrementado (9,5%)", 9.5m, 0m, ClaseIva.Igic, null),
+        ("IGIC15", "IGIC incrementado (15%)", 15m, 0m, ClaseIva.Igic, null),
+        ("IGIC20", "IGIC especial (20%)", 20m, 0m, ClaseIva.Igic, null),
     };
 }

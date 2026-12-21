@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { cantidad, eurPrecio } from "../lib/format";
+import { esIgic } from "../lib/impuestos";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
@@ -85,7 +86,7 @@ export function Productos() {
       { clave: "familia", titulo: "Familia", filtro: "opciones", valor: (a) => a.familia ?? "", render: (a) => a.familia ?? "—" },
       { clave: "uso", titulo: "Uso", filtro: "opciones", valor: usoDe, render: usoDe },
       { clave: "venta", titulo: "Venta", numerica: true, valor: (a) => a.precioUnitario, render: (a) => eurPrecio(a.precioUnitario) },
-      { clave: "iva", titulo: "IVA", numerica: true, valor: (a) => a.porcentajeIva, render: (a) => `${a.porcentajeIva} %` },
+      { clave: "iva", titulo: "IVA", numerica: true, valor: (a) => a.porcentajeIva, render: (a) => `${esIgic(a.codigoIva) ? "IGIC " : ""}${cantidad(a.porcentajeIva)} %` },
       {
         clave: "margen",
         titulo: "Margen",

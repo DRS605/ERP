@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { SelectorIva } from "../components/SelectorIva";
+import { impuestosDeCompra, useImpuestos } from "../lib/impuestos";
 
 interface Recibida {
   id: string;
@@ -25,13 +27,6 @@ interface Recibida {
   motivoRechazo: string | null;
 }
 interface Proveedor { id: string; nombre: string; }
-interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
-const IVA_FALLBACK: Impuesto[] = [
-  { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
-  { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 },
-  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
-  { codigo: "IVA0", nombre: "Exento", porcentaje: 0 },
-];
 
 function estadoPill(e: string) {
   const t = e === "Contabilizada" || e === "Validada" ? "ok" : e === "Rechazada" ? "err" : "warn";
@@ -52,7 +47,8 @@ export function Recepcion() {
   const toast = useToast();
   const [lista, setLista] = useState<Recibida[] | null>(null);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [impuestos, setImpuestos] = useState<Impuesto[]>(IVA_FALLBACK);
+  const { impuestos, general } = useImpuestos();
+  const deCompra = useMemo(() => impuestosDeCompra(impuestos), [impuestos]);
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Recibida | null>(null);
   const [rev, setRev] = useState<Revision | null>(null);
@@ -63,7 +59,6 @@ export function Recepcion() {
   useEffect(cargar, [cargar]);
   useEffect(() => {
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
-    api.get<Impuesto[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
   }, []);
 
   function abrir(r: Recibida) {
@@ -73,7 +68,7 @@ export function Recepcion() {
       numeroFactura: r.numeroFactura ?? "",
       fechaFactura: r.fechaFactura ?? "",
       baseImponible: r.baseImponible != null ? String(r.baseImponible) : "",
-      codigoIva: r.codigoIva ?? "IVA21",
+      codigoIva: r.codigoIva ?? general,
       porcentajeIrpf: r.porcentajeIrpf != null ? String(r.porcentajeIrpf) : "0",
     });
     setSel(r);
@@ -180,9 +175,7 @@ export function Recepcion() {
                 </div>
                 <div>
                   <label htmlFor="r_iva">IVA</label>
-                  <select id="r_iva" value={rev.codigoIva} onChange={(e) => setRev({ ...rev, codigoIva: e.target.value })}>
-                    {impuestos.map((im) => (<option key={im.codigo} value={im.codigo}>{im.porcentaje}%</option>))}
-                  </select>
+                  <SelectorIva corto id="r_iva" valor={rev.codigoIva} opciones={deCompra} onCambio={(codigoIva) => setRev({ ...rev, codigoIva })} />
                 </div>
                 <div>
                   <label htmlFor="r_irpf">IRPF (%)</label>

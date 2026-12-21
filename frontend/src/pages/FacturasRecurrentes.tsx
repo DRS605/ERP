@@ -4,7 +4,8 @@ import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
-import { EditorLineasVenta, IVA_FALLBACK, lineaVentaVacia, lineasUtiles, type ImpuestoOpcion, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, conIvaGeneral, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { RegimenIvaCliente } from "../lib/tipos";
 
@@ -19,11 +20,12 @@ export function FacturasRecurrentes() {
   const [lista, setLista] = useState<Resumen[] | null>(null);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
-  const [impuestos, setImpuestos] = useState<ImpuestoOpcion[]>(IVA_FALLBACK);
   const [error, setError] = useState("");
   const [nuevo, setNuevo] = useState(false);
   const [cab, setCab] = useState({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoy(), fechaFin: "", porcentajeIrpf: "0" });
-  const [lineas, setLineas] = useState<LineaVenta[]>([{ ...lineaVentaVacia }]);
+  const { impuestos, general } = useImpuestos(nuevo);
+  const [lineas, setLineas] = useState<LineaVenta[]>([lineaNueva(general)]);
+  useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
   // Se muestra el IVA del régimen del cliente, pero la plantilla guarda el IVA de cada línea: el
   // régimen se aplica al emitir cada factura (si el cliente cambia de régimen, manda el vigente).
   const tiposIva = useTiposIvaEmpresa(nuevo);
@@ -36,7 +38,6 @@ export function FacturasRecurrentes() {
     cargar();
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<ImpuestoOpcion[]>("/impuestos").then((i) => setImpuestos(i.length ? i : IVA_FALLBACK)).catch(() => setImpuestos(IVA_FALLBACK));
   }, [cargar]);
 
   async function crear() {
@@ -49,7 +50,7 @@ export function FacturasRecurrentes() {
       lineas: utiles.map((l) => ({ cantidad: l.cantidad, descripcion: l.descripcion || null, precioUnitario: l.precioUnitario, codigoIva: l.codigoIva, porcentajeDescuento: l.descuento, productoId: l.productoId || null })),
     }).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setNuevo(false); setCab({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoy(), fechaFin: "", porcentajeIrpf: "0" }); setLineas([{ ...lineaVentaVacia }]);
+    setNuevo(false); setCab({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoy(), fechaFin: "", porcentajeIrpf: "0" }); setLineas([lineaNueva(general)]);
     toast("Factura recurrente creada.", "ok"); cargar();
   }
   async function cambiarEstado(r: Resumen) {
