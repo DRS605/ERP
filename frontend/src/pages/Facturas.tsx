@@ -6,7 +6,7 @@ import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
-import { codigoIvaEfectivo } from "../components/EditorLineasVenta";
+import { codigoIvaEfectivo, productosDeVenta } from "../components/EditorLineasVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 
 interface LineaForm {
@@ -67,6 +67,7 @@ interface Producto {
   precioUnitario: number;
   codigoIva: string;
   tipo?: string;
+  seVende?: boolean;
 }
 interface Impuesto {
   codigo: string;
@@ -587,7 +588,7 @@ export function Facturas() {
                   {productos.length > 0 && (
                     <select value={l.productoId} onChange={(e) => elegirProducto(i, e.target.value)} style={{ marginBottom: 4, fontSize: 12.5 }}>
                       <option value="">Artículo libre…</option>
-                      {productos.map((p) => (<option key={p.id} value={p.id}>{p.referencia ? `${p.referencia} · ` : ""}{p.nombre}</option>))}
+                      {productosDeVenta(productos, l.productoId).map((p) => (<option key={p.id} value={p.id}>{p.referencia ? `${p.referencia} · ` : ""}{p.nombre}</option>))}
                     </select>
                   )}
                   <input aria-label="Descripción" value={l.descripcion} onChange={(e) => setLinea(i, { descripcion: e.target.value })} />

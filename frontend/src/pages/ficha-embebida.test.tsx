@@ -14,6 +14,7 @@ vi.mock("../lib/auth", () => ({ useAuth: () => ({ autenticado: auth.autenticado 
 
 import { FichaEmbebida } from "./FichaEmbebida";
 import { ProveedorToast } from "../lib/toast";
+import { ARTICULO } from "../lib/articulos.fixture";
 
 const CLIENTE = {
   id: "c1", codigo: "12", nombre: "Mercados Levante SA", nombreComercial: null, nifFiscal: "A58818501", nifIva: null, email: "compras@levante.es",
@@ -128,8 +129,17 @@ describe("Ficha embebida en la interfaz clásica", () => {
     expect(marco.avisar).toHaveBeenCalledWith("cerrada", { mensaje: undefined, id: undefined });
   });
 
+  it("abre la ficha de un artículo y la copia de otro", async () => {
+    get.mockImplementation((r: string) => (r === "/productos/p1" ? Promise.resolve(ARTICULO) : respuesta(r)));
+    abrir("/ficha/articulo/p1");
+    expect(await screen.findByRole("heading", { name: "Libro técnico" })).toBeInTheDocument();
+    cleanup();
+    abrir("/ficha/articulo/nuevo?copia=p1");
+    await waitFor(() => expect((document.getElementById("ar_nombre") as HTMLInputElement | null)?.value).toBe("Libro técnico (copia)"));
+  });
+
   it("una entidad que no es cliente ni proveedor no existe", async () => {
-    abrir("/ficha/articulo/a1");
+    abrir("/ficha/tractor/a1");
     expect(await screen.findByRole("alert")).toHaveTextContent("Esta ficha no existe.");
     expect(get).not.toHaveBeenCalled();
   });

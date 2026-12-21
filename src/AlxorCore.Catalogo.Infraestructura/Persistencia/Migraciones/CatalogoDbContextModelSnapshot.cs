@@ -310,6 +310,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Alias")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("alias");
+
                     b.Property<decimal?>("Alto")
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("alto");
@@ -317,6 +322,12 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal?>("Ancho")
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("ancho");
+
+                    b.Property<string>("Clase")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("clase");
 
                     b.Property<string>("CodigoBarras")
                         .HasMaxLength(20)
@@ -341,6 +352,16 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("DescripcionCorta")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("descripcion_corta");
 
                     b.Property<bool>("EsCompuesto")
                         .HasColumnType("boolean")
@@ -391,6 +412,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
+
                     b.Property<string>("PaisOrigen")
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)")
@@ -427,9 +453,22 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("proveedor_habitual_id");
 
                     b.Property<string>("Referencia")
+                        .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("referencia");
+
+                    b.Property<bool>("SeCompra")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("se_compra");
+
+                    b.Property<bool>("SeVende")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("se_vende");
 
                     b.Property<string>("Seguimiento")
                         .IsRequired()
@@ -450,6 +489,12 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,3)")
                         .HasDefaultValue(0m)
                         .HasColumnName("stock_seguridad");
+
+                    b.Property<bool>("TieneImagen")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("tiene_imagen");
 
                     b.Property<string>("Tipo")
                         .IsRequired()
@@ -697,6 +742,36 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("tipo_iva", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Infraestructura.FilaImagenArticulo", b =>
+                {
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<byte[]>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("contenido");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("TipoContenido")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo_contenido");
+
+                    b.HasKey("ProductoId");
+
+                    b.ToTable("imagen_articulo", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Producto", b =>
                 {
                     b.OwnsMany("AlxorCore.Catalogo.Dominio.AtributoVariante", "Atributos", b1 =>
@@ -808,6 +883,15 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Navigation("Componentes");
 
                     b.Navigation("Proveedores");
+                });
+
+            modelBuilder.Entity("AlxorCore.Catalogo.Infraestructura.FilaImagenArticulo", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

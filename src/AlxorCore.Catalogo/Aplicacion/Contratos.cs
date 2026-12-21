@@ -49,7 +49,17 @@ public sealed record ProductoDto(
     string? Fabricante = null,
     int PlazoEntregaDias = 0,
     decimal StockSeguridad = 0m,
-    IReadOnlyList<ProveedorArticuloDto>? Proveedores = null)
+    IReadOnlyList<ProveedorArticuloDto>? Proveedores = null,
+    ClaseArticulo Clase = ClaseArticulo.Mercaderia,
+    string? DescripcionCorta = null,
+    string? Descripcion = null,
+    string? Alias = null,
+    string? Observaciones = null,
+    bool SeVende = true,
+    bool SeCompra = true,
+    bool TieneImagen = false,
+    DateTimeOffset? CreadoEn = null,
+    DateTimeOffset? ActualizadoEn = null)
 {
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
@@ -64,7 +74,8 @@ public sealed record ProductoDto(
             p.ProductoPadreId, p.EsPlantilla, p.ResumenVariante, p.Familia, p.FamiliaId, p.ActividadNegocioId, p.StockMinimo, p.StockMaximo,
             p.PesoNeto, p.PesoBruto, p.Alto, p.Ancho, p.Fondo, p.PaisOrigen, p.CodigoIntrastat, p.CodigoBarras, p.Marca, p.Fabricante,
             p.PlazoEntregaDias, p.StockSeguridad,
-            p.Proveedores.Select(pr => new ProveedorArticuloDto(pr.ProveedorId, pr.PrecioCompra, pr.PlazoEntregaDias, pr.ReferenciaProveedor, pr.Preferente, pr.CantidadMinima)).ToList());
+            p.Proveedores.Select(pr => new ProveedorArticuloDto(pr.ProveedorId, pr.PrecioCompra, pr.PlazoEntregaDias, pr.ReferenciaProveedor, pr.Preferente, pr.CantidadMinima)).ToList(),
+            p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra, p.TieneImagen, p.CreadoEn, p.ActualizadoEn);
     }
 }
 
@@ -107,17 +118,42 @@ public interface IRepositorioProductos
     Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Producto producto);
+
+    void Eliminar(Producto producto);
+
+    /// <summary>Nombre del artículo del grupo que ya tiene ese código (sin distinguir mayúsculas), salvo <paramref name="excluir"/>; null si ninguno.</summary>
+    Task<string?> NombreConCodigoAsync(Guid grupoId, string codigo, Guid? excluir, CancellationToken ct = default);
+
+    /// <summary>Siguiente código libre del grupo con ese prefijo (véase <see cref="CodigosArticulo.Siguiente"/>).</summary>
+    Task<string> SiguienteCodigoAsync(Guid grupoId, string prefijo, CancellationToken ct = default);
+
+    Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default);
+
+    Task<ImagenArticulo?> ImagenAsync(Guid productoId, CancellationToken ct = default);
+
+    Task GuardarImagenAsync(Guid productoId, ImagenArticulo imagen, CancellationToken ct = default);
+
+    Task QuitarImagenAsync(Guid productoId, CancellationToken ct = default);
 }
 
 /// <summary>
 /// Filtros de búsqueda de productos en servidor (todos opcionales). <paramref name="Texto"/> busca en
-/// el nombre y la referencia; <paramref name="FamiliaId"/> filtra por familia del catálogo.
+/// nombre, código, alias, descripción corta y código de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo.
 /// </summary>
 public sealed record FiltroProductos(
     string? Texto = null,
     Guid? FamiliaId = null,
     bool IncluirInactivos = false,
-    IReadOnlyCollection<Guid>? ActividadesPermitidas = null);
+    IReadOnlyCollection<Guid>? ActividadesPermitidas = null,
+    UsoArticulo? Uso = null,
+    ClaseArticulo? Clase = null);
+
+/// <summary>En qué documentos se ofrece un artículo: los de venta solo ven lo que se vende; los de compra, lo que se compra.</summary>
+public enum UsoArticulo
+{
+    Venta = 1,
+    Compra = 2,
+}
 
 /// <summary>Consultas de lectura de productos (las usan la API y Facturación).</summary>
 public interface IConsultaProductos
@@ -136,6 +172,9 @@ public interface IConsultaProductos
 public interface IRepositorioHistoricoPrecios
 {
     void Agregar(HistoricoPrecio historico);
+
+    /// <summary>Borra el histórico de un artículo que se elimina (no tiene sentido sin él).</summary>
+    Task EliminarDeProductoAsync(Guid productoId, CancellationToken ct = default);
 }
 
 /// <summary>Consulta del histórico de precios de un producto.</summary>

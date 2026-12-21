@@ -131,12 +131,15 @@ public sealed class CrearPedidoVenta
     private readonly PropuestaTransportista _propuestaTransportista;
     private readonly AlxorCore.Catalogo.Aplicacion.IIvaPorClase _ivaPorClase;
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
+    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
 
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
-        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva)
+        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva,
+        AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null)
     {
+        _productos = productos;
         _propuestaTransportista = propuestaTransportista;
         _ivaPorClase = ivaPorClase;
         _resolverIva = resolverIva;
@@ -250,6 +253,12 @@ public sealed class CrearPedidoVenta
         if (!cliente.Activo)
         {
             return Resultado.Fallo<PedidoVentaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+        }
+
+        if (_productos is not null
+            && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (comando.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(articulo);
         }
 
         if (cliente.EsPotencial)

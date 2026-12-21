@@ -11,14 +11,40 @@ altere las facturas ya emitidas. `GET /impuestos` los expone.
 
 ## Productos
 
-`Producto` { Referencia (opcional), Nombre, Tipo (Bien/Servicio), **PrecioUnitario** (venta),
-**PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, CodigoIva por defecto (validado contra el
+`Producto` { **Referencia** (el código: obligatorio y único en el grupo), Nombre, **Clase**, Tipo (Bien/Servicio),
+DescripcionCorta (40), Descripcion (comercial), Alias, Observaciones (internas), **SeVende**, **SeCompra**,
+TieneImagen, **PrecioUnitario** (venta), **PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, CodigoIva por defecto (validado contra el
 catálogo), Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; referencia opcional a
 Terceros), **FamiliaId** (familia/categoría opcional del artículo, ver más abajo; usada por las reglas
-de contabilización para elegir la cuenta de ingreso/gasto), Activo }. Multiempresa (RLS por empresa).
+de contabilización para elegir la cuenta de ingreso/gasto), ActividadNegocioId, Activo }. El catálogo es del **grupo**: lo
+comparten sus empresas (RLS por grupo); las existencias son de cada empresa.
+
+### Código, clase y usos
+
+- **Código**: hasta 40 caracteres, único en el grupo sin distinguir mayúsculas (`ux_producto_grupo_codigo`). Si no se
+  escribe, toma el siguiente número libre (`GET /productos/siguiente-codigo`); una variante, el del padre con un número
+  (`CAM-0001`). Repetido → 409 `producto.codigo_duplicado`. La migración `ArticuloIdentificacion` numeró los artículos
+  sin código y distinguió los repetidos con un sufijo (`-2`, `-3`…) en los más recientes.
+- **Clase** (`ClaseArticulo`): Mercaderia, ProductoTerminado, Semielaborado, MateriaPrima, Envase, Servicio, Otros. La
+  naturaleza fiscal (`Tipo`) sale de ella: solo el servicio es prestación de servicios.
+- **Usos**: un artículo que no se vende no se ofrece en presupuestos, pedidos de venta, facturas, facturas recurrentes ni
+  tickets; uno que no se compra, en pedidos de compra. La API también lo comprueba al crear el documento
+  (`ArticuloEnDocumento`), igual que con los artículos de baja. No se comprueba al convertir un presupuesto en pedido, al
+  facturar un pedido ya hecho ni en las rectificativas: lo pedido se puede terminar.
+- **Imagen**: PNG, JPEG o WebP de hasta 1 MB, en la tabla aparte `imagen_articulo`, para que las listas no la carguen.
+- **Baja y borrado**: la baja lo saca de los documentos nuevos y conserva su histórico; se puede reactivar. Eliminar solo
+  borra lo que no se ha usado en ninguna empresa del grupo (`ComprobadorUso`); si no, 409 `producto.en_uso`.
+
+### Ficha y lista
+
+La ficha React (`FichaArticulo`) es la única, también en la interfaz clásica, que la abre en su marco
+(`/app/ficha/articulo/{id|nuevo}[?copia={id}]`). Pestañas: Datos (con imagen), Precios (margen, PVP con IVA, histórico),
+Unidades y logística, Almacén (no en los servicios), Proveedores, Composición, Variantes, Datos adicionales y Notas.
+**Duplicar** abre un alta con todo lo del original menos su código, su código de barras, su imagen y sus datos adicionales.
+La lista busca por código, nombre, alias, descripción corta y código de barras, y filtra por uso, familia, clase y bajas.
 
 El **Tipo** decide si una venta del artículo lleva recargo de equivalencia (solo los bienes; ver
-`facturacion.md`). Las dos interfaces lo muestran y proponen «Bien» al crear; la importación CSV toma
+`facturacion.md`). La importación CSV toma
 «Bien» salvo que la columna `tipo` diga «servicio». La migración `ArticulosFisicosComoBien` reclasificó
 como bien los artículos que la interfaz clásica había guardado como servicio y tienen rasgos de
 mercancía (control de stock, lote o serie, peso, código Intrastat o de barras, movimientos de stock).
@@ -86,10 +112,10 @@ líneas trazadas y lo propaga a la entrada de almacén.
 Un artículo puede ser **compuesto** (`EsCompuesto`): se fabrica a partir de otros mediante una
 **lista de materiales** (`Componentes`), donde cada componente es otro artículo con una cantidad (en
 la unidad base del componente) por unidad del compuesto. Reglas: al menos un componente, cantidades
-`> 0`, sin autorreferencia ni componentes repetidos. El dominio ofrece `Explosionar(cantidad)` (qué y
+`> 0`, sin autorreferencia ni componentes repetidos, ni composiciones circulares a cualquier nivel
+(`composicion.circular`). El dominio ofrece `Explosionar(cantidad)` (qué y
 cuánto hace falta para fabricar N unidades) y las consultas calculan el **escandallo** (coste
-agregado = Σ coste_componente × cantidad). Esta lista de materiales es la base del futuro módulo de
-**producción**: el módulo **Inventario** ya la usa en el **montaje** (`/inventario/montaje`), que
+agregado = Σ coste_componente × cantidad). Se edita en la pestaña Composición de la ficha. El módulo **Inventario** ya la usa en el **montaje** (`/inventario/montaje`), que
 consume los componentes del almacén y da entrada del artículo compuesto de forma atómica.
 
 ### Variantes de artículo
@@ -172,11 +198,17 @@ pedido usa ese proveedor y su precio, de modo que se encarga a quien más convie
 |---|---|---|---|
 | `GET` | `/impuestos` | JWT | Tipos de IVA disponibles. |
 | `GET` | `/productos` | JWT + empresa | Lista de productos activos. |
-| `GET` | `/productos/buscar` | JWT + empresa | Búsqueda paginada: `texto` (nombre/referencia), `familiaId`, `incluirInactivos`, `pagina`, `tamanoPagina`. |
+| `GET` | `/productos/buscar` | JWT + empresa | Búsqueda paginada: `texto` (nombre, código, alias, descripción corta o código de barras), `familiaId`, `clase`, `uso` (`Venta`\|`Compra`), `incluirInactivos`, `pagina`, `tamanoPagina`. |
 | `GET` | `/productos/{id}` | JWT + empresa | Obtiene un producto. |
 | `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto. |
 | `POST` | `/productos` | permiso `producto.gestionar` | Crea un producto. **201** |
 | `PUT` | `/productos/{id}` | permiso `producto.gestionar` | Actualiza un producto. |
+| `GET` | `/productos/siguiente-codigo` | JWT + empresa | Código que tomaría un alta sin código (`prefijo` opcional). |
+| `POST` | `/productos/{id}/baja` · `/reactivar` | permiso `producto.gestionar` | Da de baja o reactiva. |
+| `DELETE` | `/productos/{id}` | permiso `producto.gestionar` | Elimina si no se ha usado; si no, **409** `producto.en_uso`. |
+| `GET` · `PUT` · `DELETE` | `/productos/{id}/imagen` | JWT + empresa · permiso `producto.gestionar` | Imagen del artículo (`PUT` con `base64`). |
+| `GET` · `PUT` | `/productos/{id}/composicion` | JWT + empresa · permiso `producto.gestionar` | Lista de materiales y escandallo. |
+| `GET` · `POST` | `/productos/{id}/variantes` | JWT + empresa · permiso `producto.gestionar` | Variantes del artículo. |
 | `GET` | `/productos/{id}/stock` | JWT + empresa | Histórico de movimientos de stock. |
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |
 | `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
@@ -193,7 +225,7 @@ La importación CSV admite una columna opcional de **precio de compra** (`precio
 
 ## Persistencia
 
-Esquema **`catalogo`**, tablas `producto`, `familia` e `historico_precio` (más `existencia_simple` y
+Esquema **`catalogo`**, tablas `producto`, `familia` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
 `movimiento_stock`, archivo de solo lectura). El repositorio ofrece escritura (`IRepositorioProductos`,
 `IRepositorioFamilias`, `IRepositorioHistoricoPrecios`) y consultas (`IConsultaProductos`,
 `IConsultaFamilias`, `IConsultaHistoricoPrecios`), que consumen **Facturación** e **Informes**. El stock
@@ -251,7 +283,7 @@ Además de precio, IVA, unidades y stock, el artículo guarda su **ficha logíst
 
 Son campos del propio `Producto` (aditivos, se normalizan: país a ISO-2, textos recortados, valores no
 positivos → nulos). Migración `ArticuloLogistica`. API: viajan en `DatosProducto`/`ProductoDto`
-(mismo `POST`/`PUT /productos`). UI: sección desplegable **«Logística y comercio exterior»** en la
+(mismo `POST`/`PUT /productos`). UI: pestaña **«Unidades y logística»** de la
 ficha del artículo. Tests: unitarios de normalización e integración de alta y relectura.
 
 ## Catálogo de características (ejes de variante)

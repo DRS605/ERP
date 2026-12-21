@@ -1545,6 +1545,15 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   de terceros en verde). Estudio de los parámetros de Hispatec en `docs/modulos/parametros.md`.
   **Pendiente de commit.**
 
+### Artículos y familias (módulo 2 de la auditoría)
+
+- **A1 Ficha del artículo completa** — código obligatorio y único por grupo con autonumeración, clase, descripción corta y
+  comercial, alias, observaciones, usos (se vende / se compra), imagen, baja / reactivar / eliminar; los documentos solo
+  ofrecen y aceptan lo que se vende o se compra; composición editable sin ciclos; ficha React con pestañas en las dos
+  interfaces (retirado el modal clásico) y «Duplicar». Migración `ArticuloIdentificacion`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A2 unidades y códigos de barras · A3 fiscal y contabilización · A4 familias · A5 proveedores · A6 tarifas ·
+  A7 logística, lotes y almacén · A8 informes y procesos masivos.
+
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 
 ## Recordatorios de proceso

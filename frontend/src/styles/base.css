@@ -1181,6 +1181,14 @@ fieldset.ficha-campos {
 .acciones-lista .buscador {
   min-width: 200px;
 }
+/* Filtros en su propia línea, bajo el título, cuando no caben junto a las acciones. */
+.filtros-lista {
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+.filtros-lista .buscador {
+  flex: 0 1 340px;
+}
 .acciones-lista .btn {
   white-space: nowrap;
 }
@@ -2283,4 +2291,25 @@ button.enlace {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+/* Imagen de la ficha del artículo. */
+.imagen-articulo .marco-imagen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+}
+.imagen-articulo .marco-imagen img {
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+.tabla-atributos {
+  max-width: 520px;
 }

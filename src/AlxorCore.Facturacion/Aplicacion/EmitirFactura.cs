@@ -228,6 +228,13 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
         }
 
+        // Igual con los artículos: en una factura nueva solo los que se venden y no están de baja.
+        if (comando.PedidoOrigenId is null
+            && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, comando.Lineas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<FacturaDto>(articulo);
+        }
+
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));

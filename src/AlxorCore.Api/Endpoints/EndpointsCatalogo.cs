@@ -30,8 +30,47 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/buscar", BuscarAsync)
-            .WithSummary("Busca productos con filtros (texto, familia, incluir inactivos) y paginación.")
+            .WithSummary("Busca artículos por nombre, código, alias, descripción corta o código de barras, con filtros (familia, clase, uso venta/compra, incluir de baja) y paginación.")
             .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapGet("/siguiente-codigo", async (string? prefijo, IContextoEmpresa contexto, IRepositorioProductos repositorio, CancellationToken ct) =>
+                contexto.GrupoId is { } grupoId
+                    ? Results.Ok(new SiguienteCodigoDto(await repositorio.SiguienteCodigoAsync(grupoId, prefijo?.Trim() ?? "", ct).ConfigureAwait(false)))
+                    : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")))
+            .WithSummary("Código que tomará el siguiente artículo que se dé de alta sin código (con el prefijo indicado, si lo hay).")
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapPost("/{id:guid}/baja", async (Guid id, BajasArticulos caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoAsync(id, false, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja el artículo: deja de ofrecerse en documentos nuevos y conserva su histórico.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        productos.MapPost("/{id:guid}/reactivar", async (Guid id, BajasArticulos caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoAsync(id, true, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Vuelve a dar de alta un artículo dado de baja.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        productos.MapDelete("/{id:guid}", async (Guid id, BajasArticulos caso, CancellationToken ct) =>
+                (await caso.EliminarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Elimina el artículo si no se ha usado en ninguna empresa del grupo; si figura en documentos, existencias, tarifas, composiciones o variantes responde 409 producto.en_uso (se puede dar de baja).")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        productos.MapGet("/{id:guid}/imagen", async (Guid id, ImagenesArticulo caso, CancellationToken ct) =>
+                await caso.ObtenerAsync(id, ct).ConfigureAwait(false) is { } imagen
+                    ? Results.File(imagen.Contenido, imagen.TipoContenido)
+                    : Results.NotFound())
+            .WithSummary("Imagen del artículo (PNG, JPEG o WebP); 404 si no tiene.")
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapPut("/{id:guid}/imagen", async (Guid id, PeticionImagenArticulo peticion, ImagenesArticulo caso, CancellationToken ct) =>
+                (await caso.PonerAsync(id, peticion.Base64, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Pone o cambia la imagen del artículo (Base64, se admite el prefijo data:). PNG, JPEG o WebP de hasta 1 MB.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        productos.MapDelete("/{id:guid}/imagen", async (Guid id, ImagenesArticulo caso, CancellationToken ct) =>
+                (await caso.QuitarAsync(id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Quita la imagen del artículo.")
+            .RequierePermiso(Permisos.ProductoGestionar);
 
         productos.MapGet("/{id:guid}", ObtenerAsync)
             .WithSummary("Obtiene un producto.")
@@ -405,7 +444,7 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
-        string? texto, Guid? familiaId, bool? incluirInactivos, int? pagina, int? tamanoPagina, CancellationToken ct)
+        string? texto, Guid? familiaId, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -413,7 +452,7 @@ public static class EndpointsCatalogo
         }
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
-        var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas);
+        var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
     }
 
@@ -525,3 +564,9 @@ public static class EndpointsCatalogo
 
 /// <summary>Una clave de retención de IRPF del catálogo legal.</summary>
 public sealed record ClaveRetencionDto(string Codigo, string Clave, string Subclave, int Modelo, string Nombre);
+
+/// <summary>Código que tomará el siguiente artículo sin código.</summary>
+public sealed record SiguienteCodigoDto(string Codigo);
+
+/// <summary>Imagen del artículo en Base64 (con o sin prefijo «data:»).</summary>
+public sealed record PeticionImagenArticulo(string? Base64);

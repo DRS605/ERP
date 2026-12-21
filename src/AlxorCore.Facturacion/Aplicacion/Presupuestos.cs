@@ -111,6 +111,11 @@ public sealed class CrearPresupuesto
             return Resultado.Fallo<PresupuestoDto>(regimen.Error);
         }
 
+        if (await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (datos.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(articulo);
+        }
+
         var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct, empresaId: empresaId, resolverIva: _resolverIva, ivaRegimen: regimen.Valor).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
@@ -182,6 +187,12 @@ public sealed class ActualizarPresupuesto
         if (regimen.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(regimen.Error);
+        }
+
+        // Un borrador se sigue construyendo: lo que se le pone ha de poder venderse.
+        if (await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (datos.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(articulo);
         }
 
         var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct, empresaId: presupuesto.EmpresaId, resolverIva: _resolverIva, ivaRegimen: regimen.Valor).ConfigureAwait(false);

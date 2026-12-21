@@ -27,6 +27,7 @@ public static class TiposRegistro
     public const string Comercial = "comercial";
     public const string Transportista = "transportista";
     public const string Agricultor = "agricultor";
+    public const string Articulo = "articulo";
 }
 
 /// <summary>Reglas comunes para eliminar un maestro: solo si no se ha usado; si se ha usado, se da de baja.</summary>

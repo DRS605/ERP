@@ -202,6 +202,11 @@ public sealed class CrearFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
         }
 
+        if (await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, datos.Lineas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<FacturaRecurrenteDto>(articulo);
+        }
+
         // Una recurrente es una serie de facturas: no se programa a un cliente bloqueado para facturarle.
         if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.FacturasVenta, null, ct).ConfigureAwait(false) is { } bloqueo)
         {

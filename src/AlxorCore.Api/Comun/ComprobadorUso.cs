@@ -77,6 +77,33 @@ public static class ReferenciasRegistros
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
             ],
+            [TiposRegistro.Articulo] =
+            [
+                ("facturacion.linea_factura.producto_id", "facturas"),
+                ("facturacion.linea_albaran_venta.producto_id", "albaranes de venta"),
+                ("facturacion.linea_pedido_venta.producto_id", "pedidos de venta"),
+                ("facturacion.linea_presupuesto.producto_id", "presupuestos"),
+                ("facturacion.linea_recurrente.producto_id", "facturas periódicas"),
+                ("compras.linea_pedido.producto_id", "pedidos de compra"),
+                ("compras.linea_albaran.producto_id", "albaranes de compra"),
+                ("contabilidad.documento_pendiente.producto_id", "documentos pendientes de contabilizar"),
+                ("inventario.movimiento_inventario.producto_id", "movimientos de almacén"),
+                ("inventario.existencia.producto_id", "existencias en almacén"),
+                ("inventario.lote.producto_id", "lotes"),
+                ("inventario.partida.producto_id", "partidas de trazabilidad"),
+                ("inventario.reserva_stock.producto_id", "reservas de stock"),
+                ("inventario.linea_recuento.producto_id", "recuentos de inventario"),
+                ("inventario.ubicacion_defecto.producto_id", "ubicaciones por defecto"),
+                ("inventario.clasificacion.producto_origen_id", "clasificaciones (como producto de origen)"),
+                ("inventario.linea_clasificacion.producto_destino_id", "clasificaciones (como producto resultante)"),
+                ("produccion.orden_fabricacion.producto_id", "órdenes de fabricación"),
+                ("produccion.componente_plan.componente_id", "planes de fabricación (como componente)"),
+                ("catalogo.componente_articulo.componente_id", "artículos compuestos que lo llevan como componente"),
+                ("catalogo.producto.producto_padre_id", "variantes (elimínalas antes)"),
+                ("catalogo.precio_tarifa.producto_id", "precios en tarifas"),
+                ("catalogo.movimiento_stock.producto_id", "movimientos de stock anteriores"),
+                ("catalogo.existencia_simple.producto_id", "movimientos de stock anteriores"),
+            ],
         };
 
     /// <summary>
@@ -93,6 +120,12 @@ public static class ReferenciasRegistros
         // Los vehículos y conductores del transportista van con él.
         "terceros.transportista_vehiculo.transportista_id",
         "terceros.transportista_conductor.transportista_id",
+        // Su composición, atributos de variante, proveedores, histórico de precios e imagen van con el artículo.
+        "catalogo.componente_articulo.producto_id",
+        "catalogo.atributo_variante.producto_id",
+        "catalogo.proveedor_articulo.producto_id",
+        "catalogo.historico_precio.producto_id",
+        "catalogo.imagen_articulo.producto_id",
     ];
 }
 

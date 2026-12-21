@@ -68,6 +68,8 @@ public static class RegistroServicios
         servicios.AddScoped<DefinirComposicion>();
         servicios.AddScoped<ObtenerComposicion>();
         servicios.AddScoped<CrearVariante>();
+        servicios.AddScoped<BajasArticulos>();
+        servicios.AddScoped<ImagenesArticulo>();
         servicios.AddScoped<ListarVariantes>();
         servicios.AddScoped<ListarHistoricoPrecios>();
         servicios.AddScoped<RegistrarMovimientoStock>();

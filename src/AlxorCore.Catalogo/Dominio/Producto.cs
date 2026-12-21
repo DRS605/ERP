@@ -15,6 +15,35 @@ public enum TipoProducto
     Servicio = 2,
 }
 
+/// <summary>
+/// Clase del artículo: qué es para la empresa. Decide su naturaleza fiscal (<see cref="TipoProducto"/>: solo
+/// <see cref="Servicio"/> es prestación de servicios) y, en Contabilidad, a qué grupo de cuentas va (mercaderías,
+/// materias primas, envases, productos terminados, servicios).
+/// </summary>
+public enum ClaseArticulo
+{
+    /// <summary>Se compra y se vende sin transformarlo.</summary>
+    Mercaderia = 1,
+
+    /// <summary>Lo fabrica la empresa para venderlo.</summary>
+    ProductoTerminado = 2,
+
+    /// <summary>Fabricado por la empresa para seguir transformándolo o venderlo.</summary>
+    Semielaborado = 3,
+
+    /// <summary>Se compra para transformarlo o consumirlo en la fabricación.</summary>
+    MateriaPrima = 4,
+
+    /// <summary>Envases y embalajes (cajas, palés, bandejas).</summary>
+    Envase = 5,
+
+    /// <summary>Prestación de servicios (portes, mano de obra, cuotas): sin existencias.</summary>
+    Servicio = 6,
+
+    /// <summary>Otros aprovisionamientos (repuestos, material de oficina, combustibles).</summary>
+    Otros = 7,
+}
+
 /// <summary>Cómo se traza el stock de un artículo.</summary>
 public enum SeguimientoArticulo
 {
@@ -138,6 +167,11 @@ public sealed class AtributoVariante
 public sealed class Producto : RaizAgregadoGrupo<Guid>
 {
     public const int LongitudMaximaNombre = 200;
+    public const int LongitudMaximaCodigo = 40;
+    public const int LongitudMaximaDescripcionCorta = 40;
+    public const int LongitudMaximaDescripcion = 4000;
+    public const int LongitudMaximaAlias = 60;
+    public const int LongitudMaximaObservaciones = 2000;
 
     private readonly List<ComponenteArticulo> _componentes = new();
     private readonly List<AtributoVariante> _atributos = new();
@@ -170,6 +204,9 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
         Seguimiento = seguimiento;
         ProveedorHabitualId = proveedorHabitualId;
         ControlarStock = controlarStock;
+        Clase = ClasePorTipo(tipo);
+        SeVende = true;
+        SeCompra = true;
         Activo = true;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
@@ -177,7 +214,153 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
 
     public const int LongitudMaximaFamilia = 80;
 
+    /// <summary>
+    /// Código del artículo (en la API, «referencia»): obligatorio y único en el grupo sin distinguir mayúsculas. Si
+    /// no se indica al darlo de alta se le asigna el siguiente libre. Es con el que se busca y el que sale en los
+    /// documentos.
+    /// </summary>
     public string? Referencia { get; private set; }
+
+    /// <summary>Qué es el artículo (mercadería, materia prima, envase, servicio…). Su naturaleza fiscal es <see cref="Tipo"/>.</summary>
+    public ClaseArticulo Clase { get; private set; }
+
+    /// <summary>Descripción corta para el ticket, las etiquetas y las pantallas estrechas. Null = el nombre.</summary>
+    public string? DescripcionCorta { get; private set; }
+
+    /// <summary>Texto comercial largo (características, presentación) para presupuestos y catálogos.</summary>
+    public string? Descripcion { get; private set; }
+
+    /// <summary>Otro nombre con el que se conoce el artículo; también se busca por él.</summary>
+    public string? Alias { get; private set; }
+
+    /// <summary>Notas internas (no salen en los documentos).</summary>
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Se ofrece en los documentos de venta (presupuesto, pedido, albarán, factura, ticket).</summary>
+    public bool SeVende { get; private set; }
+
+    /// <summary>Se ofrece en los documentos de compra (pedido y albarán de compra).</summary>
+    public bool SeCompra { get; private set; }
+
+    /// <summary>La ficha tiene imagen (se guarda aparte, en <c>imagen_articulo</c>).</summary>
+    public bool TieneImagen { get; private set; }
+
+    /// <summary>Clase que corresponde a una naturaleza fiscal cuando no se indica otra.</summary>
+    public static ClaseArticulo ClasePorTipo(TipoProducto tipo) => tipo == TipoProducto.Servicio ? ClaseArticulo.Servicio : ClaseArticulo.Mercaderia;
+
+    /// <summary>Naturaleza fiscal de una clase: solo los servicios son prestación de servicios.</summary>
+    public static TipoProducto TipoPorClase(ClaseArticulo clase) => clase == ClaseArticulo.Servicio ? TipoProducto.Servicio : TipoProducto.Bien;
+
+    /// <summary>
+    /// Fija la clase, que arrastra la naturaleza fiscal (<see cref="Tipo"/>): un servicio es prestación de servicios y
+    /// todo lo demás, entrega de bienes.
+    /// </summary>
+    public Resultado EstablecerClase(ClaseArticulo clase, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!Enum.IsDefined(clase))
+        {
+            return Resultado.Fallo(Error.Validacion("producto.clase_invalida", "La clase del artículo no es válida."));
+        }
+
+        Clase = clase;
+        Tipo = TipoPorClase(clase);
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Fija las descripciones, el alias, las observaciones y en qué documentos se ofrece. Valida las longitudes antes
+    /// de cambiar nada.
+    /// </summary>
+    public Resultado EstablecerIdentificacion(string? descripcionCorta, string? descripcion, string? alias, string? observaciones,
+        bool seVende, bool seCompra, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var corta = Normalizar(descripcionCorta);
+        var larga = string.IsNullOrWhiteSpace(descripcion) ? null : descripcion.Trim();
+        var otro = Normalizar(alias);
+        var notas = string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim();
+        if (corta is { Length: > LongitudMaximaDescripcionCorta })
+        {
+            return Resultado.Fallo(Error.Validacion("producto.descripcion_corta_larga",
+                $"La descripción corta tiene como mucho {LongitudMaximaDescripcionCorta} caracteres."));
+        }
+
+        if (larga is { Length: > LongitudMaximaDescripcion })
+        {
+            return Resultado.Fallo(Error.Validacion("producto.descripcion_larga",
+                $"La descripción tiene como mucho {LongitudMaximaDescripcion} caracteres."));
+        }
+
+        if (otro is { Length: > LongitudMaximaAlias })
+        {
+            return Resultado.Fallo(Error.Validacion("producto.alias_largo", $"El alias tiene como mucho {LongitudMaximaAlias} caracteres."));
+        }
+
+        if (notas is { Length: > LongitudMaximaObservaciones })
+        {
+            return Resultado.Fallo(Error.Validacion("producto.observaciones_largas",
+                $"Las observaciones tienen como mucho {LongitudMaximaObservaciones} caracteres."));
+        }
+
+        DescripcionCorta = corta;
+        Descripcion = larga;
+        Alias = otro;
+        Observaciones = notas;
+        SeVende = seVende;
+        SeCompra = seCompra;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Marca si la ficha tiene imagen.</summary>
+    public void MarcarImagen(bool tiene, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        TieneImagen = tiene;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>
+    /// Asigna el código ya comprobado (el caso de uso mira que no lo tenga otro artículo del grupo). Vacío no vale:
+    /// el alta sin código toma el siguiente libre.
+    /// </summary>
+    public Resultado AsignarCodigo(string? codigo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var error = ValidarCodigo(codigo);
+        if (error is not null)
+        {
+            return Resultado.Fallo(error);
+        }
+
+        Referencia = codigo!.Trim();
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Comprueba un código de artículo: obligatorio, sin saltos de línea ni tabuladores y no más largo de la cuenta.</summary>
+    public static Error? ValidarCodigo(string? codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return Error.Validacion("producto.codigo_vacio", "El código del artículo es obligatorio.");
+        }
+
+        var limpio = codigo.Trim();
+        if (limpio.Length > LongitudMaximaCodigo)
+        {
+            return Error.Validacion("producto.codigo_largo", $"El código del artículo tiene como mucho {LongitudMaximaCodigo} caracteres.");
+        }
+
+        if (limpio.Any(char.IsControl))
+        {
+            return Error.Validacion("producto.codigo_invalido", "El código del artículo no puede tener saltos de línea ni tabuladores.");
+        }
+
+        return null;
+    }
 
     public string Nombre { get; private set; }
 
@@ -539,7 +722,8 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
-        var error = Validar(nombre, precioUnitario, precioCompra, ref codigoIva) ?? ValidarFactores(factorCompra, factorVenta);
+        var error = Validar(nombre, precioUnitario, precioCompra, ref codigoIva) ?? ValidarFactores(factorCompra, factorVenta)
+            ?? (Normalizar(referencia) is { } codigo ? ValidarCodigo(codigo) : null);
         if (error is not null)
         {
             return Resultado.Fallo<Producto>(error);
@@ -567,7 +751,14 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo(error);
         }
 
-        Referencia = Normalizar(referencia);
+        var codigo = Normalizar(referencia);
+        if (codigo is not null && ValidarCodigo(codigo) is { } errorCodigo)
+        {
+            return Resultado.Fallo(errorCodigo);
+        }
+
+        // Sin código se conserva el que tiene: el artículo siempre tiene uno.
+        Referencia = codigo ?? Referencia;
         Nombre = nombre!.Trim();
         Tipo = tipo;
         PrecioUnitario = Redondeo.Precio(precioUnitario);
@@ -588,6 +779,14 @@ public sealed class Producto : RaizAgregadoGrupo<Guid>
     public void Desactivar(IReloj reloj)
     {
         Activo = false;
+        ActualizadoEn = reloj.AhoraUtc;
+    }
+
+    /// <summary>Vuelve a dar de alta el artículo dado de baja.</summary>
+    public void Reactivar(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        Activo = true;
         ActualizadoEn = reloj.AhoraUtc;
     }
 

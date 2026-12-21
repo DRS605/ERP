@@ -309,9 +309,20 @@ foreach ($a in $articulos) {
     $familiaId = $null
     if ($a.fam) { $familiaId = $familias[$a.fam] }
     # Precio de compra ~55% del de venta (para que el informe de beneficio muestre margen).
-    $productos[$a.ref] = (Call POST "/productos" @{ nombre = $a.n; referencia = $a.ref; precioUnitario = $a.p; precioCompra = [math]::Round($a.p * 0.55, 2); codigoIva = $a.iva; tipo = "Servicio"; familiaId = $familiaId }).id
+    $productos[$a.ref] = (Call POST "/productos" @{ nombre = $a.n; referencia = $a.ref; precioUnitario = $a.p; precioCompra = [math]::Round($a.p * 0.55, 2); codigoIva = $a.iva; clase = $(if ($a.ref -eq "LIBRO") { "Mercaderia" } else { "Servicio" }); familiaId = $familiaId }).id
 }
-Paso "6 articulos"
+# Fichas con mas datos: descripciones, alias de busqueda, logistica y stock (PUT solo cambia lo que se manda).
+$null = Call PUT "/productos/$($productos['CONS-H'])" @{ descripcionCorta = "Hora consultoria"; alias = "asesoria"; unidad = "h"; seCompra = $false; descripcion = "Hora de consultoria de un tecnico senior, presencial o en remoto. Desplazamiento aparte."; observaciones = "Facturar por medias horas." }
+$null = Call PUT "/productos/$($productos['LIBRO'])" @{ descripcionCorta = "Libro tecnico"; alias = "manual"; codigoBarras = "9788412345674"; marca = "Ediciones Levante"; pesoNeto = 0.62; pesoBruto = 0.7; alto = 24; ancho = 17; fondo = 2.5; paisOrigen = "ES"; codigoIntrastat = "49019900"; controlarStock = $true }
+$null = Call POST "/productos/$($productos['LIBRO'])/stock" @{ tipo = "Entrada"; cantidad = 120; motivo = "Primera edicion" }
+$null = Call PUT "/productos/$($productos['LIBRO'])/niveles-stock" @{ minimo = 20; maximo = 150; plazoEntregaDias = 10; stockSeguridad = 5 }
+# Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
+$caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
+$lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
+$null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
+$antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
+$null = Call POST "/productos/$antiguo/baja"
+Paso "9 articulos: servicios, mercaderia con stock, envase que no se vende, lote compuesto y uno de baja"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month

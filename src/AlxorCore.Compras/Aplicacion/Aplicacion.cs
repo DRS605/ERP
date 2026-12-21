@@ -231,17 +231,25 @@ public sealed class CrearPedido
     private readonly IReloj _reloj;
 
     private readonly IRepositorioTransportistas? _transportistas;
+    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
 
     public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
-        IRepositorioTransportistas? transportistas = null)
+        IRepositorioTransportistas? transportistas = null, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null)
     {
         _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
         _transportistas = transportistas;
+        _productos = productos;
     }
 
     public async Task<Resultado<PedidoDto>> EjecutarAsync(Guid empresaId, CrearPedidoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        // En un pedido de compra solo los artículos que se compran y no están de baja.
+        if (_productos is not null
+            && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarCompraAsync(_productos, (comando.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<PedidoDto>(articulo);
+        }
         var proveedorTexto = comando.ProveedorTexto;
         ProveedorDto? ficha = null;
         if (comando.ProveedorId is { } provId)

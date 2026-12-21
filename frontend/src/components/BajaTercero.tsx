@@ -17,8 +17,8 @@ export interface TerceroConBaja {
 }
 
 interface Opciones<T extends TerceroConBaja> {
-  /** Recurso de la API: «clientes», «proveedores», «comerciales», «transportistas» o «agricultores». */
-  recurso: "clientes" | "proveedores" | "comerciales" | "transportistas" | "agricultores";
+  /** Recurso de la API: «clientes», «proveedores», «comerciales», «transportistas», «agricultores» o «productos» (artículos). */
+  recurso: "clientes" | "proveedores" | "comerciales" | "transportistas" | "agricultores" | "productos";
   /** Cómo se nombra en los textos: «el cliente», «el proveedor», «el acreedor». */
   articulo: string;
   /** La ficha abierta (null en un alta: no hay acciones). */
@@ -36,7 +36,7 @@ type Dialogo = { tipo: "baja" } | { tipo: "eliminar" } | { tipo: "en-uso"; mensa
 /** Permiso que exige la API para dar de baja, reactivar o eliminar (el mismo que para darlo de alta). */
 const PERMISO: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   clientes: "cliente.gestionar", proveedores: "gasto.gestionar", comerciales: "empresa.ajustes", transportistas: "empresa.ajustes",
-  agricultores: "gasto.gestionar",
+  agricultores: "gasto.gestionar", productos: "producto.gestionar",
 };
 
 /** Qué documentos nuevos dejan de admitirlo al darlo de baja. */
@@ -46,6 +46,7 @@ const DOCUMENTOS: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   comerciales: "presupuestos, pedidos ni facturas nuevos con él: los de sus clientes saldrán sin comercial hasta que les asignes otro",
   transportistas: "pedidos, albaranes, facturas ni cartas de porte nuevos con él (lo ya pedido con él se sigue sirviendo y facturando), ni se propondrá a sus clientes, proveedores y rutas",
   agricultores: "recibos de compensación ni liquidaciones nuevos; si se le compra con una ficha de proveedor, esa ficha sigue como está (dala de baja aparte si ya no se le compra)",
+  productos: "presupuestos, pedidos, facturas ni tickets nuevos, ni en pedidos de compra (lo ya pedido se sigue sirviendo y facturando); conserva su stock",
 };
 
 /** Qué se borra al eliminarlo, además de la ficha. */
@@ -55,6 +56,7 @@ const ELIMINA: Record<Opciones<TerceroConBaja>["recurso"], string> = {
   comerciales: "sus comisiones particulares",
   transportistas: "sus vehículos y conductores",
   agricultores: "sus datos de socio (su ficha de proveedor, si la tiene, no se toca)",
+  productos: "su histórico de precios, su imagen, sus proveedores y su composición",
 };
 
 interface BajaRespuesta {
@@ -78,6 +80,8 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
   const nombre = tercero.nombreComercial || tercero.nombre;
   const sustantivo = articulo.replace(/^el /, "");
   const ruta = `/${recurso}/${id}`;
+  // Un artículo es una cosa: «Dar de baja «Tomate»» y «No se podrá poner en…», no «a» ni «se le».
+  const esCosa = recurso === "productos";
 
   async function cambiarEstado(activo: boolean) {
     await api.post<BajaRespuesta>(`${ruta}/${activo ? "reactivar" : "baja"}`);
@@ -131,8 +135,8 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
   let contenido: ReactNode = null;
   if (dialogo?.tipo === "baja") {
     contenido = (
-      <Confirmacion titulo={`Dar de baja a «${nombre}»`} textoAceptar="Dar de baja" onAceptar={darDeBaja} onCancelar={() => setDialogo(null)}>
-        No se le podrán hacer {DOCUMENTOS[recurso]}. Se conserva todo su histórico y puedes reactivarlo cuando quieras.
+      <Confirmacion titulo={`Dar de baja ${esCosa ? "" : "a "}«${nombre}»`} textoAceptar="Dar de baja" onAceptar={darDeBaja} onCancelar={() => setDialogo(null)}>
+        {esCosa ? "No se podrá poner en" : "No se le podrán hacer"} {DOCUMENTOS[recurso]}. Se conserva todo su histórico y puedes reactivarlo cuando quieras.
       </Confirmacion>
     );
   } else if (dialogo?.tipo === "eliminar") {
@@ -148,8 +152,8 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
       </Confirmacion>
     ) : (
       <Confirmacion titulo={`No se puede eliminar «${nombre}»`} onCancelar={() => setDialogo(null)}>
-        {dialogo.mensaje.split(" Puedes darlo de baja")[0]} Ya está dado de baja: no se le hacen documentos nuevos y se conserva su
-        histórico.
+        {dialogo.mensaje.split(" Puedes darlo de baja")[0]} Ya está dado de baja: {esCosa ? "no se pone en" : "no se le hacen"} documentos nuevos y se
+        conserva su histórico.
       </Confirmacion>
     );
   } else if (dialogo?.tipo === "error") {

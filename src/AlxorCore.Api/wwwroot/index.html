@@ -1907,11 +1907,13 @@
         :vacio("facturas","Todavía no hay presupuestos","Prepara una oferta para tu cliente; cuando la acepte, se convierte en factura o en pedido con un clic.",`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`);
       view(kpis+panel("Presupuestos y ofertas",cuerpo,`<button class="btn small" onclick="modalPresupuestoVenta()">+ Nuevo presupuesto</button>`));
     }
+    // Artículos que se ofrecen en documentos de venta, tickets y tarifas.
+    const seVenden=ps=>(ps||[]).filter(p=>p.seVende!==false);
     async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[])]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
-      _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
+      _comboData['prod']=seVenden(prods).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       const editando=src&&src.id;
       _facLineas=(src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(l=>({descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0}))
@@ -2156,7 +2158,7 @@
     let tpvProductos=[], tpvCart=[], tpvStream=null, tpvTimer=null, tpvDetector=null, tpvUltimo=0, tpvMetodo="Efectivo", tpvUltimoTicket=null;
     async function vTpv() {
       view('<div class="muted">Cargando artículos…</div>');
-      tpvProductos = await api("/productos");
+      tpvProductos = seVenden(await api("/productos"));
       tpvCart=[];
       const soporta = ('BarcodeDetector' in window);
       const scanBtn = soporta
@@ -2531,11 +2533,10 @@
       view('<div class="muted">Cargando…</div>');
       const [provs,fams]=await Promise.all([api("/proveedores").catch(()=>[]),api("/familias").catch(()=>[])]);
       const provNombre=id=>{ const p=provs.find(x=>x.id===id); return p?p.nombre:"—"; };
-      const margen=p=>{ const m=p.precioUnitario-(p.precioCompra||0); return p.precioCompra?`<span class="pill ${m>=0?'ok':'neg'}">${eur(m)}</span>`:'<span class="muted">—</span>'; };
+      const margen=p=>{ const m=p.precioUnitario-(p.precioCompra||0); return p.precioCompra&&p.precioUnitario?`<span class="pill ${m>=0?'ok':'neg'}">${eur(m)}</span>`:'<span class="muted">—</span>'; };
       const stockCell=p=>{ if(!p.controlarStock) return '<span class="muted">—</span>'; const s=p.stock||0; const cls=s<=0?'neg':(s<5?'wait':'ok'); return `<span class="pill ${cls}">${numCant(s)}</span>`; };
       const stockBtn=p=>p.controlarStock?`<button class="btn small ghost" onclick="event.stopPropagation();modalStock('${p.id}')" title="Stock">Stock</button> `:'';
       const badge=p=>{ if(p.esPlantilla) return ' <span class="pill part" style="font-size:10px">plantilla</span>'; if(p.productoPadreId) return ` <span class="pill" style="font-size:10px">variante: ${p.variante}</span>`; if(p.esCompuesto) return ' <span class="pill" style="font-size:10px">compuesto</span>'; return ''; };
-      const varBtn=p=>p.productoPadreId?'':`<button class="btn small secondary" onclick="event.stopPropagation();modalVariantes('${p.id}','${p.nombre.replace(/'/g,"")}')" title="Variantes">Variantes</button> `;
       const famOpts=[["","Todas las familias"]].concat((fams||[]).filter(f=>f.activo).map(f=>[f.id,`${'— '.repeat(f.nivel)}${f.nombre}`]));
       const acciones=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small ghost" onclick="modalImportarFactura()">Importar factura proveedor</button><button class="btn small ghost" onclick="modalImportarPrecios()">Importar precios</button><button class="btn small ghost" onclick="modalImportar('productos')">↥ CSV</button><button class="btn small" onclick="modalProducto()">+ Nuevo</button></div>`;
       listaServidor({
@@ -2545,33 +2546,10 @@
           {id:"pr_fam",param:"familiaId",tipo:"select",label:"Familia",opciones:famOpts},
         ],
         cabecera:`<tr><th>Artículo</th><th>Código / EAN</th><th>Familia</th><th>Proveedor habitual</th><th class="num">Venta</th><th class="num">Compra</th><th class="num">Margen</th><th class="num">IVA</th><th class="num">Stock</th><th></th></tr>`,
-        fila:p=>`<tr style="cursor:pointer" onclick="verHistorico('${p.id}','${p.nombre.replace(/'/g,"")}')"><td><strong>${p.nombre}</strong>${badge(p)}</td><td class="muted mono">${p.referencia||"—"}</td><td class="muted">${p.familia||"—"}</td><td class="muted">${p.proveedorHabitualId?provNombre(p.proveedorHabitualId):"—"}</td><td class="num">${eurPrecio(p.precioUnitario)}</td><td class="num muted">${p.precioCompra?eurPrecio(p.precioCompra):"—"}</td><td class="num">${margen(p)}</td><td class="num">${p.porcentajeIva}%</td><td class="num">${stockCell(p)}</td><td class="right" style="white-space:nowrap">${stockBtn(p)}${varBtn(p)}<button class="btn small secondary" onclick="editarProducto('${p.id}',event)">Editar</button> <button class="btn small secondary" onclick="event.stopPropagation();duplicarProducto('${p.id}')" title="Duplicar">⎘</button></td></tr>`,
+        fila:p=>`<tr style="cursor:pointer" onclick="modalProducto('${p.id}')"><td><strong>${p.nombre}</strong>${badge(p)}</td><td class="muted mono">${p.referencia||"—"}</td><td class="muted">${p.familia||"—"}</td><td class="muted">${p.proveedorHabitualId?provNombre(p.proveedorHabitualId):"—"}</td><td class="num">${eurPrecio(p.precioUnitario)}</td><td class="num muted">${p.precioCompra?eurPrecio(p.precioCompra):"—"}</td><td class="num">${margen(p)}</td><td class="num">${p.porcentajeIva}%</td><td class="num">${stockCell(p)}</td><td class="right" style="white-space:nowrap">${stockBtn(p)}<button class="btn small secondary" onclick="event.stopPropagation();duplicarProducto('${p.id}')" title="Duplicar">⎘</button></td></tr>`,
         vacio:["articulos","Sin artículos todavía","Crea productos o servicios con su código para reutilizarlos al facturar.",`<button class="btn small" onclick="modalProducto()">+ Nuevo artículo</button>`],
       });
     }
-    async function verHistorico(id,nombre){
-      const h=await api(`/productos/${id}/precios`);
-      const filas=h.map(r=>`<tr><td class="muted">${new Date(r.registradoEn).toLocaleDateString("es-ES")}</td><td class="num">${eurPrecio(r.precioVenta)}</td><td class="num">${eurPrecio(r.precioCompra)}</td></tr>`).join("");
-      const cuerpo=h.length?`<table><thead><tr><th>Fecha</th><th class="num">Venta</th><th class="num">Compra</th></tr></thead><tbody>${filas}</tbody></table>`:'<p class="muted">Sin cambios de precio registrados.</p>';
-      abrir(`Histórico de precios · ${nombre}`,cuerpo,()=>{}); }
-    async function modalVariantes(id,nombre){
-      const vs=await api(`/productos/${id}/variantes`).catch(()=>[]);
-      const filas=vs.length?`<table><thead><tr><th>Variante</th><th>Código</th><th class="num">Venta</th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.variante||v.nombre}</td><td class="muted mono">${v.referencia||'—'}</td><td class="num">${eurPrecio(v.precioUnitario)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Aún no hay variantes.</p>';
-      abrir(`Variantes · ${nombre}`,`${filas}
-        <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px">
-          <label>Nueva variante — atributos</label>
-          <div id="var_atrs">${varAtrHtml("Talla","")}${varAtrHtml("Color","")}</div>
-          <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('var_atrs').insertAdjacentHTML('beforeend',varAtrHtml('',''))">+ Añadir atributo</button>
-          <div class="grid2" style="margin-top:10px"><div><label>Código / EAN</label><input id="var_ref"/></div><div><label>Precio de venta</label><input id="var_precio" type="number" step="0.0001" placeholder="Heredado"/></div></div>
-        </div>`,
-        async()=>{ const atributos=[...document.querySelectorAll('#var_atrs .var-atr')].map(r=>({nombre:(r.querySelector('.va-nom').value||'').trim(),valor:(r.querySelector('.va-val').value||'').trim()})).filter(a=>a.nombre&&a.valor);
-          if(!atributos.length) throw new Error("Indica al menos un atributo (p. ej. Talla y su valor).");
-          const precio=val("var_precio")?Number(val("var_precio")):null;
-          await api(`/productos/${id}/variantes`,{method:"POST",body:JSON.stringify({referencia:val("var_ref")||null,precioUnitario:precio,atributos})});
-          toast("Variante creada.","ok"); vProductos(); });
-    }
-    function varAtrHtml(nom,v){ return `<div class="var-atr" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px"><input class="va-nom" placeholder="Eje" value="${nom||''}"/><input class="va-val" placeholder="Valor" value="${v||''}"/></div>`; }
-
     let _cacheFamilias=[];
     async function vFamilias() {
       view('<div class="muted">Cargando…</div>');
@@ -3305,7 +3283,9 @@
       const [provs,prods]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[])]);
       window._pedProvs=provs;
       const opts=provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
-      window._prodOpts=prods.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
+      // Solo lo que se compra, y lo que ya traigan las líneas (de una solicitud).
+      const yaEnLineas=new Set((lineas||[]).map(l=>l.prodId));
+      window._prodOpts=prods.filter(p=>p.seCompra!==false||yaEnLineas.has(p.id)).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       window._prodMap=Object.fromEntries(prods.map(p=>[p.id,p]));
       const filasIni=(lineas&&lineas.length?lineas:[{},{}]).map(l=>lineaPedHtml(l.d,l.c,l.p,l.prodId)).join("");
       abrir("Nuevo pedido de compra",``+tabs([
@@ -3987,7 +3967,7 @@
       if(!cs.length){ alert("Primero crea un cliente."); return; }
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
-      _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
+      _comboData['prod']=seVenden(prods).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:"IVA21",dto:0}];
       const hoy=new Date().toISOString().slice(0,10);
       abrir("Nuevo pedido de venta",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;white-space:nowrap"></div></div>`+tabs([
@@ -6415,7 +6395,7 @@
       const prods=await api("/productos").catch(()=>[]);
       abrir("Precios · "+cpEscapar(t.nombre),`
         <div class="grid3" style="align-items:end;gap:8px">
-          <div><label>Producto</label><select id="tp_prod">${(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("")}</select></div>
+          <div><label>Producto</label><select id="tp_prod">${seVenden(prods).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("")}</select></div>
           <div><label>Precio</label><input id="tp_precio" type="number" step="0.0001" min="0" value="0"/></div>
           <div><label>Dto. %</label><input id="tp_desc" type="number" step="0.01" min="0" max="100" value="0"/></div>
         </div>
@@ -6754,10 +6734,8 @@
     const ivaSel=id=>`<select id="${id}"><option value="IVA21">IVA 21%</option><option value="IVA10">IVA 10%</option><option value="IVA4">IVA 4%</option><option value="IVA0">Exento</option></select>`;
     // Porcentaje de IVA segun el codigo (para convertir base <-> precio final con IVA en la ficha).
     const ivaPct=c=>({IVA21:21,IVA10:10,IVA4:4,IVA0:0}[c]??0);
-    // La ficha de artículo guarda la BASE (sin IVA); estos ayudan a teclear el precio FINAL (con IVA).
-    function pFinalDesdeBase(baseId,finalId){ const pct=ivaPct(val("p_iva")); const b=Number(val(baseId)||0); const el=document.getElementById(finalId); if(el) el.value=(b*(1+pct/100)).toFixed(2); }
-    function pBaseDesdeFinal(baseId,finalId){ const pct=ivaPct(val("p_iva")); const f=Number(val(finalId)||0); const el=document.getElementById(baseId); if(el) el.value=Number((f/(1+pct/100)).toFixed(4)); }
-    function recalcPreciosFicha(){ pFinalDesdeBase("p_precio","p_precio_f"); pFinalDesdeBase("p_compra","p_compra_f"); }
+
+
 
     function rellenar(campos){ for(const k in campos){ const el=document.getElementById(k); if(el&&campos[k]!=null) el.value=campos[k]; } }
     let _cacheCli=[], _cacheProv=[], _cacheProd=[];
@@ -6781,8 +6759,8 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":"Ficha del proveedor";
-      const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"",
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":"Ficha del proveedor";
+      const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
       const f={fr, previa, cambio:false, entidad};
@@ -6805,7 +6783,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){
@@ -6814,7 +6792,6 @@
       await cargarCtasTercero(entidad==="cliente"?["Cliente"]:["Proveedor","Acreedor"]);
       lsCargar(clave, _lsCfg[clave].pagina||1);
     }
-    async function editarProducto(id,ev){ if(ev) ev.stopPropagation(); modalProducto(await api(`/productos/${id}`)); }
     // Subcuenta contable del tercero: sugiere el «código siguiente» (modo Completo) o la raíz común
     // (modo Simple), y la guarda tras crear/editar el tercero. tipo = Cliente | Proveedor | Trabajador.
     async function cargarSubcuentaCampo(tipo, terceroId, inputId){
@@ -6877,100 +6854,8 @@
       const filas=conValor.map(c=>`<div class="f"><small>${cpEscapar(c.etiqueta)}</small><b>${cpMostrarValor(c)}</b></div>`).join("");
       return `<div style="margin-top:16px"><div class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Campos personalizados</div><div class="doc-grid">${filas}</div></div>`;
     }
-    async function modalProducto(p){ _modalAncho=true; const [provs,prods,fams]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[]),api("/familias").catch(()=>[])]);
-      const provOpts=`<option value="">— Sin asignar —</option>`+provs.map(x=>`<option value="${x.id}">${x.nombre}</option>`).join("");
-      const famOpts=`<option value="">— Sin familia —</option>`+fams.filter(f=>f.activo).map(f=>`<option value="${f.id}">${'  '.repeat(f.nivel)}${f.nombre}</option>`).join("");
-      const editar=p&&p.id;
-      window._provOpts=provs.map(x=>`<option value="${x.id}">${cpEscapar(x.nombre)}</option>`).join("");
-      const provIni=(p&&p.proveedores)?p.proveedores:[];
-      // Opciones de componentes (excluye el propio artículo al editar).
-      window._compProdOpts=prods.filter(x=>!editar||x.id!==p.id).map(x=>`<option value="${x.id}">${x.nombre}</option>`).join("");
-      window._compProdMap=Object.fromEntries(prods.map(x=>[x.id,x]));
-      let compIni=[];
-      if(editar&&p.esCompuesto){ try{ const c=await api(`/productos/${p.id}/composicion`); compIni=c.componentes.map(x=>({id:x.componenteId,cant:x.cantidad})); }catch(e){} }
-      abrir(editar?"Editar artículo":(p?"Nuevo artículo (copia)":"Nuevo artículo"),tabs([
-      {id:"art_general",label:"General",html:`<label>Nombre</label><input id="p_nombre"/>
-        <div class="grid3"><div><label>Código / EAN</label><input id="p_ref"/></div><div><label>Tipo</label><select id="p_tipo"><option value="Bien">Bien (mercancía)</option><option value="Servicio">Servicio</option></select></div><div><label>IVA</label>${ivaSel("p_iva")}</div></div>
-        <div class="grid2" style="margin-top:4px">
-          <fieldset style="border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin:0">
-            <legend style="font-size:13px;font-weight:600;padding:0 6px">Precio de venta</legend>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <label style="font-size:12px;color:var(--muted)">Sin IVA (base)
-                <input id="p_precio" type="number" step="0.0001" value="0" oninput="pFinalDesdeBase('p_precio','p_precio_f')"/></label>
-              <label style="font-size:12px;color:var(--muted)">Con IVA (lo que paga)
-                <input id="p_precio_f" type="number" step="0.01" value="0" oninput="pBaseDesdeFinal('p_precio','p_precio_f')"/></label>
-            </div>
-          </fieldset>
-          <fieldset style="border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin:0">
-            <legend style="font-size:13px;font-weight:600;padding:0 6px">Precio de compra / coste</legend>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <label style="font-size:12px;color:var(--muted)">Sin IVA (base)
-                <input id="p_compra" type="number" step="0.0001" value="0" oninput="pFinalDesdeBase('p_compra','p_compra_f')"/></label>
-              <label style="font-size:12px;color:var(--muted)">Con IVA
-                <input id="p_compra_f" type="number" step="0.01" value="0" oninput="pBaseDesdeFinal('p_compra','p_compra_f')"/></label>
-            </div>
-          </fieldset>
-        </div>
-        
-        <label>Proveedor habitual</label><select id="p_prov">${provOpts}</select>
-        <label style="margin-top:14px">Familia (para reglas de contabilización)</label>
-        <select id="p_familiaId">${famOpts}</select>
-        <div id="p_cp"></div>`},
-      {id:"art_stock",label:"Unidades y stock",html:`<div class="grid2"><div><label>Unidad base (stock)</label><input id="p_unidad" value="ud"/></div><div></div></div>
-        
-        <div class="grid2"><div><label>Se compra en</label><input id="p_ucompra"/></div><div><label>= unidades base por envase</label><input id="p_fcompra" type="number" step="0.0001" value="1" oninput="prevEnvase()"/></div></div>
-        <div class="grid2"><div><label>Se vende en</label><input id="p_uventa"/></div><div><label>= unidades base por envase</label><input id="p_fventa" type="number" step="0.0001" value="1" oninput="prevEnvase()"/></div></div>
-        <div id="p_env_prev" class="muted" style="font-size:12px;margin-top:8px"></div>
-        <label style="margin-top:14px">Trazabilidad</label>
-        <select id="p_seguimiento"><option value="Ninguno">Sin lote ni número de serie</option><option value="Lote">Por lote (caducidades, sanitario…)</option><option value="Serie">Por número de serie (cada unidad única)</option></select>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="p_stock_ctrl" type="checkbox" style="width:auto" onchange="document.getElementById('p_stock_box').style.display=this.checked?'block':'none'"/> Llevar control de stock (existencias)</label>
-        <div id="p_stock_box" style="display:none;margin-top:8px"><label>Stock inicial (en unidad base)${editar?' <span class="tip" data-tip="No se modifica al editar el artículo: usa el botón de stock.">i</span>':''}</label><input id="p_stock_ini" type="number" step="0.001" value="0" ${editar?'disabled':''}/>
-          <div class="grid2" style="margin-top:10px"><div><label>Stock mínimo</label><input id="p_stock_min" type="number" step="0.001" value="0"/></div><div><label>Stock máximo</label><input id="p_stock_max" type="number" step="0.001" value="0"/></div></div>
-          <div class="grid2" style="margin-top:10px"><div><label>Plazo de entrega (días)</label><input id="p_plazo" type="number" step="1" min="0" value="0"/></div><div><label>Stock de seguridad</label><input id="p_stock_seg" type="number" step="0.001" min="0" value="0"/></div></div></div>`},
-      {id:"art_logistica",label:"Logística",html:`<div class="grid2"><div><label>Código de barras / EAN</label><input id="p_ean" class="mono"/></div><div><label>País de origen (ISO)</label><input id="p_pais" maxlength="2" style="text-transform:uppercase"/></div></div>
-        <div class="grid2"><div><label>Marca</label><input id="p_marca"/></div><div><label>Fabricante</label><input id="p_fab"/></div></div>
-        <div class="grid2"><div><label>Peso neto (kg)</label><input id="p_pneto" type="number" step="0.001"/></div><div><label>Peso bruto (kg)</label><input id="p_pbruto" type="number" step="0.001"/></div></div>
-        <label>Dimensiones (cm) — alto · ancho · fondo</label>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><input id="p_alto" type="number" step="0.01" placeholder="Alto"/><input id="p_ancho" type="number" step="0.01" placeholder="Ancho"/><input id="p_fondo" type="number" step="0.01" placeholder="Fondo"/></div>
-        <label>Código Intrastat / TARIC</label><input id="p_intra" class="mono"/>`},
-      {id:"art_proveedores",label:"Proveedores",html:`
-        <div id="p_prov_lineas">${provIni.map(pr=>provLineaHtml(pr)).join("")}</div>
-        <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('p_prov_lineas').insertAdjacentHTML('beforeend',provLineaHtml())">+ Añadir proveedor</button>`},
-      ...(window._compProdOpts?[{id:"art_comp",label:"Composición",html:`
-        <div id="p_comp_lineas">${(compIni.length?compIni:[]).map(l=>compLineaHtml(l.id,l.cant)).join("")}</div>
-        <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('p_comp_lineas').insertAdjacentHTML('beforeend',compLineaHtml());prevCompCoste()">+ Añadir componente</button>
-        <div id="p_comp_coste" class="muted" style="font-size:12px;margin-top:8px"></div>`}]:[])
-      ]),
-      async()=>{ const fc=Number(val("p_fcompra")||1)||1, fv=Number(val("p_fventa")||1)||1;
-        const b=JSON.stringify({nombre:val("p_nombre"),referencia:val("p_ref")||null,precioUnitario:Number(val("p_precio")),precioCompra:Number(val("p_compra")),codigoIva:val("p_iva"),tipo:val("p_tipo")||"Bien",proveedorHabitualId:val("p_prov")||null,familiaId:val("p_familiaId")||null,unidad:val("p_unidad")||"ud",unidadCompra:val("p_ucompra")||null,factorCompra:fc,unidadVenta:val("p_uventa")||null,factorVenta:fv,seguimiento:val("p_seguimiento"),controlarStock:document.getElementById("p_stock_ctrl").checked,stockInicial:Number(val("p_stock_ini")||0),pesoNeto:Number(val("p_pneto"))||null,pesoBruto:Number(val("p_pbruto"))||null,alto:Number(val("p_alto"))||null,ancho:Number(val("p_ancho"))||null,fondo:Number(val("p_fondo"))||null,paisOrigen:val("p_pais")||null,codigoIntrastat:val("p_intra")||null,codigoBarras:val("p_ean")||null,marca:val("p_marca")||null,fabricante:val("p_fab")||null});
-        const guardado=await api("/productos"+(editar?"/"+p.id:""),{method:editar?"PUT":"POST",body:b});
-        // Niveles de reposición (stock mínimo/máximo) si se lleva control de stock.
-        if(document.getElementById("p_stock_ctrl").checked){
-          try{ await api(`/productos/${guardado.id}/niveles-stock`,{method:"PUT",body:JSON.stringify({minimo:Number(val("p_stock_min")||0),maximo:Number(val("p_stock_max")||0),plazoEntregaDias:Number(val("p_plazo")||0),stockSeguridad:Number(val("p_stock_seg")||0)})}); }catch(e){}
-        }
-        // Lista de materiales (si la sección existe): siempre se envía (lista vacía = quitar composición).
-        if(document.getElementById("p_comp_lineas")){
-          const comps=[...document.querySelectorAll('#p_comp_lineas .cmp-comp')].map(r=>({componenteId:r.querySelector('.cc-prod').value,cantidad:Number(r.querySelector('.cc-cant').value||0)})).filter(c=>c.componenteId&&c.cantidad>0);
-          await api(`/productos/${guardado.id}/composicion`,{method:"PUT",body:JSON.stringify({componentes:comps})});
-        }
-        // Multiproveedor: siempre se envía (lista vacía = sin proveedores alternativos).
-        if(document.getElementById("p_prov_lineas")){
-          const provsL=[...document.querySelectorAll('#p_prov_lineas .prov-row')].map(r=>({proveedorId:r.querySelector('.pr-id').value,precioCompra:Number(r.querySelector('.pr-precio').value||0),plazoEntregaDias:Number(r.querySelector('.pr-plazo').value||0),referenciaProveedor:r.querySelector('.pr-ref').value||null,preferente:r.querySelector('.pr-pref').checked,cantidadMinima:Number(r.dataset.cmin||0)})).filter(x=>x.proveedorId);
-          try{ await api(`/productos/${guardado.id}/proveedores`,{method:"PUT",body:JSON.stringify({proveedores:provsL})}); }catch(e){ toast(e.message||"No se pudieron guardar los proveedores","neg"); }
-        }
-        await cpGuardar("articulo", guardado.id, "cpa");
-        vProductos(); });
-      if(p){ rellenar({p_nombre:p.nombre,p_tipo:p.tipo||"Bien",p_ref:p.referencia,p_precio:p.precioUnitario,p_compra:p.precioCompra,p_iva:p.codigoIva,p_prov:p.proveedorHabitualId,p_familiaId:p.familiaId,p_unidad:p.unidad||"ud",p_ucompra:p.unidadCompra,p_fcompra:p.factorCompra??1,p_uventa:p.unidadVenta,p_fventa:p.factorVenta??1,p_seguimiento:p.seguimiento||"Ninguno",p_ean:p.codigoBarras||"",p_pais:p.paisOrigen||"",p_marca:p.marca||"",p_fab:p.fabricante||"",p_pneto:p.pesoNeto??"",p_pbruto:p.pesoBruto??"",p_alto:p.alto??"",p_ancho:p.ancho??"",p_fondo:p.fondo??"",p_intra:p.codigoIntrastat||""});
-        if(p.controlarStock){ document.getElementById("p_stock_ctrl").checked=true; document.getElementById("p_stock_box").style.display="block"; rellenar({p_stock_min:p.stockMinimo??0,p_stock_max:p.stockMaximo??0,p_plazo:p.plazoEntregaDias??0,p_stock_seg:p.stockSeguridad??0}); } }
-      const ivaEl=document.getElementById("p_iva"); if(ivaEl) ivaEl.addEventListener("change",recalcPreciosFicha);
-      recalcPreciosFicha();
-      prevEnvase(); prevCompCoste(); cpCargar("articulo", editar?p.id:null, "p_cp", "cpa"); cpEstandarMarcar("articulo"); }
-    function compLineaHtml(prodId,cant){ const po=(window._compProdOpts||''); const opts=prodId?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):po; return `<div class="cmp-comp" style="display:grid;grid-template-columns:3fr 1fr;gap:8px;margin-bottom:6px"><select class="cc-prod" onchange="prevCompCoste()"><option value="">— Componente —</option>${opts}</select><input class="cc-cant" type="number" step="0.001" placeholder="Cantidad" value="${cant??''}" oninput="prevCompCoste()"/></div>`; }
-    function provLineaHtml(pr){ const po=(window._provOpts||''); const sel=pr&&pr.proveedorId?po.replace(`value="${pr.proveedorId}"`,`value="${pr.proveedorId}" selected`):po; return `<div class="prov-row" data-cmin="${pr&&pr.cantidadMinima?pr.cantidadMinima:0}" style="display:grid;grid-template-columns:2.2fr 1fr 0.8fr 1.3fr auto auto;gap:8px;margin-bottom:6px;align-items:center"><select class="pr-id"><option value="">— Proveedor —</option>${sel}</select><input class="pr-precio" type="number" step="0.0001" placeholder="Precio" value="${pr?pr.precioCompra:''}"/><input class="pr-plazo" type="number" step="1" min="0" placeholder="Días" value="${pr?pr.plazoEntregaDias:''}"/><input class="pr-ref" placeholder="Ref. proveedor" value="${pr&&pr.referenciaProveedor?cpEscapar(pr.referenciaProveedor):''}"/><label style="display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;margin:0"><input type="checkbox" class="pr-pref" style="width:auto" ${pr&&pr.preferente?'checked':''}/> Pref.</label><button type="button" class="btn small ghost" onclick="this.closest('.prov-row').remove()">✕</button></div>`; }
-    function prevCompCoste(){ const el=document.getElementById("p_comp_coste"); if(!el)return; const map=window._compProdMap||{}; let total=0,n=0;
-      document.querySelectorAll('#p_comp_lineas .cmp-comp').forEach(r=>{ const pr=map[r.querySelector('.cc-prod').value]; const c=Number(r.querySelector('.cc-cant').value||0); if(pr&&c>0){ total+=(pr.precioCompra||0)*c; n++; } });
-      el.textContent=n?`Coste de materiales: ${eur(total)} (${n} componente${n===1?'':'s'})`:''; }
-    function prevEnvase(){ const el=document.getElementById("p_env_prev"); if(!el)return; const base=val("p_unidad")||"ud"; const uc=val("p_ucompra"), fc=Number(val("p_fcompra")||1), uv=val("p_uventa"), fv=Number(val("p_fventa")||1); const t=[]; if(uc&&fc&&fc!==1) t.push(`1 ${uc} = ${numCant(fc)} ${base}`); if(uv&&fv&&fv!==1) t.push(`1 ${uv} = ${numCant(fv)} ${base}`); el.textContent=t.join(" · "); }
+    // La ficha del artículo es la de React (alta, edición, copia y pestañas de precios o variantes).
+    function modalProducto(id, opc){ abrirFichaReact("articulo", id||null, opc); }
     async function modalStock(id){ const p=await api(`/productos/${id}`).catch(()=>null); const movs=await api(`/productos/${id}/stock`).catch(()=>[]);
       const hist=movs.length?`<table><thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock</th></tr></thead><tbody>${movs.map(m=>`<tr><td class="muted">${new Date(m.fecha).toLocaleDateString("es-ES")}</td><td>${tipoMov(m.tipo)}${m.motivo?` <span class="muted">· ${m.motivo}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td><td class="num">${numCant(m.stockResultante)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Sin movimientos todavía.</p>';
       abrir(`Stock · ${p?p.nombre:''}`,`<div style="margin-bottom:6px">Existencias actuales: <strong>${p?numCant(p.stock||0):'—'}</strong></div>
@@ -6979,8 +6864,7 @@
         
         <h4 style="margin:6px 0 8px">Movimientos</h4>${hist}`,
         async()=>{ await api(`/productos/${id}/stock`,{method:"POST",body:JSON.stringify({tipo:val("st_tipo"),cantidad:Number(val("st_cant")),motivo:val("st_motivo")||null})}); vProductos(); }); }
-    async function duplicarProducto(id){ const p=await api(`/productos/${id}`).catch(()=>null); if(!p)return;
-      modalProducto({nombre:p.nombre+" (copia)",referencia:null,precioUnitario:p.precioUnitario,precioCompra:p.precioCompra,codigoIva:p.codigoIva,tipo:p.tipo,proveedorHabitualId:p.proveedorHabitualId,familiaId:p.familiaId}); }
+    function duplicarProducto(id){ modalProducto(null,{copia:id}); }
     /* Importación CSV (clientes / productos) */
     let impTipo=null, impContenido=null;
     function modalImportar(tipo){ impTipo=tipo; impContenido=null;
@@ -7089,9 +6973,9 @@
       const nif=document.getElementById("g_nif"); if(nif) nif.value=p?(p.nifFiscal||p.nifIva||""):""; }
     async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[])]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
-      _facProdOpts=`<option value="">— Artículo —</option>`+(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
+      _facProdOpts=`<option value="">— Artículo —</option>`+seVenden(prods).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));
-      _comboData['prod']=(prods||[]).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
+      _comboData['prod']=seVenden(prods).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre}));
       const comOpts=`<option value="">— Según el cliente —</option>`+(coms||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join("");
       const almOpts=`<option value="">— Sin almacén —</option>`+(alms||[]).filter(a=>a.activo!==false).map(a=>`<option value="${a.id}">${cpEscapar((a.codigo?a.codigo+" · ":"")+a.nombre)}</option>`).join("");
       const trOpts=`<option value="">— Según el cliente —</option>`+(trs||[]).map(t=>`<option value="${t.id}">${cpEscapar(t.nombre)}</option>`).join("");

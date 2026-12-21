@@ -343,9 +343,30 @@ def main():
     ]:
         # Precio de compra ~55% del de venta (para que el informe de beneficio muestre margen).
         productos[ref] = llamar("POST", "/productos", {"nombre": nombre, "referencia": ref, "precioUnitario": precio,
-                                                      "precioCompra": round(precio * 0.55, 2), "codigoIva": iva, "tipo": "Servicio",
+                                                      "precioCompra": round(precio * 0.55, 2), "codigoIva": iva, "clase": "Mercaderia" if ref == "LIBRO" else "Servicio",
                                                       "familiaId": familias[familia] if familia else None})["id"]
-    paso("6 artículos")
+    # Fichas con más datos: descripciones, alias de búsqueda, logística y stock (PUT solo cambia lo que se manda).
+    llamar("PUT", f"/productos/{productos['CONS-H']}", {
+        "descripcionCorta": "Hora consultoría", "alias": "asesoría", "unidad": "h", "seCompra": False,
+        "descripcion": "Hora de consultoría de un técnico sénior, presencial o en remoto. Desplazamiento aparte.",
+        "observaciones": "Facturar por medias horas."})
+    llamar("PUT", f"/productos/{productos['LIBRO']}", {
+        "descripcionCorta": "Libro técnico", "alias": "manual", "codigoBarras": "9788412345674", "marca": "Ediciones Levante",
+        "pesoNeto": 0.62, "pesoBruto": 0.7, "alto": 24, "ancho": 17, "fondo": 2.5, "paisOrigen": "ES", "codigoIntrastat": "49019900",
+        "controlarStock": True})
+    llamar("POST", f"/productos/{productos['LIBRO']}/stock", {"tipo": "Entrada", "cantidad": 120, "motivo": "Primera edición"})
+    llamar("PUT", f"/productos/{productos['LIBRO']}/niveles-stock", {"minimo": 20, "maximo": 150, "plazoEntregaDias": 10, "stockSeguridad": 5})
+    # Un envase que solo se compra, un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
+    caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
+                                         "codigoIva": "IVA21", "seVende": False})["id"]
+    lote = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
+                                         "precioCompra": 27.25, "codigoIva": "IVA21", "seCompra": False,
+                                         "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
+    llamar("PUT", f"/productos/{lote}/composicion", {"componentes": [{"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1}]})
+    antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,
+                                            "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
+    llamar("POST", f"/productos/{antiguo}/baja")
+    paso("9 artículos: servicios, mercadería con stock, envase que no se vende, lote compuesto y uno de baja")
 
     anio = date.today().year
     mes_actual = date.today().month

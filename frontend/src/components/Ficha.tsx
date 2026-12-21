@@ -274,14 +274,16 @@ interface SelectorMaestroProps {
   onCambio: (valor: string) => void;
   /** Texto de la opción vacía (p. ej. «Sin asignar», «La de la empresa»). */
   vacioTexto?: string;
+  /** Nombre accesible, cuando no lleva un <label> (dentro de una tabla). */
+  etiqueta?: string;
 }
 
 /** Desplegable de un maestro auxiliar (comercial, tarifa, zona…); conserva el valor guardado aunque esté de baja. */
-export function SelectorMaestro({ id, valor, opciones, onCambio, vacioTexto = "Sin asignar" }: SelectorMaestroProps) {
+export function SelectorMaestro({ id, valor, opciones, onCambio, vacioTexto = "Sin asignar", etiqueta }: SelectorMaestroProps) {
   const lista = activos(opciones);
   const guardada = valor && !lista.some((o) => o.id === valor) ? opciones.find((o) => o.id === valor) : undefined;
   return (
-    <select id={id} value={valor} onChange={(e) => onCambio(e.target.value)}>
+    <select id={id} aria-label={etiqueta} value={valor} onChange={(e) => onCambio(e.target.value)}>
       <option value="">{vacioTexto}</option>
       {lista.map((o) => (
         <option key={o.id} value={o.id}>{o.codigo ? `${o.codigo} · ${o.nombre}` : o.nombre}</option>

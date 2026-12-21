@@ -95,6 +95,14 @@ public sealed class CatalogoEndpointsTests : IClassFixture<FabricaApiPruebas>
         comp.Componentes.Should().HaveCount(2);
         comp.CosteTotal.Should().Be(1.60m); // 2×0,20 + 4×0,30
 
+        // Una composición circular se rechaza, también a través de otro compuesto, y no se queda a medias.
+        var lote = (await (await cliente.PostAsJsonAsync("/productos", new { Nombre = "Lote de conjuntos", PrecioUnitario = 9m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<IdResp>())!;
+        (await cliente.PutAsJsonAsync($"/productos/{lote.Id}/composicion", new { Componentes = new[] { new { ComponenteId = conjunto.Id, Cantidad = 3m } } })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var circular = await cliente.PutAsJsonAsync($"/productos/{tuerca.Id}/composicion", new { Componentes = new[] { new { ComponenteId = lote.Id, Cantidad = 1m } } });
+        circular.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await circular.Content.ReadAsStringAsync()).Should().Contain("composicion.circular");
+        (await cliente.GetFromJsonAsync<ComposicionResp>($"/productos/{tuerca.Id}/composicion"))!.EsCompuesto.Should().BeFalse();
+
         // Un componente inexistente se rechaza.
         var malo = await cliente.PutAsJsonAsync($"/productos/{conjunto.Id}/composicion", new { Componentes = new[] { new { ComponenteId = Guid.NewGuid(), Cantidad = 1m } } });
         malo.StatusCode.Should().Be(HttpStatusCode.BadRequest);

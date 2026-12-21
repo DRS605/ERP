@@ -22,6 +22,8 @@ export interface ProductoOpcion {
   referencia: string | null;
   precioUnitario: number;
   codigoIva: string;
+  /** Falso en los artículos que no se venden (envases propios, materias primas…): no se ofrecen. */
+  seVende?: boolean;
 }
 export interface ImpuestoOpcion {
   codigo: string;
@@ -35,6 +37,10 @@ export const IVA_FALLBACK: ImpuestoOpcion[] = [
   { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
   { codigo: "IVA0", nombre: "Exento", porcentaje: 0 },
 ];
+/** Artículos que se ofrecen en una línea de venta: los que se venden, y el que ya lleva la línea. */
+export const productosDeVenta = <T extends { id: string; seVende?: boolean }>(productos: T[], actual: string): T[] =>
+  productos.filter((p) => p.seVende !== false || p.id === actual);
+
 export const lineaVentaVacia: LineaVenta = { productoId: "", descripcion: "", cantidad: 1, precioUnitario: 0, descuento: 0, codigoIva: "IVA21" };
 
 /**
@@ -100,7 +106,7 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, ivaRe
             {productos.length > 0 && (
               <select value={l.productoId} onChange={(e) => elegirProducto(i, e.target.value)} style={{ marginBottom: 4, fontSize: 12.5 }}>
                 <option value="">Artículo libre…</option>
-                {productos.map((p) => (<option key={p.id} value={p.id}>{p.referencia ? `${p.referencia} · ` : ""}{p.nombre}</option>))}
+                {productosDeVenta(productos, l.productoId).map((p) => (<option key={p.id} value={p.id}>{p.referencia ? `${p.referencia} · ` : ""}{p.nombre}</option>))}
               </select>
             )}
             <input aria-label="Descripción" value={l.descripcion} onChange={(e) => setLinea(i, { descripcion: e.target.value })} />

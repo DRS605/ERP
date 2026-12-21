@@ -1,77 +1,188 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+const permiso = vi.hoisted(() => ({ gestionar: true }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => permiso.gestionar, token: "t", usuario: null, empresa: null } }));
 
 import { Productos } from "./Productos";
+import { ARTICULO } from "../lib/articulos.fixture";
 
 const FAMILIAS = [
-  { id: "f1", nombre: "Bebidas", rutaCompleta: "Bebidas", codigoIvaDefecto: "IVA21" },
-  { id: "f2", nombre: "Sanidad", rutaCompleta: "Sanidad", codigoIvaDefecto: null },
+  { id: "f1", nombre: "Bebidas", rutaCompleta: "Bebidas", codigoIvaDefecto: "IVA10", activo: true },
+  { id: "f2", nombre: "Sanidad", rutaCompleta: "Sanidad", codigoIvaDefecto: null, activo: true },
 ];
 const IMPUESTOS = [
   { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
   { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 },
+  { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 },
 ];
-const PAGINA = {
-  elementos: [
-    { id: "p1", referencia: "A1", nombre: "Agua 1L", tipo: "Bien", precioUnitario: 1.2, precioCompra: 0.6, codigoIva: "IVA21", porcentajeIva: 21, unidad: "ud", activo: true, controlarStock: true, stock: 48, familia: "Bebidas", familiaId: "f1" },
-  ],
-  total: 1,
-  pagina: 1,
-  tamanoPagina: 200,
+const CAJA = { ...ARTICULO, id: "p2", referencia: "001", nombre: "Caja de cartón", clase: "Envase", precioUnitario: 0, precioCompra: 0.85, seVende: false, proveedores: [], stockMinimo: 0, stockMaximo: 0, codigoBarras: null };
+const LOTE = { ...ARTICULO, id: "p3", referencia: "LOTE", nombre: "Lote de formación", clase: "ProductoTerminado", precioUnitario: 65, precioCompra: 27, esCompuesto: true, controlarStock: false, proveedores: [], codigoBarras: "123" };
+const ARTICULOS = [ARTICULO, CAJA, LOTE];
+const COMPOSICION = {
+  productoId: "p3", esCompuesto: true, costeTotal: 26.4,
+  componentes: [{ componenteId: "p1", nombre: "Libro técnico", cantidad: 2, unidad: "ud", costeUnitario: 13.2, costeLinea: 26.4 }],
 };
 
-function respuesta(ruta: string) {
-  if (ruta.startsWith("/productos/buscar")) return Promise.resolve(PAGINA);
-  if (ruta === "/familias") return Promise.resolve(FAMILIAS);
-  if (ruta === "/impuestos") return Promise.resolve(IMPUESTOS);
-  return Promise.resolve([]);
+function respuesta(ruta: string): Promise<unknown> {
+  const camino = ruta.split("?")[0];
+  if (camino === "/productos/buscar") return Promise.resolve({ elementos: ARTICULOS, total: 3, pagina: 1, tamanoPagina: 200 });
+  if (camino === "/productos/siguiente-codigo") return Promise.resolve({ codigo: "002" });
+  if (camino === "/productos") return Promise.resolve(ARTICULOS);
+  if (camino === "/familias") return Promise.resolve(FAMILIAS);
+  if (camino === "/impuestos") return Promise.resolve(IMPUESTOS);
+  if (camino === "/proveedores") return Promise.resolve([{ id: "v1", nombre: "Imprenta Sur", activo: true }, { id: "v2", nombre: "Gráficas Norte", activo: true }]);
+  if (camino === "/productos/p3/composicion") return Promise.resolve(COMPOSICION);
+  if (camino.endsWith("/composicion")) return Promise.resolve({ productoId: "p1", esCompuesto: false, costeTotal: 0, componentes: [] });
+  const uno = ARTICULOS.find((a) => camino === `/productos/${a.id}`);
+  return Promise.resolve(uno ?? []);
 }
 
-function montar() {
-  return render(
-    <ProveedorToast>
-      <Productos />
-    </ProveedorToast>,
-  );
+const montar = () => render(<ProveedorToast><Productos /></ProveedorToast>);
+const pestana = (nombre: string) => fireEvent.click(screen.getByRole("tab", { name: nombre }));
+const escribir = (etiqueta: string, value: string) => fireEvent.change(screen.getByLabelText(etiqueta, { exact: false }), { target: { value } });
+const guardar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+async function abrirFicha(nombre: string) {
+  montar();
+  fireEvent.click(await screen.findByText(nombre));
+  await screen.findByRole("tab", { name: "Datos" });
 }
 
-describe("Productos (migración enganchada con Familias)", () => {
-  beforeEach(() => {
-    get.mockReset();
-    post.mockReset();
-    get.mockImplementation(respuesta);
-  });
+beforeEach(() => {
+  permiso.gestionar = true;
+  for (const f of [get, post, put, del]) f.mockReset();
+  get.mockImplementation(respuesta);
+  put.mockImplementation((ruta: string, cuerpo: Record<string, unknown>) => Promise.resolve(ruta === "/productos/p1" ? { ...ARTICULO, ...cuerpo } : ruta.endsWith("/composicion") ? COMPOSICION : null));
+  post.mockImplementation((_: string, cuerpo: Record<string, unknown>) => Promise.resolve({ ...ARTICULO, ...cuerpo, id: "p7", referencia: cuerpo.referencia ?? "002", proveedores: [], stockMinimo: 0, stockMaximo: 0, stockSeguridad: 0, plazoEntregaDias: 0 }));
+});
 
-  it("lista los artículos de la página de búsqueda", async () => {
+describe("Lista de artículos", () => {
+  it("enseña código, clase y uso, y filtra en el servidor por uso, clase y bajas", async () => {
     montar();
-    expect(await screen.findByText("Agua 1L")).toBeInTheDocument();
-    expect(screen.getByText("A1")).toBeInTheDocument();
-    expect(screen.getByText("1 artículo")).toBeInTheDocument();
-  });
+    expect(await screen.findByText("Libro técnico")).toBeInTheDocument();
+    const fila = screen.getByText("Caja de cartón").closest("tr")!;
+    expect(within(fila).getByText("Envase o embalaje")).toBeInTheDocument();
+    expect(within(fila).getByText("Solo compra")).toBeInTheDocument();
 
-  it("hereda el IVA de la familia al elegirla en el alta", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Se venden" }));
+    fireEvent.change(screen.getByLabelText("Clase", { selector: "select" }), { target: { value: "Envase" } });
+    fireEvent.click(screen.getByRole("button", { name: "Incluir bajas" }));
+    await waitFor(() => {
+      const ultima = get.mock.calls.map((c) => String(c[0])).filter((r) => r.startsWith("/productos/buscar")).pop()!;
+      expect(ultima).toContain("uso=Venta");
+      expect(ultima).toContain("clase=Envase");
+      expect(ultima).toContain("incluirInactivos=true");
+    });
+  });
+});
+
+describe("Ficha del artículo", () => {
+  it("en un alta propone el siguiente código, hereda el IVA de la familia y crea el artículo", async () => {
     montar();
-    await screen.findByText("Agua 1L");
+    await screen.findByText("Libro técnico");
     fireEvent.click(screen.getByText("+ Nuevo artículo"));
-    // Al elegir la familia Bebidas (IVA21 por defecto), el selector de IVA lo hereda.
-    fireEvent.change(screen.getByLabelText("Familia"), { target: { value: "f1" } });
-    const iva = screen.getByLabelText("IVA") as HTMLSelectElement;
-    expect(iva.value).toBe("IVA21");
-    expect(screen.getByText("Heredado de la familia")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Código")).toHaveAttribute("placeholder", "002"));
+    await screen.findByRole("option", { name: "Bebidas" });
+    fireEvent.change(document.getElementById("ar_nombre")!, { target: { value: "Zumo" } });
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f1" } });
+    pestana("Precios");
+    expect((document.getElementById("ar_iva") as HTMLSelectElement).value).toBe("IVA10");
+    escribir("Precio de venta sin IVA", "2,5");
+    guardar();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Zumo", referencia: null, familiaId: "f1", codigoIva: "IVA10", precioUnitario: 2.5, clase: "Mercaderia" })));
+    // Nada que guardar aparte: ni reposición, ni proveedores, ni composición.
+    expect(put).not.toHaveBeenCalled();
+    expect(await screen.findByText("Artículo 002 dado de alta.")).toBeInTheDocument();
   });
 
-  it("crea un artículo con POST /productos", async () => {
-    post.mockResolvedValue({});
+  it("el PVP con IVA calcula el precio sin IVA y el margen", async () => {
+    await abrirFicha("Libro técnico");
+    pestana("Precios");
+    const pvp = document.getElementById("ar_pvp") as HTMLInputElement;
+    fireEvent.change(pvp, { target: { value: "26" } });
+    fireEvent.blur(pvp);
+    expect((document.getElementById("ar_venta") as HTMLInputElement).value).toBe("25");
+    expect(screen.getByText("47,2 %")).toBeInTheDocument();
+  });
+
+  it("un servicio no tiene pestaña de almacén", async () => {
+    await abrirFicha("Libro técnico");
+    expect(screen.getByRole("tab", { name: "Almacén" })).toBeInTheDocument();
+    fireEvent.change(document.getElementById("ar_clase")!, { target: { value: "Servicio" } });
+    expect(screen.queryByRole("tab", { name: "Almacén" })).toBeNull();
+  });
+
+  it("guarda la composición cambiada, con su coste", async () => {
+    await abrirFicha("Lote de formación");
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/productos/p3/composicion"));
+    pestana("Composición");
+    fireEvent.click(await screen.findByRole("button", { name: "+ Añadir componente" }));
+    await waitFor(() => expect(within(screen.getByLabelText("Componente 2")).getByRole("option", { name: "001 · Caja de cartón" })).toBeInTheDocument());
+    // El propio artículo no se ofrece como componente.
+    expect(within(screen.getByLabelText("Componente 2")).queryByRole("option", { name: /Lote de formación/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Componente 2"), { target: { value: "p2" } });
+    expect(within(screen.getByRole("table", { name: "Composición" })).getByText(/27,25/)).toBeInTheDocument();
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p3/composicion", { componentes: [{ componenteId: "p1", cantidad: 2 }, { componenteId: "p2", cantidad: 1 }] }));
+  });
+
+  it("si no se pudo leer la composición, guardar no la borra", async () => {
+    get.mockImplementation((r: string) => (r === "/productos/p3/composicion" ? Promise.reject(new Error("Sin conexión")) : respuesta(r)));
+    await abrirFicha("Lote de formación");
+    pestana("Composición");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo leer la composición");
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p3", expect.anything()));
+    expect(put.mock.calls.some((c) => String(c[0]).endsWith("/composicion"))).toBe(false);
+  });
+
+  it("si falla un paso tras el alta, la ficha sigue abierta sin perder lo escrito", async () => {
+    put.mockRejectedValueOnce(new Error("El proveedor está bloqueado."));
     montar();
-    await screen.findByText("Agua 1L");
+    await screen.findByText("Libro técnico");
     fireEvent.click(screen.getByText("+ Nuevo artículo"));
-    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Zumo" } });
-    fireEvent.change(screen.getByLabelText("Precio de venta (€)"), { target: { value: "2.5" } });
-    fireEvent.click(screen.getByText("Guardar"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Zumo", precioUnitario: 2.5 })));
+    fireEvent.change(document.getElementById("ar_nombre")!, { target: { value: "Zumo" } });
+    pestana("Proveedores");
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir proveedor" }));
+    await waitFor(() => expect(within(screen.getByLabelText("Proveedor 1")).getByRole("option", { name: "Imprenta Sur" })).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Proveedor 1"), { target: { value: "v1" } });
+    guardar();
+    expect(await screen.findByText(/dado de alta, pero falta guardar sus proveedores/)).toBeInTheDocument();
+    expect((screen.getByLabelText("Proveedor 1") as HTMLSelectElement).value).toBe("v1");
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/proveedores", expect.objectContaining({ proveedores: [expect.objectContaining({ proveedorId: "v1" })] })));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("duplicar abre un alta con sus datos y su composición, sin su código ni su código de barras", async () => {
+    await abrirFicha("Lote de formación");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicar" }));
+    await waitFor(() => expect((document.getElementById("ar_nombre") as HTMLInputElement).value).toBe("Lote de formación (copia)"));
+    expect((document.getElementById("ar_codigo") as HTMLInputElement).value).toBe("");
+    pestana("Composición");
+    await waitFor(() => expect(screen.getByLabelText("Componente 1")).toBeInTheDocument());
+    guardar();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Lote de formación (copia)", referencia: null, codigoBarras: null })));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/composicion", { componentes: [{ componenteId: "p1", cantidad: 2 }] }));
+  });
+
+  it("sin permiso es de solo lectura: ni guardar, ni duplicar, ni dar de baja", async () => {
+    permiso.gestionar = false;
+    await abrirFicha("Libro técnico");
+    for (const n of ["Guardar", "Duplicar", "Dar de baja", "Eliminar"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
+  });
+
+  it("dar de baja avisa de sus consecuencias y llama a la API", async () => {
+    post.mockResolvedValue({ id: "p1", eliminado: false, activo: false });
+    await abrirFicha("Libro técnico");
+    fireEvent.click(screen.getByRole("button", { name: "Dar de baja" }));
+    const dialogo = await screen.findByText(/No se podrá poner en/);
+    expect(dialogo).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Dar de baja" }).pop()!);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos/p1/baja"));
   });
 });

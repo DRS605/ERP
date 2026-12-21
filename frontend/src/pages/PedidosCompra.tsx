@@ -22,7 +22,7 @@ interface Pedido {
   /** Si hay algo por facturar: lo recibido sin facturar o, si no hay recepciones, el pedido entero. */
   hayQueFacturar?: boolean;
 }
-interface Producto { id: string; referencia: string; nombre: string; precioCompra?: number; }
+interface Producto { id: string; referencia: string; nombre: string; precioCompra?: number; seCompra?: boolean; }
 interface Almacen { id: string; nombre: string; }
 interface Impuesto { codigo: string; nombre: string; porcentaje: number; }
 interface FacturaForm { numeroFacturaProveedor: string; fechaFactura: string; codigoIva: string; porcentajeIrpf: string; }
@@ -260,7 +260,7 @@ export function PedidosCompra() {
                 {i === 0 && <label htmlFor={`l_desc_${i}`}>Artículo / descripción</label>}
                 <select value={l.productoId} onChange={(e) => setLinea(i, "productoId", e.target.value)} style={{ marginBottom: 4 }}>
                   <option value="">— Libre —</option>
-                  {productos.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
+                  {productos.filter((p) => p.seCompra !== false || p.id === l.productoId).map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
                 </select>
                 <input id={`l_desc_${i}`} value={l.descripcion} onChange={(e) => setLinea(i, "descripcion", e.target.value)} aria-label="Descripción" />
               </div>

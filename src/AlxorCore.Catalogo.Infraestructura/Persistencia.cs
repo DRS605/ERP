@@ -42,6 +42,9 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<PrecioTarifa> PreciosTarifa => Set<PrecioTarifa>();
 
+    /// <summary>Imagen de cada artículo, aparte de la ficha para no cargarla al listar.</summary>
+    internal DbSet<FilaImagenArticulo> ImagenesArticulo => Set<FilaImagenArticulo>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -58,7 +61,16 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id).HasColumnName("id");
         builder.Property(p => p.GrupoId).HasColumnName("grupo_id").IsRequired();
-        builder.Property(p => p.Referencia).HasColumnName("referencia").HasMaxLength(60);
+        // La ficha admite códigos de hasta 40 caracteres; la columna conserva los 60 de antes para no recortar códigos ya dados.
+        builder.Property(p => p.Referencia).HasColumnName("referencia").HasMaxLength(60).IsRequired();
+        builder.Property(p => p.Clase).HasColumnName("clase").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(p => p.DescripcionCorta).HasColumnName("descripcion_corta").HasMaxLength(Producto.LongitudMaximaDescripcionCorta);
+        builder.Property(p => p.Descripcion).HasColumnName("descripcion").HasMaxLength(Producto.LongitudMaximaDescripcion);
+        builder.Property(p => p.Alias).HasColumnName("alias").HasMaxLength(Producto.LongitudMaximaAlias);
+        builder.Property(p => p.Observaciones).HasColumnName("observaciones").HasMaxLength(Producto.LongitudMaximaObservaciones);
+        builder.Property(p => p.SeVende).HasColumnName("se_vende").IsRequired().HasDefaultValue(true);
+        builder.Property(p => p.SeCompra).HasColumnName("se_compra").IsRequired().HasDefaultValue(true);
+        builder.Property(p => p.TieneImagen).HasColumnName("tiene_imagen").IsRequired().HasDefaultValue(false);
         builder.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(Producto.LongitudMaximaNombre).IsRequired();
         builder.Property(p => p.Familia).HasColumnName("familia").HasMaxLength(Producto.LongitudMaximaFamilia);
         builder.Property(p => p.FamiliaId).HasColumnName("familia_id");
@@ -139,6 +151,35 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             pr.Property(x => x.CantidadMinima).HasColumnName("cantidad_minima").HasColumnType("numeric(14,3)").IsRequired();
             pr.HasIndex("producto_id", nameof(Dominio.ProveedorArticulo.ProveedorId)).IsUnique().HasDatabaseName("ix_proveedor_articulo_unico");
         });
+    }
+}
+
+/// <summary>Imagen de un artículo (una por artículo).</summary>
+internal sealed class FilaImagenArticulo : IEntidadGrupo
+{
+    public Guid ProductoId { get; set; }
+
+    public Guid GrupoId { get; set; }
+
+    public byte[] Contenido { get; set; } = [];
+
+    public string TipoContenido { get; set; } = "";
+
+    public DateTimeOffset ActualizadoEn { get; set; }
+}
+
+internal sealed class ConfiguracionImagenArticulo : IEntityTypeConfiguration<FilaImagenArticulo>
+{
+    public void Configure(EntityTypeBuilder<FilaImagenArticulo> builder)
+    {
+        builder.ToTable("imagen_articulo");
+        builder.HasKey(i => i.ProductoId);
+        builder.Property(i => i.ProductoId).HasColumnName("producto_id").ValueGeneratedNever();
+        builder.Property(i => i.GrupoId).HasColumnName("grupo_id").IsRequired();
+        builder.Property(i => i.Contenido).HasColumnName("contenido").HasColumnType("bytea").IsRequired();
+        builder.Property(i => i.TipoContenido).HasColumnName("tipo_contenido").HasMaxLength(30).IsRequired();
+        builder.Property(i => i.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
+        builder.HasOne<Producto>().WithMany().HasForeignKey(i => i.ProductoId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -372,6 +413,12 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
 
     public void Agregar(HistoricoPrecio historico) => _contexto.HistoricoPrecios.Add(historico);
 
+    public async Task EliminarDeProductoAsync(Guid productoId, CancellationToken ct = default)
+    {
+        var filas = await _contexto.HistoricoPrecios.Where(h => h.ProductoId == productoId).ToListAsync(ct).ConfigureAwait(false);
+        _contexto.HistoricoPrecios.RemoveRange(filas);
+    }
+
     public async Task<IReadOnlyList<HistoricoPrecioDto>> ListarPorProductoAsync(Guid productoId, CancellationToken ct = default)
     {
         var filas = await _contexto.HistoricoPrecios
@@ -399,6 +446,67 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         _contexto.Productos.SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public void Agregar(Producto producto) => _contexto.Productos.Add(producto);
+
+    public void Eliminar(Producto producto) => _contexto.Productos.Remove(producto);
+
+    // Única sin distinguir mayúsculas (índice ux_producto_grupo_codigo sobre lower(referencia)). Incluye los dados de baja.
+    public async Task<string?> NombreConCodigoAsync(Guid grupoId, string codigo, Guid? excluir, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(codigo);
+        var exacto = EscaparLike(codigo);
+        return await _contexto.Productos
+            .Where(p => EF.Functions.ILike(p.Referencia!, exacto, "\\") && (excluir == null || p.Id != excluir))
+            .Select(p => p.Nombre)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> SiguienteCodigoAsync(Guid grupoId, string prefijo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(prefijo);
+        var patron = EscaparLike(prefijo) + "%";
+        var codigos = await _contexto.Productos
+            .Where(p => EF.Functions.ILike(p.Referencia!, patron, "\\"))
+            .Select(p => p.Referencia!)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return CodigosArticulo.Siguiente(codigos, prefijo);
+    }
+
+    public Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default) =>
+        _contexto.Productos.AnyAsync(p => p.ProductoPadreId == productoId, ct);
+
+    public async Task<ImagenArticulo?> ImagenAsync(Guid productoId, CancellationToken ct = default)
+    {
+        var fila = await _contexto.ImagenesArticulo.AsNoTracking().SingleOrDefaultAsync(i => i.ProductoId == productoId, ct).ConfigureAwait(false);
+        return fila is null ? null : new ImagenArticulo(fila.Contenido, fila.TipoContenido);
+    }
+
+    public async Task GuardarImagenAsync(Guid productoId, ImagenArticulo imagen, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(imagen);
+        var fila = await _contexto.ImagenesArticulo.SingleOrDefaultAsync(i => i.ProductoId == productoId, ct).ConfigureAwait(false);
+        if (fila is null)
+        {
+            var grupoId = await _contexto.Productos.Where(p => p.Id == productoId).Select(p => p.GrupoId).SingleAsync(ct).ConfigureAwait(false);
+            fila = new FilaImagenArticulo { ProductoId = productoId, GrupoId = grupoId };
+            _contexto.ImagenesArticulo.Add(fila);
+        }
+
+        fila.Contenido = imagen.Contenido;
+        fila.TipoContenido = imagen.TipoContenido;
+        fila.ActualizadoEn = DateTimeOffset.UtcNow;
+    }
+
+    public async Task QuitarImagenAsync(Guid productoId, CancellationToken ct = default)
+    {
+        var fila = await _contexto.ImagenesArticulo.SingleOrDefaultAsync(i => i.ProductoId == productoId, ct).ConfigureAwait(false);
+        if (fila is not null)
+        {
+            _contexto.ImagenesArticulo.Remove(fila);
+        }
+    }
+
+    private static string EscaparLike(string texto) =>
+        texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default)
     {
@@ -441,10 +549,26 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
+            // Nombre, código, alias, descripción corta o código de barras.
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(p =>
                 EF.Functions.ILike(p.Nombre, patron) ||
-                (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron)));
+                (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron)) ||
+                (p.Alias != null && EF.Functions.ILike(p.Alias, patron)) ||
+                (p.DescripcionCorta != null && EF.Functions.ILike(p.DescripcionCorta, patron)) ||
+                (p.CodigoBarras != null && EF.Functions.ILike(p.CodigoBarras, patron)));
+        }
+
+        consulta = filtro.Uso switch
+        {
+            UsoArticulo.Venta => consulta.Where(p => p.SeVende),
+            UsoArticulo.Compra => consulta.Where(p => p.SeCompra),
+            _ => consulta,
+        };
+
+        if (filtro.Clase is { } clase)
+        {
+            consulta = consulta.Where(p => p.Clase == clase);
         }
 
         if (filtro.FamiliaId is Guid familiaId)

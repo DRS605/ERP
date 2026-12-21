@@ -35,6 +35,7 @@ interface Producto {
   nombre: string;
   referencia: string | null;
   precioUnitario: number;
+  seVende?: boolean;
 }
 
 interface FormTarifa {
@@ -196,7 +197,7 @@ function Detalle({ tarifa, onVolver, onCambio }: { tarifa: Tarifa; onVolver: () 
   // Artículos aún sin precio en esta tarifa (los que ya tienen línea no se repiten).
   const disponibles = useMemo(() => {
     const conLinea = new Set((lineas ?? []).map((l) => l.productoId));
-    return productos.filter((p) => !conLinea.has(p.id));
+    return productos.filter((p) => p.seVende !== false && !conLinea.has(p.id));
   }, [productos, lineas]);
 
   function abrirAlta() {

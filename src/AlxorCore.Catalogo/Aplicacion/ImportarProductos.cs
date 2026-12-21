@@ -34,6 +34,8 @@ public sealed class ImportarProductos
 
         var errores = new List<ErrorFila>();
         var validos = new List<Producto>();
+        // Códigos ya tomados por filas anteriores del mismo fichero (sin distinguir mayúsculas).
+        var reservados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var fila in filas)
         {
@@ -42,11 +44,25 @@ public sealed class ImportarProductos
             if (producto.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, producto.Error.Mensaje));
+                continue;
             }
-            else
+
+            var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, d, _reloj, nuevo: true);
+            if (identificacion.EsFallo)
             {
-                validos.Add(producto.Valor);
+                errores.Add(new ErrorFila(fila.Fila, identificacion.Error.Mensaje));
+                continue;
             }
+
+            var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, d.Referencia, null, reservados, ct: ct).ConfigureAwait(false);
+            if (codigo.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, codigo.Error.Mensaje));
+                continue;
+            }
+
+            _ = producto.Valor.AsignarCodigo(codigo.Valor, _reloj);
+            validos.Add(producto.Valor);
         }
 
         if (!previsualizar && validos.Count > 0)

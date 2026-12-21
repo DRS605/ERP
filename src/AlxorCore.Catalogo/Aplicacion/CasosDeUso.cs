@@ -34,7 +34,14 @@ public sealed record DatosProducto(
     string? CodigoIntrastat = null,
     string? CodigoBarras = null,
     string? Marca = null,
-    string? Fabricante = null);
+    string? Fabricante = null,
+    ClaseArticulo? Clase = null,
+    string? DescripcionCorta = null,
+    string? Descripcion = null,
+    string? Alias = null,
+    string? Observaciones = null,
+    bool SeVende = true,
+    bool SeCompra = true);
 
 /// <summary>Caso de uso: crear un producto en la empresa activa.</summary>
 public sealed class CrearProducto
@@ -65,10 +72,22 @@ public sealed class CrearProducto
     {
         ArgumentNullException.ThrowIfNull(datos);
 
-        var producto = Producto.Crear(grupoId, datos.Referencia, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento);
+        var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, datos.Referencia, null, ct: ct).ConfigureAwait(false);
+        if (codigo.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(codigo.Error);
+        }
+
+        var producto = Producto.Crear(grupoId, codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento);
         if (producto.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(producto.Error);
+        }
+
+        var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, datos, _reloj, nuevo: true);
+        if (identificacion.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(identificacion.Error);
         }
 
         var familia = await ResolverFamilia.AplicarAsync(_familias, producto.Valor, datos, ct).ConfigureAwait(false);
@@ -129,8 +148,16 @@ public sealed class ActualizarProducto
 
         var precioVentaAnterior = producto.PrecioUnitario;
         var precioCompraAnterior = producto.PrecioCompra;
+        var claseAnterior = producto.Clase;
+        var tipoAnterior = producto.Tipo;
 
-        var r = producto.Actualizar(datos.Referencia, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento);
+        var codigo = await CodigosArticulo.ResolverAsync(_productos, producto.GrupoId, datos.Referencia ?? producto.Referencia, producto.Id, ct: ct).ConfigureAwait(false);
+        if (codigo.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(codigo.Error);
+        }
+
+        var r = producto.Actualizar(codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento);
         if (r.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(r.Error);
@@ -140,6 +167,16 @@ public sealed class ActualizarProducto
         if (familia.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(familia.Error);
+        }
+
+        // La clase manda sobre la naturaleza fiscal; si solo cambia el tipo (clientes antiguos), la clase lo sigue.
+        var clase = datos.Clase is { } c && c != claseAnterior ? c
+            : datos.Tipo != tipoAnterior && Producto.TipoPorClase(claseAnterior) != datos.Tipo ? Producto.ClasePorTipo(datos.Tipo)
+            : claseAnterior;
+        var identificacion = IdentificacionArticulo.Aplicar(producto, datos with { Clase = clase }, _reloj, nuevo: false);
+        if (identificacion.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(identificacion.Error);
         }
 
         producto.EstablecerActividad(datos.ActividadNegocioId);
@@ -251,6 +288,12 @@ public sealed class DefinirComposicion
             }
         }
 
+        if (await FormaCicloAsync(productoId, componentes, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<ComposicionDto>(Error.Validacion("composicion.circular",
+                "Algún componente lleva ya este artículo en su composición: un artículo no puede formar parte de sí mismo."));
+        }
+
         var r = producto.DefinirComposicion(componentes.Select(c => (c.ComponenteId, c.Cantidad)).ToList(), _reloj);
         if (r.EsFallo)
         {
@@ -259,6 +302,33 @@ public sealed class DefinirComposicion
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return await ComponerDtoAsync(producto, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>¿Alguno de los componentes (o de los suyos, a cualquier nivel) lleva el propio artículo?</summary>
+    private async Task<bool> FormaCicloAsync(Guid productoId, IReadOnlyList<ComponenteComando> componentes, CancellationToken ct)
+    {
+        var vistos = new HashSet<Guid>();
+        var pendientes = new Queue<Guid>(componentes.Select(c => c.ComponenteId).Where(id => id != productoId));
+        while (pendientes.TryDequeue(out var id))
+        {
+            if (!vistos.Add(id))
+            {
+                continue;
+            }
+
+            var componente = await _productos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+            foreach (var hijo in componente?.Componentes ?? [])
+            {
+                if (hijo.ComponenteId == productoId)
+                {
+                    return true;
+                }
+
+                pendientes.Enqueue(hijo.ComponenteId);
+            }
+        }
+
+        return false;
     }
 
     private async Task<Resultado<ComposicionDto>> ComponerDtoAsync(Producto producto, CancellationToken ct)
@@ -357,11 +427,30 @@ public sealed class CrearVariante
         var precio = datos.PrecioUnitario ?? padre.PrecioUnitario;
         var precioCompra = datos.PrecioCompra ?? padre.PrecioCompra;
 
-        var variante = Producto.Crear(padre.GrupoId, datos.Referencia, nombre, padre.Tipo, precio, precioCompra, padre.CodigoIva, padre.Unidad, _reloj,
+        // Sin código, el del padre con un sufijo correlativo («CAM-01» → «CAM-01-0001»).
+        var codigo = await CodigosArticulo.ResolverAsync(_productos, padre.GrupoId, datos.Referencia, null, prefijo: $"{padre.Referencia}-", ct: ct).ConfigureAwait(false);
+        if (codigo.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(codigo.Error);
+        }
+
+        var variante = Producto.Crear(padre.GrupoId, codigo.Valor, nombre, padre.Tipo, precio, precioCompra, padre.CodigoIva, padre.Unidad, _reloj,
             padre.ProveedorHabitualId, padre.ControlarStock, padre.UnidadCompra, padre.FactorCompra, padre.UnidadVenta, padre.FactorVenta, padre.Seguimiento);
         if (variante.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(variante.Error);
+        }
+
+        // Hereda la clase y los usos del padre.
+        var identificacion = variante.Valor.EstablecerClase(padre.Clase, _reloj);
+        if (identificacion.EsCorrecto)
+        {
+            identificacion = variante.Valor.EstablecerIdentificacion(null, null, null, null, padre.SeVende, padre.SeCompra, _reloj);
+        }
+
+        if (identificacion.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(identificacion.Error);
         }
 
         variante.Valor.AsignarComoVariante(padre.Id, atributos.Select(a => (a.Nombre, a.Valor)).ToList());

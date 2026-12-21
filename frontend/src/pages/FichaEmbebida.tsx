@@ -1,7 +1,7 @@
-// Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor
-// o de agricultor sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
+// Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
+// de agricultor o de artículo sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo} y /ficha/agricultor/{id|nuevo},
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo} y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -29,11 +29,13 @@ import type { EntidadBancaria } from "../lib/entidadesBancarias";
 import { FichaAgricultor } from "./FichaAgricultor";
 import type { Agricultor } from "../lib/agricultores";
 import { siguienteCodigo } from "./FormasPago";
+import { FichaArticulo } from "./FichaArticulo";
+import type { Articulo } from "../lib/articulos";
 
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
-  "entidad-bancaria": "/entidades-bancarias",
+  "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
 };
 
 export function FichaEmbebida() {
@@ -48,7 +50,10 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | null | undefined>(alta ? null : undefined);
+  // Alta de un artículo copiado de otro: undefined mientras se lee el original.
+  const idCopia = entidad === "articulo" && alta ? consulta.get("copia") : null;
+  const [copia, setCopia] = useState<Articulo | null | undefined>(idCopia ? undefined : null);
   const [error, setError] = useState(ruta ? "" : "Esta ficha no existe.");
   // Alta de una forma de pago: el código que tomará si no se escribe otro.
   const [codigoSiguiente, setCodigoSiguiente] = useState<string | undefined>();
@@ -70,13 +75,24 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
       vigente = false;
     };
   }, [ruta, id, alta, autenticado]);
+
+  useEffect(() => {
+    if (!idCopia || !autenticado) return;
+    let vigente = true;
+    api.get<Articulo>(`/productos/${idCopia}`)
+      .then((a) => vigente && setCopia(a))
+      .catch((e: Error) => vigente && setError(e.message || "No se pudo leer el artículo que se quiere duplicar."));
+    return () => {
+      vigente = false;
+    };
+  }, [idCopia, autenticado]);
 
   useEffect(() => {
     if (entidad !== "forma-pago" || !alta || !autenticado) return;
@@ -112,7 +128,7 @@ export function FichaEmbebida() {
     );
   }
 
-  if (tercero === undefined) return <div className="ficha-fondo" aria-busy="true" />;
+  if (tercero === undefined || copia === undefined) return <div className="ficha-fondo" aria-busy="true" />;
 
   const comun = {
     pestana,
@@ -143,6 +159,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "agricultor") {
     return <FichaAgricultor {...comun} agricultor={tercero as Agricultor | null} onGuardado={(a, mensaje) => terminar("guardada", mensaje, a?.id)} />;
+  }
+  if (entidad === "articulo") {
+    return <FichaArticulo {...comun} articulo={tercero as Articulo | null} copiaDe={copia} onGuardado={(a, mensaje) => terminar("guardada", mensaje, a?.id)} />;
   }
   if (entidad === "transportista") {
     return <FichaTransportista {...comun} transportista={tercero as Transportista | null} onGuardado={(t, mensaje) => terminar("guardada", mensaje, t?.id)} />;

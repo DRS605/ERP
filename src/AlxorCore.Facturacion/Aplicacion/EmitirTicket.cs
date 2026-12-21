@@ -143,6 +143,11 @@ public sealed class EmitirTicket
         // calcula desglosando hacia atrás para que el total cuadre al céntimo con lo que paga el cliente.
         // A un minorista en recargo de equivalencia se le repercute además el recargo (art. 154 LIVA),
         // sobre la base desglosada: su ticket suma el recargo al precio de estantería.
+        if (await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, comando.Lineas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
+        {
+            return Resultado.Fallo<FacturaDto>(articulo);
+        }
+
         var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, preciosConIvaIncluido: true).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
