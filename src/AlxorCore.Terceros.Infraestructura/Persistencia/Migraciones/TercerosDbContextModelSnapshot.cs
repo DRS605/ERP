@@ -604,6 +604,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("forma_pago_id");
 
+                    b.Property<Guid?>("TarifaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tarifa_id");
+
                     b.Property<Guid>("TerceroId")
                         .HasColumnType("uuid")
                         .HasColumnName("tercero_id");

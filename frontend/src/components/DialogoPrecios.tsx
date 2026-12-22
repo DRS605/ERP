@@ -7,8 +7,8 @@ import { eurPrecio } from "../lib/format";
 import { enDivisa } from "../lib/proveedoresArticulo";
 import { mismaUnidad, unidadPara } from "../lib/unidades";
 import {
-  AMBITOS, CLASES_PRECIO, comoQueda, conListaDesde, cuerpoPrecios, formularioPreciosDe, PROCESOS, precioConIva, precioNuevo, preciosDelDia,
-  type AmbitoPrecio, type ClasePrecio, type FilaPrecioVenta, type FormularioPrecios, type LineaPrecios, type Tarifa,
+  AMBITOS, clasesPrecio, comoQueda, conListaDesde, cuerpoPrecios, formularioPreciosDe, PROCESOS, precioConIva, precioNuevo, preciosDelDia,
+  type AmbitoPrecio, type ClasePrecio, type FilaPrecioVenta, type FormularioPrecios, type LineaPrecios, type PrecioResuelto, type Tarifa,
 } from "../lib/tarifas";
 import { BuscadorArticulo } from "./BuscadorArticulo";
 import { Campo, SelectorMaestro } from "./Ficha";
@@ -26,12 +26,15 @@ interface Props {
   /** Se envía a la API con lo que se ha escrito; si falla, el diálogo sigue abierto con el error. */
   onGuardar: (datos: ReturnType<typeof cuerpoPrecios> & { productoId: string | null; familiaId: string | null }) => Promise<void>;
   onQuitar?: () => void;
+  textoQuitar?: string;
+  /** En los precios especiales: la tarifa sobre la que se aplica lo que no es un precio fijo (null: la de por defecto) y si su descuento se suma. */
+  sobre?: { tarifaId: string | null; suma: boolean };
   onAbrirArticulo?: () => void;
   onCerrar: () => void;
 }
 
-/** Los precios de un artículo, de una familia o de todos: por fechas y por cantidad, fijos o a partir del de la ficha. */
-export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [], soloLectura, onGuardar, onQuitar, onAbrirArticulo, onCerrar }: Props) {
+/** Los precios de un artículo, de una familia o de todos: por fechas y por cantidad, fijos o a partir del de la ficha o del de la tarifa. */
+export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [], soloLectura, onGuardar, onQuitar, textoQuitar = "Quitar de la tarifa", sobre, onAbrirArticulo, onCerrar }: Props) {
   const [ambito, setAmbito] = useState<AmbitoPrecio>(linea?.ambito ?? "Articulo");
   const [articulo, setArticulo] = useState<Articulo | null>(null);
   const [familiaId, setFamiliaId] = useState(linea?.familiaId ?? "");
@@ -50,6 +53,15 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
     if (!idArticulo) return;
     api.get<Articulo>(`/productos/${idArticulo}`).then((a) => setArticulo(a ?? null)).catch((e: Error) => setError(e.message));
   }, [idArticulo]);
+  // Lo que cuesta con su tarifa, de donde parten los precios especiales que no son fijos.
+  const [enTarifa, setEnTarifa] = useState<PrecioResuelto | null>(null);
+  const deTarifa = sobre?.tarifaId;
+  const especial = sobre !== undefined;
+  useEffect(() => {
+    setEnTarifa(null);
+    if (!especial || !articulo) return;
+    api.get<PrecioResuelto>(`/tarifas/resolver-precio?productoId=${articulo.id}${deTarifa ? `&tarifaId=${deTarifa}` : ""}`).then((p) => setEnTarifa(p ?? null)).catch(() => setEnTarifa(null));
+  }, [especial, deTarifa, articulo]);
 
   const setPrecio = (clave: string, cambio: Partial<FilaPrecioVenta>) =>
     setForm((f) => ({ ...f, precios: f.precios.map((p) => (p.clave === clave ? { ...p, ...cambio, proceso: "Manual" } : p)) }));
@@ -58,7 +70,7 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
   const unidades = articulo ? [articulo.unidad, ...(articulo.unidades ?? []).map((u) => u.unidad)].filter((u, i, l) => l.findIndex((x) => mismaUnidad(x, u)) === i) : [unidad];
   const vigentes = preciosDelDia(form.precios, hoy);
   const visibles = form.precios.filter((p) => conAnteriores || !anteriores.has(p.clave));
-  const clases = CLASES_PRECIO.filter((c) => deArticulo || c.valor !== "Importe" || form.precios.some((p) => p.clase === "Importe") || tarifa.divisa === "EUR");
+  const clases = clasesPrecio(especial ? "Tarifa" : "Ficha").filter((c) => deArticulo || c.valor !== "Importe" || form.precios.some((p) => p.clase === "Importe") || tarifa.divisa === "EUR");
   const conColumnaQueda = deArticulo && !!articulo;
 
   function elegirAmbito(valor: AmbitoPrecio) {
@@ -117,6 +129,7 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
                 <p className="nota-campo nota-lado">
                   En su ficha: {eurPrecio(articulo.precioUnitario)} por {articulo.unidad}, {precioConIva(conIva(articulo.precioUnitario, articulo.porcentajeIva))} con IVA
                   {articulo.precioCompra > 0 && `; cuesta ${eurPrecio(articulo.precioCompra)}`}.
+                  {enTarifa && enTarifa.origen !== "Catalogo" && ` Con la tarifa ${enTarifa.tarifaNombre}: ${eurPrecio(enTarifa.precio)}.`}
                   {onAbrirArticulo && <> <button type="button" className="enlace" onClick={onAbrirArticulo}>Abrir su ficha</button></>}
                 </p>
               )}
@@ -144,7 +157,9 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
               <tbody>
                 {visibles.map((p, i) => {
                   const n = i + 1;
-                  const queda = conColumnaQueda ? comoQueda(articulo, { ...form, unidad }, p, tarifa) : null;
+                  const partida = enTarifa ? { precio: enTarifa.precioSinDescuento, descuento: enTarifa.descuentoPorcentaje, suma: sobre?.suma ?? true } : undefined;
+                  // Sin saber el de su tarifa no se dice cómo queda lo que parte de él.
+                  const queda = conColumnaQueda && (!especial || enTarifa || p.clase === "Precio") ? comoQueda(articulo, { ...form, unidad }, p, tarifa, partida) : null;
                   const simbolo = p.clase === "Precio" || p.clase === "Importe" ? (tarifa.divisa === "EUR" ? "€" : tarifa.divisa) : "%";
                   return (
                     <tr key={p.clave} className={anteriores.has(p.clave) ? "fila-apagada" : undefined}>
@@ -198,7 +213,7 @@ export function DialogoPrecios({ titulo, tarifa, linea, productoId, familias = [
             )}
             <button type="button" className="btn small secondary"
               onClick={() => setForm((f) => ({ ...f, precios: [...f.precios, precioNuevo(visibles[0]?.clase ?? (deArticulo ? "Precio" : "Descuento"), vigentes[0]?.desde ?? "")] }))}>+ Añadir precio</button>
-            {onQuitar && <button type="button" className="btn small terciario peligro" onClick={onQuitar}>Quitar de la tarifa</button>}
+            {onQuitar && <button type="button" className="btn small terciario peligro" onClick={onQuitar}>{textoQuitar}</button>}
           </>
         )}
         {anteriores.size > 0 && (

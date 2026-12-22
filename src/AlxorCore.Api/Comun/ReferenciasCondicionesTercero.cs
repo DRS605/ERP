@@ -8,7 +8,7 @@ namespace AlxorCore.Api.Comun;
 
 /// <summary>
 /// Comprueba las referencias de las condiciones por empresa de un tercero que viven en otros módulos: la forma
-/// de cobro/pago (Organización), el banco propio (Tesorería) y la cuenta de gasto (Contabilidad). Terceros solo
+/// de cobro/pago (Organización), el banco propio (Tesorería), la tarifa (Catálogo) y la cuenta de gasto (Contabilidad). Terceros solo
 /// conoce el núcleo, así que lo resuelve el host, que ve todos los módulos.
 /// </summary>
 internal sealed class ReferenciasCondicionesTercero : IReferenciasCondicionesTercero
@@ -17,8 +17,11 @@ internal sealed class ReferenciasCondicionesTercero : IReferenciasCondicionesTer
     private readonly IRepositorioCuentasBancarias _cuentas;
     private readonly IRepositorioCuentas _plan;
 
-    public ReferenciasCondicionesTercero(IConsultaFormasPago formasPago, IRepositorioCuentasBancarias cuentas, IRepositorioCuentas plan)
+    private readonly AlxorCore.Catalogo.Aplicacion.IRepositorioTarifas _tarifas;
+
+    public ReferenciasCondicionesTercero(IConsultaFormasPago formasPago, IRepositorioCuentasBancarias cuentas, IRepositorioCuentas plan, AlxorCore.Catalogo.Aplicacion.IRepositorioTarifas tarifas)
     {
+        _tarifas = tarifas;
         _formasPago = formasPago;
         _cuentas = cuentas;
         _plan = plan;
@@ -29,6 +32,9 @@ internal sealed class ReferenciasCondicionesTercero : IReferenciasCondicionesTer
 
     public async Task<bool> CuentaBancariaEmpresaActivaAsync(Guid empresaId, Guid cuentaId, CancellationToken ct = default) =>
         await _cuentas.ObtenerAsync(empresaId, cuentaId, ct).ConfigureAwait(false) is { Activa: true };
+
+    public async Task<bool> TarifaDeEmpresaAsync(Guid empresaId, Guid tarifaId, CancellationToken ct = default) =>
+        await _tarifas.ObtenerPorIdAsync(tarifaId, ct).ConfigureAwait(false) is { EsEspecial: false } t && t.LaUsa(empresaId);
 
     // La cuenta de gasto vale si está en el plan de la empresa (o en el plan básico, que se siembra al contabilizar),
     // cuelga de una cuenta suya o de una cuenta del PGC de los grupos 2 y 6: lo que falte se crea al contabilizar.

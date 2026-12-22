@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
 import { sesion } from "../lib/sesion";
 
@@ -125,6 +125,16 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     expect(await screen.findByText("Tipo renombrado a «Horeca» en todo lo que lo lleva.")).toBeInTheDocument();
   });
 
+  it("tiene precios especiales si se aplica a clientes", async () => {
+    entrarCon(["cliente.leer", "cliente.gestionar", "producto.leer"]);
+    await abrir("Hostelería");
+    fireEvent.click(screen.getByRole("tab", { name: "Precios" }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/precios-especiales?tipoClienteId=t1"));
+    cleanup();
+    await abrir("Fabricante");
+    expect(screen.queryByRole("tab", { name: "Precios" })).not.toBeInTheDocument();
+  });
+
   it("no deja elegir un ámbito que dejaría fuera a quien ya lo lleva", async () => {
     await abrir("Hostelería");
     await screen.findByRole("tab", { name: /^Uso \(4\)/ });
@@ -145,7 +155,7 @@ describe("Tipos de cliente/proveedor: lista y ficha", () => {
     const clientes = await screen.findByRole("table", { name: "Clientes" });
     expect(within(clientes).getByText("Hotel Ebro").closest("tr")!.textContent).toContain("De baja");
     expect(within(screen.getByRole("table", { name: "Proveedores y acreedores" })).getByText("Acreedor")).toBeInTheDocument();
-    const otros = screen.getByRole("table", { name: "Reglas y cargos que lo usan" });
+    const otros = screen.getByRole("table", { name: "Reglas, cargos y precios que lo usan" });
     expect(otros.textContent).toContain("Regla de contabilización de ventas");
     expect(otros.textContent).toContain("Map Technology SL");
     // Solo destinos activos que valen para clientes y proveedores.

@@ -142,4 +142,94 @@ public class LibroPreciosTests
         var descuento = Con(LineaPrecioVenta.DeFamilia(t, null, Reloj), new DatosPrecioVenta(Descuento: 20m));
         Libro(new LibroPrecios.Hoja(t, OrigenPrecioVenta.Tarifa, null, [descuento])).Precio(Vino, 1m).Neto.Should().Be(8m);
     }
+
+    private static Tarifa Especial(bool tipo = false, FichaPreciosEspeciales? ficha = null) =>
+        Tarifa.Especial(Grupo, tipo ? DuenoPrecios.Tipo(Guid.NewGuid()) : DuenoPrecios.Cliente(Guid.NewGuid()), null, ficha ?? new FichaPreciosEspeciales(), Reloj).Valor;
+
+    private static LibroPrecios ConEspeciales(LibroPrecios.Hoja[] especiales, params LibroPrecios.Hoja[] hojas) => new(hojas, Arbol, Hoy, especiales);
+
+    private static LibroPrecios.Hoja DeCliente(Tarifa t, params LineaPrecioVenta[] lineas) => new(t, OrigenPrecioVenta.Cliente, 1m, lineas);
+
+    [Fact]
+    public void Un_precio_especial_fijo_va_por_delante_de_la_tarifa()
+    {
+        var suyo = Especial();
+        var tarifa = Nueva(new FichaTarifa("VIP"));
+        var fijo = Con(LineaPrecioVenta.DeArticulo(suyo, _producto, Reloj), new DatosPrecioVenta(7m, 5m));
+        var deTarifa = Con(LineaPrecioVenta.DeArticulo(tarifa, _producto, Reloj), new DatosPrecioVenta(9m, 10m));
+
+        var p = ConEspeciales([DeCliente(suyo, fijo)], Hoja(tarifa, deTarifa)).Precio(Vino, 1m);
+        (p.Precio, p.Descuento, p.Neto, p.Origen, p.TarifaId, p.Sobre).Should().Be((7m, 5m, 6.65m, OrigenPrecioVenta.Cliente, suyo.Id, (string?)null));
+    }
+
+    [Fact]
+    public void El_del_cliente_va_antes_que_el_de_su_tipo_aunque_sea_mas_general()
+    {
+        var cliente = Especial();
+        var tipo = Especial(tipo: true);
+        var todos = Con(LineaPrecioVenta.DeFamilia(cliente, null, Reloj), new DatosPrecioVenta(Descuento: 3m));
+        var articulo = Con(LineaPrecioVenta.DeArticulo(tipo, _producto, Reloj), new DatosPrecioVenta(6m));
+        var deTipo = new LibroPrecios.Hoja(tipo, OrigenPrecioVenta.TipoCliente, 1m, [articulo]);
+
+        ConEspeciales([DeCliente(cliente, todos), deTipo]).Precio(Vino, 1m).Neto.Should().Be(9.7m);
+        var p = ConEspeciales([DeCliente(cliente), deTipo]).Precio(Vino, 1m);
+        (p.Neto, p.Origen).Should().Be((6m, OrigenPrecioVenta.TipoCliente));
+    }
+
+    [Fact]
+    public void Un_descuento_especial_se_aplica_sobre_el_precio_de_su_tarifa()
+    {
+        var tarifa = Nueva(new FichaTarifa("VIP"));
+        var deTarifa = Con(LineaPrecioVenta.DeArticulo(tarifa, _producto, Reloj), new DatosPrecioVenta(8m, 10m), new DatosPrecioVenta(7m, 10m, CantidadDesde: 100m));
+
+        // Se suma: 10 % y después 5 % son 14,5 %.
+        var suma = Especial();
+        var linea = Con(LineaPrecioVenta.DeFamilia(suma, Vinos, Reloj), new DatosPrecioVenta(Descuento: 5m));
+        var p = ConEspeciales([DeCliente(suma, linea)], Hoja(tarifa, deTarifa)).Precio(Vino, 1m);
+        (p.Precio, p.Descuento, p.Neto, p.Sobre, p.Origen).Should().Be((8m, 14.5m, 6.84m, "VIP", OrigenPrecioVenta.Cliente));
+        ConEspeciales([DeCliente(suma, linea)], Hoja(tarifa, deTarifa)).Precio(Vino, 100m).Precio.Should().Be(7m, "el tramo de la tarifa cuenta");
+
+        // O lo sustituye.
+        var sustituye = Especial(ficha: new FichaPreciosEspeciales(SumaDescuentos: false));
+        var otra = Con(LineaPrecioVenta.DeFamilia(sustituye, Vinos, Reloj), new DatosPrecioVenta(Descuento: 5m));
+        ConEspeciales([DeCliente(sustituye, otra)], Hoja(tarifa, deTarifa)).Precio(Vino, 1m).Descuento.Should().Be(5m);
+    }
+
+    [Fact]
+    public void Un_recargo_o_un_importe_especial_cambia_el_precio_y_conserva_el_descuento_de_la_tarifa()
+    {
+        var tarifa = Nueva(new FichaTarifa("VIP"));
+        var deTarifa = Con(LineaPrecioVenta.DeArticulo(tarifa, _producto, Reloj), new DatosPrecioVenta(8m, 10m));
+        var suyo = Especial();
+        var recargo = Con(LineaPrecioVenta.DeFamilia(suyo, null, Reloj), new DatosPrecioVenta(Descuento: -25m));
+        var p = ConEspeciales([DeCliente(suyo, recargo)], Hoja(tarifa, deTarifa)).Precio(Vino, 1m);
+        (p.Precio, p.Descuento, p.Neto).Should().Be((10m, 10m, 9m));
+
+        var porCaja = LineaPrecioVenta.DeArticulo(suyo, _producto, Reloj);
+        porCaja.EstablecerUnidad(_producto, "caja", 1m, Reloj);
+        Con(porCaja, new DatosPrecioVenta(Variacion: -3m)); // 0,50 € menos por unidad
+        ConEspeciales([DeCliente(suyo, porCaja)], Hoja(tarifa, deTarifa)).Precio(Vino, 1m).Precio.Should().Be(7.5m);
+    }
+
+    [Fact]
+    public void Un_descuento_especial_sin_tarifa_se_aplica_sobre_la_ficha()
+    {
+        var suyo = Especial(ficha: new FichaPreciosEspeciales(PermiteCambiarPrecio: false));
+        var linea = Con(LineaPrecioVenta.DeFamilia(suyo, null, Reloj), new DatosPrecioVenta(Descuento: 5m));
+
+        var p = ConEspeciales([DeCliente(suyo, linea)]).Precio(Vino, 1m);
+        (p.Precio, p.Descuento, p.Neto, p.Sobre, p.PermiteCambiar).Should().Be((10m, 5m, 9.5m, (string?)null, false));
+    }
+
+    [Fact]
+    public void Un_precio_especial_en_otra_divisa_sin_cambio_se_avisa_y_no_se_aplica()
+    {
+        var suyo = Especial(ficha: new FichaPreciosEspeciales(Divisa: "USD"));
+        var fijo = Con(LineaPrecioVenta.DeArticulo(suyo, _producto, Reloj), new DatosPrecioVenta(12m));
+        LibroPrecios Con_(decimal? tasa) => ConEspeciales([new LibroPrecios.Hoja(suyo, OrigenPrecioVenta.Cliente, tasa, [fijo])]);
+
+        Con_(0.5m).Precio(Vino, 1m).Precio.Should().Be(6m);
+        var sin = Con_(null).Precio(Vino, 1m);
+        (sin.Precio, sin.Origen, sin.FaltaCambio).Should().Be((10m, OrigenPrecioVenta.Catalogo, "USD"));
+    }
 }

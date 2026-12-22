@@ -21,7 +21,7 @@ public sealed record DatosCategoriaTercero(
 public sealed record TerceroDeTipoDto(Guid Id, string? Codigo, string Nombre, string? NifFiscal, bool Activo, bool EsAcreedor);
 
 /// <summary>Un sitio de otro módulo que guarda el tipo por su nombre, en una empresa del grupo.</summary>
-/// <param name="Origen"><c>regla_venta</c>, <c>regla_compra</c> o <c>cargo_defecto</c>.</param>
+/// <param name="Origen"><c>regla_venta</c>, <c>regla_compra</c>, <c>cargo_defecto</c>, <c>precio_especial</c>…</param>
 public sealed record UsoTipoFuera(string Origen, string Empresa, int Cantidad);
 
 /// <summary>Lo mismo, con la descripción para el usuario.</summary>
@@ -135,7 +135,7 @@ internal static class ValidacionTipoTercero
 public static class UsoTiposTercero
 {
     /// <summary>¿Es del lado de los clientes este sitio de otro módulo?</summary>
-    public static bool EsDeClientes(string origen) => origen is "regla_venta" or "cargo_defecto" or "cuenta_venta";
+    public static bool EsDeClientes(string origen) => origen is "regla_venta" or "cargo_defecto" or "cuenta_venta" or "precio_especial";
 
     public static string Describir(string origen, int cantidad) => (origen, cantidad == 1) switch
     {
@@ -147,6 +147,8 @@ public static class UsoTiposTercero
         ("cuenta_venta", false) => "cuentas de ventas de artículos o familias",
         ("cuenta_compra", true) => "cuenta de compras de un artículo o familia",
         ("cuenta_compra", false) => "cuentas de compras de artículos o familias",
+        ("precio_especial", true) => "precio especial de ese tipo de cliente",
+        ("precio_especial", false) => "precios especiales de ese tipo de cliente",
         ("cargo_defecto", true) => "cargo o abono por defecto de ese tipo de cliente",
         ("cargo_defecto", false) => "cargos y abonos por defecto de ese tipo de cliente",
         _ => origen,

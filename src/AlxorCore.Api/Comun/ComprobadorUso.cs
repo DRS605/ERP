@@ -114,6 +114,7 @@ public static class ReferenciasRegistros
             [TiposRegistro.Tarifa] =
             [
                 ("terceros.cliente.tarifa_id", "clientes"),
+                ("terceros.condiciones_tercero_empresa.tarifa_id", "clientes en una de las empresas"),
             ],
         };
 
@@ -151,6 +152,10 @@ public static class ReferenciasRegistros
         "catalogo.cambio_precio_venta.familia_id",
         "catalogo.cambio_precio_venta.tarifa_id",
         "catalogo.linea_precio_venta.tarifa_id",
+        // Los precios especiales de un cliente se quitan al eliminarlo.
+        "catalogo.tarifa.cliente_id",
+        // No es un cliente sino un tipo de cliente: su uso lo mira alxor_uso_tipo_tercero.
+        "catalogo.tarifa.tipo_cliente_id",
     ];
 }
 

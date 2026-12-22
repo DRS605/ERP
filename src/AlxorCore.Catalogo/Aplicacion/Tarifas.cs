@@ -34,8 +34,14 @@ public interface IRepositorioTarifas
 {
     Task<Tarifa?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>Todas las del grupo.</summary>
+    /// <summary>Todas las del grupo, sin los precios especiales de clientes y de tipos de cliente.</summary>
     Task<IReadOnlyList<Tarifa>> ListarAsync(CancellationToken ct = default);
+
+    /// <summary>Los precios especiales de un cliente y los de un tipo de cliente que ve la empresa.</summary>
+    Task<IReadOnlyList<Tarifa>> EspecialesAsync(Guid? clienteId, Guid? tipoClienteId, CancellationToken ct = default);
+
+    /// <summary>Los precios especiales con esos identificadores, solo para leerlos. Los que son tarifas no salen.</summary>
+    Task<IReadOnlyList<Tarifa>> EspecialesPorIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 
     void Agregar(Tarifa tarifa);
 
@@ -58,6 +64,9 @@ public interface IRepositorioTarifas
     Task<LineaPrecioVenta?> LineaAsync(Guid tarifaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default);
 
     Task<LineaPrecioVenta?> LineaPorIdAsync(Guid lineaId, CancellationToken ct = default);
+
+    /// <summary>Las líneas de precios especiales de esos artículos, de esas familias y de todos los artículos, solo para leerlas.</summary>
+    Task<IReadOnlyList<LineaPrecioVenta>> LineasEspecialesAsync(IReadOnlyCollection<Guid> productoIds, IReadOnlyCollection<Guid> familiaIds, CancellationToken ct = default);
 
     /// <summary>Las líneas de esos artículos en todas las tarifas, para cambiarlas.</summary>
     Task<IReadOnlyList<LineaPrecioVenta>> LineasDeArticulosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
@@ -103,7 +112,7 @@ public sealed class MaestroTarifas
     }
 
     public async Task<Resultado<TarifaDto>> ObtenerAsync(Guid id, CancellationToken ct = default) =>
-        await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is { } t ? Resultado.Ok(await VistaAsync(t, ct).ConfigureAwait(false)) : NoExiste();
+        await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is { EsEspecial: false } t ? Resultado.Ok(await VistaAsync(t, ct).ConfigureAwait(false)) : NoExiste();
 
     public async Task<Resultado<TarifaDto>> CrearAsync(Guid grupoId, Guid empresaId, DatosTarifa datos, CancellationToken ct = default)
     {
@@ -132,7 +141,7 @@ public sealed class MaestroTarifas
     public async Task<Resultado<TarifaDto>> ActualizarAsync(Guid id, Guid empresaId, DatosTarifa datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
-        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } tarifa)
+        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { EsEspecial: false } tarifa)
         {
             return NoExiste();
         }
@@ -156,7 +165,7 @@ public sealed class MaestroTarifas
     /// <summary>La elimina con sus precios, si ningún cliente la tiene.</summary>
     public async Task<Resultado> EliminarAsync(Guid id, CancellationToken ct = default)
     {
-        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } tarifa)
+        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { EsEspecial: false } tarifa)
         {
             return Resultado.Fallo(NoExiste().Error);
         }
@@ -177,7 +186,7 @@ public sealed class MaestroTarifas
     {
         ArgumentNullException.ThrowIfNull(comando);
         ArgumentNullException.ThrowIfNull(autor);
-        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } origen)
+        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { EsEspecial: false } origen)
         {
             return NoExiste();
         }

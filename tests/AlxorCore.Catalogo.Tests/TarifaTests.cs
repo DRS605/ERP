@@ -76,4 +76,29 @@ public class TarifaTests
         t.Actualizar(new FichaTarifa("Otra", Divisa: "?"), activa: false, Reloj).EsFallo.Should().BeTrue();
         (t.Nombre, t.Codigo, t.Activa).Should().Be(("T", "T1", true));
     }
+
+    [Fact]
+    public void Los_precios_especiales_son_de_un_cliente_o_de_un_tipo()
+    {
+        var cliente = Guid.NewGuid();
+        var empresa = Guid.NewGuid();
+        var t = Tarifa.Especial(Grupo, DuenoPrecios.Cliente(cliente), empresa, new FichaPreciosEspeciales(Notas: " Acuerdo anual ", Divisa: "usd", SumaDescuentos: false), Reloj).Valor;
+        (t.ClienteId, t.TipoClienteId, t.EmpresaId, t.EsEspecial, t.EsDefecto, t.Descripcion, t.Divisa, t.SumaDescuentos).Should().Be(((Guid?)cliente, (Guid?)null, (Guid?)empresa, true, false, "Acuerdo anual", "USD", false));
+        t.LaUsa(Guid.NewGuid()).Should().BeFalse();
+
+        foreach (var malo in new[] { default(DuenoPrecios), DuenoPrecios.Cliente(Guid.Empty), new DuenoPrecios(cliente, Guid.NewGuid()) })
+        {
+            Tarifa.Especial(Grupo, malo, null, new FichaPreciosEspeciales(), Reloj).Error.Codigo.Should().Be("precios_especiales.sin_dueno");
+        }
+    }
+
+    [Fact]
+    public void Las_fechas_de_los_precios_especiales_se_comprueban_y_una_tarifa_no_se_cambia_como_si_lo_fuera()
+    {
+        var t = Tarifa.Especial(Grupo, DuenoPrecios.Tipo(Guid.NewGuid()), null, new FichaPreciosEspeciales(), Reloj).Valor;
+        t.ActualizarEspecial(new FichaPreciosEspeciales(new DateOnly(2026, 6, 1), new DateOnly(2026, 5, 1), SumaDescuentos: false), Reloj).Error.Codigo.Should().Be("tarifa.vigencia_invalida");
+        t.SumaDescuentos.Should().BeTrue("si un dato no vale no cambia nada");
+
+        Nueva(new FichaTarifa("PVP")).ActualizarEspecial(new FichaPreciosEspeciales(), Reloj).Error.Codigo.Should().Be("precios_especiales.es_tarifa");
+    }
 }

@@ -12,6 +12,8 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
+import { PreciosEspeciales } from "../components/PreciosEspeciales";
+import { sesion } from "../lib/sesion";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
@@ -213,6 +215,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
   });
   const bloqueos = useBloqueos(editando?.sujetoId);
   const condiciones = useCondicionesEmpresa("cliente", editando?.id, bancos.filas);
+  const [especiales, setEspeciales] = useState(0);
+  const puedeVerPrecios = sesion.tienePermiso("producto.leer");
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const setCp = (cp: string) => setForm((f) => ({ ...f, codigoPostal: cp, provincia: provinciaAlCambiarCp(cp, f.codigoPostal, f.provincia, f.pais) }));
@@ -465,6 +469,9 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
         </div>
       ),
     },
+    ...(editando && puedeVerPrecios
+      ? [{ id: "precios", titulo: `Precios${especiales ? ` (${especiales})` : ""}`, contenido: <PreciosEspeciales dueno={{ clienteId: editando.id }} onContar={setEspeciales} /> }]
+      : []),
     ...(editando
       ? [{ id: "situacion", titulo: "Situación", contenido: <PestanaSituacionCliente clienteId={editando.id} /> }]
       : []),
@@ -567,6 +574,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
           formasPago={maestros.formasPago}
           formaFichaId={form.formaPagoDefectoId}
           cuentasSujeto={bancos.filas}
+          tarifas={maestros.tarifas}
+          tarifaFichaId={form.tarifaId}
         />
       ),
     },

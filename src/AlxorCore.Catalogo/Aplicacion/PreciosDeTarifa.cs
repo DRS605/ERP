@@ -18,7 +18,7 @@ public sealed record PrecioVentaDto(DateOnly? Desde, DateOnly? Hasta, decimal Ca
 /// <param name="Margen">Sobre el precio de venta, en %, con el coste de la ficha. Null = sin coste o sin precio.</param>
 public sealed record PrecioHoyDto(decimal Precio, decimal Descuento, decimal Neto, decimal CantidadDesde, DateOnly? Hasta, decimal? SinIva, decimal? ConIva, decimal? Margen);
 
-/// <summary>Los precios de un artículo, de una familia o de todos en una tarifa, del último al primero.</summary>
+/// <summary>Los precios de un artículo, de una familia o de todos en una tarifa o en unos precios especiales, del último al primero.</summary>
 /// <param name="Unidad">Unidad de sus precios y sus tramos. Vacía en las de familia o de todos: la de cada artículo.</param>
 /// <param name="PrecioPor">Cuántas de esas unidades cuestan el precio.</param>
 /// <param name="Factor">Unidades base que contiene la unidad.</param>
@@ -92,10 +92,42 @@ public sealed class PreciosDeTarifa
             ? (await _consulta.ListarAsync(tarifa.GrupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).ToDictionary(a => a.Id) : [];
         var familias = await FamiliasAsync(tarifa.GrupoId, ct).ConfigureAwait(false);
         var tasa = (await _precios.TasasAsync(empresaId, [tarifa.Divisa], Hoy, ct).ConfigureAwait(false))[tarifa.Divisa];
+        var suyos = lineas.Select(l => l.ProductoId is { } p ? articulos.GetValueOrDefault(p) : null).OfType<ProductoDto>().ToList();
+        var sobre = await SobreAsync(empresaId, tarifa, suyos, ct).ConfigureAwait(false);
         return Resultado.Ok<IReadOnlyList<PreciosEnTarifaDto>>(lineas
-            .Select(l => Vista(tarifa, tasa, l, l.ProductoId is { } p ? articulos.GetValueOrDefault(p) : null, familias))
+            .Select(l => Vista(tarifa, tasa, l, l.ProductoId is { } p ? articulos.GetValueOrDefault(p) : null, familias, sobre))
             .OrderByDescending(l => l.Ambito).ThenBy(l => l.Nombre, StringComparer.OrdinalIgnoreCase)
             .ToList());
+    }
+
+    /// <summary>
+    /// Los precios especiales que le tocan a un artículo en cada cliente y en cada tipo de cliente que los tiene: los suyos o, si no,
+    /// los de su familia o los de todos. Solo los suyos dicen cómo quedan.
+    /// </summary>
+    internal async Task<IReadOnlyList<(Tarifa Especial, PreciosEnTarifaDto Linea)>> EnEspecialesAsync(Guid grupoId, Guid empresaId, ProductoDto articulo, CancellationToken ct)
+    {
+        var familias = await FamiliasAsync(grupoId, ct).ConfigureAwait(false);
+        var padres = familias.ToDictionary(f => f.Key, f => f.Value.PadreId);
+        var rama = new List<Guid>();
+        for (var familia = articulo.FamiliaId; familia is { } f && !rama.Contains(f); familia = padres.GetValueOrDefault(f))
+        {
+            rama.Add(f);
+        }
+
+        Guid[] articulos = articulo.ProductoPadreId is { } plantilla ? [articulo.Id, plantilla] : [articulo.Id];
+        var lineas = (await _tarifas.LineasEspecialesAsync(articulos, rama, ct).ConfigureAwait(false)).ToLookup(l => l.TarifaId);
+        var especiales = await _tarifas.EspecialesPorIdAsync(lineas.Select(g => g.Key).ToList(), ct).ConfigureAwait(false);
+        var tasas = await _precios.TasasAsync(empresaId, especiales.Select(t => t.Divisa), Hoy, ct).ConfigureAwait(false);
+        var vistas = new List<(Tarifa, PreciosEnTarifaDto)>();
+        foreach (var t in especiales)
+        {
+            var linea = new LibroPrecios.Hoja(t, OrigenPrecioVenta.Cliente, null, lineas[t.Id]).Candidatas(articulo, padres).First();
+            var suyo = linea.ProductoId is null ? null : articulo;
+            var sobre = suyo is null ? null : await SobreAsync(empresaId, t, [suyo], ct).ConfigureAwait(false);
+            vistas.Add((t, Vista(t, tasas[t.Divisa], linea, suyo, familias, sobre)));
+        }
+
+        return vistas;
     }
 
     /// <summary>Deja en la tarifa estos precios para el artículo, la familia o todos, y ninguno más.</summary>
@@ -103,11 +135,13 @@ public sealed class PreciosDeTarifa
     {
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(autor);
-        if (await _tarifas.ObtenerPorIdAsync(tarifaId, ct).ConfigureAwait(false) is not { } tarifa)
-        {
-            return Resultado.Fallo<PreciosEnTarifaDto>(NoExisteTarifa);
-        }
+        return await _tarifas.ObtenerPorIdAsync(tarifaId, ct).ConfigureAwait(false) is { } tarifa
+            ? await FijarAsync(empresaId, tarifa, datos, autor, ct).ConfigureAwait(false) : Resultado.Fallo<PreciosEnTarifaDto>(NoExisteTarifa);
+    }
 
+    /// <summary>Lo mismo en una tarifa que puede no estar guardada todavía: se guarda con sus precios.</summary>
+    internal async Task<Resultado<PreciosEnTarifaDto>> FijarAsync(Guid empresaId, Tarifa tarifa, DatosLineaTarifa datos, AutorCambio autor, CancellationToken ct)
+    {
         if (datos.ProductoId is not null && datos.FamiliaId is not null)
         {
             return Resultado.Fallo<PreciosEnTarifaDto>(Error.Validacion("precio_venta.ambito", "Los precios son de un artículo o de una familia, no de los dos."));
@@ -124,7 +158,7 @@ public sealed class PreciosDeTarifa
             return Resultado.Fallo<PreciosEnTarifaDto>(Error.NoEncontrado("familia.no_encontrada", "La familia no existe."));
         }
 
-        var linea = await _tarifas.LineaAsync(tarifaId, datos.ProductoId, datos.FamiliaId, ct).ConfigureAwait(false);
+        var linea = await _tarifas.LineaAsync(tarifa.Id, datos.ProductoId, datos.FamiliaId, ct).ConfigureAwait(false);
         var antes = linea is null ? FotoPrecios.Vacia : FotoPrecios.De(linea);
         if (linea is null)
         {
@@ -223,10 +257,15 @@ public sealed class PreciosDeTarifa
     {
         var articulo = linea.ProductoId is { } p ? await _consulta.ObtenerAsync(p, ct).ConfigureAwait(false) : null;
         var tasa = (await _precios.TasasAsync(empresaId, [tarifa.Divisa], Hoy, ct).ConfigureAwait(false))[tarifa.Divisa];
-        return Vista(tarifa, tasa, linea, articulo, await FamiliasAsync(tarifa.GrupoId, ct).ConfigureAwait(false));
+        var sobre = await SobreAsync(empresaId, tarifa, articulo is null ? [] : [articulo], ct).ConfigureAwait(false);
+        return Vista(tarifa, tasa, linea, articulo, await FamiliasAsync(tarifa.GrupoId, ct).ConfigureAwait(false), sobre);
     }
 
-    private PreciosEnTarifaDto Vista(Tarifa tarifa, decimal? tasa, LineaPrecioVenta l, ProductoDto? articulo, IReadOnlyDictionary<Guid, FamiliaDto> familias)
+    // Los precios sobre los que se aplican unos especiales. Null = no lo son.
+    private async Task<LibroPrecios?> SobreAsync(Guid empresaId, Tarifa tarifa, IReadOnlyCollection<ProductoDto> articulos, CancellationToken ct) =>
+        tarifa.EsEspecial && articulos.Count > 0 ? await _precios.SobreAsync(empresaId, tarifa, Hoy, articulos, ct).ConfigureAwait(false) : null;
+
+    private PreciosEnTarifaDto Vista(Tarifa tarifa, decimal? tasa, LineaPrecioVenta l, ProductoDto? articulo, IReadOnlyDictionary<Guid, FamiliaDto> familias, LibroPrecios? sobre = null)
     {
         var lista = l.ListaDe(Hoy);
         var factor = articulo?.FactorDe(l.Unidad) ?? 1m;
@@ -235,8 +274,25 @@ public sealed class PreciosDeTarifa
             articulo?.PrecioUnitario, articulo?.PrecioCompra, articulo?.PorcentajeIva,
             l.Precios.OrderByDescending(p => p.Desde).ThenBy(p => p.CantidadDesde)
                 .Select(p => new PrecioVentaDto(p.Datos.Desde, p.Hasta, p.CantidadDesde, p.Precio, p.Descuento, p.Variacion, lista.Contains(p), p.Proceso, p.ActualizadoEn)).ToList(),
-            articulo is null || lista.Count == 0 ? null : PrecioHoy(tarifa, tasa, l, lista[0], articulo, factor), l.ActualizadoEn);
+            articulo is null || lista.Count == 0 ? null : sobre is null ? PrecioHoy(tarifa, tasa, l, lista[0], articulo, factor) : EspecialHoy(sobre, tarifa, tasa, l, lista[0], articulo, factor),
+            l.ActualizadoEn);
     }
+
+    private static PrecioHoyDto? EspecialHoy(LibroPrecios sobre, Tarifa tarifa, decimal? tasa, LineaPrecioVenta linea, PrecioVenta precio, ProductoDto articulo, decimal factor)
+    {
+        var cantidad = Math.Max(precio.CantidadDesde * factor, 1m);
+        if (tasa is not > 0m || sobre.Especial(new LibroPrecios.Hoja(tarifa, OrigenPrecioVenta.Cliente, tasa, []), linea, precio, articulo, cantidad) is not { } p)
+        {
+            return null;
+        }
+
+        var aSuUnidad = linea.PrecioPor * factor * (tarifa.PreciosConIva ? 1m + (articulo.PorcentajeIva / 100m) : 1m) / tasa.Value;
+        return new PrecioHoyDto(Redondeo.Precio(p.Precio * aSuUnidad), p.Descuento, Redondeo.Precio(p.Neto * aSuUnidad), precio.CantidadDesde, precio.Hasta, Redondeo.Precio(p.Neto), p.NetoConIva,
+            Margen(p.Neto, articulo));
+    }
+
+    private static decimal? Margen(decimal neto, ProductoDto articulo) =>
+        neto > 0m && articulo.PrecioCompra > 0m ? Redondeo.Dos((neto - articulo.PrecioCompra) / neto * 100m) : null;
 
     private static PrecioHoyDto PrecioHoy(Tarifa tarifa, decimal? tasa, LineaPrecioVenta linea, PrecioVenta precio, ProductoDto articulo, decimal factor)
     {
@@ -248,7 +304,7 @@ public sealed class PreciosDeTarifa
         var sinIva = aplicado is { } a ? a.Precio * (1m - (a.Descuento / 100m)) : (decimal?)null;
         return new PrecioHoyDto(Redondeo.Precio(enSuUnidad), descuento, Redondeo.Precio(enSuUnidad * (1m - (descuento / 100m))), precio.CantidadDesde, precio.Hasta,
             sinIva is { } n ? Redondeo.Precio(n) : null, sinIva is { } c ? Redondeo.Precio(c * iva) : null,
-            sinIva is > 0m && articulo.PrecioCompra > 0m ? Redondeo.Dos((sinIva.Value - articulo.PrecioCompra) / sinIva.Value * 100m) : null);
+            sinIva is { } v ? Margen(v, articulo) : null);
     }
 
     private async Task<IReadOnlyDictionary<Guid, FamiliaDto>> FamiliasAsync(Guid grupoId, CancellationToken ct)

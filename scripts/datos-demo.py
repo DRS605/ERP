@@ -462,6 +462,15 @@ def main():
     poner(exportacion, [{"precio": 27.5}], productoId=productos["LIBRO"])
     llamar("PUT", f"/clientes/{clientes[2]}", {"tarifaId": mayorista})
     paso("3 tarifas de venta: la de por defecto, con IVA y una oferta hasta fin de mes; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dólares")
+    # Precios especiales: los de Talleres Ebro se aplican antes que su tarifa (el papel, a un precio cerrado; en libros, un 3 % más
+    # de descuento, que se suma al de mayorista). La hostelería tiene un 4 % en todo.
+    especiales = {"clienteId": clientes[2], "soloEmpresa": False}
+    llamar("PUT", "/precios-especiales", {**especiales, "fechaInicio": f"{anio}-01-01", "fechaFin": f"{anio + 1}-12-31", "permiteCambiarPrecio": False,
+                                          "notas": f"Acuerdo {anio}: precio del papel cerrado para dos años."})
+    llamar("PUT", "/precios-especiales/precios", {**especiales, "productoId": papel, "unidad": "caja", "precios": [{"precio": 21.5}, {"precio": 20.25, "cantidadDesde": 20}]})
+    llamar("PUT", "/precios-especiales/precios", {**especiales, "familiaId": familias["libros"], "precios": [{"descuento": 3}]})
+    llamar("PUT", "/precios-especiales/precios", {"tipoClienteId": tipos["HOR"], "soloEmpresa": False, "precios": [{"descuento": 4}]})
+    paso("precios especiales: papel a precio cerrado y 3 % más en libros para Talleres Ebro, y 4 % en todo para la hostelería")
 
     # 7) Facturas repartidas por el año (para poblar informes y trimestres). Vencen según la forma de pago de
     #    cada cliente (los días de la tabla solo cuentan si no tuviera); la de Bar La Plaza, en efectivo, se cobra al emitir.

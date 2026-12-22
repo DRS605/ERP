@@ -18,7 +18,7 @@ public enum TipoTercero
 /// <b>Condiciones de un tercero en una empresa</b> (el <i>overlay por empresa</i> del modelo Hispatec
 /// ClientesEmpresas/ProveedoresEmpresa). El tercero (cliente/proveedor) es un maestro del grupo, pero su
 /// <b>forma de cobro/pago, días de vencimiento, días de pago, la cuenta bancaria por la que se le cobra o
-/// paga, el banco propio y la cuenta de gasto</b> pueden diferir en cada empresa del grupo. La subcuenta
+/// paga, el banco propio, la cuenta de gasto y la tarifa de venta</b> pueden diferir en cada empresa del grupo. La subcuenta
 /// contable no va aquí: es de Contabilidad (cada empresa tiene la suya enlazada al tercero).
 /// </summary>
 public sealed class CondicionesTerceroEmpresa : RaizAgregadoEmpresa<Guid>
@@ -75,6 +75,9 @@ public sealed class CondicionesTerceroEmpresa : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Cuenta de gasto por defecto (solo proveedores): la del asiento de sus facturas. Null = la de las reglas contables.</summary>
     public string? CuentaGasto { get; private set; }
+
+    /// <summary>Tarifa de venta en esta empresa (solo clientes). Null = la de su ficha.</summary>
+    public Guid? TarifaId { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -143,6 +146,21 @@ public sealed class CondicionesTerceroEmpresa : RaizAgregadoEmpresa<Guid>
         CuentaBancariaSujetoId = Valor(cuentaBancariaSujetoId);
         CuentaBancariaEmpresaId = Valor(cuentaBancariaEmpresaId);
         CuentaGasto = gasto;
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Pone o quita la tarifa de venta que tiene solo en esta empresa.</summary>
+    public Resultado EstablecerTarifa(Guid? tarifaId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var tarifa = Valor(tarifaId);
+        if (tarifa is not null && Tipo != TipoTercero.Cliente)
+        {
+            return Resultado.Fallo(Error.Validacion("condiciones.tarifa_solo_cliente", "La tarifa de venta solo se fija en los clientes."));
+        }
+
+        TarifaId = tarifa;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

@@ -44,6 +44,9 @@ public interface IReferenciasCondicionesTercero
     /// <summary>Si la cuenta bancaria es de la empresa y está activa.</summary>
     Task<bool> CuentaBancariaEmpresaActivaAsync(Guid empresaId, Guid cuentaId, CancellationToken ct = default);
 
+    /// <summary>Si la tarifa de venta existe y la usa la empresa.</summary>
+    Task<bool> TarifaDeEmpresaAsync(Guid empresaId, Guid tarifaId, CancellationToken ct = default);
+
     /// <summary>
     /// Por qué la cuenta de gasto no sirve en el plan contable de la empresa, o null si existe o cuelga de una
     /// cuenta suya (en ese caso la subcuenta se da de alta al contabilizar el primer documento).

@@ -17,12 +17,13 @@ public sealed record CondicionesTerceroDto(
     Guid? CuentaBancariaSujetoId,
     Guid? CuentaBancariaEmpresaId,
     string? CuentaGasto,
-    bool Personalizadas)
+    bool Personalizadas,
+    Guid? TarifaId = null)
 {
     public static CondicionesTerceroDto Desde(CondicionesTerceroEmpresa c)
     {
         ArgumentNullException.ThrowIfNull(c);
-        return new(c.TerceroId, c.Tipo, c.FormaPagoId, c.DiasVencimiento, c.DiasPago, c.CuentaBancariaSujetoId, c.CuentaBancariaEmpresaId, c.CuentaGasto, true);
+        return new(c.TerceroId, c.Tipo, c.FormaPagoId, c.DiasVencimiento, c.DiasPago, c.CuentaBancariaSujetoId, c.CuentaBancariaEmpresaId, c.CuentaGasto, true, c.TarifaId);
     }
 
     /// <summary>Condiciones vacías (cuando el tercero aún no tiene overlay en esta empresa).</summary>
@@ -35,13 +36,15 @@ public sealed record CondicionesTerceroDto(
 /// <param name="CuentaBancariaSujetoId">Una cuenta de la pestaña Bancos del tercero (null = su predeterminada).</param>
 /// <param name="CuentaBancariaEmpresaId">Un banco propio de la empresa (Tesorería → Cuentas bancarias).</param>
 /// <param name="CuentaGasto">Solo proveedores: cuenta de gasto por defecto (grupos 6 o 2).</param>
+/// <param name="TarifaId">Solo clientes: su tarifa de venta en esta empresa (null = la de su ficha).</param>
 public sealed record DatosCondicionesTercero(
     Guid? FormaPagoId = null,
     int DiasVencimiento = 0,
     IReadOnlyList<int>? DiasPago = null,
     Guid? CuentaBancariaSujetoId = null,
     Guid? CuentaBancariaEmpresaId = null,
-    string? CuentaGasto = null);
+    string? CuentaGasto = null,
+    Guid? TarifaId = null);
 
 /// <summary>Repositorio de condiciones por empresa de terceros.</summary>
 public interface IRepositorioCondicionesTercero
@@ -56,6 +59,9 @@ public interface IRepositorioCondicionesTercero
     Task<IReadOnlyList<CondicionesTerceroEmpresa>> QueUsanCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct = default);
 
     void Agregar(CondicionesTerceroEmpresa condiciones);
+
+    /// <summary>Los clientes que tienen una tarifa de venta propia en la empresa activa.</summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> TarifasDeClientesAsync(CancellationToken ct = default);
 
     /// <summary>Quita las condiciones del tercero en todas las empresas del grupo (al eliminar el tercero).</summary>
     Task EliminarDeTerceroAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default);
@@ -135,6 +141,7 @@ public sealed class GuardarCondicionesTercero
 
         var r = condiciones.Establecer(datos.FormaPagoId, datos.DiasVencimiento, datos.DiasPago, datos.CuentaBancariaSujetoId,
             datos.CuentaBancariaEmpresaId, datos.CuentaGasto, _reloj);
+        r = r.EsFallo ? r : condiciones.EstablecerTarifa(datos.TarifaId, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<CondicionesTerceroDto>(r.Error);
@@ -206,6 +213,12 @@ public sealed class GuardarCondicionesTercero
             && !await _referencias.CuentaBancariaEmpresaActivaAsync(empresaId, bancoId, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo(Error.Validacion("condiciones.banco_propio_no_valido", "El banco propio elegido no es una cuenta activa de esta empresa."));
+        }
+
+        if (tipo == TipoTercero.Cliente && datos.TarifaId is { } tarifaId && tarifaId != Guid.Empty
+            && !await _referencias.TarifaDeEmpresaAsync(empresaId, tarifaId, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo(Error.Validacion("condiciones.tarifa_no_valida", "La tarifa elegida no existe en esta empresa."));
         }
 
         if (tipo == TipoTercero.Proveedor && !string.IsNullOrWhiteSpace(datos.CuentaGasto)

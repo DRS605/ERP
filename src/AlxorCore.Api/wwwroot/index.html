@@ -7171,9 +7171,9 @@
       l.pep=null; l.up=null; l.fp=1;
       // El pedido de venta llama a su cliente «pv_cli»; factura y presupuesto, «f_cli».
       const cliId=(document.getElementById("f_cli")||document.getElementById("pv_cli")||{}).value;
-      const cli=(_cacheCli||[]).find(c=>c.id===cliId);
-      const tar=cli&&cli.tarifaId?("&tarifaId="+cli.tarifaId):"";
-      try{ const r=await api(`/tarifas/resolver-precio?productoId=${pid}${tar}`); l.precio=(r&&typeof r.precio==="number")?r.precio:p.precioUnitario; if(r&&r.origen&&r.origen!=="Catalogo"&&r.tarifaNombre) toast("Precio de tarifa «"+r.tarifaNombre+"»","ok"); }
+      const especial={Cliente:"Precio especial del cliente",TipoCliente:"Precio especial de su tipo de cliente"};
+      try{ const r=await api(`/tarifas/resolver-precio?productoId=${pid}${cliId?"&clienteId="+cliId:""}`); l.precio=(r&&typeof r.precio==="number")?r.precio:p.precioUnitario;
+        if(r&&especial[r.origen]) toast(especial[r.origen],"ok"); else if(r&&r.origen&&r.origen!=="Catalogo"&&r.tarifaNombre) toast("Precio de tarifa «"+r.tarifaNombre+"»","ok"); }
       catch(e){ l.precio=p.precioUnitario; }
       // Entrada rápida: al asignar artículo a la última línea, se abre otra en blanco.
       if(i===_facLineas.length-1) _facLineas.push({descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0});

@@ -1643,7 +1643,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   precio de la fecha y la cantidad de la línea. De paso: el portal no miraba la tarifa por defecto ni las fechas de la tarifa; se
   podía eliminar una tarifa con clientes; la lista de divisas pedía permiso de contabilidad. Migración `TarifasCompletas`.
   Ver `docs/modulos/tarifas.md`.
-- Siguiente: A6b condiciones por cliente y un solo precio en todos los documentos · A6c recálculo, modificación en bloque y tarifa
+- **A6b1 Precios especiales y tarifa de cada cliente** ✅ — precios acordados con un cliente o con un tipo de cliente, en todas las empresas
+  o en una, con sus fechas, tramos, divisa y notas, fijos o a partir de su tarifa (el descuento se suma o la sustituye). Van antes que la
+  tarifa y dicen por qué sale cada precio. Pestaña Precios en las fichas de cliente y de tipo, con copia de otro cliente, consulta de un
+  precio e histórico; quién tiene precio especial, en la ficha del artículo. Tarifa propia del cliente en cada empresa, y ponerla o
+  quitarla a varios a la vez. La factura y el portal ya los aplican. Migraciones `PreciosEspeciales`, `TarifaPorEmpresa` y
+  `UsoPreciosEspeciales`.
+- Siguiente: A6b2 un solo precio en todos los documentos, con bloqueo de cambio y 6 decimales · A6c recálculo, modificación en bloque y tarifa
   impresa · A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

@@ -24,6 +24,7 @@ import { VariantesArticulo } from "../components/VariantesArticulo";
 import { useCaracteristicasArticulo } from "../lib/caracteristicasArticulo";
 import { ProveedoresArticulo } from "../components/ProveedoresArticulo";
 import { useProveedoresArticulo } from "../lib/proveedoresArticulo";
+import { EspecialesArticulo } from "../components/EspecialesArticulo";
 import { TarifasArticulo } from "../components/TarifasArticulo";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 import { conFamilia, diferenciasConFamilia, precioConMargen } from "../lib/familias";
@@ -403,6 +404,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
             <>
               <h3 className="seccion-ficha">En las tarifas de venta</h3>
               <TarifasArticulo productoId={editando.id} nombre={editando.nombre} coste={coste} unidad={editando.unidad} soloLectura={!puedeEditar} />
+              <h3 className="seccion-ficha">Precios especiales de clientes</h3>
+              <EspecialesArticulo productoId={editando.id} nombre={editando.nombre} unidad={editando.unidad} soloLectura={!puedeEditar} />
             </>
           )}
           <h3 className="seccion-ficha">Histórico de precios</h3>

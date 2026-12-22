@@ -1,18 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
-import { cantidad, eurPrecio, fecha, fechaHora } from "../lib/format";
-import { hoyIso } from "../lib/cartasPorte";
-import type { Familia } from "../lib/familias";
-import { enDivisa } from "../lib/proveedoresArticulo";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Confirmacion, SeccionRegistro } from "../components/BajaTercero";
-import { DataTable, type Columna } from "../components/DataTable";
-import { DialogoPrecios } from "../components/DialogoPrecios";
-import {
-  AMBITOS, cuerpoTarifa, formularioTarifaDe, formularioTarifaVacio, porUnidad, PROCESOS, sinAplicar, textoPrecio, vigencia,
-  type CambioPrecio, type ClienteDeTarifa, type FormularioTarifa, type LineaPrecios, type Tarifa,
-} from "../lib/tarifas";
+import { ClientesDeTarifa } from "../components/ClientesDeTarifa";
+import { HistoricoPrecios, TablaPrecios } from "../components/TablaPrecios";
+import { cuerpoTarifa, formularioTarifaDe, formularioTarifaVacio, sinAplicar, vigencia, type ClienteDeTarifa, type FormularioTarifa, type LineaPrecios, type Tarifa } from "../lib/tarifas";
 
 interface Props {
   /** La tarifa a editar; null para darla de alta. */
@@ -54,10 +47,11 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
     api.get<LineaPrecios[]>(`/tarifas/${id}/precios`).then((l) => { setLineas(l ?? []); setErrorLineas(""); }).catch((e: Error) => setErrorLineas(e.message));
   }, [id]);
   useEffect(cargarLineas, [cargarLineas]);
-  useEffect(() => {
+  const cargarClientes = useCallback(() => {
     if (!id) return;
-    api.get<ClienteDeTarifa[]>(`/tarifas/${id}/clientes`).then((l) => setClientes(l ?? [])).catch((e: Error) => setErrorClientes(e.message));
+    api.get<ClienteDeTarifa[]>(`/tarifas/${id}/clientes`).then((l) => { setClientes(l ?? []); setErrorClientes(""); }).catch((e: Error) => setErrorClientes(e.message));
   }, [id]);
+  useEffect(cargarClientes, [cargarClientes]);
   useEffect(() => {
     api.get<{ codigo: string; nombre: string }[]>("/divisas").then((l) => setDivisas(Array.isArray(l) ? l : [])).catch(() => setDivisas([]));
   }, []);
@@ -208,13 +202,14 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
       ? [
           {
             id: "precios", titulo: `Precios${cuantos(lineas?.length ?? editando.numeroLineas)}`,
-            contenido: (
-              <PestanaPrecios tarifa={editando} lineas={lineas} error={errorLineas} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo}
-                onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }} />
+            contenido: errorLineas ? <p className="ayuda-error" role="alert">{errorLineas}</p> : !lineas ? <p className="vacio-ficha">Cargando…</p> : (
+              <TablaPrecios tarifa={editando} lineas={lineas} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo} donde="la tarifa"
+                poner={(datos) => api.put<LineaPrecios>(`/tarifas/${editando.id}/precios`, datos)} exportarComo={`tarifa-${editando.codigo ?? editando.nombre}`}
+                vacio="No tiene precios: se vende al de la ficha de cada artículo." onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }} />
             ),
           },
-          { id: "clientes", titulo: `Clientes${cuantos(clientes?.length)}`, contenido: <PestanaClientes clientes={clientes} error={errorClientes} porDefecto={editando.esDefecto} onAbrir={onAbrirCliente} /> },
-          { id: "historico", titulo: "Histórico", contenido: <PestanaHistorico key={versiones} tarifa={editando} /> },
+          { id: "clientes", titulo: `Clientes${cuantos(clientes?.length)}`, contenido: <ClientesDeTarifa tarifa={editando} clientes={clientes} error={errorClientes} onAbrir={onAbrirCliente} onCambio={() => { cargarClientes(); onCambio(); }} /> },
+          { id: "historico", titulo: "Histórico", contenido: <HistoricoPrecios key={versiones} tarifa={editando} exportarComo={`historico-tarifa-${editando.codigo ?? editando.nombre}`} /> },
         ]
       : []),
   ];
@@ -252,178 +247,6 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
             Se eliminan también sus precios y su histórico.
           </Confirmacion>
         )
-      )}
-    </>
-  );
-}
-
-const claseDe = (l: LineaPrecios) => (l.ambito === "Articulo" ? "" : l.ambito === "Familia" ? "Familia" : "Todos los artículos");
-
-function PestanaPrecios({ tarifa, lineas, error, puedeEditar, onGuardado, onAbrirArticulo }: {
-  tarifa: Tarifa;
-  lineas: LineaPrecios[] | null;
-  error: string;
-  puedeEditar: boolean;
-  onGuardado: () => void;
-  onAbrirArticulo?: (id: string) => void;
-}) {
-  // undefined: cerrado; null: poner un precio nuevo.
-  const [abierta, setAbierta] = useState<LineaPrecios | null | undefined>();
-  const [familias, setFamilias] = useState<Familia[]>([]);
-  const [aviso, setAviso] = useState("");
-  const [fallo, setFallo] = useState("");
-  const hoy = hoyIso();
-  useEffect(() => {
-    if (puedeEditar) api.get<Familia[]>("/familias").then((f) => setFamilias(Array.isArray(f) ? f : [])).catch(() => setFamilias([]));
-  }, [puedeEditar]);
-
-  const columnas: Columna<LineaPrecios>[] = useMemo(() => {
-    const vigentes = (l: LineaPrecios) => l.precios.filter((p) => p.vigente);
-    const proximo = (l: LineaPrecios) => l.precios.filter((p) => p.desde && p.desde > hoy).map((p) => p.desde!).sort()[0];
-    return [
-      { clave: "codigo", titulo: "Código", valor: (l) => l.codigo ?? "", render: (l) => <span className="mono celda-precio">{l.codigo}</span> },
-      {
-        clave: "nombre", titulo: "Para", valor: (l) => (l.ambito === "Todos" ? "Todos los artículos" : l.nombre),
-        render: (l) => (
-          <>
-            {l.ambito === "Todos" ? <strong>Todos los artículos</strong> : l.nombre}
-            {l.ambito === "Familia" && <span className="pill info marca-baja">Familia</span>}
-            {!l.activo && <span className="pill err marca-baja">De baja</span>}
-          </>
-        ),
-      },
-      { clave: "familia", titulo: "Familia", filtro: "opciones", valor: (l) => l.familia ?? claseDe(l), render: (l) => l.familia ?? "" },
-      {
-        clave: "precio", titulo: "Precio", sinOrden: true, filtro: false, valor: (l) => vigentes(l).map((p) => textoPrecio(p, tarifa.divisa)).join(" / "),
-        render: (l) => {
-          const v = vigentes(l);
-          const siguiente = proximo(l);
-          return (
-            <div className="celda-precio">
-              {v.length > 0 ? textoPrecio(v[0], tarifa.divisa) : "Hoy no tiene"}
-              {v.length > 1 && <span className="dato-menor">{v.length} precios por cantidad</span>}
-              {v[0]?.hasta && <span className="dato-menor">Oferta hasta el {fecha(v[0].hasta)}</span>}
-              {siguiente && <span className="dato-menor">Cambia el {fecha(siguiente)}</span>}
-            </div>
-          );
-        },
-      },
-      { clave: "por", titulo: "Por", filtro: "opciones", valor: (l) => (l.ambito === "Articulo" ? porUnidad(l.unidad, l.precioPor) : ""), render: (l) => (l.ambito === "Articulo" ? porUnidad(l.unidad, l.precioPor) : "") },
-      { clave: "neto", titulo: "Queda", numerica: true, valor: (l) => l.hoy?.neto ?? null, render: (l) => (l.hoy ? enDivisa(l.hoy.neto, tarifa.divisa) : "") },
-      {
-        clave: "siniva", titulo: "Sin IVA la unidad base", numerica: true, valor: (l) => l.hoy?.sinIva ?? null,
-        render: (l) => (l.hoy?.sinIva != null ? <>{eurPrecio(l.hoy.sinIva)}{l.unidadBase && <span className="dato-menor">por {l.unidadBase}</span>}</> : ""),
-      },
-      { clave: "ficha", titulo: "En su ficha", numerica: true, valor: (l) => l.precioFicha, render: (l) => (l.precioFicha !== null ? eurPrecio(l.precioFicha) : "") },
-      {
-        clave: "margen", titulo: "Margen %", numerica: true, valor: (l) => l.hoy?.margen ?? null,
-        render: (l) => (l.hoy?.margen != null ? <span className={l.hoy.margen < 0 ? "neg" : undefined}>{l.hoy.margen.toLocaleString("es-ES")} %</span> : ""),
-      },
-    ];
-  }, [tarifa.divisa, hoy]);
-
-  if (error) return <p className="ayuda-error" role="alert">{error}</p>;
-  if (!lineas) return <p className="vacio-ficha">Cargando…</p>;
-
-  return (
-    <>
-      {puedeEditar && (
-        <div className="acciones-lista acciones-pestana">
-          <button type="button" className="btn small" onClick={() => { setAviso(""); setAbierta(null); }}>+ Poner precio</button>
-        </div>
-      )}
-      {aviso && <p className="aviso" role="status">{aviso}</p>}
-      {fallo && <p className="ayuda-error" role="alert">{fallo}</p>}
-      <DataTable columnas={columnas} filas={lineas} nombres={["precio", "precios"]} exportarComo={`tarifa-${tarifa.codigo ?? tarifa.nombre}`} claveFila={(l) => l.id} onFila={(l) => { setAviso(""); setAbierta(l); }}
-        vacio="No tiene precios: se vende al de la ficha de cada artículo." />
-      <p className="nota-campo" style={{ marginTop: 10 }}>Primero vale el precio del artículo; si no tiene, el de su familia, y si no, el de todos.</p>
-      {abierta !== undefined && (
-        <DialogoPrecios titulo={abierta ? (abierta.ambito === "Todos" ? "Todos los artículos" : abierta.nombre) : "Poner precio"} tarifa={tarifa} linea={abierta} familias={familias} soloLectura={!puedeEditar}
-          onCerrar={() => setAbierta(undefined)}
-          onAbrirArticulo={abierta?.productoId && onAbrirArticulo ? () => onAbrirArticulo(abierta.productoId!) : undefined}
-          onGuardar={async (datos) => {
-            const quedo = await api.put<LineaPrecios>(`/tarifas/${tarifa.id}/precios`, datos);
-            setAbierta(undefined);
-            setAviso(quedo ? `Precio guardado: ${quedo.ambito === "Todos" ? "todos los artículos" : quedo.nombre}.` : "Precio guardado.");
-            onGuardado();
-          }}
-          onQuitar={abierta ? () => {
-            const quien = abierta.ambito === "Todos" ? "El precio de todos" : abierta.nombre;
-            setAbierta(undefined);
-            api.del(`/tarifas/precios/${abierta.id}`).then(() => { setFallo(""); setAviso(`${quien} ya no está en la tarifa.`); onGuardado(); }).catch((e: Error) => setFallo(e.message));
-          } : undefined} />
-      )}
-    </>
-  );
-}
-
-function PestanaClientes({ clientes, error, porDefecto, onAbrir }: { clientes: ClienteDeTarifa[] | null; error: string; porDefecto: boolean; onAbrir?: (id: string) => void }) {
-  const columnas: Columna<ClienteDeTarifa>[] = [
-    { clave: "codigo", titulo: "Código", valor: (c) => c.codigo ?? "", render: (c) => <span className="mono">{c.codigo}</span> },
-    { clave: "nombre", titulo: "Cliente", valor: (c) => c.nombre, render: (c) => <>{c.nombre}{!c.activo && <span className="pill err marca-baja">De baja</span>}</> },
-    { clave: "nif", titulo: "NIF", valor: (c) => c.nif ?? "", render: (c) => <span className="mono">{c.nif}</span> },
-    { clave: "tipo", titulo: "Tipo", filtro: "opciones", valor: (c) => c.tipo ?? "", render: (c) => c.tipo ?? "" },
-    { clave: "poblacion", titulo: "Población", valor: (c) => c.poblacion ?? "", render: (c) => c.poblacion ?? "" },
-  ];
-  if (error) return <p className="ayuda-error" role="alert">{error}</p>;
-  if (!clientes) return <p className="vacio-ficha">Cargando…</p>;
-  return (
-    <>
-      {porDefecto && <p className="nota-campo">Además de estos, se aplica a todos los que no tienen una tarifa en su ficha.</p>}
-      <DataTable columnas={columnas} filas={clientes} nombres={["cliente", "clientes"]} exportarComo="clientes-tarifa" claveFila={(c) => c.id} onFila={onAbrir && ((c) => onAbrir(c.id))}
-        vacio="Ningún cliente la tiene. Se asigna en la pestaña Comercial de su ficha." />
-    </>
-  );
-}
-
-const POR_PAGINA = 200;
-
-function PestanaHistorico({ tarifa }: { tarifa: Tarifa }) {
-  const [filtro, setFiltro] = useState({ desde: "", hasta: "" });
-  const [limite, setLimite] = useState(POR_PAGINA);
-  const [datos, setDatos] = useState<{ total: number; cambios: CambioPrecio[] } | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let vigente = true;
-    const q = new URLSearchParams({ limite: String(limite) });
-    if (filtro.desde) q.set("desde", filtro.desde);
-    if (filtro.hasta) q.set("hasta", filtro.hasta);
-    api.get<{ total: number; cambios: CambioPrecio[] }>(`/tarifas/${tarifa.id}/historico?${q}`)
-      .then((h) => { if (vigente) { setDatos(h ?? { total: 0, cambios: [] }); setError(""); } })
-      .catch((e: Error) => vigente && setError(e.message));
-    return () => { vigente = false; };
-  }, [tarifa.id, filtro, limite]);
-
-  const enPalabras = (p: CambioPrecio["anterior"]) => (p ? `${textoPrecio(p, tarifa.divisa)}${p.unidad && p.precio !== null ? ` por ${porUnidad(p.unidad, p.precioPor)}` : ""}` : "");
-  const columnas: Columna<CambioPrecio>[] = [
-    { clave: "cuando", titulo: "Cuándo", valor: (c) => c.registradoEn, render: (c) => fechaHora(c.registradoEn) },
-    { clave: "usuario", titulo: "Quién", filtro: "opciones", valor: (c) => c.usuario ?? "", render: (c) => c.usuario ?? "" },
-    { clave: "nombre", titulo: "Para", valor: (c) => (c.ambito === "Todos" ? "Todos los artículos" : c.nombre), render: (c) => <>{c.codigo && <span className="mono">{c.codigo} </span>}{c.ambito === "Todos" ? "Todos los artículos" : c.nombre}{c.ambito === "Familia" && <span className="dato-menor">{AMBITOS.Familia}</span>}</> },
-    {
-      clave: "vale", titulo: "Vale", filtro: false, valor: (c) => c.desde ?? "",
-      render: (c) => <>{c.desde ? `Desde ${fecha(c.desde)}` : "Siempre"}{c.hasta && ` hasta ${fecha(c.hasta)}`}{c.cantidadDesde > 0 && <span className="dato-menor">A partir de {cantidad(c.cantidadDesde)}</span>}</>,
-    },
-    { clave: "antes", titulo: "Antes", filtro: false, valor: (c) => enPalabras(c.anterior), render: (c) => enPalabras(c.anterior) || "No lo había" },
-    { clave: "ahora", titulo: "Ahora", filtro: false, valor: (c) => enPalabras(c.nuevo), render: (c) => enPalabras(c.nuevo) || "Quitado" },
-    { clave: "proceso", titulo: "Cómo", filtro: "opciones", valor: (c) => PROCESOS[c.proceso], render: (c) => PROCESOS[c.proceso] },
-  ];
-
-  return (
-    <>
-      <div className="acciones-lista acciones-pestana">
-        <label className="fecha-filtro">Desde <input type="date" value={filtro.desde} onChange={(e) => setFiltro((f) => ({ ...f, desde: e.target.value }))} /></label>
-        <label className="fecha-filtro">Hasta <input type="date" value={filtro.hasta} onChange={(e) => setFiltro((f) => ({ ...f, hasta: e.target.value }))} /></label>
-      </div>
-      {error && <p className="ayuda-error" role="alert">{error}</p>}
-      {!datos && !error && <p className="vacio-ficha">Cargando…</p>}
-      {datos && (
-        <DataTable columnas={columnas} filas={datos.cambios} nombres={["cambio", "cambios"]} exportarComo={`historico-tarifa-${tarifa.codigo ?? tarifa.nombre}`}
-          claveFila={(c) => `${c.registradoEn}|${c.ambito}|${c.codigo ?? c.nombre}|${c.desde ?? ""}|${c.cantidadDesde}`} vacio="No hay cambios de precio en esas fechas." />
-      )}
-      {datos && datos.total > datos.cambios.length && (
-        <p className="nota-campo" style={{ marginTop: 10 }}>
-          Se ven los {datos.cambios.length} últimos de {datos.total}. <button type="button" className="btn small secondary" onClick={() => setLimite((l) => l + POR_PAGINA)}>Ver más</button>
-        </p>
       )}
     </>
   );

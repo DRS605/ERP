@@ -2084,7 +2084,7 @@ button.enlace {
     gap: 6px;
   }
   .ficha-pagina-cuerpo {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pestanas.pestanas-columna {
     flex-direction: row;
@@ -2809,6 +2809,61 @@ button.enlace {
   justify-content: space-between;
   gap: 12px;
   min-height: 34px;
+}
+/* Precios especiales: dónde valen y sus reglas, encima de la tabla. */
+.reglas-precios {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.reglas-precios > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.reglas-precios label {
+  flex: none;
+  margin: 0;
+}
+.reglas-precios select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 280px;
+}
+.reglas-precios ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reglas-precios p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+.precio-consultado {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+.precio-consultado strong {
+  font-size: 20px;
+}
+input.casilla-fila {
+  width: auto;
+  min-height: 0;
 }
 /* Un número con su símbolo detrás (€, %), que cambia según cómo se ponga el precio. */
 .con-simbolo {

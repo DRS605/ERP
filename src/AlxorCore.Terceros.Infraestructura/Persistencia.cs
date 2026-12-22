@@ -1377,6 +1377,7 @@ internal sealed class ConfiguracionCondicionesTercero : IEntityTypeConfiguration
         builder.Property(c => c.CuentaBancariaEmpresaId).HasColumnName("cuenta_bancaria_empresa_id");
         // La columna es de 15 (como se creó); el dominio solo admite hasta 12, lo que cabe en el plan contable.
         builder.Property(c => c.CuentaGasto).HasColumnName("cuenta_gasto").HasMaxLength(15);
+        builder.Property(c => c.TarifaId).HasColumnName("tarifa_id");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -1423,6 +1424,10 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
     }
 
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
+
+    public async Task<IReadOnlyDictionary<Guid, Guid>> TarifasDeClientesAsync(CancellationToken ct = default) =>
+        await _contexto.CondicionesTerceros.AsNoTracking().Where(c => c.Tipo == TipoTercero.Cliente && c.TarifaId != null)
+            .ToDictionaryAsync(c => c.TerceroId, c => c.TarifaId!.Value, ct).ConfigureAwait(false);
 
     // Las condiciones son de cada empresa (filtro global por empresa), pero el tercero es del grupo: al
     // eliminarlo se quitan las de todas sus empresas (la RLS de esta tabla deja las de las empresas del grupo activo).
@@ -1945,6 +1950,37 @@ internal sealed class AdaptadorCondicionesTerceros : ICondicionesTerceros
         return lista.ToDictionary(c => c.TerceroId, c => new CondicionesTerceroEnEmpresa(
             c.FormaPagoId, c.DiasVencimiento, c.DiasPago, c.CuentaBancariaSujetoId, c.CuentaBancariaEmpresaId, c.CuentaGasto));
     }
+}
+
+/// <summary>Da a Catálogo lo que necesita de los clientes y de sus tipos para ponerles precio.</summary>
+internal sealed class AdaptadorClientesDeVenta : IClientesDeVenta
+{
+    private readonly TercerosDbContext _contexto;
+
+    public AdaptadorClientesDeVenta(TercerosDbContext contexto) => _contexto = contexto;
+
+    public async Task<ClienteDeVenta?> ObtenerAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        if (await _contexto.Clientes.AsNoTracking().Where(c => c.Id == clienteId).Select(c => new { c.Nombre, c.TarifaId, c.Tipo }).SingleOrDefaultAsync(ct).ConfigureAwait(false) is not { } cliente)
+        {
+            return null;
+        }
+
+        var enEmpresa = await _contexto.CondicionesTerceros.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.Tipo == TipoTercero.Cliente && c.TerceroId == clienteId).Select(c => c.TarifaId).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        // El cliente guarda el nombre de su tipo, sin distinguir mayúsculas.
+        var tipo = string.IsNullOrWhiteSpace(cliente.Tipo) ? null
+            : (await _contexto.TiposTercero.AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).Find(t => t.SeLlama(cliente.Tipo));
+        return new ClienteDeVenta(clienteId, cliente.Nombre, enEmpresa ?? cliente.TarifaId, tipo?.Id, tipo?.Nombre);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, (string? Codigo, string Nombre)>> ClientesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        ids.Count == 0 ? new Dictionary<Guid, (string?, string)>()
+            : (await _contexto.Clientes.AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Codigo, c.Nombre }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => (c.Codigo, c.Nombre));
+
+    public async Task<IReadOnlyDictionary<Guid, string>> TiposAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        ids.Count == 0 ? new Dictionary<Guid, string>()
+            : (await _contexto.TiposTercero.AsNoTracking().Where(t => ids.Contains(t.Id)).ToListAsync(ct).ConfigureAwait(false)).Where(t => t.AplicaACliente).ToDictionary(t => t.Id, t => t.Nombre);
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

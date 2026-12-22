@@ -16,6 +16,12 @@ public enum OrigenPrecioVenta
 
     /// <summary>De la tarifa por defecto.</summary>
     TarifaDefecto = 3,
+
+    /// <summary>De los precios especiales del cliente.</summary>
+    Cliente = 4,
+
+    /// <summary>De los precios especiales de su tipo de cliente.</summary>
+    TipoCliente = 5,
 }
 
 /// <summary>El precio de venta de una unidad base de un artículo, en euros, y de dónde sale.</summary>
@@ -28,25 +34,29 @@ public enum OrigenPrecioVenta
 /// <param name="Hasta">Último día en que vale, si es una oferta.</param>
 /// <param name="PermiteCambiar">La tarifa deja poner otro precio en el documento.</param>
 /// <param name="FaltaCambio">Divisa de una tarifa que tiene precio para él pero no se ha podido aplicar: ese día no hay tipo de cambio.</param>
+/// <param name="Sobre">En un precio especial que sale de aplicar un descuento o un importe: la tarifa sobre la que se aplica. Null = no es así o es sobre la ficha.</param>
 public sealed record PrecioVentaResuelto(Guid ProductoId, decimal Precio, decimal Descuento, decimal Neto, decimal NetoConIva, OrigenPrecioVenta Origen, Guid? TarifaId = null,
-    string? TarifaNombre = null, AmbitoPrecio? Ambito = null, decimal CantidadDesde = 0m, DateOnly? Hasta = null, bool PermiteCambiar = true, string? FaltaCambio = null);
+    string? TarifaNombre = null, AmbitoPrecio? Ambito = null, decimal CantidadDesde = 0m, DateOnly? Hasta = null, bool PermiteCambiar = true, string? FaltaCambio = null, string? Sobre = null);
 
 /// <summary>
-/// Los precios de venta de un día: las tarifas que se aplican, por orden, con sus líneas. En cada tarifa manda la línea más
-/// cercana al artículo —la suya, la de su artículo plantilla, la de su familia, las de las familias de las que cuelga y la de
-/// todos— que tenga precio ese día para la cantidad. Si en una tarifa no hay, se mira la siguiente y al final la ficha.
+/// Los precios de venta de un día: primero los especiales del cliente y los de su tipo, y después las tarifas que se aplican, por
+/// orden. En cada uno manda la línea más cercana al artículo —la suya, la de su artículo plantilla, la de su familia, las de las
+/// familias de las que cuelga y la de todos— que tenga precio ese día para la cantidad. Si en uno no hay, se mira el siguiente y al
+/// final la ficha. Un precio especial que es un descuento, un recargo o un importe se aplica sobre lo que digan las tarifas.
 /// </summary>
 public sealed class LibroPrecios
 {
     /// <summary>Decimales del precio de una unidad: los de un precio por miles repartido entre sus unidades.</summary>
     public const int Decimales = 6;
 
+    private readonly IReadOnlyList<Hoja> _especiales;
     private readonly IReadOnlyList<Hoja> _hojas;
     private readonly IReadOnlyDictionary<Guid, Guid?> _padreDeFamilia;
     private readonly DateOnly _dia;
 
-    internal LibroPrecios(IReadOnlyList<Hoja> hojas, IReadOnlyDictionary<Guid, Guid?> padreDeFamilia, DateOnly dia)
+    internal LibroPrecios(IReadOnlyList<Hoja> hojas, IReadOnlyDictionary<Guid, Guid?> padreDeFamilia, DateOnly dia, IReadOnlyList<Hoja>? especiales = null)
     {
+        _especiales = especiales ?? [];
         _hojas = hojas;
         _padreDeFamilia = padreDeFamilia;
         _dia = dia;
@@ -56,6 +66,64 @@ public sealed class LibroPrecios
     public PrecioVentaResuelto Precio(ProductoDto articulo, decimal cantidad)
     {
         ArgumentNullException.ThrowIfNull(articulo);
+        string? faltaCambio = null;
+        foreach (var hoja in _especiales)
+        {
+            if (LineaPara(hoja, articulo, cantidad) is not { } suya)
+            {
+                continue;
+            }
+
+            if (Especial(hoja, suya.Linea, suya.Precio, articulo, cantidad) is { } especial)
+            {
+                return especial with { FaltaCambio = faltaCambio ?? especial.FaltaCambio };
+            }
+
+            faltaCambio ??= hoja.Tarifa.Divisa;
+        }
+
+        var deTarifa = DeTarifas(articulo, cantidad);
+        return deTarifa with { FaltaCambio = faltaCambio ?? deTarifa.FaltaCambio };
+    }
+
+    /// <summary>
+    /// El precio de una unidad base con un precio especial. Uno fijo sale tal cual; un descuento, un recargo o un importe se aplican
+    /// sobre el precio de las tarifas a esa cantidad. Null si hace falta un tipo de cambio que no hay.
+    /// </summary>
+    internal PrecioVentaResuelto? Especial(Hoja hoja, LineaPrecioVenta linea, PrecioVenta precio, ProductoDto articulo, decimal cantidad)
+    {
+        var tarifa = hoja.Tarifa;
+        var factor = Factor(linea, articulo);
+        PrecioVentaResuelto resuelto;
+        if (precio.Precio is not null)
+        {
+            if (Aplicar(tarifa, hoja.Tasa, linea, precio, articulo, factor) is not { } fijo)
+            {
+                return null;
+            }
+
+            resuelto = Resuelto(articulo, fijo.Precio, fijo.Descuento, hoja.Origen);
+        }
+        else
+        {
+            if (precio.Variacion != 0m && hoja.Tasa is not > 0m)
+            {
+                return null;
+            }
+
+            var partida = DeTarifas(articulo, cantidad);
+            var importe = precio.Variacion == 0m ? 0m : precio.Variacion / (linea.PrecioPor * factor) / ConIva(tarifa, articulo) * hoja.Tasa!.Value;
+            var sinDescuento = Math.Max(0m, partida.Precio + importe) * (precio.Descuento < 0m ? 1m - (precio.Descuento / 100m) : 1m);
+            var suyo = Math.Max(0m, precio.Descuento);
+            var descuento = tarifa.SumaDescuentos ? Redondeo.Dos(100m - ((100m - partida.Descuento) * (100m - suyo) / 100m)) : suyo;
+            resuelto = Resuelto(articulo, sinDescuento, descuento, hoja.Origen) with { Sobre = partida.TarifaNombre, FaltaCambio = partida.FaltaCambio };
+        }
+
+        return ConLinea(resuelto, hoja, linea, precio, factor);
+    }
+
+    private PrecioVentaResuelto DeTarifas(ProductoDto articulo, decimal cantidad)
+    {
         string? faltaCambio = null;
         foreach (var hoja in _hojas)
         {
@@ -76,32 +144,44 @@ public sealed class LibroPrecios
 
     private (PrecioVentaResuelto? Precio, string? FaltaCambio) EnHoja(Hoja hoja, ProductoDto articulo, decimal cantidad)
     {
-        foreach (var linea in hoja.Candidatas(articulo, _padreDeFamilia))
+        if (LineaPara(hoja, articulo, cantidad) is not { } suya)
         {
-            var factor = linea.Unidad.Length == 0 ? 1m : articulo.FactorDe(linea.Unidad);
-            if (linea.PrecioPara(_dia, cantidad / factor) is not { } precio)
-            {
-                continue;
-            }
-
-            if (Aplicar(hoja.Tarifa, hoja.Tasa, linea, precio, articulo, factor) is not { } aplicado)
-            {
-                return (null, hoja.Tarifa.Divisa);
-            }
-
-            return (Resuelto(articulo, aplicado.Precio, aplicado.Descuento, hoja.Origen) with
-            {
-                TarifaId = hoja.Tarifa.Id,
-                TarifaNombre = hoja.Tarifa.Nombre,
-                Ambito = linea.Ambito,
-                CantidadDesde = precio.CantidadDesde * factor,
-                Hasta = precio.Hasta,
-                PermiteCambiar = hoja.Tarifa.PermiteCambiarPrecio,
-            }, null);
+            return (null, null);
         }
 
-        return (null, null);
+        var factor = Factor(suya.Linea, articulo);
+        return Aplicar(hoja.Tarifa, hoja.Tasa, suya.Linea, suya.Precio, articulo, factor) is { } aplicado
+            ? (ConLinea(Resuelto(articulo, aplicado.Precio, aplicado.Descuento, hoja.Origen), hoja, suya.Linea, suya.Precio, factor), null)
+            : (null, hoja.Tarifa.Divisa);
     }
+
+    // La línea más cercana al artículo que tiene precio ese día para la cantidad.
+    private (LineaPrecioVenta Linea, PrecioVenta Precio)? LineaPara(Hoja hoja, ProductoDto articulo, decimal cantidad)
+    {
+        foreach (var linea in hoja.Candidatas(articulo, _padreDeFamilia))
+        {
+            if (linea.PrecioPara(_dia, cantidad / Factor(linea, articulo)) is { } precio)
+            {
+                return (linea, precio);
+            }
+        }
+
+        return null;
+    }
+
+    private static decimal Factor(LineaPrecioVenta linea, ProductoDto articulo) => linea.Unidad.Length == 0 ? 1m : articulo.FactorDe(linea.Unidad);
+
+    private static decimal ConIva(Tarifa tarifa, ProductoDto articulo) => tarifa.PreciosConIva ? 1m + (articulo.PorcentajeIva / 100m) : 1m;
+
+    private static PrecioVentaResuelto ConLinea(PrecioVentaResuelto resuelto, Hoja hoja, LineaPrecioVenta linea, PrecioVenta precio, decimal factor) => resuelto with
+    {
+        TarifaId = hoja.Tarifa.Id,
+        TarifaNombre = hoja.Tarifa.Nombre,
+        Ambito = linea.Ambito,
+        CantidadDesde = precio.CantidadDesde * factor,
+        Hasta = precio.Hasta,
+        PermiteCambiar = hoja.Tarifa.PermiteCambiarPrecio,
+    };
 
     /// <summary>
     /// El precio de una unidad base sin IVA y en euros, y su descuento. Null si hace falta un tipo de cambio que no hay: un precio
@@ -120,7 +200,7 @@ public sealed class LibroPrecios
         }
 
         var unidades = linea.PrecioPor * factor;
-        var iva = tarifa.PreciosConIva ? 1m + (articulo.PorcentajeIva / 100m) : 1m;
+        var iva = ConIva(tarifa, articulo);
         var (enSuUnidad, descuento) = precio.Aplicar(articulo.PrecioUnitario * unidades * iva / tasa.Value);
         return (enSuUnidad / unidades / iva * tasa.Value, descuento);
     }
@@ -196,28 +276,62 @@ public sealed class PreciosDeVenta
     private readonly IRepositorioTarifas _tarifas;
     private readonly IRepositorioFamilias _familias;
     private readonly IConversorDivisa _divisas;
+    private readonly IClientesDeVenta _clientes;
     private readonly IReloj _reloj;
 
-    public PreciosDeVenta(IRepositorioTarifas tarifas, IRepositorioFamilias familias, IConversorDivisa divisas, IReloj reloj)
+    public PreciosDeVenta(IRepositorioTarifas tarifas, IRepositorioFamilias familias, IConversorDivisa divisas, IClientesDeVenta clientes, IReloj reloj)
     {
         _tarifas = tarifas;
+        _clientes = clientes;
         _familias = familias;
         _divisas = divisas;
         _reloj = reloj;
     }
 
     /// <summary>
-    /// Los precios de un cliente un día (hoy): los de su tarifa, los de la tarifa por defecto de la empresa y los de la del grupo,
-    /// por ese orden. Las tarifas de baja, fuera de fechas o de otra empresa no cuentan. <paramref name="articulos"/> null = todos.
+    /// Los precios de un cliente un día (hoy): sus precios especiales, los de su tipo de cliente, los de su tarifa y los de la tarifa
+    /// por defecto, por ese orden, y los de la empresa por delante de los del grupo. <paramref name="clienteId"/> null = sin cliente:
+    /// la tarifa por defecto. <paramref name="articulos"/> null = todos.
+    /// </summary>
+    public async Task<LibroPrecios> DeClienteAsync(Guid empresaId, Guid? clienteId, DateOnly? dia, IReadOnlyCollection<ProductoDto>? articulos, CancellationToken ct = default)
+    {
+        var fecha = dia ?? Hoy;
+        if (clienteId is not { } id || await _clientes.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is not { } cliente)
+        {
+            return await AbrirAsync(empresaId, (Guid?)null, fecha, articulos, ct).ConfigureAwait(false);
+        }
+
+        var especiales = (await _tarifas.EspecialesAsync(id, cliente.TipoId, ct).ConfigureAwait(false)).Where(t => t.LaUsa(empresaId) && t.EstaVigente(fecha))
+            .OrderByDescending(t => t.ClienteId is not null).ThenByDescending(t => t.EmpresaId is not null)
+            .Select(t => (t, t.ClienteId is not null ? OrigenPrecioVenta.Cliente : OrigenPrecioVenta.TipoCliente)).ToList();
+        return await AbrirAsync(empresaId, await OrdenAsync(empresaId, cliente.TarifaId, fecha, ct).ConfigureAwait(false), fecha, articulos, ct, especiales).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Los precios de una tarifa un día (hoy) y, para lo que no tenga, los de la tarifa por defecto de la empresa y los de la del
+    /// grupo. Las tarifas de baja, fuera de fechas o de otra empresa no cuentan. <paramref name="articulos"/> null = todos.
     /// </summary>
     public async Task<LibroPrecios> AbrirAsync(Guid empresaId, Guid? tarifaId, DateOnly? dia, IReadOnlyCollection<ProductoDto>? articulos, CancellationToken ct = default)
     {
-        var fecha = dia ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = dia ?? Hoy;
+        return await AbrirAsync(empresaId, await OrdenAsync(empresaId, tarifaId, fecha, ct).ConfigureAwait(false), fecha, articulos, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Los precios sobre los que se aplican unos especiales: los de la tarifa de su cliente o los de la tarifa por defecto.</summary>
+    internal async Task<LibroPrecios> SobreAsync(Guid empresaId, Tarifa especial, DateOnly dia, IReadOnlyCollection<ProductoDto> articulos, CancellationToken ct)
+    {
+        var cliente = especial.ClienteId is { } id ? await _clientes.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) : null;
+        return await AbrirAsync(empresaId, cliente?.TarifaId, dia, articulos, ct).ConfigureAwait(false);
+    }
+
+    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+
+    private async Task<List<(Tarifa Tarifa, OrigenPrecioVenta Origen)>> OrdenAsync(Guid empresaId, Guid? tarifaId, DateOnly fecha, CancellationToken ct)
+    {
         var vigentes = (await _tarifas.ListarAsync(ct).ConfigureAwait(false)).Where(t => t.LaUsa(empresaId) && t.EstaVigente(fecha)).ToList();
-        var orden = vigentes.Where(t => t.Id == tarifaId).Select(t => (t, OrigenPrecioVenta.Tarifa))
+        return vigentes.Where(t => t.Id == tarifaId).Select(t => (t, OrigenPrecioVenta.Tarifa))
             .Concat(vigentes.Where(t => t.EsDefecto && t.Id != tarifaId).OrderByDescending(t => t.EmpresaId is not null).Select(t => (t, OrigenPrecioVenta.TarifaDefecto)))
             .ToList();
-        return await AbrirAsync(empresaId, orden, fecha, articulos, ct).ConfigureAwait(false);
     }
 
     /// <summary>El precio de un artículo al vender una cantidad (en su unidad base) con una tarifa.</summary>
@@ -228,14 +342,15 @@ public sealed class PreciosDeVenta
     }
 
     internal async Task<LibroPrecios> AbrirAsync(Guid empresaId, IReadOnlyList<(Tarifa Tarifa, OrigenPrecioVenta Origen)> orden, DateOnly dia, IReadOnlyCollection<ProductoDto>? articulos,
-        CancellationToken ct)
+        CancellationToken ct, IReadOnlyList<(Tarifa Tarifa, OrigenPrecioVenta Origen)>? especiales = null)
     {
+        var todas = orden.Concat(especiales ?? []).ToList();
         var ids = articulos?.SelectMany(a => a.ProductoPadreId is { } p ? new[] { a.Id, p } : [a.Id]).Distinct().ToList();
-        var lineas = (await _tarifas.LineasParaAsync(orden.Select(o => o.Tarifa.Id).ToList(), ids, ct).ConfigureAwait(false)).ToLookup(l => l.TarifaId);
-        var tasas = await TasasAsync(empresaId, orden.Select(o => o.Tarifa.Divisa), dia, ct).ConfigureAwait(false);
-        var hojas = orden.Select(o => new LibroPrecios.Hoja(o.Tarifa, o.Origen, tasas[o.Tarifa.Divisa], lineas[o.Tarifa.Id])).ToList();
-        var familias = lineas.Any(g => g.Any(l => l.FamiliaId is not null)) ? await _familias.ListarTodasAsync(orden[0].Tarifa.GrupoId, ct).ConfigureAwait(false) : [];
-        return new LibroPrecios(hojas, familias.ToDictionary(f => f.Id, f => f.PadreId), dia);
+        var lineas = (await _tarifas.LineasParaAsync(todas.Select(o => o.Tarifa.Id).ToList(), ids, ct).ConfigureAwait(false)).ToLookup(l => l.TarifaId);
+        var tasas = await TasasAsync(empresaId, todas.Select(o => o.Tarifa.Divisa), dia, ct).ConfigureAwait(false);
+        LibroPrecios.Hoja Hoja((Tarifa Tarifa, OrigenPrecioVenta Origen) o) => new(o.Tarifa, o.Origen, tasas[o.Tarifa.Divisa], lineas[o.Tarifa.Id]);
+        var familias = lineas.Any(g => g.Any(l => l.FamiliaId is not null)) ? await _familias.ListarTodasAsync(todas[0].Tarifa.GrupoId, ct).ConfigureAwait(false) : [];
+        return new LibroPrecios(orden.Select(Hoja).ToList(), familias.ToDictionary(f => f.Id, f => f.PadreId), dia, especiales?.Select(Hoja).ToList());
     }
 
     internal async Task<IReadOnlyDictionary<string, decimal?>> TasasAsync(Guid empresaId, IEnumerable<string> divisas, DateOnly dia, CancellationToken ct)

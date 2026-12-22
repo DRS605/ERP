@@ -13,15 +13,38 @@ namespace AlxorCore.Catalogo.Dominio;
 public sealed record FichaTarifa(string? Nombre, string? Codigo = null, bool EsDefecto = false, DateOnly? FechaInicio = null, DateOnly? FechaFin = null, string? Descripcion = null,
     string? Divisa = null, bool PreciosConIva = false, bool PermiteCambiarPrecio = true, Guid? EmpresaId = null);
 
+/// <summary>Los precios especiales de quién son: de un cliente o de un tipo de cliente. Se rellena uno de los dos.</summary>
+public readonly record struct DuenoPrecios(Guid? ClienteId, Guid? TipoClienteId)
+{
+    public static DuenoPrecios Cliente(Guid id) => new(id, null);
+
+    public static DuenoPrecios Tipo(Guid id) => new(null, id);
+
+    public bool EsValido => ClienteId is { } c ? c != Guid.Empty && TipoClienteId is null : TipoClienteId is { } t && t != Guid.Empty;
+}
+
+/// <summary>Cómo son los precios especiales de un cliente o de un tipo de cliente.</summary>
+/// <param name="FechaInicio">Primer día del acuerdo. Null = desde siempre.</param>
+/// <param name="FechaFin">Último día. Null = sin fin.</param>
+/// <param name="Notas">Lo pactado: con quién, referencia del contrato…</param>
+/// <param name="SumaDescuentos">Su descuento se suma al que ya tenga la tarifa del cliente. Si no, lo sustituye.</param>
+public sealed record FichaPreciosEspeciales(DateOnly? FechaInicio = null, DateOnly? FechaFin = null, string? Notas = null, string? Divisa = null, bool PreciosConIva = false, bool PermiteCambiarPrecio = true,
+    bool SumaDescuentos = true);
+
 /// <summary>
 /// Tarifa de venta del grupo: los precios y descuentos (<see cref="LineaPrecioVenta"/>) que se aplican a los clientes que la
 /// tienen asignada o, si es la de por defecto, a los que no tienen otra. Puede valer solo unas fechas y ser de una sola empresa.
+/// Los precios especiales de un cliente o de un tipo de cliente son una tarifa que solo es suya: van por delante de la que tenga
+/// asignada y lo que en ellos es un descuento, un recargo o un importe se aplica sobre el precio de esa tarifa.
 /// </summary>
 public sealed class Tarifa : RaizAgregadoGrupo<Guid>
 {
     public const int LongitudMaximaNombre = 100;
     public const int LongitudMaximaCodigo = 20;
     public const int LongitudMaximaDescripcion = 1000;
+
+    private const string NombreDeCliente = "Precio especial del cliente";
+    private const string NombreDeTipo = "Precio especial de su tipo de cliente";
 
     private Tarifa(Guid id)
         : base(id, Guid.Empty)
@@ -65,6 +88,18 @@ public sealed class Tarifa : RaizAgregadoGrupo<Guid>
     /// <summary>La única empresa del grupo que la usa. Null = todas.</summary>
     public Guid? EmpresaId { get; private set; }
 
+    /// <summary>El cliente de quien son estos precios especiales. Null = no son de un cliente.</summary>
+    public Guid? ClienteId { get; private set; }
+
+    /// <summary>El tipo de cliente de quien son estos precios especiales. Null = no son de un tipo.</summary>
+    public Guid? TipoClienteId { get; private set; }
+
+    /// <summary>En los precios especiales: su descuento se suma al de la tarifa del cliente. Si no, lo sustituye.</summary>
+    public bool SumaDescuentos { get; private set; } = true;
+
+    /// <summary>Son los precios especiales de un cliente o de un tipo de cliente, no una tarifa que se asigne.</summary>
+    public bool EsEspecial => ClienteId is not null || TipoClienteId is not null;
+
     public bool Activa { get; private set; } = true;
 
     public DateTimeOffset CreadoEn { get; private set; }
@@ -85,6 +120,39 @@ public sealed class Tarifa : RaizAgregadoGrupo<Guid>
         var nueva = new Tarifa(Guid.NewGuid(), grupoId, reloj.AhoraUtc);
         var r = nueva.Actualizar(ficha, activa: true, reloj);
         return r.EsFallo ? Resultado.Fallo<Tarifa>(r.Error) : Resultado.Ok(nueva);
+    }
+
+    /// <summary>Los precios especiales de un cliente o de un tipo de cliente, en todas las empresas del grupo o en una.</summary>
+    public static Resultado<Tarifa> Especial(Guid grupoId, DuenoPrecios dueno, Guid? empresaId, FichaPreciosEspeciales ficha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!dueno.EsValido)
+        {
+            return Resultado.Fallo<Tarifa>(Error.Validacion("precios_especiales.sin_dueno", "Los precios especiales son de un cliente o de un tipo de cliente."));
+        }
+
+        var nueva = new Tarifa(Guid.NewGuid(), grupoId, reloj.AhoraUtc) { ClienteId = dueno.ClienteId, TipoClienteId = dueno.TipoClienteId, EmpresaId = empresaId };
+        var r = nueva.ActualizarEspecial(ficha, reloj);
+        return r.EsFallo ? Resultado.Fallo<Tarifa>(r.Error) : Resultado.Ok(nueva);
+    }
+
+    /// <summary>Cambia las fechas, las notas, la divisa y las reglas de unos precios especiales.</summary>
+    public Resultado ActualizarEspecial(FichaPreciosEspeciales ficha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(ficha);
+        if (!EsEspecial)
+        {
+            return Resultado.Fallo(Error.Validacion("precios_especiales.es_tarifa", "Esos precios son de una tarifa, no de un cliente."));
+        }
+
+        var r = Actualizar(new FichaTarifa(ClienteId is not null ? NombreDeCliente : NombreDeTipo, null, false, ficha.FechaInicio, ficha.FechaFin, ficha.Notas, ficha.Divisa, ficha.PreciosConIva,
+            ficha.PermiteCambiarPrecio, EmpresaId), activa: true, reloj);
+        if (r.EsCorrecto)
+        {
+            SumaDescuentos = ficha.SumaDescuentos;
+        }
+
+        return r;
     }
 
     public Resultado Actualizar(FichaTarifa ficha, bool activa, IReloj reloj)

@@ -114,15 +114,15 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CatalogoAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        IConsultaClientes clientes, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
+        ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
-        var (items, _, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, clientes, productos, precios, ct).ConfigureAwait(false);
+        var (items, _, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
         return Results.Ok(items);
     }
 
     private static async Task<IResult> CrearPedidoAsync(PedidoPortalPeticion? peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        IConsultaClientes clientes, ListarProductos productos, PreciosDeVenta precios, CrearPedidoVenta caso,
+        ListarProductos productos, PreciosDeVenta precios, CrearPedidoVenta caso,
         IConsultaEmpresas empresas, CompositorCorreo correo, ILoggerFactory logs, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
@@ -133,7 +133,7 @@ public static class EndpointsPortal
             return ResultadosHttp.AProblema(Error.Validacion("pedido.vacio", "El pedido no tiene líneas."));
         }
 
-        var (_, libro, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, clientes, productos, precios, ct).ConfigureAwait(false);
+        var (_, libro, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
 
         var lineas = new List<LineaPedidoVentaComando>();
         foreach (var l in pedidas)
@@ -192,13 +192,12 @@ public static class EndpointsPortal
 
     /// <summary>El catálogo de un cliente con sus precios de hoy, y los artículos que puede pedir.</summary>
     private static async Task<(IReadOnlyList<ArticuloPortalDto> Items, LibroPrecios Precios, IReadOnlyDictionary<Guid, ProductoDto> Articulos)> CatalogoInternoAsync(
-        Guid empresaId, Guid grupoId, Guid clienteId, IConsultaClientes clientes, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
+        Guid empresaId, Guid grupoId, Guid clienteId, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
-        var cliente = await clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
         var articulos = (await productos.EjecutarAsync(grupoId, null, ct).ConfigureAwait(false))
             .Where(p => p.Activo && !p.EsPlantilla)
             .ToList();
-        var libro = await precios.AbrirAsync(empresaId, cliente?.TarifaId, null, null, ct).ConfigureAwait(false);
+        var libro = await precios.DeClienteAsync(empresaId, clienteId, null, null, ct).ConfigureAwait(false);
         var items = articulos
             .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, libro.Precio(p, 1m).Neto, p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock))
             .OrderBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase)

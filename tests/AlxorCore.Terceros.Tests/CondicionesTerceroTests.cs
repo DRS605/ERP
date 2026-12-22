@@ -117,6 +117,8 @@ public class CondicionesTerceroTests
     [Fact]
     public void Un_cliente_no_tiene_cuenta_de_gasto()
     {
+        Nuevas().EstablecerTarifa(Guid.NewGuid(), Reloj).EsCorrecto.Should().BeTrue();
+        Nuevas(TipoTercero.Proveedor).EstablecerTarifa(Guid.NewGuid(), Reloj).Error.Codigo.Should().Be("condiciones.tarifa_solo_cliente");
         Nuevas().Establecer(null, 0, null, null, null, "62900000", Reloj).Error.Codigo.Should().Be("condiciones.cuenta_gasto_solo_proveedor");
         Nuevas().Establecer(null, 0, null, null, null, "  ", Reloj).EsCorrecto.Should().BeTrue();
     }

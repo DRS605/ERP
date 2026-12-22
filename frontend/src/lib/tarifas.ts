@@ -100,9 +100,58 @@ export interface CambioPrecio {
   nuevo: PrecioRegistrado | null;
 }
 
-export interface ClienteDeTarifa { id: string; codigo: string | null; nombre: string; nif: string | null; tipo: string | null; poblacion: string | null; activo: boolean }
+export interface ClienteDeTarifa {
+  id: string;
+  codigo: string | null;
+  nombre: string;
+  nif: string | null;
+  tipo: string | null;
+  poblacion: string | null;
+  activo: boolean;
+  /** La tiene solo en la empresa activa, no en su ficha. */
+  soloEnEstaEmpresa: boolean;
+  /** La tiene en su ficha, pero en la empresa activa lleva esta otra. */
+  otraTarifaId: string | null;
+}
 
-export const PROCESOS: Record<ProcesoPrecio, string> = { Manual: "A mano", Copia: "Copia de otra tarifa", Modificacion: "Modificación de precios", Importacion: "Fichero" };
+export type OrigenPrecio = "Catalogo" | "Tarifa" | "TarifaDefecto" | "Cliente" | "TipoCliente";
+
+/** Respuesta de GET /tarifas/resolver-precio y de cada línea de POST /precios-venta: por unidad base, en euros y sin IVA. */
+export interface PrecioResuelto {
+  productoId: string;
+  /** Con el descuento quitado. */
+  precio: number;
+  precioSinDescuento: number;
+  descuentoPorcentaje: number;
+  precioConIva: number;
+  origen: OrigenPrecio;
+  tarifaId: string | null;
+  tarifaNombre: string | null;
+  ambito: AmbitoPrecio | null;
+  cantidadDesde: number;
+  hasta: string | null;
+  permiteCambiar: boolean;
+  faltaCambio: string | null;
+  /** En un precio especial que sale de aplicar un descuento o un importe: la tarifa sobre la que se aplica. */
+  sobre: string | null;
+}
+
+const PARA_QUIEN: Record<AmbitoPrecio, string> = { Articulo: "", Familia: ", por su familia", Todos: ", para todos los artículos" };
+
+/** De dónde sale un precio: «Precio especial del cliente, sobre la tarifa Mayorista», «Tarifa Mayorista, por su familia»… */
+export function explicaPrecio(p: Pick<PrecioResuelto, "origen" | "tarifaNombre" | "ambito" | "sobre">): string {
+  const para = p.ambito ? PARA_QUIEN[p.ambito] : "";
+  const sobre = p.sobre ? `, sobre la tarifa ${p.sobre}` : "";
+  switch (p.origen) {
+    case "Cliente": return `Precio especial del cliente${para}${sobre}`;
+    case "TipoCliente": return `Precio especial de su tipo de cliente${para}${sobre}`;
+    case "Tarifa": return `Tarifa ${p.tarifaNombre}${para}`;
+    case "TarifaDefecto": return `Tarifa por defecto, ${p.tarifaNombre}${para}`;
+    case "Catalogo": return "Precio de la ficha del artículo";
+  }
+}
+
+export const PROCESOS: Record<ProcesoPrecio, string> = { Manual: "A mano", Copia: "Copia", Modificacion: "Modificación de precios", Importacion: "Fichero" };
 export const AMBITOS: Record<AmbitoPrecio, string> = { Articulo: "Artículo", Familia: "Familia", Todos: "Todos" };
 
 /** Cuándo vale la tarifa: «», «Desde 01/01/2026», «Hasta…» o «01/01/2026 – 31/03/2026». */
@@ -153,13 +202,15 @@ export function cuerpoTarifa(f: FormularioTarifa, activa: boolean, empresaId: st
 
 // ------------------------------------------------------------------------------------------------ Precios de una línea
 
-/** Cómo se pone un precio: el suyo, o el de la ficha con un descuento, un recargo o un importe de más o de menos. */
+/** Cómo se pone un precio: el suyo, o el de partida con un descuento, un recargo o un importe de más o de menos. */
 export type ClasePrecio = "Precio" | "Descuento" | "Recargo" | "Importe";
-export const CLASES_PRECIO: { valor: ClasePrecio; nombre: string }[] = [
+/** De qué precio parte lo que no es un precio fijo: en una tarifa, el de la ficha; en un precio especial, el de la tarifa. */
+export type Partida = "Ficha" | "Tarifa";
+export const clasesPrecio = (partida: Partida): { valor: ClasePrecio; nombre: string }[] => [
   { valor: "Precio", nombre: "Precio" },
-  { valor: "Descuento", nombre: "Ficha menos %" },
-  { valor: "Recargo", nombre: "Ficha más %" },
-  { valor: "Importe", nombre: "Ficha más o menos importe" },
+  { valor: "Descuento", nombre: `${partida} menos %` },
+  { valor: "Recargo", nombre: `${partida} más %` },
+  { valor: "Importe", nombre: `${partida} más o menos importe` },
 ];
 
 export interface FilaPrecioVenta {
@@ -249,27 +300,34 @@ type ArticuloConPrecio = Pick<Articulo, "unidad" | "unidades" | "precioUnitario"
 export const factorDeArticulo = (a: Pick<Articulo, "unidad" | "unidades">, unidad: string): number =>
   !unidad || mismaUnidad(unidad, a.unidad) ? 1 : a.unidades?.find((u) => mismaUnidad(u.unidad, unidad))?.factor ?? 1;
 
+/** El precio del que parten los especiales: el de la tarifa del cliente por unidad base, y si su descuento se suma. */
+export interface PrecioDePartida { precio: number; descuento: number; suma: boolean }
+
 /**
  * Cómo queda un precio de un artículo, en la unidad y la divisa en las que se escribe, y su margen. Null si aún no se sabe:
- * sin valor o, en otra divisa, si parte del precio de la ficha, que va en euros.
+ * sin valor o, en otra divisa, si parte del precio de la ficha o de la tarifa, que van en euros.
  */
-export function comoQueda(a: ArticuloConPrecio, f: Pick<FormularioPrecios, "unidad" | "precioPor">, p: FilaPrecioVenta, t: Pick<Tarifa, "divisa" | "preciosConIva">): { neto: number; margen: number | null } | null {
+export function comoQueda(a: ArticuloConPrecio, f: Pick<FormularioPrecios, "unidad" | "precioPor">, p: FilaPrecioVenta, t: Pick<Tarifa, "divisa" | "preciosConIva">,
+  de: PrecioDePartida = { precio: a.precioUnitario, descuento: 0, suma: true }): { neto: number; margen: number | null } | null {
   const valor = leer(p.valor);
   const unidades = (numeroDeTexto(f.precioPor) || 1) * factorDeArticulo(a, f.unidad);
   if (!p.valor.trim() || unidades <= 0) return null;
   const iva = t.preciosConIva ? 1 + a.porcentajeIva / 100 : 1;
   if (t.divisa !== "EUR" && p.clase !== "Precio") return null;
-  const partida = a.precioUnitario * unidades * iva;
-  const queda = 1 - leer(p.descuento) / 100;
-  const neto = Math.max(0, p.clase === "Precio" ? valor * queda : p.clase === "Importe" ? Math.max(0, partida + valor) * queda : partida * (1 + ((p.clase === "Recargo" ? 1 : -1) * valor) / 100));
+  const partida = Math.max(0, de.precio * unidades * iva + (p.clase === "Importe" ? valor : 0));
+  // Un descuento negativo es un recargo: sube el precio y deja el descuento de la tarifa como está.
+  const descuento = p.clase === "Descuento" ? valor : p.clase === "Recargo" ? -valor : leer(p.descuento);
+  const suyo = Math.max(0, descuento);
+  const queda = (de.suma ? 1 - de.descuento / 100 : 1) * (1 - suyo / 100);
+  const neto = Math.max(0, p.clase === "Precio" ? valor * (1 - descuento / 100) : partida * (1 + Math.max(0, -descuento) / 100) * queda);
   const sinIva = neto / iva / unidades;
   return { neto: redondeo(neto, 4), margen: t.divisa === "EUR" && a.precioCompra > 0 && sinIva > 0 ? redondeo(((sinIva - a.precioCompra) / sinIva) * 100, 2) : null };
 }
 
-/** Un precio con palabras: «10,50 €», «10,50 € −5 %», «Ficha −10 %», «Ficha +0,20 €». */
-export function textoPrecio(p: Pick<PrecioVenta, "precio" | "descuento" | "variacion">, divisa: string): string {
+/** Un precio con palabras: «10,50 €», «10,50 € −5 %», «Ficha −10 %», «Tarifa +0,20 €». */
+export function textoPrecio(p: Pick<PrecioVenta, "precio" | "descuento" | "variacion">, divisa: string, partida: Partida = "Ficha"): string {
   const dto = p.descuento === 0 ? "" : `${p.descuento > 0 ? "−" : "+"}${cantidad(Math.abs(p.descuento))} %`;
-  const base = p.precio !== null ? enDivisa(p.precio, divisa) : p.variacion === 0 ? "Ficha" : `Ficha ${p.variacion > 0 ? "+" : "−"}${enDivisa(Math.abs(p.variacion), divisa)}`;
+  const base = p.precio !== null ? enDivisa(p.precio, divisa) : p.variacion === 0 ? partida : `${partida} ${p.variacion > 0 ? "+" : "−"}${enDivisa(Math.abs(p.variacion), divisa)}`;
   return [base, dto].filter(Boolean).join(" ");
 }
 

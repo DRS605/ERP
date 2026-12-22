@@ -409,6 +409,14 @@ $exportacion = (Call POST "/tarifas" @{ codigo = "USD"; nombre = "Exportacion"; 
 PonerPrecios $exportacion @{ productoId = $productos["LIBRO"] } @(@{ precio = 27.5 })
 $null = Call PUT "/clientes/$($clientes[2])" @{ tarifaId = $mayorista }
 Paso "3 tarifas de venta: la de por defecto, con IVA y una oferta hasta fin de mes; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dolares"
+# Precios especiales: los de Talleres Ebro se aplican antes que su tarifa (el papel, a un precio cerrado; en libros, un 3 % mas
+# de descuento, que se suma al de mayorista). La hosteleria tiene un 4 % en todo.
+$especiales = @{ clienteId = $clientes[2]; soloEmpresa = $false }
+$null = Call PUT "/precios-especiales" ($especiales + @{ fechaInicio = "$anio-01-01"; fechaFin = "$($anio + 1)-12-31"; permiteCambiarPrecio = $false; notas = "Acuerdo ${anio}: precio del papel cerrado para dos anios." })
+$null = Call PUT "/precios-especiales/precios" ($especiales + @{ productoId = $papel; unidad = "caja"; precios = @(@{ precio = 21.5 }, @{ precio = 20.25; cantidadDesde = 20 }) })
+$null = Call PUT "/precios-especiales/precios" ($especiales + @{ familiaId = $familias["libros"]; precios = @(@{ descuento = 3 }) })
+$null = Call PUT "/precios-especiales/precios" @{ tipoClienteId = $tipos["HOR"]; soloEmpresa = $false; precios = @(@{ descuento = 4 }) }
+Paso "precios especiales: papel a precio cerrado y 3 % mas en libros para Talleres Ebro, y 4 % en todo para la hosteleria"
 
 # 7) Facturas repartidas por el anio (para poblar informes y trimestres). Cada factura lleva el comercial
 #    habitual del cliente y cada linea, el % de comision que le toca por su articulo.

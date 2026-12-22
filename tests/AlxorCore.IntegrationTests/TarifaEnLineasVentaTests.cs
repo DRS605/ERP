@@ -113,6 +113,29 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task Antes_que_la_tarifa_va_el_precio_especial_del_cliente_y_la_tarifa_puede_ser_la_de_la_empresa()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var pactado = await CrearProducto(cli, "Con precio pactado", 100m);
+        var otro = await CrearProducto(cli, "Sin precio pactado", 100m);
+        var ficha = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "La de su ficha" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
+        await cli.PutAsJsonAsync($"/tarifas/{ficha}/precios", new { Precios = new[] { new { Descuento = 5m } } });
+        var empresa = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "La de esta empresa" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
+        await cli.PutAsJsonAsync($"/tarifas/{empresa}/precios", new { Precios = new[] { new { Descuento = 20m } } });
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Con acuerdo SL", NifFiscal = "B12345674", TarifaId = ficha })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        (await cli.PutAsJsonAsync($"/clientes/{clienteId}/condiciones", new { TarifaId = empresa })).IsSuccessStatusCode.Should().BeTrue();
+        (await cli.PutAsJsonAsync("/precios-especiales/precios", new { ClienteId = clienteId, ProductoId = pactado, Precio = 62.5m })).IsSuccessStatusCode.Should().BeTrue();
+
+        var factura = (await (await cli.PostAsJsonAsync("/facturas", new
+        {
+            ClienteId = clienteId,
+            Lineas = new[] { new { ProductoId = pactado, Cantidad = 1m }, new { ProductoId = otro, Cantidad = 2m } },
+        })).Content.ReadFromJsonAsync<FacturaResp>())!;
+
+        factura.Lineas.Select(l => (l.Cantidad, l.PrecioUnitario)).Should().BeEquivalentTo(new[] { (1m, 62.5m), (2m, 80m) });
+    }
+
+    [Fact]
     public async Task Cada_linea_toma_el_tramo_de_su_cantidad_y_el_dia_de_la_factura()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);

@@ -105,6 +105,7 @@ public static class RegistroServicios
         servicios.AddScoped<MaestroTarifas>();
         servicios.AddScoped<PreciosDeTarifa>();
         servicios.AddScoped<PreciosDeVenta>();
+        servicios.AddScoped<PreciosEspeciales>();
 
         return servicios;
     }

@@ -304,7 +304,7 @@ public sealed class EmitirFactura
         }
 
         var ivaRegimen = regimen.Valor;
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, precios: _precios, tarifaId: cliente.TarifaId, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto, ivaRegimen: ivaRegimen).ConfigureAwait(false);
+        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, precios: _precios, clienteId: cliente.Id, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto, ivaRegimen: ivaRegimen).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
@@ -612,7 +612,7 @@ internal static class ResolucionLineasFactura
     public static async Task<Resultado<List<NuevaLinea>>> ResolverAsync(
         IReadOnlyList<LineaComando> lineas, IConsultaProductos productos, CancellationToken ct, bool recargoEquivalencia = false,
         Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
-        PreciosDeVenta? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null,
+        PreciosDeVenta? precios = null, Guid? clienteId = null, DateOnly? fechaTarifa = null,
         string? ivaDefecto = null, IvaResuelto? ivaRegimen = null)
     {
         var articulos = new Dictionary<Guid, ProductoDto>();
@@ -624,9 +624,9 @@ internal static class ResolucionLineasFactura
             }
         }
 
-        // Los precios de su tarifa ese día, si hay alguna línea sin precio.
+        // Los precios del cliente ese día (los especiales y los de su tarifa), si hay alguna línea sin precio.
         var libro = precios is not null && empresaId is { } laEmpresa && fechaTarifa is not null && lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null)
-            ? await precios.AbrirAsync(laEmpresa, tarifaId, fechaTarifa, articulos.Values, ct).ConfigureAwait(false) : null;
+            ? await precios.DeClienteAsync(laEmpresa, clienteId, fechaTarifa, articulos.Values, ct).ConfigureAwait(false) : null;
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
         {

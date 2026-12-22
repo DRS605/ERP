@@ -2,7 +2,7 @@
 //
 // El tercero es del grupo, pero cada empresa le cobra o le paga a su manera: forma de cobro/pago, días hasta
 // el vencimiento, días de pago del mes (hasta tres), la cuenta del tercero por la que se le cobra o se le
-// paga, el banco propio por el que se gira y, en proveedores, la cuenta de gasto. También las series de sus
+// paga, el banco propio por el que se gira, en clientes su tarifa y, en proveedores, la cuenta de gasto. También las series de sus
 // documentos en esta empresa. Se guarda con la ficha (PUT /clientes|proveedores/{id}/condiciones).
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
@@ -21,6 +21,7 @@ interface CondicionesApi {
   cuentaBancariaSujetoId: string | null;
   cuentaBancariaEmpresaId: string | null;
   cuentaGasto: string | null;
+  tarifaId: string | null;
   personalizadas: boolean;
 }
 
@@ -82,11 +83,12 @@ export interface FormCondiciones {
   cuentaSujetoId: string;
   bancoPropioId: string;
   cuentaGasto: string;
+  tarifaId: string;
   series: Record<string, string>;
 }
 
 const formVacio = (): FormCondiciones => ({
-  formaPagoId: "", diasVencimiento: "", dias: ["", "", ""], cuentaSujetoId: "", bancoPropioId: "", cuentaGasto: "", series: {},
+  formaPagoId: "", diasVencimiento: "", dias: ["", "", ""], cuentaSujetoId: "", bancoPropioId: "", cuentaGasto: "", tarifaId: "", series: {},
 });
 
 function formDesde(c: CondicionesApi | null, asignaciones: AsignacionApi[]): FormCondiciones {
@@ -98,6 +100,7 @@ function formDesde(c: CondicionesApi | null, asignaciones: AsignacionApi[]): For
     cuentaSujetoId: c?.cuentaBancariaSujetoId ?? "",
     bancoPropioId: c?.cuentaBancariaEmpresaId ?? "",
     cuentaGasto: c?.cuentaGasto ?? "",
+    tarifaId: c?.tarifaId ?? "",
     series: Object.fromEntries(asignaciones.map((a) => [a.tipoDocumento, a.prefijo])),
   };
 }
@@ -131,6 +134,7 @@ export function cuerpoCondiciones(f: FormCondiciones, rol: RolCondiciones, cuent
     cuentaBancariaSujetoId: f.cuentaSujetoId && cuentasSujeto.includes(f.cuentaSujetoId) ? f.cuentaSujetoId : null,
     cuentaBancariaEmpresaId: f.bancoPropioId || null,
     cuentaGasto: rol === "proveedor" && f.cuentaGasto.trim() !== "" ? f.cuentaGasto.trim() : null,
+    ...(rol === "cliente" ? { tarifaId: f.tarifaId || null } : {}),
   };
 }
 
@@ -264,14 +268,18 @@ interface Props {
   formaFichaId: string;
   /** Las cuentas del tercero (pestaña Bancos): solo las guardadas se pueden elegir. */
   cuentasSujeto: FilaCuenta[];
+  /** Solo clientes: las tarifas de venta y la de su ficha (la que vale si aquí no se fija otra). */
+  tarifas?: Opcion[];
+  tarifaFichaId?: string;
 }
 
 /** Pestaña «Empresa»: cobro o pago, bancos, contabilidad (proveedor) y series del tercero en la empresa activa. */
-export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFichaId, cuentasSujeto }: Props) {
+export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFichaId, cuentasSujeto, tarifas = [], tarifaFichaId }: Props) {
   const { rol, form, bancos, prefijos, plan, puede, puedeSeries } = estado;
   const esCliente = rol === "cliente";
   const empresa = sesion.empresa?.razonSocial ?? "esta empresa";
   const formaFicha = formasPago.find((f) => f.id === formaFichaId)?.nombre;
+  const tarifaFicha = tarifas.find((t) => t.id === tarifaFichaId)?.nombre;
   const guardadas = cuentasSujeto.filter((c) => c.id && c.activa);
   const predeterminada = cuentasSujeto.find((c) => c.id && c.activa && (esCliente ? c.predeterminadaCobros : c.predeterminadaPagos));
   const elegidaPerdida = !!form.cuentaSujetoId && cuentasSujeto.length > 0 && !guardadas.some((c) => c.id === form.cuentaSujetoId);
@@ -323,6 +331,18 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
           </p>
         )}
       </fieldset>
+
+      {esCliente && (
+        <>
+          <h3 className="seccion-ficha">Precios</h3>
+          <fieldset className="rejilla" disabled={!puede}>
+            <Campo etiqueta="Tarifa" id={`${p}_tarifa`} ancho={3}>
+              <SelectorMaestro id={`${p}_tarifa`} valor={form.tarifaId} opciones={tarifas} onCambio={(v) => estado.set("tarifaId", v)}
+                vacioTexto={tarifaFicha ? `La de la ficha (${tarifaFicha})` : "La de la ficha"} />
+            </Campo>
+          </fieldset>
+        </>
+      )}
 
       <h3 className="seccion-ficha">Bancos</h3>
       <fieldset className="rejilla" disabled={!puede}>

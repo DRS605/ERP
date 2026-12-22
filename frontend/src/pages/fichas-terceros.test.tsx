@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { sesion } from "../lib/sesion";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del, archivo } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), archivo: vi.fn() }));
@@ -103,6 +104,17 @@ const PRESENTADO = {
 };
 let mandatosS1: unknown[] = [MANDATO];
 
+const ESPECIALES = {
+  nombre: "Mercados Levante SA", tarifaId: "t1", tarifa: "General", deLaEmpresa: null, tipoId: null, tipo: null, preciosDeSuTipo: 0,
+  delGrupo: {
+    id: "h1", fechaInicio: null, fechaFin: null, notas: null, divisa: "EUR", preciosConIva: false, permiteCambiarPrecio: true, sumaDescuentos: true, vigente: true, actualizadoEn: "2026-01-15T10:00:00Z",
+    precios: [{
+      id: "l1", ambito: "Todos", productoId: null, familiaId: null, nombre: "Todos los artículos", codigo: null, familia: null, activo: true, unidad: null, precioPor: 1, factor: 1, unidadBase: null, precioFicha: null,
+      coste: null, porcentajeIva: null, hoy: null, precios: [{ desde: null, hasta: null, cantidadDesde: 0, precio: null, descuento: 5, variacion: 0, vigente: true, proceso: "Manual", actualizadoEn: "2026-01-15T10:00:00Z" }],
+    }],
+  },
+};
+
 let identificacion: unknown = null;
 
 function respuesta(ruta: string) {
@@ -137,6 +149,12 @@ function respuesta(ruta: string) {
 function montar(ui: React.JSX.Element) {
   return render(<ProveedorToast>{ui}</ProveedorToast>);
 }
+
+function entrarCon(permisos: string[]) {
+  const carga = btoa(JSON.stringify({ sub: "u1", permiso: permisos })).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  sesion.guardar({ token: `cabecera.${carga}.firma`, usuario: { id: "u1", email: "ana@empresa.es", nombre: "Ana" } as never, empresa: { id: "e1", razonSocial: "Empresa SL" } as never });
+}
+afterEach(() => sesion.limpiar());
 
 const pestana = (nombre: string) => screen.getByRole("tab", { name: new RegExp(`^${nombre}`) });
 const cambiar = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
@@ -202,6 +220,23 @@ describe("Ficha de cliente con pestañas", () => {
     expect(within(mandato).getByText("15/01/2026")).toBeInTheDocument();
     expect(within(mandato).getByText("Vigente")).toBeInTheDocument();
     expect(within(mandato).getByText("Próximo FRST")).toBeInTheDocument();
+  });
+
+  it("la pestaña Precios enseña sus precios especiales y cuántos son; sin permiso de artículos no está", async () => {
+    entrarCon(["cliente.leer", "producto.leer"]);
+    get.mockImplementation((ruta: string) => ruta === "/precios-especiales?clienteId=c1" ? Promise.resolve(ESPECIALES) : respuesta(ruta));
+    const { unmount } = montar(<Clientes />);
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
+    fireEvent.click(pestana("Precios"));
+    expect(await screen.findByText("Se aplican antes que la tarifa General.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Precios (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Poner precio" })).not.toBeInTheDocument();
+    unmount();
+
+    entrarCon(["cliente.leer"]);
+    montar(<Clientes />);
+    fireEvent.doubleClick(await screen.findByText("Mercados Levante SA"));
+    expect(screen.queryByRole("tab", { name: /^Precios/ })).not.toBeInTheDocument();
   });
 
   it("los DIR3 solo aparecen si es Administración pública", async () => {

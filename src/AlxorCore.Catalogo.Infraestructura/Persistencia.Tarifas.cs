@@ -23,13 +23,21 @@ internal sealed class ConfiguracionTarifa : IEntityTypeConfiguration<Tarifa>
         builder.Property(t => t.PreciosConIva).HasColumnName("precios_con_iva").IsRequired();
         builder.Property(t => t.PermiteCambiarPrecio).HasColumnName("permite_cambiar_precio").IsRequired();
         builder.Property(t => t.EmpresaId).HasColumnName("empresa_id");
+        builder.Property(t => t.ClienteId).HasColumnName("cliente_id");
+        builder.Property(t => t.TipoClienteId).HasColumnName("tipo_cliente_id");
+        builder.Property(t => t.SumaDescuentos).HasColumnName("suma_descuentos").IsRequired();
         builder.Property(t => t.Activa).HasColumnName("activa").IsRequired();
         builder.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         // Dos empresas del grupo pueden llamar igual a la suya: ninguna ve la de la otra.
-        builder.HasIndex(t => new { t.GrupoId, t.EmpresaId, t.Nombre }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_tarifa_nombre");
+        builder.HasIndex(t => new { t.GrupoId, t.EmpresaId, t.Nombre }).IsUnique().AreNullsDistinct(false)
+            .HasFilter("cliente_id IS NULL AND tipo_cliente_id IS NULL").HasDatabaseName("ux_tarifa_nombre");
         builder.HasIndex(t => new { t.GrupoId, t.EmpresaId, t.Codigo }).IsUnique().AreNullsDistinct(false).HasFilter("codigo IS NOT NULL").HasDatabaseName("ux_tarifa_codigo");
+        // Cada cliente y cada tipo tiene sus precios especiales en un solo sitio por empresa y en otro para todo el grupo.
+        builder.HasIndex(t => new { t.ClienteId, t.EmpresaId }).IsUnique().AreNullsDistinct(false).HasFilter("cliente_id IS NOT NULL").HasDatabaseName("ux_tarifa_cliente");
+        builder.HasIndex(t => new { t.TipoClienteId, t.EmpresaId }).IsUnique().AreNullsDistinct(false).HasFilter("tipo_cliente_id IS NOT NULL").HasDatabaseName("ux_tarifa_tipo_cliente");
+        builder.Ignore(t => t.EsEspecial);
         builder.Ignore(t => t.EventosDominio);
     }
 }
@@ -122,7 +130,14 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
 
     public Task<Tarifa?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) => _contexto.Tarifas.SingleOrDefaultAsync(t => t.Id == id, ct);
 
-    public async Task<IReadOnlyList<Tarifa>> ListarAsync(CancellationToken ct = default) => await _contexto.Tarifas.ToListAsync(ct).ConfigureAwait(false);
+    public async Task<IReadOnlyList<Tarifa>> ListarAsync(CancellationToken ct = default) =>
+        await _contexto.Tarifas.Where(t => t.ClienteId == null && t.TipoClienteId == null).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Tarifa>> EspecialesAsync(Guid? clienteId, Guid? tipoClienteId, CancellationToken ct = default) =>
+        await _contexto.Tarifas.Where(t => (clienteId != null && t.ClienteId == clienteId) || (tipoClienteId != null && t.TipoClienteId == tipoClienteId)).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Tarifa>> EspecialesPorIdAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        ids.Count == 0 ? [] : await _contexto.Tarifas.AsNoTracking().Where(t => ids.Contains(t.Id) && (t.ClienteId != null || t.TipoClienteId != null)).ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(Tarifa tarifa) => _contexto.Tarifas.Add(tarifa);
 
@@ -145,6 +160,12 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
         _contexto.LineasPrecioVenta.SingleOrDefaultAsync(l => l.TarifaId == tarifaId && l.ProductoId == productoId && l.FamiliaId == familiaId, ct);
 
     public Task<LineaPrecioVenta?> LineaPorIdAsync(Guid lineaId, CancellationToken ct = default) => _contexto.LineasPrecioVenta.SingleOrDefaultAsync(l => l.Id == lineaId, ct);
+
+    public async Task<IReadOnlyList<LineaPrecioVenta>> LineasEspecialesAsync(IReadOnlyCollection<Guid> productoIds, IReadOnlyCollection<Guid> familiaIds, CancellationToken ct = default) =>
+        await _contexto.LineasPrecioVenta.AsNoTracking()
+            .Where(l => _contexto.Tarifas.Any(t => t.Id == l.TarifaId && (t.ClienteId != null || t.TipoClienteId != null))
+                && (l.ProductoId != null ? productoIds.Contains(l.ProductoId.Value) : l.FamiliaId == null || familiaIds.Contains(l.FamiliaId.Value)))
+            .ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<LineaPrecioVenta>> LineasDeArticulosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
         productoIds.Count == 0 ? [] : await _contexto.LineasPrecioVenta.Where(l => l.ProductoId != null && productoIds.Contains(l.ProductoId.Value)).ToListAsync(ct).ConfigureAwait(false);

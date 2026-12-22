@@ -291,7 +291,7 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
         var descuento = Redondeo.Dos(p.Descuento);
         var desde = p.Desde == DateOnly.MinValue ? null : p.Desde;
         return precio < 0m ? No("precio_venta.precio_no_valido", "El precio no puede ser negativo.")
-            : precio is not null && variacion != 0m ? No("precio_venta.precio_y_variacion", "Con un precio propio no se suma ni se resta nada al de la ficha.")
+            : precio is not null && variacion != 0m ? No("precio_venta.precio_y_variacion", "Con un precio fijo no se suma ni se resta nada.")
             : precio is not null && descuento is < 0m or > 100m ? No("precio_venta.descuento_no_valido", "El descuento va de 0 a 100.")
             : descuento < -RecargoMaximo ? No("precio_venta.recargo_no_valido", $"El recargo no puede pasar del {RecargoMaximo:0} %.")
             : precio is null && variacion == 0m && descuento == 0m ? No("precio_venta.sin_precio", "Falta el precio o el descuento.")

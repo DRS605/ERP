@@ -13,7 +13,7 @@ Parte del módulo **Catálogo**: vender un mismo artículo a precios distintos s
 | Desde / hasta | Fuera de esas fechas no se aplica. Los dos días cuentan. |
 | Divisa | Sus precios se pasan a euros con el tipo de cambio del día del documento. |
 | Con IVA incluido | Al resolver el precio se le quita el IVA de venta del artículo en esa empresa. |
-| Se puede cambiar el precio | Viaja con el precio resuelto (`permiteCambiar`). Los documentos aún no lo exigen: llega con las condiciones por cliente. |
+| Se puede cambiar el precio | Viaja con el precio resuelto (`permiteCambiar`). Los documentos aún no lo exigen. |
 | La usan | Todas las empresas del grupo o una. La base de datos no enseña a las demás la que es de una. |
 | De baja | No se aplica. Conserva sus precios y su histórico. |
 
@@ -34,23 +34,55 @@ Cambiar la divisa o el IVA de una tarifa con precios **no los convierte**: sigue
 
 Cada cambio queda en `CambioPrecioVenta`: qué había, qué hay, quién, cuándo y cómo se hizo (a mano, copia, modificación o fichero).
 
+## La tarifa de cada cliente
+
+El cliente tiene la suya en su ficha, para todas las empresas del grupo. En la pestaña *Empresa* se le puede poner **otra solo en esa
+empresa** (`condiciones_tercero_empresa.tarifa_id`); vacía, vale la de la ficha.
+
+Desde la tarifa, pestaña *Clientes*, se pone y se quita a **varios a la vez**: se filtran por tipo, zona, comercial, población o la
+tarifa que llevan, y se eligen todos los que se ven. Quitarla la quita de la ficha y de la empresa activa.
+
+## Precios especiales
+
+Lo acordado con un **cliente** o con un **tipo de cliente**, que se aplica antes que la tarifa. Es una `Tarifa` con dueño
+(`ClienteId` o `TipoClienteId`): sus precios se ponen igual, por artículo, familia o todos, con fechas, tramos y unidad, y dejan el
+mismo histórico. No sale en la lista de tarifas ni se puede asignar.
+
+| Dato | Qué hace |
+|------|----------|
+| Valen en | Todas las empresas del grupo o solo la activa. Cada dueño tiene como mucho una hoja de cada clase. |
+| Desde / hasta | Las fechas del acuerdo. Las de cada precio van aparte. |
+| Divisa, con IVA, se puede cambiar | Como en la tarifa. |
+| Sus descuentos | Se **suman** al de la tarifa, uno detrás de otro (10 % y 5 % son un 14,5 %), o lo **sustituyen**. |
+| Lo acordado | Texto libre: el contrato, con quién se habló. |
+
+Un precio fijo vale tal cual. Lo que no es un precio fijo **parte de la tarifa del cliente**, no de la ficha del artículo: «Tarifa menos 5 %»,
+«Tarifa más 0,20 €». Un recargo o un importe cambian el precio y dejan el descuento de la tarifa como está.
+
+Al eliminar un cliente se borran los suyos en todas las empresas. Un tipo de cliente con precios especiales no se puede eliminar
+(origen `precio_especial` en su uso).
+
 ## Qué precio toca
 
-`PreciosDeVenta` abre un `LibroPrecios` con todo lo necesario para un día y una tarifa, y responde artículo por artículo sin volver a
-la base de datos. El orden:
+`PreciosDeVenta.DeClienteAsync` abre un `LibroPrecios` con todo lo necesario para un cliente y un día, y responde artículo por artículo
+sin volver a la base de datos. El orden:
 
-1. La **tarifa indicada** (la del cliente), si vale ese día.
-2. La **tarifa por defecto**, si vale ese día.
-3. El **precio de la ficha** del artículo.
+1. El **precio especial del cliente**: antes el que es solo de la empresa, luego el de todas.
+2. El **precio especial de su tipo de cliente**, en el mismo orden.
+3. Su **tarifa** (la que tiene en la empresa; si no, la de su ficha), si vale ese día.
+4. La **tarifa por defecto**, si vale ese día.
+5. El **precio de la ficha** del artículo.
 
-Dentro de una tarifa: el precio del artículo; si no tiene, el de su familia (antes la más cercana); si no, el de todos. Si a una
+Dentro de cada uno: el precio del artículo; si no tiene, el de su familia (antes la más cercana); si no, el de todos. Si a una
 tarifa en otra divisa le falta el tipo de cambio, no se inventa un precio: el resultado lleva `faltaCambio`.
 
 El neto por unidad base sale con 6 decimales y la línea del documento lo redondea a 4.
 
 Lo usan la **factura** (una línea con artículo y sin precio, con la fecha y la cantidad de la línea; un precio escrito manda), el
-**portal del cliente** (catálogo y pedidos) y `GET /tarifas/resolver-precio`, que es lo que piden las pantallas al elegir un artículo.
-Presupuesto, pedido, albarán, ticket y factura periódica todavía piden el precio.
+**portal del cliente** (catálogo y pedidos), `GET /tarifas/resolver-precio`, que es lo que piden las pantallas al elegir un artículo, y
+`POST /precios-venta`, que responde por varias líneas a la vez.
+Presupuesto, pedido, albarán, ticket y factura periódica todavía piden el precio (al elegir el artículo en la interfaz clásica se
+propone el del cliente).
 
 ## Pantallas
 
@@ -61,20 +93,26 @@ Presupuesto, pedido, albarán, ticket y factura periódica todavía piden el pre
   unidad base, el de la ficha y el margen. «Poner precio» busca el artículo, o elige familia o todos. El diálogo enseña cómo
   queda cada precio y su margen mientras se escribe; «Cambiar precios desde hoy» copia los que valen a una lista nueva y deja los
   de antes. Se guarda al aceptar cada línea.
-- **Clientes**: los que la tienen en su ficha.
+- **Clientes**: los que la tienen y dónde (en su ficha, solo en esta empresa, o en su ficha pero aquí llevan otra). Ponérsela y quitársela
+  a varios.
 - **Histórico**: los cambios de precio, por fechas.
 
 Acciones: copiar en otra (con los precios que aún valen), dar de baja, reactivar y eliminar (si ningún cliente la tiene).
 
-En la **ficha del artículo**, pestaña Precios, está su precio en cada tarifa y de dónde sale (suyo, de su familia, de todos o de la
-ficha), con su margen, y se pone o se cambia desde ahí. La interfaz clásica abre estas mismas fichas.
+En la **ficha del cliente** y en la del **tipo de cliente**, pestaña *Precios*, están sus precios especiales: dónde valen, sus reglas, la
+tabla de precios, copiar los de otro cliente o tipo (los que ya tenga se quedan como están) y el histórico. En la del cliente, «Consultar
+un precio» dice cuánto le cuesta un artículo a una cantidad y un día, y por qué.
+
+En la **ficha del artículo**, pestaña *Precios*, está su precio en cada tarifa y de dónde sale (suyo, de su familia, de todos o de la
+ficha), con su margen, y debajo los clientes y tipos que tienen uno especial, suyo, por su familia o para todos los artículos. Se ponen y se cambian desde ahí. La interfaz clásica abre
+estas mismas fichas.
 
 ## API
 
 | Método | Ruta | Qué hace |
 |--------|------|----------|
 | `GET` | `/tarifas?soloActivas=` | Las tarifas, con cuántos artículos y familias tienen precio. |
-| `GET` | `/tarifas/clientes` | Cuántos clientes tiene cada tarifa. |
+| `GET` | `/tarifas/clientes` | Cuántos clientes tiene cada tarifa, en su ficha o en la empresa. |
 | `GET` `PUT` `DELETE` | `/tarifas/{id}` | Una tarifa. Con clientes no se elimina (409 `tarifa.en_uso`). |
 | `POST` | `/tarifas` | Alta. |
 | `POST` | `/tarifas/{id}/copia` | Otra tarifa con los mismos datos y los precios que aún valen. |
@@ -82,12 +120,26 @@ ficha), con su margen, y se pone o se cambia desde ahí. La interfaz clásica ab
 | `DELETE` | `/tarifas/precios/{lineaId}` | Quita una línea. |
 | `GET` | `/tarifas/{id}/historico?productoId=&familiaId=&desde=&hasta=&limite=` | Los cambios de precio. |
 | `GET` | `/tarifas/{id}/clientes` | Los clientes que la tienen. |
-| `GET` | `/tarifas/resolver-precio?productoId=&tarifaId=&fecha=&cantidad=` | El precio que toca y de dónde sale. |
+| `POST` | `/tarifas/{id}/clientes` | La pone a varios: `clienteIds` y `soloEmpresa`. Responde a cuántos les ha cambiado. |
+| `POST` | `/tarifas/{id}/clientes/quitar` | La quita a varios. |
+| `GET` | `/tarifas/resolver-precio?productoId=&clienteId=&tarifaId=&fecha=&cantidad=` | El precio que toca y de dónde sale. Con `clienteId`, los suyos. |
+| `POST` | `/precios-venta` | Lo mismo para varias líneas: `clienteId`, `fecha` y `lineas` (`productoId`, `cantidad`). |
 | `GET` | `/productos/{id}/tarifas` | Un artículo en todas las tarifas. |
+| `GET` | `/productos/{id}/precios-especiales` | Quién tiene un precio especial para él, suyo, por su familia o para todos. |
+| `GET` `PUT` | `/precios-especiales?clienteId=` o `?tipoClienteId=` | Los del grupo y los de la empresa. El `PUT` cambia sus reglas. |
+| `PUT` | `/precios-especiales/precios` | Fija los de un artículo, una familia o todos. |
+| `POST` | `/precios-especiales/copia` | Copia los de otro cliente (`deClienteId`) o tipo (`deTipoClienteId`). |
 
-Leer pide `producto.leer`; cambiar, `producto.gestionar`; los clientes de una tarifa, `cliente.leer`.
+Un precio especial se quita con `DELETE /tarifas/precios/{lineaId}` y su histórico es `/tarifas/{id de la hoja}/historico`.
+
+Leer pide `producto.leer`; cambiar, `producto.gestionar`; los clientes de una tarifa, `cliente.leer`, y ponérsela o quitársela,
+`cliente.gestionar`.
 
 ## Datos
 
 Migración `TarifasCompletas`: tablas `linea_precio_venta`, `precio_venta` y `cambio_precio_venta`; pasa a ellas los precios de
 `precio_tarifa` (desde siempre, con su descuento) y la elimina. El cliente guarda la suya en `cliente.tarifa_id`.
+
+Migración `PreciosEspeciales`: `tarifa.cliente_id`, `tarifa.tipo_cliente_id` y `tarifa.suma_descuentos`, con una sola hoja por dueño y
+empresa. Al deshacerla se borran los precios especiales. `TarifaPorEmpresa` (Terceros) añade la tarifa a las condiciones por empresa y
+`UsoPreciosEspeciales` (Organización) los tiene en cuenta al eliminar clientes y tipos.

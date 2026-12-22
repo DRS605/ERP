@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Confirmacion, SeccionRegistro } from "../components/BajaTercero";
+import { PreciosEspeciales } from "../components/PreciosEspeciales";
 import {
   AMBITOS_TIPO, ambitoBloqueado, cuerpoTipo, describirTerceros, enumerar, formularioTipoDe, formularioTipoVacio, LONGITUD_CODIGO, LONGITUD_NOMBRE,
   LONGITUD_OBSERVACIONES, nombreAmbito, partesTerceros, quienLoLleva, verboTerceros, type AmbitoTipo, type FormularioTipo, type TerceroDeTipo, type TipoTercero, type UsoTipoTercero,
@@ -34,6 +35,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
   const [errorUso, setErrorUso] = useState("");
   const [dialogo, setDialogo] = useState<"eliminar" | "desactivar" | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [especiales, setEspeciales] = useState(0);
 
   const cargarUso = useCallback(() => {
     if (!editando) return;
@@ -42,6 +44,8 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
       .catch((e: Error) => setErrorUso(e.message));
   }, [editando]);
   useEffect(cargarUso, [cargarUso]);
+  // Sus precios especiales también son un uso: al cambiar cuántos hay se vuelve a leer.
+  const contarPrecios = useCallback((n: number) => { setEspeciales(n); cargarUso(); }, [cargarUso]);
 
   const set = <K extends keyof FormularioTipo>(campo: K, valor: FormularioTipo[K]) => setForm((f) => ({ ...f, [campo]: valor }));
 
@@ -160,6 +164,9 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
         </div>
       ),
     },
+    ...(editando && editando.ambito !== "Proveedor" && sesion.tienePermiso("producto.leer")
+      ? [{ id: "precios", titulo: `Precios${especiales ? ` (${especiales})` : ""}`, contenido: <PreciosEspeciales dueno={{ tipoClienteId: editando.id }} onContar={contarPrecios} /> }]
+      : []),
     ...(editando
       ? [{
           id: "uso",
@@ -178,8 +185,8 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
       {dialogo === "desactivar" && editando && (
         <Confirmacion titulo={`Desactivar «${editando.nombre}»`} textoAceptar="Desactivar" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
           Deja de ofrecerse al clasificar clientes y proveedores.
-          {terceros ? ` Quien ya lo lleva (${terceros}) lo conserva y se puede seguir editando.` : ""} Las reglas de contabilización y los
-          cargos por defecto que lo usan siguen aplicándose.
+          {terceros ? ` Quien ya lo lleva (${terceros}) lo conserva y se puede seguir editando.` : ""} Las reglas de contabilización, los
+          cargos por defecto y los precios especiales que lo usan siguen aplicándose.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
@@ -190,7 +197,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-            Ningún cliente, proveedor, regla ni cargo por defecto lo lleva. Se elimina del todo.
+            Ningún cliente, proveedor, regla, cargo por defecto ni precio especial lo lleva. Se elimina del todo.
           </Confirmacion>
         )
       )}
@@ -247,8 +254,8 @@ function PestanaUsoTipo({ tipo, tipos, uso, error, onTraspaso }: PestanaUsoProps
           {hayProveedores && <TablaTerceros titulo="Proveedores y acreedores" lista={uso.proveedores} proveedores />}
           {uso.otros.length > 0 && (
             <>
-              <h3 className="seccion-ficha">Reglas y cargos que lo usan</h3>
-              <table className="tabla-ficha" aria-label="Reglas y cargos que lo usan">
+              <h3 className="seccion-ficha">Reglas, cargos y precios que lo usan</h3>
+              <table className="tabla-ficha" aria-label="Reglas, cargos y precios que lo usan">
                 <thead>
                   <tr><th>Qué</th><th>Empresa</th><th className="num">Cuántos</th></tr>
                 </thead>
@@ -256,7 +263,7 @@ function PestanaUsoTipo({ tipo, tipos, uso, error, onTraspaso }: PestanaUsoProps
                   {uso.otros.map((o) => (
                     <tr key={`${o.origen}-${o.empresa}`}>
                       <td>{o.descripcion.charAt(0).toUpperCase() + o.descripcion.slice(1)}</td>
-                      <td>{o.empresa}</td>
+                      <td>{o.empresa.charAt(0).toUpperCase() + o.empresa.slice(1)}</td>
                       <td className="num">{o.cantidad}</td>
                     </tr>
                   ))}

@@ -593,6 +593,7 @@ guarda esa capa por empresa y tercero. Lo que se deja vacío lo toma de la ficha
 | `DiaPago1/2/3` (1 a 31, hasta tres) | Días de cobro o de pago del mes: cada vencimiento pasa al siguiente | Factura y gasto (`PlazosPago.Resolver`) |
 | `CuentaBancariaSujetoId` | Cuenta del tercero (de su pestaña Bancos) por la que se le cobra o se le paga | Remesa SEPA y C19 (mandato de esa cuenta); transferencias y confirming (T6c2b) |
 | `CuentaBancariaEmpresaId` | Banco propio por el que se le gira o se le paga | Remesas de cobro y de pago: solo entra en las de ese banco (T6c2b) |
+| `TarifaId` (solo cliente) | Tarifa de venta en esta empresa ([tarifas.md](tarifas.md)) | `PreciosDeVenta` |
 | `CuentaGasto` (solo proveedor) | Cuenta de gasto por defecto, grupos 6 o 2, de 3 a 12 dígitos, que exista o pueda darse de alta en el plan | Asiento del gasto y del albarán de compra (T6c2b) |
 
 Lo que ya no está y por qué:
@@ -650,7 +651,9 @@ Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
 - `GET /clientes/{id}/condiciones` (`cliente.leer`) y `GET /proveedores/{id}/condiciones` (`compra.leer`) devuelven las condiciones en la **empresa activa**.
   - `personalizadas: false` indica que aún no tiene ninguna.
 - `PUT /clientes/{id}/condiciones` (`cliente.gestionar`) y `PUT /proveedores/{id}/condiciones` (`gasto.gestionar`) las guardan.
-  - Cuerpo: `formaPagoId`, `diasVencimiento`, `diasPago[]`, `cuentaBancariaSujetoId`, `cuentaBancariaEmpresaId` y `cuentaGasto`.
+  - Cuerpo: `formaPagoId`, `diasVencimiento`, `diasPago[]`, `cuentaBancariaSujetoId`, `cuentaBancariaEmpresaId`, `cuentaGasto` y `tarifaId`.
+  - La tarifa tiene que ser una de las que se ven en la empresa (`condiciones.tarifa_no_valida`) y solo la lleva un cliente
+    (`condiciones.tarifa_solo_cliente`).
   - Si el tercero no existe, devuelve 404 `condiciones.tercero_no_encontrado`.
 - Otros módulos las leen con `ICondicionesTerceros`, que está en el Núcleo:
   - `ClienteAsync` y `ProveedorAsync`;
@@ -667,6 +670,7 @@ Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
     - la cuenta del tercero, elegida entre sus cuentas activas guardadas; la opción vacía es «La predeterminada (IBAN)»;
     - el banco propio, con la nota de qué implica;
     - un aviso si la cuenta elegida se ha dado de baja.
+  - **Precios** (solo cliente): la tarifa; la opción vacía es «La de la ficha (…)».
   - **Contabilidad** (solo proveedor): la cuenta de gasto, con la lista del plan (grupos 6 y 2) si se tiene `contabilidad.leer` y el nombre de la cuenta elegida.
   - **Series de sus documentos**:
     - cliente: pedido, albarán, factura, rectificativa y ticket;

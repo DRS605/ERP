@@ -34,11 +34,15 @@ const CAMBIOS = [{
   anterior: { precio: 13, variacion: 0, descuento: 0, unidad: "caja", precioPor: 1 }, nuevo: { precio: 12, variacion: 0, descuento: 0, unidad: "caja", precioPor: 1 },
 }];
 
+const cliente = (id: string, nombre: string, tipo: string, tarifaId: string | null = null) => ({ id, codigo: id, nombre, tipo, tarifaId, poblacion: "Elche", provincia: "", activo: true, porcentajeIrpfDefecto: 0 });
+const CLIENTES = [cliente("c1", "Bar Pepe", "Horeca", "t1"), cliente("c2", "Hotel Mar", "Horeca", "t2"), cliente("c3", "Frutería Ana", "Tienda")];
+
 function respuesta(ruta: string): unknown {
   if (ruta === "/tarifas") return [GENERAL, MAYORISTA, VIEJA];
   if (ruta === "/tarifas/clientes") return { t1: 3 };
   if (ruta === "/tarifas/t1/precios") return LINEAS;
-  if (ruta === "/tarifas/t1/clientes") return [{ id: "c1", codigo: "1", nombre: "Bar Pepe", nif: "B2", tipo: "Mayorista", poblacion: "Elche", activo: true }];
+  if (ruta === "/tarifas/t1/clientes") return [{ id: "c1", codigo: "1", nombre: "Bar Pepe", nif: "B2", tipo: "Mayorista", poblacion: "Elche", activo: true, soloEnEstaEmpresa: false, otraTarifaId: null }];
+  if (ruta === "/clientes") return CLIENTES;
   if (ruta.startsWith("/tarifas/t1/historico")) return { total: 1, cambios: CAMBIOS };
   if (ruta === "/divisas") return [{ codigo: "EUR", nombre: "Euro" }, { codigo: "USD", nombre: "Dólar" }];
   if (ruta === "/familias") return [{ id: "f1", nombre: "Zumos", rutaCompleta: "Bebidas › Zumos", activo: true, codigo: "ZUM", padreId: null }];
@@ -162,6 +166,31 @@ describe("ficha de tarifa", () => {
     expect(fila.textContent!.replace(/\u00a0/g, " ")).toContain("12,00 € por caja");
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-02-01" } });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/tarifas/t1/historico?limite=200&desde=2026-02-01"));
+  });
+
+  it("se pone a varios clientes a la vez, a los que se ven con un filtro", async () => {
+    post.mockResolvedValue({ clientes: 1 });
+    montar("/tarifas/t1?pestana=clientes");
+    fireEvent.click(await screen.findByRole("button", { name: "+ Poner a clientes" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Poner «General» a clientes" }));
+    await dialogo.findByText("Hotel Mar");
+    fireEvent.click(dialogo.getByRole("button", { name: "Filtrar" }));
+    fireEvent.change(dialogo.getByLabelText("Filtrar Tipo"), { target: { value: "Horeca" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Elegir los que se ven (2)" }));
+    fireEvent.change(dialogo.getByLabelText("Ponerla en"), { target: { value: "una" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Poner a 2 clientes" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas/t1/clientes", { clienteIds: ["c1", "c2"], soloEmpresa: true }));
+    expect(await screen.findByText("Puesta a 1 cliente. Otro ya la tenía.")).toBeTruthy();
+  });
+
+  it("se quita a los clientes elegidos", async () => {
+    post.mockResolvedValue({ clientes: 1 });
+    montar("/tarifas/t1?pestana=clientes");
+    fireEvent.click(await screen.findByLabelText("Elegir Bar Pepe"));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar a 1 cliente" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Quitar" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas/t1/clientes/quitar", { clienteIds: ["c1"] }));
+    expect(await screen.findByText("Quitada a 1 cliente.")).toBeTruthy();
   });
 
   it("no se elimina si la tiene algún cliente", async () => {

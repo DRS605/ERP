@@ -180,7 +180,7 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
     await waitFor(() =>
       expect(putsDe("/clientes/c1/condiciones")).toEqual([
         ["/clientes/c1/condiciones", {
-          formaPagoId: null, diasVencimiento: 30, diasPago: [10, 5], cuentaBancariaSujetoId: null, cuentaBancariaEmpresaId: "bp1", cuentaGasto: null,
+          formaPagoId: null, diasVencimiento: 30, diasPago: [10, 5], cuentaBancariaSujetoId: null, cuentaBancariaEmpresaId: "bp1", cuentaGasto: null, tarifaId: null,
         }],
       ]),
     );
@@ -294,7 +294,7 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
 
 describe("Reglas del formulario de condiciones", () => {
   const base: FormCondiciones = {
-    formaPagoId: "", diasVencimiento: "", dias: ["", "", ""], cuentaSujetoId: "", bancoPropioId: "", cuentaGasto: "", series: {},
+    formaPagoId: "", diasVencimiento: "", dias: ["", "", ""], cuentaSujetoId: "", bancoPropioId: "", cuentaGasto: "", tarifaId: "", series: {},
   };
 
   it("revisa días hasta el vencimiento, días del mes y cuenta de gasto", () => {
@@ -313,7 +313,12 @@ describe("Reglas del formulario de condiciones", () => {
   it("solo envía la cuenta del tercero si sigue entre las suyas", () => {
     expect(cuerpoCondiciones({ ...base, cuentaSujetoId: "x" }, "cliente", ["y"]).cuentaBancariaSujetoId).toBeNull();
     expect(cuerpoCondiciones({ ...base, cuentaSujetoId: "y", dias: [" 5", "", "20"] }, "cliente", ["y"])).toEqual({
-      formaPagoId: null, diasVencimiento: 0, diasPago: [5, 20], cuentaBancariaSujetoId: "y", cuentaBancariaEmpresaId: null, cuentaGasto: null,
+      formaPagoId: null, diasVencimiento: 0, diasPago: [5, 20], cuentaBancariaSujetoId: "y", cuentaBancariaEmpresaId: null, cuentaGasto: null, tarifaId: null,
     });
+  });
+
+  it("la tarifa de la empresa solo es de los clientes", () => {
+    expect(cuerpoCondiciones({ ...base, tarifaId: "t1" }, "cliente", [])).toHaveProperty("tarifaId", "t1");
+    expect(cuerpoCondiciones({ ...base, tarifaId: "t1" }, "proveedor", [])).not.toHaveProperty("tarifaId");
   });
 });

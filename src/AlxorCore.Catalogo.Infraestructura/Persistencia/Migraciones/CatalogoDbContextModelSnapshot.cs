@@ -1016,6 +1016,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
                     b.Property<string>("Codigo")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -1070,7 +1074,29 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("precios_con_iva");
 
+                    b.Property<bool>("SumaDescuentos")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suma_descuentos");
+
+                    b.Property<Guid?>("TipoClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tipo_cliente_id");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "EmpresaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tarifa_cliente")
+                        .HasFilter("cliente_id IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ClienteId", "EmpresaId"), false);
+
+                    b.HasIndex("TipoClienteId", "EmpresaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tarifa_tipo_cliente")
+                        .HasFilter("tipo_cliente_id IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TipoClienteId", "EmpresaId"), false);
 
                     b.HasIndex("GrupoId", "EmpresaId", "Codigo")
                         .IsUnique()
@@ -1081,7 +1107,8 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("GrupoId", "EmpresaId", "Nombre")
                         .IsUnique()
-                        .HasDatabaseName("ux_tarifa_nombre");
+                        .HasDatabaseName("ux_tarifa_nombre")
+                        .HasFilter("cliente_id IS NULL AND tipo_cliente_id IS NULL");
 
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("GrupoId", "EmpresaId", "Nombre"), false);
 

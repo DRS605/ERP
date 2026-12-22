@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  comoQueda, conListaDesde, cuerpoPrecios, cuerpoTarifa, formularioPreciosDe, formularioTarifaVacio, porUnidad, precioNuevo, preciosDelDia, sinAplicar, textoPrecio, vigencia,
+  comoQueda, conListaDesde, explicaPrecio, cuerpoPrecios, cuerpoTarifa, formularioPreciosDe, formularioTarifaVacio, porUnidad, precioNuevo, preciosDelDia, sinAplicar, textoPrecio, vigencia,
   type FilaPrecioVenta, type PrecioVenta,
 } from "./tarifas";
 
@@ -106,11 +106,41 @@ describe("cómo queda", () => {
   });
 });
 
+describe("cómo queda un precio especial", () => {
+  const articulo = { unidad: "ud", unidades: [], precioUnitario: 12, precioCompra: 4, porcentajeIva: 10 } as unknown as Parameters<typeof comoQueda>[0];
+  const eur = { divisa: "EUR", preciosConIva: false };
+  const tarifa = { precio: 10, descuento: 10, suma: true };
+
+  it("el descuento se suma al de la tarifa o lo sustituye", () => {
+    expect(comoQueda(articulo, form([]), fila({ clase: "Descuento", valor: "5" }), eur, tarifa)?.neto).toBe(8.55);
+    expect(comoQueda(articulo, form([]), fila({ clase: "Descuento", valor: "5" }), eur, { ...tarifa, suma: false })?.neto).toBe(9.5);
+  });
+
+  it("un recargo o un importe cambian el precio y dejan el descuento de la tarifa", () => {
+    expect(comoQueda(articulo, form([]), fila({ clase: "Recargo", valor: "20" }), eur, tarifa)?.neto).toBe(10.8);
+    expect(comoQueda(articulo, form([]), fila({ clase: "Importe", valor: "-1" }), eur, tarifa)?.neto).toBe(8.1);
+  });
+
+  it("un precio fijo no depende de la tarifa", () => {
+    expect(comoQueda(articulo, form([]), fila({ valor: "8", descuento: "50" }), eur, tarifa)).toEqual({ neto: 4, margen: 0 });
+  });
+});
+
+it("de dónde sale un precio", () => {
+  const p = { tarifaNombre: "Mayorista", ambito: "Articulo", sobre: null } as const;
+  expect(explicaPrecio({ ...p, origen: "Cliente" })).toBe("Precio especial del cliente");
+  expect(explicaPrecio({ ...p, origen: "TipoCliente", ambito: "Familia", sobre: "PVP" })).toBe("Precio especial de su tipo de cliente, por su familia, sobre la tarifa PVP");
+  expect(explicaPrecio({ ...p, origen: "Tarifa", ambito: "Todos" })).toBe("Tarifa Mayorista, para todos los artículos");
+  expect(explicaPrecio({ ...p, origen: "TarifaDefecto" })).toBe("Tarifa por defecto, Mayorista");
+  expect(explicaPrecio({ ...p, origen: "Catalogo", ambito: null })).toBe("Precio de la ficha del artículo");
+});
+
 it("un precio con palabras", () => {
   expect(espacio(textoPrecio({ precio: 10.5, descuento: 5, variacion: 0 }, "EUR"))).toBe("10,50 € −5 %");
   expect(espacio(textoPrecio({ precio: null, descuento: 10, variacion: 0 }, "EUR"))).toBe("Ficha −10 %");
   expect(espacio(textoPrecio({ precio: null, descuento: -4, variacion: 0 }, "EUR"))).toBe("Ficha +4 %");
   expect(espacio(textoPrecio({ precio: null, descuento: 0, variacion: 0.2 }, "EUR"))).toBe("Ficha +0,20 €");
+  expect(espacio(textoPrecio({ precio: null, descuento: 10, variacion: 0 }, "EUR", "Tarifa"))).toBe("Tarifa −10 %");
   expect(porUnidad("ud", 1)).toBe("ud");
   expect(porUnidad("ud", 1000)).toMatch(/^1\.?000 ud$/);
 });

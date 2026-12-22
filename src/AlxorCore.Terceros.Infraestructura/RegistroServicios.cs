@@ -71,6 +71,8 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultaMandatosSepa>(sp => sp.GetRequiredService<MandatosSepa>());
 
         servicios.AddScoped<IRepositorioCondicionesTercero, RepositorioCondicionesTercero>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IClientesDeVenta, AdaptadorClientesDeVenta>();
+        servicios.AddScoped<TarifasDeClientes>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros, AdaptadorCondicionesTerceros>();
         servicios.AddScoped<ObtenerCondicionesTercero>();
         servicios.AddScoped<BajasTerceros>();

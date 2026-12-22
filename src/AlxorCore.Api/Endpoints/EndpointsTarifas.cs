@@ -12,12 +12,26 @@ namespace AlxorCore.Api.Endpoints;
 /// <summary>Las tarifas de venta: sus datos, sus precios por artículo, familia o todos, quién las tiene y su histórico.</summary>
 public static class EndpointsTarifas
 {
-    /// <summary>Un cliente que tiene asignada la tarifa.</summary>
-    public sealed record ClienteDeTarifaDto(Guid Id, string? Codigo, string Nombre, string? Nif, string? Tipo, string? Poblacion, bool Activo);
-
     /// <summary>El precio de venta de un artículo. <c>Precio</c> es el neto de una unidad base, sin IVA y en euros.</summary>
     public sealed record PrecioResueltoDto(Guid ProductoId, decimal Precio, string Origen, Guid? TarifaId, string? TarifaNombre, decimal PrecioSinDescuento, decimal DescuentoPorcentaje, decimal PrecioConIva,
-        AmbitoPrecio? Ambito, decimal CantidadDesde, DateOnly? Hasta, bool PermiteCambiar, string? FaltaCambio);
+        AmbitoPrecio? Ambito, decimal CantidadDesde, DateOnly? Hasta, bool PermiteCambiar, string? FaltaCambio, string? Sobre)
+    {
+        public static PrecioResueltoDto Desde(PrecioVentaResuelto p)
+        {
+            ArgumentNullException.ThrowIfNull(p);
+            return new PrecioResueltoDto(p.ProductoId, p.Neto, p.Origen.ToString(), p.TarifaId, p.TarifaNombre, p.Precio, p.Descuento, p.NetoConIva, p.Ambito, p.CantidadDesde, p.Hasta, p.PermiteCambiar,
+                p.FaltaCambio, p.Sobre);
+        }
+    }
+
+    /// <summary>Un artículo y la cantidad que se vende, en su unidad base.</summary>
+    public sealed record ArticuloVendido(Guid ProductoId, decimal Cantidad = 1m);
+
+    /// <summary>Los artículos de un documento de venta, para saber sus precios.</summary>
+    public sealed record PreciosDeDocumento(IReadOnlyList<ArticuloVendido>? Lineas, Guid? ClienteId = null, DateOnly? Fecha = null);
+
+    /// <summary>A cuántos clientes se les ha cambiado la tarifa.</summary>
+    public sealed record ClientesCambiadosDto(int Clientes);
 
     public static IEndpointRouteBuilder MapearTarifas(this IEndpointRouteBuilder rutas)
     {
@@ -30,12 +44,9 @@ public static class EndpointsTarifas
             .Produces<IReadOnlyList<TarifaDto>>()
             .RequierePermiso(Permisos.ProductoLeer);
 
-        tarifas.MapGet("/clientes", async (IContextoEmpresa contexto, IConsultaClientes clientes, CancellationToken ct) =>
-                contexto.GrupoId is { } grupoId
-                    ? Results.Ok((await clientes.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).Where(c => c.TarifaId is not null)
-                        .GroupBy(c => c.TarifaId!.Value).ToDictionary(g => g.Key, g => g.Count()))
-                    : SinEmpresa())
-            .WithSummary("Cuántos clientes tienen asignada cada tarifa.")
+        tarifas.MapGet("/clientes", async (IContextoEmpresa contexto, TarifasDeClientes caso, CancellationToken ct) =>
+                contexto.GrupoId is { } grupoId ? Results.Ok(await caso.ContarAsync(grupoId, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Cuántos clientes tienen cada tarifa, en su ficha o solo en la empresa activa.")
             .Produces<IReadOnlyDictionary<Guid, int>>()
             .RequierePermiso(Permisos.ClienteLeer);
 
@@ -89,14 +100,35 @@ public static class EndpointsTarifas
             .Produces<HistoricoTarifaDto>()
             .RequierePermiso(Permisos.ProductoLeer);
 
-        tarifas.MapGet("/{id:guid}/clientes", ClientesAsync)
-            .WithSummary("Los clientes que tienen asignada una tarifa.")
-            .Produces<IReadOnlyList<ClienteDeTarifaDto>>()
+        tarifas.MapGet("/{id:guid}/clientes", async (Guid id, IContextoEmpresa contexto, MaestroTarifas tarifas, TarifasDeClientes caso, CancellationToken ct) =>
+                contexto.GrupoId is not { } grupoId ? SinEmpresa()
+                    : (await tarifas.ObtenerAsync(id, ct).ConfigureAwait(false)) is { EsFallo: true } no ? ResultadosHttp.AProblema(no.Error)
+                    : Results.Ok(await caso.ListarAsync(grupoId, id, ct).ConfigureAwait(false)))
+            .WithSummary("Los clientes que tienen una tarifa, en su ficha o solo en la empresa activa.")
+            .Produces<IReadOnlyList<ClienteConTarifaDto>>()
             .RequierePermiso(Permisos.ClienteLeer);
 
+        tarifas.MapPost("/{id:guid}/clientes", async (Guid id, AsignarTarifaComando comando, IContextoEmpresa contexto, TarifasDeClientes caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? Cambiados(await caso.AsignarAsync(empresaId, id, comando, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Pone la tarifa a varios clientes, en su ficha o solo en la empresa activa (soloEmpresa).")
+            .Produces<ClientesCambiadosDto>()
+            .RequierePermiso(Permisos.ClienteGestionar);
+
+        tarifas.MapPost("/{id:guid}/clientes/quitar", async (Guid id, AsignarTarifaComando comando, IContextoEmpresa contexto, TarifasDeClientes caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? Cambiados(await caso.QuitarAsync(empresaId, id, comando, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Quita la tarifa a varios clientes: pasan a la de por defecto.")
+            .Produces<ClientesCambiadosDto>()
+            .RequierePermiso(Permisos.ClienteGestionar);
+
         tarifas.MapGet("/resolver-precio", ResolverAsync)
-            .WithSummary("El precio de venta de un artículo un día al vender una cantidad: el de la tarifa indicada, el de la tarifa por defecto o el de su ficha.")
+            .WithSummary("El precio de venta de un artículo un día al vender una cantidad: el que le toca a un cliente (clienteId) o el de una tarifa (tarifaId).")
             .Produces<PrecioResueltoDto>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        rutas.MapPost("/precios-venta", PreciosDeDocumentoAsync)
+            .WithTags("Tarifas")
+            .WithSummary("Los precios de venta de varios artículos para un cliente un día, cada uno con su cantidad. Sin cliente, los de la tarifa por defecto.")
+            .Produces<IReadOnlyList<PrecioResueltoDto>>()
             .RequierePermiso(Permisos.ProductoLeer);
 
         rutas.MapGet("/productos/{id:guid}/tarifas", async (Guid id, IContextoEmpresa contexto, PreciosDeTarifa caso, CancellationToken ct) =>
@@ -106,28 +138,72 @@ public static class EndpointsTarifas
             .Produces<IReadOnlyList<ArticuloEnTarifaDto>>()
             .RequierePermiso(Permisos.ProductoLeer);
 
+        rutas.MapGet("/precios-especiales", async (Guid? clienteId, Guid? tipoClienteId, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.ObtenerAsync(empresaId, new DuenoPrecios(clienteId, tipoClienteId), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithTags("Precios especiales")
+            .WithSummary("Los precios especiales de un cliente o de un tipo de cliente: los de todo el grupo y los de la empresa activa, que van por delante.")
+            .Produces<PreciosEspecialesDto>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        rutas.MapPut("/precios-especiales", async (DatosPreciosEspeciales datos, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
+                contexto is { GrupoId: { } grupoId, EmpresaId: { } empresaId } ? (await caso.GuardarAsync(grupoId, empresaId, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithTags("Precios especiales")
+            .WithSummary("Guarda las fechas, las notas, la divisa y las reglas de los precios especiales de un cliente o de un tipo de cliente.")
+            .Produces<PreciosEspecialesDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        rutas.MapPut("/precios-especiales/precios", async (DatosPrecioEspecial datos, ClaimsPrincipal usuario, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
+                contexto is { GrupoId: { } grupoId, EmpresaId: { } empresaId } ? (await caso.FijarAsync(grupoId, empresaId, datos, Autor(usuario, contexto), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithTags("Precios especiales")
+            .WithSummary("Pone los precios especiales de un artículo, de una familia o de todos: fijos, o un descuento, un recargo o un importe sobre su tarifa. Se quitan como los de una tarifa.")
+            .Produces<PreciosEnTarifaDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        rutas.MapPost("/precios-especiales/copia", async (CopiarPreciosEspeciales comando, ClaimsPrincipal usuario, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
+                contexto is { GrupoId: { } grupoId, EmpresaId: { } empresaId } ? (await caso.CopiarAsync(grupoId, empresaId, comando, Autor(usuario, contexto), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithTags("Precios especiales")
+            .WithSummary("Copia a un cliente o a un tipo de cliente los precios especiales de otro que aún valen. Los que ya tenga se quedan como están.")
+            .Produces<CopiaPreciosEspecialesDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        rutas.MapGet("/productos/{id:guid}/precios-especiales", async (Guid id, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
+                contexto is { EmpresaId: { } empresaId, GrupoId: { } grupoId } ? (await caso.DeArticuloAsync(grupoId, empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithTags("Precios especiales")
+            .WithSummary("Qué clientes y qué tipos de cliente tienen un precio especial para un artículo.")
+            .Produces<IReadOnlyList<PrecioEspecialDeArticuloDto>>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
         return rutas;
     }
 
     /// <summary>Filtros del histórico tal como llegan en la consulta.</summary>
     internal sealed record FiltroHistoricoTarifaConsulta(Guid? ProductoId, Guid? FamiliaId, DateOnly? Desde, DateOnly? Hasta, int? Limite);
 
-    private static async Task<IResult> ClientesAsync(Guid id, IContextoEmpresa contexto, MaestroTarifas tarifas, IConsultaClientes clientes, CancellationToken ct)
+    private static IResult Cambiados(Resultado<int> r) => r.EsCorrecto ? Results.Ok(new ClientesCambiadosDto(r.Valor)) : ResultadosHttp.AProblema(r.Error);
+
+    private static async Task<IResult> PreciosDeDocumentoAsync(PreciosDeDocumento peticion, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
-        if (contexto.GrupoId is not { } grupoId)
+        if (contexto.EmpresaId is not { } empresaId)
         {
             return SinEmpresa();
         }
 
-        var tarifa = await tarifas.ObtenerAsync(id, ct).ConfigureAwait(false);
-        return tarifa.EsFallo
-            ? ResultadosHttp.AProblema(tarifa.Error)
-            : Results.Ok((await clientes.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).Where(c => c.TarifaId == id)
-                .OrderBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase)
-                .Select(c => new ClienteDeTarifaDto(c.Id, c.Codigo, c.Nombre, c.NifFiscal, c.Tipo, c.Poblacion, c.Activo)).ToList());
+        var articulos = new Dictionary<Guid, ProductoDto>();
+        foreach (var id in (peticion.Lineas ?? []).Select(l => l.ProductoId).Distinct())
+        {
+            if (await productos.ObtenerAsync(id, ct).ConfigureAwait(false) is not { } articulo)
+            {
+                return ResultadosHttp.AProblema(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
+            }
+
+            articulos[id] = articulo;
+        }
+
+        var libro = await precios.DeClienteAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Values, ct).ConfigureAwait(false);
+        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad))).ToList());
     }
 
-    private static async Task<IResult> ResolverAsync(Guid productoId, Guid? tarifaId, DateOnly? fecha, decimal? cantidad, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios,
+    private static async Task<IResult> ResolverAsync(Guid productoId, Guid? tarifaId, Guid? clienteId, DateOnly? fecha, decimal? cantidad, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios,
         CancellationToken ct)
     {
         if (contexto.EmpresaId is not { } empresaId)
@@ -140,9 +216,10 @@ public static class EndpointsTarifas
             return ResultadosHttp.AProblema(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
         }
 
-        var p = await precios.ResolverAsync(empresaId, articulo, tarifaId, cantidad ?? 1m, fecha, ct).ConfigureAwait(false);
-        return Results.Ok(new PrecioResueltoDto(p.ProductoId, p.Neto, p.Origen.ToString(), p.TarifaId, p.TarifaNombre, p.Precio, p.Descuento, p.NetoConIva, p.Ambito, p.CantidadDesde, p.Hasta, p.PermiteCambiar,
-            p.FaltaCambio));
+        var libro = clienteId is not null
+            ? await precios.DeClienteAsync(empresaId, clienteId, fecha, [articulo], ct).ConfigureAwait(false)
+            : await precios.AbrirAsync(empresaId, tarifaId, fecha, [articulo], ct).ConfigureAwait(false);
+        return Results.Ok(PrecioResueltoDto.Desde(libro.Precio(articulo, cantidad ?? 1m)));
     }
 
     private static AutorCambio Autor(ClaimsPrincipal usuario, IContextoEmpresa contexto) => new(contexto.UsuarioId, usuario.NombreVisible());

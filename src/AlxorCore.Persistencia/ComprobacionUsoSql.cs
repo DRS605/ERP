@@ -56,7 +56,8 @@ public static class ComprobacionUsoSql
 
     /// <summary>
     /// <c>alxor_soltar_tercero(id)</c>: tras eliminar un tercero sin uso, sus subcuentas sin apuntes dejan de estar
-    /// ligadas a él en todas las empresas del grupo (se quedan en el plan y se pueden asignar a otro).
+    /// ligadas a él en todas las empresas del grupo (se quedan en el plan y se pueden asignar a otro) y se quitan sus precios
+    /// especiales de venta.
     /// </summary>
     public const string FuncionSoltarTercero = """
         DROP FUNCTION IF EXISTS public.alxor_soltar_tercero(uuid);
@@ -77,6 +78,7 @@ public static class ComprobacionUsoSql
                   AND NOT EXISTS (SELECT 1 FROM contabilidad.asiento s
                                   JOIN contabilidad.apunte a ON a.asiento_id = s.id AND a.cuenta_codigo = c.codigo
                                   WHERE s.empresa_id = c.empresa_id);
+                DELETE FROM catalogo.tarifa t WHERE t.grupo_id = grupo AND t.cliente_id = p_id;
             END LOOP;
             PERFORM set_config('app.empresa_actual', original, true);
         END $f$;
@@ -85,8 +87,9 @@ public static class ComprobacionUsoSql
     /// <summary>
     /// <c>alxor_uso_tipo_tercero(nombre)</c>: dónde guardan otros módulos, por su nombre, un tipo de cliente/proveedor,
     /// en cada empresa del grupo: reglas de contabilización de ventas (<c>regla_venta</c>) y de compras
-    /// (<c>regla_compra</c>), cargos/abonos por defecto de ese tipo de cliente (<c>cargo_defecto</c>) y cuentas de
-    /// artículos y familias para ese tipo (<c>cuenta_venta</c>, <c>cuenta_compra</c>). Una fila por
+    /// (<c>regla_compra</c>), cargos/abonos por defecto de ese tipo de cliente (<c>cargo_defecto</c>), cuentas de
+    /// artículos y familias para ese tipo (<c>cuenta_venta</c>, <c>cuenta_compra</c>) y sus precios especiales
+    /// (<c>precio_especial</c>, con la empresa «todas las empresas» si son del grupo). Una fila por
     /// sitio y empresa con su cantidad. Compara sin distinguir mayúsculas y filtra la empresa también a mano, para no
     /// depender de que la RLS se aplique al rol de la conexión.
     /// </summary>
@@ -121,8 +124,16 @@ public static class ComprobacionUsoSql
                 SELECT count(*) INTO n FROM catalogo.cuenta_articulo c
                 WHERE c.empresa_id = emp.id AND c.uso IN ('Compras', 'DevolucionCompras') AND lower(c.tipo_tercero) = lower(p_nombre);
                 IF n > 0 THEN o_origen := 'cuenta_compra'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
+                SELECT count(*) INTO n FROM catalogo.linea_precio_venta l JOIN catalogo.tarifa t ON t.id = l.tarifa_id
+                JOIN terceros.categoria_tercero x ON x.id = t.tipo_cliente_id
+                WHERE t.empresa_id = emp.id AND x.grupo_id = grupo AND lower(x.nombre) = lower(p_nombre);
+                IF n > 0 THEN o_origen := 'precio_especial'; o_empresa := emp.razon_social; o_cantidad := n; RETURN NEXT; END IF;
             END LOOP;
             PERFORM set_config('app.empresa_actual', original, true);
+            SELECT count(*) INTO n FROM catalogo.linea_precio_venta l JOIN catalogo.tarifa t ON t.id = l.tarifa_id
+            JOIN terceros.categoria_tercero x ON x.id = t.tipo_cliente_id
+            WHERE t.empresa_id IS NULL AND t.grupo_id = grupo AND x.grupo_id = grupo AND lower(x.nombre) = lower(p_nombre);
+            IF n > 0 THEN o_origen := 'precio_especial'; o_empresa := 'todas las empresas'; o_cantidad := n; RETURN NEXT; END IF;
         END $f$;
         """;
 
