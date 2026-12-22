@@ -27,7 +27,14 @@ public static class ImpresoPreciosVenta
         var conDescuento = !o.SoloNeto && precios.Exists(p => p.Tramos.Any(t => t.Descuento != 0m));
         var conFin = precios.Exists(p => p.Hasta is not null);
         var comparada = datos.Comparar is not null;
-        List<InformePdfColumna> columnas = [new("Código", false, 1.1f), new("Artículo", false, 3.2f)];
+        var conSuya = precios.Exists(p => p.DelCliente is not null);
+        List<InformePdfColumna> columnas = [new("Código", false, 1.1f)];
+        if (conSuya)
+        {
+            columnas.Add(new("Su referencia", false, 1.2f));
+        }
+
+        columnas.Add(new("Artículo", false, 3.2f));
         if (o.CodigoBarras)
         {
             columnas.Add(new("Código de barras", false, 1.4f));
@@ -63,7 +70,13 @@ public static class ImpresoPreciosVenta
             foreach (var p in g.Precios)
             {
                 var desde = p.Tramos.Select(t => t.CantidadDesde).ToList();
-                List<string> fila = [p.Referencia ?? "", p.Articulo];
+                List<string> fila = [p.Referencia ?? ""];
+                if (conSuya)
+                {
+                    fila.Add(p.DelCliente?.Codigo ?? "");
+                }
+
+                fila.Add(p.DelCliente?.Nombre ?? p.Articulo);
                 if (o.CodigoBarras)
                 {
                     fila.Add(p.CodigoBarras ?? "");
@@ -98,13 +111,13 @@ public static class ImpresoPreciosVenta
     {
         ArgumentNullException.ThrowIfNull(datos);
         var sb = new StringBuilder(Fila(["Código", "Código de barras", "Descripción", "Familia", datos.ConIva ? "Precio con IVA" : "Precio sin IVA", "Dto.", "Divisa", "Unidad", "Precio por", "Cantidad desde",
-            "Neto", "IVA %", "Vale hasta", "Variantes", "Anterior", "Variación %"])).Append('\n');
+            "Neto", "IVA %", "Vale hasta", "Variantes", "Anterior", "Variación %", "Su referencia", "Su nombre"])).Append('\n');
         foreach (var p in datos.Grupos.SelectMany(g => g.Precios))
         {
             foreach (var t in p.Tramos.Count == 0 ? [null] : p.Tramos.Cast<TramoPrecioVentaDto?>())
             {
                 sb.Append(Fila([p.Referencia, p.CodigoBarras, p.Articulo, p.Familia, Num(t?.Precio), Num(t?.Descuento), datos.Divisa, p.Unidad, Num(p.PrecioPor), Num(t?.CantidadDesde), Num(t?.Neto),
-                    Num(p.PorcentajeIva), Fecha(t?.Hasta), p.Variantes == 0 ? "" : Num(p.Variantes), Num(p.Anterior), Num(p.Variacion)])).Append('\n');
+                    Num(p.PorcentajeIva), Fecha(t?.Hasta), p.Variantes == 0 ? "" : Num(p.Variantes), Num(p.Anterior), Num(p.Variacion), p.DelCliente?.Codigo, p.DelCliente?.Nombre])).Append('\n');
             }
         }
 

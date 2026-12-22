@@ -23,15 +23,19 @@ export function leerBase64(fichero: File): Promise<string> {
 /** Lo que se manda de un fichero: su contenido, en qué columna está cada dato y si solo se quiere ver qué cambia. */
 export interface FicheroPrecios { nombre: string | null; contenidoBase64: string | null; mapa: MapaTarifa | null; previsualizar: boolean }
 
+/** Lo común de lo que se lee de un fichero: qué columnas trae y cuál falta por elegir. */
+interface LecturaFichero { columnas: LecturaTarifa["columnas"]; mapa: MapaTarifa; falta: string | null }
+
 /**
- * Un fichero de precios: se lee al elegirlo y cada vez que cambian las columnas o las opciones, sin poner nada, y al aplicarlo se ponen
- * los precios. `opciones` es lo demás que cambia la lectura; `falta`, lo que hay que elegir antes de leerlo.
+ * Un fichero de Excel o CSV: se lee al elegirlo y cada vez que cambian las columnas o las opciones, sin poner nada, y al aplicarlo se
+ * pone lo que trae. `opciones` es lo demás que cambia la lectura; `falta`, lo que hay que elegir antes de leerlo; `cuantos`, a cuántos
+ * artículos cambia algo, y `nada`, lo que se dice si no cambia ninguno.
  */
-export function useFicheroPrecios(leer: (f: FicheroPrecios) => Promise<LecturaTarifa>, opciones: unknown, falta = "") {
+export function useFichero<L extends LecturaFichero>(leer: (f: FicheroPrecios) => Promise<L>, opciones: unknown, { cuantos, nada, falta = "" }: { cuantos: (l: L) => number; nada: string; falta?: string }) {
   const [fichero, setFichero] = useState<{ nombre: string; contenido: string; version: number } | null>(null);
   /** Columnas que ha elegido el usuario; null = las que se reconozcan. */
   const [mapa, setMapa] = useState<MapaTarifa | null>(null);
-  const [lectura, setLectura] = useState<LecturaTarifa | null>(null);
+  const [lectura, setLectura] = useState<L | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const [error, setError] = useState("");
   const listo = !falta && !!fichero;
@@ -60,7 +64,7 @@ export function useFicheroPrecios(leer: (f: FicheroPrecios) => Promise<LecturaTa
 
   return {
     lectura, leyendo, error,
-    cambian: lectura?.tarifa ? articulosQueCambian(lectura.tarifa) : 0,
+    cambian: lectura ? cuantos(lectura) : 0,
     elegir: async (f: File | undefined) => {
       if (!f) return;
       try {
@@ -78,16 +82,22 @@ export function useFicheroPrecios(leer: (f: FicheroPrecios) => Promise<LecturaTa
       else nuevo[campo] = indice;
       setMapa(nuevo);
     },
-    /** Pone los precios. Lanza el motivo si aún no se puede. */
-    aplicar: async (): Promise<TarifaImportada | null> => {
+    /** Pone lo que trae. Lanza el motivo si aún no se puede. */
+    aplicar: async (): Promise<L> => {
       if (falta) throw new Error(falta);
       if (!fichero) throw new Error("Elige el fichero.");
       if (leyendo || !lectura) throw new Error(error || "Espera a que se lea el fichero.");
       if (lectura.falta) throw new Error(lectura.falta);
-      if (!lectura.tarifa || articulosQueCambian(lectura.tarifa) === 0) throw new Error("El fichero no cambia ningún precio.");
-      return (await leer(cuerpo(false, lectura.mapa))).tarifa;
+      if (cuantos(lectura) === 0) throw new Error(nada);
+      return leer(cuerpo(false, lectura.mapa));
     },
   };
+}
+
+/** Un fichero de precios. */
+export function useFicheroPrecios(leer: (f: FicheroPrecios) => Promise<LecturaTarifa>, opciones: unknown, falta = "") {
+  const f = useFichero(leer, opciones, { cuantos: (l) => (l.tarifa ? articulosQueCambian(l.tarifa) : 0), nada: "El fichero no cambia ningún precio.", falta });
+  return { ...f, aplicar: async (): Promise<TarifaImportada | null> => (await f.aplicar()).tarifa };
 }
 
 export function CampoFichero({ id, onElegir }: { id: string; onElegir: (f: File | undefined) => void }) {
@@ -101,7 +111,7 @@ export function CampoFichero({ id, onElegir }: { id: string; onElegir: (f: File 
 
 /** En qué columna está cada dato: las que se han reconocido, y elegirlas a mano. */
 export function ColumnasTarifa({ lectura, campos = CAMPOS_TARIFA, onPoner }: {
-  lectura: LecturaTarifa; campos?: readonly { campo: CampoTarifa; nombre: string }[]; onPoner: (campo: CampoTarifa, indice: number | null) => void;
+  lectura: LecturaFichero; campos?: readonly { campo: CampoTarifa; nombre: string }[]; onPoner: (campo: CampoTarifa, indice: number | null) => void;
 }) {
   const [abiertas, setAbiertas] = useState(!!lectura.falta);
   // Si falta alguna, se abren para elegirla.

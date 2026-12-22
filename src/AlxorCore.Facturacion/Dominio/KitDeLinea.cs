@@ -15,6 +15,17 @@ public sealed record ComponenteDeLinea(Guid ProductoId, string? Referencia, stri
 /// <param name="Desglosar">Sus componentes se imprimen debajo de la línea.</param>
 public sealed record KitDeLinea(bool Desglosar, IReadOnlyList<ComponenteDeLinea> Componentes);
 
+/// <summary>
+/// Lo que una línea guarda de su artículo al ponerlo en el documento. Pasa tal cual del presupuesto al pedido, al albarán y a la factura,
+/// aunque después cambie en el catálogo.
+/// </summary>
+/// <param name="Kit">Lo que lleva, si es un kit.</param>
+/// <param name="ReferenciaCliente">El código que le da el cliente: se imprime en el documento.</param>
+public sealed record InstantaneaDeLinea(KitDeLinea? Kit = null, string? ReferenciaCliente = null)
+{
+    public const int LongitudMaximaReferenciaCliente = 60;
+}
+
 /// <summary>Lo que sale del almacén por una línea de un documento de venta.</summary>
 public static class MercanciaDeLinea
 {

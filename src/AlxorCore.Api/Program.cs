@@ -288,6 +288,7 @@ app.MapearPreciosCompra();
 app.MapearPreciosVenta();
 app.MapearCambiosPrecio();
 app.MapearTarifas();
+app.MapearReferenciasCliente();
 app.MapearCaracteristicas();
 app.MapearUnidadesMedida();
 app.MapearMarcas();

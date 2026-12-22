@@ -70,7 +70,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
 
                         foreach (var linea in pedido.Lineas)
                         {
-                            PlantillaImpreso.EscribirDescripcion(tabla.Cell(), linea.Descripcion, linea.Kit, linea.Cantidad);
+                            PlantillaImpreso.EscribirDescripcion(tabla.Cell(), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
                             tabla.Cell().AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
                             tabla.Cell().AlignRight().Text(linea.PorcentajeDescuento != 0m ? ContenidoLegalFactura.Porcentaje(linea.PorcentajeDescuento) : string.Empty);

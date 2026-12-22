@@ -158,10 +158,13 @@ public static class ReferenciasRegistros
         "catalogo.cambio_precio_venta.familia_id",
         "catalogo.cambio_precio_venta.tarifa_id",
         "catalogo.linea_precio_venta.tarifa_id",
-        // Los precios especiales de un cliente se quitan al eliminarlo.
+        // Los precios especiales de un cliente y sus referencias se quitan al eliminarlo; las de un artículo, con él.
         "catalogo.tarifa.cliente_id",
+        "catalogo.referencia_cliente.cliente_id",
+        "catalogo.referencia_cliente.producto_id",
         // No es un cliente sino un tipo de cliente: su uso lo mira alxor_uso_tipo_tercero.
         "catalogo.tarifa.tipo_cliente_id",
+        "catalogo.referencia_cliente.tipo_cliente_id",
     ];
 }
 

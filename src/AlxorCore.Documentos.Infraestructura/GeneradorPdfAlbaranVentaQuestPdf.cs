@@ -89,7 +89,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
 
                         foreach (var linea in albaran.Lineas)
                         {
-                            PlantillaImpreso.EscribirDescripcion(tabla.Cell(), linea.Descripcion, linea.Kit, linea.Cantidad);
+                            PlantillaImpreso.EscribirDescripcion(tabla.Cell(), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
                         }
                     });

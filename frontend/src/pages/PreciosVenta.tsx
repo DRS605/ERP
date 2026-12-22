@@ -294,6 +294,7 @@ function Fila({ p, datos, conFin, onAbrir }: { p: PrecioLista; datos: ListaPreci
         <button type="button" className="enlace" onClick={(e) => { e.stopPropagation(); onAbrir(); }} aria-label={`Abrir los precios de ${p.articulo}`}>{p.articulo}</button>
         {p.variantes > 0 && <span className="pill">{p.variantes === 1 ? "1 variante" : `${p.variantes} variantes`}</span>}
         {p.referencia && <span className="detalle-cliente mono">{p.referencia}</span>}
+        {p.delCliente && <span className="detalle-cliente">Su ref. {p.delCliente.codigo}{p.delCliente.nombre && ` · ${p.delCliente.nombre}`}</span>}
       </td>
       <td className="num" data-titulo="Precio">
         {p.tramos.length === 0 ? <span className="mal">{p.faltaCambio ? `Sin cambio de ${p.faltaCambio}` : "Sin precio"}</span> : p.tramos.map((t, i) => (

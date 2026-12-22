@@ -13,8 +13,10 @@ export function resumenLeido(l: ArticuloLeido): string {
  * Añadir artículos por su código: se lee con el lector de códigos de barras (que termina con Intro) o se teclea el código
  * del artículo. Vale el código de cualquier unidad (la caja añade sus unidades) y las etiquetas GS1 con lote y caducidad.
  */
-export function LectorCodigos({ uso, onLeido, etiqueta = "Código de barras o de artículo", textoBoton = "Añadir" }: {
+export function LectorCodigos({ uso, clienteId, onLeido, etiqueta = "Código de barras o de artículo", textoBoton = "Añadir" }: {
   uso?: "Venta" | "Compra";
+  /** Vale también el código que este cliente da a los artículos. */
+  clienteId?: string;
   /** Lo que se hace con el artículo leído. Si no vale aquí, devuelve el motivo y se enseña. */
   onLeido: (leido: ArticuloLeido) => string | void;
   etiqueta?: string;
@@ -34,7 +36,7 @@ export function LectorCodigos({ uso, onLeido, etiqueta = "Código de barras o de
     setCodigo("");
     campo.current?.focus();
     try {
-      const r = await leerCodigo(leido, uso);
+      const r = await leerCodigo(leido, uso, clienteId);
       const motivo = entregar.current(r);
       setResultado(motivo ? { texto: motivo, mal: true } : { texto: resumenLeido(r) });
     } catch (e) {

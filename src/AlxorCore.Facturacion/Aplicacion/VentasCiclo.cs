@@ -11,7 +11,7 @@ namespace AlxorCore.Facturacion.Aplicacion;
 
 // ----------------------------------------------------------------------------- DTOs
 public sealed record LineaPedidoVentaDto(Guid Id, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal PrecioUnitario,
-    decimal PorcentajeDescuento, string CodigoIva, decimal Base, decimal CantidadServida, decimal CantidadFacturada, decimal PendienteServir, KitDeLinea? Kit = null);
+    decimal PorcentajeDescuento, string CodigoIva, decimal Base, decimal CantidadServida, decimal CantidadFacturada, decimal PendienteServir, KitDeLinea? Kit = null, string? ReferenciaCliente = null);
 
 public sealed record LineaCargoVentaDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono);
 
@@ -29,12 +29,12 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         p.CentroCosteId, p.Observaciones, p.TotalCargos,
         p.Cargos.Select(c => new LineaCargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList(),
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
-            l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit)).ToList(),
+            l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit, l.ReferenciaCliente)).ToList(),
         p.FacturaIds,
         (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0);
 }
 
-public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad, KitDeLinea? Kit = null);
+public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad, KitDeLinea? Kit = null, string? ReferenciaCliente = null);
 
 public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, Guid ClienteId, string ClienteNombre, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
@@ -47,7 +47,7 @@ public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, Guid ClienteId, str
         a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
         a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada,
         a.CentroCosteId, a.Observaciones, a.CreadoEn,
-        a.Lineas.Select(l => new LineaAlbaranVentaDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad, l.Kit)).ToList());
+        a.Lineas.Select(l => new LineaAlbaranVentaDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad, l.Kit, l.ReferenciaCliente)).ToList());
 }
 
 // ----------------------------------------------------------------------------- Puertos
@@ -316,7 +316,7 @@ public sealed class CrearPedidoVenta
 
         return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct, p =>
         {
-            p.EstablecerKits(resueltas.Valor.ConvertAll(l => l.Kit));
+            p.EstablecerInstantaneas(resueltas.Valor.ConvertAll(l => l.Instantanea ?? new InstantaneaDeLinea()));
             p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
             p.EstablecerEnvio(comando.AlmacenId, comando.AlmacenNombre, comando.DireccionEnvio);
             p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
@@ -377,7 +377,7 @@ public sealed class CrearPedidoVenta
         return await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, ct,
             p =>
             {
-                p.EstablecerKits(presupuesto.Lineas.Select(l => l.Kit).ToList());
+                p.EstablecerInstantaneas(presupuesto.Lineas.Select(l => l.Instantanea()).ToList());
                 if (cliente is not null)
                 {
                     p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
@@ -632,7 +632,7 @@ public sealed class EntregarPedido
             return Resultado.Fallo<AlbaranVentaDto>(albaran.Error);
         }
 
-        albaran.Valor.EstablecerKits(pedido);
+        albaran.Valor.TomarInstantaneas(pedido);
 
         // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
         // El albarán HEREDA del pedido cada campo que la entrega no indique expresamente.
@@ -726,7 +726,7 @@ public sealed class FacturarPedidoVenta
         var aFacturar = preparada.Valor;
         var lineas = aFacturar.Select(x => new LineaComando(
             x.Cantidad, x.Linea.Descripcion, x.Linea.PrecioUnitario, x.Linea.CodigoIva, x.Linea.PorcentajeDescuento, x.Linea.ProductoId,
-            CantidadEntregada: x.CantidadEntregada) { Kit = x.Linea.Kit }).ToList();
+            CantidadEntregada: x.CantidadEntregada) { Instantanea = x.Linea.Instantanea() }).ToList();
 
         // La factura HEREDA la cabecera de gestión del pedido (comercial, almacén, envío, expedición,
         // centro de coste, observaciones) y sus cargos/abonos de documento, que se suman a los cargos/abonos

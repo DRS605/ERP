@@ -285,6 +285,11 @@ public static class GeneradorXmlFacturae
             EscribirTax(w, CodigoImpuesto(l), l.PorcentajeIva, l.Base, l.CuotaIva, l.PorcentajeRecargo, l.CuotaRecargo);
             w.WriteEndElement();
 
+            if (!string.IsNullOrWhiteSpace(l.ReferenciaCliente))
+            {
+                El(w, "AdditionalLineItemInformation", $"Su referencia: {l.ReferenciaCliente}");
+            }
+
             w.WriteEndElement(); // InvoiceLine
         }
 

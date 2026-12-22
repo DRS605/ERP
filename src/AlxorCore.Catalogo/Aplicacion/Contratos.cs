@@ -7,6 +7,7 @@ using AlxorCore.Nucleo.Resultados;
 namespace AlxorCore.Catalogo.Aplicacion;
 
 /// <summary>Vista de un producto (incluye el porcentaje de IVA resuelto del catálogo).</summary>
+/// <param name="DelCliente">Cómo lo llama el cliente para el que se busca, si se ha dicho cuál y le da referencia.</param>
 public sealed record ProductoDto(
     Guid Id,
     string? Referencia,
@@ -79,7 +80,8 @@ public sealed record ProductoDto(
     bool AdrContaminante = false,
     TipoComposicion? Composicion = null,
     bool PrecioSegunComponentes = false,
-    bool CosteSegunComponentes = false)
+    bool CosteSegunComponentes = false,
+    ReferenciaVendida? DelCliente = null)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -209,7 +211,8 @@ public sealed record CodigoBarrasOcupado(string Codigo, string Articulo);
 /// <summary>
 /// Filtros de búsqueda de productos en servidor (todos opcionales). <paramref name="Texto"/> busca en
 /// nombre, código, alias, descripción corta, marca y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo, con
-/// sus subfamilias salvo que <paramref name="SoloEsaFamilia"/>; <paramref name="SinFamilia"/>, los que no tienen ninguna.
+/// sus subfamilias salvo que <paramref name="SoloEsaFamilia"/>; <paramref name="SinFamilia"/>, los que no tienen ninguna;
+/// <paramref name="ComoLosLlamaElCliente"/>, los que también salen al buscar ese texto porque el cliente los llama así.
 /// </summary>
 public sealed record FiltroProductos(
     string? Texto = null,
@@ -222,7 +225,8 @@ public sealed record FiltroProductos(
     bool SinFamilia = false,
     IReadOnlyList<FiltroCaracteristica>? Caracteristicas = null,
     Guid? MarcaId = null,
-    Guid? FabricanteId = null);
+    Guid? FabricanteId = null,
+    IReadOnlyCollection<Guid>? ComoLosLlamaElCliente = null);
 
 /// <summary>Un atributo de una variante, en su orden.</summary>
 public sealed record AtributoVarianteDto(Guid? CaracteristicaId, string Nombre, string Valor);

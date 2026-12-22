@@ -38,7 +38,12 @@ public sealed class LineaAlbaranVenta
     /// <summary>Lo que llevaba el kit al pedirlo, si el artículo es un kit: es lo que se ha entregado.</summary>
     public KitDeLinea? Kit { get; private set; }
 
-    internal void FijarKit(KitDeLinea? kit) => Kit = kit;
+    /// <summary>El código que le da el cliente al artículo.</summary>
+    public string? ReferenciaCliente { get; private set; }
+
+    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
+
+    internal void Fijar(InstantaneaDeLinea instantanea) => (Kit, ReferenciaCliente) = instantanea;
 
     /// <summary>Lo que ha salido del almacén: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia => MercanciaDeLinea.De(ProductoId, Kit, Cantidad);
@@ -248,13 +253,13 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok(albaran);
     }
 
-    /// <summary>Toma del pedido lo que lleva cada kit entregado.</summary>
-    public void EstablecerKits(PedidoVenta pedido)
+    /// <summary>Toma del pedido lo que guarda cada línea entregada de su artículo.</summary>
+    public void TomarInstantaneas(PedidoVenta pedido)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         foreach (var linea in _lineas)
         {
-            linea.FijarKit(pedido.Lineas.FirstOrDefault(l => l.Id == linea.LineaPedidoId)?.Kit);
+            linea.Fijar(pedido.Lineas.FirstOrDefault(l => l.Id == linea.LineaPedidoId)?.Instantanea() ?? new InstantaneaDeLinea());
         }
     }
 }

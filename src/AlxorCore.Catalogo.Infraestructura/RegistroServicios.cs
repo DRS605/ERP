@@ -120,6 +120,9 @@ public static class RegistroServicios
         servicios.AddScoped<CambiosDePrecio>();
         servicios.AddScoped<PreciosDeVenta>();
         servicios.AddScoped<PreciosEspeciales>();
+        servicios.AddScoped<IRepositorioReferenciasCliente, RepositorioReferenciasCliente>();
+        servicios.AddScoped<ReferenciasDeCliente>();
+        servicios.AddScoped<ReferenciasParaVender>();
 
         return servicios;
     }

@@ -1,5 +1,6 @@
 import { api } from "./cliente";
 import type { Articulo } from "./articulos";
+import type { ReferenciaVendida } from "./referenciasCliente";
 
 // Códigos de barras: tipo y dígito de control de un GTIN (las mismas reglas que la API) y lectura de un código.
 
@@ -45,6 +46,8 @@ export function dun14(ean: string, indicador: number): string | null {
 /** Respuesta de GET /productos/por-codigo. */
 export interface ArticuloLeido {
   producto: Articulo;
+  /** Cómo lo llama el cliente al que se le vende, si le da referencia. */
+  delCliente?: ReferenciaVendida | null;
   codigo: string;
   /** Unidad que lleva el código (la caja) y unidades base que hay en ella. */
   unidad: string;
@@ -60,5 +63,5 @@ export interface ArticuloLeido {
 }
 
 /** Artículo de un código leído o tecleado, con la unidad, el lote y la caducidad que lleve. Falla si no lo tiene ninguno. */
-export const leerCodigo = (codigo: string, uso?: "Venta" | "Compra") =>
-  api.get<ArticuloLeido>(`/productos/por-codigo?codigo=${encodeURIComponent(codigo)}${uso ? `&uso=${uso}` : ""}`);
+export const leerCodigo = (codigo: string, uso?: "Venta" | "Compra", clienteId?: string) =>
+  api.get<ArticuloLeido>(`/productos/por-codigo?codigo=${encodeURIComponent(codigo)}${uso ? `&uso=${uso}` : ""}${clienteId ? `&clienteId=${clienteId}` : ""}`);

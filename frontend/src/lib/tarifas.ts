@@ -5,6 +5,7 @@ import { enDivisa } from "./proveedoresArticulo";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { hoyIso } from "./hoy";
+import type { ReferenciaVendida } from "./referenciasCliente";
 
 export type AmbitoPrecio = "Articulo" | "Familia" | "Todos";
 export type ProcesoPrecio = "Manual" | "Copia" | "Modificacion" | "Importacion";
@@ -138,6 +139,8 @@ export interface PrecioResuelto {
   faltaCambio: string | null;
   /** En un precio especial que sale de aplicar un descuento o un importe: la tarifa sobre la que se aplica. */
   sobre: string | null;
+  /** Cómo llama el cliente al artículo, si le da referencia. */
+  delCliente?: ReferenciaVendida | null;
 }
 
 const PARA_QUIEN: Record<AmbitoPrecio, string> = { Articulo: "", Familia: ", por su familia", Todos: ", para todos los artículos" };

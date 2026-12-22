@@ -1315,6 +1315,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
 
+                            b1.Property<string>("ReferenciaCliente")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia_cliente");
+
                             b1.Property<Guid>("albaran_venta_id")
                                 .HasColumnType("uuid");
 
@@ -1574,6 +1579,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<string>("ReferenciaCliente")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia_cliente");
 
                             b1.Property<string>("UnidadPrecio")
                                 .HasMaxLength(20)
@@ -1933,6 +1943,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
 
+                            b1.Property<string>("ReferenciaCliente")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia_cliente");
+
                             b1.Property<Guid>("pedido_venta_id")
                                 .HasColumnType("uuid");
 
@@ -2012,6 +2027,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<string>("ReferenciaCliente")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia_cliente");
 
                             b1.Property<Guid>("presupuesto_id")
                                 .HasColumnType("uuid");

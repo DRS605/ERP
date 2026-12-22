@@ -60,7 +60,7 @@ const valor = (etiqueta: string) => (screen.getByLabelText(etiqueta) as HTMLInpu
 describe("Artículo leído en una línea de venta", () => {
   it("ocupa la línea vacía, suma en la suya y no se mezcla con otro precio", () => {
     let l = conArticuloLeido([{ ...lineaVentaVacia }], CAJA);
-    expect(l).toEqual([{ productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 6, precioUnitario: 0.6, descuento: 0, codigoIva: "IVA10" }]);
+    expect(l).toEqual([{ productoId: "a1", descripcion: "Agua 1,5 l", nombreArticulo: "Agua 1,5 l", cantidad: 6, precioUnitario: 0.6, descuento: 0, codigoIva: "IVA10" }]);
     l = conArticuloLeido(l, leido());
     expect(l).toHaveLength(1);
     expect(l[0].cantidad).toBe(7);

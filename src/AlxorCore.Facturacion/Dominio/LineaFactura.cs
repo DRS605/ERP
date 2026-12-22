@@ -39,7 +39,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         PorcentajeRecargo = datos.PorcentajeRecargo;
         // Solo una venta de mercancía puede venir ya entregada, y nunca más de lo que se factura.
         CantidadEntregada = EsVentaDeMercancia ? Math.Clamp(datos.CantidadEntregada, 0m, datos.Cantidad) : 0m;
-        Kit = datos.Kit;
+        (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -110,6 +110,11 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Lo que llevaba el kit al emitir, si el artículo es un kit.</summary>
     public KitDeLinea? Kit { get; private set; }
+
+    /// <summary>El código que le da el cliente al artículo.</summary>
+    public string? ReferenciaCliente { get; private set; }
+
+    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
 
     /// <summary>Lo que esta línea saca del almacén: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> MercanciaQueMueve => MercanciaDeLinea.De(ProductoId, Kit, CantidadQueMueveStock);

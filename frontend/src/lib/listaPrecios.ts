@@ -1,6 +1,7 @@
 // Lista de precios de venta: a cuánto se vende cada artículo un día con una tarifa, a un cliente o a los de un tipo.
 import { explicaPrecio, type AmbitoPrecio, type OrigenPrecio } from "./tarifas";
 import { hoyIso } from "./hoy";
+import type { ReferenciaVendida } from "./referenciasCliente";
 
 export type ListaDe = "Ficha" | "Tarifa" | "Cliente" | "TipoCliente";
 /** Lo que se elige; «Ficha» solo sale cuando no hay ninguna tarifa por defecto. */
@@ -39,6 +40,8 @@ export interface PrecioLista {
   anterior: number | null;
   variacion: number | null;
   faltaCambio: string | null;
+  /** En la lista de un cliente, cómo llama al artículo. */
+  delCliente?: ReferenciaVendida | null;
 }
 
 export interface ResumenVenta { precios: number; propios: number; deFicha: number; ofertas: number; sinPrecio: number; suben: number; bajan: number }

@@ -226,6 +226,29 @@ Reglas: al menos un componente, cantidades mayores que 0, sin repetir, sin lleva
 Los compuestos que ya había quedan como «Se fabrica», que es como funcionaban. Migraciones `KitsYEscandallos`, `KitDeLinea` (Facturación) y
 `CantidadUnitariaPlan` (Producción). Pruebas: `ComposicionTests` y `CompuestosTests`.
 
+### Referencias del cliente (A7e)
+
+Muchos clientes, sobre todo las cadenas, piden y casan las facturas con **su** código. `ReferenciaCliente` guarda cómo llama un cliente, o
+todos los de un tipo de cliente, a cada artículo: su código (obligatorio, hasta 60 caracteres), su nombre, su código de barras, desde y hasta
+cuándo vale y unas notas. Son del grupo: valen en todas las empresas.
+
+- **Cuál vale.** De las vigentes ese día, la que empezó más tarde. Primero la del cliente y, si no tiene, la de su tipo. Para cambiar de
+  código se añade otra con su fecha: la de antes no hay que tocarla. No puede haber dos que empiecen el mismo día (`referencia_cliente.repetida`).
+- **En los documentos de venta.** Presupuesto, pedido, albarán, factura y ticket guardan en cada línea la referencia con la que se hicieron
+  (`linea.referenciaCliente`) y la imprimen como «Su ref.: …»; la Facturae la lleva en `AdditionalLineItemInformation`. Si no se escribe otra
+  descripción, la línea sale con el nombre que le da el cliente. El pedido hereda la del presupuesto, el albarán y la factura la del pedido, y
+  la rectificativa la de la factura: cambiarla después no toca lo ya hecho.
+- **Para vender.** Con el cliente elegido, el buscador de artículos y el lector de códigos (también en el punto de venta) entienden su código,
+  su nombre y su código de barras. Si un código es nuestro para un artículo y del cliente para otro, o el cliente lo usa para varios, no se
+  elige ninguno: se avisa (`producto.codigo_de_varios`).
+- **Dónde se ponen.** Pestaña «Referencias» del cliente y del tipo de cliente, y pestaña «Clientes» del artículo. Se copian de otro cliente o
+  tipo sin pisar las que ya haya, y se leen de un Excel o CSV: basta el código del cliente y, para saber el artículo, el nuestro o su código de
+  barras. Sin fecha se corrigen las de ahora; con fecha se añaden desde ese día. Antes de aplicar se enseña qué cambia.
+- **También** en la lista de precios de un cliente (pantalla, PDF y CSV) y en el catálogo del portal.
+
+Borrar el cliente se lleva las suyas; un tipo de cliente con referencias no se puede borrar. Migraciones `ReferenciasCliente` (Catálogo),
+`ReferenciaClienteDeLinea` (Facturación) y `UsoReferenciasCliente` (Organización). Pruebas: `ReferenciaClienteTests` y `ReferenciasClienteTests`.
+
 ### Variantes de artículo
 
 Un artículo puede tener **variantes** (talla, color, sabor…). Cada variante es **un artículo real**
@@ -353,12 +376,12 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 |---|---|---|---|
 | `GET` | `/impuestos` | JWT | Tipos de IVA e IGIC activos de la empresa, el general primero. |
 | `GET` | `/productos` | JWT + empresa | Lista de productos activos. |
-| `GET` | `/productos/buscar` | JWT + empresa | Búsqueda paginada: `texto` (nombre, código, alias, descripción corta, marca o código de barras), `familiaId`, `marcaId`, `fabricanteId`, `clase`, `uso` (`Venta`\|`Compra`), `incluirInactivos`, `pagina`, `tamanoPagina`. |
+| `GET` | `/productos/buscar` | JWT + empresa | Búsqueda paginada: `texto` (nombre, código, alias, descripción corta, marca o código de barras), `familiaId`, `marcaId`, `fabricanteId`, `clase`, `uso` (`Venta`\|`Compra`), `clienteId` (busca también por cómo los llama él y lo devuelve en `delCliente`), `incluirInactivos`, `pagina`, `tamanoPagina`. |
 | `GET` | `/productos/{id}` | JWT + empresa | Obtiene un producto. |
 | `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto. |
 | `POST` | `/productos` | permiso `producto.gestionar` | Crea un producto. **201** |
 | `PUT` | `/productos/{id}` | permiso `producto.gestionar` | Actualiza un producto. |
-| `GET` | `/productos/por-codigo` | JWT + empresa | Artículo de un código leído (`codigo`, `uso=Venta\|Compra`): de barras de cualquier unidad, etiqueta GS1 o código del artículo, con la unidad y las unidades base. |
+| `GET` | `/productos/por-codigo` | JWT + empresa | Artículo de un código leído (`codigo`, `uso=Venta\|Compra`, `clienteId`): de barras de cualquier unidad, etiqueta GS1 o código del artículo, con la unidad y las unidades base. |
 | `GET` | `/productos/siguiente-codigo` | JWT + empresa | Código que tomaría un alta sin código (`prefijo` opcional). |
 | `POST` | `/productos/{id}/baja` · `/reactivar` | permiso `producto.gestionar` | Da de baja o reactiva. |
 | `DELETE` | `/productos/{id}` | permiso `producto.gestionar` | Elimina si no se ha usado; si no, **409** `producto.en_uso`. |
@@ -371,6 +394,10 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |
 | `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
 | `GET` · `PUT` | `/productos/{id}/proveedores` | JWT + empresa · permiso `producto.gestionar` | Proveedores del artículo con sus condiciones y precios. `PUT` deja los que se envían y ninguno más; de los que ya estaban solo cambia lo que se manda (sin `precios`, los conserva; `precioCompra` pone el precio de la unidad base desde hoy). |
+| `GET` · `POST` | `/referencias-cliente` | JWT + empresa · permiso `producto.gestionar` | Las de un cliente (`clienteId`) o de un tipo de cliente (`tipoClienteId`); añade la de un artículo. |
+| `PUT` · `DELETE` | `/referencias-cliente/{id}` | permiso `producto.gestionar` | Cambia o quita una. |
+| `POST` | `/referencias-cliente/copia` · `/referencias-cliente/importar` | permiso `producto.gestionar` | Copia las de otro (`deClienteId` o `deTipoClienteId`); lee un Excel o CSV en Base64 (`previsualizar` solo dice qué cambia). |
+| `GET` | `/productos/{id}/referencias-cliente` | JWT + empresa | Cómo llaman al artículo los clientes y los tipos de cliente. |
 | `GET` · `POST` | `/unidades-medida` | JWT + empresa · permiso `producto.gestionar` | Lista (`soloActivas`) con cuántos artículos usan cada una; crea una propia. |
 | `GET` · `PUT` · `DELETE` | `/unidades-medida/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar el código lo cambia en los artículos; solo se eliminan las propias sin uso. |
 | `GET` | `/unidades-medida/{id}/uso` | JWT + empresa | Artículos que la usan. |

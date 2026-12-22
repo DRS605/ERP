@@ -472,6 +472,15 @@ $null = Call PUT "/precios-especiales/precios" ($especiales + @{ productoId = $p
 $null = Call PUT "/precios-especiales/precios" ($especiales + @{ familiaId = $familias["libros"]; precios = @(@{ descuento = 3 }) })
 $null = Call PUT "/precios-especiales/precios" @{ tipoClienteId = $tipos["HOR"]; soloEmpresa = $false; precios = @(@{ descuento = 4 }) }
 Paso "precios especiales: papel a precio cerrado y 3 % mas en libros para Talleres Ebro, y 4 % en todo para la hosteleria"
+# Como llaman a los articulos: Talleres Ebro tiene su codigo para casi todo y cambia el del papel el anio que viene; la hosteleria,
+# para la camiseta del uniforme.
+$suyo = @{ clienteId = $clientes[2] }
+$null = Call POST "/referencias-cliente" ($suyo + @{ productoId = $papel; codigo = "OF-00417"; nombre = "Papel A4 80 g, paquete"; codigoBarras = "8437000417002"; notas = "Su codigo va tambien en el albaran." })
+$null = Call POST "/referencias-cliente" ($suyo + @{ productoId = $papel; codigo = "3010-0417"; nombre = "Papel A4 80 g, paquete"; desde = "$($anio + 1)-01-01" })
+$null = Call POST "/referencias-cliente" ($suyo + @{ productoId = $productos["LIBRO"]; codigo = "FOR-0032" })
+$null = Call POST "/referencias-cliente" ($suyo + @{ productoId = $productos["MANT-MES"]; codigo = "SRV-0005"; nombre = "Mantenimiento de equipos, mes" })
+$null = Call POST "/referencias-cliente" @{ tipoClienteId = $tipos["HOR"]; productoId = $camiseta; codigo = "UNIF-01"; nombre = "Camiseta de uniforme" }
+Paso "5 referencias de cliente: los codigos y nombres de Talleres Ebro, con uno que cambia en enero, y el de la hosteleria"
 
 # 7) Facturas repartidas por el anio (para poblar informes y trimestres). Cada factura lleva el comercial
 #    habitual del cliente y cada linea, el % de comision que le toca por su articulo.

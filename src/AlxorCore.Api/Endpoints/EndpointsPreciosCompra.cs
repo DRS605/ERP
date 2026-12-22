@@ -141,11 +141,11 @@ public static class EndpointsPreciosCompra
     internal static IResult Csv(string contenido, string nombre) => Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(contenido)], "text/csv", nombre);
 
     /// <summary>El fichero de precios que llega en Base64, abierto para leerlo.</summary>
-    internal static Resultado<LectorTarifa> Abrir(string? contenidoBase64, bool deVenta)
+    internal static Resultado<LectorTarifa> Abrir(string? contenidoBase64, ClaseFicheroArticulos clase)
     {
         try
         {
-            return Resultado.Ok(LectorTarifa.Abrir(Convert.FromBase64String(contenidoBase64 ?? string.Empty), deVenta));
+            return Resultado.Ok(LectorTarifa.Abrir(Convert.FromBase64String(contenidoBase64 ?? string.Empty), clase));
         }
         catch (FormatException)
         {
@@ -179,7 +179,7 @@ public static class EndpointsPreciosCompra
             return ResultadosHttp.AProblema(Error.Validacion("proveedores.divisa_no_valida", $"La divisa «{divisa}» no está entre las admitidas."));
         }
 
-        var abierto = Abrir(p.ContenidoBase64, deVenta: false);
+        var abierto = Abrir(p.ContenidoBase64, ClaseFicheroArticulos.TarifaCompra);
         if (abierto.EsFallo)
         {
             return ResultadosHttp.AProblema(abierto.Error);

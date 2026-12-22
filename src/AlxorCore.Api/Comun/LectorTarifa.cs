@@ -26,14 +26,37 @@ public enum CampoTarifa
     PlazoEntregaDias,
     PvpRecomendado,
     Divisa,
+
+    /// <summary>El código que le da un cliente.</summary>
+    CodigoCliente,
+
+    /// <summary>El nombre que le da un cliente.</summary>
+    NombreCliente,
+
+    /// <summary>El código de barras que le pone un cliente.</summary>
+    CodigoBarrasCliente,
+}
+
+/// <summary>Qué trae el fichero: de ello depende de quién es cada código.</summary>
+public enum ClaseFicheroArticulos
+{
+    /// <summary>La tarifa de un proveedor: su código es el suyo.</summary>
+    TarifaCompra,
+
+    /// <summary>Una tarifa nuestra: su código es el del artículo.</summary>
+    TarifaVenta,
+
+    /// <summary>Las referencias de un cliente: para él, los proveedores somos nosotros.</summary>
+    ReferenciasCliente,
 }
 
 /// <summary>Una columna del fichero, con el primer valor que trae para reconocerla.</summary>
 public sealed record ColumnaTarifa(int Indice, string Nombre, string? Ejemplo);
 
 /// <summary>
-/// Lee la tarifa que manda un proveedor, o los precios de una tarifa de venta, en Excel o en CSV y con las columnas que traiga: busca la
-/// fila de títulos aunque lleve antes un membrete y reconoce las columnas por su nombre. Lo que no acierte se le puede indicar.
+/// Lee la tarifa que manda un proveedor, los precios de una tarifa de venta o las referencias de un cliente, en Excel o en CSV y con las
+/// columnas que traiga: busca la fila de títulos aunque lleve antes un membrete y reconoce las columnas por su nombre. Lo que no acierte
+/// se le puede indicar.
 /// </summary>
 public sealed partial class LectorTarifa
 {
@@ -77,6 +100,20 @@ public sealed partial class LectorTarifa
         [CampoTarifa.Unidad] = NombresCompra[CampoTarifa.Unidad],
     };
 
+    private static readonly Dictionary<CampoTarifa, string[]> NombresReferencias = new()
+    {
+        [CampoTarifa.CodigoBarrasCliente] = ["su codigo de barras", "codigo de barras del cliente", "codigo de barras cliente", "codigo barras cliente", "ean cliente", "gtin cliente", "su ean"],
+        [CampoTarifa.CodigoBarras] = NombresCompra[CampoTarifa.CodigoBarras],
+        [CampoTarifa.CodigoCliente] = ["su referencia", "su codigo", "su ref", "referencia cliente", "referencia del cliente", "ref cliente", "codigo cliente", "codigo del cliente", "cod cliente",
+            "codigo de cliente", "customer code", "customer reference"],
+        [CampoTarifa.Codigo] = ["nuestro codigo", "nuestra referencia", "referencia proveedor", "ref proveedor", "codigo proveedor", "cod proveedor", "codigo del proveedor", "referencia del proveedor", "codigo articulo",
+            "cod articulo", "codigo propio", "codigo interno", "supplier code", "sku", "referencia", "ref", "codigo", "cod"],
+        [CampoTarifa.NombreCliente] = ["su nombre", "su descripcion", "nombre cliente", "descripcion cliente", "descripcion del cliente", "denominacion cliente", "descripcion", "denominacion", "nombre", "description"],
+    };
+
+    // En un fichero del cliente que trae aparte el código del proveedor, «Código» a secas es el suyo.
+    private static readonly string[] CodigoClienteSiSobra = ["codigo", "cod", "referencia", "ref", "articulo", "item", "code"];
+
     private readonly List<(int Numero, IReadOnlyList<string> Celdas)> _filas;
     private readonly bool _comaDecimal;
 
@@ -98,12 +135,11 @@ public sealed partial class LectorTarifa
     /// <summary>Las que se han reconocido por su nombre.</summary>
     public IReadOnlyDictionary<CampoTarifa, int> Reconocidas { get; }
 
-    /// <param name="deVenta">Es una tarifa nuestra: su código es el del artículo. Si no, la de un proveedor, y es el suyo.</param>
     /// <exception cref="InvalidDataException">No es un Excel ni un texto.</exception>
-    public static LectorTarifa Abrir(byte[] contenido, bool deVenta = false)
+    public static LectorTarifa Abrir(byte[] contenido, ClaseFicheroArticulos clase = ClaseFicheroArticulos.TarifaCompra)
     {
         ArgumentNullException.ThrowIfNull(contenido);
-        var nombres = deVenta ? NombresVenta : NombresCompra;
+        var nombres = clase switch { ClaseFicheroArticulos.TarifaVenta => NombresVenta, ClaseFicheroArticulos.ReferenciasCliente => NombresReferencias, _ => NombresCompra };
         var esExcel = LectorFichero.EsExcel(contenido);
         if (contenido is [0xD0, 0xCF, 0x11, 0xE0, ..] or [0x25, 0x50, 0x44, 0x46, ..])
         {
@@ -162,6 +198,18 @@ public sealed partial class LectorTarifa
         return filas;
     }
 
+    /// <summary>Las filas de un fichero de referencias, con esas columnas.</summary>
+    public IReadOnlyList<FilaReferencia> LeerReferencias(IReadOnlyDictionary<CampoTarifa, int> mapa)
+    {
+        ArgumentNullException.ThrowIfNull(mapa);
+        return _filas.Select(f =>
+        {
+            string? Campo(CampoTarifa c) => mapa.TryGetValue(c, out var i) ? Celda(f.Celdas, i) : null;
+            return new FilaReferencia(f.Numero, CodigoTexto(Campo(CampoTarifa.Codigo)), CodigoTexto(Campo(CampoTarifa.CodigoBarras)), CodigoTexto(Campo(CampoTarifa.CodigoCliente)),
+                Campo(CampoTarifa.NombreCliente), CodigoTexto(Campo(CampoTarifa.CodigoBarrasCliente)));
+        }).ToList();
+    }
+
     private decimal? LeerNumero(string texto)
     {
         var limpio = Simbolos().Replace(texto, "");
@@ -190,6 +238,12 @@ public sealed partial class LectorTarifa
             {
                 mapa[campo] = i;
             }
+        }
+
+        if (ReferenceEquals(nombresDe, NombresReferencias) && mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoCliente)
+            && CodigoClienteSiSobra.Select(n => limpios.FindIndex(t => t == n)).FirstOrDefault(i => i >= 0 && !mapa.ContainsValue(i), -1) is >= 0 and var suyo)
+        {
+            mapa[CampoTarifa.CodigoCliente] = suyo;
         }
 
         return mapa;

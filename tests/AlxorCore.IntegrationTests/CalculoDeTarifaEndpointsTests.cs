@@ -318,7 +318,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
     public void En_una_tarifa_de_venta_el_codigo_es_el_nuestro()
     {
         var fichero = Encoding.UTF8.GetBytes("Referencia;Denominación;PVP;Dto\nA1;Cosa;10;5\n");
-        LectorTarifa.Abrir(fichero, deVenta: true).Reconocidas.Select(m => $"{m.Key}={m.Value}").Should().BeEquivalentTo("Codigo=0", "Descripcion=1", "Precio=2", "Descuento=3");
+        LectorTarifa.Abrir(fichero, ClaseFicheroArticulos.TarifaVenta).Reconocidas.Select(m => $"{m.Key}={m.Value}").Should().BeEquivalentTo("Codigo=0", "Descripcion=1", "Precio=2", "Descuento=3");
         LectorTarifa.Abrir(fichero).Reconocidas.Select(m => $"{m.Key}={m.Value}").Should().BeEquivalentTo("Referencia=0", "Descripcion=1", "PvpRecomendado=2", "Descuento=3");
     }
 }

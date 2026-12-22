@@ -66,6 +66,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase
 
     public DbSet<ProveedorArticulo> ProveedoresArticulo => Set<ProveedorArticulo>();
 
+    public DbSet<ReferenciaCliente> ReferenciasCliente => Set<ReferenciaCliente>();
+
     /// <summary>Imagen de cada artículo, aparte de la ficha para no cargarla al listar.</summary>
     internal DbSet<FilaImagenArticulo> ImagenesArticulo => Set<FilaImagenArticulo>();
 
@@ -915,7 +917,9 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         {
             // Nombre, código, alias, descripción corta, marca o cualquiera de sus códigos de barras.
             var patron = $"%{filtro.Texto.Trim()}%";
+            var delCliente = filtro.ComoLosLlamaElCliente ?? [];
             consulta = consulta.Where(p =>
+                delCliente.Contains(p.Id) ||
                 EF.Functions.ILike(p.Nombre, patron) ||
                 (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron)) ||
                 (p.Alias != null && EF.Functions.ILike(p.Alias, patron)) ||

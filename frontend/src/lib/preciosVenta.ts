@@ -15,6 +15,9 @@ export interface PrecioDeLinea {
   tarifa?: PrecioResuelto;
   /** El que ya tenía el documento que se está cambiando: vale aunque su tarifa no deje poner otro. */
   acordado?: { precio: number; descuento: number };
+  descripcion?: string;
+  /** Nuestro nombre del artículo, al ponerlo en la línea. */
+  nombreArticulo?: string;
 }
 
 const neto = (precio: number, descuento: number) => precio * (1 - descuento / 100);
@@ -32,12 +35,19 @@ function conTarifa<L extends PrecioDeLinea>(l: L, t: PrecioResuelto): L {
   return l.aMano && !llevaElSuyo(l, t) && (t.permiteCambiar || elAcordado) ? { ...l, tarifa: t } : conElSuyo(l, t);
 }
 
+/** La línea con el nombre que le da el cliente al artículo, si no se ha escrito otra cosa. */
+function conNombre<L extends PrecioDeLinea>(l: L, t: PrecioResuelto): L {
+  const propuestas = [l.nombreArticulo, l.tarifa?.delCliente?.nombre];
+  if (!l.nombreArticulo || !propuestas.includes(l.descripcion)) return l;
+  return { ...l, descripcion: t.delCliente?.nombre ?? l.nombreArticulo };
+}
+
 interface LineaPedida { productoId: string; cantidad: number }
 /** Las líneas con los precios recibidos. Las que han cambiado mientras se pedían se quedan como están: vendrán en la siguiente. */
 export const conPrecios = <L extends PrecioDeLinea>(lineas: L[], pedidas: LineaPedida[], precios: PrecioResuelto[]): L[] =>
   lineas.map((l) => {
     const i = pedidas.findIndex((p) => p.productoId === l.productoId && p.cantidad === Number(l.cantidad));
-    return i >= 0 && i < precios.length ? conTarifa(l, precios[i]) : l;
+    return i >= 0 && i < precios.length ? conTarifa(conNombre(l, precios[i]), precios[i]) : l;
   });
 
 /**

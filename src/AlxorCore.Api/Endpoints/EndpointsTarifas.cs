@@ -12,15 +12,17 @@ namespace AlxorCore.Api.Endpoints;
 /// <summary>Las tarifas de venta: sus datos, sus precios por artículo, familia o todos, quién las tiene y su histórico.</summary>
 public static class EndpointsTarifas
 {
-    /// <summary>El precio de venta de un artículo. <c>Precio</c> es el neto de una unidad base, sin IVA y en euros.</summary>
+    /// <summary>
+    /// El precio de venta de un artículo y, si se vende a un cliente, cómo lo llama. <c>Precio</c> es el neto de una unidad base, sin IVA y en euros.
+    /// </summary>
     public sealed record PrecioResueltoDto(Guid ProductoId, decimal Precio, string Origen, Guid? TarifaId, string? TarifaNombre, decimal PrecioSinDescuento, decimal DescuentoPorcentaje, decimal PrecioConIva,
-        AmbitoPrecio? Ambito, decimal CantidadDesde, DateOnly? Hasta, bool PermiteCambiar, string? FaltaCambio, string? Sobre)
+        AmbitoPrecio? Ambito, decimal CantidadDesde, DateOnly? Hasta, bool PermiteCambiar, string? FaltaCambio, string? Sobre, ReferenciaVendida? DelCliente = null)
     {
-        public static PrecioResueltoDto Desde(PrecioVentaResuelto p)
+        public static PrecioResueltoDto Desde(PrecioVentaResuelto p, ReferenciaVendida? delCliente = null)
         {
             ArgumentNullException.ThrowIfNull(p);
             return new PrecioResueltoDto(p.ProductoId, p.Neto, p.Origen.ToString(), p.TarifaId, p.TarifaNombre, p.Precio, p.Descuento, p.NetoConIva, p.Ambito, p.CantidadDesde, p.Hasta, p.PermiteCambiar,
-                p.FaltaCambio, p.Sobre);
+                p.FaltaCambio, p.Sobre, delCliente);
         }
     }
 
@@ -224,7 +226,8 @@ public static class EndpointsTarifas
 
     private static IResult Cambiados(Resultado<int> r) => r.EsCorrecto ? Results.Ok(new ClientesCambiadosDto(r.Valor)) : ResultadosHttp.AProblema(r.Error);
 
-    private static async Task<IResult> PreciosDeDocumentoAsync(PreciosDeDocumento peticion, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios, CancellationToken ct)
+    private static async Task<IResult> PreciosDeDocumentoAsync(PreciosDeDocumento peticion, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias,
+        CancellationToken ct)
     {
         if (contexto.EmpresaId is not { } empresaId)
         {
@@ -243,11 +246,12 @@ public static class EndpointsTarifas
         }
 
         var libro = await precios.DeClienteAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Values, ct).ConfigureAwait(false);
-        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad))).ToList());
+        var suyas = await referencias.DelDiaAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Keys, ct).ConfigureAwait(false);
+        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad), suyas.GetValueOrDefault(l.ProductoId))).ToList());
     }
 
     private static async Task<IResult> ResolverAsync(Guid productoId, Guid? tarifaId, Guid? clienteId, DateOnly? fecha, decimal? cantidad, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios,
-        CancellationToken ct)
+        ReferenciasParaVender referencias, CancellationToken ct)
     {
         if (contexto.EmpresaId is not { } empresaId)
         {
@@ -262,13 +266,14 @@ public static class EndpointsTarifas
         var libro = clienteId is not null
             ? await precios.DeClienteAsync(empresaId, clienteId, fecha, [articulo], ct).ConfigureAwait(false)
             : await precios.AbrirAsync(empresaId, tarifaId, fecha, [articulo], ct).ConfigureAwait(false);
-        return Results.Ok(PrecioResueltoDto.Desde(libro.Precio(articulo, cantidad ?? 1m)));
+        var suya = (await referencias.DelDiaAsync(empresaId, clienteId, fecha, [productoId], ct).ConfigureAwait(false)).GetValueOrDefault(productoId);
+        return Results.Ok(PrecioResueltoDto.Desde(libro.Precio(articulo, cantidad ?? 1m), suya));
     }
 
     // Lee el fichero y, si están las columnas que hacen falta, pone sus precios (o solo dice qué cambia).
     private static async Task<IResult> ImportarAsync(PeticionPreciosTarifa p, Nucleo.Tiempo.IReloj reloj, Func<IReadOnlyList<FilaTarifa>, OpcionesImportarTarifa, Task<Resultado<TarifaImportadaDto>>> poner)
     {
-        var abierto = EndpointsPreciosCompra.Abrir(p.ContenidoBase64, deVenta: true);
+        var abierto = EndpointsPreciosCompra.Abrir(p.ContenidoBase64, ClaseFicheroArticulos.TarifaVenta);
         if (abierto.EsFallo)
         {
             return ResultadosHttp.AProblema(abierto.Error);

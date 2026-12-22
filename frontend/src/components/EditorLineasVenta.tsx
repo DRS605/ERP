@@ -95,7 +95,8 @@ export function lineasUtiles(lineas: LineaVenta[]) {
 export const cuerpoLinea = (l: LineaVenta, codigoIva = l.codigoIva) => {
   const elSuyo = !!l.productoId && !l.aMano;
   return {
-    productoId: l.productoId || null, descripcion: l.descripcion.trim() || null, cantidad: Number(l.cantidad) || 0, codigoIva,
+    // El nombre del artículo no se manda: el servidor pone el que le da el cliente aunque la pantalla aún lo esté pidiendo.
+    productoId: l.productoId || null, descripcion: (l.productoId && l.descripcion === l.nombreArticulo ? "" : l.descripcion.trim()) || null, cantidad: Number(l.cantidad) || 0, codigoIva,
     precioUnitario: elSuyo ? null : Number(l.precioUnitario) || 0, porcentajeDescuento: elSuyo ? null : Number(l.descuento) || 0,
   };
 };
@@ -108,7 +109,7 @@ export function conArticuloLeido<L extends LineaVenta>(lineas: L[], leido: Artic
   const { producto: p, cantidad: unidades } = leido;
   const suya = lineas.findIndex((l) => l.productoId === p.id && !l.aMano);
   if (suya >= 0) return lineas.map((l, i) => (i === suya ? { ...l, cantidad: (Number(l.cantidad) || 0) + unidades } : l));
-  const nueva = { ...lineaVentaVacia, productoId: p.id, descripcion: p.nombre, cantidad: unidades, precioUnitario: p.precioUnitario, codigoIva: p.codigoIva || "IVA21" } as L;
+  const nueva = { ...lineaVentaVacia, productoId: p.id, descripcion: leido.delCliente?.nombre ?? p.nombre, nombreArticulo: p.nombre, cantidad: unidades, precioUnitario: p.precioUnitario, codigoIva: p.codigoIva || "IVA21" } as L;
   const vacia = lineas.findIndex((l) => !l.productoId && !l.descripcion.trim());
   return vacia >= 0 ? lineas.map((l, i) => (i === vacia ? { ...l, ...nueva } : l)) : [...lineas, nueva];
 }
@@ -145,12 +146,12 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, clien
       setLinea(i, { productoId: "", segunTarifa: false, ...otro });
       return;
     }
-    setLinea(i, { productoId: id, descripcion: p.nombre, precioUnitario: p.precioUnitario, descuento: 0, codigoIva: p.codigoIva || ivaGeneral(impuestos), ...otro });
+    setLinea(i, { productoId: id, descripcion: p.nombre, nombreArticulo: p.nombre, precioUnitario: p.precioUnitario, descuento: 0, codigoIva: p.codigoIva || ivaGeneral(impuestos), ...otro });
   }
 
   return (
     <div style={{ marginTop: 14 }}>
-      <LectorCodigos uso="Venta" onLeido={(l) => { onChange((ls) => conArticuloLeido(ls, l)); }} />
+      <LectorCodigos uso="Venta" clienteId={clienteId} onLeido={(l) => { onChange((ls) => conArticuloLeido(ls, l)); }} />
       <div className="linea-venta titulos">
         <span>Artículo / descripción</span><span className="num">Cantidad</span><span className="num">Precio</span><span className="num">Dto. %</span><span className="num">IVA</span><span />
       </div>
@@ -222,6 +223,7 @@ function NotaPrecio({ linea, onPoner, children }: { linea: LineaVenta; onPoner: 
         </span>
       )}
       {t && linea.aMano && <button type="button" className="enlace" onClick={onPoner}>Poner su precio</button>}
+      {t?.delCliente && <span>Su ref. {t.delCliente.codigo}</span>}
       {t?.faltaCambio && <span className="mal">Tiene un precio en {t.faltaCambio} que no se aplica: ese día no hay tipo de cambio.</span>}
       {children}
     </div>

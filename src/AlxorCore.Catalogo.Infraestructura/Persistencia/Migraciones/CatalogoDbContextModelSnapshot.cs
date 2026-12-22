@@ -1470,6 +1470,98 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("proveedor_articulo", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.ReferenciaCliente", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("clave");
+
+                    b.Property<string>("ClaveBarras")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("clave_barras");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("codigo");
+
+                    b.Property<string>("CodigoBarras")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("codigo_barras");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<DateOnly?>("Desde")
+                        .HasColumnType("date")
+                        .HasColumnName("desde");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<DateOnly?>("Hasta")
+                        .HasColumnType("date")
+                        .HasColumnName("hasta");
+
+                    b.Property<string>("Nombre")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<Guid?>("TipoClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tipo_cliente_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductoId")
+                        .HasDatabaseName("ix_referencia_cliente_producto");
+
+                    b.HasIndex("ClienteId", "ProductoId", "Desde")
+                        .IsUnique()
+                        .HasDatabaseName("ux_referencia_cliente")
+                        .HasFilter("cliente_id IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ClienteId", "ProductoId", "Desde"), false);
+
+                    b.HasIndex("TipoClienteId", "ProductoId", "Desde")
+                        .IsUnique()
+                        .HasDatabaseName("ux_referencia_tipo_cliente")
+                        .HasFilter("tipo_cliente_id IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TipoClienteId", "ProductoId", "Desde"), false);
+
+                    b.ToTable("referencia_cliente", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Tarifa", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2265,6 +2357,15 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         });
 
                     b.Navigation("Precios");
+                });
+
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.ReferenciaCliente", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Infraestructura.FilaImagenArticulo", b =>

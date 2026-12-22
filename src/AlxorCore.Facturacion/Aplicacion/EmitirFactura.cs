@@ -35,9 +35,9 @@ public sealed record LineaComando(
     bool Servicio = false,
     decimal CantidadEntregada = 0m)
 {
-    /// <summary>Lo que llevaba el kit en el documento del que sale la línea. Null = lo que lleve ahora. No se admite de fuera.</summary>
+    /// <summary>Lo que guardaba de su artículo la línea del documento del que sale esta. Null = lo que diga ahora el catálogo. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public KitDeLinea? Kit { get; init; }
+    public InstantaneaDeLinea? Instantanea { get; init; }
 }
 
 /// <summary>
@@ -632,6 +632,8 @@ internal static class ResolucionLineasFactura
         }
 
         var kits = await productos.KitsAsync(articulos.Values.Where(a => a.Composicion == AlxorCore.Catalogo.Dominio.TipoComposicion.Kit).Select(a => a.Id).ToList(), ct).ConfigureAwait(false);
+        var referencias = venta is null || empresaId is not { } deEmpresa ? new Dictionary<Guid, ReferenciaVendida>()
+            : await venta.Referencias.DelDiaAsync(deEmpresa, venta.ClienteId, venta.Fecha, articulos.Keys, ct).ConfigureAwait(false);
         var precios = await PreciosDeLineas.AbrirAsync(empresaId, venta, articulos.Values, lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null), ct).ConfigureAwait(false);
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
@@ -655,7 +657,8 @@ internal static class ResolucionLineasFactura
                 esServicio |= producto.Tipo == AlxorCore.Catalogo.Dominio.TipoProducto.Servicio;
                 sinRecargo = producto.SinRecargo;
 
-                descripcion ??= producto.Nombre;
+                // Como lo llama el cliente, si le tiene puesto nombre.
+                descripcion ??= referencias.GetValueOrDefault(productoId)?.Nombre ?? producto.Nombre;
                 var suyo = precios.DeLinea(producto, linea.Cantidad, precio, linea.PorcentajeDescuento);
                 if (suyo.EsFallo)
                 {
@@ -720,10 +723,14 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Kit: linea.Kit ?? (linea.ProductoId is { } kitId && kits.TryGetValue(kitId, out var kit) ? DeCatalogo(kit) : null)));
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea));
         }
 
         return Resultado.Ok(resueltas);
+
+        // Lo que traiga del documento anterior; lo que no traiga, como está ahora.
+        InstantaneaDeLinea DeArticulo(Guid id, InstantaneaDeLinea? anterior) =>
+            new(anterior?.Kit ?? (kits.TryGetValue(id, out var kit) ? DeCatalogo(kit) : null), anterior?.ReferenciaCliente ?? referencias.GetValueOrDefault(id)?.Codigo);
     }
 
     private static KitDeLinea DeCatalogo(KitVendido kit) =>

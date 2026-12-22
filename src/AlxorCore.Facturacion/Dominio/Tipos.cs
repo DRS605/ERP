@@ -76,7 +76,7 @@ public sealed record NuevaLinea(
     decimal FactorPrecio = 1m,
     bool PermiteImporteNegativo = false,
     decimal CantidadEntregada = 0m,
-    KitDeLinea? Kit = null);
+    InstantaneaDeLinea? Instantanea = null);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

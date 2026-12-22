@@ -516,11 +516,33 @@ public sealed class ListarProductos
 public sealed class BuscarProductos
 {
     private readonly IConsultaProductos _consulta;
+    private readonly ReferenciasParaVender _referencias;
 
-    public BuscarProductos(IConsultaProductos consulta) => _consulta = consulta;
+    public BuscarProductos(IConsultaProductos consulta, ReferenciasParaVender referencias)
+    {
+        _consulta = consulta;
+        _referencias = referencias;
+    }
 
-    public Task<Nucleo.Consultas.PaginaResultado<ProductoDto>> EjecutarAsync(Guid empresaId, FiltroProductos filtro, Nucleo.Consultas.Paginacion paginacion, CancellationToken ct = default) =>
-        _consulta.BuscarAsync(empresaId, filtro, paginacion, ct);
+    /// <summary>Con <paramref name="clienteId"/>, busca también por el código y el nombre que les da ese cliente, y los devuelve con ellos.</summary>
+    public async Task<Nucleo.Consultas.PaginaResultado<ProductoDto>> EjecutarAsync(Guid grupoId, FiltroProductos filtro, Nucleo.Consultas.Paginacion paginacion, Guid? empresaId = null, Guid? clienteId = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        if (empresaId is not { } empresa || clienteId is not { } cliente)
+        {
+            return await _consulta.BuscarAsync(grupoId, filtro, paginacion, ct).ConfigureAwait(false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            filtro = filtro with { ComoLosLlamaElCliente = await _referencias.ConTextoAsync(empresa, cliente, filtro.Texto, ct).ConfigureAwait(false) };
+        }
+
+        var pagina = await _consulta.BuscarAsync(grupoId, filtro, paginacion, ct).ConfigureAwait(false);
+        var suyas = await _referencias.DelDiaAsync(empresa, cliente, null, pagina.Elementos.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
+        return pagina with { Elementos = pagina.Elementos.Select(p => suyas.TryGetValue(p.Id, out var suya) ? p with { DelCliente = suya } : p).ToList() };
+    }
 }
 
 /// <summary>Caso de uso: obtener un producto por su identificador.</summary>

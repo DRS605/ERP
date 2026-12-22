@@ -13,6 +13,7 @@ import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
 import { PreciosEspeciales } from "../components/PreciosEspeciales";
+import { ReferenciasDelCliente } from "../components/ReferenciasCliente";
 import { sesion } from "../lib/sesion";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
@@ -216,6 +217,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
   const bloqueos = useBloqueos(editando?.sujetoId);
   const condiciones = useCondicionesEmpresa("cliente", editando?.id, bancos.filas);
   const [especiales, setEspeciales] = useState(0);
+  const [referencias, setReferencias] = useState(0);
   const puedeVerPrecios = sesion.tienePermiso("producto.leer");
 
   const set = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [campo]: valor }));
@@ -470,7 +472,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       ),
     },
     ...(editando && puedeVerPrecios
-      ? [{ id: "precios", titulo: `Precios${especiales ? ` (${especiales})` : ""}`, contenido: <PreciosEspeciales dueno={{ clienteId: editando.id }} onContar={setEspeciales} /> }]
+      ? [{ id: "precios", titulo: `Precios${especiales ? ` (${especiales})` : ""}`, contenido: <PreciosEspeciales dueno={{ clienteId: editando.id }} onContar={setEspeciales} /> },
+        { id: "referencias", titulo: `Referencias${referencias ? ` (${referencias})` : ""}`, contenido: <ReferenciasDelCliente dueno={{ clienteId: editando.id }} onContar={setReferencias} /> }]
       : []),
     ...(editando
       ? [{ id: "situacion", titulo: "Situación", contenido: <PestanaSituacionCliente clienteId={editando.id} /> }]

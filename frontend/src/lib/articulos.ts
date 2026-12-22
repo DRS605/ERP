@@ -5,6 +5,7 @@ import type { RegimenAdr } from "./peligrosas";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
+import type { ReferenciaVendida } from "./referenciasCliente";
 
 // Artículos del catálogo (compartidos por el grupo): tipos de la API, el formulario de la ficha y los cálculos que
 // enseña (margen, PVP con IVA). Lo usan la lista de artículos y la ficha, en la interfaz React y en el marco de la clásica.
@@ -65,6 +66,8 @@ export interface CodigoBarrasArticulo {
 
 export interface Articulo {
   id: string;
+  /** Cómo lo llama el cliente para el que se busca, si le da referencia. */
+  delCliente?: ReferenciaVendida | null;
   referencia: string;
   nombre: string;
   tipo: TipoArticulo;

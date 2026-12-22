@@ -159,7 +159,7 @@ describe("Interfaz clásica: el precio del cliente en el punto de venta", () => 
     await ui.esperar();
     expect(enviado("/tickets")).toEqual({
       clienteId: "c1",
-      lineas: [{ productoId: "p1", descripcion: "Pienso", cantidad: 100, precioUnitario: 18, porcentajeDescuento: 10, codigoIva: "IVA21" }],
+      lineas: [{ productoId: "p1", descripcion: null, cantidad: 100, precioUnitario: 18, porcentajeDescuento: 10, codigoIva: "IVA21" }],
     });
     // El siguiente empieza sin cliente.
     expect([evaluar("tpvCliente"), campo("tpvCli").value]).toEqual(["", ""]);

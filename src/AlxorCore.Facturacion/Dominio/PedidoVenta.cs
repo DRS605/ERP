@@ -67,7 +67,12 @@ public sealed class LineaPedidoVenta
     /// <summary>Lo que llevaba el kit al pedirlo, si el artículo es un kit: es lo que se sirve.</summary>
     public KitDeLinea? Kit { get; private set; }
 
-    internal void FijarKit(KitDeLinea? kit) => Kit = kit;
+    /// <summary>El código que le da el cliente al artículo.</summary>
+    public string? ReferenciaCliente { get; private set; }
+
+    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
+
+    internal void Fijar(InstantaneaDeLinea instantanea) => (Kit, ReferenciaCliente) = instantanea;
 
     /// <summary>Lo que sale del almacén al servir esas unidades de la línea: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia(decimal unidades) => MercanciaDeLinea.De(ProductoId, Kit, unidades);
@@ -471,13 +476,13 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok(pedido);
     }
 
-    /// <summary>Fija lo que lleva cada kit del pedido, por líneas (null = no es un kit).</summary>
-    public void EstablecerKits(IReadOnlyList<KitDeLinea?> kits)
+    /// <summary>Fija lo que cada línea guarda de su artículo, en su orden.</summary>
+    public void EstablecerInstantaneas(IReadOnlyList<InstantaneaDeLinea> instantaneas)
     {
-        ArgumentNullException.ThrowIfNull(kits);
-        foreach (var (linea, kit) in Lineas.Zip(kits))
+        ArgumentNullException.ThrowIfNull(instantaneas);
+        foreach (var (linea, instantanea) in Lineas.Zip(instantaneas))
         {
-            linea.FijarKit(kit);
+            linea.Fijar(instantanea);
         }
     }
 

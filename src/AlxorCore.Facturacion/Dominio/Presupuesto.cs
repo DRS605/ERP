@@ -42,11 +42,16 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
         PorcentajeIva = datos.PorcentajeIva;
         Base = Redondeo.Dos(Cantidad * PrecioUnitario * (1 - (PorcentajeDescuento / 100m)));
         CuotaIva = Redondeo.Dos(Base * PorcentajeIva / 100m);
-        Kit = datos.Kit;
+        (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
     }
 
     /// <summary>Lo que llevaba el kit al ponerlo en el presupuesto, si el artículo es un kit.</summary>
     public KitDeLinea? Kit { get; private set; }
+
+    /// <summary>El código que le da el cliente al artículo.</summary>
+    public string? ReferenciaCliente { get; private set; }
+
+    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
 
     public Guid EmpresaId { get; private set; }
 

@@ -536,6 +536,15 @@ def main():
     llamar("PUT", "/precios-especiales/precios", {**especiales, "familiaId": familias["libros"], "precios": [{"descuento": 3}]})
     llamar("PUT", "/precios-especiales/precios", {"tipoClienteId": tipos["HOR"], "soloEmpresa": False, "precios": [{"descuento": 4}]})
     paso("precios especiales: papel a precio cerrado y 3 % más en libros para Talleres Ebro, y 4 % en todo para la hostelería")
+    # Cómo llaman a los artículos: Talleres Ebro tiene su código para casi todo y cambia el del papel el año que viene; la hostelería,
+    # para la camiseta del uniforme.
+    suyo = {"clienteId": clientes[2]}
+    llamar("POST", "/referencias-cliente", {**suyo, "productoId": papel, "codigo": "OF-00417", "nombre": "Papel A4 80 g, paquete", "codigoBarras": "8437000417002", "notas": "Su código va también en el albarán."})
+    llamar("POST", "/referencias-cliente", {**suyo, "productoId": papel, "codigo": "3010-0417", "nombre": "Papel A4 80 g, paquete", "desde": f"{anio + 1}-01-01"})
+    llamar("POST", "/referencias-cliente", {**suyo, "productoId": productos["LIBRO"], "codigo": "FOR-0032"})
+    llamar("POST", "/referencias-cliente", {**suyo, "productoId": productos["MANT-MES"], "codigo": "SRV-0005", "nombre": "Mantenimiento de equipos, mes"})
+    llamar("POST", "/referencias-cliente", {"tipoClienteId": tipos["HOR"], "productoId": camiseta, "codigo": "UNIF-01", "nombre": "Camiseta de uniforme"})
+    paso("5 referencias de cliente: los códigos y nombres de Talleres Ebro, con uno que cambia en enero, y el de la hostelería")
 
     # 7) Facturas repartidas por el año (para poblar informes y trimestres). Vencen según la forma de pago de
     #    cada cliente (los días de la tabla solo cuentan si no tuviera); la de Bar La Plaza, en efectivo, se cobra al emitir.

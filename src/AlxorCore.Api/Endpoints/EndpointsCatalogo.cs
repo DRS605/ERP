@@ -465,7 +465,7 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
-        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, Guid? marcaId, Guid? fabricanteId, int? pagina, int? tamanoPagina, CancellationToken ct)
+        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, Guid? marcaId, Guid? fabricanteId, Guid? clienteId, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -481,10 +481,10 @@ public static class EndpointsCatalogo
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase, soloEsaFamilia ?? false, sinFamilia ?? false,
             caracteristicas.Valor, marcaId, fabricanteId);
-        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
+        return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), contexto.EmpresaId, clienteId, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> PorCodigoAsync(string? codigo, UsoArticulo? uso, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
+    private static async Task<IResult> PorCodigoAsync(string? codigo, UsoArticulo? uso, Guid? clienteId, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
         LeerCodigoArticulo caso, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
@@ -493,7 +493,7 @@ public static class EndpointsCatalogo
         }
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
-        return (await caso.EjecutarAsync(contexto.GrupoId.Value, codigo, uso, permitidas, ct).ConfigureAwait(false)).AOk();
+        return (await caso.EjecutarAsync(contexto.GrupoId.Value, codigo, uso, permitidas, contexto.EmpresaId, clienteId, ct).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ObtenerAsync(Guid id, ObtenerProducto caso, CancellationToken ct) =>

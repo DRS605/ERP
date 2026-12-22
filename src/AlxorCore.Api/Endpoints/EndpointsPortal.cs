@@ -21,8 +21,10 @@ public sealed record CrearAccesoPortalPeticion(int? DiasValidez = null);
 public sealed record AccesoPortalDto(string Token, DateTimeOffset ExpiraEn, string Enlace);
 
 /// <summary>Un artículo del catálogo del portal, con el precio de la tarifa del cliente y su disponibilidad.</summary>
+/// <param name="Nombre">El que le da el cliente; si no le da ninguno, el nuestro.</param>
+/// <param name="SuReferencia">El código que le da el cliente.</param>
 public sealed record ArticuloPortalDto(Guid Id, string? Referencia, string Nombre, string Unidad, decimal Precio, decimal PorcentajeIva,
-    string? Familia, bool ControlarStock, decimal Stock);
+    string? Familia, bool ControlarStock, decimal Stock, string? SuReferencia = null);
 
 /// <summary>Línea de un pedido hecho desde el portal (el precio lo pone el servidor, no el cliente).</summary>
 public sealed record LineaPedidoPortalPeticion(Guid ProductoId, decimal Cantidad);
@@ -114,11 +116,13 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CatalogoAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
+        ListarProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
         var (items, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
-        return Results.Ok(items);
+        var suyas = await referencias.DelDiaAsync(empresaId, clienteId, null, items.Select(i => i.Id).ToList(), ct).ConfigureAwait(false);
+        return Results.Ok(items.Select(i => suyas.GetValueOrDefault(i.Id) is { } r ? i with { Nombre = r.Nombre ?? i.Nombre, SuReferencia = r.Codigo } : i)
+            .OrderBy(i => i.Nombre, StringComparer.OrdinalIgnoreCase));
     }
 
     private static async Task<IResult> CrearPedidoAsync(PedidoPortalPeticion? peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto,
@@ -143,8 +147,9 @@ public static class EndpointsPortal
                 return ResultadosHttp.AProblema(Error.Validacion("pedido.articulo_desconocido", "Algún artículo no está en tu catálogo."));
             }
 
-            // Sin precio: el pedido lleva los del cliente, con su descuento; nunca se confía en el que mande el navegador.
-            lineas.Add(new LineaPedidoVentaComando(p.Nombre, l.Cantidad, ProductoId: p.Id));
+            // Sin precio ni descripción: el pedido lleva los del cliente, con su descuento y el nombre que él le da; nunca se confía
+            // en lo que mande el navegador.
+            lineas.Add(new LineaPedidoVentaComando(null, l.Cantidad, ProductoId: p.Id));
         }
 
         var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas), ct).ConfigureAwait(false);
@@ -195,7 +200,7 @@ public static class EndpointsPortal
         Guid empresaId, Guid grupoId, Guid clienteId, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
         var articulos = (await productos.EjecutarAsync(grupoId, null, ct).ConfigureAwait(false))
-            .Where(p => p.Activo && !p.EsPlantilla)
+            .Where(p => p.Activo && p.SeVende && !p.EsPlantilla)
             .ToList();
         var libro = await precios.DeClienteAsync(empresaId, clienteId, null, null, ct).ConfigureAwait(false);
         var items = articulos

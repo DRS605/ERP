@@ -51,11 +51,11 @@ const carritoTotal=()=>CATALOGO.reduce((t,a)=>t+(carrito[a.id]||0)*a.precio,0);
 const carritoLineas=()=>Object.values(carrito).filter(c=>c>0).length;
 function pintarCatalogo(filtro){
   const q=(filtro||"").toLowerCase();
-  const arts=CATALOGO.filter(a=>!q||a.nombre.toLowerCase().includes(q)||(a.referencia||"").toLowerCase().includes(q));
+  const arts=CATALOGO.filter(a=>!q||a.nombre.toLowerCase().includes(q)||(a.referencia||"").toLowerCase().includes(q)||(a.suReferencia||"").toLowerCase().includes(q));
   const tb=document.getElementById("cat_filas"); if(!tb) return;
   tb.innerHTML=arts.length?arts.map(a=>{
     const disp=a.controlarStock?(a.stock>0?`<span style="color:#15803d;font-size:11px;white-space:nowrap">● En stock</span>`:`<span style="color:#b7791f;font-size:11px;white-space:nowrap">● Sin stock</span>`):'';
-    return `<tr><td><strong>${esc(a.nombre)}</strong>${a.referencia?` <span class="muted">· ${esc(a.referencia)}</span>`:''}${disp?`<br>${disp}`:''}</td><td class="num muted">${eur(a.precio)}<span style="font-size:11px">/${esc(a.unidad)}</span></td><td class="num"><input type="number" min="0" step="0.001" value="${carrito[a.id]||''}" data-id="${a.id}" oninput="setCant(this)" style="width:84px;text-align:right;padding:5px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text)"/></td></tr>`;}).join(""):`<tr><td colspan="3" class="muted">Sin artículos.</td></tr>`;
+    return `<tr><td><strong>${esc(a.nombre)}</strong>${a.suReferencia||a.referencia?` <span class="muted">· ${esc(a.suReferencia||a.referencia)}</span>`:''}${disp?`<br>${disp}`:''}</td><td class="num muted">${eur(a.precio)}<span style="font-size:11px">/${esc(a.unidad)}</span></td><td class="num"><input type="number" min="0" step="0.001" value="${carrito[a.id]||''}" data-id="${a.id}" oninput="setCant(this)" style="width:84px;text-align:right;padding:5px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text)"/></td></tr>`;}).join(""):`<tr><td colspan="3" class="muted">Sin artículos.</td></tr>`;
   actualizarCarrito();
 }
 function setCant(inp){ const id=inp.getAttribute("data-id"); const v=parseFloat(inp.value)||0; if(v>0) carrito[id]=v; else delete carrito[id]; actualizarCarrito(); }

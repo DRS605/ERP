@@ -58,7 +58,8 @@ public class ImpresoPreciosVentaTests
         var lineas = ImpresoPreciosVenta.Csv(datos).TrimEnd('\n').Split('\n');
         lineas.Should().HaveCount(4);
         lineas[0].Should().StartWith("Código;Código de barras;Descripción;Familia;Precio con IVA;Dto.;Divisa;Unidad;Precio por;Cantidad desde;");
-        lineas[1].Should().Be("PAP;8412345678905;\"Folios; A4\";Papelería > Papel;24;0;EUR;caja;1;0;24;21;;3;;");
+        lineas[0].Should().EndWith(";Su referencia;Su nombre");
+        lineas[1].Should().Be("PAP;8412345678905;\"Folios; A4\";Papelería > Papel;24;0;EUR;caja;1;0;24;21;;3;;;;");
         lineas[2].Should().Contain(";22,5;5;EUR;caja;1;10;21,375;21;");
         lineas[3].Should().Contain(";A medida;Papelería > Papel;;;EUR;caja;1;;;21;");
         ImpresoPreciosVenta.NombreArchivo(datos, "csv").Should().Be("tarifa-dia-a-dia-s-l-20261222.csv");

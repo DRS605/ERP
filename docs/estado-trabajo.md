@@ -1734,7 +1734,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   recalculan solos al cambiar uno. La línea de venta guarda lo que llevaba el kit, así que servir, anular o rectificar mueve lo que se vendió
   aunque el kit cambie después; los impresos lo detallan si se quiere. Antes, vender un compuesto no movía sus componentes. Migraciones
   `KitsYEscandallos`, `KitDeLinea` y `CantidadUnitariaPlan`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A7e referencias del cliente · A7f plástico · A8 informes y procesos masivos.
+- **A7e Referencias del cliente** ✅ — cada cliente, o cada tipo de cliente, puede tener su código, su nombre y su código de barras para un
+  artículo, con fechas. Sale como «Su ref.» en presupuesto, pedido, albarán, factura, ticket y Facturae, y la línea lleva el nombre que le da
+  el cliente si no se escribe otro. Con el cliente elegido, buscar y leer códigos entienden los suyos. Se copian de otro y se importan de
+  Excel. También en la lista de precios del cliente y en el portal, que ya no ofrece los artículos que no se venden. Migraciones
+  `ReferenciasCliente`, `ReferenciaClienteDeLinea` y `UsoReferenciasCliente`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A7f plástico · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

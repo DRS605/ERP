@@ -9,10 +9,8 @@ import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { numeroDeTexto } from "../lib/tabla";
 import { explicaPrecio, precioConIva, type LineaPrecios, type PrecioResuelto } from "../lib/tarifas";
-import type { Cliente } from "../lib/tipos";
-import type { TipoTercero } from "../lib/tiposTercero";
 import { BuscadorArticulo } from "./BuscadorArticulo";
-import { BuscadorCliente } from "./BuscadorCliente";
+import { CopiarDeOtro } from "./CopiarDeOtro";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 import { HistoricoPrecios, TablaPrecios } from "./TablaPrecios";
@@ -102,7 +100,13 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
           }} />
       )}
       {dialogo === "copiar" && (
-        <CopiarPrecios dueno={dueno} onCerrar={() => setDialogo(null)}
+        <CopiarDeOtro dueno={dueno} titulo="Copiar los precios especiales de otro" onCerrar={() => setDialogo(null)}
+          nota="Se copian los que valen hoy y los que aún no han empezado. Los artículos y familias que ya tengan precio se quedan como están."
+          copiar={async (de, origen) => {
+            const { copiados = 0, yaTenia = 0 } = (await api.post<{ copiados: number; yaTenia: number }>("/precios-especiales/copia", { ...dueno, ...de })) ?? {};
+            return copiados + yaTenia === 0 ? `${origen} no tiene precios especiales que valgan.`
+              : `${copiados === 1 ? "Copiado 1 precio" : `Copiados ${copiados} precios`} de ${origen}.${yaTenia ? ` ${yaTenia === 1 ? "Otro se queda" : `Otros ${yaTenia} se quedan`} como estaba${yaTenia === 1 ? "" : "n"}: ya tenía el suyo.` : ""}`;
+          }}
           onCopiado={(mensaje) => {
             setDialogo(null);
             setAviso(mensaje);
@@ -167,54 +171,6 @@ function ReglasPrecios({ hoja, titulo, onGuardar, onCerrar }: { hoja: HojaPrecio
   );
 }
 
-function CopiarPrecios({ dueno, onCopiado, onCerrar }: { dueno: DuenoPrecios; onCopiado: (mensaje: string) => void; onCerrar: () => void }) {
-  const [de, setDe] = useState<"cliente" | "tipo">(dueno.clienteId ? "cliente" : "tipo");
-  const [cliente, setCliente] = useState<Cliente | null>(null);
-  const [tipoId, setTipoId] = useState("");
-  const [tipos, setTipos] = useState<TipoTercero[]>([]);
-  useEffect(() => {
-    api.get<TipoTercero[]>("/tipos-tercero?ambito=Cliente").then((l) => setTipos(Array.isArray(l) ? l : [])).catch(() => setTipos([]));
-  }, []);
-  async function copiar() {
-    if (de === "cliente" ? !cliente : !tipoId) throw new Error(de === "cliente" ? "Elige el cliente." : "Elige el tipo de cliente.");
-    const r = await api.post<{ copiados: number; yaTenia: number }>("/precios-especiales/copia", { ...dueno, ...(de === "cliente" ? { deClienteId: cliente!.id } : { deTipoClienteId: tipoId }) });
-    const { copiados = 0, yaTenia = 0 } = r ?? {};
-    const origen = de === "cliente" ? cliente!.nombre : tipos.find((t) => t.id === tipoId)?.nombre;
-    onCopiado(copiados + yaTenia === 0 ? `${origen} no tiene precios especiales que valgan.`
-      : `${copiados === 1 ? "Copiado 1 precio" : `Copiados ${copiados} precios`} de ${origen}.${yaTenia ? ` ${yaTenia === 1 ? "Otro se queda" : `Otros ${yaTenia} se quedan`} como estaba${yaTenia === 1 ? "" : "n"}: ya tenía el suyo.` : ""}`);
-  }
-  return (
-    <Modal titulo="Copiar los precios especiales de otro" ancho={620} textoGuardar="Copiar" onGuardar={copiar} onCerrar={onCerrar}>
-      <div className="rejilla">
-        <Campo etiqueta="Copiar de" id="pc_de" ancho={2}>
-          <select id="pc_de" value={de} onChange={(e) => setDe(e.target.value as "cliente" | "tipo")}>
-            <option value="cliente">Un cliente</option>
-            <option value="tipo">Un tipo de cliente</option>
-          </select>
-        </Campo>
-        {de === "cliente" ? (
-          <Campo etiqueta="Cliente" id="pc_cliente" ancho={4}>
-            {cliente ? (
-              <div className="elegido">
-                <span><span className="mono">{cliente.codigo}</span> {cliente.nombre}</span>
-                <button type="button" className="enlace" onClick={() => setCliente(null)}>Cambiar</button>
-              </div>
-            ) : <BuscadorCliente id="pc_cliente" autoFocus onElegir={setCliente} />}
-          </Campo>
-        ) : (
-          <Campo etiqueta="Tipo de cliente" id="pc_tipo" ancho={4}>
-            <select id="pc_tipo" value={tipoId} onChange={(e) => setTipoId(e.target.value)}>
-              <option value="">Elige tipo</option>
-              {tipos.filter((t) => t.id !== dueno.tipoClienteId).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-            </select>
-          </Campo>
-        )}
-        <p className="nota-campo nota-fila">Se copian los que valen hoy y los que aún no han empezado. Los artículos y familias que ya tengan precio se quedan como están.</p>
-      </div>
-    </Modal>
-  );
-}
-
 /** Qué precio le sale a un cliente al comprar una cantidad un día, y por qué. */
 function ConsultarPrecio({ clienteId, nombre, onCerrar }: { clienteId: string; nombre: string; onCerrar: () => void }) {
   const [articulo, setArticulo] = useState<Articulo | null>(null);
@@ -244,7 +200,7 @@ function ConsultarPrecio({ clienteId, nombre, onCerrar }: { clienteId: string; n
               <span><span className="mono">{articulo.referencia}</span> {articulo.nombre}</span>
               <button type="button" className="enlace" onClick={() => setArticulo(null)}>Cambiar</button>
             </div>
-          ) : <BuscadorArticulo id="pq_articulo" uso="Venta" autoFocus onElegir={setArticulo} />}
+          ) : <BuscadorArticulo id="pq_articulo" uso="Venta" clienteId={clienteId} autoFocus onElegir={setArticulo} />}
         </Campo>
         <Campo etiqueta={articulo ? `Cantidad (${articulo.unidad})` : "Cantidad"} id="pq_cantidad" ancho={2}>
           <input id="pq_cantidad" className="num" inputMode="decimal" value={cuanto} onChange={(e) => setCuanto(e.target.value)} />
@@ -259,6 +215,7 @@ function ConsultarPrecio({ clienteId, nombre, onCerrar }: { clienteId: string; n
           <span className="dato-menor">
             {explicaPrecio(precio)}{precio.cantidadDesde > 0 && `, a partir de ${cantidad(precio.cantidadDesde)} ${articulo.unidad}`}.
             {!precio.permiteCambiar && " No se puede cambiar en el documento."}
+            {precio.delCliente && ` Su referencia: ${precio.delCliente.codigo}.`}
           </span>
           {precio.faltaCambio && <span className="dato-menor">Hay un precio en {precio.faltaCambio} que no se aplica: ese día no hay tipo de cambio.</span>}
         </div>

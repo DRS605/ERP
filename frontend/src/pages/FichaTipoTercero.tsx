@@ -4,6 +4,7 @@ import { sesion } from "../lib/sesion";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Confirmacion, SeccionRegistro } from "../components/BajaTercero";
 import { PreciosEspeciales } from "../components/PreciosEspeciales";
+import { ReferenciasDelCliente } from "../components/ReferenciasCliente";
 import {
   AMBITOS_TIPO, ambitoBloqueado, cuerpoTipo, describirTerceros, enumerar, formularioTipoDe, formularioTipoVacio, LONGITUD_CODIGO, LONGITUD_NOMBRE,
   LONGITUD_OBSERVACIONES, nombreAmbito, partesTerceros, quienLoLleva, verboTerceros, type AmbitoTipo, type FormularioTipo, type TerceroDeTipo, type TipoTercero, type UsoTipoTercero,
@@ -36,6 +37,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
   const [dialogo, setDialogo] = useState<"eliminar" | "desactivar" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [especiales, setEspeciales] = useState(0);
+  const [referencias, setReferencias] = useState(0);
 
   const cargarUso = useCallback(() => {
     if (!editando) return;
@@ -46,6 +48,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
   useEffect(cargarUso, [cargarUso]);
   // Sus precios especiales también son un uso: al cambiar cuántos hay se vuelve a leer.
   const contarPrecios = useCallback((n: number) => { setEspeciales(n); cargarUso(); }, [cargarUso]);
+  const contarReferencias = useCallback((n: number) => { setReferencias(n); cargarUso(); }, [cargarUso]);
 
   const set = <K extends keyof FormularioTipo>(campo: K, valor: FormularioTipo[K]) => setForm((f) => ({ ...f, [campo]: valor }));
 
@@ -165,7 +168,8 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
       ),
     },
     ...(editando && editando.ambito !== "Proveedor" && sesion.tienePermiso("producto.leer")
-      ? [{ id: "precios", titulo: `Precios${especiales ? ` (${especiales})` : ""}`, contenido: <PreciosEspeciales dueno={{ tipoClienteId: editando.id }} onContar={contarPrecios} /> }]
+      ? [{ id: "precios", titulo: `Precios${especiales ? ` (${especiales})` : ""}`, contenido: <PreciosEspeciales dueno={{ tipoClienteId: editando.id }} onContar={contarPrecios} /> },
+        { id: "referencias", titulo: `Referencias${referencias ? ` (${referencias})` : ""}`, contenido: <ReferenciasDelCliente dueno={{ tipoClienteId: editando.id }} onContar={contarReferencias} /> }]
       : []),
     ...(editando
       ? [{
@@ -186,7 +190,7 @@ export function FichaTipoTercero({ tipo, tipos, onCerrar, onGuardado, onCambio, 
         <Confirmacion titulo={`Desactivar «${editando.nombre}»`} textoAceptar="Desactivar" onAceptar={() => cambiarEstado(false)} onCancelar={() => setDialogo(null)}>
           Deja de ofrecerse al clasificar clientes y proveedores.
           {terceros ? ` Quien ya lo lleva (${terceros}) lo conserva y se puede seguir editando.` : ""} Las reglas de contabilización, los
-          cargos por defecto y los precios especiales que lo usan siguen aplicándose.
+          cargos por defecto, los precios especiales y las referencias de artículo que lo usan siguen aplicándose.
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (

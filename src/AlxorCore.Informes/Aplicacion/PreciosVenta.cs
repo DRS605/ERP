@@ -88,8 +88,9 @@ public sealed record TramoPrecioVentaDto(decimal CantidadDesde, decimal Precio, 
 /// <param name="Hasta">Último día del precio, si es una oferta.</param>
 /// <param name="Anterior">Lo que costaba el día con el que se compara, con descuento y en la misma unidad.</param>
 /// <param name="FaltaCambio">Divisa en la que está puesto un precio que no se ha podido calcular: ese día no hay tipo de cambio.</param>
+/// <param name="DelCliente">En la lista de un cliente, cómo llama al artículo.</param>
 public sealed record PrecioVentaListaDto(Guid ProductoId, string? Referencia, string Articulo, int Variantes, string? CodigoBarras, Guid? FamiliaId, string? Familia, decimal PorcentajeIva,
-    string Unidad, decimal PrecioPor, IReadOnlyList<TramoPrecioVentaDto> Tramos, DateOnly? Hasta, decimal? Anterior, decimal? Variacion, string? FaltaCambio);
+    string Unidad, decimal PrecioPor, IReadOnlyList<TramoPrecioVentaDto> Tramos, DateOnly? Hasta, decimal? Anterior, decimal? Variacion, string? FaltaCambio, ReferenciaVendida? DelCliente = null);
 
 public sealed record GrupoPreciosVentaDto(string Clave, string Nombre, IReadOnlyList<PrecioVentaListaDto> Precios);
 
@@ -105,6 +106,7 @@ public sealed record PreciosVentaDto(DateOnly Dia, ListaPreciosDe De, Guid? DeId
 public sealed class ConsultarPreciosVenta
 {
     private readonly PreciosDeVenta _precios;
+    private readonly ReferenciasParaVender _referencias;
     private readonly IRepositorioTarifas _tarifas;
     private readonly IConsultaProductos _productos;
     private readonly IConsultaFamilias _familias;
@@ -113,10 +115,11 @@ public sealed class ConsultarPreciosVenta
     private readonly IConversorDivisa _divisas;
     private readonly IReloj _reloj;
 
-    public ConsultarPreciosVenta(PreciosDeVenta precios, IRepositorioTarifas tarifas, IConsultaProductos productos, IConsultaFamilias familias, IConsultaClientes clientes, IClientesDeVenta tipos,
+    public ConsultarPreciosVenta(PreciosDeVenta precios, ReferenciasParaVender referencias, IRepositorioTarifas tarifas, IConsultaProductos productos, IConsultaFamilias familias, IConsultaClientes clientes, IClientesDeVenta tipos,
         IConversorDivisa divisas, IReloj reloj)
     {
         _precios = precios;
+        _referencias = referencias;
         _tarifas = tarifas;
         _productos = productos;
         _familias = familias;
@@ -144,7 +147,8 @@ public sealed class ConsultarPreciosVenta
         var rutas = familias.ToDictionary(x => x.Id, x => x.RutaCompleta);
         var subfamilias = f.FamiliaId is { } fam && fam != Guid.Empty ? ConSubfamilias(fam, familias) : null;
         var texto = string.IsNullOrWhiteSpace(f.Texto) ? null : Plano(f.Texto);
-        bool Tiene(ProductoDto a) => texto is null || new[] { a.Nombre, a.Referencia, a.CodigoBarras, a.Variante, a.Marca }.Any(t => t is not null && Plano(t).Contains(texto, StringComparison.Ordinal));
+        var suyas = await _referencias.DelDiaAsync(empresaId, f.ClienteId, lista.Dia, articulos.Select(a => a.Id).ToList(), ct).ConfigureAwait(false);
+        bool Tiene(ProductoDto a) => texto is null || new[] { a.Nombre, a.Referencia, a.CodigoBarras, a.Variante, a.Marca, suyas.GetValueOrDefault(a.Id)?.Codigo, suyas.GetValueOrDefault(a.Id)?.Nombre }.Any(t => t is not null && Plano(t).Contains(texto, StringComparison.Ordinal));
 
         var precios = new List<PrecioVentaListaDto>();
         var variantes = articulos.Where(a => a.ProductoPadreId is not null).ToLookup(a => a.ProductoPadreId!.Value);
@@ -152,12 +156,12 @@ public sealed class ConsultarPreciosVenta
         foreach (var a in articulos.Where(a => a.ProductoPadreId is not { } padre || !plantillas.ContainsKey(padre)))
         {
             // De un artículo con variantes se venden las variantes: van juntas si todas cuestan lo mismo.
-            var suyas = a.EsPlantilla ? variantes[a.Id].ToList() : [a];
-            var elegidas = Tiene(a) ? suyas : suyas.Where(Tiene).ToList();
-            var filas = suyas.Select(s => (Articulo: s, Fila: Fila(s, lista, rutas))).ToList();
+            var vendidas = a.EsPlantilla ? variantes[a.Id].ToList() : [a];
+            var elegidas = Tiene(a) ? vendidas : vendidas.Where(Tiene).ToList();
+            var filas = vendidas.Select(s => (Articulo: s, Fila: Fila(s, lista, rutas) with { DelCliente = suyas.GetValueOrDefault(s.Id) })).ToList();
             if (a.EsPlantilla && !f.Variantes && elegidas.Count > 0 && filas.TrueForAll(x => Iguales(x.Fila, filas[0].Fila)))
             {
-                precios.Add(filas[0].Fila with { ProductoId = a.Id, Referencia = a.Referencia, Articulo = a.Nombre, CodigoBarras = a.CodigoBarras, Variantes = suyas.Count });
+                precios.Add(filas[0].Fila with { ProductoId = a.Id, Referencia = a.Referencia, Articulo = a.Nombre, CodigoBarras = a.CodigoBarras, Variantes = vendidas.Count, DelCliente = suyas.GetValueOrDefault(a.Id) });
             }
             else
             {
@@ -294,7 +298,7 @@ public sealed class ConsultarPreciosVenta
     }
 
     private static bool Iguales(PrecioVentaListaDto a, PrecioVentaListaDto b) =>
-        a.Unidad == b.Unidad && a.PrecioPor == b.PrecioPor && a.PorcentajeIva == b.PorcentajeIva && a.FamiliaId == b.FamiliaId && a.FaltaCambio == b.FaltaCambio && a.Anterior == b.Anterior
+        a.DelCliente is null && b.DelCliente is null && a.Unidad == b.Unidad && a.PrecioPor == b.PrecioPor && a.PorcentajeIva == b.PorcentajeIva && a.FamiliaId == b.FamiliaId && a.FaltaCambio == b.FaltaCambio && a.Anterior == b.Anterior
         && a.Tramos.SequenceEqual(b.Tramos);
 
     private static List<GrupoPreciosVentaDto> Agrupar(IEnumerable<PrecioVentaListaDto> precios, FiltroPreciosVenta f)

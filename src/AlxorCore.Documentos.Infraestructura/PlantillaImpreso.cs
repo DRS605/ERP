@@ -68,11 +68,19 @@ internal static class PlantillaImpreso
     public static IEnumerable<string> Desglose(KitDeLinea? kit, decimal unidades) =>
         kit is { Desglosar: true } ? kit.Componentes.Select(c => $"{c.Para(unidades).EnEspanol()} {c.Unidad} · {c.Descripcion}") : [];
 
-    /// <summary>La descripción de la línea de un documento con lo que lleva el kit debajo.</summary>
-    public static void EscribirDescripcion(IContainer celda, string descripcion, KitDeLinea? kit, decimal unidades) =>
+    /// <summary>El código que le da el cliente al artículo, como se imprime. Null = no le da ninguno.</summary>
+    public static string? SuReferencia(string? referencia) => string.IsNullOrWhiteSpace(referencia) ? null : $"Su ref.: {referencia}";
+
+    /// <summary>La descripción de la línea de un documento y, debajo, el código que le da el cliente y lo que lleva el kit.</summary>
+    public static void EscribirDescripcion(IContainer celda, string descripcion, string? referenciaCliente, KitDeLinea? kit, decimal unidades) =>
         celda.Column(col =>
         {
             col.Item().Text(descripcion);
+            if (SuReferencia(referenciaCliente) is { } suya)
+            {
+                col.Item().Text(suya).FontSize(8).FontColor(Colors.Grey.Darken2);
+            }
+
             foreach (var componente in Desglose(kit, unidades))
             {
                 col.Item().PaddingLeft(8).Text(componente).FontSize(8).FontColor(Colors.Grey.Darken2);

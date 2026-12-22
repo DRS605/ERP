@@ -11,14 +11,14 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <summary>El precio que ya tenía un artículo en el documento que se está cambiando.</summary>
 public sealed record PrecioAcordado(Guid ProductoId, decimal Precio, decimal Descuento);
 
-/// <summary>De quién y de qué día son los precios de un documento de venta.</summary>
+/// <summary>De quién y de qué día son los precios de un documento de venta, y las referencias que da el cliente a los artículos.</summary>
 /// <param name="ClienteId">Null = venta sin cliente: la tarifa por defecto.</param>
 /// <param name="AMano">
 /// Lo escribe una persona: donde su tarifa no deja cambiar el precio, ha de ser el suyo. Falso en lo que sale de otro documento —la
 /// factura de un pedido o de un presupuesto, una periódica, una rectificativa—, que lleva el precio que se acordó.
 /// </param>
 /// <param name="Acordados">Los precios que el documento ya tenía: valen aunque la tarifa haya cambiado después.</param>
-public sealed record VentaConTarifa(PreciosDeVenta Precios, Guid? ClienteId, DateOnly Fecha, bool AMano, IReadOnlyCollection<PrecioAcordado>? Acordados = null);
+public sealed record VentaConTarifa(PreciosDeVenta Precios, ReferenciasParaVender Referencias, Guid? ClienteId, DateOnly Fecha, bool AMano, IReadOnlyCollection<PrecioAcordado>? Acordados = null);
 
 /// <summary>El precio y el descuento de cada línea de un documento de venta: los que trae o los que le tocan al cliente ese día por esa cantidad.</summary>
 internal sealed class PreciosDeLineas
@@ -80,28 +80,30 @@ internal sealed class PreciosDeLineas
 }
 
 /// <summary>
-/// Las líneas de cualquier documento de venta, resueltas igual en todos: los datos del artículo, el precio y el descuento que le tocan al
-/// cliente ese día por esa cantidad, y el IVA de la empresa.
+/// Las líneas de cualquier documento de venta, resueltas igual en todos: los datos del artículo, cómo lo llama el cliente, el precio y el
+/// descuento que le tocan ese día por esa cantidad, y el IVA de la empresa.
 /// </summary>
 public sealed class LineasDeVenta
 {
     private readonly IConsultaProductos _productos;
     private readonly PreciosDeVenta _precios;
+    private readonly ReferenciasParaVender _referencias;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly IConsultaEmpresas _empresas;
     private readonly IAjustes _ajustes;
 
-    public LineasDeVenta(IConsultaProductos productos, PreciosDeVenta precios, IResolverIvaEmpresa resolverIva, IConsultaEmpresas empresas, IAjustes ajustes)
+    public LineasDeVenta(IConsultaProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias, IResolverIvaEmpresa resolverIva, IConsultaEmpresas empresas, IAjustes ajustes)
     {
         _productos = productos;
         _precios = precios;
+        _referencias = referencias;
         _resolverIva = resolverIva;
         _empresas = empresas;
         _ajustes = ajustes;
     }
 
     /// <summary>Los precios de un cliente (o de una venta sin cliente) para un documento de ese día.</summary>
-    public VentaConTarifa Venta(Guid? clienteId, DateOnly fecha, bool aMano, IReadOnlyCollection<PrecioAcordado>? acordados = null) => new(_precios, clienteId, fecha, aMano, acordados);
+    public VentaConTarifa Venta(Guid? clienteId, DateOnly fecha, bool aMano, IReadOnlyCollection<PrecioAcordado>? acordados = null) => new(_precios, _referencias, clienteId, fecha, aMano, acordados);
 
     /// <summary>Resuelve las líneas. Las que no llevan IVA ni artículo toman el de por defecto de la empresa (ajuste <c>ventas.iva_defecto</c>).</summary>
     public async Task<Resultado<List<NuevaLinea>>> ResolverAsync(Guid empresaId, IReadOnlyList<LineaComando> lineas, VentaConTarifa venta, IvaResuelto? ivaRegimen = null,

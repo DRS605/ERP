@@ -30,6 +30,7 @@ import { useCaracteristicasArticulo } from "../lib/caracteristicasArticulo";
 import { ProveedoresArticulo } from "../components/ProveedoresArticulo";
 import { useProveedoresArticulo } from "../lib/proveedoresArticulo";
 import { EspecialesArticulo } from "../components/EspecialesArticulo";
+import { ReferenciasDelArticulo } from "../components/ReferenciasCliente";
 import { TarifasArticulo } from "../components/TarifasArticulo";
 import { ExistenciasArticulo } from "../components/ExistenciasArticulo";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
@@ -79,6 +80,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const [actividades, setActividades] = useState<Opcion[]>([]);
   const [variantes, setVariantes] = useState<Articulo[] | null>(null);
   const [padre, setPadre] = useState<Articulo | null>(null);
+  /** Clientes y tipos de cliente que lo llaman de otra forma. */
+  const [deClientes, setDeClientes] = useState(0);
 
   const maestroUnidades = useUnidades();
   const unidades = maestroUnidades ?? [];
@@ -617,6 +620,9 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
         <ProveedoresArticulo form={form} estado={condiciones} proveedores={proveedores} soloLectura={!puedeEditar} onHabitual={(v) => set("proveedorHabitualId", v)} />
       ),
     },
+    ...(editando && form.seVende
+      ? [{ id: "clientes", titulo: `Clientes${deClientes ? ` (${deClientes})` : ""}`, contenido: <ReferenciasDelArticulo articulo={editando} soloLectura={!puedeEditar} onContar={setDeClientes} /> }]
+      : []),
     {
       id: "composicion",
       titulo: "Composición",

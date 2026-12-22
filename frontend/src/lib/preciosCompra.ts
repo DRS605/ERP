@@ -164,7 +164,7 @@ export const CAMPOS_TARIFA = [
   { campo: "PvpRecomendado", nombre: "PVP recomendado" },
   { campo: "Divisa", nombre: "Divisa" },
 ] as const;
-export type CampoTarifa = (typeof CAMPOS_TARIFA)[number]["campo"];
+export type CampoTarifa = (typeof CAMPOS_TARIFA)[number]["campo"] | "CodigoCliente" | "NombreCliente" | "CodigoBarrasCliente";
 /** Los de un fichero con precios de venta. */
 export const CAMPOS_VENTA: { campo: CampoTarifa; nombre: string }[] = [
   { campo: "CodigoBarras", nombre: "Código de barras" },
