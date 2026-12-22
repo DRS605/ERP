@@ -1,4 +1,6 @@
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -30,6 +32,8 @@ public sealed class CrearEmpresa
     private readonly IRepositorioGrupos _grupos;
     private readonly IRepositorioMembresias _membresias;
     private readonly IUnidadDeTrabajoOrganizacion _unidadDeTrabajo;
+    private readonly IContextoEmpresaMutable _contexto;
+    private readonly IPermisosUsuario _permisos;
     private readonly IReloj _reloj;
 
     public CrearEmpresa(
@@ -37,12 +41,16 @@ public sealed class CrearEmpresa
         IRepositorioGrupos grupos,
         IRepositorioMembresias membresias,
         IUnidadDeTrabajoOrganizacion unidadDeTrabajo,
+        IContextoEmpresaMutable contexto,
+        IPermisosUsuario permisos,
         IReloj reloj)
     {
         _empresas = empresas;
         _grupos = grupos;
         _membresias = membresias;
         _unidadDeTrabajo = unidadDeTrabajo;
+        _contexto = contexto;
+        _permisos = permisos;
         _reloj = reloj;
     }
 
@@ -62,6 +70,13 @@ public sealed class CrearEmpresa
         }
 
         var direccion = Direccion.Crear(comando.Calle, comando.CodigoPostal, comando.Poblacion, comando.Provincia);
+
+        // Entrar en un grupo da acceso a todos sus maestros: hay que estar ya dentro y poder administrar.
+        if (comando.GrupoId is { } ajeno && (_contexto.GrupoId != ajeno || !_permisos.Tiene(Permisos.EmpresaAjustes)))
+        {
+            return Resultado.Fallo<EmpresaDto>(Error.Prohibido(
+                "grupo.sin_acceso", "Para añadir una empresa a un grupo tienes que estar en una de sus empresas y poder cambiar sus ajustes."));
+        }
 
         // El grupo (holding) es el tenant de los maestros compartidos: se une a uno existente o se
         // crea uno nuevo para esta empresa (comportamiento por defecto, sin compartir con otras).
@@ -98,6 +113,10 @@ public sealed class CrearEmpresa
 
         _empresas.Agregar(empresa.Valor);
         _membresias.Agregar(membresia);
+
+        // La base de datos solo deja escribir en la empresa activa: a partir de aquí es la nueva.
+        _contexto.Fijar(empresa.Valor.Id);
+        _contexto.FijarGrupo(grupoId);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         return Resultado.Ok(EmpresaDto.Desde(empresa.Valor));

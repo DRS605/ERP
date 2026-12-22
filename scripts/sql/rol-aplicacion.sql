@@ -1,10 +1,9 @@
 -- Rol de aplicación para producción (cloud multi-tenant).
 --
 -- La Row-Level Security (RLS) que aísla los datos por empresa SOLO es efectiva si la aplicación se
--- conecta con un rol SIN privilegios de superusuario y SIN BYPASSRLS. En desarrollo se usa «postgres»
--- (superusuario), que ignora la RLS; el aislamiento lo garantiza entonces el filtro de EF Core. En
--- producción, la cadena de conexión de la app DEBE usar este rol restringido para que la RLS actúe
--- como segunda barrera real.
+-- conecta con un rol SIN privilegios de superusuario y SIN BYPASSRLS. En un equipo o en desarrollo la app se
+-- conecta con «postgres» y ella misma crea este rol y trabaja con él (ver RolDatos); este script es para
+-- producción en cloud, donde la cadena de conexión de la app DEBE usar este rol directamente.
 --
 -- Las migraciones (DDL: crear tablas, políticas…) se ejecutan con el rol propietario (el dueño del
 -- esquema), NO con este rol. Este rol es solo de datos (DML).
@@ -21,7 +20,8 @@ BEGIN
         CREATE ROLE alxor_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
     END IF;
 END $$;
-ALTER ROLE alxor_app WITH PASSWORD :app_pass;
+-- LOGIN también aquí: si lo creó la aplicación (instalación en un equipo), existe sin permiso para conectarse.
+ALTER ROLE alxor_app WITH LOGIN PASSWORD :app_pass;
 
 GRANT CONNECT ON DATABASE :"DBNAME" TO alxor_app;
 

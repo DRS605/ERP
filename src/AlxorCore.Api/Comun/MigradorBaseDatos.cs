@@ -1,5 +1,6 @@
 using AlxorCore.Identidad.Infraestructura.Persistencia;
 using AlxorCore.Organizacion.Infraestructura.Persistencia;
+using AlxorCore.Persistencia;
 using AlxorCore.Personal.Infraestructura;
 using AlxorCore.Produccion.Infraestructura;
 using AlxorCore.Proyectos.Infraestructura;
@@ -36,6 +37,10 @@ public static class MigradorBaseDatos
 
         using var ambito = servicios.CreateScope();
         var sp = ambito.ServiceProvider;
+        sp.GetRequiredService<RolDatos>().Suspender();
+
+        // Algún relleno mira de qué grupo es cada empresa: aunque migre un propietario sin superusuario, las ve todas.
+        using var lectura = LecturaGlobal.Abrir();
 
         // Orden deliberado: identidad y organización primero (base del resto); los demás, por módulo.
         await MigrarAsync<IdentidadDbContext>(sp, ct).ConfigureAwait(false);
@@ -58,6 +63,31 @@ public static class MigradorBaseDatos
         await MigrarAsync<AlxorCore.Integraciones.Infraestructura.IntegracionesDbContext>(sp, ct).ConfigureAwait(false);
         await MigrarAsync<AlxorCore.Personalizacion.Infraestructura.PersonalizacionDbContext>(sp, ct).ConfigureAwait(false);
         await MigrarAsync<AlxorCore.Analitica.Infraestructura.AnaliticaDbContext>(sp, ct).ConfigureAwait(false);
+        await PrepararRolAsync(servicios, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Deja la aplicación trabajando con un usuario sujeto a la RLS (ver <see cref="RolDatos"/>). Después de migrar y en
+    /// cada arranque que no migra.
+    /// </summary>
+    public static async Task PrepararRolAsync(IServiceProvider servicios, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(servicios);
+
+        var conexion = servicios.GetRequiredService<IConfiguration>().GetConnectionString("AlxorCore")
+            ?? throw new InvalidOperationException("Falta la cadena de conexión «AlxorCore» en la configuración.");
+        var registrador = servicios.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RolDatos));
+        switch (await servicios.GetRequiredService<RolDatos>().PrepararAsync(conexion, ct).ConfigureAwait(false))
+        {
+            case EstadoRolDatos.RolAplicado:
+                registrador.LogInformation("La aplicación trabaja con el rol {Rol}: la base de datos separa los datos de cada empresa.", RolDatos.Nombre);
+                break;
+            case EstadoRolDatos.SinProteccion:
+                registrador.LogWarning("El usuario de la base de datos tiene BYPASSRLS: la base de datos no separa los datos de cada empresa. Usa el rol {Rol} (scripts/sql/rol-aplicacion.sql).", RolDatos.Nombre);
+                break;
+            default:
+                break;
+        }
     }
 
     private static Task MigrarAsync<TContexto>(IServiceProvider sp, CancellationToken ct)

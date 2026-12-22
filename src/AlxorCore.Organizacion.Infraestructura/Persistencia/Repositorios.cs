@@ -3,6 +3,7 @@ using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Organizacion.Infraestructura.Persistencia;
@@ -16,10 +17,12 @@ internal sealed class RepositorioEmpresas : IRepositorioEmpresas, IConsultaEmpre
     public Task<Empresa?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Empresas.SingleOrDefaultAsync(e => e.Id == id, ct);
 
-    public Task<bool> ExisteNifAsync(string nif, CancellationToken ct = default)
+    // En cualquier grupo, no solo en el del usuario.
+    public async Task<bool> ExisteNifAsync(string nif, CancellationToken ct = default)
     {
         var vo = Nif.Rehidratar(nif);
-        return _contexto.Empresas.AnyAsync(e => e.Nif == vo, ct);
+        using var lectura = LecturaGlobal.Abrir();
+        return await _contexto.Empresas.AnyAsync(e => e.Nif == vo, ct).ConfigureAwait(false);
     }
 
     public Task<Guid?> ObtenerGrupoIdAsync(Guid empresaId, CancellationToken ct = default) =>
@@ -102,7 +105,8 @@ internal sealed class RepositorioRolesPersonalizados : IRepositorioRolesPersonal
     public RepositorioRolesPersonalizados(OrganizacionDbContext contexto) => _contexto = contexto;
 
     // Nota: se ignora el filtro multiempresa porque estas consultas ya acotan por empresaId de forma
-    // explícita y además se usan al SELECCIONAR empresa, cuando todavía no hay empresa en el contexto.
+    // explícita y además se usan al SELECCIONAR empresa, cuando todavía no hay empresa en el contexto
+    // (la base de datos deja a cada usuario leer los roles de las empresas a las que tiene acceso).
     public async Task<IReadOnlyList<RolPersonalizado>> ListarPorEmpresaAsync(Guid empresaId, CancellationToken ct = default) =>
         await _contexto.RolesPersonalizados.IgnoreQueryFilters().Where(r => r.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false);
 

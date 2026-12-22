@@ -1,5 +1,6 @@
 using AlxorCore.Integraciones.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
@@ -175,16 +176,18 @@ public sealed class AutenticarClaveApi
 {
     private readonly IRepositorioClavesApi _claves;
     private readonly IUnidadDeTrabajoIntegraciones _uow;
+    private readonly IContextoEmpresaMutable _contexto;
     private readonly IReloj _reloj;
 
-    public AutenticarClaveApi(IRepositorioClavesApi claves, IUnidadDeTrabajoIntegraciones uow, IReloj reloj)
+    public AutenticarClaveApi(IRepositorioClavesApi claves, IUnidadDeTrabajoIntegraciones uow, IContextoEmpresaMutable contexto, IReloj reloj)
     {
         _claves = claves;
         _uow = uow;
+        _contexto = contexto;
         _reloj = reloj;
     }
 
-    /// <summary>Devuelve la empresa de la clave válida y activa, o null si el secreto no corresponde a ninguna clave utilizable.</summary>
+    /// <summary>Devuelve la empresa de la clave válida y activa (y la deja como empresa activa), o null si el secreto no corresponde a ninguna clave utilizable.</summary>
     public async Task<Guid?> EjecutarAsync(string? secreto, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(secreto))
@@ -198,6 +201,7 @@ public sealed class AutenticarClaveApi
             return null;
         }
 
+        _contexto.Fijar(clave.EmpresaId);
         clave.RegistrarUso(_reloj);
         await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return clave.EmpresaId;

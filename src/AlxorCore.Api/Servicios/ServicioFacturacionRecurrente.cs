@@ -1,6 +1,5 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Facturacion.Aplicacion;
-using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Servicios;
@@ -95,16 +94,7 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
             try
             {
                 using var ambito = _ambitos.CreateScope();
-                var contexto = ambito.ServiceProvider.GetRequiredService<IContextoEmpresaMutable>();
-                contexto.Fijar(empresaId);
-                // Los maestros (clientes) son del grupo: fijamos también el grupo de la empresa.
-                var grupoId = await ambito.ServiceProvider
-                    .GetRequiredService<AlxorCore.Organizacion.Aplicacion.Puertos.IRepositorioEmpresas>()
-                    .ObtenerGrupoIdAsync(empresaId, ct).ConfigureAwait(false);
-                if (grupoId is { } g)
-                {
-                    contexto.FijarGrupo(g);
-                }
+                await ambito.ServiceProvider.FijarEmpresaAsync(empresaId, ct).ConfigureAwait(false);
 
                 var caso = ambito.ServiceProvider.GetRequiredService<EmitirFacturasRecurrentesVencidas>();
                 var resultado = await caso.EjecutarAsync(empresaId, ct).ConfigureAwait(false);

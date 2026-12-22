@@ -40,7 +40,8 @@ internal sealed class ServicioNumeracion : IServicioNumeracion
         var estabaAbierta = conexion.State == ConnectionState.Open;
         if (!estabaAbierta)
         {
-            await conexion.OpenAsync(ct).ConfigureAwait(false);
+            // Por EF y no directamente: así pasa por el interceptor, que dice a la RLS de qué empresa es.
+            await _contexto.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
         }
 
         try
@@ -88,7 +89,7 @@ internal sealed class ServicioNumeracion : IServicioNumeracion
         {
             if (!estabaAbierta)
             {
-                await conexion.CloseAsync().ConfigureAwait(false);
+                await _contexto.Database.CloseConnectionAsync().ConfigureAwait(false);
             }
         }
     }

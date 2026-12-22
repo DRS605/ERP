@@ -24,6 +24,12 @@ public interface IContextoEmpresa
     /// </summary>
     Guid? GrupoId => null;
 
+    /// <summary>
+    /// Usuario de la petición, haya elegido empresa o no: la base de datos le deja ver las empresas a las que tiene
+    /// acceso y su rol en ellas antes de entrar en una. <c>null</c> sin sesión y en los procesos en segundo plano.
+    /// </summary>
+    Guid? UsuarioId => null;
+
     /// <summary>Devuelve el grupo activo o lanza si no hay ninguno. Útil en operaciones sobre maestros compartidos.</summary>
     Guid GrupoRequerido => GrupoId
         ?? throw new InvalidOperationException("La operación requiere un grupo activo y no hay ninguno en el contexto.");

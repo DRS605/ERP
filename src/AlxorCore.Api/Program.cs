@@ -46,6 +46,7 @@ builder.Services.AddScoped<ContextoEmpresaHttp>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Autorizacion.IPermisosUsuario, PermisosUsuarioHttp>();
 builder.Services.AddScoped<IContextoEmpresa>(sp => sp.GetRequiredService<ContextoEmpresaHttp>());
 builder.Services.AddScoped<IContextoEmpresaMutable>(sp => sp.GetRequiredService<ContextoEmpresaHttp>());
+builder.Services.AddSingleton<AlxorCore.Persistencia.RolDatos>();
 
 // --- Módulos de ALXOR Core ---
 builder.Services.AgregarModuloIdentidad(builder.Configuration);
@@ -207,6 +208,10 @@ if (app.Environment.IsDevelopment())
 
     app.UseSwagger();
     app.UseSwaggerUI();
+}
+else
+{
+    await AlxorCore.Api.Comun.MigradorBaseDatos.PrepararRolAsync(app.Services).ConfigureAwait(false);
 }
 
 // Identificador de correlación y cabeceras de seguridad: lo antes posible en el pipeline.

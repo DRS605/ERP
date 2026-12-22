@@ -262,6 +262,7 @@ internal sealed class RepositorioFacturasRecurrentes : IRepositorioFacturasRecur
     // automático en segundo plano, que luego opera empresa por empresa con su contexto fijado).
     public async Task<IReadOnlyList<Guid>> EmpresasConVencidasAsync(DateOnly hoy, CancellationToken ct = default)
     {
+        using var lectura = LecturaGlobal.Abrir();
         return await _contexto.FacturasRecurrentes
             .IgnoreQueryFilters()
             .Where(r => r.Activa && r.ProximaEmision <= hoy && (r.FechaFin == null || r.ProximaEmision <= r.FechaFin))

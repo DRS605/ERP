@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AlxorCore.Organizacion.Infraestructura.Persistencia;
+using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -108,6 +109,7 @@ public sealed class ServicioCopias
         psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(bd);
         psi.ArgumentList.Add("-F"); psi.ArgumentList.Add("c");   // formato comprimido (restaurable con pg_restore)
         psi.ArgumentList.Add("--no-owner");
+        psi.ArgumentList.Add("--no-privileges"); // los permisos del rol de la aplicación se dan al arrancar (RolDatos)
         psi.ArgumentList.Add("-f"); psi.ArgumentList.Add(destino);
         if (!string.IsNullOrEmpty(clave))
         {
@@ -148,6 +150,7 @@ public sealed class ServicioCopias
         try
         {
             using var ambito = _ambitos.CreateScope();
+            using var lectura = LecturaGlobal.Abrir();
             var ctx = ambito.ServiceProvider.GetRequiredService<OrganizacionDbContext>();
             tamano = (await ctx.Database.SqlQueryRaw<long>("SELECT pg_database_size(current_database()) AS \"Value\"").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
             empresas = (await ctx.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM organizacion.empresa").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();

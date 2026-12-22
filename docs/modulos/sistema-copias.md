@@ -33,6 +33,8 @@ las antiguas según la retención.
 - `pg_dump` se localiza por configuración (`Backups:PgDump`), por rutas habituales
   (`C:\Program Files\PostgreSQL\<versión>\bin` en Windows, `/usr/bin` en Linux) y, por último, por el
   `PATH`. Si no se encuentra, la copia devuelve un error claro en vez de romper nada.
+- La copia no lleva permisos (`--no-privileges`): los del rol de la aplicación se vuelven a dar al arrancar, así que se
+  puede restaurar en otro equipo. En cloud hay que volver a ejecutar `scripts/sql/rol-aplicacion.sql` después.
 - La contraseña de la conexión se pasa a `pg_dump` por la variable de entorno `PGPASSWORD`, nunca en la
   línea de órdenes.
 

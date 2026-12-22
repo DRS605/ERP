@@ -46,6 +46,8 @@ public sealed class ContextoEmpresaHttp : IContextoEmpresaMutable
         }
     }
 
+    public Guid? UsuarioId => _accessor.HttpContext?.User.ObtenerUsuarioId();
+
     public void Fijar(Guid empresaId) => _fijada = empresaId;
 
     public void FijarGrupo(Guid grupoId) => _grupoFijado = grupoId;

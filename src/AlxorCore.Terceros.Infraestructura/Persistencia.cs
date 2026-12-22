@@ -1425,7 +1425,7 @@ internal sealed class RepositorioCondicionesTercero : IRepositorioCondicionesTer
     public void Agregar(CondicionesTerceroEmpresa condiciones) => _contexto.CondicionesTerceros.Add(condiciones);
 
     // Las condiciones son de cada empresa (filtro global por empresa), pero el tercero es del grupo: al
-    // eliminarlo se quitan las de todas sus empresas. La tabla no tiene RLS y el tercero solo existe en un grupo.
+    // eliminarlo se quitan las de todas sus empresas (la RLS de esta tabla deja las de las empresas del grupo activo).
     public async Task EliminarDeTerceroAsync(TipoTercero tipo, Guid terceroId, CancellationToken ct = default)
     {
         var todas = await _contexto.CondicionesTerceros.IgnoreQueryFilters()

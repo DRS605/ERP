@@ -1,9 +1,7 @@
-using AlxorCore.Identidad.Infraestructura.Persistencia;
-using AlxorCore.Organizacion.Infraestructura.Persistencia;
+using AlxorCore.Persistencia;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -72,9 +70,7 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
         // ejercitan exactamente el mismo camino de migración que el despliegue.
         await AlxorCore.Api.Comun.MigradorBaseDatos.MigrarTodoAsync(Services).ConfigureAwait(false);
 
-        using var ambito = Services.CreateScope();
-        var identidad = ambito.ServiceProvider.GetRequiredService<IdentidadDbContext>();
-        await LimpiarBaseDatosAsync(identidad).ConfigureAwait(false);
+        await LimpiarBaseDatosAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -82,11 +78,13 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
     /// (descubriéndolas de <c>pg_tables</c>), excluyendo las tablas de historial de migraciones
     /// (<c>__…</c>). Así no hay que mantener una lista a mano: cualquier tabla nueva se limpia sola.
     /// <c>CASCADE</c> resuelve el orden por claves foráneas y <c>RESTART IDENTITY</c> reinicia las secuencias.
+    /// Va con el rol propietario: la aplicación trabaja con uno que no puede vaciar tablas (<see cref="RolDatos"/>).
     /// </summary>
-    public static async Task LimpiarBaseDatosAsync(DbContext contexto)
+    public static async Task LimpiarBaseDatosAsync()
     {
-        ArgumentNullException.ThrowIfNull(contexto);
-        await contexto.Database.ExecuteSqlRawAsync("""
+        await using var conexion = new NpgsqlConnection(CadenaConexion);
+        await conexion.OpenAsync().ConfigureAwait(false);
+        await using var limpiar = new NpgsqlCommand("""
             DO $$
             DECLARE sentencia text;
             BEGIN
@@ -99,7 +97,8 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
                     EXECUTE sentencia;
                 END IF;
             END $$;
-            """).ConfigureAwait(false);
+            """, conexion);
+        await limpiar.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
     public new async Task DisposeAsync() => await base.DisposeAsync().ConfigureAwait(false);

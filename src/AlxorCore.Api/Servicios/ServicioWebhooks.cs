@@ -1,6 +1,5 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Integraciones.Aplicacion;
-using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Servicios;
@@ -86,7 +85,7 @@ public sealed class ServicioWebhooks : BackgroundService
             try
             {
                 using var ambito = _ambitos.CreateScope();
-                ambito.ServiceProvider.GetRequiredService<IContextoEmpresaMutable>().Fijar(empresaId);
+                await ambito.ServiceProvider.FijarEmpresaAsync(empresaId, ct).ConfigureAwait(false);
                 var caso = ambito.ServiceProvider.GetRequiredService<ProcesarEntregasWebhook>();
                 await caso.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
             }

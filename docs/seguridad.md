@@ -1,7 +1,7 @@
 # Seguridad y operación
 
-Endurecimiento de la plataforma en cinco frentes: verificación en dos pasos, limitación de
-peticiones en autenticación, comprobaciones de salud, cabeceras de seguridad e identificador de
+Endurecimiento de la plataforma en seis frentes: verificación en dos pasos, separación de los datos de
+cada empresa en la base de datos, limitación de peticiones en autenticación, comprobaciones de salud, cabeceras de seguridad e identificador de
 correlación en las trazas.
 
 ## Verificación en dos pasos (2FA / TOTP)
@@ -29,6 +29,49 @@ dependencias de framework.
 
 **Interfaz**: la clásica y la SPA piden el código en el login cuando hace falta; Ajustes → «Seguridad»
 permite activar (con secreto + códigos de recuperación) y desactivar el 2FA.
+
+## Separación de los datos de cada empresa
+
+Dos barreras independientes. La primera es el filtro global de EF Core (`DbContextEmpresaBase`). La segunda es la
+**Row-Level Security** de PostgreSQL: aunque una consulta se escriba mal, la base de datos no devuelve ni deja escribir
+filas de otra empresa o de otro grupo.
+
+**El rol.** PostgreSQL no aplica la RLS a los superusuarios, y la instalación en un equipo se conecta con `postgres`. Por
+eso, al arrancar (`RolDatos`), la aplicación crea el rol `alxor_app` si falta —sin superusuario, sin `BYPASSRLS` y sin
+permiso para conectarse—, le da permiso de lectura y escritura sobre las tablas y cada conexión pasa a ese rol. No hay que
+configurar nada. Las migraciones y las copias de seguridad siguen con el usuario de la conexión. En cloud la conexión ya usa
+un rol restringido y no cambia nada. Si el usuario tiene `BYPASSRLS` sin ser superusuario, se avisa en el registro.
+
+**La sesión.** `InterceptorEmpresa` fija en cada conexión `app.empresa_actual`, `app.grupo_actual`, `app.usuario_actual` y
+`app.lectura_global`. Solo actúa si la conexión la abre EF: con ADO.NET hay que abrirla con `Database.OpenConnectionAsync`.
+
+**Las reglas** (`RlsSql`, en la migración que crea la tabla):
+
+| Tablas | Se ven y se escriben |
+| --- | --- |
+| Con `empresa_id` | Las de la empresa activa (`Activar`). |
+| Con `grupo_id` | Las del grupo activo (`ActivarPorGrupo`). |
+| Almacenes y ubicaciones | Los de la empresa y los compartidos del grupo (`ActivarCompartible`). |
+| `terceros.condiciones_tercero_empresa` | Las de las empresas del grupo: al quitar un tercero se tocan las de todas (`ActivarPorEmpresasDelGrupo`). |
+| `organizacion.ajuste` | Los del grupo y los de la empresa activa. |
+| `organizacion.empresa` | Se escribe la activa; se leen las del grupo y aquellas a las que el usuario tiene acceso. |
+| `organizacion.membresia`, `rol_personalizado` | Las de la empresa activa; además, cada usuario lee sus accesos y los roles de sus empresas (se necesitan para elegir empresa). |
+
+**Lecturas de todas las empresas.** Cuatro preguntas no son de ninguna empresa: si un NIF ya está dado de alta, de quién es
+una clave de API, qué empresas tienen webhooks pendientes y cuáles tienen facturas periódicas por emitir. Se hacen dentro de
+`using (LecturaGlobal.Abrir())`, que solo abre cuatro tablas (`empresa`, `clave_api`, `entrega_webhook` y
+`factura_recurrente`) y solo para leer.
+
+**Tablas de detalle.** Las líneas y otros detalles sin `empresa_id` ni `grupo_id` (por ejemplo `contabilidad.apunte` o
+`catalogo.proveedor_articulo`) no tienen política propia: se llega a ellas desde su cabecera, que sí la tiene. Una consulta
+SQL a mano sobre una de ellas tiene que unirla con su cabecera.
+
+**Añadir una empresa a un grupo** (`POST /empresas` con `grupoId`) exige estar en una empresa de ese grupo y tener
+`empresa.ajustes`; si no, `403 grupo.sin_acceso`. Entrar en un grupo da acceso a todos sus maestros.
+
+`AislamientoBaseDatosTests` recorre todas las tablas con `empresa_id` o `grupo_id`: mete una fila en cada una y comprueba que
+desde otra empresa, desde otro grupo o sin empresa no se ve, no se borra y no se da de alta. Una tabla nueva sin su regla la
+hace fallar. Toda la batería de integración corre con el rol restringido.
 
 ## Limitación de peticiones (rate limiting)
 

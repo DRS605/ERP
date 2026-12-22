@@ -7,9 +7,9 @@ namespace AlxorCore.Persistencia;
 /// </summary>
 /// <remarks>
 /// La RLS solo se aplica si la aplicación se conecta con un rol <b>sin</b> privilegios de
-/// superusuario y sin BYPASSRLS. En desarrollo/tests se usa el rol <c>postgres</c> (superusuario),
-/// que la ignora; el aislamiento queda garantizado por el filtro global de EF Core. En producción
-/// debe usarse un rol de aplicación restringido para que esta segunda barrera sea efectiva.
+/// superusuario y sin BYPASSRLS. En cloud se conecta directamente con uno así; en un equipo, en desarrollo y en
+/// las pruebas se conecta con <c>postgres</c> y cada conexión pasa a <see cref="RolDatos.Nombre"/> al abrirse.
+/// Toda tabla con <c>empresa_id</c> o <c>grupo_id</c> tiene que llevarla (lo comprueba <c>AislamientoBaseDatosTests</c>).
 /// </remarks>
 public static class RlsSql
 {
@@ -47,6 +47,76 @@ public static class RlsSql
                 WITH CHECK (grupo_id = NULLIF(current_setting('app.grupo_actual', true), '')::uuid);
             """;
     }
+
+    /// <summary>
+    /// SQL que activa (y fuerza) la RLS de una tabla que es de cada empresa pero cuelga de un maestro del grupo: al
+    /// eliminar el maestro o una de sus cuentas hay que alcanzar las filas de todas las empresas de ese grupo.
+    /// </summary>
+    public static string ActivarPorEmpresasDelGrupo(string esquema, string tabla)
+    {
+        const string condicion = "empresa_id = @empresa OR empresa_id IN (SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = @grupo)";
+        return ActivarSi(esquema, tabla, condicion);
+    }
+
+    /// <summary>SQL que activa (y fuerza) la RLS con una condición propia: <c>@empresa</c>, <c>@grupo</c> y <c>@usuario</c> son los de la sesión.</summary>
+    public static string ActivarSi(string esquema, string tabla, string condicion) =>
+        Politica(esquema, tabla, $"pol_empresa_{tabla}", DeSesion(condicion));
+
+    /// <summary>
+    /// Política añadida, solo para leer, para las filas del grupo activo. La tabla ya debe tener la RLS activada.
+    /// </summary>
+    public static string PermitirLeerAlGrupo(string esquema, string tabla) =>
+        PoliticaDeLectura(esquema, tabla, $"pol_grupo_{tabla}", DeSesion("grupo_id = @grupo"));
+
+    /// <summary>
+    /// Política añadida, solo para leer, con la que un usuario ve <paramref name="condicion"/> antes de elegir empresa
+    /// (sus accesos, las empresas a las que puede entrar y su rol en ellas). La tabla ya debe tener la RLS activada.
+    /// </summary>
+    public static string PermitirAlUsuario(string esquema, string tabla, string condicion) =>
+        PoliticaDeLectura(esquema, tabla, $"pol_usuario_{tabla}", DeSesion(condicion));
+
+    /// <summary>
+    /// Política añadida, solo para leer, que deja ver todas las filas mientras dura una <see cref="LecturaGlobal"/>.
+    /// La tabla ya debe tener la RLS activada.
+    /// </summary>
+    public static string PermitirLecturaGlobal(string esquema, string tabla) =>
+        PoliticaDeLectura(esquema, tabla, $"pol_lectura_global_{tabla}", "current_setting('app.lectura_global', true) = 'si'");
+
+    /// <summary>SQL que quita la política de <see cref="PermitirLecturaGlobal"/> (para revertir una migración).</summary>
+    public static string QuitarLecturaGlobal(string esquema, string tabla) =>
+        $"""DROP POLICY IF EXISTS "pol_lectura_global_{tabla}" ON "{esquema}"."{tabla}";""";
+
+    /// <summary>SQL que quita todas las políticas de la tabla y desactiva su RLS (para revertir una migración).</summary>
+    public static string DesactivarDelTodo(string esquema, string tabla) => $"""
+        DO $rls$
+        DECLARE p record;
+        BEGIN
+            FOR p IN SELECT policyname FROM pg_policies WHERE schemaname = '{esquema}' AND tablename = '{tabla}' LOOP
+                EXECUTE format('DROP POLICY %I ON "{esquema}"."{tabla}"', p.policyname);
+            END LOOP;
+            ALTER TABLE "{esquema}"."{tabla}" NO FORCE ROW LEVEL SECURITY;
+            ALTER TABLE "{esquema}"."{tabla}" DISABLE ROW LEVEL SECURITY;
+        END $rls$;
+        """;
+
+    private static string DeSesion(string condicion) => condicion
+        .Replace("@empresa", "NULLIF(current_setting('app.empresa_actual', true), '')::uuid", StringComparison.Ordinal)
+        .Replace("@grupo", "NULLIF(current_setting('app.grupo_actual', true), '')::uuid", StringComparison.Ordinal)
+        .Replace("@usuario", "NULLIF(current_setting('app.usuario_actual', true), '')::uuid", StringComparison.Ordinal);
+
+    private static string Politica(string esquema, string tabla, string nombre, string condicion) => $"""
+        ALTER TABLE "{esquema}"."{tabla}" ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE "{esquema}"."{tabla}" FORCE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS "{nombre}" ON "{esquema}"."{tabla}";
+        CREATE POLICY "{nombre}" ON "{esquema}"."{tabla}"
+            USING ({condicion})
+            WITH CHECK ({condicion});
+        """;
+
+    private static string PoliticaDeLectura(string esquema, string tabla, string nombre, string condicion) => $"""
+        DROP POLICY IF EXISTS "{nombre}" ON "{esquema}"."{tabla}";
+        CREATE POLICY "{nombre}" ON "{esquema}"."{tabla}" FOR SELECT USING ({condicion});
+        """;
 
     /// <summary>
     /// SQL que activa (y fuerza) la RLS de una tabla <b>compartible por grupo</b> (modelo híbrido por

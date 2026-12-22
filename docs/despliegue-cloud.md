@@ -13,12 +13,14 @@ sin superusuario y sin `BYPASSRLS`:
 
 - Ejecuta las **migraciones** con el rol propietario (DDL).
 - La **app** se conecta con el rol `alxor_app` (solo DML): ver `scripts/sql/rol-aplicacion.sql`.
-- Con `postgres` (superusuario, como en desarrollo) la RLS se ignora y solo queda el filtro de EF Core.
+- Si la conexión fuera de un superusuario (`postgres`, como en una instalación en un equipo), la aplicación crea
+  `alxor_app` al arrancar y trabaja con él. En cloud no hay que depender de eso: el proceso no debe tener la
+  contraseña de un superusuario.
+- Vuelve a ejecutar `rol-aplicacion.sql` si una versión añade un esquema nuevo o después de restaurar una copia.
 
-El interceptor fija en cada conexión las variables de sesión `app.empresa_actual` y `app.grupo_actual`,
-que son las que usan las políticas. Las tablas que se consultan **antes** de seleccionar empresa
-(`empresa`, `membresia`, `rol_personalizado`) no llevan RLS a propósito; su aislamiento lo garantiza el
-filtro explícito por `empresa_id` en el repositorio.
+El interceptor fija en cada conexión la empresa, el grupo y el usuario de la petición, que son los que usan las
+políticas. Las tablas que se consultan **antes** de elegir empresa (`empresa`, `membresia`, `rol_personalizado`)
+también llevan RLS: cada usuario lee solo sus accesos y sus empresas. Detalle en `docs/seguridad.md`.
 
 Decisión de modelo: **BD compartida (pooled)** con RLS es lo recomendado para empresas medianas
 (rentable y ya soportado). BD por cliente aísla más pero multiplica coste y operación.
@@ -92,7 +94,7 @@ La carpeta [`deploy/`](../deploy/) materializa esta estrategia en ficheros ejecu
 
 | Punto | Estado |
 | --- | --- |
-| RLS en todas las tablas de negocio | ✔ (incl. tablas nuevas) |
+| RLS en todas las tablas con `empresa_id` o `grupo_id` | ✔ (lo comprueba `AislamientoBaseDatosTests`) |
 | Rol de aplicación restringido | ✔ script listo (`scripts/sql/rol-aplicacion.sql`) |
 | Procesos en segundo plano con un solo ejecutor | ✔ (cerrojo `pg_try_advisory_lock`) |
 | Migraciones como paso controlado | ✔ (`AlxorCore.Api --migrar`, rol propietario) |

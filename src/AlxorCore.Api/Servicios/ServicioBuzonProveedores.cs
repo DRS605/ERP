@@ -1,5 +1,4 @@
 using AlxorCore.Api.Comun;
-using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Recepcion.Aplicacion;
 using AlxorCore.Recepcion.Infraestructura;
 using Microsoft.Extensions.Options;
@@ -64,7 +63,7 @@ public sealed class ServicioBuzonProveedores : BackgroundService
         try
         {
             using var ambito = _ambitos.CreateScope();
-            ambito.ServiceProvider.GetRequiredService<IContextoEmpresaMutable>().Fijar(empresaId);
+            await ambito.ServiceProvider.FijarEmpresaAsync(empresaId, ct).ConfigureAwait(false);
             var caso = ambito.ServiceProvider.GetRequiredService<ProcesarBuzon>();
             var altas = await caso.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
             if (altas > 0)

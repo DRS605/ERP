@@ -38,11 +38,12 @@ public sealed class CerrojoTareas
         ArgumentNullException.ThrowIfNull(accion);
 
         using var ambito = _ambitos.CreateScope();
-        var conexion = ambito.ServiceProvider.GetRequiredService<OrganizacionDbContext>().Database.GetDbConnection();
+        var baseDatos = ambito.ServiceProvider.GetRequiredService<OrganizacionDbContext>().Database;
+        var conexion = baseDatos.GetDbConnection();
         var abiertaAqui = conexion.State != System.Data.ConnectionState.Open;
         if (abiertaAqui)
         {
-            await conexion.OpenAsync(ct).ConfigureAwait(false);
+            await baseDatos.OpenConnectionAsync(ct).ConfigureAwait(false);
         }
 
         try
@@ -83,7 +84,7 @@ public sealed class CerrojoTareas
         {
             if (abiertaAqui)
             {
-                await conexion.CloseAsync().ConfigureAwait(false);
+                await baseDatos.CloseConnectionAsync().ConfigureAwait(false);
             }
         }
     }

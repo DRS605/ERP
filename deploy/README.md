@@ -25,7 +25,7 @@ docker push    tu-registro/coreevolution-api:1.2.3
 ## Paso previo: rol restringido
 
 La RLS que aísla las empresas **solo actúa con un rol sin superusuario**. Créalo una vez por base de
-datos con el rol propietario:
+datos con el rol propietario, **después de migrar** (da permiso sobre los esquemas que existen):
 
 ```bash
 psql "$URL_PROPIETARIO" -v DBNAME=alxor -v app_pass="'una-contraseña-fuerte'" \

@@ -1,9 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using AlxorCore.Terceros.Infraestructura;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AlxorCore.IntegrationTests;
@@ -319,10 +316,11 @@ public sealed class ClienteFiscalTests : IClassFixture<FabricaApiPruebas>
         (await c.GetFromJsonAsync<ClienteResp>($"/clientes/{id}"))!.Dir3OficinaContable.Should().Be("L01280796");
 
         // Simula un dato heredado de antes de la validación: falta el órgano gestor.
-        using (var ambito = _fabrica.Services.CreateScope())
+        await using (var bd = new Npgsql.NpgsqlConnection(FabricaApiPruebas.Conexion))
         {
-            var bd = ambito.ServiceProvider.GetRequiredService<TercerosDbContext>();
-            await bd.Database.ExecuteSqlInterpolatedAsync($"UPDATE terceros.cliente SET dir3_organo_gestor = NULL WHERE id = {id}");
+            await bd.OpenAsync();
+            await using var quitar = new Npgsql.NpgsqlCommand("UPDATE terceros.cliente SET dir3_organo_gestor = NULL WHERE id = $1", bd) { Parameters = { new() { Value = id } } };
+            (await quitar.ExecuteNonQueryAsync()).Should().Be(1);
         }
 
         (await c.PutAsJsonAsync($"/clientes/{id}", new { Email = "registro@ayto.es" })).StatusCode.Should().Be(HttpStatusCode.OK);

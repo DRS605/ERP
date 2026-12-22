@@ -161,17 +161,7 @@ public static class EndpointsIntegraciones
                 return NoAutorizado("Clave de API no válida o revocada.");
             }
 
-            var contexto = http.RequestServices.GetRequiredService<IContextoEmpresaMutable>();
-            contexto.Fijar(empresaId.Value);
-            // Los maestros son del grupo: fijamos también el grupo de la empresa para la API pública.
-            var grupoId = await http.RequestServices
-                .GetRequiredService<AlxorCore.Organizacion.Aplicacion.Puertos.IRepositorioEmpresas>()
-                .ObtenerGrupoIdAsync(empresaId.Value, http.RequestAborted).ConfigureAwait(false);
-            if (grupoId is { } g)
-            {
-                contexto.FijarGrupo(g);
-            }
-
+            await http.RequestServices.FijarEmpresaAsync(empresaId.Value, http.RequestAborted).ConfigureAwait(false);
             return await next(context).ConfigureAwait(false);
         }
 

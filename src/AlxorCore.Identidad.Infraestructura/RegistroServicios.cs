@@ -7,6 +7,7 @@ using AlxorCore.Identidad.Infraestructura.Seguridad;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Seguridad;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,9 +32,11 @@ public static class RegistroServicios
             ?? throw new InvalidOperationException(
                 $"Falta la cadena de conexión «{CadenaConexion}» en la configuración.");
 
-        servicios.AddDbContext<IdentidadDbContext>(opciones =>
+        servicios.AddScoped<InterceptorEmpresa>();
+        servicios.AddDbContext<IdentidadDbContext>((sp, opciones) =>
             opciones.UseNpgsql(conexion, npgsql =>
-                npgsql.MigrationsHistoryTable("__historial_migraciones", IdentidadDbContext.Esquema)));
+                    npgsql.MigrationsHistoryTable("__historial_migraciones", IdentidadDbContext.Esquema))
+                .AddInterceptors(sp.GetRequiredService<InterceptorEmpresa>()));
 
         // Unidad de trabajo respaldada por el DbContext del módulo.
         servicios.AddScoped<IUnidadDeTrabajoIdentidad>(sp => sp.GetRequiredService<IdentidadDbContext>());

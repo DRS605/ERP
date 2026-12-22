@@ -15,7 +15,7 @@ factura en menos de cinco minutos sin leer un manual**.
 - Simplicidad visible, complejidad interna controlada. Nada de sobrearquitectura.
 - **Monolito modular** con **Clean Architecture ligera** y **DDD práctico**.
 - **API First** (OpenAPI/Swagger).
-- **Multiempresa** desde el diseño (`empresa_id` obligatorio; preparado para Row-Level Security).
+- **Multiempresa** desde el diseño (`empresa_id` obligatorio y Row-Level Security en todas las tablas que lo llevan).
 - Seguridad y permisos por diseño. Auditoría de operaciones críticas.
 - Tests automáticos desde el primer día. **Un módulo se termina por completo antes de empezar el siguiente.**
 

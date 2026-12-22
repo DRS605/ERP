@@ -255,11 +255,13 @@ actualizado_en timestamptz`; sin borrado físico de documentos fiscales; índice
 - `movimiento` (id, empresa_id, tipo_documento, documento_id, sentido[cobro|pago], importe, fecha, metodo)
 - `registro_auditoria` (id, empresa_id, actor_usuario_id, entidad, entidad_id, accion, cambios(jsonb), en) — *append-only*
 
-RLS por `current_setting('app.empresa_actual')` en toda tabla con `empresa_id`.
+RLS por `current_setting('app.empresa_actual')` en toda tabla con `empresa_id` y por `app.grupo_actual` en toda tabla con
+`grupo_id`, también en la instalación en un equipo (la aplicación deja de trabajar como superusuario al arrancar). Reglas y
+excepciones en `docs/seguridad.md`.
 
 La RLS está **forzada** (`FORCE ROW LEVEL SECURITY`): obliga también al propietario de la tabla. Una
 migración que rellena datos se ejecuta sin empresa activa, así que un `UPDATE` normal no vería filas y
-no haría nada sin avisar (solo se salva si la ejecuta un superusuario, como en desarrollo). Los
+no haría nada sin avisar (solo se salva si la ejecuta un superusuario, como en una instalación en un equipo). Los
 rellenos van dentro de `RlsSql.ConTodasLasEmpresas(tablas, sentencias)`, que quita el FORCE de esas
 tablas, ejecuta las sentencias y lo restaura en la misma transacción (test:
 `RellenoMigracionConRlsTests`). El relleno de `RecargoYErrorEnPendientes` (B0-3) es anterior a esta

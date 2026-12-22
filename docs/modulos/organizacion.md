@@ -22,18 +22,18 @@ multiempresa** que usarán todos los módulos posteriores.
 2. `ContextoEmpresaHttp` lee `empresa_id` del token en cada petición.
 3. `DbContextEmpresaBase` (proyecto `AlxorCore.Persistencia`) aplica un **filtro global** por
    `empresa_id` a toda entidad `IEntidadEmpresa`: es imposible olvidar el filtrado.
-4. `InterceptorEmpresa` fija `app.empresa_actual` en la conexión para que la **Row-Level Security**
+4. `InterceptorEmpresa` fija la empresa, el grupo y el usuario en la conexión para que la **Row-Level Security**
    de PostgreSQL actúe como segunda barrera.
 
-> `empresa` y `membresia` **no** se filtran por empresa (son las tablas que definen el tenant y su
-> acceso). `serie_numeracion` sí es dato multiempresa, con RLS activada.
+> EF Core **no** filtra `empresa` ni `membresia` (son las tablas que definen el tenant y su acceso), pero la base de
+> datos sí: cada usuario lee sus accesos y las empresas a las que puede entrar, y solo se escribe en la activa. Por eso
+> `CrearEmpresa` deja la empresa nueva como activa antes de guardarla.
 
 ### Nota sobre RLS y el rol de base de datos
 
-La RLS solo surte efecto si la aplicación se conecta con un rol **sin** superusuario ni BYPASSRLS.
-En desarrollo/tests se usa `postgres` (superusuario), que la ignora; ahí el aislamiento lo garantiza
-el filtro global de EF Core (probado en los tests de integración). En **producción** debe usarse un
-rol de aplicación restringido para que la RLS sea efectiva.
+La RLS solo surte efecto con un rol **sin** superusuario ni BYPASSRLS. En cloud la aplicación se conecta con uno; en un
+equipo, en desarrollo y en las pruebas se conecta con `postgres` y trabaja con `alxor_app`, que crea al arrancar. Ver
+`docs/seguridad.md`.
 
 ## Numeración correlativa
 
@@ -53,7 +53,7 @@ su propio contador. Lo consume Facturación: al emitir una factura se puede eleg
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/empresas` | JWT | Crea empresa (el usuario pasa a Propietario). **201** |
+| `POST` | `/empresas` | JWT | Crea empresa (el usuario pasa a Propietario). **201**. Con `grupoId`, solo desde una empresa de ese grupo y con `empresa.ajustes`; si no, **403** `grupo.sin_acceso`. |
 | `GET` | `/empresas` | JWT | Lista las empresas del usuario, con su rol. |
 | `POST` | `/empresas/{id}/seleccionar` | JWT | Devuelve un token con el alcance de la empresa. |
 | `GET` | `/empresas/actual` | JWT + empresa | Empresa activa. |

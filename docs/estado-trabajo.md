@@ -1609,8 +1609,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   nombre y dos variantes iguales; los atributos de las variantes eran texto libre, sin relación con el catálogo; se podía eliminar una
   característica en uso; la tabla no tenía aislamiento por grupo en la base de datos. Migración `CaracteristicasCompletas`. Ver
   `docs/modulos/catalogo.md`.
-- Observado: 35 tablas con `grupo_id` o `empresa_id` (terceros, tarifas, vencimientos, lotes, ajustes…) filtran por empresa solo en la
-  aplicación, sin RLS en la base de datos. Pendiente de decidir cuándo se cierra.
+- **Separación entre empresas en la base de datos** ✅: las 35 tablas con `empresa_id` o `grupo_id` que solo filtraba la aplicación
+  (sujetos, tarifas, vencimientos, lotes, ajustes, empresas, accesos…) llevan su regla (migración `AislamientoCompleto` en ocho
+  módulos), y la separación actúa **también en la instalación en un equipo**: hasta ahora la aplicación trabajaba como `postgres`, y
+  PostgreSQL no aplica estas reglas a un superusuario, así que ninguna de las 111 tablas estaba protegida ahí. Al arrancar, la
+  aplicación crea el rol `alxor_app` y trabaja con él; el instalador no cambia. Arreglado de paso: con un rol restringido (cloud) la
+  facturación periódica y los webhooks no encontraban ninguna empresa y no hacían nada, sin avisar; el buzón de facturas no fijaba el
+  grupo; y cualquier usuario podía crear una empresa dentro de un grupo ajeno si conocía su identificador. Pruebas:
+  `AislamientoBaseDatosTests` (recorre todas las tablas) y `SeparacionEntreGruposTests`. Ver `docs/seguridad.md`.
 - Siguiente: A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 

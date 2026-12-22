@@ -30,9 +30,9 @@ válida → `401`.
 - `GET /api/v1/clientes` — clientes de la empresa.
 - `GET /api/v1/productos` — productos de la empresa.
 
-La tabla `clave_api` es la única del sistema **sin RLS a propósito**: la autenticación busca la clave
-por su hash *antes* de resolver el tenant. El aislamiento posterior lo garantiza el filtro por
-empresa una vez fijada.
+La autenticación busca la clave por su hash *antes* de saber la empresa: es una de las pocas lecturas globales
+(`LecturaGlobal`, ver `docs/seguridad.md`). Encontrada la clave, su empresa pasa a ser la activa y lo demás —apuntar el
+último uso incluido— ya va con la RLS de esa empresa.
 
 ## Webhooks
 
@@ -73,8 +73,8 @@ recientes** con su estado, además de un botón para forzar el envío de las pen
 
 ## Persistencia
 
-Esquema **`integraciones`**: `clave_api` (índice único por hash; **sin RLS**, tabla de
-autenticación), `suscripcion_webhook` y `entrega_webhook` (ambas con RLS por empresa). Migración
+Esquema **`integraciones`**: `clave_api` (índice único por hash), `suscripcion_webhook` y
+`entrega_webhook`, las tres con RLS por empresa. Migración
 `MigracionInicialIntegraciones`.
 
 ## Alcance y siguiente paso

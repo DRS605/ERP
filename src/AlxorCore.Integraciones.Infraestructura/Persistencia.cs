@@ -120,8 +120,11 @@ internal sealed class RepositorioClavesApi : IRepositorioClavesApi
         await _ctx.Claves.Where(c => c.EmpresaId == empresaId).OrderByDescending(c => c.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
 
     // Autenticación: se busca sin filtro de empresa (aún no hay tenant resuelto). El hash es único.
-    public Task<ClaveApi?> ObtenerPorHashAsync(string hashSecreto, CancellationToken ct = default) =>
-        _ctx.Claves.IgnoreQueryFilters().SingleOrDefaultAsync(c => c.HashSecreto == hashSecreto, ct);
+    public async Task<ClaveApi?> ObtenerPorHashAsync(string hashSecreto, CancellationToken ct = default)
+    {
+        using var lectura = LecturaGlobal.Abrir();
+        return await _ctx.Claves.IgnoreQueryFilters().SingleOrDefaultAsync(c => c.HashSecreto == hashSecreto, ct).ConfigureAwait(false);
+    }
 }
 
 internal sealed class RepositorioSuscripciones : IRepositorioSuscripciones
@@ -163,11 +166,14 @@ internal sealed class RepositorioEntregas : IRepositorioEntregas
             .OrderBy(e => e.CreadoEn)
             .ToListAsync(ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<Guid>> EmpresasConPendientesAsync(DateTimeOffset ahora, CancellationToken ct = default) =>
-        await _ctx.Entregas.IgnoreQueryFilters()
+    public async Task<IReadOnlyList<Guid>> EmpresasConPendientesAsync(DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        using var lectura = LecturaGlobal.Abrir();
+        return await _ctx.Entregas.IgnoreQueryFilters()
             .Where(e => e.Estado == EstadoEntrega.Pendiente && e.ProximoIntento <= ahora)
             .Select(e => e.EmpresaId).Distinct()
             .ToListAsync(ct).ConfigureAwait(false);
+    }
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>

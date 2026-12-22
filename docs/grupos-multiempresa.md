@@ -33,7 +33,8 @@ empresas dentro del **mismo grupo**.
 ## API
 
 - `POST /empresas` acepta un `grupoId` opcional: si se indica, la nueva empresa **se une a ese grupo**
-  (y comparte sus maestros); si se omite, se crea un grupo nuevo para ella.
+  (y comparte sus maestros); si se omite, se crea un grupo nuevo para ella. Para unirse hay que estar en una
+  empresa de ese grupo y tener `empresa.ajustes`; si no, `403 grupo.sin_acceso`.
 - `GET /grupos/actual` devuelve el grupo de la empresa activa.
 - Los endpoints de clientes/proveedores (`/clientes`, `/proveedores`, y `/api/v1/clientes`) operan
   sobre el **grupo** de la empresa activa; el aislamiento lo garantiza el filtro global + RLS.
@@ -41,7 +42,7 @@ empresas dentro del **mismo grupo**.
 ## Aislamiento y seguridad
 
 - Filtro global de EF Core por `grupo_id` en todos los maestros del grupo.
-- **RLS** en `terceros.cliente` y `terceros.proveedor` por `app.grupo_actual` (segunda barrera).
+- **RLS** por `app.grupo_actual` en todas las tablas con `grupo_id` (segunda barrera; ver `docs/seguridad.md`).
 - La tabla `clave_api` sigue siendo por empresa; la API pública fija empresa **y** grupo al autenticar.
 - Los procesos en segundo plano (facturación recurrente) fijan empresa **y** grupo por ámbito para
   acceder correctamente a los maestros compartidos.
