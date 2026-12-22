@@ -40,6 +40,12 @@ public interface IRepositorioProveedoresArticulo
     /// <summary>Las condiciones de todos los proveedores de esos artículos, con sus precios.</summary>
     Task<IReadOnlyList<ProveedorArticulo>> DeArticulosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 
+    /// <summary>Las condiciones de un proveedor en todos sus artículos, para cambiarlas.</summary>
+    Task<IReadOnlyList<ProveedorArticulo>> DeProveedorAsync(Guid proveedorId, CancellationToken ct = default);
+
+    /// <summary>Todas las del grupo, o las de un proveedor, solo para leerlas.</summary>
+    Task<IReadOnlyList<ProveedorArticulo>> ListarAsync(Guid? proveedorId = null, CancellationToken ct = default);
+
     void Agregar(ProveedorArticulo condiciones);
 
     void Eliminar(ProveedorArticulo condiciones);

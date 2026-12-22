@@ -639,6 +639,11 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         return await _contexto.Productos.Where(p => pedidos.Contains(p.Id)).OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<Producto>> PorCodigosAsync(IReadOnlyCollection<string> codigos, IReadOnlyCollection<string> clavesBarras, CancellationToken ct = default) =>
+        codigos.Count == 0 && clavesBarras.Count == 0 ? []
+            : await _contexto.Productos.Where(p => codigos.Contains(p.Referencia!.ToUpper()) || p.CodigosBarras.Any(c => clavesBarras.Contains(c.Clave)))
+                .OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ids);

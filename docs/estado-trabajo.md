@@ -1631,7 +1631,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   pedidos. No se propone pedir a proveedores de baja o bloqueados. De paso: un diálogo que no se podía guardar por un error se quedaba
   con el botón desactivado; «0.125» se leía como 125. Migraciones `DescuentosEnPedidoCompra` y `UltimaCompraAProveedor`. Ver
   `docs/modulos/compras.md`.
-- Siguiente: A5c informe, modificación masiva y tarifa del proveedor · A6 tarifas ·
+- **A5c Precios de compra de todos los artículos** ✅ — pantalla Compras → Precios de compra: qué cuesta cada artículo en cada
+  proveedor un día, lo que ha cambiado, quién lo da más barato, hasta cuándo vale y la última compra, con PDF y CSV. Cambio en bloque
+  (porcentaje, importe o descuentos, con redondeo) e importación de la tarifa del proveedor en Excel o CSV, reconociendo sus
+  columnas; las dos enseñan antes cómo queda cada precio. Una tarifa nueva espera a que acabe la oferta en curso.
+  **Con esto A5 queda cerrado.**
+- Siguiente: A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

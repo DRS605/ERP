@@ -16,15 +16,7 @@ public static class LectorExcel
     /// <summary>Parsea el contenido binario de un .xlsx. La primera fila es la cabecera.</summary>
     public static IReadOnlyList<LectorCsv.FilaCsv> Parsear(byte[] contenido)
     {
-        using var zip = new ZipArchive(new MemoryStream(contenido), ZipArchiveMode.Read);
-
-        var compartidas = LeerCadenasCompartidas(zip);
-        var hoja = zip.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException("El archivo no contiene ninguna hoja de cálculo.");
-
-        using var flujo = hoja.Open();
-        var doc = XDocument.Load(flujo);
-        var filasXml = doc.Root?.Element(Ns + "sheetData")?.Elements(Ns + "row").ToList() ?? [];
+        var (filasXml, compartidas) = LeerHoja(contenido);
         if (filasXml.Count == 0)
         {
             return [];
@@ -53,6 +45,44 @@ public static class LectorExcel
         }
 
         return resultado;
+    }
+
+    /// <summary>Todas las filas de la primera hoja tal como vienen, con su número de fila, sin tratar ninguna como cabecera.</summary>
+    public static IEnumerable<(int Numero, IReadOnlyList<string> Celdas)> Filas(byte[] contenido)
+    {
+        var (filasXml, compartidas) = LeerHoja(contenido);
+        var numero = 0;
+        foreach (var fila in filasXml)
+        {
+            numero = (int?)fila.Attribute("r") ?? numero + 1;
+            var celdas = new List<string>();
+            foreach (var (columna, valor) in CeldasPorColumna(fila, compartidas))
+            {
+                // Las celdas vacías no están en el fichero. Sin referencia, la celda va detrás de la anterior.
+                var sitio = columna >= 0 ? columna : celdas.Count;
+                while (celdas.Count <= sitio)
+                {
+                    celdas.Add(string.Empty);
+                }
+
+                celdas[sitio] = valor;
+            }
+
+            yield return (numero, celdas);
+        }
+    }
+
+    private static (List<XElement> Filas, List<string> Compartidas) LeerHoja(byte[] contenido)
+    {
+        using var zip = new ZipArchive(new MemoryStream(contenido), ZipArchiveMode.Read);
+
+        var compartidas = LeerCadenasCompartidas(zip);
+        var hoja = zip.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("El archivo no contiene ninguna hoja de cálculo.");
+
+        using var flujo = hoja.Open();
+        var doc = XDocument.Load(flujo);
+        return (doc.Root?.Element(Ns + "sheetData")?.Elements(Ns + "row").ToList() ?? [], compartidas);
     }
 
     /// <summary>Convierte un número de serie de Excel a fecha (base 1899-12-30). Null si no es numérico.</summary>

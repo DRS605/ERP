@@ -344,6 +344,22 @@ Sobre el mismo listado, `ConsultarListadoTerceros.EtiquetasAsync` compone las et
 con el consentimiento de comunicaciones comerciales del sujeto. `ImpresoCorrespondenciaTerceros` las pasa a hojas
 A4 de etiquetas (`GenerarPdfEtiquetas`) y exporta el CSV del mailing. El detalle funcional está en `terceros.md`.
 
+## Precios de compra (A5c)
+
+`ConsultarPreciosCompra` da lo que cuesta cada artículo en cada proveedor un día (hoy, si no se dice otro) con las
+[condiciones del proveedor](catalogo.md#multiproveedor): tramos por cantidad, descuentos y neto en su divisa, y lo que sale en euros
+la unidad base, que es lo que permite comparar. De cada precio dice cuánto ha cambiado respecto al anterior, si otro proveedor lo da
+más barato y cuánto, desde y hasta cuándo vale, el siguiente que ya está puesto y la última compra. Solo se compara con
+proveedores a los que se puede comprar, y se compara con todos aunque se filtre uno.
+
+Filtra por proveedor, familia (con sus subfamilias), texto, proveedor habitual y situación: han subido, han bajado, hay otro más
+barato, terminan en 30 días, llevan más de un año sin cambiar, tienen otro ya puesto o no tienen precio. Agrupa por proveedor,
+artículo o familia. `ImpresoPreciosCompra` lo imprime y lo exporta a CSV, un tramo por fila y con las columnas que lee la
+importación de tarifas: se le puede mandar al proveedor, que cambie los precios y volver a importarlo.
+
+En pantalla es **Compras → Precios de compra** (también desde la ficha del proveedor). Desde ahí se
+[modifican en bloque y se importa la tarifa](catalogo.md#cambiar-muchos-precios-de-compra-a-la-vez-a5c).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -382,6 +398,8 @@ A4 de etiquetas (`GenerarPdfEtiquetas`) y exporta el CSV del mailing. El detalle
 | `GET` | `/proveedores/{id}/situacion` · `/situacion/pdf` | permiso `compra.leer` | Ficha de situación del proveedor o acreedor y su impreso (T7e2a). |
 | `GET` | `/informes/riesgo-clientes` · `/riesgo-clientes/pdf` | permiso `informe.leer` | Informe de riesgo de clientes y su impreso (T7e2b). Parámetros: `comercial`, `zona` (id o `sin`), `tipo` (nombre o `sin`), `estados` (lista separada por comas), `soloVencido`, `soloLimite`, `soloBloqueados`, `bajas`, `riesgoMinimo`, `diasMinimo`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Estado`) y `orden` (`Consumo`, `Riesgo`, `Vencido`, `Antiguedad`, `Nombre`, `Codigo`). |
 | `GET` | `/informes/riesgo-clientes/csv` | permiso `datos.exportar` | El mismo informe en CSV (T7e2b). |
+| `GET` | `/informes/precios-compra` · `/precios-compra/pdf` | `informe.leer`, `producto.leer` y `compra.leer` | Precios de compra y su impreso (A5c). Parámetros: `dia`, `proveedor`, `familia` (id o `sin`), `texto`, `situacion` (`Todas`, `Suben`, `Bajan`, `HayMasBarato`, `Terminan`, `Antiguos`, `SinPrecio`, `ConPrecioFuturo`), `soloHabituales`, `incluirBajas`, `agrupar` (`Proveedor`, `Articulo`, `Familia`, `Ninguna`) y `orden` (`Articulo`, `Codigo`, `Precio`, `Variacion`, `Antiguedad`). |
+| `GET` | `/informes/precios-compra/csv` | `datos.exportar`, `producto.leer` y `compra.leer` | Los mismos precios en CSV con BOM, un tramo por fila (A5c). |
 | `GET` | `/informes/terceros` · `/terceros/pdf` | `informe.leer` y `cliente.leer` (clientes) o `compra.leer` (proveedores y acreedores) | Listado de terceros y su impreso (T7e3a). Parámetros: `clase` (`Clientes`, `Proveedores`, `Acreedores`, `ProveedoresYAcreedores`), `texto`, `comercial` y `zona` (id o `sin`), `tipo` (nombre o `sin`), `provincia`, `pais`, `cpDesde`, `cpHasta`, `altaDesde`, `altaHasta`, `estado` (`Alta`, `Baja`, `Todos`), `potenciales` (`Incluir`, `Solo`, `Excluir`), `tipoAcreedor`, `soloBloqueados`, `conEmail`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Provincia`, `Pais`) y `orden` (`Nombre`, `Codigo`, `CodigoPostal`, `Poblacion`). |
 | `GET` | `/informes/terceros/detalle/pdf` | los mismos | Detalle de datos: la ficha completa de cada tercero del listado (`unaPorPagina=true` para una por hoja; hasta 2.000). |
 | `GET` | `/informes/terceros/csv` | `datos.exportar` y el de ver esos terceros | El listado en CSV con BOM. Filtro `comunicaciones` (`Acepta`, `SinIndicar`, `Rechaza`, `NoRechaza`) en todas las rutas del listado (T7e3b). |
@@ -406,6 +424,9 @@ A4 de etiquetas (`GenerarPdfEtiquetas`) y exporta el CSV del mailing. El detalle
   como emisor, factura al 21 % que sigue F1) y `Modelo347CalculoTests` (390 con las casillas 60 y 61);
   integración `ReagpFiscalEndpointsTests` (5: 303 y 390 con sus CSV, libro de recibidas, SII, 111 y 190
   con la subclave H01 y catálogo de claves); React `informes.test.tsx` (+4).
+- **Precios de compra (A5c)**: unitarios `ImpresoPreciosCompraTests` y, en Catálogo, `ListasDePreciosProveedorTests`; integración
+  `PreciosCompraEndpointsTests` (comparación entre proveedores, cambio en bloque con redondeo y oferta en curso, tarifa en Excel y
+  en CSV, columnas indicadas a mano y exportar para volver a importar); React `precios-compra.test.tsx`.
 - **Actividad de terceros** (`ActividadTercerosTests`, `ActividadTercerosEndpointsTests`): ejercicio frente
   al anterior hasta el mismo día y completo, ejercicio pasado, 29 de febrero, pendiente de cualquier
   ejercicio, orden de las últimas facturas, anuladas sin pendiente, compras desde gastos y ejercicio fuera

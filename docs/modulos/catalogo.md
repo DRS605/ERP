@@ -311,6 +311,31 @@ La reposición añade un **proveedor recomendado** por fila (nunca uno de baja o
 igualdad gana el habitual; el que no tiene precio o plazo no puede ser el mejor. Sin proveedores con condiciones se recomienda
 el habitual al precio de compra de la ficha.
 
+### Cambiar muchos precios de compra a la vez (A5c)
+
+`TarifasDeCompra` pone precios nuevos en varios artículos. Las dos formas de hacerlo enseñan antes qué cambia
+(`previsualizar`, lo normal) y siguen las mismas reglas:
+
+- El precio nuevo empieza el día que se diga y el anterior queda en el histórico. Con fecha de fin es una **oferta**: al acabar
+  vuelve la tarifa.
+- **Una tarifa nueva no pisa la oferta en curso**: empieza el día siguiente a que acabe, y se calcula sobre la tarifa, no sobre la
+  oferta. Una oferta no puede empezar el mismo día que la tarifa sin fin que ya hay: ocuparía su sitio.
+- Se avisa si el artículo está de oferta o ya tiene puesto un precio posterior.
+- Si se pide (`costeFicha`), el precio de compra de la ficha pasa a ser el nuevo cuando el proveedor es el habitual y el precio
+  ya vale hoy.
+
+**Modificar en bloque** (`POST /precios-compra/modificar`): un porcentaje, un importe o los dos descuentos, en todos los tramos de
+las condiciones elegidas, redondeando si se quiere a múltiplos de 0,01 a 1 €.
+
+**Importar la tarifa del proveedor** (`POST /precios-compra/importar`): un Excel (.xlsx) o un CSV con las columnas que use el
+proveedor. `LectorTarifa` busca la fila de títulos aunque lleve antes un membrete, reconoce las columnas por su nombre y, si falta
+la del precio o la del código, pide que se indique (`mapa`). Entiende CSV en UTF-8 o en la codificación de Windows, comas
+decimales, símbolos de moneda y descuentos «40+5», y se salta los rótulos. Cada fila se busca por la referencia del proveedor, el
+código de barras y nuestro código, en ese orden; varias filas del mismo artículo son sus tramos por cantidad. Lo que el fichero
+no trae (descuentos, mínimo, plazo…) se conserva. De cada fila se dice si el precio sube, baja, sigue igual o es nuevo, si no se
+encuentra el artículo o qué está mal escrito, y se avisa si cambia más de un 50 % (suele venir en otra unidad). También se listan
+los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 filas.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -338,6 +363,8 @@ el habitual al precio de compra de la ficha.
 | `GET` · `PUT` · `DELETE` | `/unidades-medida/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar el código lo cambia en los artículos; solo se eliminan las propias sin uso. |
 | `GET` | `/unidades-medida/{id}/uso` | JWT + empresa | Artículos que la usan. |
 | `POST` | `/unidades-medida/{id}/baja` · `/reactivar` · `/restablecer` · `/unificar/{destinoId}` | permiso `producto.gestionar` | Baja, reactivar, volver a los datos estándar y juntar una repetida con otra. |
+| `POST` | `/precios-compra/modificar` | permiso `producto.gestionar` | Cambia los precios de compra de varios artículos (A5c): `condiciones`, `modo` (`Porcentaje`, `Importe`, `Descuentos`), `valor`, `valor2`, `desde`, `hasta`, `redondeo`, `costeFicha` y `previsualizar`. |
+| `POST` | `/precios-compra/importar` | permiso `producto.gestionar` | Lee la tarifa de un proveedor en Base64 (A5c): `proveedorId`, `nombre`, `contenidoBase64`, `mapa`, `desde`, `hasta`, `divisa`, `anadirNuevos`, `costeFicha` y `previsualizar`. |
 | `GET` | `/familias` | JWT + empresa | Familias en plano (con ruta completa y nivel). |
 | `GET` | `/familias/arbol` | JWT + empresa | Árbol de familias (subfamilias anidadas). |
 | `POST` | `/familias` | permiso `producto.gestionar` | Crea una familia o subfamilia. **201** |

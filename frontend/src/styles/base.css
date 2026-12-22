@@ -2665,3 +2665,107 @@ button.enlace {
 .resumen-pedidos .mal {
   grid-column: 1 / -1;
 }
+
+/* ----------------------------------------------------------- Precios de compra (A5c) */
+.clase-listado .opciones-riesgo {
+  margin-top: 0;
+}
+.situaciones-precio {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+.solo-movil.casilla {
+  display: none;
+}
+.precios-compra > .aviso {
+  margin: 0 0 12px;
+}
+.tabla-precios .marca-precio {
+  width: 28px;
+}
+.tabla-precios td {
+  vertical-align: top;
+}
+.linea-tramo {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.desde-tramo {
+  font-size: 12px;
+}
+.bien,
+.tabla-riesgo .detalle-cliente.bien {
+  color: var(--pos);
+}
+.tabla-riesgo .detalle-cliente.mal {
+  color: var(--warn);
+}
+.tabla-precios .enlace {
+  text-align: left;
+}
+.modo-precios {
+  margin-bottom: 12px;
+}
+.nota-precios {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.previo-precios {
+  max-height: 360px;
+  overflow: auto;
+}
+.previo-precios thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.previo-precios > .btn {
+  margin: 10px 0;
+}
+.opciones-tarifa {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+.opciones-tarifa .casilla {
+  margin: 0;
+}
+/* En el móvil, la casilla va junto al nombre y cada dato con el título de su columna; lo que lleva detalle, en varias líneas. */
+@media (max-width: 720px) {
+  [role="dialog"] .segmentado.separado {
+    flex-wrap: wrap;
+  }
+  .solo-movil.casilla {
+    display: inline-flex;
+    margin-right: auto;
+  }
+  .tabla-precios tr:has(> .marca-precio) {
+    grid-template-columns: 40px 1fr;
+    align-items: center;
+  }
+  .tabla-precios tr.fila-grupo {
+    padding: 0;
+  }
+  .tabla-precios tr > td[data-titulo] {
+    grid-column: 1 / -1;
+  }
+  .tabla-precios td[data-titulo],
+  .previo-precios td[data-titulo] {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: end;
+    align-items: baseline;
+    gap: 0 12px;
+    text-align: right;
+  }
+  .tabla-precios td[data-titulo]::before,
+  .previo-precios td[data-titulo]::before {
+    grid-row: 1 / span 6;
+  }
+}
+.columnas-tarifa {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 14px;
+}

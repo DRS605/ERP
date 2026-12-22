@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
+import { useIr } from "../lib/ruta";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
@@ -374,6 +375,13 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>
   ) : undefined;
 
+  const ir = useIr();
+  const acciones = editando && !editando.esAcreedor && ir ? (
+    <>
+      <button type="button" className="btn small terciario" onClick={() => ir(`/precios-compra?proveedor=${editando.id}`)}>Precios de compra</button>
+      {baja.acciones}
+    </>
+  ) : baja.acciones;
   const pestanas = [
     {
       id: "datos",
@@ -656,7 +664,7 @@ export function FichaProveedor({ proveedor, acreedor = false, tiposAcreedor: tip
 
   return (
     <>
-      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={baja.acciones}
+      <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={acciones}
         inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {baja.dialogo}
     </>

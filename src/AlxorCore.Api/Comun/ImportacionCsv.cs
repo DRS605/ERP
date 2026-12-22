@@ -9,11 +9,15 @@ public sealed record ImportarCsvPeticion(string Contenido, bool Previsualizar = 
 public static class ImportacionCsv
 {
     /// <summary>Interpreta un número admitiendo coma o punto decimal y símbolos como € o %.</summary>
-    public static decimal Numero(string? valor, decimal porDefecto = 0m)
+    public static decimal Numero(string? valor, decimal porDefecto = 0m) => TryNumero(valor, out var n) ? n : porDefecto;
+
+    /// <summary>Como <see cref="Numero"/>, pero dice si el texto es un número.</summary>
+    public static bool TryNumero(string? valor, out decimal numero)
     {
+        numero = 0m;
         if (string.IsNullOrWhiteSpace(valor))
         {
-            return porDefecto;
+            return false;
         }
 
         var limpio = valor.Replace("€", string.Empty, StringComparison.Ordinal)
@@ -23,7 +27,7 @@ public static class ImportacionCsv
             .Trim();
         if (limpio.Length == 0)
         {
-            return porDefecto;
+            return false;
         }
 
         // Normaliza coma/punto admitiendo ambas convenciones (español «1.234,56» e invariante «1234.56»,
@@ -57,7 +61,7 @@ public static class ImportacionCsv
         }
         // Un solo punto se deja como decimal invariante (p. ej. «0.80», «1234.56»).
 
-        return decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out var n) ? n : porDefecto;
+        return decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out numero);
     }
 
     /// <summary>Casilla de sí/no: «sí», «si», «s», «x», «1», «yes», «true» cuentan como sí.</summary>

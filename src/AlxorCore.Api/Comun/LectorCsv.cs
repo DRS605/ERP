@@ -61,6 +61,14 @@ public static class LectorCsv
         return filas;
     }
 
+    /// <summary>Todas las filas del contenido tal como vienen, sin tratar ninguna como cabecera. El separador es el de la fila con más columnas de las primeras.</summary>
+    public static IEnumerable<(int Numero, IReadOnlyList<string> Celdas)> Filas(string contenido)
+    {
+        var registros = DividirEnRegistros(contenido ?? string.Empty);
+        var separador = registros.Take(30).Select(r => (Separador: DetectarSeparador(r), Cuantas: ParsearLinea(r, DetectarSeparador(r)).Count)).DefaultIfEmpty((';', 0)).MaxBy(x => x.Item2).Item1;
+        return registros.Select((r, i) => (i + 1, (IReadOnlyList<string>)ParsearLinea(r, separador)));
+    }
+
     /// <summary>Normaliza un nombre de columna: minúsculas, sin acentos ni espacios sobrantes.</summary>
     public static string Normalizar(string texto) =>
         Nucleo.Comun.TextoPlano.SinAcentos((texto ?? string.Empty).Trim().ToLowerInvariant());

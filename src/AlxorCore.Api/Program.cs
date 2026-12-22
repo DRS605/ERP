@@ -275,6 +275,7 @@ app.MapearActividades();
 app.MapearParametros();
 app.MapearCargosDefecto();
 app.MapearCatalogo();
+app.MapearPreciosCompra();
 app.MapearCaracteristicas();
 app.MapearUnidadesMedida();
 app.MapearTiposIva();

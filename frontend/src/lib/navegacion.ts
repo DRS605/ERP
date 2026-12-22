@@ -80,7 +80,7 @@ export const AREAS: Area[] = [
       },
       { titulo: "Maestros", entradas: [e("/proveedores", "Proveedores"), e("/acreedores", "Acreedores"), e("/agricultores", "Agricultores")] },
       { titulo: "Planificación", entradas: [e("/aprovisionamiento", "Aprovisionamiento")] },
-      { titulo: "Análisis", entradas: [e("/listado-terceros?clase=Proveedores", "Listado de proveedores")] },
+      { titulo: "Análisis", entradas: [e("/precios-compra", "Precios de compra"), e("/listado-terceros?clase=Proveedores", "Listado de proveedores")] },
     ],
   },
   {

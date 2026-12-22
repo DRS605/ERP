@@ -79,7 +79,7 @@ public sealed class PrecioProveedor
     /// <summary>Lo que se paga con los descuentos, sin redondear.</summary>
     public decimal Neto => Precio * (1m - (Descuento / 100m)) * (1m - (Descuento2 / 100m));
 
-    internal DatosPrecioProveedor Datos => new(Desde, Precio, CantidadDesde, Hasta, Descuento, Descuento2, PvpRecomendado);
+    public DatosPrecioProveedor Datos => new(Desde, Precio, CantidadDesde, Hasta, Descuento, Descuento2, PvpRecomendado);
 
     internal bool Vale(DateOnly dia) => Desde <= dia && (Hasta is null || Hasta >= dia);
 
@@ -96,6 +96,8 @@ public sealed class PrecioProveedor
     }
 
     internal void CambiarCantidad(decimal cantidadDesde) => CantidadDesde = cantidadDesde;
+
+    internal void Multiplicar(decimal veces) => Precio = Redondeo.Precio(Precio * veces);
 }
 
 /// <summary>
@@ -333,6 +335,114 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
         return Resultado.Ok(true);
     }
 
+    /// <summary>
+    /// La lista de precios sobre la que se calcula una nueva que empieza <paramref name="desde"/>, y el día en que esa nueva puede
+    /// empezar. Sin <paramref name="hasta"/> es la tarifa: una oferta que valga ese día se respeta y la tarifa nueva empieza al
+    /// acabar. Si ese día no vale ninguna, la última que valió. Sin precios anteriores, vacía.
+    /// </summary>
+    public (DateOnly Desde, IReadOnlyList<PrecioProveedor> Precios) ListaAnterior(DateOnly desde, DateOnly? hasta)
+    {
+        var dia = desde;
+        var lista = ListaDe(dia);
+        while (hasta is null && lista.Count > 0 && lista[0].Hasta is { } fin)
+        {
+            dia = fin.AddDays(1);
+            lista = ListaDe(dia);
+        }
+
+        return (dia, lista.Count > 0 ? lista : Tramos(_precios.Where(p => p.Desde < dia).GroupBy(p => p.Desde).MaxBy(g => g.Key)));
+    }
+
+    /// <summary>El primer día posterior a ese en el que empieza otra lista de precios ya puesta. Null = ninguna.</summary>
+    public DateOnly? SiguienteLista(DateOnly dia) => _precios.Where(p => p.Desde > dia).Select(p => (DateOnly?)p.Desde).Min();
+
+    /// <summary>
+    /// Pone una lista de precios que empieza un día, con sus tramos por cantidad: la tarifa o, con fecha de fin, una oferta. Lo que
+    /// valía antes queda en el histórico. Una tarifa espera a que acabe la oferta en curso (<see cref="ListaAnterior"/>). Devuelve
+    /// el día en que empieza, o null si los precios son los que ya tenía.
+    /// </summary>
+    public Resultado<DateOnly?> PonerLista(DateOnly desde, DateOnly? hasta, IReadOnlyList<DatosPrecioProveedor> tramos, OrigenPrecioCompra origen, string? documento, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(tramos);
+        ArgumentNullException.ThrowIfNull(reloj);
+        var (inicio, anterior) = ListaAnterior(desde, hasta);
+        var nuevos = new List<DatosPrecioProveedor>();
+        foreach (var t in tramos)
+        {
+            var leido = Leer(t with { Desde = inicio, Hasta = hasta });
+            if (leido.EsFallo)
+            {
+                return Resultado.Fallo<DateOnly?>(leido.Error);
+            }
+
+            nuevos.Add(leido.Valor);
+        }
+
+        if (nuevos.Count == 0)
+        {
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.precio_no_valido", "Falta el precio del proveedor."));
+        }
+
+        if (nuevos.GroupBy(p => p.CantidadDesde).FirstOrDefault(g => g.Count() > 1) is { } repetido)
+        {
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.precio_repetido", $"Hay dos precios desde {repetido.Key:0.###} unidades."));
+        }
+
+        nuevos.Sort((a, b) => a.CantidadDesde.CompareTo(b.CantidadDesde));
+        if (anterior.Select(p => p.Datos with { Desde = inicio }).SequenceEqual(nuevos))
+        {
+            return Resultado.Ok<DateOnly?>(null);
+        }
+
+        var delDia = _precios.Where(p => p.Desde == inicio).ToList();
+        if (hasta is not null && delDia.Exists(p => p.Hasta is null))
+        {
+            // La oferta ocuparía el sitio de la tarifa, que ya no volvería al acabar.
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("proveedores.oferta_sobre_tarifa", $"Su tarifa empieza el mismo día, el {inicio:dd/MM/yyyy}: pon la oferta desde otro."));
+        }
+
+        _precios.RemoveAll(p => p.Desde == inicio && !nuevos.Exists(n => n.CantidadDesde == p.CantidadDesde));
+        foreach (var n in nuevos)
+        {
+            if (delDia.Find(p => p.CantidadDesde == n.CantidadDesde) is not { } actual)
+            {
+                _precios.Add(new PrecioProveedor(n, origen, documento, reloj.AhoraUtc));
+            }
+            else if (actual.Datos != n)
+            {
+                actual.Cambiar(n, origen, documento, reloj.AhoraUtc);
+            }
+        }
+
+        ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok<DateOnly?>(inicio);
+    }
+
+    /// <summary>
+    /// Pasa sus precios a otra unidad y cantidad sin cambiar lo que cuestan: 0,012 € la unidad son 12 € cada 1.000. Solo si es una
+    /// cantidad mayor, para no perder decimales. Devuelve si quedan en la pedida.
+    /// </summary>
+    public bool AmpliarUnidadPrecio(Producto articulo, string unidad, decimal por, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(articulo);
+        ArgumentNullException.ThrowIfNull(reloj);
+        var veces = por * (articulo.FactorDe(unidad) ?? 1m) / (PrecioPor * (articulo.FactorDe(UnidadPrecio) ?? 1m));
+        if (veces < 1m)
+        {
+            return false;
+        }
+
+        if (!Igual(UnidadPrecio, unidad) || PrecioPor != por)
+        {
+            _precios.ForEach(p => p.Multiplicar(veces));
+            UnidadPrecio = unidad;
+            PrecioPor = por;
+            ActualizadoEn = reloj.AhoraUtc;
+        }
+
+        return true;
+    }
+
     /// <summary>Anota una mercancía recibida, si no es anterior a la última. La cantidad y el precio van por unidad base.</summary>
     public void AnotarCompra(DateOnly fecha, decimal cantidad, decimal precio, string? documento)
     {
@@ -353,9 +463,14 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
     /// </summary>
     public PrecioProveedor? PrecioPara(DateOnly dia, decimal cantidadPedido)
     {
-        var tramos = _precios.Where(p => p.Vale(dia)).GroupBy(p => p.Desde).MaxBy(g => g.Key)?.OrderBy(p => p.CantidadDesde).ToList();
-        return tramos?.FindLast(p => p.CantidadDesde <= cantidadPedido) ?? tramos?[0];
+        var tramos = ListaDe(dia);
+        return tramos.FindLast(p => p.CantidadDesde <= cantidadPedido) ?? (tramos.Count > 0 ? tramos[0] : null);
     }
+
+    /// <summary>Los precios que valen un día, por tramos de menor a mayor cantidad. Vacía si ese día no tiene.</summary>
+    public List<PrecioProveedor> ListaDe(DateOnly dia) => Tramos(_precios.Where(p => p.Vale(dia)).GroupBy(p => p.Desde).MaxBy(g => g.Key));
+
+    private static List<PrecioProveedor> Tramos(IEnumerable<PrecioProveedor>? lista) => lista?.OrderBy(p => p.CantidadDesde).ToList() ?? [];
 
     /// <summary>
     /// Lo que cuesta una unidad base con ese precio, con descuentos y sin redondear, en su divisa.

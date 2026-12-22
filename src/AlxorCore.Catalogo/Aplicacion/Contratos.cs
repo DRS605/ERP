@@ -157,6 +157,9 @@ public interface IRepositorioProductos
     /// <summary>Los artículos con esos ids, para cambiarlos; los que no existen no salen.</summary>
     Task<IReadOnlyList<Producto>> PorVariosIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 
+    /// <summary>Los artículos con alguno de esos códigos (en mayúsculas) o de esas claves de código de barras, para cambiarlos.</summary>
+    Task<IReadOnlyList<Producto>> PorCodigosAsync(IReadOnlyCollection<string> codigos, IReadOnlyCollection<string> clavesBarras, CancellationToken ct = default);
+
     /// <summary>Cuáles de esos artículos tienen existencias en alguna empresa del grupo.</summary>
     Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 

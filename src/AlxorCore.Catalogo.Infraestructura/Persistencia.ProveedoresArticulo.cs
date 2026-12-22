@@ -66,6 +66,12 @@ internal sealed class RepositorioProveedoresArticulo : IRepositorioProveedoresAr
     public async Task<IReadOnlyList<ProveedorArticulo>> DeArticulosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
         productoIds.Count == 0 ? [] : await _contexto.ProveedoresArticulo.Where(p => productoIds.Contains(p.ProductoId)).ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<ProveedorArticulo>> DeProveedorAsync(Guid proveedorId, CancellationToken ct = default) =>
+        await _contexto.ProveedoresArticulo.Where(p => p.ProveedorId == proveedorId).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ProveedorArticulo>> ListarAsync(Guid? proveedorId = null, CancellationToken ct = default) =>
+        await _contexto.ProveedoresArticulo.AsNoTracking().Where(p => proveedorId == null || p.ProveedorId == proveedorId).ToListAsync(ct).ConfigureAwait(false);
+
     public void Agregar(ProveedorArticulo condiciones) => _contexto.ProveedoresArticulo.Add(condiciones);
 
     public void Eliminar(ProveedorArticulo condiciones) => _contexto.ProveedoresArticulo.Remove(condiciones);

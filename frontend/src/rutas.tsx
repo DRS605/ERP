@@ -64,6 +64,7 @@ import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
 import { Consolidacion } from "./pages/Consolidacion";
 import { Agro } from "./pages/Agro";
 import { Informes } from "./pages/Informes";
+import { PreciosCompra } from "./pages/PreciosCompra";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -111,6 +112,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/recuentos", element: <Recuentos /> },
   { path: "/caducidades", element: <Caducidades /> },
   { path: "/pedidos-compra", element: <PedidosCompra /> },
+  { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
   { path: "/aprovisionamiento", element: <Aprovisionamiento /> },
   { path: "/proyectos", element: <Proyectos /> },
