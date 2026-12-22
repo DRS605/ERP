@@ -1,5 +1,6 @@
 using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
@@ -82,8 +83,13 @@ public interface IRepositorioUbicacionesDefecto
     Task<IReadOnlyList<UbicacionDefectoDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
 }
 
-/// <summary>Stock de un lote (suma de existencias) con su caducidad, para avisos y FEFO.</summary>
-public sealed record LoteStockDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock);
+/// <summary>Stock de un lote (suma de existencias) con los datos de su ficha, para avisos y para saber cuál sale antes.</summary>
+/// <param name="LoteId">Null en lotes antiguos que no tienen ficha.</param>
+public sealed record LoteStockDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock, Guid? LoteId = null, DateOnly? Entrada = null,
+    DateOnly? FechaFabricacion = null, string? Origen = null, string? LoteProveedor = null, string? Observaciones = null);
+
+/// <summary>Las fechas de un lote que deciden si sale y cuándo.</summary>
+public sealed record FechasLote(DateOnly? Caducidad, DateOnly Entrada);
 
 public interface IRepositorioLotes
 {
@@ -97,8 +103,11 @@ public interface IRepositorioLotes
     /// </summary>
     Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, CancellationToken ct = default);
 
-    /// <summary>Caducidad de cada lote de un artículo (por código de lote; null si el lote no caduca).</summary>
-    Task<IReadOnlyDictionary<string, DateOnly?>> CaducidadesAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
+    /// <summary>Caducidad y entrada de cada lote de un artículo, por código de lote.</summary>
+    Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
+
+    /// <summary>La ficha de un lote por su identificador, para corregirla.</summary>
+    Task<Lote?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 }
 
 public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
@@ -107,7 +116,10 @@ public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
 public sealed record CrearAlmacenComando(string Codigo, string Nombre, bool EsCompartido = false);
 public sealed record CompartirAlmacenComando(bool Compartido);
 public sealed record CrearUbicacionComando(Guid AlmacenId, string Codigo, string? Nombre = null);
-public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null, Guid? PartidaId = null);
+/// <param name="Lote">Lote (o número de serie) del movimiento.</param>
+/// <param name="Lotes">En una entrada, varios lotes en vez de uno: tienen que sumar la cantidad. Con números de serie, uno por unidad.</param>
+public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null, Guid? PartidaId = null,
+    DateOnly? FechaFabricacion = null, string? LoteProveedor = null, Guid? ProveedorId = null, IReadOnlyList<LoteEntrada>? Lotes = null);
 public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null);
 
 public sealed record UbicacionDefectoComando(Guid ProductoId, Guid AlmacenId, Guid UbicacionId, Guid? ProveedorId = null);
@@ -194,32 +206,14 @@ public sealed class MovimientosInventario
 {
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
-    private readonly IRepositorioLotes _lotes;
+    private readonly EntradasStock _entradas;
+    private readonly StockPorLotes _stock;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, EntradasStock entradas, StockPorLotes stock, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _existencias = existencias; _movimientos = movimientos; _lotes = lotes; _unidad = unidad; _reloj = reloj;
-    }
-
-    /// <summary>Da de alta el lote (o completa su caducidad/origen) cuando una entrada trae lote.</summary>
-    private async Task RegistrarLoteAsync(Guid empresaId, Guid productoId, string? lote, DateOnly? caducidad, string? origen, Guid? partidaId, DateOnly fecha, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(lote))
-        {
-            return;
-        }
-
-        var existente = await _lotes.ObtenerAsync(empresaId, productoId, lote.Trim(), ct).ConfigureAwait(false);
-        if (existente is null)
-        {
-            _lotes.Agregar(Lote.Nuevo(empresaId, productoId, lote.Trim(), caducidad, origen, fecha, _reloj, partidaId));
-        }
-        else
-        {
-            existente.Completar(caducidad, origen, partidaId);
-        }
+        _existencias = existencias; _movimientos = movimientos; _entradas = entradas; _stock = stock; _unidad = unidad; _reloj = reloj;
     }
 
     private async Task<Existencia> ObtenerOCrearAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, CancellationToken ct)
@@ -234,22 +228,26 @@ public sealed class MovimientosInventario
         return e;
     }
 
+    /// <summary>
+    /// Entrada de mercancía, con uno o varios lotes. Un artículo que va por lote no entra sin él, y la caducidad que no se
+    /// indica sale de su vida útil (véase <see cref="EntradasStock"/>).
+    /// </summary>
     public async Task<Resultado<ExistenciaDto>> EntradaAsync(Guid empresaId, MovimientoComando c, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(c);
-        if (c.Cantidad <= 0m)
+        IReadOnlyList<LoteEntrada>? lotes = c.Lotes is { Count: > 0 } ? c.Lotes
+            : Limpio(c.Lote) is { } unico ? [new LoteEntrada(unico, null, c.Caducidad, c.FechaFabricacion, c.LoteProveedor)] : null;
+        var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(c.ProductoId, c.AlmacenId, c.Cantidad, TipoMovimientoInventario.Entrada, c.Fecha ?? Hoy(),
+            c.Motivo, c.Referencia, c.UbicacionId, lotes, c.CosteUnitario, c.Origen, c.PartidaId, c.ProveedorId), ct).ConfigureAwait(false);
+        if (entrada.EsFallo)
         {
-            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
+            return Resultado.Fallo<ExistenciaDto>(entrada.Error);
         }
 
-        var e = await ObtenerOCrearAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
-        e.Aumentar(c.Cantidad);
-        var fecha = c.Fecha ?? Hoy();
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
-            TipoMovimientoInventario.Entrada, c.Cantidad, fecha, c.Motivo, c.Referencia, _reloj, c.Lote, c.CosteUnitario));
-        await RegistrarLoteAsync(empresaId, c.ProductoId, c.Lote, c.Caducidad, c.Origen, c.PartidaId, fecha, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(new ExistenciaDto(e.ProductoId, e.AlmacenId, string.Empty, e.UbicacionId, null, e.Cantidad, e.Lote));
+        var tocadas = entrada.Valor;
+        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, c.UbicacionId, null, tocadas.Sum(e => e.Cantidad),
+            tocadas is [var sola] ? sola.Lote : null));
     }
 
     public async Task<Resultado<ExistenciaDto>> SalidaAsync(Guid empresaId, MovimientoComando c, CancellationToken ct = default)
@@ -260,16 +258,11 @@ public sealed class MovimientosInventario
             return Resultado.Fallo<ExistenciaDto>(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
         }
 
+        c = c with { Lote = Limpio(c.Lote) };
         var e = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
-        if (e is null)
+        if (e is null || e.Disminuir(c.Cantidad).EsFallo)
         {
-            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("existencia.insuficiente", "No hay stock de ese artículo en el almacén."));
-        }
-
-        var dis = e.Disminuir(c.Cantidad);
-        if (dis.EsFallo)
-        {
-            return Resultado.Fallo<ExistenciaDto>(dis.Error);
+            return Resultado.Fallo<ExistenciaDto>(await SinStockAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, e, ct).ConfigureAwait(false));
         }
 
         _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
@@ -287,13 +280,21 @@ public sealed class MovimientosInventario
             return Resultado.Fallo<ExistenciaDto>(Error.Validacion("inventario.cantidad_invalida", "La cantidad contada no puede ser negativa."));
         }
 
-        var e = await ObtenerOCrearAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
+        c = c with { Lote = Limpio(c.Lote) };
+        var fecha = c.Fecha ?? Hoy();
+        var habia = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
+        if (await _entradas.AdmitirRecuentoAsync(empresaId, c.ProductoId, c.Lote, c.Cantidad, habia?.Cantidad ?? 0m, fecha, ct).ConfigureAwait(false) is { } noAdmitido)
+        {
+            return Resultado.Fallo<ExistenciaDto>(noAdmitido);
+        }
+
+        var e = habia ?? await ObtenerOCrearAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
         var diferencia = Math.Round(c.Cantidad - e.Cantidad, 3, MidpointRounding.AwayFromZero);
         e.Fijar(c.Cantidad);
         if (diferencia != 0m)
         {
             _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
-                TipoMovimientoInventario.Ajuste, diferencia, c.Fecha ?? Hoy(), c.Motivo ?? "Recuento", c.Referencia, _reloj, c.Lote));
+                TipoMovimientoInventario.Ajuste, diferencia, fecha, c.Motivo ?? "Recuento", c.Referencia, _reloj, c.Lote));
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -308,16 +309,11 @@ public sealed class MovimientosInventario
             return Resultado.Fallo(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
         }
 
+        c = c with { Lote = Limpio(c.Lote) };
         var origen = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, ct).ConfigureAwait(false);
-        if (origen is null)
+        if (origen is null || origen.Disminuir(c.Cantidad).EsFallo)
         {
-            return Resultado.Fallo(Error.Validacion("existencia.insuficiente", "No hay stock en el origen."));
-        }
-
-        var dis = origen.Disminuir(c.Cantidad);
-        if (dis.EsFallo)
-        {
-            return Resultado.Fallo(dis.Error);
+            return Resultado.Fallo(await SinStockAsync(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, origen, ct).ConfigureAwait(false));
         }
 
         var destino = await ObtenerOCrearAsync(empresaId, c.ProductoId, c.AlmacenDestinoId, c.UbicacionDestinoId, c.Lote, ct).ConfigureAwait(false);
@@ -329,6 +325,36 @@ public sealed class MovimientosInventario
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
+
+    /// <summary>
+    /// Un movimiento a mano sale de un hueco concreto (almacén, ubicación y lote). Si ahí no hay bastante, el mensaje dice
+    /// dónde lo hay: casi siempre es que falta indicar el lote o la ubicación.
+    /// </summary>
+    private async Task<Error> SinStockAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, Existencia? e, CancellationToken ct)
+    {
+        const int Maximo = 5;
+        var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var otros = stock.Huecos.Where(h => h.AlmacenId == almacenId && h.Cantidad > 0m
+            && !(h.UbicacionId == ubicacionId && string.Equals(h.Lote, lote, StringComparison.Ordinal))).ToList();
+        var texto = $"No hay stock suficiente de «{stock.Articulo.Nombre}»{(lote is null ? string.Empty : $" del lote «{lote}»")} (disponible {(e?.Cantidad ?? 0m).EnEspanol()}).";
+        if (otros.Count > 0)
+        {
+            texto += " En ese almacén hay " + string.Join(", ", ReglaReparto.Ordenar(otros, stock.Articulo.Lotes.SalePrimero).Take(Maximo).Select(Hueco))
+                + (otros.Count > Maximo ? $" y {otros.Count - Maximo} más" : string.Empty) + ".";
+        }
+
+        return Error.Validacion("existencia.insuficiente", texto);
+
+        static string Hueco(HuecoStock h) => h.Cantidad.EnEspanol() + (h.Lote, h.UbicacionCodigo) switch
+        {
+            ({ } l, { } u) => $" del lote «{l}» en {u}",
+            ({ } l, null) => $" del lote «{l}»",
+            (null, { } u) => $" en {u}",
+            _ => " sin lote ni ubicación",
+        };
+    }
+
+    private static string? Limpio(string? lote) => string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
 
     private DateOnly Hoy() => _reloj.Hoy;
 }
@@ -404,68 +430,116 @@ public sealed class TrazabilidadLote
         var existencias = await _existencias.ListarPorLoteAsync(empresaId, productoId, lote, ct).ConfigureAwait(false);
         var movimientos = await _movimientos.ListarPorLoteAsync(empresaId, productoId, lote, ct).ConfigureAwait(false);
         var ficha = await _lotes.ObtenerAsync(empresaId, productoId, lote, ct).ConfigureAwait(false);
-        var detalle = ficha is null ? null : new LoteDetalleDto(ficha.ProductoId, ficha.Codigo, ficha.Caducidad, ficha.Origen, ficha.PartidaId, ficha.FechaAlta);
+        var detalle = ficha is null ? null : LoteDetalleDto.Desde(ficha);
         return new TrazabilidadDto(lote, detalle, existencias, movimientos);
     }
 }
 
 /// <summary>Ficha de un lote: caducidad, origen y partida de campo (paso atrás de la trazabilidad).</summary>
-public sealed record LoteDetalleDto(Guid ProductoId, string Codigo, DateOnly? Caducidad, string? Origen, Guid? PartidaId, DateOnly FechaAlta);
+public sealed record LoteDetalleDto(Guid ProductoId, string Codigo, DateOnly? Caducidad, string? Origen, Guid? PartidaId, DateOnly FechaAlta,
+    Guid Id, DateOnly? FechaFabricacion, Guid? ProveedorId, string? LoteProveedor, string? Observaciones)
+{
+    public static LoteDetalleDto Desde(Lote l)
+    {
+        ArgumentNullException.ThrowIfNull(l);
+        return new LoteDetalleDto(l.ProductoId, l.Codigo, l.Caducidad, l.Origen, l.PartidaId, l.FechaAlta, l.Id, l.FechaFabricacion, l.ProveedorId, l.LoteProveedor, l.Observaciones);
+    }
+}
+
+/// <summary>Los datos de un lote que se corrigen a mano. Lo que llega vacío se queda vacío.</summary>
+public sealed record CorregirLoteComando(DateOnly? Caducidad, DateOnly? FechaFabricacion = null, string? LoteProveedor = null, string? Observaciones = null);
 
 /// <summary>Resultado de una consulta de trazabilidad: ficha del lote, existencias actuales e historial.</summary>
 public sealed record TrazabilidadDto(string Lote, LoteDetalleDto? Detalle, IReadOnlyList<ExistenciaDto> Existencias, IReadOnlyList<MovimientoDto> Movimientos);
 
-/// <summary>Un lote próximo a caducar (o ya caducado) con existencias.</summary>
-public sealed record CaducidadDto(Guid ProductoId, string Lote, DateOnly? Caducidad, int? DiasParaCaducar, bool Caducado, decimal Stock);
+/// <summary>Un lote con existencias que caduca pronto, ya ha caducado o ya no se puede servir.</summary>
+/// <param name="DiasMinimosVida">Días que le tienen que quedar para servirlo, según la ficha del artículo.</param>
+/// <param name="Servible">Si se le puede servir hoy a un cliente. Un lote puede no servirse ya aunque le falten semanas para caducar.</param>
+/// <param name="LoteId">Para corregir sus datos. Null en lotes antiguos que no tienen ficha.</param>
+public sealed record CaducidadDto(Guid ProductoId, string Lote, DateOnly? Caducidad, int? DiasParaCaducar, bool Caducado, decimal Stock,
+    Guid? LoteId = null, int? DiasMinimosVida = null, bool Servible = true, DateOnly? FechaFabricacion = null, string? Origen = null,
+    string? LoteProveedor = null, string? Observaciones = null);
 
-/// <summary>Lote recomendado para servir según FEFO (First Expired, First Out).</summary>
+/// <summary>Un lote de un artículo, en el orden en que sale.</summary>
 /// <param name="Caducado">El lote ya caducó: no se sirve y va al final de la lista.</param>
-public sealed record FefoDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock, bool Caducado = false);
+/// <param name="Servible">Si se le puede servir hoy a un cliente: ni caducado ni con menos vida de la que pide la ficha del artículo.</param>
+public sealed record FefoDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock, bool Caducado = false, bool Servible = true, DateOnly? Entrada = null);
 
 /// <summary>
-/// Gestión de lotes: avisos de caducidad y selección FEFO (antes sale lo que antes caduca). Reproduce,
-/// en limpio, lo que un ERP agroalimentario necesita para cumplir la trazabilidad y no tirar género.
+/// Gestión de lotes: avisos de caducidad, qué lote sale antes y corrección de su ficha. Reproduce, en limpio, lo que un ERP
+/// agroalimentario necesita para cumplir la trazabilidad y no tirar género.
 /// </summary>
 public sealed class GestionLotes
 {
     private readonly IRepositorioLotes _lotes;
+    private readonly IConsultaArticulosInventario _articulos;
+    private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public GestionLotes(IRepositorioLotes lotes, IReloj reloj)
+    public GestionLotes(IRepositorioLotes lotes, IConsultaArticulosInventario articulos, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _lotes = lotes; _reloj = reloj;
+        _lotes = lotes; _articulos = articulos; _unidad = unidad; _reloj = reloj;
     }
 
-    private DateOnly Hoy() => _reloj.Hoy;
-
-    /// <summary>Lotes con stock que caducan en los próximos <paramref name="dias"/> días (incluye los ya caducados).</summary>
+    /// <summary>
+    /// Lotes con stock que caducan en los próximos <paramref name="dias"/> días, los ya caducados y los que, sin llegar a esa
+    /// fecha, tienen menos vida de la que hay que servir.
+    /// </summary>
     public async Task<IReadOnlyList<CaducidadDto>> CaducidadesAsync(Guid empresaId, int dias, CancellationToken ct = default)
     {
-        var hoy = Hoy();
-        var hasta = hoy.AddDays(Math.Max(0, dias));
-        var filas = await _lotes.ListarConStockAsync(empresaId, null, null, hasta, ct).ConfigureAwait(false);
+        var hoy = _reloj.Hoy;
+        var hasta = hoy.AddDays(Math.Clamp(dias, 0, 36500));
+        var filas = await _lotes.ListarConStockAsync(empresaId, null, null, DateOnly.MaxValue, ct).ConfigureAwait(false);
+        var articulos = await _articulos.PorIdsAsync(filas.Select(f => f.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false);
         return filas
-            .Select(f => new CaducidadDto(
-                f.ProductoId, f.Lote, f.Caducidad,
-                f.Caducidad is { } c ? c.DayNumber - hoy.DayNumber : null,
-                f.Caducidad is { } cad && cad < hoy,
-                f.Stock))
+            .Select(f =>
+            {
+                var reglas = articulos.GetValueOrDefault(f.ProductoId)?.Lotes ?? new LotesArticulo();
+                var criterio = CriterioSalida.De(reglas, QueLotes.ParaServir, hoy);
+                var hueco = Hueco(f);
+                return new CaducidadDto(f.ProductoId, f.Lote, f.Caducidad, f.Caducidad is { } c ? c.DayNumber - hoy.DayNumber : null, criterio.Caducado(hueco), f.Stock,
+                    f.LoteId, reglas.DiasMinimosVida, criterio.Sale(hueco), f.FechaFabricacion, f.Origen, f.LoteProveedor, f.Observaciones);
+            })
+            .Where(f => f.Caducidad <= hasta || !f.Servible)
             .ToList();
     }
 
     /// <summary>
-    /// Lotes con stock de un artículo ordenados por caducidad (FEFO). El primero es el que debe salir.
-    /// Los ya caducados van al final, marcados: no se sirven.
+    /// Lotes con stock de un artículo en el orden en que salen (por caducidad o por antigüedad, según su ficha). El primero es
+    /// el que debe salir. Los que ya no se sirven, por caducados o por quedarles poca vida, van al final.
     /// </summary>
     public async Task<IReadOnlyList<FefoDto>> FefoAsync(Guid empresaId, Guid productoId, Guid? almacenId, CancellationToken ct = default)
     {
-        var hoy = Hoy();
         var filas = await _lotes.ListarConStockAsync(empresaId, productoId, almacenId, null, ct).ConfigureAwait(false);
-        return filas
-            .Select(f => new FefoDto(f.ProductoId, f.Lote, f.Caducidad, f.Stock, f.Caducidad is { } c && c < hoy))
-            .OrderBy(f => f.Caducado) // estable: dentro de cada grupo se mantiene el orden por caducidad
+        var articulo = await _articulos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
+        var criterio = CriterioSalida.De(articulo.Lotes, QueLotes.ParaServir, _reloj.Hoy);
+        return ReglaReparto.Ordenar(filas.Select(Hueco), criterio.SalePrimero)
+            .Select(h => new FefoDto(productoId, h.Lote!, h.Caducidad, h.Cantidad, criterio.Caducado(h), criterio.Sale(h), h.Entrada))
+            .OrderBy(f => f.Servible ? 0 : f.Caducado ? 2 : 1) // estable: dentro de cada grupo se mantiene el orden de salida
             .ToList();
     }
+
+    /// <summary>Corrige la caducidad y los demás datos de un lote que se registraron mal.</summary>
+    public async Task<Resultado<LoteDetalleDto>> CorregirAsync(Guid empresaId, Guid id, CorregirLoteComando c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var lote = await _lotes.ObtenerPorIdAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (lote is null)
+        {
+            return Resultado.Fallo<LoteDetalleDto>(Error.NoEncontrado("lote.no_encontrado", "El lote no existe."));
+        }
+
+        var corregido = lote.Corregir(c.Caducidad, c.FechaFabricacion, c.LoteProveedor, c.Observaciones);
+        if (corregido.EsFallo)
+        {
+            return Resultado.Fallo<LoteDetalleDto>(corregido.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(LoteDetalleDto.Desde(lote));
+    }
+
+    private static HuecoStock Hueco(LoteStockDto f) => new(Guid.Empty, null, null, f.Lote, f.Caducidad, f.Stock, f.Entrada);
 }
 
 /// <summary>Línea del informe de valoración de existencias.</summary>
@@ -490,24 +564,30 @@ public interface IConsultaComposicion
     Task<IReadOnlyList<(Guid ComponenteId, decimal Cantidad)>?> ObtenerComponentesAsync(Guid productoId, CancellationToken ct = default);
 }
 
-public sealed record MontajeComando(Guid ProductoId, decimal Cantidad, Guid AlmacenId, Guid? UbicacionId = null, string? Lote = null, DateOnly? Fecha = null);
+/// <param name="Lote">Lote en que entra lo fabricado. Obligatorio si el artículo va por lote.</param>
+/// <param name="Lotes">Varios lotes en vez de uno, o los números de serie de las unidades.</param>
+/// <param name="Referencia">Número de la orden de fabricación, si la hay: va en los movimientos.</param>
+public sealed record MontajeComando(Guid ProductoId, decimal Cantidad, Guid AlmacenId, Guid? UbicacionId = null, string? Lote = null, DateOnly? Fecha = null,
+    DateOnly? Caducidad = null, IReadOnlyList<LoteEntrada>? Lotes = null, string? Referencia = null);
 
 /// <summary>
 /// Monta (fabrica) unidades de un artículo compuesto: consume del almacén los componentes de su lista
 /// de materiales y da entrada del artículo compuesto. Operación atómica (una sola unidad de trabajo).
-/// Es el germen del futuro módulo de producción.
+/// Los componentes salen de donde estén (ubicación y lote) según las reglas de cada uno, sin gastar lo caducado.
 /// </summary>
 public sealed class MontajeArticulo
 {
-    private readonly IRepositorioExistencias _existencias;
-    private readonly IRepositorioMovimientos _movimientos;
+    private readonly SalidasStock _salidas;
+    private readonly EntradasStock _entradas;
     private readonly IConsultaComposicion _composicion;
+    private readonly IConsultaArticulosInventario _articulos;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public MontajeArticulo(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IConsultaComposicion composicion, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    public MontajeArticulo(SalidasStock salidas, EntradasStock entradas, IConsultaComposicion composicion, IConsultaArticulosInventario articulos,
+        IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _existencias = existencias; _movimientos = movimientos; _composicion = composicion; _unidad = unidad; _reloj = reloj;
+        _salidas = salidas; _entradas = entradas; _composicion = composicion; _articulos = articulos; _unidad = unidad; _reloj = reloj;
     }
 
     public async Task<Resultado<ExistenciaDto>> EjecutarAsync(Guid empresaId, MontajeComando c, CancellationToken ct = default)
@@ -524,42 +604,34 @@ public sealed class MontajeArticulo
             return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.no_compuesto", "El artículo no tiene lista de materiales (no es compuesto)."));
         }
 
-        var fecha = c.Fecha ?? _reloj.Hoy;
-
         // 1) Consumir los componentes del almacén (sin guardar hasta validarlos todos).
+        var fecha = c.Fecha ?? _reloj.Hoy;
         foreach (var (componenteId, cantidadPorUnidad) in componentes)
         {
-            var requerido = Math.Round(cantidadPorUnidad * c.Cantidad, 3, MidpointRounding.AwayFromZero);
-            var existencia = await _existencias.ObtenerAsync(empresaId, componenteId, c.AlmacenId, null, null, ct).ConfigureAwait(false);
-            if (existencia is null)
+            var consumo = await _salidas.SacarAsync(empresaId, new OrdenSalida(componenteId, cantidadPorUnidad * c.Cantidad, TipoMovimientoInventario.Salida,
+                "Montaje", c.Referencia, c.AlmacenId, Fecha: fecha, Lotes: QueLotes.SinCaducar), ct).ConfigureAwait(false);
+            if (consumo.EsFallo)
             {
-                return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.sin_componente", "No hay stock suficiente de algún componente en el almacén."));
+                var componente = await _articulos.ObtenerAsync(componenteId, ct).ConfigureAwait(false);
+                return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.sin_componente", $"Falta «{componente.Nombre}» en el almacén. {consumo.Error.Mensaje}"));
             }
-
-            var dis = existencia.Disminuir(requerido);
-            if (dis.EsFallo)
-            {
-                return Resultado.Fallo<ExistenciaDto>(dis.Error);
-            }
-
-            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, componenteId, c.AlmacenId, null,
-                TipoMovimientoInventario.Salida, -requerido, fecha, "Montaje", null, _reloj));
         }
 
-        // 2) Producir el artículo compuesto.
-        var destino = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
-        if (destino is null)
+        // 2) Producir el artículo compuesto, fabricado ese día.
+        IReadOnlyList<LoteEntrada>? lotes = c.Lotes is { Count: > 0 } ? c.Lotes
+            : string.IsNullOrWhiteSpace(c.Lote) ? null : [new LoteEntrada(c.Lote, null, c.Caducidad)];
+        lotes = lotes?.Select(l => l.FechaFabricacion is null ? l with { FechaFabricacion = fecha } : l).ToList();
+        var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(c.ProductoId, c.AlmacenId, c.Cantidad, TipoMovimientoInventario.Entrada, fecha,
+            "Montaje", c.Referencia, c.UbicacionId, lotes, Origen: c.Referencia is null ? "Fabricación propia" : $"Fabricación {c.Referencia}"), ct).ConfigureAwait(false);
+        if (entrada.EsFallo)
         {
-            destino = Existencia.Nueva(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote);
-            _existencias.Agregar(destino);
+            return Resultado.Fallo<ExistenciaDto>(entrada.Error);
         }
-
-        destino.Aumentar(c.Cantidad);
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId,
-            TipoMovimientoInventario.Entrada, c.Cantidad, fecha, "Montaje", null, _reloj, c.Lote));
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(new ExistenciaDto(destino.ProductoId, destino.AlmacenId, string.Empty, destino.UbicacionId, null, destino.Cantidad, destino.Lote));
+        var tocadas = entrada.Valor;
+        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, c.UbicacionId, null, tocadas.Sum(e => e.Cantidad),
+            tocadas is [var sola] ? sola.Lote : null));
     }
 }
 
@@ -738,16 +810,16 @@ public sealed class ClasificarPartida
 {
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
-    private readonly IRepositorioLotes _lotes;
+    private readonly EntradasStock _entradas;
     private readonly IRepositorioPartidas _partidas;
     private readonly IRepositorioClasificaciones _clasificaciones;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public ClasificarPartida(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes,
+    public ClasificarPartida(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, EntradasStock entradas,
         IRepositorioPartidas partidas, IRepositorioClasificaciones clasificaciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _existencias = existencias; _movimientos = movimientos; _lotes = lotes;
+        _existencias = existencias; _movimientos = movimientos; _entradas = entradas;
         _partidas = partidas; _clasificaciones = clasificaciones; _unidad = unidad; _reloj = reloj;
     }
 
@@ -790,25 +862,12 @@ public sealed class ClasificarPartida
             var almacenDestino = s.AlmacenDestinoId ?? c.AlmacenId;
             var lote = string.IsNullOrWhiteSpace(s.LoteDestino) ? partida.Codigo : s.LoteDestino.Trim();
 
-            var destino = await _existencias.ObtenerAsync(empresaId, s.ProductoDestinoId, almacenDestino, null, lote, ct).ConfigureAwait(false);
-            if (destino is null)
+            var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(s.ProductoDestinoId, almacenDestino, s.Cantidad, TipoMovimientoInventario.Entrada, fecha,
+                "Clasificación" + (s.Categoria is null ? null : " · " + s.Categoria), partida.Codigo, Lotes: [new LoteEntrada(lote)],
+                Origen: $"Clasificación partida {partida.Codigo}", PartidaId: c.PartidaId), ct).ConfigureAwait(false);
+            if (entrada.EsFallo)
             {
-                destino = Existencia.Nueva(empresaId, s.ProductoDestinoId, almacenDestino, null, lote);
-                _existencias.Agregar(destino);
-            }
-
-            destino.Aumentar(s.Cantidad);
-            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, s.ProductoDestinoId, almacenDestino, null,
-                TipoMovimientoInventario.Entrada, s.Cantidad, fecha, "Clasificación" + (s.Categoria is null ? null : " · " + s.Categoria), partida.Codigo, _reloj, lote));
-
-            var fichaLote = await _lotes.ObtenerAsync(empresaId, s.ProductoDestinoId, lote, ct).ConfigureAwait(false);
-            if (fichaLote is null)
-            {
-                _lotes.Agregar(Lote.Nuevo(empresaId, s.ProductoDestinoId, lote, null, $"Clasificación partida {partida.Codigo}", fecha, _reloj, c.PartidaId));
-            }
-            else
-            {
-                fichaLote.Completar(null, $"Clasificación partida {partida.Codigo}", c.PartidaId);
+                return Resultado.Fallo<ClasificacionDto>(entrada.Error);
             }
         }
 
@@ -1020,33 +1079,33 @@ public sealed class GestionRecuentos
             r.Lineas.Count, r.Lineas.Count(l => l.Contada), Math.Round(r.Lineas.Sum(l => l.Diferencia), 3, MidpointRounding.AwayFromZero), detalle);
 }
 
-// ============================================================================ Picking por ubicación (FEFO)
+// ============================================================================ Picking por ubicación y lote
 public sealed record LineaPickingDto(Guid? UbicacionId, string? UbicacionCodigo, string? Lote, DateOnly? Caducidad, decimal Cantidad);
 
 /// <param name="Caducado">Stock del almacén en lotes caducados: el plan no lo usa.</param>
+/// <param name="ConPocaVida">Stock en lotes a los que les quedan menos días de los que hay que servir: el plan tampoco lo usa.</param>
 public sealed record PickingPlanDto(Guid ProductoId, Guid AlmacenId, decimal Solicitado, decimal Asignado, decimal Falta,
-    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado = 0m);
+    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado = 0m, decimal ConPocaVida = 0m);
 
 public sealed record PickingComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, string? Referencia = null);
 
 /// <summary>
-/// Planifica y ejecuta el picking de un artículo en un almacén siguiendo FEFO (sale antes lo que antes
-/// caduca). Dice de qué ubicación y lote coger cada unidad, repartiendo la cantidad pedida entre las
-/// existencias disponibles por orden de caducidad (y luego de ubicación). Evita que el operario busque
-/// a mano y que salga mercancía nueva dejando caducar la vieja.
+/// Planifica y ejecuta el picking de un artículo en un almacén según sus reglas (sale antes lo que antes caduca o lo que
+/// antes entró). Dice de qué ubicación y lote coger cada unidad, repartiendo la cantidad pedida entre las existencias que se
+/// pueden servir. Evita que el operario busque a mano y que salga mercancía nueva dejando caducar la vieja.
 /// </summary>
 public sealed class PlanificacionPicking
 {
     private readonly IRepositorioExistencias _existencias;
-    private readonly IRepositorioLotes _lotes;
+    private readonly StockPorLotes _stock;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public PlanificacionPicking(IRepositorioExistencias existencias, IRepositorioLotes lotes, IRepositorioMovimientos movimientos,
+    public PlanificacionPicking(IRepositorioExistencias existencias, StockPorLotes stock, IRepositorioMovimientos movimientos,
         IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _existencias = existencias; _lotes = lotes; _movimientos = movimientos; _unidad = unidad; _reloj = reloj;
+        _existencias = existencias; _stock = stock; _movimientos = movimientos; _unidad = unidad; _reloj = reloj;
     }
 
     private DateOnly Hoy() => _reloj.Hoy;
@@ -1059,10 +1118,10 @@ public sealed class PlanificacionPicking
             return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.cantidad_invalida", "La cantidad a preparar debe ser mayor que cero."));
         }
 
-        var (lineas, caducado) = await ConstruirAsync(empresaId, productoId, almacenId, cantidad, ct).ConfigureAwait(false);
+        var (lineas, fuera) = await ConstruirAsync(empresaId, productoId, almacenId, cantidad, ct).ConfigureAwait(false);
         var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
         var falta = Math.Round(Math.Max(0m, cantidad - asignado), 3, MidpointRounding.AwayFromZero);
-        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas, caducado));
+        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas, fuera.Caducado, fuera.ConPocaVida));
     }
 
     /// <summary>Ejecuta el picking: genera la salida de stock de cada ubicación/lote del plan.</summary>
@@ -1074,13 +1133,12 @@ public sealed class PlanificacionPicking
             return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.cantidad_invalida", "La cantidad a preparar debe ser mayor que cero."));
         }
 
-        var (lineas, caducado) = await ConstruirAsync(empresaId, c.ProductoId, c.AlmacenId, c.Cantidad, ct).ConfigureAwait(false);
+        var (lineas, fuera) = await ConstruirAsync(empresaId, c.ProductoId, c.AlmacenId, c.Cantidad, ct).ConfigureAwait(false);
         var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
         if (asignado < c.Cantidad)
         {
-            var nota = caducado > 0m ? $" (más {caducado} en lotes caducados, que no se sirven)" : "";
             return Resultado.Fallo<PickingPlanDto>(Error.Validacion("picking.stock_insuficiente",
-                $"No hay stock suficiente: se piden {c.Cantidad} y solo hay {asignado} disponibles en el almacén{nota}."));
+                $"No hay stock suficiente en el almacén: se piden {c.Cantidad.EnEspanol()} (disponible {asignado.EnEspanol()}{fuera.Nota})."));
         }
 
         foreach (var l in lineas)
@@ -1096,26 +1154,17 @@ public sealed class PlanificacionPicking
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas, caducado));
+        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas, fuera.Caducado, fuera.ConPocaVida));
     }
 
-    private async Task<(IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado)> ConstruirAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct)
+    private async Task<(IReadOnlyList<LineaPickingDto> Lineas, StockFuera Fuera)> ConstruirAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct)
     {
-        var existencias = (await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false))
-            .Where(e => e.AlmacenId == almacenId && e.Cantidad > 0m)
-            .ToList();
-
-        // Caducidad por lote (para ordenar FEFO), desde la ficha maestra del lote.
-        var caducidades = await _lotes.CaducidadesAsync(empresaId, productoId, ct).ConfigureAwait(false);
-        DateOnly? CaducidadDe(string? lote) => lote is not null && caducidades.TryGetValue(lote, out var cad) ? cad : null;
-
-        // Los lotes caducados hoy no se preparan: se informan aparte.
-        var hoy = Hoy();
-        var huecos = existencias.Select(e => new HuecoStock(e.AlmacenId, e.UbicacionId, e.UbicacionCodigo, e.Lote, CaducidadDe(e.Lote), e.Cantidad)).ToList();
-        var lineas = ReglaFefo.Repartir(huecos, cantidad, almacenId, hoy)
+        // Lo caducado y lo que tiene poca vida no se prepara: se informa aparte.
+        var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var huecos = stock.Huecos.Where(h => h.AlmacenId == almacenId).ToList();
+        var lineas = ReglaReparto.Repartir(huecos, cantidad, stock.ParaServir, almacenId)
             .Select(t => new LineaPickingDto(t.Hueco.UbicacionId, t.Hueco.UbicacionCodigo, t.Hueco.Lote, t.Hueco.Caducidad, t.Cantidad))
             .ToList();
-
-        return (lineas, ReglaFefo.CantidadCaducada(huecos, hoy));
+        return (lineas, ReglaReparto.Fuera(huecos, stock.ParaServir));
     }
 }

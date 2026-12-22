@@ -30,7 +30,7 @@ public static class RegistroServicios
         servicios.AddScoped<RepositorioProductos>();
         servicios.AddScoped<IRepositorioProductos>(sp => sp.GetRequiredService<RepositorioProductos>());
         servicios.AddScoped<IConsultaProductos>(sp => sp.GetRequiredService<RepositorioProductos>());
-        servicios.AddScoped<IConsultaArticulosValorables>(sp => sp.GetRequiredService<RepositorioProductos>());
+        servicios.AddScoped<IConsultaArticulosValorables, ConsultaArticulosValorables>();
         servicios.AddScoped<RepositorioHistoricoPrecios>();
         servicios.AddScoped<IRepositorioHistoricoPrecios>(sp => sp.GetRequiredService<RepositorioHistoricoPrecios>());
         servicios.AddScoped<IConsultaHistoricoPrecios>(sp => sp.GetRequiredService<RepositorioHistoricoPrecios>());

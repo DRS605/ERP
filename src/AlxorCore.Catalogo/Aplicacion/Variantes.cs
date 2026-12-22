@@ -287,6 +287,11 @@ public sealed class CrearVariante
         var identificacion = variante.Valor.EstablecerClase(padre.Clase, _reloj);
         if (identificacion.EsCorrecto)
         {
+            identificacion = variante.Valor.EstablecerReglasLote(new ReglasLote(padre.VidaUtilDias, padre.DiasMinimosVida, padre.SalidaLotes), _reloj);
+        }
+
+        if (identificacion.EsCorrecto)
+        {
             identificacion = variante.Valor.EstablecerIdentificacion(null, null, null, null, padre.SeVende, padre.SeCompra, _reloj);
         }
 

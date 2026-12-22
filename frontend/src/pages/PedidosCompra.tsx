@@ -5,6 +5,7 @@ import { eur, fecha, cantidad } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { NuevoPedidoCompra } from "../components/NuevoPedidoCompra";
+import { AlbaranesDePedido } from "../components/AlbaranesDePedido";
 import { RecibirPedidoCompra } from "../components/RecibirPedidoCompra";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
 import { etiquetaImpuesto, impuestosDeCompra, useImpuestos } from "../lib/impuestos";
@@ -197,6 +198,7 @@ export function PedidosCompra() {
             </table>
           </div>
           <div style={{ textAlign: "right", fontWeight: 700, marginTop: 10 }}>Total: {eur(detalle.total)}</div>
+          {conRecepciones(detalle) && <AlbaranesDePedido pedidoId={detalle.id} />}
         </Modal>
       )}
 
@@ -263,7 +265,7 @@ export function PedidosCompra() {
       )}
 
       {recibir && (
-        <RecibirPedidoCompra pedido={recibir} almacenes={almacenes} onCerrar={() => setRecibir(null)} onRecibido={() => { setRecibir(null); toast("Mercancía recibida.", "ok"); cargar(); }} />
+        <RecibirPedidoCompra pedido={recibir} almacenes={almacenes} onCerrar={() => setRecibir(null)} onRecibido={(avisos) => { setRecibir(null); if (avisos.length) toast(avisos.join(" "), "err"); else toast("Mercancía recibida.", "ok"); cargar(); }} />
       )}
     </div>
   );

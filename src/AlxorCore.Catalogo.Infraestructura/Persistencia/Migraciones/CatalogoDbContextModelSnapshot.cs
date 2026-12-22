@@ -452,6 +452,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<int?>("DiasMinimosVida")
+                        .HasColumnType("integer")
+                        .HasColumnName("dias_minimos_vida");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
@@ -489,6 +493,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("proveedor_habitual_id");
 
+                    b.Property<string>("SalidaLotes")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("salida_lotes");
+
                     b.Property<bool?>("SeCompra")
                         .HasColumnType("boolean")
                         .HasColumnName("se_compra");
@@ -506,6 +515,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("unidad");
+
+                    b.Property<int?>("VidaUtilDias")
+                        .HasColumnType("integer")
+                        .HasColumnName("vida_util_dias");
 
                     b.HasKey("Id");
 
@@ -743,6 +756,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(40)")
                         .HasColumnName("descripcion_corta");
 
+                    b.Property<int?>("DiasMinimosVida")
+                        .HasColumnType("integer")
+                        .HasColumnName("dias_minimos_vida");
+
                     b.Property<bool>("EsCompuesto")
                         .HasColumnType("boolean")
                         .HasColumnName("es_compuesto");
@@ -838,6 +855,14 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(60)")
                         .HasColumnName("referencia");
 
+                    b.Property<string>("SalidaLotes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("Caducidad")
+                        .HasColumnName("salida_lotes");
+
                     b.Property<bool>("SeCompra")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -903,6 +928,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("unidad_venta");
+
+                    b.Property<int?>("VidaUtilDias")
+                        .HasColumnType("integer")
+                        .HasColumnName("vida_util_dias");
 
                     b.HasKey("Id");
 

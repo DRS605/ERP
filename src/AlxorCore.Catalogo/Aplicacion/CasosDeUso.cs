@@ -13,6 +13,9 @@ namespace AlxorCore.Catalogo.Aplicacion;
 /// False en un alta que ya trae resuelto lo de la familia (la ficha, que lo enseña y deja quitarlo): lo vacío se queda vacío.
 /// El IVA y el código se siguen proponiendo si faltan.
 /// </param>
+/// <param name="VidaUtilDias">Véase <see cref="ReglasLote"/>; solo en artículos con lote o número de serie.</param>
+/// <param name="LoteInicial">Lote (o número de serie) del stock inicial. Obligatorio si lo hay y el artículo va por lote.</param>
+/// <param name="CaducidadInicial">Caducidad del stock inicial. Null = la que salga de la vida útil.</param>
 public sealed record DatosProducto(
     string Nombre,
     decimal PrecioUnitario,
@@ -53,8 +56,16 @@ public sealed record DatosProducto(
     IReadOnlyList<DatosCodigoBarras>? CodigosBarras = null,
     string? CodigoIvaCompra = null,
     bool SinRecargo = false,
-    bool HeredarDeFamilia = true)
+    bool HeredarDeFamilia = true,
+    int? VidaUtilDias = null,
+    int? DiasMinimosVida = null,
+    OrdenSalidaLote? SalidaLotes = null,
+    string? LoteInicial = null,
+    DateOnly? CaducidadInicial = null)
 {
+    /// <summary>Cómo se llevan sus lotes, con el valor de siempre en lo que falte.</summary>
+    internal ReglasLote ReglasLote => new(VidaUtilDias, DiasMinimosVida, SalidaLotes ?? OrdenSalidaLote.Caducidad);
+
     /// <summary>
     /// Todos los datos de una ficha tal como están, para cambiar solo alguno (<c>with { … }</c>) sin borrar los demás. El
     /// stock inicial no se repite: las existencias no son de la ficha.
@@ -68,7 +79,7 @@ public sealed record DatosProducto(
             p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra,
             p.Unidades?.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara)).ToList(),
             p.CodigosBarras?.Select(c => new DatosCodigoBarras(c.Codigo, c.Unidad, c.Principal, c.Tipo)).ToList(),
-            p.CodigoIvaCompra, p.SinRecargo);
+            p.CodigoIvaCompra, p.SinRecargo, VidaUtilDias: p.VidaUtilDias, DiasMinimosVida: p.DiasMinimosVida, SalidaLotes: p.SalidaLotes);
     }
 }
 
@@ -163,6 +174,17 @@ public sealed class CrearProducto
             return Resultado.Fallo<ProductoDto>(identificacion.Error);
         }
 
+        var lotes = producto.Valor.EstablecerReglasLote(datos.ReglasLote, _reloj);
+        if (lotes.EsCorrecto)
+        {
+            lotes = ComprobarStockInicial(producto.Valor, datos);
+        }
+
+        if (lotes.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(lotes.Error);
+        }
+
         ResolverFamilia.Aplicar(producto.Valor, familia.Valor, datos.Familia);
         producto.Valor.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
         producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
@@ -188,14 +210,44 @@ public sealed class CrearProducto
         var stock = 0m;
         if (producto.Valor.ControlarStock && datos.StockInicial > 0m)
         {
-            var entrada = await _existencias.RegistrarAsync(empresaId, producto.Valor.Id, TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial", ct).ConfigureAwait(false);
-            if (entrada.EsCorrecto)
+            var entrada = await _existencias.RegistrarAsync(empresaId, producto.Valor.Id, TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial",
+                string.IsNullOrWhiteSpace(datos.LoteInicial) ? null : new LoteMovimiento(datos.LoteInicial.Trim(), datos.CaducidadInicial), ct).ConfigureAwait(false);
+            if (entrada.EsFallo)
             {
-                stock = entrada.Valor;
+                return Resultado.Fallo<ProductoDto>(Error.Conflicto("producto.stock_inicial_no_entrado",
+                    $"El artículo {producto.Valor.Referencia} se ha dado de alta, pero su stock inicial no ha entrado: {entrada.Error.Mensaje}"));
             }
+
+            stock = entrada.Valor;
         }
 
         return Resultado.Ok(ProductoDto.Desde(producto.Valor, await _iva.ObtenerAsync(ct).ConfigureAwait(false), stock));
+    }
+
+    /// <summary>El stock inicial de un artículo por lote entra con el suyo: si falta, se dice antes de darlo de alta.</summary>
+    private static Resultado ComprobarStockInicial(Producto producto, DatosProducto datos)
+    {
+        if (!producto.ControlarStock || datos.StockInicial <= 0m || (!producto.RequiereLoteOSerie && string.IsNullOrWhiteSpace(datos.LoteInicial)))
+        {
+            return Resultado.Ok();
+        }
+
+        if (producto.Seguimiento == SeguimientoArticulo.Serie && datos.StockInicial != 1m)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.stock_inicial_serie",
+                "Cada unidad entra con su número de serie: da de alta el artículo sin stock inicial y registra después la entrada con sus números."));
+        }
+
+        if (datos.LoteInicial?.Trim().Length > LoteMovimiento.LongitudMaxima)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.lote_inicial_largo", $"El lote del stock inicial no puede pasar de {LoteMovimiento.LongitudMaxima} caracteres."));
+        }
+
+        return string.IsNullOrWhiteSpace(datos.LoteInicial)
+            ? Resultado.Fallo(Error.Validacion("producto.stock_inicial_sin_lote", producto.Seguimiento == SeguimientoArticulo.Serie
+                ? "Indica el número de serie de la unidad con la que empieza."
+                : "Indica el lote del stock inicial: el artículo va por lotes."))
+            : Resultado.Ok();
     }
 }
 
@@ -273,6 +325,12 @@ public sealed class ActualizarProducto
         if (r.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(r.Error);
+        }
+
+        var lotes = producto.EstablecerReglasLote(datos.ReglasLote, _reloj);
+        if (lotes.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(lotes.Error);
         }
 
         ResolverFamilia.Aplicar(producto, familia.Valor, datos.Familia);
@@ -527,7 +585,10 @@ public sealed class ObtenerComposicion
 }
 
 /// <summary>Datos de un movimiento de stock manual.</summary>
-public sealed record DatosMovimientoStock(TipoMovimientoStock Tipo, decimal Cantidad, string? Motivo = null);
+/// <param name="Lote">Lote o número de serie. Un artículo que va por lote no entra sin él; una salida sin lote toma el que toque.</param>
+/// <param name="Caducidad">Caducidad del lote que entra. Null = la que salga de la vida útil del artículo.</param>
+public sealed record DatosMovimientoStock(TipoMovimientoStock Tipo, decimal Cantidad, string? Motivo = null, string? Lote = null, DateOnly? Caducidad = null,
+    DateOnly? FechaFabricacion = null);
 
 /// <summary>
 /// Caso de uso: registrar un movimiento de stock (entrada, salida o ajuste) de un producto en la empresa
@@ -561,7 +622,8 @@ public sealed class RegistrarMovimientoStock
             return Resultado.Fallo<ProductoDto>(Error.Conflicto("producto.sin_control_stock", "Este artículo no lleva control de stock."));
         }
 
-        var total = await _existencias.RegistrarAsync(empresaId, productoId, datos.Tipo, datos.Cantidad, datos.Motivo, ct).ConfigureAwait(false);
+        var total = await _existencias.RegistrarAsync(empresaId, productoId, datos.Tipo, datos.Cantidad, datos.Motivo,
+            string.IsNullOrWhiteSpace(datos.Lote) ? null : new LoteMovimiento(datos.Lote.Trim(), datos.Caducidad, datos.FechaFabricacion), ct).ConfigureAwait(false);
         return total.EsFallo
             ? Resultado.Fallo<ProductoDto>(total.Error)
             : Resultado.Ok(ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false), total.Valor));

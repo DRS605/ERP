@@ -44,6 +44,7 @@ public static class ReferenciasRegistros
                 ("catalogo.familia.proveedor_habitual_id", "familias de las que es proveedor habitual"),
                 ("catalogo.proveedor_articulo.proveedor_id", "artículos que sirve (proveedores del artículo)"),
                 ("inventario.ubicacion_defecto.proveedor_id", "ubicaciones por defecto"),
+                ("inventario.lote.proveedor_id", "lotes que ha servido (trazabilidad)"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),

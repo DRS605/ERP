@@ -2780,21 +2780,29 @@
       const acc=o=>{ const b=[];
         if(o.estado==="Planificada"||o.estado==="EnCurso"){ b.push(`<button class="btn small ghost" title="Disponibilidad de componentes" onclick="verDisponibilidadOrden('${o.id}')">Materiales</button>`); }
         if(o.estado==="Planificada"){ b.push(`<button class="btn small secondary" onclick="accionOrden('${o.id}','iniciar')">Iniciar</button>`); }
-        if(o.estado==="Planificada"||o.estado==="EnCurso"){ b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="accionOrden('${o.id}','terminar')">Terminar</button>`); b.push(`<button class="btn small ghost" onclick="accionOrden('${o.id}','cancelar')" title="Cancelar">✕</button>`); }
+        if(o.estado==="Planificada"||o.estado==="EnCurso"){ b.push(`<button class="btn small" style="width:auto;margin:0;padding:9px 14px" onclick="modalTerminarOrden('${o.id}')">Terminar</button>`); b.push(`<button class="btn small ghost" onclick="accionOrden('${o.id}','cancelar')" title="Cancelar">✕</button>`); }
         return b.join(" "); };
-      const filas=ordenes.map(o=>`<tr><td><strong>OF ${o.numero}/${o.ejercicio}</strong></td><td>${o.productoNombre}</td><td class="num">${numCant(o.cantidad)}</td><td class="muted">${fdate(o.fecha)}</td><td class="muted" style="font-size:12px">${o.componentes.length} componente(s)</td><td class="right">${estadoPillProd(o.estado)}</td><td class="right" style="white-space:nowrap">${acc(o)}</td></tr>`).join("");
+      const filas=ordenes.map(o=>`<tr><td><strong>${o.numeroCompleto}</strong></td><td>${o.productoNombre}</td><td class="num">${numCant(o.cantidad)}</td><td class="muted">${fdate(o.fecha)}</td><td class="muted" style="font-size:12px">${o.componentes.length} componente(s)</td><td class="right">${estadoPillProd(o.estado)}</td><td class="right" style="white-space:nowrap">${acc(o)}</td></tr>`).join("");
       const cuerpo=ordenes.length?`<table><thead><tr><th>Orden</th><th>Artículo</th><th class="num">Cantidad</th><th>Fecha</th><th>Materiales</th><th class="right">Estado</th><th class="right">Acciones</th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("articulos","Sin órdenes de fabricación","Crea una orden para fabricar un artículo compuesto: al terminarla se consumen los componentes y se produce el artículo.",`<button class="btn small" onclick="modalOrden()">+ Nueva orden</button>`);
       view(panel("Órdenes de fabricación",cuerpo,`<button class="btn small" onclick="modalOrden()">+ Nueva orden</button>`));
     }
     async function accionOrden(id,accion){ if(accion==="cancelar"&&!confirm("¿Cancelar la orden?"))return;
-      try{ await api(`/produccion/ordenes/${id}/${accion}`,{method:"POST"}); toast("Orden "+({iniciar:"iniciada",terminar:"terminada · stock actualizado",cancelar:"cancelada"}[accion])+".","ok"); vProduccion(); }catch(e){ toast(e.message,"err"); } }
+      try{ await api(`/produccion/ordenes/${id}/${accion}`,{method:"POST"}); toast("Orden "+({iniciar:"iniciada",cancelar:"cancelada"}[accion])+".","ok"); vProduccion(); }catch(e){ toast(e.message,"err"); } }
+    // Al terminar: cuándo se fabricó y con qué lote (el número de la orden, si no se cambia) o números de serie entra en el almacén.
+    async function modalTerminarOrden(id){
+      let o,d; try{ [o,d]=await Promise.all([api("/produccion/ordenes").then(l=>l.find(x=>x.id===id)),api("/produccion/ordenes/"+id+"/disponibilidad")]); }catch(e){ toast(e.message,"err"); return; }
+      abrir(`Terminar ${o.numeroCompleto}`,`<p style="margin:0 0 10px">Salen del almacén sus componentes y entran ${numCant(o.cantidad)} de ${cpEscapar(o.productoNombre)}.</p>
+        <label>Fabricado el</label><input id="to_fecha" type="date" value="${hoyIso()}"/>
+        <div id="to_lotes" style="margin-top:10px">${lotesHtml(["Lote","Serie"].includes(d.trazabilidad)?d.trazabilidad:"Ninguno",d.lotePropuesto)}</div>`,
+        async()=>{ await api(`/produccion/ordenes/${id}/terminar`,{method:"POST",body:JSON.stringify({fecha:val("to_fecha")||null,lotes:lotesLeer(document.getElementById("to_lotes"))})}); toast("Orden terminada · stock actualizado.","ok"); vProduccion(); });
+    }
     async function verDisponibilidadOrden(id){
       let d; try{ d=await api("/produccion/ordenes/"+id+"/disponibilidad"); }catch(e){ toast(e.message,"err"); return; }
       const filas=(d.componentes||[]).map(c=>`<tr><td>${cpEscapar(c.nombre)}</td><td class="num">${numCant(c.necesaria)}</td><td class="num">${numCant(c.fisico)}</td><td class="num">${c.falta>0?`<strong class="neg" style="color:var(--neg)">${numCant(c.falta)}</strong>`:'<span class="muted">—</span>'}</td></tr>`).join("");
       const estado=d.completa?'<span class="pill ok">Hay stock de todos los componentes</span>':'<span class="pill wait">Faltan componentes (cómpralos o fabrícalos)</span>';
       abrir("Disponibilidad de componentes",`<p style="margin:0 0 10px">${estado}</p>
-        <table><thead><tr><th>Componente</th><th class="num">Necesario</th><th class="num">Físico</th><th class="num">Falta</th></tr></thead><tbody>${filas}</tbody></table>
+        <table><thead><tr><th>Componente</th><th class="num">Necesario</th><th class="num">En el almacén</th><th class="num">Falta</th></tr></thead><tbody>${filas}</tbody></table>
         `, null);
       document.getElementById("modalOk").style.display="none";
     }
@@ -2926,7 +2934,7 @@
         api("/inventario/partidas").catch(()=>[]), api("/inventario/caducidades?dias=30").catch(()=>[])]);
       _agroProd=prod; _agroAlm=alm; _agroFincas=fincas; _agroPartidas=partidas;
       const pName=id=>{ const p=prod.find(x=>x.id===id); return p?p.nombre:(id||"").slice(0,8); };
-      const cadRows=(cad||[]).map(c=>{ const est=c.caducado?'<span class="pill neg">Caducado</span>':(c.diasParaCaducar!=null&&c.diasParaCaducar<=7?'<span class="pill" style="background:#fde68a;color:#92400e">Urge</span>':'<span class="pill ok">OK</span>');
+      const cadRows=(cad||[]).map(c=>{ const est=c.caducado?'<span class="pill neg">Caducado</span>':c.servible===false?`<span class="pill neg" title="Pide ${c.diasMinimosVida} días al servir">No se sirve</span>`:(c.diasParaCaducar!=null&&c.diasParaCaducar<=7?'<span class="pill" style="background:#fde68a;color:#92400e">Urge</span>':'<span class="pill ok">OK</span>');
         return `<tr><td>${pName(c.productoId)}</td><td class="mono">${c.lote}</td><td>${c.caducidad?fdate(c.caducidad):'—'}</td><td class="num">${c.diasParaCaducar==null?'—':c.diasParaCaducar+' d'}</td><td class="num">${numCant(c.stock)}</td><td>${est}</td></tr>`; }).join("");
       const panelCad=panel("Caducidades próximas (30 días)",(cad&&cad.length)?`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th class="num">Faltan</th><th class="num">Stock</th><th>Estado</th></tr></thead><tbody>${cadRows}</tbody></table>`:'<p class="muted">Nada caduca en los próximos 30 días.</p>');
       const fRows=fincas.map(f=>`<tr><td><strong>${f.nombre}</strong></td><td class="mono">${f.codigo}</td><td class="muted">${f.provincia||'—'}</td><td class="num">${f.superficieHa?numCant(f.superficieHa)+' ha':'—'}</td></tr>`).join("");
@@ -3008,7 +3016,7 @@
       cad.sort((a,b)=>(a.diasParaCaducar??1e9)-(b.diasParaCaducar??1e9));
       const filas=cad.map(c=>{
         const d=c.diasParaCaducar;
-        const estado=c.caducado?`<span class="pill neg">Caducado</span>`:(d!=null&&d<=7?`<span class="pill neg">${d} d</span>`:`<span class="pill wait">${d} d</span>`);
+        const estado=c.caducado?`<span class="pill neg">Caducado</span>`:c.servible===false?`<span class="pill neg" title="Pide ${c.diasMinimosVida} días al servir">No se sirve · ${d} d</span>`:(d!=null&&d<=7?`<span class="pill neg">${d} d</span>`:`<span class="pill wait">${d} d</span>`);
         return `<tr><td><strong>${cpEscapar(nombre(c.productoId))}</strong></td><td class="muted">${cpEscapar(c.lote)}</td><td class="muted">${c.caducidad?fdate(c.caducidad):'—'}</td><td>${estado}</td><td class="num">${numCant(c.stock)}</td></tr>`;}).join("");
       cont.innerHTML=panel("Caducidades próximas",`<table><thead><tr><th>Artículo</th><th>Lote</th><th>Caduca</th><th>Aviso</th><th class="num">Stock</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
@@ -3092,7 +3100,8 @@
         const plan=await api(`/inventario/picking/plan?productoId=${prod}&almacenId=${alm}&cantidad=${cant}`);
         const filas=plan.lineas.map(l=>`<tr><td>${l.ubicacionCodigo?cpEscapar(l.ubicacionCodigo):'<span class="muted">(sin ubicación)</span>'}</td><td>${l.lote?cpEscapar(l.lote):'<span class="muted">—</span>'}</td><td class="muted">${l.caducidad?fdate(l.caducidad):'—'}</td><td class="num"><strong>${numCant(l.cantidad)}</strong></td></tr>`).join("");
         const aviso=(plan.falta>0?`<div style="color:var(--neg);margin-top:8px;font-weight:500">Faltan ${numCant(plan.falta)} unidades: no hay stock suficiente en el almacén.</div>`:'')
-          +(plan.caducado>0?`<div class="pk-caducado" style="color:#b7791f;margin-top:6px">${numCant(plan.caducado)} unidades están en lotes caducados y no se sirven.</div>`:'');
+          +(plan.caducado>0?`<div class="pk-caducado" style="color:#b7791f;margin-top:6px">${numCant(plan.caducado)} unidades están en lotes caducados y no se sirven.</div>`:'')
+          +(plan.conPocaVida>0?`<div class="pk-caducado" style="color:#b7791f;margin-top:6px">${numCant(plan.conPocaVida)} unidades están en lotes a los que les queda menos vida de la que pide el artículo y no se sirven.</div>`:'');
         box.innerHTML=(plan.lineas.length?`<table><thead><tr><th>Ubicación</th><th>Lote</th><th>Caduca</th><th class="num">Coger</th></tr></thead><tbody>${filas}</tbody></table>`:vacio("productos","Sin stock","No hay existencias de ese artículo en el almacén."))+aviso;
         const ex=document.getElementById("pk_exec"); if(ex) ex.style.display=(plan.falta<=0&&plan.lineas.length)?"":"none";
       }catch(e){ box.innerHTML='<div style="color:var(--neg)">'+cpEscapar(e.message)+'</div>'; }
@@ -3199,25 +3208,28 @@
         <label>Tipo</label><select id="mv_tipo" onchange="movTipo()">
           <option value="entrada">Entrada</option><option value="salida">Salida</option><option value="consumo">Consumo interno</option><option value="ajuste">Ajuste (recuento)</option><option value="traspaso">Traspaso</option></select>
         <label>Artículo</label><select id="mv_prod" onchange="movSeguimiento();movCentro()">${prodOpts}</select>
-        <div id="mv_lote_box" style="display:none;margin-top:6px"><label id="mv_lote_lbl">Lote</label><input id="mv_lote"/></div>
         <label>Cantidad</label><input id="mv_cant" type="number" step="0.001"/>
+        <div id="mv_lote_box" style="display:none"><label id="mv_lote_lbl">Lote</label><input id="mv_lote" maxlength="80"/></div>
+        <div id="mv_lotes_box" style="display:none;margin-top:10px"></div>
         <div id="mv_simple"><label>Almacén</label><select id="mv_alm">${almOpts}</select></div>
         <div id="mv_traspaso" style="display:none"><div class="grid2"><div><label>Almacén origen</label><select id="mv_almo">${almOpts}</select></div><div><label>Almacén destino</label><select id="mv_almd">${almOpts}</select></div></div></div>
         <div id="mv_consumo" style="display:none"><div class="grid2"><div><label>Centro de coste</label><select id="mv_centro" data-nocombo onchange="this.dataset.elegido=1">${destOpts(destinos.centros,"Sin centro")}</select></div><div><label>Proyecto</label><select id="mv_proyecto">${destOpts(destinos.proyectos,"Sin proyecto")}</select></div></div></div>
         <div id="mv_motivo_box"><label>Motivo</label><input id="mv_motivo" maxlength="200"/></div>`,
         async()=>{ const tipo=val("mv_tipo"), prod=val("mv_prod"), cant=Number(val("mv_cant")||0);
           const seg=(_cacheProdInv.find(x=>x.id===prod)||{}).seguimiento||"Ninguno";
-          const lote=seg!=="Ninguno"?(val("mv_lote")||"").trim():null;
-          if(seg!=="Ninguno"&&!lote) throw new Error(seg==="Serie"?"Indica el número de serie.":"Indica el lote.");
+          const entra=tipo==="entrada"&&seg!=="Ninguno", lote=seg!=="Ninguno"&&!entra?(val("mv_lote")||"").trim()||null:null;
+          // Una salida sin lote saca el que toca según la ficha del artículo; un traspaso o un recuento tienen que decir cuál.
+          if(seg!=="Ninguno"&&!lote&&(tipo==="traspaso"||tipo==="ajuste")) throw new Error(seg==="Serie"?"Indica el número de serie.":"Indica el lote.");
+          const lotes=entra?{lotes:lotesLeer(document.getElementById("mv_lotes_box"))}:{};
           if(tipo==="traspaso"){ await api("/inventario/traspaso",{method:"POST",body:JSON.stringify({productoId:prod,cantidad:cant,almacenOrigenId:val("mv_almo"),almacenDestinoId:val("mv_almd"),lote})}); }
           else { const motivo=val("mv_motivo").trim()||null, consumo=tipo==="consumo"?{centroCosteId:val("mv_centro")||null,sinCentro:!val("mv_centro")&&!!document.getElementById("mv_centro").dataset.elegido,proyectoId:val("mv_proyecto")||null}:{};
-            const r=await api("/inventario/"+tipo,{method:"POST",body:JSON.stringify({productoId:prod,almacenId:val("mv_alm"),cantidad:cant,lote,motivo,...consumo})});
+            const r=await api("/inventario/"+tipo,{method:"POST",body:JSON.stringify({productoId:prod,almacenId:val("mv_alm"),cantidad:cant,lote,motivo,...lotes,...consumo})});
             if(tipo==="consumo"){ toast(`Consumo registrado por ${eur(r.importe)}.`,"ok"); vInventario(); return; } }
           toast("Movimiento registrado.","ok"); vInventario(); });
       movSeguimiento();
     }
     function movTipo(){ const t=val("mv_tipo"), ver=(id,si)=>{ document.getElementById(id).style.display=si?"block":"none"; };
-      ver("mv_traspaso",t==="traspaso"); ver("mv_simple",t!=="traspaso"); ver("mv_consumo",t==="consumo"); ver("mv_motivo_box",t!=="traspaso"); if(t==="consumo") movCentro(); }
+      ver("mv_traspaso",t==="traspaso"); ver("mv_simple",t!=="traspaso"); ver("mv_consumo",t==="consumo"); ver("mv_motivo_box",t!=="traspaso"); movSeguimiento(); if(t==="consumo") movCentro(); }
     // El consumo propone el centro por defecto del artículo; elegir «Sin centro» es que no vaya a ninguno.
     async function movCentro(){ const sel=document.getElementById("mv_centro"), prod=val("mv_prod"); if(!sel||!prod||val("mv_tipo")!=="consumo") return;
       delete sel.dataset.elegido; const c=await api(`/inventario/coste/${prod}?cantidad=1`).catch(()=>null);
@@ -3233,7 +3245,18 @@
     async function invAnularConsumo(id){ if(!confirm("¿Anular este consumo? La mercancía vuelve al almacén y, si estaba contabilizado, se hace el asiento contrario.")) return;
       try{ await api("/inventario/consumos/"+id+"/anular",{method:"POST"}); toast("Consumo anulado.","ok"); cerrarModal(); vInventario(); }catch(e){ toast(e.message,"err"); } }
     function movSeguimiento(){ const p=_cacheProdInv.find(x=>x.id===document.getElementById("mv_prod")?.value); const box=document.getElementById("mv_lote_box"); if(!box)return; const seg=(p||{}).seguimiento||"Ninguno";
-      box.style.display=seg==="Ninguno"?"none":"block"; if(seg!=="Ninguno") document.getElementById("mv_lote_lbl").textContent=seg==="Serie"?"Número de serie":"Lote"; }
+      const entra=val("mv_tipo")==="entrada", lotes=document.getElementById("mv_lotes_box");
+      box.style.display=seg==="Ninguno"||entra?"none":"block"; if(seg!=="Ninguno") document.getElementById("mv_lote_lbl").textContent=seg==="Serie"?"Número de serie":"Lote";
+      lotes.style.display=seg!=="Ninguno"&&entra?"block":"none"; const clave=`${(p||{}).id}|${seg}`; if(lotes.dataset.de!==clave){ lotes.dataset.de=clave; lotes.innerHTML=lotesHtml(seg); } }
+    // Lo que entra de un artículo con trazabilidad: sus lotes con su caducidad (vacía, la que salga de su vida útil) o sus números de serie.
+    const loteFilaHtml=(cod)=>`<div class="lt-fila" style="display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:8px;margin-bottom:6px"><input class="lt-cod" maxlength="80" aria-label="Lote" value="${cpEscapar(cod||"")}"/><input class="lt-cant" type="number" step="0.001" min="0" aria-label="Cantidad del lote"/><input class="lt-cad" type="date" aria-label="Caducidad"/></div>`;
+    const lotesHtml=(seg,cod)=>seg==="Ninguno"?"":seg==="Serie"?'<label>Números de serie, uno por línea</label><textarea class="lt-series" rows="3"></textarea>'
+      :`<div style="display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:8px"><label>Lote</label><label>Cantidad</label><label>Caducidad</label></div>${loteFilaHtml(cod)}<button type="button" class="btn small ghost" onclick="this.insertAdjacentHTML('beforebegin',loteFilaHtml())">+ Otro lote</button>`;
+    // Con un solo lote no hace falta la cantidad: es todo lo que entra. Lo que falte o no cuadre lo dice la API antes de guardar nada.
+    function lotesLeer(box){ const series=box.querySelector(".lt-series");
+      if(series) return series.value.split(/[\n\r,;\t]+/).map(s=>s.trim()).filter(Boolean).map(codigo=>({codigo}));
+      const l=[...box.querySelectorAll(".lt-fila")].map(f=>({codigo:f.querySelector(".lt-cod").value.trim(),cantidad:f.querySelector(".lt-cant").value===""?null:Number(f.querySelector(".lt-cant").value),caducidad:f.querySelector(".lt-cad").value||null})).filter(x=>x.codigo);
+      return l.length===1?[{...l[0],cantidad:null}]:l; }
 
     // ---- Compras: solicitudes → pedidos → albarán → factura ----
     const estadoPillCompra = e => {
@@ -3419,20 +3442,17 @@
       const segDe=pid=>((prods.find(x=>x.id===pid)||{}).seguimiento)||"Ninguno";
       const conArticulo=p.lineas.some(l=>l.productoId);
       const filas=p.lineas.filter(l=>l.pendienteRecibir>0).map(l=>{ const seg=segDe(l.productoId);
-        const loteInput=seg!=="Ninguno"?`<input class="rec-lote" placeholder="${seg==="Serie"?"Nº de serie":"Lote"}" title="${seg==="Serie"?"Número de serie":"Lote"}"/>`:'<span></span>';
-        return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="display:grid;grid-template-columns:3fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${cantidadCon(l.pendienteRecibir,l.unidad)}${l.factorUnidad&&l.factorUnidad!==1?" de "+numCant(l.factorUnidad):""})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/>${loteInput}</div>`;}).join("");
+        return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="margin-bottom:10px"><div style="display:grid;grid-template-columns:3fr 1fr;gap:8px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${cantidadCon(l.pendienteRecibir,l.unidad)}${l.factorUnidad&&l.factorUnidad!==1?" de "+numCant(l.factorUnidad):""})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/></div>${seg!=="Ninguno"?`<div class="rec-lotes" style="margin:6px 0 0 16px">${lotesHtml(seg)}</div>`:""}</div>`;}).join("");
       const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
       const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="tip" data-tip="Da entrada al stock y reserva lo recibido a los pedidos de venta que lo esperan.">i</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
       abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${hoyIso()}"/></div><div><label>Nº albarán proveedor</label><input id="rec_ref"/></div></div>
         ${almBloque}
         <label style="margin-top:12px">Cantidades recibidas</label>${filas||'<p class="muted">Este pedido ya está recibido por completo.</p>'}`,
         async()=>{ const filasR=[...document.querySelectorAll('.cmp-rec')];
-          const lineas=filasR.map(r=>({lineaPedidoId:r.dataset.id,cantidad:Number(r.querySelector('.rec-cant').value||0),lote:(r.querySelector('.rec-lote')?.value||'').trim()||null,_seg:r.dataset.seg})).filter(l=>l.cantidad>0);
+          const lineas=filasR.map(r=>({lineaPedidoId:r.dataset.id,cantidad:Number(r.querySelector('.rec-cant').value||0),lotes:r.querySelector('.rec-lotes')?lotesLeer(r.querySelector('.rec-lotes')):[]})).filter(l=>l.cantidad>0);
           if(!lineas.length) throw new Error("Indica alguna cantidad recibida.");
-          const falta=lineas.find(l=>l._seg&&l._seg!=="Ninguno"&&!l.lote);
-          if(falta&&val("rec_alm")) throw new Error("Indica el lote o número de serie de las líneas trazadas.");
-          await api(`/compras/pedidos/${id}/recibir`,{method:"POST",body:JSON.stringify({fecha:val("rec_fecha"),referencia:val("rec_ref")||null,almacenId:val("rec_alm")||null,lineas:lineas.map(({_seg,...l})=>l)})});
-          toast(val("rec_alm")?"Recepción registrada: stock dado de alta y asignado a ventas.":"Recepción registrada (albarán).","ok"); vPedidos(); });
+          const r=await api(`/compras/pedidos/${id}/recibir`,{method:"POST",body:JSON.stringify({fecha:val("rec_fecha"),referencia:val("rec_ref")||null,almacenId:val("rec_alm")||null,lineas})});
+          if((r&&r.avisos||[]).length) toast(r.avisos.join(" "),"err"); else toast(val("rec_alm")?"Recepción registrada: stock dado de alta y asignado a ventas.":"Recepción registrada (albarán).","ok"); vPedidos(); });
     }
     async function modalFacturarPedido(id,conRecepciones){
       // El IVA lo reparte el servidor (régimen del proveedor o el de compra de cada artículo) y se puede fijar uno; la
@@ -6052,12 +6072,12 @@
     function panelImportacionHtml(){
       const fila=(tipo,titulo,cols)=>`<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)">
         <div style="flex:1"><strong>${titulo}</strong><div class="muted" style="font-size:12px">Columnas: ${cols}</div></div>
-        <label class="btn small ghost" style="cursor:pointer;width:auto;margin:0">Elegir Excel…<input type="file" accept=".xlsx" style="display:none" onchange="importarExcel('${tipo}',this)"/></label></div>`;
+        <label class="btn small ghost" style="cursor:pointer;width:auto;margin:0">Elegir fichero…<input type="file" accept=".xlsx,.csv,.txt" style="display:none" onchange="importarExcel('${tipo}',this)"/></label></div>`;
       const cuerpo=`
         ${fila('saldos','Saldos contables (asiento de apertura)','cuenta, debe, haber')}
         ${fila('cartera','Cartera inicial (cobros/pagos pendientes)','sentido (cobro/pago), tercero, referencia, importe, vencimiento')}
-        ${fila('stock','Existencias iniciales','referencia (o código de barras: el de una caja cuenta sus unidades), cantidad')}`;
-      return panel("Importación de arranque (Excel)",cuerpo);
+        ${fila('stock','Existencias iniciales','referencia (o código de barras: el de una caja cuenta sus unidades), cantidad; y lote y caducidad si va por lotes')}`;
+      return panel("Importación de arranque (Excel o CSV)",cuerpo);
     }
     async function importarExcel(tipo,input){
       const file=input.files&&input.files[0]; input.value="";

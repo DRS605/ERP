@@ -1,4 +1,5 @@
 using AlxorCore.Inventario.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
@@ -10,12 +11,13 @@ public sealed record ReservaStockDto(
     decimal Cantidad, string OrigenTipo, Guid? OrigenId, string? Referencia, string Estado, DateTimeOffset CreadoEn);
 
 /// <summary>Disponibilidad de un artículo en un almacén: físico, reservado y disponible.</summary>
-public sealed record DisponibilidadAlmacenDto(Guid AlmacenId, string AlmacenNombre, decimal Fisico, decimal Reservado, decimal Disponible);
+/// <param name="NoServible">Parte del físico en lotes caducados o a los que les queda menos vida de la que hay que servir: no está disponible.</param>
+public sealed record DisponibilidadAlmacenDto(Guid AlmacenId, string AlmacenNombre, decimal Fisico, decimal Reservado, decimal Disponible, decimal NoServible = 0m);
 
 /// <summary>Disponibilidad de un artículo (total y por almacén).</summary>
 public sealed record DisponibilidadDto(
     Guid ProductoId, decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal,
-    IReadOnlyList<DisponibilidadAlmacenDto> PorAlmacen);
+    IReadOnlyList<DisponibilidadAlmacenDto> PorAlmacen, decimal NoServibleTotal = 0m);
 
 public sealed record ReservarComando(
     Guid ProductoId, Guid AlmacenId, decimal Cantidad,
@@ -38,42 +40,37 @@ public interface IRepositorioReservas
 }
 
 // ---------------------------------------------------------------------------- Disponibilidad
-/// <summary>Calcula la disponibilidad (físico − reservado activo) de un artículo, total y por almacén.</summary>
+/// <summary>Calcula la disponibilidad (físico que se puede servir − reservado activo) de un artículo, total y por almacén.</summary>
 public sealed class ConsultarDisponibilidad
 {
-    private readonly IRepositorioExistencias _existencias;
+    private readonly StockPorLotes _stock;
     private readonly IRepositorioReservas _reservas;
 
-    public ConsultarDisponibilidad(IRepositorioExistencias existencias, IRepositorioReservas reservas)
+    public ConsultarDisponibilidad(StockPorLotes stock, IRepositorioReservas reservas)
     {
-        _existencias = existencias;
+        _stock = stock;
         _reservas = reservas;
     }
 
     public async Task<DisponibilidadDto> EjecutarAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
     {
-        var existencias = await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
         var reservado = await _reservas.ReservadoActivoPorAlmacenAsync(empresaId, productoId, ct).ConfigureAwait(false);
-
-        var fisicoPorAlmacen = existencias
-            .GroupBy(e => (e.AlmacenId, e.AlmacenNombre))
-            .ToDictionary(g => g.Key.AlmacenId, g => (g.Key.AlmacenNombre, Fisico: Round(g.Sum(x => x.Cantidad))));
-
-        var almacenes = fisicoPorAlmacen.Keys.Union(reservado.Keys).ToList();
-        var porAlmacen = new List<DisponibilidadAlmacenDto>();
-        foreach (var almacenId in almacenes)
-        {
-            var nombre = fisicoPorAlmacen.TryGetValue(almacenId, out var f) ? f.AlmacenNombre : "—";
-            var fisico = fisicoPorAlmacen.TryGetValue(almacenId, out var fv) ? fv.Fisico : 0m;
-            var res = reservado.GetValueOrDefault(almacenId, 0m);
-            porAlmacen.Add(new DisponibilidadAlmacenDto(almacenId, nombre, fisico, Round(res), Round(Math.Max(0m, fisico - res))));
-        }
-
-        porAlmacen = porAlmacen.OrderByDescending(a => a.Disponible).ToList();
+        var porAlmacen = stock.Almacenes.Keys.Union(reservado.Keys)
+            .Select(almacenId =>
+            {
+                var fisico = stock.FisicoEn(almacenId);
+                var noServible = stock.NoServibleEn(almacenId);
+                var res = reservado.GetValueOrDefault(almacenId, 0m);
+                return new DisponibilidadAlmacenDto(almacenId, stock.Almacenes.GetValueOrDefault(almacenId, "—"), fisico, Round(res),
+                    Round(Math.Max(0m, fisico - noServible - res)), noServible);
+            })
+            .OrderByDescending(a => a.Disponible)
+            .ToList();
         return new DisponibilidadDto(
             productoId,
             Round(porAlmacen.Sum(a => a.Fisico)), Round(porAlmacen.Sum(a => a.Reservado)), Round(porAlmacen.Sum(a => a.Disponible)),
-            porAlmacen);
+            porAlmacen, Round(porAlmacen.Sum(a => a.NoServible)));
     }
 
     internal static decimal Round(decimal v) => Math.Round(v, 3, MidpointRounding.AwayFromZero);
@@ -83,22 +80,25 @@ public sealed class ConsultarDisponibilidad
 public sealed class GestionReservas
 {
     private readonly IRepositorioReservas _reservas;
-    private readonly IRepositorioExistencias _existencias;
+    private readonly StockPorLotes _stock;
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public GestionReservas(IRepositorioReservas reservas, IRepositorioExistencias existencias,
+    public GestionReservas(IRepositorioReservas reservas, StockPorLotes stock,
         SalidasStock salidas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _reservas = reservas;
-        _existencias = existencias;
+        _stock = stock;
         _salidas = salidas;
         _unidad = unidad;
         _reloj = reloj;
     }
 
-    /// <summary>Reserva stock de un artículo en un almacén si hay disponible suficiente.</summary>
+    /// <summary>
+    /// Reserva stock de un artículo en un almacén si hay disponible suficiente. Lo que no se sirve a un cliente (caducado o con
+    /// poca vida) no cuenta, salvo que se reserve ese lote expresamente.
+    /// </summary>
     public async Task<Resultado<ReservaStockDto>> ReservarAsync(Guid empresaId, ReservarComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
@@ -108,18 +108,28 @@ public sealed class GestionReservas
             return Resultado.Fallo<ReservaStockDto>(Error.Validacion("reserva.cantidad_invalida", "La cantidad a reservar debe ser mayor que cero."));
         }
 
-        var existencias = await _existencias.ListarPorProductoAsync(empresaId, comando.ProductoId, ct).ConfigureAwait(false);
-        var fisico = ConsultarDisponibilidad.Round(existencias.Where(e => e.AlmacenId == comando.AlmacenId).Sum(e => e.Cantidad));
+        var lote = string.IsNullOrWhiteSpace(comando.Lote) ? null : comando.Lote.Trim();
+        var stock = await _stock.ObtenerAsync(empresaId, comando.ProductoId, ct).ConfigureAwait(false);
+        var noServible = stock.NoServibleEn(comando.AlmacenId, lote);
+        var fisico = ConsultarDisponibilidad.Round(stock.FisicoEn(comando.AlmacenId) - noServible);
         var reservadoPorAlmacen = await _reservas.ReservadoActivoPorAlmacenAsync(empresaId, comando.ProductoId, ct).ConfigureAwait(false);
         var reservado = reservadoPorAlmacen.GetValueOrDefault(comando.AlmacenId, 0m);
         var disponible = ConsultarDisponibilidad.Round(fisico - reservado);
 
         if (comando.Cantidad > disponible)
         {
-            return Resultado.Fallo<ReservaStockDto>(Error.Validacion("reserva.sin_disponible", $"No hay disponible suficiente en el almacén (disponible {disponible})."));
+            var nota = noServible > 0m ? $", sin contar {noServible.EnEspanol()} en lotes caducados o con poca vida" : string.Empty;
+            return Resultado.Fallo<ReservaStockDto>(Error.Validacion("reserva.sin_disponible", $"No hay disponible suficiente en el almacén (disponible {disponible.EnEspanol()}{nota})."));
         }
 
-        var reserva = ReservaStock.Crear(empresaId, comando.ProductoId, comando.AlmacenId, comando.UbicacionId, comando.Lote,
+        var delLote = lote is null ? comando.Cantidad
+            : stock.Huecos.Where(h => h.AlmacenId == comando.AlmacenId && string.Equals(h.Lote, lote, StringComparison.Ordinal)).Sum(h => h.Cantidad);
+        if (comando.Cantidad > delLote)
+        {
+            return Resultado.Fallo<ReservaStockDto>(Error.Validacion("reserva.sin_disponible", $"Del lote «{lote}» solo hay {delLote.EnEspanol()} en el almacén."));
+        }
+
+        var reserva = ReservaStock.Crear(empresaId, comando.ProductoId, comando.AlmacenId, comando.UbicacionId, lote,
             comando.Cantidad, comando.OrigenTipo, comando.OrigenId, comando.Referencia, _reloj);
         if (reserva.EsFallo)
         {
@@ -152,7 +162,7 @@ public sealed class GestionReservas
 
     /// <summary>
     /// Sirve una reserva: genera la salida de stock (picking) y la marca como servida. Sale del almacén
-    /// reservado (y de su ubicación o lote, si la reserva los fija) repartida por FEFO; si no hay bastante
+    /// reservado (y de su ubicación o lote, si la reserva los fija) según las reglas del artículo; si no hay bastante
     /// no se toca nada.
     /// </summary>
     public async Task<Resultado> ServirAsync(Guid empresaId, Guid reservaId, CancellationToken ct = default)
@@ -170,7 +180,7 @@ public sealed class GestionReservas
 
         var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(reserva.ProductoId, reserva.Cantidad,
             TipoMovimientoInventario.Salida, "Servir reserva", reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote,
-            ExcluirCaducados: true), ct).ConfigureAwait(false);
+            Lotes: QueLotes.ParaServir), ct).ConfigureAwait(false);
         if (salida.EsFallo)
         {
             return Resultado.Fallo(salida.Error);

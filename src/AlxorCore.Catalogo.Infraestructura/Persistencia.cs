@@ -102,6 +102,9 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.UnidadVenta).HasColumnName("unidad_venta").HasMaxLength(20);
         builder.Property(p => p.FactorVenta).HasColumnName("factor_venta").HasColumnType("numeric(18,6)").IsRequired();
         builder.Property(p => p.Seguimiento).HasColumnName("seguimiento").HasMaxLength(10).HasConversion<string>().IsRequired();
+        builder.Property(p => p.VidaUtilDias).HasColumnName("vida_util_dias");
+        builder.Property(p => p.DiasMinimosVida).HasColumnName("dias_minimos_vida");
+        builder.Property(p => p.SalidaLotes).HasColumnName("salida_lotes").HasMaxLength(12).HasConversion<string>().IsRequired().HasDefaultValue(OrdenSalidaLote.Caducidad);
         builder.Property(p => p.EsCompuesto).HasColumnName("es_compuesto").IsRequired();
         builder.Property(p => p.ProductoPadreId).HasColumnName("producto_padre_id");
         builder.Property(p => p.EsPlantilla).HasColumnName("es_plantilla").IsRequired();
@@ -268,6 +271,9 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.Unidad).HasColumnName("unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
         builder.Property(f => f.ControlarStock).HasColumnName("controlar_stock");
         builder.Property(f => f.Seguimiento).HasColumnName("seguimiento").HasConversion<string>().HasMaxLength(20);
+        builder.Property(f => f.VidaUtilDias).HasColumnName("vida_util_dias");
+        builder.Property(f => f.DiasMinimosVida).HasColumnName("dias_minimos_vida");
+        builder.Property(f => f.SalidaLotes).HasColumnName("salida_lotes").HasMaxLength(12).HasConversion<string>();
         builder.Property(f => f.SeVende).HasColumnName("se_vende");
         builder.Property(f => f.SeCompra).HasColumnName("se_compra");
         builder.Property(f => f.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(10);
@@ -593,7 +599,28 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
     }
 }
 
-internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos, IConsultaArticulosValorables
+/// <summary>
+/// Datos de varios artículos para el almacén. Es una clase aparte del repositorio porque la usa el propio libro de
+/// existencias, del que depende el repositorio.
+/// </summary>
+internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
+{
+    private readonly CatalogoDbContext _contexto;
+
+    public ConsultaArticulosValorables(CatalogoDbContext contexto) => _contexto = contexto;
+
+    public async Task<IReadOnlyDictionary<Guid, ArticuloValorable>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var pedidos = ids.Distinct().ToList();
+        return await _contexto.Productos.AsNoTracking().Where(p => pedidos.Contains(p.Id))
+            .Select(p => new ArticuloValorable(p.Id, p.Referencia, p.Nombre, p.Clase, p.PrecioCompra, p.Unidad, p.Seguimiento,
+                new ReglasLote(p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes)))
+            .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+    }
+}
+
+internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos
 {
     private readonly CatalogoDbContext _contexto;
     private readonly ILibroExistencias _existencias;
@@ -647,15 +674,6 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             .Where(p => excluir == null || p.Id != excluir)
             .SelectMany(p => p.CodigosBarras.Where(c => buscadas.Contains(c.Clave)).Select(c => new CodigoBarrasOcupado(c.Codigo, p.Nombre)))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-    }
-
-    public async Task<IReadOnlyDictionary<Guid, ArticuloValorable>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(ids);
-        var pedidos = ids.Distinct().ToList();
-        return await _contexto.Productos.AsNoTracking().Where(p => pedidos.Contains(p.Id))
-            .Select(p => new ArticuloValorable(p.Id, p.Referencia, p.Nombre, p.Clase, p.PrecioCompra, p.Unidad))
-            .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
     }
 
     public Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default) =>

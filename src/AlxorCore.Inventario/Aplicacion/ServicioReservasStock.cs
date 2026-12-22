@@ -6,23 +6,23 @@ namespace AlxorCore.Inventario.Aplicacion;
 
 /// <summary>
 /// Implementación del puerto <see cref="IReservasStock"/>: reserva stock desde otros módulos (p. ej. al confirmar
-/// un pedido de venta) repartiendo entre almacenes según el disponible (físico − reservado). Es best-effort:
+/// un pedido de venta) repartiendo entre almacenes según el disponible (lo que se puede servir − lo reservado). Es best-effort:
 /// reserva lo que haya disponible y agrupa las reservas bajo el documento de origen para poder liberarlas luego.
 /// Guarda en su propia unidad de trabajo (consistencia eventual entre módulos).
 /// </summary>
 public sealed class ServicioReservasStock : IReservasStock
 {
     private readonly IRepositorioReservas _reservas;
-    private readonly IRepositorioExistencias _existencias;
+    private readonly StockPorLotes _stock;
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public ServicioReservasStock(IRepositorioReservas reservas, IRepositorioExistencias existencias,
+    public ServicioReservasStock(IRepositorioReservas reservas, StockPorLotes stock,
         SalidasStock salidas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _reservas = reservas;
-        _existencias = existencias;
+        _stock = stock;
         _salidas = salidas;
         _unidad = unidad;
         _reloj = reloj;
@@ -104,7 +104,7 @@ public sealed class ServicioReservasStock : IReservasStock
             var pendiente = cantidadEntregada;
 
             // 1) Consume primero las reservas vivas del documento: la mercancía sale del almacén reservado
-            //    (y de su ubicación o lote, si la reserva los fija), repartida por FEFO entre lo que haya.
+            //    (y de su ubicación o lote, si la reserva los fija), repartida entre lo que haya.
             foreach (var reserva in activas.Where(r => r.ProductoId == productoId && r.Estado == EstadoReserva.Activa).OrderBy(r => r.CreadoEn))
             {
                 if (pendiente <= 0m)
@@ -132,7 +132,7 @@ public sealed class ServicioReservasStock : IReservasStock
             }
 
             // 2) Lo entregado de más (o lo que faltaba en el almacén reservado) sale del almacén del albarán
-            //    o, si no lo indica, de cualquiera por FEFO. La entrega ya es un hecho: si no hay stock, la
+            //    o, si no lo indica, de cualquiera. La entrega ya es un hecho: si no hay stock, la
             //    existencia general queda en negativo y el descuadre se ve, en vez de perderse.
             if (pendiente > 0m)
             {
@@ -177,24 +177,15 @@ public sealed class ServicioReservasStock : IReservasStock
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>Disponible (físico − reservado activo) por almacén, de mayor a menor, descartando los no positivos.</summary>
+    /// <summary>Disponible (físico que se puede servir − reservado activo) por almacén, de mayor a menor, descartando los no positivos.</summary>
     private async Task<IReadOnlyList<(Guid AlmacenId, decimal Disponible)>> CalcularDisponiblePorAlmacenAsync(
         Guid empresaId, Guid productoId, CancellationToken ct)
     {
-        var existencias = await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
         var reservado = await _reservas.ReservadoActivoPorAlmacenAsync(empresaId, productoId, ct).ConfigureAwait(false);
-
-        var fisicoPorAlmacen = existencias
-            .GroupBy(e => e.AlmacenId)
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad));
-
-        return fisicoPorAlmacen.Keys.Union(reservado.Keys)
-            .Select(almacenId =>
-            {
-                var fisico = fisicoPorAlmacen.GetValueOrDefault(almacenId, 0m);
-                var res = reservado.GetValueOrDefault(almacenId, 0m);
-                return (AlmacenId: almacenId, Disponible: ConsultarDisponibilidad.Round(fisico - res));
-            })
+        return stock.Almacenes.Keys
+            .Select(almacenId => (AlmacenId: almacenId, Disponible: ConsultarDisponibilidad.Round(
+                stock.FisicoEn(almacenId) - stock.NoServibleEn(almacenId) - reservado.GetValueOrDefault(almacenId, 0m))))
             .Where(x => x.Disponible > 0m)
             .OrderByDescending(x => x.Disponible)
             .ToList();

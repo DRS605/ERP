@@ -3,6 +3,8 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { fecha, cantidad } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
+import { cuerpoLotes, describirLote, loteVacio, SIN_REGLAS, type FilaLote, type ReglasLotes } from "../lib/lotes";
+import { EditorLotes } from "../components/EditorLotes";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -10,9 +12,14 @@ interface Componente { componenteId: string; nombre: string; cantidadUnitaria: n
 interface Orden {
   id: string; ejercicio: number; numero: number; productoId: string; productoNombre: string; cantidad: number;
   almacenId: string; fecha: string; estado: string; creadoEn: string; terminadaEn: string | null; componentes: Componente[];
+  numeroCompleto: string; lotes?: { codigo: string; cantidad: number; caducidad: string | null }[];
 }
 interface DispComp { componenteId: string; nombre: string; necesaria: number; fisico: number; falta: number; }
-interface Disponibilidad { ordenId: string; completa: boolean; componentes: DispComp[]; }
+interface Disponibilidad {
+  ordenId: string; completa: boolean; componentes: DispComp[];
+  /** Qué lote o números de serie pide lo que se fabrica. */
+  trazabilidad?: ReglasLotes["trazabilidad"]; lotePropuesto?: string | null; vidaUtilDias?: number | null;
+}
 interface Producto { id: string; nombre: string; }
 interface Almacen { id: string; nombre: string; }
 
@@ -33,6 +40,7 @@ export function Produccion() {
   const [form, setForm] = useState({ productoId: "", cantidad: "1", almacenId: "", fecha: hoyIso() });
   const [detalle, setDetalle] = useState<Orden | null>(null);
   const [disp, setDisp] = useState<Disponibilidad | null>(null);
+  const [terminando, setTerminando] = useState<{ orden: Orden; disp: Disponibilidad | null } | null>(null);
 
   const cargar = useCallback(() => {
     api.get<Orden[]>("/produccion/ordenes").then(setOrdenes).catch((e: Error) => setError(e.message));
@@ -55,14 +63,14 @@ export function Produccion() {
     const d = await api.get<Disponibilidad>(`/produccion/ordenes/${o.id}/disponibilidad`).catch(() => null);
     if (d) setDisp(d);
   }
-  async function accion(o: Orden, verbo: "iniciar" | "terminar" | "cancelar") {
+  async function accion(o: Orden, verbo: "iniciar" | "cancelar") {
     const r = await api.post<Orden>(`/produccion/ordenes/${o.id}/${verbo}`).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
     toast("Orden actualizada.", "ok"); setDetalle(null); cargar();
   }
 
   const cols: Columna<Orden>[] = [
-    { clave: "num", titulo: "Nº", render: (o) => <strong className="mono">{o.ejercicio}/{o.numero}</strong> },
+    { clave: "num", titulo: "Nº", render: (o) => <strong className="mono">{o.numeroCompleto}</strong> },
     { clave: "prod", titulo: "Artículo", render: (o) => <strong>{o.productoNombre}</strong> },
     { clave: "cant", titulo: "Cantidad", numerica: true, render: (o) => cantidad(o.cantidad) },
     { clave: "fecha", titulo: "Fecha", render: (o) => fecha(o.fecha) },
@@ -108,12 +116,12 @@ export function Produccion() {
       )}
 
       {detalle && (
-        <Modal titulo={`Orden ${detalle.ejercicio}/${detalle.numero} · ${detalle.productoNombre}`} onCerrar={() => setDetalle(null)}>
+        <Modal titulo={`Orden ${detalle.numeroCompleto} · ${detalle.productoNombre}`} onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
             <span>{estadoPill(detalle.estado)} <span className="muted">· {cantidad(detalle.cantidad)} uds · {fecha(detalle.fecha)}</span></span>
             <div style={{ display: "flex", gap: 8 }}>
               {detalle.estado === "Planificada" && <button className="btn small" onClick={() => accion(detalle, "iniciar")} disabled={disp ? !disp.completa : false}>Iniciar</button>}
-              {detalle.estado === "EnCurso" && <button className="btn small" onClick={() => accion(detalle, "terminar")}>Terminar</button>}
+              {detalle.estado === "EnCurso" && <button className="btn small" onClick={() => { setTerminando({ orden: detalle, disp }); setDetalle(null); }}>Terminar</button>}
               {(detalle.estado === "Planificada" || detalle.estado === "EnCurso") && <button className="btn small ghost" onClick={() => accion(detalle, "cancelar")}>Cancelar</button>}
             </div>
           </div>
@@ -123,7 +131,7 @@ export function Produccion() {
               <tr style={{ color: "var(--muted)", textAlign: "left" }}>
                 <th style={{ padding: "6px 8px" }}>Componente</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Necesaria</th>
-                <th style={{ padding: "6px 8px", textAlign: "right" }}>Físico</th>
+                <th style={{ padding: "6px 8px", textAlign: "right" }}>En el almacén</th>
                 <th style={{ padding: "6px 8px", textAlign: "right" }}>Falta</th>
               </tr>
             </thead>
@@ -139,8 +147,38 @@ export function Produccion() {
               {detalle.componentes.length === 0 && (<tr><td colSpan={4} className="muted" style={{ padding: 12 }}>Este artículo no tiene escandallo (lista de componentes).</td></tr>)}
             </tbody>
           </table>
+          {!!detalle.lotes?.length && <p style={{ margin: "12px 0 0" }}>Fabricado en: <span className="mono">{detalle.lotes.map(describirLote).join(" / ")}</span></p>}
         </Modal>
       )}
+
+      {terminando && (
+        <TerminarOrden orden={terminando.orden} disp={terminando.disp} onCerrar={() => setTerminando(null)}
+          onTerminada={(o) => { setTerminando(null); toast(o?.lotes?.length ? `Orden terminada. Lote ${o.lotes.map((l) => l.codigo).join(", ")}.` : "Orden terminada.", "ok"); cargar(); }} />
+      )}
     </div>
+  );
+}
+
+/** Da por terminada una orden: cuándo se fabricó y con qué lotes o números de serie entra en el almacén. */
+function TerminarOrden({ orden, disp, onTerminada, onCerrar }: { orden: Orden; disp: Disponibilidad | null; onTerminada: (o: Orden | undefined) => void; onCerrar: () => void }) {
+  const [dia, setDia] = useState(hoyIso());
+  const reglas: ReglasLotes = disp?.trazabilidad ? { trazabilidad: disp.trazabilidad, vidaUtilDias: disp.vidaUtilDias } : SIN_REGLAS;
+  const porLotes = reglas.trazabilidad !== "Ninguna";
+  const [lotes, setLotes] = useState<FilaLote[]>(() => [loteVacio({ codigo: disp?.lotePropuesto ?? "" })]);
+
+  async function terminar() {
+    const terminada = await api.post<Orden>(`/produccion/ordenes/${orden.id}/terminar`, { fecha: dia || null, lotes: porLotes ? cuerpoLotes(lotes, orden.cantidad, reglas, orden.productoNombre) : null });
+    onTerminada(terminada);
+  }
+
+  return (
+    <Modal titulo={`Terminar ${orden.numeroCompleto} · ${orden.productoNombre}`} ancho={porLotes ? 720 : 520} onGuardar={terminar} onCerrar={onCerrar} textoGuardar="Terminar orden">
+      <p style={{ margin: "0 0 12px" }}>Salen del almacén sus componentes y entran {cantidad(orden.cantidad)} de {orden.productoNombre}.</p>
+      <div style={{ maxWidth: 200 }}>
+        <label htmlFor="to_dia">Fabricado el</label>
+        <input id="to_dia" type="date" max={hoyIso()} value={dia} onChange={(e) => setDia(e.target.value)} />
+      </div>
+      {porLotes && <EditorLotes id="to" filas={lotes} onCambio={setLotes} reglas={reglas} entra={orden.cantidad} dia={dia || hoyIso()} articulo={orden.productoNombre} sinFabricado />}
+    </Modal>
   );
 }

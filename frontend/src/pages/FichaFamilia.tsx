@@ -9,7 +9,7 @@ import { CuentasContables } from "../components/CuentasContables";
 import { SelectorIva } from "../components/SelectorIva";
 import { ArticulosFamilia } from "../components/ArticulosFamilia";
 import { CaracteristicasFamilia } from "../components/CaracteristicasFamilia";
-import { CLASES_ARTICULO, nombreClase, SEGUIMIENTOS, type ClaseArticulo, type SeguimientoArticulo } from "../lib/articulos";
+import { CLASES_ARTICULO, nombreClase, SALIDAS_LOTE, SEGUIMIENTOS, type ClaseArticulo, type OrdenSalidaLote, type SeguimientoArticulo } from "../lib/articulos";
 import { useCuentasContables } from "../lib/cuentasContables";
 import {
   conSubfamilias, cuerpoFamilia, ErrorFamilia, formularioFamiliaDe, formularioFamiliaVacio, pestanaFamilia, quienFija, siguienteCodigoFamilia,
@@ -96,7 +96,9 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
   const siONo = (v: boolean | null) => (v ? "sí" : "no");
   const claseEfectiva = form.clase || quienFija(form.padreId, familias, "clase")?.clase || undefined;
   const servicio = claseEfectiva === "Servicio";
+  const seguimientoEfectivo = form.seguimiento || quienFija(form.padreId, familias, "seguimiento")?.seguimiento;
   const sinStock = form.controlarStock === "no" || (!form.controlarStock && quienFija(form.padreId, familias, "controlarStock")?.controlarStock === false);
+  const conLotes = !servicio && !sinStock && (seguimientoEfectivo === "Lote" || seguimientoEfectivo === "Serie");
 
   async function guardar() {
     let datos: ReturnType<typeof cuerpoFamilia>;
@@ -304,6 +306,24 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
                     {SEGUIMIENTOS.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}</option>)}
                   </select>
                 </Campo>
+              )}
+              {conLotes && (
+                <>
+                  <Campo etiqueta="Vida útil (días)" id="fa_vida">
+                    <input id="fa_vida" className="num" inputMode="numeric" value={form.vidaUtilDias} onChange={(e) => set("vidaUtilDias", e.target.value)} />
+                    {notaHeredado("vidaUtilDias", form.vidaUtilDias, (f) => `${f.vidaUtilDias} días`)}
+                  </Campo>
+                  <Campo etiqueta="Días mínimos al servir" id="fa_minvida">
+                    <input id="fa_minvida" className="num" inputMode="numeric" value={form.diasMinimosVida} onChange={(e) => set("diasMinimosVida", e.target.value)} />
+                    {notaHeredado("diasMinimosVida", form.diasMinimosVida, (f) => `${f.diasMinimosVida} días`)}
+                  </Campo>
+                  <Campo etiqueta="Sale primero" id="fa_salida">
+                    <select id="fa_salida" value={form.salidaLotes} onChange={(e) => set("salidaLotes", e.target.value as OrdenSalidaLote | "")}>
+                      <option value="">{heredado("salidaLotes", (f) => SALIDAS_LOTE.find((s) => s.valor === f.salidaLotes)?.nombre.toLowerCase() ?? "", "Como")}</option>
+                      {SALIDAS_LOTE.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}</option>)}
+                    </select>
+                  </Campo>
+                </>
               )}
               <h3 className="seccion-ficha">Comercio exterior</h3>
               <Campo etiqueta="Código Intrastat (NC)" id="fa_nc">

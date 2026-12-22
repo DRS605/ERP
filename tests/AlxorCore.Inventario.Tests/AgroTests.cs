@@ -68,13 +68,13 @@ public sealed class AgroTests
     public void El_lote_guarda_la_partida_de_origen()
     {
         var partida = Guid.NewGuid();
-        var lote = Lote.Nuevo(Emp, Guid.NewGuid(), "L-1", new DateOnly(2027, 1, 1), "Campo", new DateOnly(2026, 12, 4), Reloj, partida);
+        var lote = Lote.Nuevo(Emp, Guid.NewGuid(), "L-1", new FichaLote(new DateOnly(2027, 1, 1), Origen: "Campo", PartidaId: partida), new DateOnly(2026, 12, 4), Reloj);
         lote.PartidaId.Should().Be(partida);
 
         // Completar añade la partida si no la tenía.
-        var lote2 = Lote.Nuevo(Emp, Guid.NewGuid(), "L-2", null, null, new DateOnly(2026, 12, 4), Reloj);
+        var lote2 = Lote.Nuevo(Emp, Guid.NewGuid(), "L-2", new FichaLote(), new DateOnly(2026, 12, 4), Reloj);
         lote2.PartidaId.Should().BeNull();
-        lote2.Completar(null, null, partida);
+        lote2.Completar(new FichaLote(PartidaId: partida));
         lote2.PartidaId.Should().Be(partida);
     }
 }

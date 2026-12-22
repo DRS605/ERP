@@ -3,6 +3,7 @@ using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Inventario.Aplicacion;
 using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Inventario.Infraestructura;
@@ -16,11 +17,17 @@ internal sealed class LibroExistencias : ILibroExistencias
 {
     private readonly InventarioDbContext _contexto;
     private readonly SalidasStock _salidas;
+    private readonly EntradasStock _entradas;
+    private readonly AlmacenPorDefecto _porDefecto;
+    private readonly IReloj _reloj;
 
-    public LibroExistencias(InventarioDbContext contexto, SalidasStock salidas)
+    public LibroExistencias(InventarioDbContext contexto, SalidasStock salidas, EntradasStock entradas, AlmacenPorDefecto porDefecto, IReloj reloj)
     {
         _contexto = contexto;
         _salidas = salidas;
+        _entradas = entradas;
+        _porDefecto = porDefecto;
+        _reloj = reloj;
     }
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> TotalesAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
@@ -40,7 +47,7 @@ internal sealed class LibroExistencias : ILibroExistencias
         return filas.ToDictionary(f => f.ProductoId, f => f.Total);
     }
 
-    public async Task<Resultado<decimal>> RegistrarAsync(Guid empresaId, Guid productoId, TipoMovimientoStock tipo, decimal cantidad, string? motivo, CancellationToken ct = default)
+    public async Task<Resultado<decimal>> RegistrarAsync(Guid empresaId, Guid productoId, TipoMovimientoStock tipo, decimal cantidad, string? motivo, LoteMovimiento? lote = null, CancellationToken ct = default)
     {
         if (cantidad < 0m)
         {
@@ -55,42 +62,43 @@ internal sealed class LibroExistencias : ILibroExistencias
             case TipoMovimientoStock.DevolucionVenta:
                 if (cantidad == 0m)
                 {
-                    return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct).ConfigureAwait(false));
+                    return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct: ct).ConfigureAwait(false));
                 }
 
-                resultado = await _salidas.EntrarAsync(empresaId, productoId, cantidad, Mapear(tipo), texto ?? "Entrada", ct: ct).ConfigureAwait(false);
+                resultado = await EntrarAsync(empresaId, productoId, cantidad, Mapear(tipo), texto ?? "Entrada", lote, ct).ConfigureAwait(false);
                 break;
 
             case TipoMovimientoStock.Salida:
             case TipoMovimientoStock.Venta:
                 if (cantidad == 0m)
                 {
-                    return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct).ConfigureAwait(false));
+                    return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct: ct).ConfigureAwait(false));
                 }
 
-                // La ficha siempre ha admitido sacar sin stock: lo que falte queda en negativo, a la vista.
+                // La ficha siempre ha admitido sacar sin stock: lo que falte queda en negativo, a la vista. De un lote
+                // concreto, no: no puede salir de él más de lo que tiene.
                 var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, cantidad, Mapear(tipo),
-                    texto ?? "Salida", SiFalta: SiFaltaStock.DejarEnNegativo), ct).ConfigureAwait(false);
+                    texto ?? "Salida", Lote: lote?.Codigo, SiFalta: lote is null ? SiFaltaStock.DejarEnNegativo : SiFaltaStock.Fallar), ct).ConfigureAwait(false);
                 resultado = salida.EsFallo ? Resultado.Fallo(salida.Error) : Resultado.Ok();
                 break;
 
             case TipoMovimientoStock.Ajuste:
-                // Ajuste a lo contado: se mueve la diferencia con el total de todos los almacenes.
-                var total = await _salidas.TotalAsync(empresaId, productoId, ct).ConfigureAwait(false);
-                var diferencia = ReglaFefo.Redondear(cantidad - total);
+                // Ajuste a lo contado: se mueve la diferencia con el total de todos los almacenes (del lote, si se indica).
+                var total = await _salidas.TotalAsync(empresaId, productoId, lote?.Codigo, ct).ConfigureAwait(false);
+                var diferencia = ReglaReparto.Redondear(cantidad - total);
                 if (diferencia > 0m)
                 {
-                    resultado = await _salidas.EntrarAsync(empresaId, productoId, diferencia, TipoMovimientoInventario.Ajuste, texto ?? "Recuento", ct: ct).ConfigureAwait(false);
+                    resultado = await EntrarAsync(empresaId, productoId, diferencia, TipoMovimientoInventario.Ajuste, texto ?? "Recuento", lote, ct).ConfigureAwait(false);
                 }
                 else if (diferencia < 0m)
                 {
                     var baja = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, -diferencia, TipoMovimientoInventario.Ajuste,
-                        texto ?? "Recuento", SiFalta: SiFaltaStock.DejarEnNegativo), ct).ConfigureAwait(false);
+                        texto ?? "Recuento", Lote: lote?.Codigo, SiFalta: SiFaltaStock.DejarEnNegativo), ct).ConfigureAwait(false);
                     resultado = baja.EsFallo ? Resultado.Fallo(baja.Error) : Resultado.Ok();
                 }
                 else
                 {
-                    return Resultado.Ok(total);
+                    return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct: ct).ConfigureAwait(false));
                 }
 
                 break;
@@ -105,7 +113,15 @@ internal sealed class LibroExistencias : ILibroExistencias
         }
 
         await _contexto.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct).ConfigureAwait(false));
+        return Resultado.Ok(await _salidas.TotalAsync(empresaId, productoId, ct: ct).ConfigureAwait(false));
+    }
+
+    private async Task<Resultado> EntrarAsync(Guid empresaId, Guid productoId, decimal cantidad, TipoMovimientoInventario tipo, string motivo, LoteMovimiento? lote, CancellationToken ct)
+    {
+        var almacen = await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
+        var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(productoId, almacen, cantidad, tipo, _reloj.Hoy, motivo,
+            Lotes: lote is null ? null : [new LoteEntrada(lote.Codigo, null, lote.Caducidad, lote.FechaFabricacion)], Origen: lote is null ? null : motivo), ct).ConfigureAwait(false);
+        return entrada.EsFallo ? Resultado.Fallo(entrada.Error) : Resultado.Ok();
     }
 
     public async Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
@@ -118,12 +134,12 @@ internal sealed class LibroExistencias : ILibroExistencias
 
         // El stock tras cada movimiento se reconstruye hacia atrás desde el total actual, así la fila más
         // reciente coincide siempre con el stock de la ficha.
-        var saldo = await _salidas.TotalAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var saldo = await _salidas.TotalAsync(empresaId, productoId, ct: ct).ConfigureAwait(false);
         var filas = new List<MovimientoStockDto>(movimientos.Count);
         foreach (var m in movimientos)
         {
             filas.Add(new MovimientoStockDto(m.CreadoEn, m.Tipo.ToString(), m.Cantidad, saldo, m.Motivo));
-            saldo = ReglaFefo.Redondear(saldo - m.Cantidad);
+            saldo = ReglaReparto.Redondear(saldo - m.Cantidad);
         }
 
         return filas;
@@ -141,7 +157,7 @@ internal sealed class LibroExistencias : ILibroExistencias
 
 /// <summary>
 /// Implementación del puerto de Catálogo <see cref="IStockVentas"/> sobre el libro único: las facturas y
-/// tickets sacan del almacén del documento (o de cualquiera, por FEFO) y las anulaciones y rectificativas
+/// tickets sacan del almacén del documento (o de cualquiera), del lote que toque según el artículo, y las anulaciones y rectificativas
 /// a la baja devuelven a donde salió. Ignora los artículos sin control de stock y no falla por falta de
 /// stock: la venta ya es un hecho fiscal, así que la existencia queda en negativo y el descuadre se ve.
 /// </summary>

@@ -10,6 +10,8 @@ import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
 export type TipoArticulo = "Bien" | "Servicio";
 export type ClaseArticulo = "Mercaderia" | "ProductoTerminado" | "Semielaborado" | "MateriaPrima" | "Envase" | "Servicio" | "Otros";
 export type SeguimientoArticulo = "Ninguno" | "Lote" | "Serie";
+/** Qué lote sale antes cuando no se elige uno. */
+export type OrdenSalidaLote = "Caducidad" | "Antiguedad";
 
 export const CLASES_ARTICULO: { valor: ClaseArticulo; nombre: string; ayuda: string }[] = [
   { valor: "Mercaderia", nombre: "Mercadería", ayuda: "Se compra y se vende sin transformar." },
@@ -25,6 +27,11 @@ export const SEGUIMIENTOS: { valor: SeguimientoArticulo; nombre: string }[] = [
   { valor: "Ninguno", nombre: "Sin lote ni serie" },
   { valor: "Lote", nombre: "Por lote" },
   { valor: "Serie", nombre: "Por número de serie" },
+];
+
+export const SALIDAS_LOTE: { valor: OrdenSalidaLote; nombre: string }[] = [
+  { valor: "Caducidad", nombre: "El que antes caduca (FEFO)" },
+  { valor: "Antiguedad", nombre: "El que antes entró (FIFO)" },
 ];
 
 export const nombreClase = (c: ClaseArticulo) => CLASES_ARTICULO.find((x) => x.valor === c)?.nombre ?? c;
@@ -75,6 +82,11 @@ export interface Articulo {
   unidadVenta: string | null;
   factorVenta: number;
   seguimiento: SeguimientoArticulo;
+  /** Días que dura desde que se fabrica: con ellos se pone la caducidad que no se indica. */
+  vidaUtilDias?: number | null;
+  /** Días que le tienen que quedar a un lote para servirlo. */
+  diasMinimosVida?: number | null;
+  salidaLotes?: OrdenSalidaLote;
   esCompuesto: boolean;
   productoPadreId: string | null;
   esPlantilla: boolean;
@@ -220,7 +232,12 @@ export interface FormularioArticulo {
   fabricante: string;
   controlarStock: boolean;
   seguimiento: SeguimientoArticulo;
+  vidaUtilDias: string;
+  diasMinimosVida: string;
+  salidaLotes: OrdenSalidaLote;
   stockInicial: string;
+  loteInicial: string;
+  caducidadInicial: string;
   stockMinimo: string;
   stockMaximo: string;
   stockSeguridad: string;
@@ -241,7 +258,8 @@ export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
     seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
-    codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", stockInicial: "", stockMinimo: "", stockMaximo: "",
+    codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
+    stockInicial: "", loteInicial: "", caducidadInicial: "", stockMinimo: "", stockMaximo: "",
     stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [],
   };
 }
@@ -257,7 +275,8 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     pesoNeto: txt(a.pesoNeto), pesoBruto: txt(a.pesoBruto), alto: txt(a.alto), ancho: txt(a.ancho), fondo: txt(a.fondo),
     paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", marca: a.marca ?? "",
     codigosBarras: (a.codigosBarras ?? []).map((c) => ({ clave: nuevaClave(), codigo: c.codigo, unidad: c.unidad ?? "", principal: c.principal, interno: c.tipo === "Interno" })),
-    fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", stockInicial: "",
+    fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", vidaUtilDias: txt(a.vidaUtilDias), diasMinimosVida: txt(a.diasMinimosVida),
+    salidaLotes: a.salidaLotes ?? "Caducidad", stockInicial: "", loteInicial: "", caducidadInicial: "",
     stockMinimo: txtSinCero(a.stockMinimo), stockMaximo: txtSinCero(a.stockMaximo), stockSeguridad: txtSinCero(a.stockSeguridad),
     plazoEntregaDias: a.plazoEntregaDias ? String(a.plazoEntregaDias) : "", proveedorHabitualId: a.proveedorHabitualId ?? "",
     actividadNegocioId: a.actividadNegocioId ?? "",
@@ -281,6 +300,9 @@ export class ErrorArticulo extends Error {
     this.name = "ErrorArticulo";
   }
 }
+
+/** El artículo se lleva por lote o por número de serie. */
+export const conLotes = (f: Pick<FormularioArticulo, "clase" | "controlarStock" | "seguimiento">) => f.clase !== "Servicio" && f.controlarStock && f.seguimiento !== "Ninguno";
 
 /** Lee un número del formulario: vacío → null; mal escrito → error en su pestaña. */
 function numero(texto: string, campo: string, pestana: string, opciones: { entero?: boolean; negativo?: boolean } = {}): number | null {
@@ -437,9 +459,15 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     fabricante: f.fabricante.trim() || null,
     controlarStock: f.clase === "Servicio" ? false : f.controlarStock,
     seguimiento: f.clase === "Servicio" ? "Ninguno" : f.seguimiento,
+    // Sin lote ni número de serie, la API no guarda ninguna de estas reglas.
+    vidaUtilDias: conLotes(f) ? numero(f.vidaUtilDias, "Vida útil", "almacen", { negativo: false, entero: true }) : null,
+    diasMinimosVida: conLotes(f) ? numero(f.diasMinimosVida, "Días mínimos al servir", "almacen", { negativo: false, entero: true }) : null,
+    salidaLotes: conLotes(f) ? f.salidaLotes : "Caducidad",
     proveedorHabitualId: f.proveedorHabitualId || null,
     actividadNegocioId: f.actividadNegocioId || null,
     stockInicial: numero(f.stockInicial, "Stock inicial", "almacen", { negativo: false }) ?? 0,
+    loteInicial: conLotes(f) ? f.loteInicial.trim() || null : null,
+    caducidadInicial: conLotes(f) && f.loteInicial.trim() ? f.caducidadInicial || null : null,
   };
 }
 
@@ -504,6 +532,7 @@ export function sinIva(pvp: number, porcentaje: number): number {
 export function pestanaArticulo(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/componente|composición/.test(m)) return "composicion";
+  if (/stock inicial|vida útil|días mínimos|lote/.test(m)) return "almacen";
   if (/tipo de iva|recargo/.test(m)) return "fiscal";
   if (/código de barras|dígito de control|unidad/.test(m)) return "unidades";
   if (/código|nombre|descripción|alias|clase|familia/.test(m)) return "datos";

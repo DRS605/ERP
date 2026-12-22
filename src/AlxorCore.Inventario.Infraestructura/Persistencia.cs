@@ -164,10 +164,14 @@ internal sealed class ConfiguracionLote : IEntityTypeConfiguration<Lote>
         b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
         b.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
-        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(80).IsRequired();
+        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(Lote.LongitudMaximaCodigo).IsRequired();
         b.Property(x => x.Caducidad).HasColumnName("caducidad");
-        b.Property(x => x.Origen).HasColumnName("origen").HasMaxLength(200);
+        b.Property(x => x.FechaFabricacion).HasColumnName("fecha_fabricacion");
+        b.Property(x => x.Origen).HasColumnName("origen").HasMaxLength(Lote.LongitudMaximaOrigen);
+        b.Property(x => x.ProveedorId).HasColumnName("proveedor_id");
+        b.Property(x => x.LoteProveedor).HasColumnName("lote_proveedor").HasMaxLength(Lote.LongitudMaximaCodigo);
         b.Property(x => x.PartidaId).HasColumnName("partida_id");
+        b.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(Lote.LongitudMaximaObservaciones);
         b.Property(x => x.FechaAlta).HasColumnName("fecha_alta").IsRequired();
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.Codigo }).IsUnique().HasDatabaseName("ux_lote_clave");
@@ -604,19 +608,26 @@ internal sealed class RepositorioLotes : IRepositorioLotes
 
     public void Agregar(Lote lote) => _ctx.Lotes.Add(lote);
 
-    public Task<Lote?> ObtenerAsync(Guid empresaId, Guid productoId, string codigo, CancellationToken ct = default) =>
-        _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.ProductoId == productoId && l.Codigo == codigo, ct);
+    // Primero la que ya lleva esta unidad de trabajo: dos líneas de un documento pueden traer el mismo lote nuevo.
+    public async Task<Lote?> ObtenerAsync(Guid empresaId, Guid productoId, string codigo, CancellationToken ct = default) =>
+        _ctx.Lotes.Local.FirstOrDefault(l => l.EmpresaId == empresaId && l.ProductoId == productoId && string.Equals(l.Codigo, codigo, StringComparison.Ordinal))
+        ?? await _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.ProductoId == productoId && l.Codigo == codigo, ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyDictionary<string, DateOnly?>> CaducidadesAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    public Task<Lote?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.Id == id, ct);
+
+    public async Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
     {
         var fichas = await _ctx.Lotes.AsNoTracking()
             .Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId)
-            .Select(l => new { l.Codigo, l.Caducidad })
+            .Select(l => new { l.Codigo, l.Caducidad, l.FechaAlta })
             .ToListAsync(ct).ConfigureAwait(false);
-        var resultado = new Dictionary<string, DateOnly?>(StringComparer.Ordinal);
-        foreach (var f in fichas)
+        var resultado = fichas.ToDictionary(f => f.Codigo, f => new FechasLote(f.Caducidad, f.FechaAlta), StringComparer.Ordinal);
+
+        // Los que ha dado de alta o corregido esta unidad de trabajo, que aún no están guardados.
+        foreach (var l in _ctx.Lotes.Local.Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId))
         {
-            resultado[f.Codigo] = f.Caducidad;
+            resultado[l.Codigo] = new FechasLote(l.Caducidad, l.FechaAlta);
         }
 
         return resultado;
@@ -649,14 +660,14 @@ internal sealed class RepositorioLotes : IRepositorioLotes
         // Caducidad desde la ficha maestra del lote (puede no existir en lotes antiguos).
         var fichas = await _ctx.Lotes.AsNoTracking()
             .Where(l => l.EmpresaId == empresaId && (productoId == null || l.ProductoId == productoId))
-            .Select(l => new { l.ProductoId, l.Codigo, l.Caducidad })
             .ToListAsync(ct).ConfigureAwait(false);
-        var caducidadPorClave = fichas.ToDictionary(f => (f.ProductoId, f.Codigo), f => f.Caducidad);
+        var porClave = fichas.ToDictionary(f => (f.ProductoId, f.Codigo));
 
         IEnumerable<LoteStockDto> filas = stock.Select(s =>
-            new LoteStockDto(s.ProductoId, s.Lote,
-                caducidadPorClave.TryGetValue((s.ProductoId, s.Lote), out var cad) ? cad : null,
-                s.Stock));
+        {
+            var f = porClave.GetValueOrDefault((s.ProductoId, s.Lote));
+            return new LoteStockDto(s.ProductoId, s.Lote, f?.Caducidad, s.Stock, f?.Id, f?.FechaAlta, f?.FechaFabricacion, f?.Origen, f?.LoteProveedor, f?.Observaciones);
+        });
 
         if (caducaHasta is { } hasta)
         {

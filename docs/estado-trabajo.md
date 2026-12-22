@@ -129,7 +129,7 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   ubicación o un lote (la reserva no los fija) y una compra recibida sin almacén no entraba en ninguno.
   Ahora **Inventario es el único libro**: la ficha lee su total (`ILibroExistencias`) y sus movimientos
   van al **almacén por defecto** (el primero activo o «Almacén general» `GEN-…`, creado si falta);
-  factura, ticket y albarán sacan por **FEFO** (`ReglaFefo`, compartida con el picking) entre todas las
+  factura, ticket y albarán sacan por **FEFO** (hoy `ReglaReparto`, compartida con el picking) entre todas las
   ubicaciones y lotes y, si no hay stock, dejan la existencia en negativo en vez de fallar; la línea de
   factura guarda `CantidadEntregada` (lo ya servido con albarán) y solo saca el resto; la anulación y la
   rectificativa devuelven a la ubicación y el lote de donde salió (por la referencia del documento); la
@@ -138,7 +138,7 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
   en los artículos con stock en los dos libros conserva el de almacén y anota la cifra de la ficha con un
   ajuste 0) y `LineaFacturaCantidadEntregada` (rellena lo entregado en las facturas ya emitidas desde
   pedidos). Borrar la cuenta borra también el inventario de la empresa. UI: los tipos de movimiento
-  salen con nombre legible (clásica y React). Tests: `LibroUnicoExistenciasTests` (8), `ReglaFefoTests`
+  salen con nombre legible (clásica y React). Tests: `LibroUnicoExistenciasTests` (8), `ReglaRepartoTests`
   (5), `LineaEntregadaTests` (3), React `inventario.test.tsx` (+1).
 - **B0-10 · Facturar lo entregado o recibido, y presupuesto que se convierte una vez.**
   - *Antes:*
@@ -237,7 +237,7 @@ ley; se cierran uno a uno, cada uno con su test de regresión y su commit.
     - el recuento suma la diferencia (contado − foto) al stock del momento de aplicar;
     - la hoja abierta muestra el stock de ahora cuando difiere de la foto («ahora X», en las dos UI).
   - *Tests:*
-    - unitarios: `ReglaFefoTests` (+3);
+    - unitarios: `ReglaRepartoTests` (+3);
     - integración: `FefoCaducadosYRecuentoTests` (6) — factura, factura con solo caducado, merma,
       picking, lista FEFO y recuento con movimiento tras la foto;
     - React: `inventario.test.tsx` (+1).
@@ -1675,7 +1675,16 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   de la empresa con su huso; los anteriores siguen valiendo tal como se generaron. La copia diaria se hace a su hora en España aunque el servidor
   esté en otra. Dos pruebas impiden volver a sacar el día de otro reloj. Migración `HusoDeLosRegistrosVerifactu`. Ver
   `docs/modulos/organizacion.md`.
-- Siguiente: A7 logística, lotes y almacén · A8 informes y procesos masivos.
+- **A7a Lotes y caducidad** ✅ — vida útil, días mínimos al servir y qué lote sale primero (el que antes caduca o el que antes entró), en la ficha del
+  artículo y en la de la familia. Nada entra en el almacén sin su lote o su número de serie si el artículo los lleva: recepciones en varios lotes,
+  entradas a mano, fabricación, stock inicial e importaciones, con la caducidad de la vida útil si no se indica. Lo caducado y lo que no llega a los
+  días mínimos no se sirve ni se reserva. Caducidades dice qué ya no se puede servir y de dónde vino, y corrige un lote. El pedido enseña sus
+  recepciones. De paso: una línea recibida en dos lotes entraba toda en el primero; la fabricación no encontraba los componentes que estaban en un
+  lote o en una ubicación; las reservas contaban con lo caducado; y el stock inicial o la factura de proveedor importada que no podían entrar en el
+  almacén no lo decían. Migraciones `ReglasLote`, `FichaLoteCompleta`, `LotesAlbaranCompra` y `LotesOrdenFabricacion`. Ver
+  `docs/modulos/lotes-caducidad.md`.
+- Siguiente: A7b almacén del artículo · A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+  procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

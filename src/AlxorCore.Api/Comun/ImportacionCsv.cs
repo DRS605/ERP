@@ -8,6 +8,23 @@ public sealed record ImportarCsvPeticion(string Contenido, bool Previsualizar = 
 /// <summary>Utilidades de conversión de valores CSV (números, IVA, tipo de producto).</summary>
 public static class ImportacionCsv
 {
+    /// <summary>La caducidad de una fila; null si no la trae. False si trae algo que no es una fecha.</summary>
+    public static bool TryCaducidad(LectorCsv.FilaCsv fila, out DateOnly? caducidad)
+    {
+        ArgumentNullException.ThrowIfNull(fila);
+        var texto = fila.Campo("caducidad", "fecha caducidad", "fecha de caducidad", "consumo preferente", "f. caducidad");
+        caducidad = LectorExcel.FechaDeSerie(texto);
+        return texto is null || caducidad is not null;
+    }
+
+    /// <summary>El lote o número de serie de una fila; null si no lo trae.</summary>
+    public static string? Lote(LectorCsv.FilaCsv fila)
+    {
+        ArgumentNullException.ThrowIfNull(fila);
+        var lote = fila.Campo("lote", "nº lote", "numero de lote", "nº serie", "numero de serie", "serie");
+        return string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
+    }
+
     /// <summary>Interpreta un número admitiendo coma o punto decimal y símbolos como € o %.</summary>
     public static decimal Numero(string? valor, decimal porDefecto = 0m) => TryNumero(valor, out var n) ? n : porDefecto;
 

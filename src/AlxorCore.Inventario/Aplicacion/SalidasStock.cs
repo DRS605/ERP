@@ -1,4 +1,5 @@
 using AlxorCore.Inventario.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -19,77 +20,6 @@ public enum SiFaltaStock
     /// que ya son un hecho y no pueden fallar por falta de stock.
     /// </summary>
     DejarEnNegativo = 3,
-}
-
-/// <summary>Lo que hay de un artículo en un almacén, ubicación y lote, con la caducidad del lote.</summary>
-public sealed record HuecoStock(Guid AlmacenId, Guid? UbicacionId, string? UbicacionCodigo, string? Lote, DateOnly? Caducidad, decimal Cantidad);
-
-/// <summary>Un tramo de una salida: cuánto sale de un hueco.</summary>
-public sealed record TramoSalida(HuecoStock Hueco, decimal Cantidad);
-
-/// <summary>
-/// Regla FEFO (<i>First Expired, First Out</i>) para repartir una salida entre los huecos con stock:
-/// sale antes lo que antes caduca, y los lotes sin caducidad y el stock sin lote, al final. A igual
-/// caducidad sale primero el almacén preferente (el del documento o el por defecto) y después por
-/// código de ubicación y de lote. Es la misma regla para el picking, las entregas y las ventas.
-/// Con fecha de salida, los lotes <b>caducados</b> (caducidad anterior a esa fecha) no entran en el
-/// reparto: es lo que se usa en lo que se sirve a un cliente (ventas, albaranes, reservas, picking).
-/// </summary>
-public static class ReglaFefo
-{
-    private const string AlFinal = "\uffff";
-
-    /// <summary>
-    /// Reparte la cantidad entre los huecos. <paramref name="fechaSalida"/>: si se indica, se saltan los
-    /// huecos con un lote ya caducado en esa fecha (un lote que caduca ese mismo día aún sale).
-    /// </summary>
-    public static IReadOnlyList<TramoSalida> Repartir(IEnumerable<HuecoStock> huecos, decimal cantidad, Guid? almacenPreferente = null, DateOnly? fechaSalida = null)
-    {
-        ArgumentNullException.ThrowIfNull(huecos);
-        var tramos = new List<TramoSalida>();
-        var restante = Redondear(cantidad);
-        if (restante <= 0m)
-        {
-            return tramos;
-        }
-
-        var ordenados = huecos
-            .Where(h => h.Cantidad > 0m && !Caducado(h, fechaSalida))
-            .OrderBy(h => h.Caducidad ?? DateOnly.MaxValue)
-            .ThenBy(h => almacenPreferente is { } p && h.AlmacenId == p ? 0 : 1)
-            .ThenBy(h => h.UbicacionCodigo ?? AlFinal, StringComparer.Ordinal)
-            .ThenBy(h => h.Lote ?? AlFinal, StringComparer.Ordinal);
-
-        foreach (var hueco in ordenados)
-        {
-            if (restante <= 0m)
-            {
-                break;
-            }
-
-            var coger = Redondear(Math.Min(restante, hueco.Cantidad));
-            tramos.Add(new TramoSalida(hueco, coger));
-            restante = Redondear(restante - coger);
-        }
-
-        return tramos;
-    }
-
-    /// <summary>¿El hueco es de un lote caducado en la fecha indicada? Sin fecha, nunca.</summary>
-    public static bool Caducado(HuecoStock hueco, DateOnly? fecha)
-    {
-        ArgumentNullException.ThrowIfNull(hueco);
-        return fecha is { } f && hueco.Caducidad is { } c && c < f;
-    }
-
-    /// <summary>Cantidad en lotes caducados en la fecha indicada (la que el reparto deja fuera).</summary>
-    public static decimal CantidadCaducada(IEnumerable<HuecoStock> huecos, DateOnly fecha)
-    {
-        ArgumentNullException.ThrowIfNull(huecos);
-        return Redondear(huecos.Where(h => h.Cantidad > 0m && Caducado(h, fecha)).Sum(h => h.Cantidad));
-    }
-
-    public static decimal Redondear(decimal valor) => Math.Round(valor, 3, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>
@@ -143,10 +73,9 @@ public sealed class AlmacenPorDefecto
 /// <param name="AlmacenId">Almacén del que sale; null = de cualquiera, empezando por el por defecto.</param>
 /// <param name="UbicacionId">Si se indica, solo sale de esa ubicación.</param>
 /// <param name="Lote">Si se indica, solo sale de ese lote.</param>
-/// <param name="ExcluirCaducados">
-/// Si el reparto FEFO se salta los lotes caducados en la fecha de salida. Por defecto, sí en las ventas
-/// (lo que se sirve a un cliente) y no en mermas ni ajustes, que suelen ser justo lo caducado. Con un
-/// lote pedido expresamente no se excluye nada.
+/// <param name="Lotes">
+/// Qué lotes pueden salir. Por defecto, en las ventas los que se pueden servir a un cliente, y todos en mermas y
+/// ajustes, que suelen ser justo de lo caducado. Con un lote pedido expresamente no se excluye nada.
 /// </param>
 public sealed record OrdenSalida(
     Guid ProductoId,
@@ -159,45 +88,45 @@ public sealed record OrdenSalida(
     string? Lote = null,
     SiFaltaStock SiFalta = SiFaltaStock.Fallar,
     DateOnly? Fecha = null,
-    bool? ExcluirCaducados = null);
+    QueLotes? Lotes = null);
 
 /// <summary>
-/// Salidas, devoluciones y entradas del libro de existencias que no eligen a mano ubicación ni lote:
-/// ventas (factura, ticket, albarán), movimientos de la ficha del artículo y servicio de reservas.
-/// Reparte cada salida con <see cref="ReglaFefo"/> sobre las existencias reales del artículo y registra
+/// Salidas y devoluciones del libro de existencias que no eligen a mano ubicación ni lote: ventas (factura, ticket,
+/// albarán), movimientos de la ficha del artículo, fabricaciones y servicio de reservas.
+/// Reparte cada salida con <see cref="ReglaReparto"/> sobre las existencias reales del artículo y registra
 /// un movimiento por tramo. No guarda: lo hace quien la usa, con su unidad de trabajo.
 /// </summary>
 public sealed class SalidasStock
 {
-    private static readonly IReadOnlyDictionary<string, DateOnly?> SinCaducidades = new Dictionary<string, DateOnly?>();
-
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioLotes _lotes;
     private readonly IRepositorioAlmacenes _almacenes;
     private readonly AlmacenPorDefecto _porDefecto;
+    private readonly IConsultaArticulosInventario _articulos;
     private readonly IReloj _reloj;
 
     public SalidasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes,
-        IRepositorioAlmacenes almacenes, AlmacenPorDefecto porDefecto, IReloj reloj)
+        IRepositorioAlmacenes almacenes, AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, IReloj reloj)
     {
         _existencias = existencias;
         _movimientos = movimientos;
         _lotes = lotes;
         _almacenes = almacenes;
         _porDefecto = porDefecto;
+        _articulos = articulos;
         _reloj = reloj;
     }
 
     /// <summary>
-    /// Saca la cantidad de la orden repartida por FEFO. Devuelve lo que quedó sin sacar: siempre 0 salvo
+    /// Saca la cantidad de la orden, repartida según las reglas del artículo. Devuelve lo que quedó sin sacar: siempre 0 salvo
     /// con <see cref="SiFaltaStock.SacarLoQueHaya"/>. Con <see cref="SiFaltaStock.Fallar"/> no toca nada si
     /// no hay bastante.
     /// </summary>
     public async Task<Resultado<decimal>> SacarAsync(Guid empresaId, OrdenSalida orden, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(orden);
-        var cantidad = ReglaFefo.Redondear(orden.Cantidad);
+        var cantidad = ReglaReparto.Redondear(orden.Cantidad);
         if (cantidad <= 0m)
         {
             return Resultado.Fallo<decimal>(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
@@ -218,17 +147,24 @@ public sealed class SalidasStock
         var huecos = await HuecosAsync(empresaId, orden.ProductoId, candidatas, ct).ConfigureAwait(false);
         var fecha = orden.Fecha ?? Hoy();
 
-        // Lo que se sirve a un cliente no sale de lotes caducados, salvo que se pida ese lote expresamente.
-        // Una merma o un ajuste sí los da de baja: suele ser justo lo caducado lo que se tira.
-        var excluir = orden.Lote is null && (orden.ExcluirCaducados ?? orden.Tipo == TipoMovimientoInventario.Venta);
-        DateOnly? excluirCaducadosA = excluir ? fecha : null;
-        var tramos = ReglaFefo.Repartir(huecos.Keys, cantidad, preferente, excluirCaducadosA);
-        var asignado = ReglaFefo.Redondear(tramos.Sum(t => t.Cantidad));
+        // Lo que se sirve a un cliente no sale de lotes caducados ni con poca vida, salvo que se pida ese lote
+        // expresamente. Una merma o un ajuste sí los da de baja: suele ser justo lo caducado lo que se tira.
+        var lotes = orden.Lote is not null ? QueLotes.Todos : orden.Lotes ?? (orden.Tipo == TipoMovimientoInventario.Venta ? QueLotes.ParaServir : QueLotes.Todos);
+        var articulo = await _articulos.ObtenerAsync(orden.ProductoId, ct).ConfigureAwait(false);
+        var criterio = CriterioSalida.De(articulo.Lotes, lotes, fecha);
+        var tramos = ReglaReparto.Repartir(huecos.Keys, cantidad, criterio, preferente).ToList();
+        var asignado = ReglaReparto.Redondear(tramos.Sum(t => t.Cantidad));
         if (asignado < cantidad && orden.SiFalta == SiFaltaStock.Fallar)
         {
-            var caducado = excluirCaducadosA is { } f ? ReglaFefo.CantidadCaducada(huecos.Keys, f) : 0m;
-            var nota = caducado > 0m ? $"; hay {caducado} en lotes caducados, que no se sirven" : "";
-            return Resultado.Fallo<decimal>(Error.Validacion("existencia.insuficiente", $"No hay stock suficiente (disponible {asignado}{nota})."));
+            return Resultado.Fallo<decimal>(Error.Validacion("existencia.insuficiente",
+                $"No hay stock suficiente (disponible {asignado.EnEspanol()}{ReglaReparto.Fuera(huecos.Keys, criterio).Nota})."));
+        }
+
+        // Una entrega ya es un hecho: antes de dejar el almacén en negativo, sale de lo que tiene poca vida. De lo caducado, nunca.
+        if (asignado < cantidad && orden.SiFalta == SiFaltaStock.DejarEnNegativo && lotes == QueLotes.ParaServir)
+        {
+            tramos.AddRange(ReglaReparto.Repartir(huecos.Keys.Where(h => !criterio.Sale(h)), cantidad - asignado, criterio with { Lotes = QueLotes.SinCaducar }, preferente));
+            asignado = ReglaReparto.Redondear(tramos.Sum(t => t.Cantidad));
         }
 
         foreach (var tramo in tramos)
@@ -239,7 +175,7 @@ public sealed class SalidasStock
                 orden.Tipo, -tramo.Cantidad, fecha, orden.Motivo, orden.Referencia);
         }
 
-        var resto = ReglaFefo.Redondear(cantidad - asignado);
+        var resto = ReglaReparto.Redondear(cantidad - asignado);
         if (resto > 0m && orden.SiFalta == SiFaltaStock.DejarEnNegativo)
         {
             var almacen = orden.AlmacenId ?? await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
@@ -253,26 +189,6 @@ public sealed class SalidasStock
     }
 
     /// <summary>
-    /// Entrada sin ubicación ni lote en el almacén indicado o en el por defecto: stock inicial y entradas
-    /// de la ficha del artículo.
-    /// </summary>
-    public async Task<Resultado> EntrarAsync(Guid empresaId, Guid productoId, decimal cantidad, TipoMovimientoInventario tipo,
-        string motivo, string? referencia = null, Guid? almacenId = null, CancellationToken ct = default)
-    {
-        cantidad = ReglaFefo.Redondear(cantidad);
-        if (cantidad <= 0m)
-        {
-            return Resultado.Fallo(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
-        }
-
-        var almacen = almacenId ?? await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
-        var existencia = await ObtenerOCrearAsync(empresaId, productoId, almacen, null, null, ct).ConfigureAwait(false);
-        existencia.Aumentar(cantidad);
-        Registrar(empresaId, productoId, almacen, null, null, tipo, cantidad, Hoy(), motivo, referencia);
-        return Resultado.Ok();
-    }
-
-    /// <summary>
     /// Devuelve al almacén lo vendido con una referencia (anulación o rectificativa a la baja): vuelve a
     /// la misma ubicación y lote de donde salió, sin pasar de lo que salió y no se ha devuelto ya. Lo que
     /// no se encuentre (venta anterior al libro único o sin referencia) entra en la existencia general del
@@ -281,7 +197,7 @@ public sealed class SalidasStock
     public async Task DevolverVentaAsync(Guid empresaId, Guid productoId, decimal cantidad, string motivo,
         string? referencia, Guid? almacenId = null, CancellationToken ct = default)
     {
-        var restante = ReglaFefo.Redondear(cantidad);
+        var restante = ReglaReparto.Redondear(cantidad);
         if (restante <= 0m)
         {
             return;
@@ -296,7 +212,7 @@ public sealed class SalidasStock
             // Pendiente de volver por hueco: lo vendido menos lo ya devuelto. Se devuelve antes lo último que salió.
             var pendientes = movimientos
                 .GroupBy(m => (m.AlmacenId, m.UbicacionId, m.Lote))
-                .Select(g => (Hueco: g.Key, Pendiente: ReglaFefo.Redondear(-g.Sum(m => m.Cantidad))))
+                .Select(g => (Hueco: g.Key, Pendiente: ReglaReparto.Redondear(-g.Sum(m => m.Cantidad))))
                 .Where(p => p.Pendiente > 0m)
                 .Reverse()
                 .ToList();
@@ -313,7 +229,7 @@ public sealed class SalidasStock
                 existencia.Aumentar(volver);
                 Registrar(empresaId, productoId, hueco.AlmacenId, hueco.UbicacionId, hueco.Lote,
                     TipoMovimientoInventario.DevolucionVenta, volver, fecha, motivo, refVenta);
-                restante = ReglaFefo.Redondear(restante - volver);
+                restante = ReglaReparto.Redondear(restante - volver);
             }
         }
 
@@ -326,11 +242,11 @@ public sealed class SalidasStock
         }
     }
 
-    /// <summary>Stock total del artículo en la empresa (todos los almacenes), con lo que lleve esta unidad de trabajo.</summary>
-    public async Task<decimal> TotalAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    /// <summary>Stock total del artículo (o de uno de sus lotes) en la empresa, en todos los almacenes, con lo que lleve esta unidad de trabajo.</summary>
+    public async Task<decimal> TotalAsync(Guid empresaId, Guid productoId, string? lote = null, CancellationToken ct = default)
     {
         var existencias = await _existencias.CargarPorProductoAsync(empresaId, productoId, null, ct).ConfigureAwait(false);
-        return ReglaFefo.Redondear(existencias.Sum(e => e.Cantidad));
+        return ReglaReparto.Redondear(existencias.Where(e => lote is null || string.Equals(e.Lote, lote, StringComparison.Ordinal)).Sum(e => e.Cantidad));
     }
 
     private async Task<Dictionary<HuecoStock, Existencia>> HuecosAsync(Guid empresaId, Guid productoId, IReadOnlyList<Existencia> existencias, CancellationToken ct)
@@ -341,10 +257,10 @@ public sealed class SalidasStock
             return huecos;
         }
 
-        var caducidades = SinCaducidades;
+        var fechas = StockPorLotes.SinFechas;
         if (existencias.Any(e => e.Lote is not null))
         {
-            caducidades = await _lotes.CaducidadesAsync(empresaId, productoId, ct).ConfigureAwait(false);
+            fechas = await _lotes.FechasAsync(empresaId, productoId, ct).ConfigureAwait(false);
         }
 
         var codigos = new Dictionary<Guid, string>();
@@ -359,8 +275,8 @@ public sealed class SalidasStock
         foreach (var e in existencias)
         {
             var codigo = e.UbicacionId is { } u && codigos.TryGetValue(u, out var c) ? c : null;
-            var caducidad = e.Lote is { } l && caducidades.TryGetValue(l, out var cad) ? cad : null;
-            huecos[new HuecoStock(e.AlmacenId, e.UbicacionId, codigo, e.Lote, caducidad, e.Cantidad)] = e;
+            var suyas = e.Lote is { } l ? fechas.GetValueOrDefault(l) : null;
+            huecos[new HuecoStock(e.AlmacenId, e.UbicacionId, codigo, e.Lote, suyas?.Caducidad, e.Cantidad, suyas?.Entrada)] = e;
         }
 
         return huecos;

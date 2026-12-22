@@ -50,6 +50,20 @@ public class OrdenFabricacionTests
     }
 
     [Fact]
+    public void Al_terminar_guarda_los_lotes_de_lo_fabricado()
+    {
+        var o = Orden();
+        o.NumeroCompleto.Should().Be("OF2026/0001");
+        o.Lotes.Should().BeEmpty();
+        LoteFabricado[] lotes = [new("T-1", 6m, new DateOnly(2027, 2, 1)), new("T-2", 4m)];
+
+        o.Terminar(Reloj.AhoraUtc, lotes).EsCorrecto.Should().BeTrue();
+        o.Lotes.Should().Equal(lotes);
+        o.Terminar(Reloj.AhoraUtc, []).EsFallo.Should().BeTrue();
+        o.Lotes.Should().Equal(lotes, "terminarla otra vez no cambia con qué lotes se terminó");
+    }
+
+    [Fact]
     public void Iniciar_solo_desde_planificada()
     {
         var o = Orden();

@@ -51,6 +51,9 @@ internal sealed class ConfiguracionOrden : IEntityTypeConfiguration<OrdenFabrica
         b.Property(o => o.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         b.Property(o => o.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(o => o.TerminadaEn).HasColumnName("terminada_en");
+        b.Property(o => o.Lotes).HasColumnName("lotes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<LoteFabricado>(), ConversionJson.ComparadorLista<LoteFabricado>());
+        b.Ignore(o => o.NumeroCompleto);
         b.OwnsMany(o => o.Componentes, c =>
         {
             c.ToTable("componente_plan");
@@ -129,12 +132,56 @@ internal sealed class ConsultaListaMaterialesCatalogo : IConsultaListaMateriales
 internal sealed class MontajeProduccionInventario : IMontajeProduccion
 {
     private readonly MontajeArticulo _montaje;
-    public MontajeProduccionInventario(MontajeArticulo montaje) => _montaje = montaje;
+    private readonly EntradasStock _entradas;
+    private readonly StockPorLotes _stock;
+    private readonly IConsultaArticulosInventario _articulos;
 
-    public async Task<Resultado> MontarAsync(Guid empresaId, Guid productoId, decimal cantidad, Guid almacenId, CancellationToken ct = default)
+    public MontajeProduccionInventario(MontajeArticulo montaje, EntradasStock entradas, StockPorLotes stock, IConsultaArticulosInventario articulos)
     {
-        var r = await _montaje.EjecutarAsync(empresaId, new MontajeComando(productoId, cantidad, almacenId), ct).ConfigureAwait(false);
-        return r.EsCorrecto ? Resultado.Ok() : Resultado.Fallo(r.Error);
+        _montaje = montaje; _entradas = entradas; _stock = stock; _articulos = articulos;
+    }
+
+    public async Task<Resultado<IReadOnlyList<LoteFabricado>>> MontarAsync(Guid empresaId, Fabricacion fabricacion, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(fabricacion);
+        var articulo = await _articulos.ObtenerAsync(fabricacion.ProductoId, ct).ConfigureAwait(false);
+        var indicados = fabricacion.Lotes.Where(l => !string.IsNullOrWhiteSpace(l.Codigo)).ToList();
+        if (indicados.Count == 0 && articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Lote)
+        {
+            indicados.Add(new LoteAFabricar(fabricacion.Numero));
+        }
+
+        var entrada = indicados.ConvertAll(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, fabricacion.Fecha));
+        var preparados = await _entradas.PrepararAsync(empresaId, fabricacion.ProductoId, fabricacion.Cantidad, fabricacion.Fecha, entrada, ct: ct).ConfigureAwait(false);
+        if (preparados.EsFallo)
+        {
+            return Resultado.Fallo<IReadOnlyList<LoteFabricado>>(preparados.Error);
+        }
+
+        var montaje = await _montaje.EjecutarAsync(empresaId, new MontajeComando(fabricacion.ProductoId, fabricacion.Cantidad, fabricacion.AlmacenId,
+            Fecha: fabricacion.Fecha, Lotes: entrada, Referencia: fabricacion.Numero), ct).ConfigureAwait(false);
+        return montaje.EsFallo
+            ? Resultado.Fallo<IReadOnlyList<LoteFabricado>>(montaje.Error)
+            : Resultado.Ok<IReadOnlyList<LoteFabricado>>(preparados.Valor.Where(l => l.Codigo is not null).Select(l => new LoteFabricado(l.Codigo!, l.Cantidad, l.Caducidad)).ToList());
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> UtilizableAsync(Guid empresaId, Guid almacenId, IReadOnlyCollection<Guid> componentes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(componentes);
+        var resultado = new Dictionary<Guid, decimal>();
+        foreach (var id in componentes)
+        {
+            var stock = await _stock.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+            resultado[id] = ReglaReparto.Redondear(stock.Huecos.Where(h => h.AlmacenId == almacenId && !stock.ParaServir.Caducado(h)).Sum(h => h.Cantidad));
+        }
+
+        return resultado;
+    }
+
+    public async Task<ReglasFabricado> ReglasAsync(Guid productoId, CancellationToken ct = default)
+    {
+        var reglas = (await _articulos.ObtenerAsync(productoId, ct).ConfigureAwait(false)).Lotes;
+        return new ReglasFabricado(reglas.Trazabilidad.ToString(), reglas.VidaUtilDias);
     }
 }
 

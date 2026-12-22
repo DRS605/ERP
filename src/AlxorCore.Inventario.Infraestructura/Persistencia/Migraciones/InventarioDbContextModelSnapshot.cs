@@ -228,6 +228,20 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha_alta");
 
+                    b.Property<DateOnly?>("FechaFabricacion")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_fabricacion");
+
+                    b.Property<string>("LoteProveedor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("lote_proveedor");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
                     b.Property<string>("Origen")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -240,6 +254,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid>("ProductoId")
                         .HasColumnType("uuid")
                         .HasColumnName("producto_id");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
 
                     b.HasKey("Id");
 

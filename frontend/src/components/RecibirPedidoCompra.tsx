@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { fecha } from "../lib/format";
 import { eurLinea, useCambiosPrecio, type LineaPedido, type Pedido } from "../lib/pedidosCompra";
 import { cantidadCon } from "../lib/unidades";
+import { cuerpoLotes, loteVacio, SIN_REGLAS, type FilaLote, type ReglasLotes } from "../lib/lotes";
+import { EditorLotes } from "./EditorLotes";
 import { Modal } from "./Modal";
 import { hoyIso } from "../lib/hoy";
 
@@ -11,28 +13,46 @@ const variacion = (antes: number, ahora: number) => {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${String(Math.abs(v)).replace(".", ",")} %`;
 };
 
+/** Una línea de GET /compras/pedidos/{id}/por-recibir: qué lotes pide su artículo y en qué unidad lleva su stock. */
+interface PorRecibir extends ReglasLotes { lineaPedidoId: string; factorUnidad: number; unidadStock: string | null }
+
 /** Recepción de un pedido: qué ha llegado, con qué albarán y si los precios nuevos quedan como los del proveedor. */
-export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }: { pedido: Pedido; almacenes: { id: string; nombre: string }[]; onRecibido: () => void; onCerrar: () => void }) {
+export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }: { pedido: Pedido; almacenes: { id: string; nombre: string }[]; onRecibido: (avisos: string[]) => void; onCerrar: () => void }) {
   const [form, setForm] = useState({ almacenId: almacenes[0]?.id ?? "", referencia: "", fecha: hoyIso() });
   const [lineas, setLineas] = useState<Record<string, { cantidad: string; lote: string }>>(() => Object.fromEntries(pedido.lineas.map((l) => [l.id, { cantidad: String(l.pendienteRecibir), lote: "" }])));
+  const [lotes, setLotes] = useState<Record<string, FilaLote[]>>(() => Object.fromEntries(pedido.lineas.map((l) => [l.id, [loteVacio()]])));
+  const [reglas, setReglas] = useState<Record<string, PorRecibir>>({});
+  useEffect(() => {
+    let vivo = true;
+    api.get<PorRecibir[]>(`/compras/pedidos/${pedido.id}/por-recibir`)
+      .then((r) => { if (vivo && Array.isArray(r)) setReglas(Object.fromEntries(r.map((l) => [l.lineaPedidoId, l]))); })
+      .catch(() => { /* Sin ellas se recibe igual: la API dice si falta algún lote. */ });
+    return () => { vivo = false; };
+  }, [pedido.id]);
   const precios = useCambiosPrecio(pedido.id);
   const [elegido, setElegido] = useState<boolean | null>(null);
   const poner = (l: LineaPedido, campo: "cantidad" | "lote", valor: string) => setLineas((prev) => ({ ...prev, [l.id]: { ...prev[l.id], [campo]: valor } }));
   const llega = (id: string) => Number(lineas[id]?.cantidad) || 0;
+  const reglasDe = (id: string): ReglasLotes => reglas[id] ?? SIN_REGLAS;
+  /** Lo que tienen que sumar sus lotes: en la unidad del pedido, salvo los números de serie, que van por unidad de stock. */
+  const entra = (id: string) => (reglasDe(id).trazabilidad === "Serie" ? Math.round(llega(id) * (reglas[id]?.factorUnidad || 1) * 1e6) / 1e6 : llega(id));
   const cambios = (precios?.cambios ?? []).filter((c) => llega(c.lineaId) > 0);
   const actualizar = elegido ?? precios?.actualizar ?? true;
 
   async function guardar() {
-    const recibidas = pedido.lineas.filter((l) => llega(l.id) > 0).map((l) => ({ lineaPedidoId: l.id, cantidad: llega(l.id), lote: lineas[l.id].lote.trim() || null }));
+    const recibidas = pedido.lineas.filter((l) => llega(l.id) > 0).map((l) => ({
+      lineaPedidoId: l.id, cantidad: llega(l.id),
+      ...(reglasDe(l.id).trazabilidad === "Ninguna" ? { lote: lineas[l.id].lote.trim() || null } : { lotes: cuerpoLotes(lotes[l.id], entra(l.id), reglasDe(l.id), l.descripcion) }),
+    }));
     if (recibidas.length === 0) throw new Error("Indica qué cantidad ha llegado de alguna línea.");
-    await api.post(`/compras/pedidos/${pedido.id}/recibir`, {
+    const albaran = await api.post<{ avisos?: string[] | null } | undefined>(`/compras/pedidos/${pedido.id}/recibir`, {
       lineas: recibidas, almacenId: form.almacenId || null, referencia: form.referencia.trim() || null, fecha: form.fecha || null, actualizarPrecios: cambios.length > 0 ? actualizar : null,
     });
-    onRecibido();
+    onRecibido(albaran?.avisos ?? []);
   }
 
   return (
-    <Modal titulo={`Recibir · ${pedido.numeroCompleto}`} ancho={760} onGuardar={guardar} onCerrar={onCerrar} textoGuardar="Registrar recepción">
+    <Modal titulo={`Recibir · ${pedido.numeroCompleto}`} ancho={Object.values(reglas).some((r) => r.trazabilidad !== "Ninguna") ? 960 : 760} onGuardar={guardar} onCerrar={onCerrar} textoGuardar="Registrar recepción">
       <div className="cabecera-pedido">
         <div>
           <label htmlFor="rec_ref">Nº de albarán del proveedor</label>
@@ -62,12 +82,24 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
         </thead>
         <tbody>
           {pedido.lineas.filter((l) => l.pendienteRecibir > 0).map((l) => (
-            <tr key={l.id}>
+            <Fragment key={l.id}>
+            <tr>
               <td data-titulo="Descripción"><div>{l.descripcion}{l.referenciaProveedor && <span className="dato-menor mono">{l.referenciaProveedor}</span>}</div></td>
               <td data-titulo="Pendiente" className="num">{cantidadCon(l.pendienteRecibir, l.unidad)}</td>
               <td data-titulo="Recibir" className="num"><input className="num" type="number" step="any" min="0" aria-label={`Recibir ${l.descripcion}`} value={lineas[l.id]?.cantidad ?? ""} onChange={(e) => poner(l, "cantidad", e.target.value)} /></td>
-              <td data-titulo="Lote"><input aria-label={`Lote ${l.descripcion}`} value={lineas[l.id]?.lote ?? ""} onChange={(e) => poner(l, "lote", e.target.value)} /></td>
+              <td data-titulo="Lote">{reglasDe(l.id).trazabilidad === "Ninguna"
+                ? <input aria-label={`Lote ${l.descripcion}`} maxLength={80} value={lineas[l.id]?.lote ?? ""} onChange={(e) => poner(l, "lote", e.target.value)} />
+                : reglasDe(l.id).trazabilidad === "Serie" ? "Por número de serie" : "Por lote"}</td>
             </tr>
+            {reglasDe(l.id).trazabilidad !== "Ninguna" && llega(l.id) > 0 && (
+              <tr className="fila-lotes">
+                <td colSpan={4}>
+                  <EditorLotes id={`rec_${l.id}`} filas={lotes[l.id]} onCambio={(f) => setLotes((prev) => ({ ...prev, [l.id]: f }))} reglas={reglasDe(l.id)} entra={entra(l.id)}
+                    dia={form.fecha || hoyIso()} articulo={l.descripcion} deProveedor />
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>

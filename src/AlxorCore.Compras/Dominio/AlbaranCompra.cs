@@ -17,18 +17,28 @@ public enum PortesCompra
     Debidos = 2,
 }
 
+/// <summary>Un lote (o un número de serie) de lo recibido.</summary>
+/// <param name="Cantidad">En la unidad en que se lleva el stock del artículo.</param>
+/// <param name="LoteProveedor">El código que le da el proveedor, si aquí se usa otro.</param>
+public sealed record LoteAlbaran(string Codigo, decimal Cantidad, DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null, string? LoteProveedor = null);
+
+/// <summary>Lo recibido de una línea del pedido.</summary>
+/// <param name="Cantidad">En la unidad del pedido.</param>
+public sealed record LineaRecibida(Guid LineaPedidoId, Guid? ProductoId, string? Descripcion, decimal Cantidad, IReadOnlyList<LoteAlbaran>? Lotes = null);
+
 /// <summary>Línea de un albarán de recepción (referencia a la línea del pedido).</summary>
 public sealed class LineaAlbaran
 {
     private LineaAlbaran() { Descripcion = null!; }
 
-    internal LineaAlbaran(Guid id, Guid lineaPedidoId, Guid? productoId, string descripcion, decimal cantidad)
+    internal LineaAlbaran(Guid id, LineaRecibida datos)
     {
         Id = id;
-        LineaPedidoId = lineaPedidoId;
-        ProductoId = productoId;
-        Descripcion = descripcion;
-        Cantidad = cantidad;
+        LineaPedidoId = datos.LineaPedidoId;
+        ProductoId = datos.ProductoId;
+        Descripcion = datos.Descripcion?.Trim() ?? string.Empty;
+        Cantidad = datos.Cantidad;
+        Lotes = datos.Lotes ?? [];
     }
 
     public Guid Id { get; private set; }
@@ -40,6 +50,9 @@ public sealed class LineaAlbaran
     public string Descripcion { get; private set; }
 
     public decimal Cantidad { get; private set; }
+
+    /// <summary>Con qué lotes o números de serie entró. Vacío si no va por lote.</summary>
+    public IReadOnlyList<LoteAlbaran> Lotes { get; private set; } = [];
 }
 
 /// <summary>
@@ -192,7 +205,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>
     public IReadOnlyList<LineaAlbaran> Lineas => _lineas;
 
     public static Resultado<AlbaranCompra> Crear(Guid empresaId, Guid pedidoId, int numero, DateOnly fecha, string? referencia,
-        IReadOnlyList<(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad)> lineas, IReloj reloj, string? serie = null)
+        IReadOnlyList<LineaRecibida> lineas, IReloj reloj, string? serie = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -204,7 +217,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>
         var albaran = new AlbaranCompra(Guid.NewGuid(), empresaId, pedidoId, numero, fecha, referencia?.Trim(), serie, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            albaran._lineas.Add(new LineaAlbaran(Guid.NewGuid(), l.LineaPedidoId, l.ProductoId, l.Descripcion?.Trim() ?? string.Empty, l.Cantidad));
+            albaran._lineas.Add(new LineaAlbaran(Guid.NewGuid(), l));
         }
 
         return Resultado.Ok(albaran);

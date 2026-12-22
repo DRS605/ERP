@@ -63,7 +63,10 @@ public sealed record ProductoDto(
     IReadOnlyList<CodigoBarrasDto>? CodigosBarras = null,
     string? CodigoIvaCompra = null,
     bool SinRecargo = false,
-    IReadOnlyList<AtributoVarianteDto>? Atributos = null)
+    IReadOnlyList<AtributoVarianteDto>? Atributos = null,
+    int? VidaUtilDias = null,
+    int? DiasMinimosVida = null,
+    OrdenSalidaLote SalidaLotes = OrdenSalidaLote.Caducidad)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -90,7 +93,8 @@ public sealed record ProductoDto(
             p.CodigosBarras.Select(c => new CodigoBarrasDto(c.Codigo, c.Tipo, c.Unidad, c.Principal, p.FactorDe(c.Unidad) ?? 1m))
                 .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList(),
             p.CodigoIvaCompra, p.SinRecargo,
-            p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList());
+            p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
+            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes);
     }
 }
 
@@ -216,9 +220,10 @@ public enum UsoArticulo
 /// <summary>Consultas de lectura de productos (las usan la API y Facturación).</summary>
 /// <summary>Lo que hace falta de un artículo para valorar sus existencias.</summary>
 /// <param name="PrecioCompra">Coste de la ficha, por unidad de stock.</param>
-public sealed record ArticuloValorable(Guid Id, string? Referencia, string Nombre, ClaseArticulo Clase, decimal PrecioCompra, string Unidad);
+public sealed record ArticuloValorable(Guid Id, string? Referencia, string Nombre, ClaseArticulo Clase, decimal PrecioCompra, string Unidad,
+    SeguimientoArticulo Seguimiento, ReglasLote Lotes);
 
-/// <summary>Consulta de los artículos por lotes para valorar existencias.</summary>
+/// <summary>Consulta de varios artículos a la vez: para valorar existencias y para saber cómo lleva cada uno sus lotes.</summary>
 public interface IConsultaArticulosValorables
 {
     /// <summary>Los artículos pedidos, también los dados de baja (pueden tener existencias); los que no existen no salen.</summary>
@@ -261,6 +266,13 @@ public interface IConsultaHistoricoPrecios
     Task<IReadOnlyList<CambioDeFicha>> CambiosDeVentaAsync(Guid grupoId, DateOnly desde, DateOnly hasta, Guid? productoId, int maximo, CancellationToken ct = default);
 }
 
+/// <summary>El lote (o número de serie) de un movimiento de la ficha del artículo.</summary>
+public sealed record LoteMovimiento(string Codigo, DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null)
+{
+    /// <summary>Lo que admite el libro de existencias en un código de lote.</summary>
+    public const int LongitudMaxima = 80;
+}
+
 /// <summary>
 /// Libro único de existencias, que lleva el módulo Inventario por almacén, ubicación y lote. Catálogo no
 /// guarda stock propio: los movimientos de la ficha del artículo (stock inicial, entradas, salidas y
@@ -275,9 +287,10 @@ public interface ILibroExistencias
     /// <summary>
     /// Registra un movimiento de la ficha del artículo y devuelve el stock total resultante. Entrada y
     /// devolución entran en el almacén por defecto; salida y venta salen por FEFO (si falta stock, queda
-    /// en negativo, como siempre ha admitido la ficha); un ajuste fija el total contado.
+    /// en negativo, como siempre ha admitido la ficha); un ajuste fija el total contado. Con <paramref name="lote"/>, entra
+    /// con él, sale de él o fija lo contado de él; un artículo que va por lote no entra sin indicarlo.
     /// </summary>
-    Task<Resultado<decimal>> RegistrarAsync(Guid empresaId, Guid productoId, TipoMovimientoStock tipo, decimal cantidad, string? motivo, CancellationToken ct = default);
+    Task<Resultado<decimal>> RegistrarAsync(Guid empresaId, Guid productoId, TipoMovimientoStock tipo, decimal cantidad, string? motivo, LoteMovimiento? lote = null, CancellationToken ct = default);
 
     /// <summary>Movimientos del artículo en la empresa (más reciente primero) con el stock total tras cada uno. Sin traspasos entre almacenes, que no lo cambian.</summary>
     Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);

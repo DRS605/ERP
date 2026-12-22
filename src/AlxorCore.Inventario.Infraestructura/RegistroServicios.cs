@@ -37,9 +37,11 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioClasificaciones, RepositorioClasificaciones>();
         servicios.AddScoped<IRepositorioRecuentos, RepositorioRecuentos>();
 
-        // Libro único de existencias: salidas FEFO, almacén por defecto y los puertos de Catálogo que lo
+        // Libro único de existencias: entradas y salidas con las reglas de lote de cada artículo, almacén por defecto y los puertos de Catálogo que lo
         // usan (stock de la ficha del artículo y descuento por ventas).
         servicios.AddScoped<AlmacenPorDefecto>();
+        servicios.AddScoped<StockPorLotes>();
+        servicios.AddScoped<EntradasStock>();
         servicios.AddScoped<SalidasStock>();
         servicios.AddScoped<AlxorCore.Catalogo.Aplicacion.ILibroExistencias, LibroExistencias>();
         servicios.AddScoped<AlxorCore.Catalogo.Aplicacion.IStockVentas, StockVentasInventario>();

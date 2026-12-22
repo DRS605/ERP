@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -105,13 +104,13 @@ public sealed partial class LectorTarifa
     {
         ArgumentNullException.ThrowIfNull(contenido);
         var nombres = deVenta ? NombresVenta : NombresCompra;
-        var esExcel = contenido is [0x50, 0x4B, ..];
+        var esExcel = LectorFichero.EsExcel(contenido);
         if (contenido is [0xD0, 0xCF, 0x11, 0xE0, ..] or [0x25, 0x50, 0x44, 0x46, ..])
         {
             throw new InvalidDataException("Guárdalo como libro de Excel (.xlsx) o como CSV.");
         }
 
-        var todas = (esExcel ? LectorExcel.Filas(contenido) : LectorCsv.Filas(Texto(contenido))).Where(f => f.Celdas.Any(c => c.Trim().Length > 0)).ToList();
+        var todas = (esExcel ? LectorExcel.Filas(contenido) : LectorCsv.Filas(LectorFichero.Texto(contenido))).Where(f => f.Celdas.Any(c => c.Trim().Length > 0)).ToList();
         if (todas.Count > MaximoFilas)
         {
             throw new InvalidDataException($"Tiene más de {MaximoFilas} filas.");
@@ -213,19 +212,6 @@ public sealed partial class LectorTarifa
         _ when TextoPlano.SinAcentos(divisa).StartsWith("euro", StringComparison.OrdinalIgnoreCase) => "EUR",
         _ => divisa.ToUpperInvariant(),
     };
-
-    // Excel en español guarda los CSV en la codificación de Windows, no en UTF-8.
-    private static string Texto(byte[] contenido)
-    {
-        try
-        {
-            return new UTF8Encoding(false, true).GetString(contenido).TrimStart('\uFEFF');
-        }
-        catch (DecoderFallbackException)
-        {
-            return Encoding.Latin1.GetString(contenido);
-        }
-    }
 
     private static string Letra(int i) => i < 26 ? ((char)('A' + i)).ToString() : Letra((i / 26) - 1) + Letra(i % 26);
 

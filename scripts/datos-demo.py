@@ -641,6 +641,19 @@ def main():
     llamar("POST", f"/compras/pedidos/{libros['id']}/confirmar")
     llamar("POST", f"/compras/pedidos/{libros['id']}/recibir", {"referencia": "ALB-20931", "almacenId": llamar("GET", "/inventario/almacenes")[0]["id"], "lineas": [{"lineaPedidoId": libros["lineas"][0]["id"], "cantidad": 5}]})
     paso("1 pedido de libros recibido con un descuento mejor que el de la tarifa, que queda como precio de la distribuidora")
+    # Un artículo por lotes: 180 días de vida útil y no se sirve con menos de 30. Un pedido suyo llega en dos lotes: el que caduca
+    # antes ya no tiene vida para servirse y sale en Caducidades; el otro, sin fecha en el albarán, toma la de su vida útil.
+    zumo = llamar("POST", "/productos", {"nombre": "Zumo de naranja 1 l", "referencia": "ZUMO-1L", "clase": "Mercaderia", "unidad": "botella", "precioUnitario": 2.4, "precioCompra": 1.35,
+                                         "codigoIva": "IVA10", "controlarStock": True, "seguimiento": "Lote", "vidaUtilDias": 180, "diasMinimosVida": 30,
+                                         "proveedorHabitualId": proveedores["distribuidora"]})["id"]
+    zumos = llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["distribuidora"], "lineas": [
+        {"productoId": zumo, "descripcion": "Zumo de naranja 1 l", "cantidad": 120, "precioUnitario": 1.35}]})
+    llamar("POST", f"/compras/pedidos/{zumos['id']}/confirmar")
+    llamar("POST", f"/compras/pedidos/{zumos['id']}/recibir", {"referencia": "ALB-21107", "almacenId": llamar("GET", "/inventario/almacenes")[0]["id"], "lineas": [
+        {"lineaPedidoId": zumos["lineas"][0]["id"], "cantidad": 120, "lotes": [
+            {"codigo": "ZN-0412", "cantidad": 24, "caducidad": (date.today() + timedelta(days=21)).isoformat(), "loteProveedor": "L-88120"},
+            {"codigo": "ZN-0533", "cantidad": 96, "loteProveedor": "L-88954"}]}]})
+    paso("Zumo por lotes, con vida útil y días mínimos al servir, y un pedido recibido en dos lotes")
 
     # 10) Gastos repartidos por el año. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

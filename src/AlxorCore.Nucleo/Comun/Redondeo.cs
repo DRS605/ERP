@@ -50,4 +50,7 @@ public static class Redondeo
 
     /// <summary>Formatea un porcentaje u otra cantidad con los decimales que tenga, hasta dos, y coma decimal (30 · 33,5 · 12,25).</summary>
     public static string FormatearCompacto(decimal valor) => Dos(valor).ToString("#,##0.##", FormatoEspanol);
+
+    /// <summary>Una cantidad con los decimales que tenga, hasta tres, y coma decimal, para decirla en un mensaje (1.200 · 0,125).</summary>
+    public static string EnEspanol(this decimal cantidad) => cantidad.ToString("#,##0.###", FormatoEspanol);
 }

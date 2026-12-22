@@ -17,7 +17,7 @@ public class AlbaranCompraCabeceraTests
 
     private static AlbaranCompra Nuevo()
     {
-        var lineas = new[] { (Guid.NewGuid(), (Guid?)Guid.NewGuid(), "Material", 10m) };
+        var lineas = new[] { new LineaRecibida(Guid.NewGuid(), Guid.NewGuid(), "Material", 10m) };
         var r = AlbaranCompra.Crear(Empresa, Guid.NewGuid(), 1, new DateOnly(2026, 3, 1), null, lineas, Reloj, "A");
         r.EsCorrecto.Should().BeTrue();
         return r.Valor;

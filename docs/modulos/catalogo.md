@@ -193,8 +193,10 @@ El artículo declara su **modo de seguimiento** (`Seguimiento`): `Ninguno` (por 
 (varias unidades comparten un código de lote; útil para caducidades o control sanitario) o `Serie`
 (cada unidad es única). `RequiereLoteOSerie` indica si sus movimientos de stock deben llevar lote.
 El seguimiento vive en el artículo; la trazabilidad efectiva (existencias y movimientos por lote) la
-lleva el módulo **Inventario**. Al **recibir un pedido**, la UI exige el lote/nº de serie de las
-líneas trazadas y lo propaga a la entrada de almacén.
+lleva el módulo **Inventario**, que no deja entrar uno de estos artículos sin su lote o su número de serie.
+
+La ficha del artículo y la de la familia dicen además su **vida útil**, los **días mínimos** que le tienen que quedar a un lote para
+servirlo y **qué lote sale primero** (el que antes caduca o el que antes entró): ver [Lotes y caducidades](lotes-caducidad.md).
 
 ### Artículos compuestos (lista de materiales)
 

@@ -172,6 +172,8 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
             l.Property(x => x.ProductoId).HasColumnName("producto_id");
             l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(PedidoCompra.LongitudMaximaTexto).IsRequired();
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.Lotes).HasColumnName("lotes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(ConversionJson.Lista<LoteAlbaran>(), ConversionJson.ComparadorLista<LoteAlbaran>());
         });
         builder.HasIndex(a => new { a.EmpresaId, a.PedidoId }).HasDatabaseName("ix_albaran_empresa_pedido");
         builder.Ignore(a => a.EventosDominio);

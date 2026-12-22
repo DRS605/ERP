@@ -8,10 +8,8 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { numeroDeTexto } from "../lib/tabla";
 import {
-  cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
-  ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SEGUIMIENTOS, sinIva,
-  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio,
-  type MovimientoStock, type SeguimientoArticulo,
+  cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, conLotes, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SALIDAS_LOTE, SEGUIMIENTOS, sinIva,
+  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio, type MovimientoStock, type OrdenSalidaLote, type SeguimientoArticulo,
 } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
 import { cantidadCon, useUnidades } from "../lib/unidades";
@@ -159,6 +157,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const pvp = conIva(venta, porcentajeIva);
   const margenVenta = margen(venta, coste);
   const esServicio = form.clase === "Servicio";
+  const lleva = conLotes(form);
 
   /** Un artículo nuevo toma lo que fija su familia; a uno que ya existe se le propone. */
   function elegirFamilia(familiaId: string) {
@@ -514,10 +513,41 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                       ))}
                     </select>
                   </Campo>
+                  {lleva && (
+                    <>
+                      <h3 className="seccion-ficha">{form.seguimiento === "Serie" ? "Números de serie" : "Lotes y caducidad"}</h3>
+                      <Campo etiqueta="Vida útil (días)" id="ar_vida">
+                        <input id="ar_vida" className="num" inputMode="numeric" value={form.vidaUtilDias} onChange={(e) => set("vidaUtilDias", e.target.value)} />
+                        <p className="nota-campo">Pone la caducidad del lote que entra sin ella.</p>
+                      </Campo>
+                      <Campo etiqueta="Días mínimos al servir" id="ar_minvida">
+                        <input id="ar_minvida" className="num" inputMode="numeric" value={form.diasMinimosVida} onChange={(e) => set("diasMinimosVida", e.target.value)} />
+                        <p className="nota-campo">Al lote que le queden menos no se le sirve al cliente.</p>
+                      </Campo>
+                      <Campo etiqueta="Sale primero" id="ar_salida">
+                        <select id="ar_salida" value={form.salidaLotes} onChange={(e) => set("salidaLotes", e.target.value as OrdenSalidaLote)}>
+                          {SALIDAS_LOTE.map((s) => <option key={s.valor} value={s.valor}>{s.nombre}</option>)}
+                        </select>
+                      </Campo>
+                    </>
+                  )}
                   {!editando && form.controlarStock && (
-                    <Campo etiqueta="Stock inicial" id="ar_inicial">
-                      <input id="ar_inicial" className="num" inputMode="decimal" value={form.stockInicial} onChange={(e) => set("stockInicial", e.target.value)} />
-                    </Campo>
+                    <>
+                      <h3 className="seccion-ficha">Existencias con las que empieza</h3>
+                      <Campo etiqueta="Stock inicial" id="ar_inicial">
+                        <input id="ar_inicial" className="num" inputMode="decimal" value={form.stockInicial} onChange={(e) => set("stockInicial", e.target.value)} />
+                      </Campo>
+                      {lleva && (
+                        <>
+                          <Campo etiqueta={form.seguimiento === "Serie" ? "Número de serie" : "Lote"} id="ar_lote">
+                            <input id="ar_lote" className="mono" maxLength={80} value={form.loteInicial} onChange={(e) => set("loteInicial", e.target.value)} />
+                          </Campo>
+                          <Campo etiqueta="Caducidad" id="ar_cad">
+                            <input id="ar_cad" type="date" disabled={!form.loteInicial.trim()} value={form.caducidadInicial} onChange={(e) => set("caducidadInicial", e.target.value)} />
+                          </Campo>
+                        </>
+                      )}
+                    </>
                   )}
                   <h3 className="seccion-ficha">Reposición</h3>
                   <Campo etiqueta="Stock mínimo" id="ar_min" ancho={1}>

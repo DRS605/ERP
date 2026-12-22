@@ -1,5 +1,5 @@
 // Familias de artículos: tipos de la API, el formulario de su ficha y lo que reciben de ella los artículos nuevos.
-import { nombreClase, SEGUIMIENTOS, type ClaseArticulo, type FormularioArticulo, type SeguimientoArticulo } from "./articulos";
+import { nombreClase, SALIDAS_LOTE, SEGUIMIENTOS, type ClaseArticulo, type FormularioArticulo, type OrdenSalidaLote, type SeguimientoArticulo } from "./articulos";
 import type { CaracteristicaDeFamilia, CaracteristicaEfectiva } from "./caracteristicas";
 import { numeroDeTexto } from "./tabla";
 
@@ -14,6 +14,9 @@ export interface ValoresFamilia {
   unidad: string | null;
   controlarStock: boolean | null;
   seguimiento: SeguimientoArticulo | null;
+  vidaUtilDias: number | null;
+  diasMinimosVida: number | null;
+  salidaLotes: OrdenSalidaLote | null;
   seVende: boolean | null;
   seCompra: boolean | null;
   codigoIntrastat: string | null;
@@ -40,6 +43,9 @@ export interface Familia {
   unidad: string | null;
   controlarStock: boolean | null;
   seguimiento: SeguimientoArticulo | null;
+  vidaUtilDias: number | null;
+  diasMinimosVida: number | null;
+  salidaLotes: OrdenSalidaLote | null;
   seVende: boolean | null;
   seCompra: boolean | null;
   codigoIntrastat: string | null;
@@ -69,6 +75,9 @@ export interface FormularioFamilia {
   unidad: string;
   controlarStock: SiNo;
   seguimiento: SeguimientoArticulo | "";
+  vidaUtilDias: string;
+  diasMinimosVida: string;
+  salidaLotes: OrdenSalidaLote | "";
   seVende: SiNo;
   seCompra: SiNo;
   codigoIntrastat: string;
@@ -83,13 +92,15 @@ const porcentaje = (n: number | null | undefined) => (n === null || n === undefi
 
 export const formularioFamiliaVacio = (padreId = ""): FormularioFamilia => ({
   nombre: "", codigo: "", padreId, observaciones: "", codigoIvaDefecto: "", codigoIvaCompraDefecto: "", proveedorHabitualId: "", margenObjetivo: "",
-  prefijoArticulos: "", clase: "", unidad: "", controlarStock: "", seguimiento: "", seVende: "", seCompra: "", codigoIntrastat: "", paisOrigen: "", caracteristicas: [],
+  prefijoArticulos: "", clase: "", unidad: "", controlarStock: "", seguimiento: "", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "",
+  seVende: "", seCompra: "", codigoIntrastat: "", paisOrigen: "", caracteristicas: [],
 });
 
 export const formularioFamiliaDe = (f: Familia): FormularioFamilia => ({
   nombre: f.nombre, codigo: f.codigo ?? "", padreId: f.padreId ?? "", observaciones: f.observaciones ?? "", codigoIvaDefecto: f.codigoIvaDefecto ?? "",
   codigoIvaCompraDefecto: f.codigoIvaCompraDefecto ?? "", proveedorHabitualId: f.proveedorHabitualId ?? "", margenObjetivo: porcentaje(f.margenObjetivo),
   prefijoArticulos: f.prefijoArticulos ?? "", clase: f.clase ?? "", unidad: f.unidad ?? "", controlarStock: siNo(f.controlarStock), seguimiento: f.seguimiento ?? "",
+  vidaUtilDias: porcentaje(f.vidaUtilDias), diasMinimosVida: porcentaje(f.diasMinimosVida), salidaLotes: f.salidaLotes ?? "",
   seVende: siNo(f.seVende), seCompra: siNo(f.seCompra), codigoIntrastat: f.codigoIntrastat ?? "", paisOrigen: f.paisOrigen ?? "", caracteristicas: f.caracteristicas ?? [],
 });
 
@@ -109,6 +120,13 @@ export function cuerpoFamilia(f: FormularioFamilia) {
     throw new ErrorFamilia("El margen objetivo es sobre el precio de venta: de 0 a menos de 100 %.", "articulos-nuevos");
   }
   const servicio = f.clase === "Servicio";
+  const sinLotes = servicio || f.controlarStock === "no" || f.seguimiento === "Ninguno";
+  const dias = (texto: string, campo: string) => {
+    if (sinLotes || !texto.trim()) return null;
+    const n = numeroDeTexto(texto);
+    if (n === null || !Number.isInteger(n) || n < 0) throw new ErrorFamilia(`${campo}: escribe un número entero de días.`, "articulos-nuevos");
+    return n;
+  };
   return {
     nombre: f.nombre.trim(),
     codigo: f.codigo.trim() || null,
@@ -123,6 +141,9 @@ export function cuerpoFamilia(f: FormularioFamilia) {
     unidad: f.unidad || null,
     controlarStock: servicio ? null : deSiNo(f.controlarStock),
     seguimiento: servicio || f.controlarStock === "no" ? null : f.seguimiento || null,
+    vidaUtilDias: dias(f.vidaUtilDias, "Vida útil"),
+    diasMinimosVida: dias(f.diasMinimosVida, "Días mínimos al servir"),
+    salidaLotes: sinLotes ? null : f.salidaLotes || null,
     seVende: deSiNo(f.seVende),
     seCompra: deSiNo(f.seCompra),
     codigoIntrastat: servicio ? null : f.codigoIntrastat.trim() || null,
@@ -136,7 +157,7 @@ export function pestanaFamilia(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/característica/.test(m)) return "caracteristicas";
   if (/\biva\b|igic|impuesto/.test(m)) return "fiscal";
-  if (/margen|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|lote|serie|intrastat|país|servicio/.test(m)) return "articulos-nuevos";
+  if (/margen|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|vida útil|días mínimos|lote|serie|intrastat|país|servicio/.test(m)) return "articulos-nuevos";
   return "datos";
 }
 
@@ -171,7 +192,8 @@ export function quienFija(padreId: string, familias: Familia[], campo: keyof Fam
   return undefined;
 }
 
-export type ValorDeFamilia = "IvaVenta" | "IvaCompra" | "Proveedor" | "Clase" | "ControlStock" | "Trazabilidad" | "SeVende" | "SeCompra" | "Intrastat" | "PaisOrigen";
+export type ValorDeFamilia = "IvaVenta" | "IvaCompra" | "Proveedor" | "Clase" | "ControlStock" | "Trazabilidad" | "SeVende" | "SeCompra" | "Intrastat" | "PaisOrigen"
+  | "VidaUtil" | "DiasMinimosVida" | "SalidaLotes";
 
 /** Lo que se puede poner en los artículos que ya tiene la familia. */
 export const VALORES_DE_FAMILIA: { valor: ValorDeFamilia; nombre: string; campo: keyof ValoresFamilia }[] = [
@@ -182,6 +204,9 @@ export const VALORES_DE_FAMILIA: { valor: ValorDeFamilia; nombre: string; campo:
   { valor: "SeCompra", nombre: "Se compra", campo: "seCompra" },
   { valor: "ControlStock", nombre: "Control de stock", campo: "controlarStock" },
   { valor: "Trazabilidad", nombre: "Trazabilidad", campo: "seguimiento" },
+  { valor: "VidaUtil", nombre: "Vida útil", campo: "vidaUtilDias" },
+  { valor: "DiasMinimosVida", nombre: "Días mínimos al servir", campo: "diasMinimosVida" },
+  { valor: "SalidaLotes", nombre: "Qué lote sale primero", campo: "salidaLotes" },
   { valor: "Proveedor", nombre: "Proveedor habitual", campo: "proveedorHabitualId" },
   { valor: "Intrastat", nombre: "Código Intrastat", campo: "codigoIntrastat" },
   { valor: "PaisOrigen", nombre: "País de origen", campo: "paisOrigen" },
@@ -199,13 +224,15 @@ export interface AplicacionFamilia {
 }
 
 /** Un valor como se lee en pantalla: «Sí», «Por lote», el nombre del proveedor… */
-export function textoValor(valor: ValorDeFamilia, guardado: string | boolean | null, proveedores: { id: string; nombre: string }[]): string {
+export function textoValor(valor: ValorDeFamilia, guardado: string | number | boolean | null, proveedores: { id: string; nombre: string }[]): string {
   if (guardado === null || guardado === "") return "sin indicar";
   const texto = String(guardado);
   if (/^true$/i.test(texto)) return "Sí";
   if (/^false$/i.test(texto)) return "No";
   if (valor === "Clase") return nombreClase(texto as ClaseArticulo);
   if (valor === "Trazabilidad") return SEGUIMIENTOS.find((s) => s.valor === texto)?.nombre ?? texto;
+  if (valor === "VidaUtil" || valor === "DiasMinimosVida") return `${texto} días`;
+  if (valor === "SalidaLotes") return SALIDAS_LOTE.find((s) => s.valor === texto)?.nombre ?? texto;
   if (valor === "Proveedor") return proveedores.find((p) => p.id === texto)?.nombre ?? "otro proveedor";
   return texto;
 }
@@ -215,6 +242,7 @@ function camposDe(valores: ValoresFamilia | undefined, unidad: string): Partial<
   const clase = valores?.clase ?? "Mercaderia";
   const servicio = clase === "Servicio";
   const conStock = !servicio && !!valores?.controlarStock;
+  const conLote = conStock && !!valores?.seguimiento && valores.seguimiento !== "Ninguno";
   return {
     clase,
     unidad: valores?.unidad ?? unidad,
@@ -222,6 +250,9 @@ function camposDe(valores: ValoresFamilia | undefined, unidad: string): Partial<
     seCompra: valores?.seCompra ?? true,
     controlarStock: conStock,
     seguimiento: conStock ? valores?.seguimiento ?? "Ninguno" : "Ninguno",
+    vidaUtilDias: conLote ? porcentaje(valores?.vidaUtilDias) : "",
+    diasMinimosVida: conLote ? porcentaje(valores?.diasMinimosVida) : "",
+    salidaLotes: (conLote && valores?.salidaLotes) || "Caducidad",
     proveedorHabitualId: valores?.proveedorHabitualId ?? "",
     codigoIntrastat: servicio ? "" : valores?.codigoIntrastat ?? "",
     paisOrigen: servicio ? "" : valores?.paisOrigen ?? "",
@@ -249,6 +280,10 @@ export function diferenciasConFamilia(form: FormularioArticulo, valores: Valores
   if (!valores) return [];
   const servicio = (valores.clase ?? form.clase) === "Servicio";
   const conStock = !servicio && (valores.controlarStock ?? form.controlarStock);
+  const seguimiento = conStock ? valores.seguimiento ?? form.seguimiento : "Ninguno";
+  const deLotes = (v: unknown) => (seguimiento === "Ninguno" ? null : v);
+  // Los días se escriben: en el formulario son texto.
+  const dias = (n: number | null) => deLotes(n === null || n === undefined ? null : porcentaje(n));
   const deGenero = (v: unknown) => (servicio ? null : v);
   const filas: [string, ValorDeFamilia, keyof FormularioArticulo, unknown][] = [
     ["Clase", "Clase", "clase", valores.clase],
@@ -256,6 +291,9 @@ export function diferenciasConFamilia(form: FormularioArticulo, valores: Valores
     ["Se compra", "SeCompra", "seCompra", valores.seCompra],
     ["Control de stock", "ControlStock", "controlarStock", valores.controlarStock === null ? null : conStock],
     ["Trazabilidad", "Trazabilidad", "seguimiento", conStock ? valores.seguimiento : null],
+    ["Vida útil", "VidaUtil", "vidaUtilDias", dias(valores.vidaUtilDias)],
+    ["Días mínimos al servir", "DiasMinimosVida", "diasMinimosVida", dias(valores.diasMinimosVida)],
+    ["Qué lote sale primero", "SalidaLotes", "salidaLotes", deLotes(valores.salidaLotes)],
     ["Proveedor habitual", "Proveedor", "proveedorHabitualId", valores.proveedorHabitualId],
     ["Código Intrastat", "Intrastat", "codigoIntrastat", deGenero(valores.codigoIntrastat)],
     ["País de origen", "PaisOrigen", "paisOrigen", deGenero(valores.paisOrigen)],

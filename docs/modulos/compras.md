@@ -140,7 +140,8 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `SolicitudOrigenId`). **201** |
 | `GET` | `/compras/pedidos/{id}/cambios-precio` | `compra.leer` | Precios por recibir que no son los que tenía el proveedor. |
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
-| `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción. **201** |
+| `GET` | `/compras/pedidos/{id}/por-recibir` | `compra.leer` | Lo pendiente de recibir y cómo se llevan los lotes de cada artículo. |
+| `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción, con los lotes o números de serie de cada línea; `avisos` dice lo que no ha entrado en el almacén y por qué. **201** |
 | `GET` | `/compras/pedidos/{id}/propuesta-factura` | `compra.leer` | Lo que se registraría al facturar ahora, por tipo de IVA. |
 | `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura lo recibido sin facturar, o el pedido entero si no hay recepciones (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |

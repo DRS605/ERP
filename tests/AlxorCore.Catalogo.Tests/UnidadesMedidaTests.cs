@@ -200,11 +200,12 @@ public class UnidadesMedidaTests
             FamiliaId = Guid.NewGuid(), Familia = "Bebidas", ActividadNegocioId = Guid.NewGuid(), PesoNeto = 1.5m, PesoBruto = 1.6m, Alto = 30m, Ancho = 8m, Fondo = 8.5m, PaisOrigen = "ES",
             CodigoIntrastat = "22011011", Marca = "Marca", Fabricante = "Fabricante", Clase = ClaseArticulo.ProductoTerminado, DescripcionCorta = "Agua", Descripcion = "Agua mineral",
             Alias = "water", Observaciones = "Nota", SeVende = false, SeCompra = false,
-            CodigoIvaCompra = "IVA4", SinRecargo = true,
+            CodigoIvaCompra = "IVA4", SinRecargo = true, VidaUtilDias = 90, DiasMinimosVida = 30, SalidaLotes = OrdenSalidaLote.Antiguedad,
         };
 
         var datos = DatosProducto.Desde(dto);
-        foreach (var campo in typeof(DatosProducto).GetProperties().Where(c => c.Name is not (nameof(DatosProducto.StockInicial) or nameof(DatosProducto.HeredarDeFamilia))))
+        foreach (var campo in typeof(DatosProducto).GetProperties().Where(c => c.Name is not (nameof(DatosProducto.StockInicial) or nameof(DatosProducto.LoteInicial)
+            or nameof(DatosProducto.CaducidadInicial) or nameof(DatosProducto.HeredarDeFamilia))))
         {
             var origen = typeof(ProductoDto).GetProperty(campo.Name);
             origen.Should().NotBeNull($"«{campo.Name}» tiene que llamarse igual en ProductoDto");

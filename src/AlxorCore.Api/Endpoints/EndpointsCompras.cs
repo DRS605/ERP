@@ -28,6 +28,8 @@ public static class EndpointsCompras
         ped.MapGet("/{id:guid}/albaranes", AlbaranesAsync).WithSummary("Albaranes de recepción del pedido.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("", CrearPedidoAsync).WithSummary("Crea un pedido de compra (opcionalmente desde una solicitud).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/confirmar", ConfirmarPedidoAsync).WithSummary("Confirma un pedido.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapGet("/{id:guid}/por-recibir", PorRecibirAsync)
+            .WithSummary("Líneas pendientes de recibir, con lo que pide cada artículo de sus lotes o números de serie.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("/{id:guid}/recibir", RecibirAsync).WithSummary("Registra un albarán de recepción.").RequierePermiso(Permisos.CompraGestionar);
         ped.MapGet("/{id:guid}/cambios-precio", async (Guid id, IContextoEmpresa contexto, PreciosAlRecibirPedido caso, CancellationToken ct) =>
                 contexto.EmpresaId is { } empresaId ? (await caso.CambiosAsync(empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
@@ -122,6 +124,12 @@ public static class EndpointsCompras
 
     private static async Task<IResult> CancelarPedidoAsync(Guid id, DecidirPedido caso, CancellationToken ct)
         => (await caso.CancelarAsync(id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> PorRecibirAsync(Guid id, IContextoEmpresa contexto, ConsultarPorRecibir caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is null) return SinEmpresa();
+        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, ct).ConfigureAwait(false)).AOk();
+    }
 
     private static async Task<IResult> RecibirAsync(Guid id, RecibirMercanciaComando comando, IContextoEmpresa contexto, RecibirMercancia caso, CancellationToken ct)
     {

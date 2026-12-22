@@ -253,11 +253,11 @@ public static class EndpointsCatalogo
         string? CodigoIvaDefecto = null, string? CodigoIvaCompraDefecto = null, Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null,
         string? PrefijoArticulos = null, ClaseArticulo? Clase = null, string? Unidad = null, bool? ControlarStock = null, SeguimientoArticulo? Seguimiento = null,
         bool? SeVende = null, bool? SeCompra = null, string? CodigoIntrastat = null, string? PaisOrigen = null,
-        IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null);
+        IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null, int? VidaUtilDias = null, int? DiasMinimosVida = null, OrdenSalidaLote? SalidaLotes = null);
 
     private static DatosFamilia ADatos(PeticionFamilia p) => new(p.Nombre, p.Codigo, p.PadreId, p.Observaciones,
         new ValoresFamilia(p.CodigoIvaDefecto, p.CodigoIvaCompraDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.PrefijoArticulos, p.Clase, p.Unidad,
-            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen), p.Caracteristicas);
+            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen, p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes), p.Caracteristicas);
 
     // El proveedor de la familia tiene que existir y estar activo, salvo que sea el que ya tenía.
     private static async Task<Error?> ProveedorDeFamiliaAsync(AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedores, Guid? nuevo, Guid? actual, CancellationToken ct)
@@ -677,6 +677,7 @@ public static class EndpointsCatalogo
             // Un fichero que solo trae el EAN lo usa también como código del artículo; si no es un EAN válido, solo como código.
             var referencia = fila.Campo("referencia", "codigo", "sku");
             var barras = fila.Campo("codigo de barras", "codigo barras", "codigo_barras", "ean", "ean13", "gtin");
+            var trazabilidad = Trazabilidad(fila.Campo("trazabilidad", "seguimiento", "control de lote"));
             var datos = new DatosProducto(
                 Nombre: fila.Campo("nombre", "producto", "articulo", "descripcion") ?? string.Empty,
                 PrecioUnitario: ImportacionCsv.Numero(fila.Campo("precio", "precio unitario", "importe", "pvp")),
@@ -691,7 +692,13 @@ public static class EndpointsCatalogo
                 FactorCompra: Factor(fila.Campo("factor compra", "factor_compra", "unidades por unidad de compra")),
                 UnidadVenta: fila.Campo("unidad venta", "unidad de venta", "unidad_venta"),
                 FactorVenta: Factor(fila.Campo("factor venta", "factor_venta", "unidades por unidad de venta")),
-                CodigoBarras: referencia is not null || CodigosBarras.EsGtin(barras) ? barras : null);
+                CodigoBarras: referencia is not null || CodigosBarras.EsGtin(barras) ? barras : null,
+                // Lo que va por lote o por número de serie lleva existencias, aunque no haya columna que lo diga.
+                ControlarStock: SiONo(fila.Campo("control de stock", "controlar stock", "stock controlado")) ?? (trazabilidad is SeguimientoArticulo.Lote or SeguimientoArticulo.Serie ? true : null),
+                Seguimiento: trazabilidad,
+                VidaUtilDias: Dias(fila.Campo("vida util", "dias de vida util", "dias vida util", "caducidad en dias")),
+                DiasMinimosVida: Dias(fila.Campo("dias minimos", "dias minimos de vida", "dias minimos al servir")),
+                SalidaLotes: Salida(fila.Campo("salida de lotes", "salida lotes", "orden de salida")));
             filas.Add(new FilaImportacionProducto(fila.Numero, datos));
         }
 
@@ -699,6 +706,31 @@ public static class EndpointsCatalogo
         return Results.Ok(resultado);
 
         static decimal Factor(string? texto) => string.IsNullOrWhiteSpace(texto) ? 1m : ImportacionCsv.Numero(texto);
+
+        // Lo que no se entiende se queda sin indicar: lo pone la familia o el valor de siempre.
+        static SeguimientoArticulo? Trazabilidad(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
+        {
+            "lote" or "lotes" or "por lote" or "si" or "s" => SeguimientoArticulo.Lote,
+            "serie" or "numero de serie" or "por numero de serie" => SeguimientoArticulo.Serie,
+            "no" or "n" or "ninguna" or "ninguno" => SeguimientoArticulo.Ninguno,
+            _ => null,
+        };
+
+        static bool? SiONo(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
+        {
+            "si" or "s" or "x" or "1" => true,
+            "no" or "n" or "0" => false,
+            _ => null,
+        };
+
+        static int? Dias(string? texto) => ImportacionCsv.TryNumero(texto, out var n) && n > 0m && n <= ReglasLote.MaximoDias ? (int)n : null;
+
+        static OrdenSalidaLote? Salida(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
+        {
+            "fefo" or "caducidad" or "el que antes caduca" => OrdenSalidaLote.Caducidad,
+            "fifo" or "antiguedad" or "el mas antiguo" => OrdenSalidaLote.Antiguedad,
+            _ => null,
+        };
     }
 }
 

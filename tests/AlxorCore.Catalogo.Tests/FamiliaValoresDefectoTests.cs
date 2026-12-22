@@ -50,6 +50,10 @@ public class FamiliaValoresDefectoTests
         { new ValoresFamilia(Clase: ClaseArticulo.Servicio, Seguimiento: SeguimientoArticulo.Lote), "familia.servicio_con_stock" },
         { new ValoresFamilia(ControlarStock: false, Seguimiento: SeguimientoArticulo.Serie), "familia.seguimiento_sin_stock" },
         { new ValoresFamilia(Clase: (ClaseArticulo)99), "familia.clase_no_valida" },
+        { new ValoresFamilia(Seguimiento: SeguimientoArticulo.Lote, VidaUtilDias: 0), "lote.vida_util_no_valida" },
+        { new ValoresFamilia(Seguimiento: SeguimientoArticulo.Lote, VidaUtilDias: 30, DiasMinimosVida: 30), "lote.dias_minimos_no_validos" },
+        { new ValoresFamilia(Seguimiento: SeguimientoArticulo.Ninguno, VidaUtilDias: 30), "familia.reglas_sin_lote" },
+        { new ValoresFamilia(ControlarStock: false, SalidaLotes: OrdenSalidaLote.Antiguedad), "familia.reglas_sin_lote" },
     };
 
     [Theory]
@@ -162,6 +166,41 @@ public class FamiliaValoresDefectoTests
         // La ficha ya trae resuelto lo de la familia: lo que falta es que se ha quitado.
         var ficha = ResolverFamilia.Completar(new DatosProducto("Caja", 1m, Clase: ClaseArticulo.Envase, HeredarDeFamilia: false), familia);
         (ficha.ControlarStock, ficha.PaisOrigen, ficha.SeVende).Should().Be((false, null, true));
+    }
+
+    [Fact]
+    public void La_vida_util_y_el_orden_de_salida_tambien_salen_de_la_familia()
+    {
+        var efectivos = ValoresFamilia.Heredar([
+            new ValoresFamilia(DiasMinimosVida: 20),
+            new ValoresFamilia(ControlarStock: true, Seguimiento: SeguimientoArticulo.Lote, VidaUtilDias: 90, DiasMinimosVida: 45, SalidaLotes: OrdenSalidaLote.Antiguedad),
+        ]);
+        (efectivos.VidaUtilDias, efectivos.DiasMinimosVida, efectivos.SalidaLotes).Should().Be((90, 20, OrdenSalidaLote.Antiguedad));
+
+        var alta = ResolverFamilia.Completar(new DatosProducto("Zumo", 1m, Tipo: TipoProducto.Bien), efectivos);
+        (alta.VidaUtilDias, alta.DiasMinimosVida, alta.SalidaLotes).Should().Be((90, 20, OrdenSalidaLote.Antiguedad));
+
+        var articulo = Articulo(stock: true);
+        articulo.PonerDeFamilia(articulo.CambiosDeFamilia(efectivos, Todos, sobrescribir: false), Reloj);
+        (articulo.Seguimiento, articulo.VidaUtilDias, articulo.DiasMinimosVida, articulo.SalidaLotes).Should().Be((SeguimientoArticulo.Lote, 90, 20, OrdenSalidaLote.Antiguedad));
+        articulo.CambiosDeFamilia(efectivos, Todos, sobrescribir: true).Should().BeEmpty();
+
+        // Si deja de ir por lote, no queda nada de sus reglas.
+        ValoresFamilia.Heredar([new ValoresFamilia(Seguimiento: SeguimientoArticulo.Ninguno), efectivos]).VidaUtilDias.Should().BeNull();
+    }
+
+    [Fact]
+    public void Las_reglas_de_lote_del_articulo_se_validan_y_se_quitan_sin_lote()
+    {
+        var articulo = Producto.Crear(Grupo, "A1", "Naranja", TipoProducto.Bien, 1m, 0m, "IVA4", "kg", Reloj, controlarStock: true, seguimiento: SeguimientoArticulo.Lote).Valor;
+        articulo.EstablecerReglasLote(new ReglasLote(30, 40), Reloj).Error.Codigo.Should().Be("lote.dias_minimos_no_validos");
+        articulo.EstablecerReglasLote(new ReglasLote(0), Reloj).Error.Codigo.Should().Be("lote.vida_util_no_valida");
+        articulo.EstablecerReglasLote(new ReglasLote(null, 0), Reloj).EsCorrecto.Should().BeTrue();
+        articulo.DiasMinimosVida.Should().BeNull("cero días es no pedir ninguno");
+        articulo.EstablecerReglasLote(new ReglasLote(30, 10, OrdenSalidaLote.Antiguedad), Reloj).EsCorrecto.Should().BeTrue();
+
+        articulo.PonerDeFamilia(articulo.CambiosDeFamilia(new ValoresFamilia(Seguimiento: SeguimientoArticulo.Ninguno), Todos, true), Reloj);
+        (articulo.VidaUtilDias, articulo.DiasMinimosVida, articulo.SalidaLotes).Should().Be((null, null, OrdenSalidaLote.Caducidad));
     }
 
     [Fact]

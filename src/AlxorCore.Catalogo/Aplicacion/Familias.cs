@@ -40,7 +40,10 @@ public sealed record FamiliaDto(
     DateTimeOffset CreadoEn = default,
     DateTimeOffset ActualizadoEn = default,
     IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null,
-    IReadOnlyList<CaracteristicaHeredadaDto>? CaracteristicasEfectivas = null)
+    IReadOnlyList<CaracteristicaHeredadaDto>? CaracteristicasEfectivas = null,
+    int? VidaUtilDias = null,
+    int? DiasMinimosVida = null,
+    OrdenSalidaLote? SalidaLotes = null)
 {
     public static FamiliaDto Desde(Familia familia, IReadOnlyDictionary<Guid, Familia> porId, int articulos = 0)
     {
@@ -51,7 +54,7 @@ public sealed record FamiliaDto(
             familia.Observaciones, familia.CodigoIvaDefecto, familia.CodigoIvaCompraDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
             familia.PrefijoArticulos, familia.Clase, familia.Unidad, familia.ControlarStock, familia.Seguimiento, familia.SeVende, familia.SeCompra,
             familia.CodigoIntrastat, familia.PaisOrigen, articulos, familia.CreadoEn, familia.ActualizadoEn,
-            familia.Caracteristicas, ArbolFamilias.Caracteristicas(familia, porId));
+            familia.Caracteristicas, ArbolFamilias.Caracteristicas(familia, porId), familia.VidaUtilDias, familia.DiasMinimosVida, familia.SalidaLotes);
     }
 }
 

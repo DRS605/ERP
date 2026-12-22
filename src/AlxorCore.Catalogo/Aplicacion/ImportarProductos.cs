@@ -85,6 +85,13 @@ public sealed class ImportarProductos
                 continue;
             }
 
+            var lotes = producto.Valor.EstablecerReglasLote(d.ReglasLote, _reloj);
+            if (lotes.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, lotes.Error.Mensaje));
+                continue;
+            }
+
             producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
             producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.Marca, d.Fabricante);
             ResolverFamilia.Aplicar(producto.Valor, familia, null);

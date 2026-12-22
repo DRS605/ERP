@@ -90,9 +90,17 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
 
     public string? PaisOrigen { get; private set; }
 
+    /// <inheritdoc cref="ReglasLote" path="/param[@name='VidaUtilDias']"/>
+    public int? VidaUtilDias { get; private set; }
+
+    /// <inheritdoc cref="ReglasLote" path="/param[@name='DiasMinimosVida']"/>
+    public int? DiasMinimosVida { get; private set; }
+
+    public OrdenSalidaLote? SalidaLotes { get; private set; }
+
     /// <summary>Lo que fija la propia familia (sin lo heredado).</summary>
     public ValoresFamilia Valores => new(CodigoIvaDefecto, CodigoIvaCompraDefecto, ProveedorHabitualId, MargenObjetivo, PrefijoArticulos, Clase, Unidad,
-        ControlarStock, Seguimiento, SeVende, SeCompra, CodigoIntrastat, PaisOrigen);
+        ControlarStock, Seguimiento, SeVende, SeCompra, CodigoIntrastat, PaisOrigen, VidaUtilDias, DiasMinimosVida, SalidaLotes);
 
     /// <summary>
     /// Características que añade la familia a las de las familias de las que cuelga, en su orden. Las llevan sus artículos y los
@@ -148,6 +156,9 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
         SeCompra = v.SeCompra;
         CodigoIntrastat = v.CodigoIntrastat;
         PaisOrigen = v.PaisOrigen;
+        VidaUtilDias = v.VidaUtilDias;
+        DiasMinimosVida = v.DiasMinimosVida;
+        SalidaLotes = v.SalidaLotes;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

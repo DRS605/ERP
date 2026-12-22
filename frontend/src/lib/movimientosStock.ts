@@ -1,10 +1,20 @@
 // Existencias y movimientos de almacén, y los consumos internos.
 import type { Dispatch, SetStateAction } from "react";
+import type { SeguimientoArticulo } from "./articulos";
 import type { ArticuloLeido } from "./codigosBarras";
 import { cantidadCon } from "./unidades";
 
 export interface Almacen { id: string; codigo: string; nombre: string; activo: boolean; }
-export interface ArticuloStock { id: string; referencia: string; nombre: string; unidad?: string; controlarStock?: boolean; }
+export interface ArticuloStock {
+  id: string;
+  referencia: string;
+  nombre: string;
+  unidad?: string;
+  controlarStock?: boolean;
+  seguimiento?: SeguimientoArticulo;
+  vidaUtilDias?: number | null;
+  diasMinimosVida?: number | null;
+}
 export interface Existencia {
   productoId: string;
   almacenId: string;
@@ -53,7 +63,7 @@ export function sumarLeido<F extends { productoId: string; cantidad: string; lot
   return (l: ArticuloLeido) =>
     setForm((f) => {
       const mismo = f.productoId === l.producto.id;
-      const lote = l.lote ?? (mismo ? f.lote : "");
+      const lote = (l.producto.seguimiento === "Serie" ? l.serie ?? l.lote : l.lote) ?? (mismo ? f.lote : "");
       return { ...f, productoId: l.producto.id, lote, cantidad: String((mismo && lote === f.lote ? Number(f.cantidad) || 0 : 0) + l.cantidad) };
     });
 }

@@ -10,11 +10,11 @@ public sealed record ComponentePlanDto(Guid ComponenteId, string Nombre, decimal
 
 public sealed record OrdenFabricacionDto(Guid Id, int Ejercicio, int Numero, Guid ProductoId, string ProductoNombre,
     decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Estado, DateTimeOffset CreadoEn, DateTimeOffset? TerminadaEn,
-    IReadOnlyList<ComponentePlanDto> Componentes)
+    IReadOnlyList<ComponentePlanDto> Componentes, string NumeroCompleto, IReadOnlyList<LoteFabricado> Lotes)
 {
     public static OrdenFabricacionDto Desde(OrdenFabricacion o) => new(o.Id, o.Ejercicio, o.Numero, o.ProductoId, o.ProductoNombre,
         o.Cantidad, o.AlmacenId, o.Fecha, o.Estado.ToString(), o.CreadoEn, o.TerminadaEn,
-        o.Componentes.Select(c => new ComponentePlanDto(c.ComponenteId, c.Nombre, c.CantidadUnitaria, c.CantidadTotal)).ToList());
+        o.Componentes.Select(c => new ComponentePlanDto(c.ComponenteId, c.Nombre, c.CantidadUnitaria, c.CantidadTotal)).ToList(), o.NumeroCompleto, o.Lotes);
 }
 
 // ---------------------------------------------------------------------------- Puertos
@@ -36,13 +36,36 @@ public interface IConsultaListaMateriales
     Task<(string Nombre, IReadOnlyList<(Guid ComponenteId, string Nombre, decimal Cantidad)> Componentes)?> ObtenerAsync(Guid productoId, CancellationToken ct = default);
 }
 
+/// <summary>Lo que se fabrica al terminar una orden.</summary>
+/// <param name="Numero">Número de la orden: va en los movimientos y es el lote si no se indica otro.</param>
+public sealed record Fabricacion(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Numero, IReadOnlyList<LoteAFabricar> Lotes);
+
+/// <summary>Cómo se llevan los lotes del artículo que se fabrica.</summary>
+/// <param name="Trazabilidad">Ninguna, Lote o Serie.</param>
+public sealed record ReglasFabricado(string Trazabilidad, int? VidaUtilDias);
+
 /// <summary>Ejecuta el montaje real en Inventario (consume componentes y produce el compuesto).</summary>
 public interface IMontajeProduccion
 {
-    Task<Resultado> MontarAsync(Guid empresaId, Guid productoId, decimal cantidad, Guid almacenId, CancellationToken ct = default);
+    /// <summary>Consume los componentes y da entrada a lo fabricado. Devuelve los lotes con los que ha entrado.</summary>
+    Task<Resultado<IReadOnlyList<LoteFabricado>>> MontarAsync(Guid empresaId, Fabricacion fabricacion, CancellationToken ct = default);
+
+    /// <summary>Lo que hay en el almacén de cada componente sin caducar, que es de donde saldrá.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> UtilizableAsync(Guid empresaId, Guid almacenId, IReadOnlyCollection<Guid> componentes, CancellationToken ct = default);
+
+    Task<ReglasFabricado> ReglasAsync(Guid productoId, CancellationToken ct = default);
 }
 
 // ---------------------------------------------------------------------------- Comandos
+/// <summary>Un lote de lo fabricado, o el número de serie de una unidad.</summary>
+/// <param name="Cantidad">Null con un solo lote (todo lo fabricado) y con números de serie.</param>
+/// <param name="Caducidad">Null = la que salga de la vida útil del artículo.</param>
+public sealed record LoteAFabricar(string Codigo, decimal? Cantidad = null, DateOnly? Caducidad = null);
+
+/// <param name="Fecha">Día en que se fabricó. Null = hoy.</param>
+/// <param name="Lotes">Lotes de lo fabricado. Sin ninguno, un artículo por lote toma el número de la orden.</param>
+public sealed record TerminarOrdenComando(DateOnly? Fecha = null, IReadOnlyList<LoteAFabricar>? Lotes = null);
+
 public sealed record CrearOrdenComando(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly? Fecha = null);
 
 // ---------------------------------------------------------------------------- Casos de uso
@@ -106,8 +129,14 @@ public sealed class DecidirOrden
         => CambiarAsync(id, o => o.Cancelar(), ct);
 
     /// <summary>Termina la orden: consume componentes y produce el artículo (montaje), y marca la orden terminada.</summary>
-    public async Task<Resultado<OrdenFabricacionDto>> TerminarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    public async Task<Resultado<OrdenFabricacionDto>> TerminarAsync(Guid empresaId, Guid id, TerminarOrdenComando? comando = null, CancellationToken ct = default)
     {
+        var fecha = comando?.Fecha ?? _reloj.Hoy;
+        if (fecha > _reloj.Hoy)
+        {
+            return Resultado.Fallo<OrdenFabricacionDto>(Error.Validacion("orden.fecha_futura", "La fecha de fabricación no puede ser posterior a hoy."));
+        }
+
         var orden = await _ordenes.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
         if (orden is null)
         {
@@ -124,13 +153,14 @@ public sealed class DecidirOrden
             return Resultado.Fallo<OrdenFabricacionDto>(Error.Conflicto("orden.cancelada", "No se puede terminar una orden cancelada."));
         }
 
-        var montaje = await _montaje.MontarAsync(empresaId, orden.ProductoId, orden.Cantidad, orden.AlmacenId, ct).ConfigureAwait(false);
+        var montaje = await _montaje.MontarAsync(empresaId,
+            new Fabricacion(orden.ProductoId, orden.Cantidad, orden.AlmacenId, fecha, orden.NumeroCompleto, comando?.Lotes ?? []), ct).ConfigureAwait(false);
         if (montaje.EsFallo)
         {
             return Resultado.Fallo<OrdenFabricacionDto>(montaje.Error);
         }
 
-        var terminar = orden.Terminar(_reloj.AhoraUtc);
+        var terminar = orden.Terminar(_reloj.AhoraUtc, montaje.Valor);
         if (terminar.EsFallo)
         {
             return Resultado.Fallo<OrdenFabricacionDto>(terminar.Error);

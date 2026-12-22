@@ -46,13 +46,21 @@ public sealed record TotalCentroConsumo(Guid? CentroCosteId, decimal Importe);
 public sealed record FilaConsumo(MovimientoInventario Movimiento, string Almacen, DateOnly? AnuladoEl);
 
 /// <summary>Lo que el almacén necesita saber de un artículo para enseñarlo.</summary>
-public sealed record ArticuloInventario(Guid Id, string? Referencia, string Nombre, string? Unidad);
+public sealed record ArticuloInventario(Guid Id, string? Referencia, string Nombre, string? Unidad)
+{
+    /// <summary>Cómo se llevan sus lotes.</summary>
+    public LotesArticulo Lotes { get; init; } = new();
+}
 
 /// <summary>Puerto: datos de los artículos, que son de Catálogo.</summary>
 public interface IConsultaArticulosInventario
 {
     /// <summary>Los artículos pedidos, también los de baja; los que no existen no salen.</summary>
     Task<IReadOnlyDictionary<Guid, ArticuloInventario>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>Un artículo. Si ya no existe, uno sin datos ni reglas: su stock se sigue pudiendo mover.</summary>
+    async Task<ArticuloInventario> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        (await PorIdsAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id) ?? new ArticuloInventario(id, null, "Artículo", null);
 }
 
 /// <summary>Consultas de los consumos internos.</summary>
@@ -139,7 +147,7 @@ public sealed class ConsumoInterno
             return Fallo(Error.Validacion("existencia.insuficiente", $"No hay stock suficiente (disponible {e?.Cantidad ?? 0m})."));
         }
 
-        var articulo = await ArticuloAsync(c.ProductoId, ct).ConfigureAwait(false);
+        var articulo = await _articulos.ObtenerAsync(c.ProductoId, ct).ConfigureAwait(false);
         var delArticulo = await _imputacion.DeArticuloAsync(empresaId, c.ProductoId, ct).ConfigureAwait(false);
         var centro = c.CentroCosteId is { } indicado && indicado != Guid.Empty ? indicado : c.SinCentro ? null : delArticulo;
         var coste = Redondeo.Precio(c.CosteUnitario ?? await _valoracion.CosteDeSalidaAsync(empresaId, c.ProductoId, cantidad, ct).ConfigureAwait(false));
@@ -257,9 +265,6 @@ public sealed class ConsumoInterno
     }
 
     // ------------------------------------------------------------------------------ Apoyo
-
-    private async Task<ArticuloInventario> ArticuloAsync(Guid productoId, CancellationToken ct) =>
-        (await _articulos.PorIdsAsync([productoId], ct).ConfigureAwait(false)).GetValueOrDefault(productoId) ?? new ArticuloInventario(productoId, null, "Artículo", null);
 
     private static DocumentoContabilizable DocumentoContable(MovimientoInventario m, ArticuloInventario articulo) => new(
         SentidoContable.Interno, OrigenesContabilizacion.Consumo, m.Id, m.Referencia is null ? "Consumo interno" : $"Consumo {m.Referencia}", null, articulo.Nombre,

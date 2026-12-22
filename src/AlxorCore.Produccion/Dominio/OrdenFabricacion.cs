@@ -21,6 +21,9 @@ public enum EstadoOrdenFabricacion
     Cancelada = 4,
 }
 
+/// <summary>Un lote (o un número de serie) de lo fabricado, con el que entró en el almacén.</summary>
+public sealed record LoteFabricado(string Codigo, decimal Cantidad, DateOnly? Caducidad = null);
+
 /// <summary>
 /// Componente planificado de una orden de fabricación: instantánea de la lista de materiales del
 /// artículo en el momento de crear la orden (qué y cuánto se prevé consumir).
@@ -98,6 +101,12 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset? TerminadaEn { get; private set; }
 
+    /// <summary>Número con el que se la nombra en los movimientos de almacén y, si no se indica otro, el lote de lo que fabrica.</summary>
+    public string NumeroCompleto => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"OF{Ejercicio}/{Numero:0000}");
+
+    /// <summary>Con qué lotes o números de serie entró lo fabricado. Vacío si no va por lote o aún no se ha terminado.</summary>
+    public IReadOnlyList<LoteFabricado> Lotes { get; private set; } = [];
+
     public IReadOnlyList<ComponentePlan> Componentes => _componentes;
 
     public static Resultado<OrdenFabricacion> Crear(Guid empresaId, int numero, Guid productoId, string? productoNombre,
@@ -144,7 +153,7 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>Marca la orden como terminada. La consumición/producción de stock la orquesta el caso de uso.</summary>
-    public Resultado Terminar(DateTimeOffset ahora)
+    public Resultado Terminar(DateTimeOffset ahora, IReadOnlyList<LoteFabricado>? lotes = null)
     {
         if (Estado is EstadoOrdenFabricacion.Terminada)
         {
@@ -158,6 +167,7 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
 
         Estado = EstadoOrdenFabricacion.Terminada;
         TerminadaEn = ahora;
+        Lotes = lotes ?? [];
         return Resultado.Ok();
     }
 

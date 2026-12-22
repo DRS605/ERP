@@ -84,7 +84,7 @@ El ciclo de venta lo usa con `origenTipo = "PedidoVenta"` y `origenId = pedido.I
   completo del pedido.
 - **Entregar** (albarán) → **salida real** de lo entregado (movimiento `Venta`, motivo «Entrega
   (albarán)», referencia el número del albarán) y consumo de la reserva. Primero sale de lo reservado
-  (su almacén, ubicación y lote si la reserva los fija; si no, FEFO entre todos los huecos del almacén);
+  (su almacén, ubicación y lote si la reserva los fija; si no, el que toque entre todos los huecos del almacén);
   lo que falte sale del almacén del albarán aunque deje la existencia en negativo. Entregar reservado no
   cambia el disponible (baja físico y reservado a la vez).
 - **Cancelar** un pedido → libera sus reservas.
@@ -114,11 +114,12 @@ Inventario es el **único** libro de stock de la empresa. Todo lo que mueve merc
 
 - **Almacén por defecto** (`AlmacenPorDefecto`): el primer almacén activo de la empresa por código (o
   uno compartido del grupo); si no tiene ninguno se crea «Almacén general», código `GEN-XXXXXX`.
-- **FEFO** (`ReglaFefo`): primero lo que antes caduca (sin caducidad al final), luego el almacén pedido,
-  luego la ubicación por código y el lote. Lo usan las salidas de venta y el plan de picking.
+- **Qué lote sale** (`ReglaReparto`): el que antes caduca (FEFO) o el que antes entró (FIFO), según la ficha del artículo; a
+  igualdad, el almacén pedido, la fecha de entrada, la ubicación por código y el lote. Lo usan las ventas, el picking, las reservas y
+  las fabricaciones. Ver [Lotes y caducidades](lotes-caducidad.md).
 - **Lotes caducados**: lo que se sirve a un cliente (factura, ticket, albarán, reserva servida, picking)
   **no sale** de un lote cuya caducidad es anterior a la fecha de salida (el que caduca ese mismo día aún
-  sale). Si solo queda stock caducado, la venta no se bloquea: lo que falta sale en negativo de la
+  sale), ni de uno al que le queden menos días de los que pide la ficha del artículo. Si solo queda stock caducado, la venta no se bloquea: lo que falta sale en negativo de la
   existencia general del almacén y lo caducado sigue a la vista para darlo de baja. Una **merma** o un
   **ajuste** (ficha del artículo) sí sacan primero lo caducado, que suele ser justo lo que se tira. Una
   orden que pide un lote concreto lo saca aunque esté caducado (`OrdenSalida.ExcluirCaducados`).
@@ -161,7 +162,8 @@ anulación.
 El **picking** dice de qué ubicación y lote coger cada unidad para servir una cantidad de un artículo en
 un almacén, siguiendo **FEFO** (*First Expired, First Out*): sale antes lo que antes caduca. El plan
 reparte la cantidad pedida entre las existencias con stock, ordenadas por **caducidad ascendente** (las
-sin caducidad al final) y luego por **ubicación**, y marca la **falta** si no hay bastante. Los lotes
+sin caducidad al final) y luego por **ubicación**, y marca la **falta** si no hay bastante. Si la ficha del
+artículo pide que salga antes lo que antes entró, ordena por la fecha de entrada (FIFO). Los lotes
 **caducados** hoy no entran en el plan: se informan aparte (`Caducado`, unidades en lotes caducados del
 almacén) y el error de ejecutar sin stock suficiente lo menciona.
 
@@ -237,7 +239,8 @@ con su coste y su destino. En la clásica es un tipo más de «Registrar movimie
 | `GET` | `/inventario/stock/almacen/{id}` | `inventario.leer` | Existencias de un almacén. |
 | `GET` | `/inventario/movimientos/producto/{id}` | `inventario.leer` | Movimientos de un artículo. |
 | `GET` | `/inventario/trazabilidad/{id}?lote=` | `inventario.leer` | Trazabilidad de un lote/serie: dónde está e historial. |
-| `POST` | `/inventario/entrada` | `inventario.gestionar` | Entrada de stock (admite `lote`). |
+| `POST` | `/inventario/entrada` | `inventario.gestionar` | Entrada de stock, en uno o varios `lotes` o con sus números de serie. |
+| `PUT` | `/inventario/lotes/{id}` | `inventario.gestionar` | Corrige las fechas, el código del proveedor y las observaciones de un lote. |
 | `POST` | `/inventario/salida` | `inventario.gestionar` | Salida de stock. |
 | `POST` | `/inventario/ajuste` | `inventario.gestionar` | Ajuste por recuento. |
 | `POST` | `/inventario/traspaso` | `inventario.gestionar` | Traspaso entre almacenes/ubicaciones. |

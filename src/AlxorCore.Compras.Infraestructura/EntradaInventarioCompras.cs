@@ -1,6 +1,9 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Compras.Aplicacion;
+using AlxorCore.Compras.Dominio;
 using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Compras.Infraestructura;
 
@@ -17,36 +20,118 @@ namespace AlxorCore.Compras.Infraestructura;
 internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
 {
     private readonly MovimientosInventario _movimientos;
+    private readonly EntradasStock _entradas;
     private readonly UbicacionesPorDefecto _ubicaciones;
     private readonly AlmacenPorDefecto _almacenPorDefecto;
+    private readonly IConsultaArticulosInventario _articulos;
     private readonly IConsultaProductos _productos;
+    private readonly IRepositorioAlmacenes _almacenes;
 
-    public EntradaInventarioCompras(MovimientosInventario movimientos, UbicacionesPorDefecto ubicaciones, AlmacenPorDefecto almacenPorDefecto, IConsultaProductos productos)
+    public EntradaInventarioCompras(MovimientosInventario movimientos, EntradasStock entradas, UbicacionesPorDefecto ubicaciones, AlmacenPorDefecto almacenPorDefecto,
+        IConsultaArticulosInventario articulos, IConsultaProductos productos, IRepositorioAlmacenes almacenes)
     {
+        _almacenes = almacenes;
         _movimientos = movimientos;
+        _entradas = entradas;
         _ubicaciones = ubicaciones;
         _almacenPorDefecto = almacenPorDefecto;
+        _articulos = articulos;
         _productos = productos;
     }
 
-    public async Task<bool> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenIndicado, Guid? proveedorId,
-        decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, string? lote, decimal costeUnitarioCompra, CancellationToken ct = default)
+    public async Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenIndicado, Guid? proveedorId,
+        decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, IReadOnlyList<LoteAlbaran> lotes, decimal costeUnitarioCompra, string? origen,
+        CancellationToken ct = default)
     {
-        var producto = await _productos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
-        if (almacenIndicado is null && producto is not { ControlarStock: true })
+        ArgumentNullException.ThrowIfNull(lotes);
+        if (!await EntraAsync(productoId, almacenIndicado, ct).ConfigureAwait(false))
         {
-            return false;
+            return Resultado.Ok(false);
         }
 
         var almacenId = almacenIndicado ?? await _almacenPorDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
-        var cantidadBase = Math.Round(cantidad * factorUnidad, 3, MidpointRounding.AwayFromZero);
         // El precio del pedido es por su unidad; el coste por unidad base = precio / factor.
         var costeBase = Math.Round(costeUnitarioCompra / factorUnidad, 4, MidpointRounding.AwayFromZero);
-
         var ubicacionId = await _ubicaciones.ResolverAsync(empresaId, productoId, almacenId, proveedorId, ct).ConfigureAwait(false);
         var entrada = await _movimientos.EntradaAsync(empresaId,
-            new MovimientoComando(productoId, almacenId, cantidadBase, ubicacionId, fecha, "Recepción de compra", referencia, string.IsNullOrWhiteSpace(lote) ? null : lote.Trim(), costeBase), ct)
-            .ConfigureAwait(false);
-        return entrada.EsCorrecto;
+            new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), ubicacionId, fecha, "Recepción de compra", referencia, CosteUnitario: costeBase,
+                Origen: origen, ProveedorId: proveedorId,
+                Lotes: lotes.Select(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList()), ct).ConfigureAwait(false);
+        return entrada.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(entrada.Error);
     }
+
+    public async Task<Resultado<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>> PrepararAsync(Guid empresaId, Guid? almacenId, DateOnly fecha, IReadOnlyList<EntradaCompra> lineas,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        var series = new HashSet<(Guid, string)>();
+        var resultado = new List<IReadOnlyList<LoteAlbaran>>(lineas.Count);
+        foreach (var linea in lineas)
+        {
+            if (!await EntraAsync(linea.ProductoId, almacenId, ct).ConfigureAwait(false))
+            {
+                resultado.Add([]);
+                continue;
+            }
+
+            var articulo = await _articulos.ObtenerAsync(linea.ProductoId, ct).ConfigureAwait(false);
+            var indicados = EnUnidadesBase(articulo, linea);
+            var preparados = indicados.EsFallo ? Resultado.Fallo<IReadOnlyList<LotePreparado>>(indicados.Error)
+                : await _entradas.PrepararAsync(empresaId, linea.ProductoId, EnBase(linea.Cantidad, linea.FactorUnidad), fecha, indicados.Valor, series, ct).ConfigureAwait(false);
+            if (preparados.EsFallo)
+            {
+                return Resultado.Fallo<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(preparados.Error);
+            }
+
+            resultado.Add(preparados.Valor.Where(l => l.Codigo is not null)
+                .Select(l => new LoteAlbaran(l.Codigo!, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList());
+        }
+
+        return Resultado.Ok<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(resultado);
+    }
+
+    public async Task<string?> NombreAlmacenAsync(Guid almacenId, CancellationToken ct = default) =>
+        (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))?.Nombre;
+
+    public async Task<IReadOnlyDictionary<Guid, ReglasRecepcion>> ReglasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
+        (await _articulos.PorIdsAsync(productoIds, ct).ConfigureAwait(false)).ToDictionary(a => a.Key,
+            a => new ReglasRecepcion(a.Value.Lotes.Trazabilidad.ToString(), a.Value.Lotes.VidaUtilDias, a.Value.Lotes.DiasMinimosVida, a.Value.Unidad));
+
+    /// <summary>Con almacén indicado entra todo; sin él, solo lo que lleva control de stock.</summary>
+    private async Task<bool> EntraAsync(Guid productoId, Guid? almacenIndicado, CancellationToken ct) =>
+        almacenIndicado is not null || await _productos.ObtenerAsync(productoId, ct).ConfigureAwait(false) is { ControlarStock: true };
+
+    /// <summary>
+    /// Los lotes con su cantidad en unidades del stock. Se reparte lo que hace la línea entera, no la suma de los redondeos: el
+    /// último lote se lleva la diferencia. Los números de serie son siempre de una unidad del stock.
+    /// </summary>
+    private static Resultado<IReadOnlyList<LoteEntrada>> EnUnidadesBase(ArticuloInventario articulo, EntradaCompra linea)
+    {
+        var lotes = linea.Lotes.Where(l => !string.IsNullOrWhiteSpace(l.Codigo)).ToList();
+        if (articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie || lotes.TrueForAll(l => l.Cantidad is null))
+        {
+            return Resultado.Ok<IReadOnlyList<LoteEntrada>>(lotes.ConvertAll(l => Entrada(l, null)));
+        }
+
+        if (lotes.Exists(l => l.Cantidad is null or <= 0m) || lotes.Sum(l => l.Cantidad!.Value) != linea.Cantidad)
+        {
+            return Resultado.Fallo<IReadOnlyList<LoteEntrada>>(Error.Validacion("inventario.lotes_no_cuadran",
+                $"Los lotes de «{articulo.Nombre}» suman {lotes.Sum(l => l.Cantidad ?? 0m).EnEspanol()} y se reciben {linea.Cantidad.EnEspanol()}."));
+        }
+
+        var resto = EnBase(linea.Cantidad, linea.FactorUnidad);
+        var entradas = new List<LoteEntrada>(lotes.Count);
+        for (var i = 0; i < lotes.Count; i++)
+        {
+            var suya = i == lotes.Count - 1 ? resto : EnBase(lotes[i].Cantidad!.Value, linea.FactorUnidad);
+            resto -= suya;
+            entradas.Add(Entrada(lotes[i], suya));
+        }
+
+        return Resultado.Ok<IReadOnlyList<LoteEntrada>>(entradas);
+
+        static LoteEntrada Entrada(LoteRecibidoComando l, decimal? cantidad) => new(l.Codigo, cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor);
+    }
+
+    private static decimal EnBase(decimal cantidad, decimal factor) => Math.Round(cantidad * factor, 3, MidpointRounding.AwayFromZero);
 }

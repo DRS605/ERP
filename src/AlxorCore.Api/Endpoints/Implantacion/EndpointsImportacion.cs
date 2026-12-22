@@ -3,6 +3,7 @@ using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Contabilidad.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -11,14 +12,14 @@ using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Api.Endpoints.Implantacion;
 
-/// <summary>Petición de importación por Excel (.xlsx en base64). Previsualizar no aplica cambios.</summary>
+/// <summary>Petición de importación por Excel o CSV (en base64). Previsualizar no aplica cambios.</summary>
 public sealed record ImportarExcelPeticion(string ContenidoBase64, bool Previsualizar = true);
 
 /// <summary>Resultado de una importación por Excel.</summary>
 public sealed record ResultadoImportacionExcel(int Total, int Correctas, int Errores, bool Aplicado, IReadOnlyList<string> Mensajes);
 
 /// <summary>
-/// Importaciones de arranque por Excel (.xlsx): saldos contables (asiento de apertura), cartera
+/// Importaciones de arranque por Excel o CSV: saldos contables (asiento de apertura), cartera
 /// (partidas de cartera inicial: cobros/pagos pendientes) y stock (existencias iniciales). Cada
 /// endpoint admite <c>previsualizar</c> para validar sin aplicar.
 /// </summary>
@@ -30,46 +31,18 @@ public static class EndpointsImportacion
         var grupo = rutas.MapGroup("/importar").WithTags("Importación");
 
         grupo.MapPost("/saldos", SaldosAsync)
-            .WithSummary("Importa saldos contables desde Excel (columnas: cuenta, debe, haber) como asiento de apertura.")
+            .WithSummary("Importa saldos contables desde Excel o CSV (columnas: cuenta, debe, haber) como asiento de apertura.")
             .RequierePermiso(Permisos.ContabilidadGestionar);
 
         grupo.MapPost("/cartera", CarteraAsync)
-            .WithSummary("Importa la cartera pendiente desde Excel (columnas: sentido, tercero, referencia, importe, vencimiento) como partidas de cartera inicial.")
+            .WithSummary("Importa la cartera pendiente desde Excel o CSV (columnas: sentido, tercero, referencia, importe, vencimiento) como partidas de cartera inicial.")
             .RequierePermiso(Permisos.CobroRegistrar);
 
         grupo.MapPost("/stock", StockAsync)
-            .WithSummary("Importa existencias iniciales desde Excel (columnas: referencia o código de barras, y cantidad) ajustando el stock.")
+            .WithSummary("Importa existencias iniciales desde Excel o CSV (columnas: referencia o código de barras, cantidad, y lote y caducidad si el artículo los lleva) ajustando el stock.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         return rutas;
-    }
-
-    private static bool TryLeer(ImportarExcelPeticion peticion, out IReadOnlyList<LectorCsv.FilaCsv> filas, out IResult? error)
-    {
-        filas = [];
-        error = null;
-        byte[] bytes;
-        try
-        {
-            bytes = Convert.FromBase64String(peticion.ContenidoBase64 ?? string.Empty);
-        }
-        catch (FormatException)
-        {
-            error = ResultadosHttp.AProblema(Error.Validacion("importar.base64", "El archivo no es un base64 válido."));
-            return false;
-        }
-
-        try
-        {
-            filas = LectorExcel.Parsear(bytes);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException)
-        {
-            error = ResultadosHttp.AProblema(Error.Validacion("importar.xlsx_invalido", "No se pudo leer el Excel: " + ex.Message));
-            return false;
-        }
-
-        return true;
     }
 
     private static async Task<IResult> SaldosAsync(ImportarExcelPeticion peticion, IContextoEmpresa contexto, RegistrarSaldosIniciales caso, IReloj reloj, CancellationToken ct)
@@ -80,10 +53,13 @@ public static class EndpointsImportacion
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        if (!TryLeer(peticion, out var filas, out var err))
+        var fichero = LectorFichero.Filas(peticion.ContenidoBase64);
+        if (fichero.EsFallo)
         {
-            return err!;
+            return ResultadosHttp.AProblema(fichero.Error);
         }
+
+        var filas = fichero.Valor;
 
         var lineas = new List<LineaAsientoComando>();
         var mensajes = new List<string>();
@@ -132,10 +108,13 @@ public static class EndpointsImportacion
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        if (!TryLeer(peticion, out var filas, out var err))
+        var fichero = LectorFichero.Filas(peticion.ContenidoBase64);
+        if (fichero.EsFallo)
         {
-            return err!;
+            return ResultadosHttp.AProblema(fichero.Error);
         }
+
+        var filas = fichero.Valor;
 
         var items = new List<DatosPartidaCartera>();
         var mensajes = new List<string>();
@@ -186,15 +165,19 @@ public static class EndpointsImportacion
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        if (!TryLeer(peticion, out var filas, out var err))
+        var fichero = LectorFichero.Filas(peticion.ContenidoBase64);
+        if (fichero.EsFallo)
         {
-            return err!;
+            return ResultadosHttp.AProblema(fichero.Error);
         }
+
+        var filas = fichero.Valor;
 
         var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoRequerido, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 
-        // Un artículo contado en varias filas (cajas por un lado y sueltas por otro) suma: el ajuste fija el total.
-        var contado = new Dictionary<Guid, (ProductoDto Articulo, decimal Cantidad, int Filas)>();
+        // Un artículo contado en varias filas (cajas por un lado y sueltas por otro) suma: el ajuste fija el total, de cada
+        // lote si las filas lo traen.
+        var contado = new Dictionary<(Guid ProductoId, string? Lote), (ProductoDto Articulo, decimal Cantidad, int Filas, DateOnly? Caducidad)>();
         var mensajes = new List<string>();
         foreach (var f in filas)
         {
@@ -213,14 +196,27 @@ public static class EndpointsImportacion
                 continue;
             }
 
+            var lote = ImportacionCsv.Lote(f);
+            if (lote is null && prod.Seguimiento != SeguimientoArticulo.Ninguno && cantidad > 0m)
+            {
+                mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» va por {(prod.Seguimiento == SeguimientoArticulo.Serie ? "número de serie: falta el de cada unidad" : "lotes: falta el lote")}.");
+                continue;
+            }
+
+            if (!ImportacionCsv.TryCaducidad(f, out var caducidad))
+            {
+                mensajes.Add($"Fila {f.Numero}: la caducidad de «{prod.Nombre}» no es una fecha válida.");
+                continue;
+            }
+
             // Contado por el código de la caja: entran las unidades que contiene.
-            var previo = contado.GetValueOrDefault(prod.Id);
-            contado[prod.Id] = (prod, previo.Cantidad + (cantidad * leido.Factor), previo.Filas + 1);
+            var previo = contado.GetValueOrDefault((prod.Id, lote));
+            contado[(prod.Id, lote)] = (prod, previo.Cantidad + (cantidad * leido.Factor), previo.Filas + 1, previo.Caducidad ?? caducidad);
         }
 
         var filasValidas = contado.Values.Sum(c => c.Filas);
-        mensajes.InsertRange(0, contado.Values.Where(c => c.Filas > 1)
-            .Select(c => $"«{c.Articulo.Nombre}»: sus {c.Filas} filas suman {c.Cantidad:0.###} {c.Articulo.Unidad}."));
+        mensajes.InsertRange(0, contado.Where(c => c.Value.Filas > 1)
+            .Select(c => $"«{c.Value.Articulo.Nombre}»{(c.Key.Lote is null ? "" : $", lote {c.Key.Lote}")}: sus {c.Value.Filas} filas suman {c.Value.Cantidad.EnEspanol()} {c.Value.Articulo.Unidad}."));
         mensajes.Insert(0, $"{contado.Count} ajuste(s) de stock válidos de {filas.Count} fila(s).");
         if (peticion.Previsualizar)
         {
@@ -228,16 +224,19 @@ public static class EndpointsImportacion
         }
 
         var aplicados = 0;
-        foreach (var a in contado.Values)
+        // Primero los lotes; lo contado sin lote, después: el ajuste sin lote fija el total del artículo, que incluye los suyos.
+        foreach (var ((productoId, lote), a) in contado.OrderBy(c => c.Key.Lote is null))
         {
-            var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, a.Articulo.Id, new DatosMovimientoStock(TipoMovimientoStock.Ajuste, a.Cantidad, "Importación de existencias iniciales"), ct).ConfigureAwait(false);
+            var total = lote is null ? contado.Where(c => c.Key.ProductoId == productoId).Sum(c => c.Value.Cantidad) : a.Cantidad;
+            var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, productoId,
+                new DatosMovimientoStock(TipoMovimientoStock.Ajuste, total, "Importación de existencias iniciales", lote, a.Caducidad), ct).ConfigureAwait(false);
             if (r.EsCorrecto)
             {
                 aplicados += a.Filas;
             }
             else
             {
-                mensajes.Add($"«{a.Articulo.Nombre}»: {r.Error.Mensaje}");
+                mensajes.Add($"«{a.Articulo.Nombre}»{(lote is null ? "" : $", lote {lote}")}: {r.Error.Mensaje}");
             }
         }
 

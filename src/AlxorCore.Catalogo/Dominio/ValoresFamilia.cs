@@ -19,6 +19,9 @@ namespace AlxorCore.Catalogo.Dominio;
 /// <param name="SeCompra">Si se ofrecen en los de compra.</param>
 /// <param name="CodigoIntrastat">Código de la nomenclatura combinada (8 cifras) o TARIC (10).</param>
 /// <param name="PaisOrigen">País de origen (ISO-3166 alfa-2).</param>
+/// <param name="VidaUtilDias">Días que duran desde que se fabrican (véase <see cref="ReglasLote"/>).</param>
+/// <param name="DiasMinimosVida">Días de vida que les tienen que quedar para servirlos.</param>
+/// <param name="SalidaLotes">Qué lote sale antes: el que antes caduca o el que antes entró.</param>
 public sealed record ValoresFamilia(
     string? CodigoIva = null,
     string? CodigoIvaCompra = null,
@@ -32,7 +35,10 @@ public sealed record ValoresFamilia(
     bool? SeVende = null,
     bool? SeCompra = null,
     string? CodigoIntrastat = null,
-    string? PaisOrigen = null)
+    string? PaisOrigen = null,
+    int? VidaUtilDias = null,
+    int? DiasMinimosVida = null,
+    OrdenSalidaLote? SalidaLotes = null)
 {
     public const int LongitudMaximaPrefijo = 20;
     public const int LongitudMaximaUnidad = 20;
@@ -100,6 +106,22 @@ public sealed record ValoresFamilia(
             return Error.Validacion("familia.seguimiento_sin_stock", "Para llevar lote o número de serie hay que controlar el stock.");
         }
 
+        if (ReglasLote.Fallo(VidaUtilDias, DiasMinimosVida) is { } diasNoValidos)
+        {
+            return diasNoValidos;
+        }
+
+        if (SalidaLotes is { } salida && !Enum.IsDefined(salida))
+        {
+            return Error.Validacion("lote.salida_no_valida", "El orden de salida de los lotes no es válido.");
+        }
+
+        if ((ControlarStock == false || Clase == ClaseArticulo.Servicio || Seguimiento == SeguimientoArticulo.Ninguno)
+            && (VidaUtilDias is not null || DiasMinimosVida is not null || SalidaLotes is not null))
+        {
+            return Error.Validacion("familia.reglas_sin_lote", "La vida útil y el orden de salida son para artículos con lote o número de serie.");
+        }
+
         if (CodigoIntrastat is { } nc && (nc.Length is not (8 or 10) || !nc.All(char.IsAsciiDigit)))
         {
             return Error.Validacion("familia.intrastat_no_valido", "El código Intrastat tiene 8 cifras (nomenclatura combinada) o 10 (TARIC).");
@@ -131,13 +153,23 @@ public sealed record ValoresFamilia(
             a.SeVende ?? b.SeVende,
             a.SeCompra ?? b.SeCompra,
             a.CodigoIntrastat ?? b.CodigoIntrastat,
-            a.PaisOrigen ?? b.PaisOrigen));
+            a.PaisOrigen ?? b.PaisOrigen,
+            a.VidaUtilDias ?? b.VidaUtilDias,
+            a.DiasMinimosVida ?? b.DiasMinimosVida,
+            a.SalidaLotes ?? b.SalidaLotes));
         if (v.Clase == ClaseArticulo.Servicio)
         {
             v = v with { ControlarStock = false };
         }
 
-        return v.ControlarStock == false ? v with { Seguimiento = null } : v;
+        if (v.ControlarStock == false)
+        {
+            v = v with { Seguimiento = null };
+        }
+
+        return v.ControlarStock == false || v.Seguimiento == SeguimientoArticulo.Ninguno
+            ? v with { VidaUtilDias = null, DiasMinimosVida = null, SalidaLotes = null }
+            : v;
     }
 
     private static string? Limpio(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();

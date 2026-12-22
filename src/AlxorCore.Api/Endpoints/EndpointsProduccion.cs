@@ -16,10 +16,10 @@ public static class EndpointsProduccion
         var g = rutas.MapGroup("/produccion/ordenes").WithTags("Producción");
         g.MapGet("", ListarAsync).WithSummary("Lista las órdenes de fabricación.").RequierePermiso(Permisos.ProduccionLeer);
         g.MapGet("/{id:guid}", ObtenerAsync).WithSummary("Obtiene una orden de fabricación.").RequierePermiso(Permisos.ProduccionLeer);
-        g.MapGet("/{id:guid}/disponibilidad", DisponibilidadAsync).WithSummary("Comprueba el stock de los componentes de la orden (necesario, físico y lo que falta).").RequierePermiso(Permisos.ProduccionLeer);
+        g.MapGet("/{id:guid}/disponibilidad", DisponibilidadAsync).WithSummary("Comprueba el stock de los componentes en el almacén de la orden (necesario, utilizable y lo que falta) y dice qué lote pide lo que se fabrica.").RequierePermiso(Permisos.ProduccionLeer);
         g.MapPost("", CrearAsync).WithSummary("Crea una orden de fabricación (planifica la lista de materiales).").RequierePermiso(Permisos.ProduccionGestionar);
         g.MapPost("/{id:guid}/iniciar", IniciarAsync).WithSummary("Inicia la fabricación.").RequierePermiso(Permisos.ProduccionGestionar);
-        g.MapPost("/{id:guid}/terminar", TerminarAsync).WithSummary("Termina la orden: consume componentes y produce el artículo.").RequierePermiso(Permisos.ProduccionGestionar);
+        g.MapPost("/{id:guid}/terminar", TerminarAsync).WithSummary("Termina la orden: consume componentes y produce el artículo, con su lote (el número de la orden si no se indica).").RequierePermiso(Permisos.ProduccionGestionar);
         g.MapPost("/{id:guid}/cancelar", CancelarAsync).WithSummary("Cancela la orden.").RequierePermiso(Permisos.ProduccionGestionar);
 
         return rutas;
@@ -53,8 +53,8 @@ public static class EndpointsProduccion
     private static async Task<IResult> IniciarAsync(Guid id, IContextoEmpresa c, DecidirOrden caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.IniciarAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> TerminarAsync(Guid id, IContextoEmpresa c, DecidirOrden caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : (await caso.TerminarAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> TerminarAsync(Guid id, TerminarOrdenComando? comando, IContextoEmpresa c, DecidirOrden caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : (await caso.TerminarAsync(c.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> CancelarAsync(Guid id, IContextoEmpresa c, DecidirOrden caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.CancelarAsync(c.EmpresaId.Value, id, ct).ConfigureAwait(false)).AOk();

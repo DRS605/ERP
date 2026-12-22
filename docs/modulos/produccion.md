@@ -13,7 +13,11 @@ necesarias, ya explosionadas por la cantidad a fabricar) para poder planificar. 
 
 Al **terminar** la orden se ejecuta el **montaje** en el Inventario: se **consumen del almacén** los
 componentes y se **da entrada** del artículo fabricado, todo en una única transacción. Si falta stock
-de algún componente, el montaje falla y la orden no se termina.
+de algún componente, el montaje falla y la orden no se termina. Los componentes salen del hueco y del lote que toque, sin usar lo caducado.
+
+Si lo fabricado va por **lotes**, entra en el que se diga al terminar (se propone el número de la orden, `OF2026/0007`), con la caducidad
+que se indique o la de su vida útil desde el día de fabricación; si lleva **número de serie**, hace falta uno por unidad. La orden guarda
+con qué lotes terminó y el lote, de qué orden viene. La fecha de fabricación puede ser anterior a hoy, no futura.
 
 Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_serie`).
 
@@ -30,10 +34,10 @@ Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_se
 |---|---|---|---|
 | `GET` | `/produccion/ordenes` | `produccion.leer` | Lista las órdenes de fabricación. |
 | `GET` | `/produccion/ordenes/{id}` | `produccion.leer` | Obtiene una orden. |
-| `GET` | `/produccion/ordenes/{id}/disponibilidad` | `produccion.leer` | Stock de los componentes: necesario, físico y lo que falta. |
+| `GET` | `/produccion/ordenes/{id}/disponibilidad` | `produccion.leer` | Stock de los componentes: necesario, lo que hay sin caducar en el almacén de la orden y lo que falta; y cómo se lleva el lote de lo fabricado. |
 | `POST` | `/produccion/ordenes` | `produccion.gestionar` | Crea una orden (planifica la lista de materiales). **201** |
 | `POST` | `/produccion/ordenes/{id}/iniciar` | `produccion.gestionar` | Pasa a EnCurso. |
-| `POST` | `/produccion/ordenes/{id}/terminar` | `produccion.gestionar` | Consume componentes y produce el artículo. |
+| `POST` | `/produccion/ordenes/{id}/terminar` | `produccion.gestionar` | Consume componentes y produce el artículo. Cuerpo opcional: `fecha` y `lotes`. |
 | `POST` | `/produccion/ordenes/{id}/cancelar` | `produccion.gestionar` | Cancela la orden. |
 
 ## Composición (fronteras entre módulos)
@@ -43,8 +47,7 @@ Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_se
 - El consumo/producción de stock se hace por el puerto `IMontajeProduccion`, implementado sobre el
   **montaje** del Inventario (`MontajeArticulo`). No es una transacción única entre módulos: cada
   módulo guarda su parte (mejora futura, *outbox*).
-- La **disponibilidad de componentes** cruza el plan de la orden con el stock físico multi-almacén por
-  el puerto `IExistenciasConsulta` (Inventario).
+- La **disponibilidad de componentes** cruza el plan de la orden con el stock sin caducar de su almacén, por el mismo puerto.
 
 ## MRP ligero: la producción alimenta las compras
 
@@ -57,7 +60,8 @@ proveedor. Lo que falte de un componente se convierte en un encargo a su proveed
 ## Persistencia
 
 - Esquema **`produccion`**: `orden_fabricacion` (RLS por empresa) y `componente_plan` (colección
-  propia con la instantánea de la lista de materiales). Migración `MigracionInicialProduccion`.
+  propia con la instantánea de la lista de materiales). Migración `MigracionInicialProduccion`. Los lotes con que terminó, en
+  `orden_fabricacion.lotes` (jsonb), migración `LotesOrdenFabricacion`.
 
 ## Tests
 

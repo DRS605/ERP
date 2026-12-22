@@ -2529,6 +2529,42 @@ button.enlace {
 }
 
 /* ----------------------------------------------------------- Condiciones de compra por proveedor (A5) */
+/* Lotes de una entrada: la tabla que se abre bajo su línea. */
+.editor-lotes {
+  margin: 4px 0 10px;
+}
+.editor-lotes .tabla-ficha {
+  margin-top: 0;
+}
+.editor-lotes .btn.small.ghost {
+  padding: 4px 8px;
+}
+.editor-series {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 16px;
+}
+.pie-lotes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.fila-lotes > td {
+  padding: 0 0 6px 20px;
+  border-left: 3px solid var(--line);
+}
+.aviso-lote {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--neg);
+}
+@media (max-width: 720px) {
+  .editor-series {
+    grid-template-columns: 1fr;
+  }
+}
 .dato-menor {
   display: block;
   font-size: 12px;

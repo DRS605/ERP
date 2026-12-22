@@ -29,7 +29,7 @@ public static class EndpointsImportacionCompras
         var grupo = rutas.MapGroup("/importar").WithTags("Importación");
 
         grupo.MapPost("/factura-proveedor", FacturaProveedorAsync)
-            .WithSummary("Importa una factura de proveedor (EAN, descripción, cantidad, coste, IVA): crea los artículos nuevos, da entrada de stock y registra el gasto.")
+            .WithSummary("Importa una factura de proveedor (EAN, descripción, cantidad, coste, IVA, lote, caducidad): crea los artículos nuevos, da entrada de stock y registra el gasto.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         grupo.MapPost("/precios-venta", PreciosVentaAsync)
@@ -39,43 +39,12 @@ public static class EndpointsImportacionCompras
         return rutas;
     }
 
-    /// <summary>Lee el fichero (sniff xlsx vs CSV) a filas normalizadas.</summary>
-    private static bool LeerFilas(string? base64, out IReadOnlyList<LectorCsv.FilaCsv> filas, out IResult? error)
-    {
-        filas = [];
-        error = null;
-        byte[] bytes;
-        try
-        {
-            bytes = Convert.FromBase64String(base64 ?? string.Empty);
-        }
-        catch (FormatException)
-        {
-            error = ResultadosHttp.AProblema(Error.Validacion("importar.base64", "El archivo no es un base64 válido."));
-            return false;
-        }
-
-        try
-        {
-            // Un .xlsx es un ZIP y empieza por "PK"; si no, lo tratamos como CSV de texto.
-            filas = bytes.Length >= 2 && bytes[0] == 0x50 && bytes[1] == 0x4B
-                ? LectorExcel.Parsear(bytes)
-                : LectorCsv.Parsear(System.Text.Encoding.UTF8.GetString(bytes));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException)
-        {
-            error = ResultadosHttp.AProblema(Error.Validacion("importar.archivo_invalido", "No se pudo leer el archivo: " + ex.Message));
-            return false;
-        }
-
-        return true;
-    }
-
     /// <summary>
     /// Una línea del fichero. Cantidad y coste, tal como vienen (en la unidad del código: 3 cajas a 6 €);
     /// <paramref name="Factor"/>, las unidades base que hay en ella; el precio de venta, por unidad base.
     /// </summary>
-    private sealed record LineaFactura(string Ean, string Descripcion, decimal Cantidad, decimal Coste, string CodigoIva, ProductoDto? Producto, decimal Factor, decimal? PrecioVentaBase);
+    private sealed record LineaFactura(int Fila, string Ean, string Descripcion, decimal Cantidad, decimal Coste, string CodigoIva, ProductoDto? Producto, decimal Factor, decimal? PrecioVentaBase,
+        string? Lote, DateOnly? Caducidad);
 
     private static async Task<IResult> FacturaProveedorAsync(
         ImportarFacturaPeticion peticion, IContextoEmpresa contexto, IConsultaProductos productos,
@@ -87,10 +56,13 @@ public static class EndpointsImportacionCompras
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        if (!LeerFilas(peticion.ContenidoBase64, out var filas, out var err))
+        var fichero = LectorFichero.Filas(peticion.ContenidoBase64);
+        if (fichero.EsFallo)
         {
-            return err!;
+            return ResultadosHttp.AProblema(fichero.Error);
         }
+
+        var filas = fichero.Valor;
 
         var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 
@@ -108,6 +80,13 @@ public static class EndpointsImportacionCompras
             // Precio de venta opcional (PVP). No se usa el alias «precio» a secas para no chocar con el coste.
             var pvpTexto = f.Campo("pvp", "precio venta", "precio de venta", "precioventa", "p.v.p", "pvp venta");
             var pvp = string.IsNullOrWhiteSpace(pvpTexto) ? (decimal?)null : ImportacionCsv.Numero(pvpTexto);
+
+            var lote = ImportacionCsv.Lote(f);
+            if (!ImportacionCsv.TryCaducidad(f, out var caducidad))
+            {
+                mensajes.Add($"Fila {f.Numero}: la caducidad no es una fecha válida.");
+                continue;
+            }
 
             if (string.IsNullOrWhiteSpace(ean))
             {
@@ -147,7 +126,11 @@ public static class EndpointsImportacionCompras
 
             if (articulo is { } prod)
             {
-                lineas.Add(new LineaFactura(ean, prod.Nombre, cantidad, coste, codigoIva, prod, factor, ventaBase));
+                lineas.Add(new LineaFactura(f.Numero, ean, prod.Nombre, cantidad, coste, codigoIva, prod, factor, ventaBase, lote, caducidad));
+                if (!peticion.SoloArticulos && lote is null && prod is { ControlarStock: true, Seguimiento: not SeguimientoArticulo.Ninguno })
+                {
+                    mensajes.Add($"Fila {f.Numero}: «{prod.Nombre}» va por {(prod.Seguimiento == SeguimientoArticulo.Serie ? "número de serie" : "lotes")} y la fila no trae ninguno: se registrará el gasto, pero no entrará en el almacén.");
+                }
             }
             else
             {
@@ -156,7 +139,7 @@ public static class EndpointsImportacionCompras
                     descripcion = "Artículo " + ean;
                 }
 
-                lineas.Add(new LineaFactura(ean, descripcion!, cantidad, coste, codigoIva, null, 1m, ventaBase));
+                lineas.Add(new LineaFactura(f.Numero, ean, descripcion!, cantidad, coste, codigoIva, null, 1m, ventaBase, lote, caducidad));
             }
         }
 
@@ -217,7 +200,12 @@ public static class EndpointsImportacionCompras
             if (!peticion.SoloArticulos && producto.ControlarStock)
             {
                 var unidadesBase = Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero);
-                await stock.EjecutarAsync(empresaId, producto.Id, new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, "Importación factura proveedor"), ct).ConfigureAwait(false);
+                var entrada = await stock.EjecutarAsync(empresaId, producto.Id,
+                    new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, "Importación factura proveedor", l.Lote, l.Caducidad), ct).ConfigureAwait(false);
+                if (entrada.EsFallo)
+                {
+                    mensajes.Add($"Fila {l.Fila}: «{l.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");
+                }
             }
 
             baseporIva[l.CodigoIva] = baseporIva.GetValueOrDefault(l.CodigoIva) + (l.Cantidad * l.Coste);
@@ -255,10 +243,13 @@ public static class EndpointsImportacionCompras
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        if (!LeerFilas(peticion.ContenidoBase64, out var filas, out var err))
+        var fichero = LectorFichero.Filas(peticion.ContenidoBase64);
+        if (fichero.EsFallo)
         {
-            return err!;
+            return ResultadosHttp.AProblema(fichero.Error);
         }
+
+        var filas = fichero.Valor;
 
         var articulos = new ArticulosPorCodigo(await productos.ListarAsync(contexto.GrupoId.Value, incluirInactivos: true, ct: ct).ConfigureAwait(false));
 

@@ -93,9 +93,11 @@ public static class LectorExcel
             return null;
         }
 
+        // El último día que admite Excel es el 31/12/9999: un número mayor no es una fecha.
+        const double UltimoDia = 2958465;
         if (double.TryParse(valor, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var serie) && serie > 0)
         {
-            return DateOnly.FromDateTime(new DateTime(1899, 12, 30, 0, 0, 0, DateTimeKind.Unspecified).AddDays(serie));
+            return serie > UltimoDia ? null : DateOnly.FromDateTime(new DateTime(1899, 12, 30, 0, 0, 0, DateTimeKind.Unspecified).AddDays(serie));
         }
 
         // Formatos habituales (modo invariante: no se usan culturas con nombre).

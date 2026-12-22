@@ -55,7 +55,7 @@ public static class ResolverFamilia
         if (tipo == TipoProducto.Servicio)
         {
             // Un servicio en una familia de género no lleva existencias, ni origen, ni código Intrastat.
-            f = f with { ControlarStock = null, Seguimiento = null, CodigoIntrastat = null, PaisOrigen = null };
+            f = f with { ControlarStock = null, Seguimiento = null, VidaUtilDias = null, DiasMinimosVida = null, SalidaLotes = null, CodigoIntrastat = null, PaisOrigen = null };
         }
 
         var controlarStock = datos.ControlarStock ?? f.ControlarStock ?? false;
@@ -71,6 +71,9 @@ public static class ResolverFamilia
             SeCompra = datos.SeCompra ?? f.SeCompra ?? true,
             CodigoIntrastat = string.IsNullOrWhiteSpace(datos.CodigoIntrastat) ? f.CodigoIntrastat : datos.CodigoIntrastat,
             PaisOrigen = string.IsNullOrWhiteSpace(datos.PaisOrigen) ? f.PaisOrigen : datos.PaisOrigen,
+            VidaUtilDias = datos.VidaUtilDias ?? f.VidaUtilDias,
+            DiasMinimosVida = datos.DiasMinimosVida ?? f.DiasMinimosVida,
+            SalidaLotes = datos.SalidaLotes ?? f.SalidaLotes ?? OrdenSalidaLote.Caducidad,
         };
     }
 
@@ -82,6 +85,7 @@ public static class ResolverFamilia
         Seguimiento = datos.Seguimiento ?? actual.Seguimiento,
         SeVende = datos.SeVende ?? actual.SeVende,
         SeCompra = datos.SeCompra ?? actual.SeCompra,
+        SalidaLotes = datos.SalidaLotes ?? actual.SalidaLotes,
     };
 }
 
