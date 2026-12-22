@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { DesgloseKit, type KitDeLinea } from "../components/DesgloseKit";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
@@ -22,6 +23,7 @@ interface LineaDetalle {
   porcentajeDescuento: number;
   porcentajeIva: number;
   base: number;
+  kit?: KitDeLinea | null;
 }
 interface FacturaDetalle extends FacturaResumen {
   fechaOperacion: string;
@@ -349,7 +351,7 @@ export function Facturas() {
             <tbody>
               {detalle.lineas.map((l, i) => (
                 <tr key={i} style={{ borderBottom: "1px solid var(--line)" }}>
-                  <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
+                  <td style={{ padding: "8px 6px" }}>{l.descripcion}<DesgloseKit kit={l.kit} unidades={l.cantidad} /></td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario, 6)}</td>
                   {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${cantidad(l.porcentajeDescuento)} %` : ""}</td>}

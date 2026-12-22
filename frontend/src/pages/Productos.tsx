@@ -6,7 +6,7 @@ import { esIgic } from "../lib/impuestos";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
-import { CLASES_ARTICULO, margen, nombreClase, type Articulo, type ClaseArticulo, type FamiliaArticulo, type PaginaArticulos } from "../lib/articulos";
+import { llevaStock, CLASES_ARTICULO, margen, nombreClase, type Articulo, type ClaseArticulo, type FamiliaArticulo, type PaginaArticulos } from "../lib/articulos";
 import { conUnidad, type ArticuloConCaracteristica, type Caracteristica } from "../lib/caracteristicas";
 import { FiltroCaracteristicas, type FiltroCaracteristica } from "../components/FiltroCaracteristicas";
 import { useFabricantes, useMarcas } from "../lib/marcas";
@@ -160,7 +160,7 @@ export function Productos() {
           return m === null || !a.precioCompra ? "—" : <span className={m < 0 ? "neg" : undefined}>{m.toLocaleString("es-ES")} %</span>;
         },
       },
-      { clave: "stock", titulo: "Stock", numerica: true, valor: (a) => (a.controlarStock ? a.stock : 0), render: (a) => (a.controlarStock ? cantidad(a.stock) : "—") },
+      { clave: "stock", titulo: "Stock", numerica: true, valor: (a) => (llevaStock(a) ? a.stock : 0), render: (a) => (llevaStock(a) ? cantidad(a.stock) : "—") },
     ],
     [vista, caracteristicas, valores, conMarcas],
   );

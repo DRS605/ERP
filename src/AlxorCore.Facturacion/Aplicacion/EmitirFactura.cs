@@ -33,7 +33,12 @@ public sealed record LineaComando(
     decimal? PrecioEnUnidadPrecio = null,
     decimal FactorPrecio = 1m,
     bool Servicio = false,
-    decimal CantidadEntregada = 0m);
+    decimal CantidadEntregada = 0m)
+{
+    /// <summary>Lo que llevaba el kit en el documento del que sale la línea. Null = lo que lleve ahora. No se admite de fuera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public KitDeLinea? Kit { get; init; }
+}
 
 /// <summary>
 /// Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).
@@ -568,10 +573,7 @@ public sealed class EmitirFactura
 
         // Salida del almacén de lo vendido que no se había entregado ya con albarán (mejor esfuerzo; la
         // factura ya está emitida y es la verdad fiscal). Sale del almacén de la factura, si lo indica.
-        var lineasVenta = f.Lineas
-            .Where(l => l.CantidadQueMueveStock > 0m)
-            .Select(l => new LineaVenta(l.ProductoId!.Value, l.CantidadQueMueveStock))
-            .ToList();
+        var lineasVenta = f.Lineas.SelectMany(l => l.MercanciaQueMueve).Select(m => new LineaVenta(m.ProductoId, m.Cantidad)).ToList();
         if (lineasVenta.Count > 0)
         {
             await _stock.DescontarVentaAsync(empresaId, lineasVenta, f.AlmacenId, f.NumeroCompleto, ct).ConfigureAwait(false);
@@ -629,6 +631,7 @@ internal static class ResolucionLineasFactura
             }
         }
 
+        var kits = await productos.KitsAsync(articulos.Values.Where(a => a.Composicion == AlxorCore.Catalogo.Dominio.TipoComposicion.Kit).Select(a => a.Id).ToList(), ct).ConfigureAwait(false);
         var precios = await PreciosDeLineas.AbrirAsync(empresaId, venta, articulos.Values, lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null), ct).ConfigureAwait(false);
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
@@ -716,11 +719,15 @@ internal static class ResolucionLineasFactura
 
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
-                linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada));
+                linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
+                Kit: linea.Kit ?? (linea.ProductoId is { } kitId && kits.TryGetValue(kitId, out var kit) ? DeCatalogo(kit) : null)));
         }
 
         return Resultado.Ok(resueltas);
     }
+
+    private static KitDeLinea DeCatalogo(KitVendido kit) =>
+        new(kit.Desglosar, kit.Componentes.Select(c => new ComponenteDeLinea(c.ProductoId, c.Referencia, c.Nombre, c.Cantidad, c.Unidad)).ToList());
 
     /// <summary>
     /// Reúne las menciones legales de los tipos de IVA usados en las líneas (exención, ISP, no sujeto,

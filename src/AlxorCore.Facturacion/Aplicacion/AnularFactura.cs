@@ -134,8 +134,8 @@ public sealed class AnularFactura
         // Existencias: vuelve a donde salió lo que la factura sacó del almacén (mejor esfuerzo, como al
         // emitir). Lo entregado antes con albarán no lo sacó la factura y sigue entregado.
         var lineas = factura.Lineas
-            .Where(l => l.CantidadQueMueveStock > 0m)
-            .Select(l => new LineaVenta(l.ProductoId!.Value, l.CantidadQueMueveStock))
+            .SelectMany(l => l.MercanciaQueMueve)
+            .Select(m => new LineaVenta(m.ProductoId, m.Cantidad))
             .ToList();
         if (lineas.Count > 0)
         {
@@ -146,8 +146,8 @@ public sealed class AnularFactura
         foreach (var (pedido, vuelven) in aReservar)
         {
             var reservas = vuelven
-                .Where(x => x.Linea.ProductoId is not null)
-                .Select(x => new LineaAReservar(x.Linea.ProductoId!.Value, x.Cantidad))
+                .SelectMany(x => x.Linea.Mercancia(x.Cantidad))
+                .Select(m => new LineaAReservar(m.ProductoId, m.Cantidad))
                 .ToList();
             if (reservas.Count > 0)
             {

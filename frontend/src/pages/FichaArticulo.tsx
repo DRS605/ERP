@@ -8,11 +8,13 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { numeroDeTexto } from "../lib/tabla";
 import {
-  cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, conLotes, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SALIDAS_LOTE, SEGUIMIENTOS, sinIva, volumenDeMedidas,
-  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio, type OrdenSalidaLote, type SeguimientoArticulo,
+  cambianNiveles, CLASES_ARTICULO, conIva, conLotes, cuerpoArticulo, cuerpoNiveles, ErrorArticulo, factorDe, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, pestanaArticulo, SALIDAS_LOTE, SEGUIMIENTOS, sinIva, volumenDeMedidas,
+  type Articulo, type ClaseArticulo, type FamiliaArticulo, type FormularioArticulo, type HistoricoPrecio, type OrdenSalidaLote, type SeguimientoArticulo,
 } from "../lib/articulos";
+import { cambiaComposicion, costeCalculado, cuerpoComposicion, esKit, formularioComposicion, precioCalculado, type Composicion } from "../lib/composicion";
 import type { Opcion } from "../lib/tipos";
 import { useUnidades } from "../lib/unidades";
+import { AvisoKit, ComposicionArticulo } from "../components/ComposicionArticulo";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { MarcaArticulo } from "../components/MarcaArticulo";
 import { MercanciaArticulo } from "../components/CampoMercancia";
@@ -113,7 +115,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
         if (!vigente) return;
         if (articulo) setComposicion(c);
         setComposicionLeida(true);
-        setForm((f) => ({ ...f, componentes: filasComposicion(c) }));
+        setForm((f) => ({ ...f, ...formularioComposicion(c) }));
       })
       .catch(() => vigente && setFalloComposicion(true));
     return () => {
@@ -167,6 +169,9 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const margenVenta = margen(venta, coste);
   const esServicio = form.clase === "Servicio";
   const lleva = conLotes(form);
+  const kit = esKit(form);
+  const precioDeComponentes = precioCalculado(form);
+  const costeDeComponentes = costeCalculado(form);
 
   /** Un artículo nuevo toma lo que fija su familia; a uno que ya existe se le propone. */
   function elegirFamilia(familiaId: string) {
@@ -214,8 +219,13 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
     if (falloAdicionales) throw new ErrorFicha(falloAdicionales.mensaje, falloAdicionales.pestana);
 
     let guardado: Articulo | undefined;
+    const guardarComposicion = async (articuloId: string) => {
+      if ((!deQuien || composicionLeida) && cambiaComposicion(composicion, form)) setComposicion(await api.put<Composicion>(`/productos/${articuloId}/composicion`, componentes));
+    };
     try {
       if (editando) {
+        // Antes que la ficha: de su composición depende si lleva existencias y si su precio se pone a mano.
+        await guardarComposicion(editando.id);
         const { stockInicial: _, ...cambios } = datos;
         guardado = await api.put<Articulo>(`/productos/${editando.id}`, cambios);
       } else {
@@ -238,13 +248,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
         pasos.push([() => guardadoEn.guardar(idGuardado), "almacen", "dónde se guarda"]);
       }
       pasos.push([() => condiciones.guardar(idGuardado, form), "proveedores", "sus proveedores"]);
-      if ((!deQuien || composicionLeida) && cambiaComposicion(composicion, form)) {
-        pasos.push([
-          async () => setComposicion(await api.put<Composicion>(`/productos/${idGuardado}/composicion`, componentes)),
-          "composicion",
-          "su composición",
-        ]);
-      }
+      pasos.push([() => guardarComposicion(idGuardado), "composicion", "su composición"]);
       pasos.push([() => caracteristicas.guardar(idGuardado), "caracteristicas", "sus características"]);
       pasos.push([() => contables.guardar(idGuardado), "contabilidad", "sus cuentas contables"]);
       pasos.push([() => adicionales.guardar(idGuardado), "adicionales", "sus datos adicionales"]);
@@ -374,17 +378,19 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
         <>
           <div className="rejilla">
             <Campo etiqueta="Precio de venta sin IVA" id="ar_venta">
-              <input id="ar_venta" className="num" inputMode="decimal" value={form.precioUnitario} onChange={(e) => set("precioUnitario", e.target.value)} />
+              <input id="ar_venta" className="num" inputMode="decimal" readOnly={precioDeComponentes} value={form.precioUnitario} onChange={(e) => set("precioUnitario", e.target.value)} />
+              {precioDeComponentes && <p className="nota-campo">Sale de los de sus componentes.</p>}
             </Campo>
             <Campo etiqueta="IVA" id="ar_iva">
               <SelectorIva id="ar_iva" valor={form.codigoIva} opciones={impuestosDeVenta(impuestos)} vacio={ivaPropuesto} onCambio={(v) => set("codigoIva", v)} />
             </Campo>
             <Campo etiqueta="PVP con IVA" id="ar_pvp">
-              <input id="ar_pvp" key={`${form.precioUnitario}|${porcentajeIva}`} className="num" inputMode="decimal"
+              <input id="ar_pvp" key={`${form.precioUnitario}|${porcentajeIva}`} className="num" inputMode="decimal" readOnly={precioDeComponentes}
                 defaultValue={pvp === null ? "" : String(pvp).replace(".", ",")} onBlur={(e) => setPvp(e.target.value)} />
             </Campo>
             <Campo etiqueta="Precio de compra" id="ar_coste">
-              <input id="ar_coste" className="num" inputMode="decimal" value={form.precioCompra} onChange={(e) => set("precioCompra", e.target.value)} />
+              <input id="ar_coste" className="num" inputMode="decimal" readOnly={costeDeComponentes} value={form.precioCompra} onChange={(e) => set("precioCompra", e.target.value)} />
+              {costeDeComponentes && <p className="nota-campo">Lo que cuestan sus componentes.</p>}
             </Campo>
           </div>
           <div className="cifras-riesgo" aria-label="Resumen de precios">
@@ -398,7 +404,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 <span className="cifra-titulo">Margen objetivo de {familia?.nombre}</span>
                 <span className="cifra-valor">{deFamilia.margenObjetivo.toLocaleString("es-ES")} %</span>
                 <span className="cifra-detalle">
-                  {precioObjetivo === null ? "Pon el precio de compra para calcular el de venta" : precioObjetivo === venta ? "Es el precio que tiene" : (
+                  {precioObjetivo === null ? "Pon el precio de compra para calcular el de venta" : precioObjetivo === venta ? "Es el precio que tiene" : precioDeComponentes ? `Sería ${eurPrecio(precioObjetivo)}` : (
                     <button type="button" className="btn small secondary" onClick={() => set("precioUnitario", String(precioObjetivo).replace(".", ","))}>
                       Vender a {eurPrecio(precioObjetivo)}
                     </button>
@@ -523,7 +529,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           {
             id: "almacen",
             titulo: "Almacén",
-            contenido: (
+            contenido: kit ? <AvisoKit form={form} leida={composicion} /> : (
               <>
                 <div className="rejilla">
                   <div className="campo ancho-3 campo-casilla">
@@ -615,10 +621,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       id: "composicion",
       titulo: "Composición",
       contenido: (
-        <PestanaComposicion articuloId={editando?.id} filas={form.componentes} leida={composicion}
-          cargando={!!deQuien && !composicionLeida} fallo={falloComposicion} precioVenta={venta} soloLectura={!puedeEditar}
-          onFilas={(filas) => set("componentes", filas)} onUsarCoste={(coste) => set("precioCompra", String(coste).replace(".", ","))}
-          onAbrirArticulo={onAbrirArticulo} />
+        <ComposicionArticulo articuloId={editando?.id} form={form} onForm={setForm} leida={composicion}
+          cargando={!!deQuien && !composicionLeida} fallo={falloComposicion} soloLectura={!puedeEditar} onAbrirArticulo={onAbrirArticulo} />
       ),
     },
     ...(editando
@@ -742,109 +746,5 @@ function ImagenArticulo({ articulo, puedeEditar, onCambio }: { articulo: Articul
       )}
       {error && <p className="ayuda-error" role="alert">{error}</p>}
     </div>
-  );
-}
-
-interface ArticuloComponente {
-  id: string;
-  referencia: string;
-  nombre: string;
-  unidad: string;
-  precioCompra: number;
-  activo?: boolean;
-}
-
-/** Composición o escandallo: de qué artículos se compone, en qué cantidad y cuánto cuestan (coste de compra × cantidad). */
-function PestanaComposicion({ articuloId, filas, leida, cargando, fallo, precioVenta, soloLectura, onFilas, onUsarCoste, onAbrirArticulo }: {
-  articuloId?: string;
-  filas: FilaComponente[];
-  leida: Composicion | null;
-  cargando: boolean;
-  fallo: boolean;
-  precioVenta: number | null;
-  soloLectura: boolean;
-  onFilas: (filas: FilaComponente[]) => void;
-  onUsarCoste: (coste: number) => void;
-  onAbrirArticulo?: (id: string) => void;
-}) {
-  const [articulos, setArticulos] = useState<ArticuloComponente[]>([]);
-  useEffect(() => {
-    lista<ArticuloComponente>("/productos").then(setArticulos);
-  }, []);
-
-  // Los componentes ya guardados que no están en el catálogo activo (de baja) se conservan con los datos leídos.
-  const porId = useMemo(() => {
-    const m = new Map<string, ArticuloComponente>();
-    for (const c of leida?.componentes ?? []) {
-      m.set(c.componenteId, { id: c.componenteId, referencia: "", nombre: c.nombre, unidad: c.unidad, precioCompra: c.costeUnitario, activo: false });
-    }
-    for (const a of articulos) m.set(a.id, a);
-    if (articuloId) m.delete(articuloId);
-    return m;
-  }, [articulos, leida, articuloId]);
-  const opciones: Opcion[] = useMemo(
-    () => [...porId.values()].map((a) => ({ id: a.id, nombre: a.nombre, codigo: a.referencia || undefined, activo: a.activo })),
-    [porId],
-  );
-
-  if (fallo) return <p className="ayuda-error" role="alert">No se pudo leer la composición: vuelve a abrir la ficha para cambiarla.</p>;
-  if (cargando) return <p className="vacio-ficha">Cargando…</p>;
-
-  const cambiar = (clave: string, cambio: Partial<FilaComponente>) => onFilas(filas.map((f) => (f.clave === clave ? { ...f, ...cambio } : f)));
-  const costeDe = (f: FilaComponente) => Math.round((porId.get(f.componenteId)?.precioCompra ?? 0) * (numeroDeTexto(f.cantidad) ?? 0) * 100) / 100;
-  const total = Math.round(filas.reduce((t, f) => t + costeDe(f), 0) * 100) / 100;
-  const margenCompuesto = margen(precioVenta, total);
-
-  return (
-    <>
-      {filas.length === 0 ? (
-        <p className="vacio-ficha">Artículo simple. Añade componentes si se fabrica, se confecciona o se vende como lote de otros artículos.</p>
-      ) : (
-        <div className="tabla-desplazable">
-          <table className="tabla-ficha" aria-label="Composición">
-            <thead>
-              <tr><th>Componente</th><th className="num">Cantidad</th><th>Unidad</th><th className="num">Coste unitario</th><th className="num">Coste</th><th /></tr>
-            </thead>
-            <tbody>
-              {filas.map((f, i) => {
-                const a = porId.get(f.componenteId);
-                return (
-                  <tr key={f.clave}>
-                    <td className="col-texto">
-                      <SelectorMaestro id={`ar_comp_${i}`} etiqueta={`Componente ${i + 1}`} valor={f.componenteId} opciones={opciones}
-                        onCambio={(v) => cambiar(f.clave, { componenteId: v })} vacioTexto="Elige artículo" />
-                    </td>
-                    <td>
-                      <input aria-label={`Cantidad del componente ${i + 1}`} className="num" inputMode="decimal" size={8} value={f.cantidad}
-                        onChange={(e) => cambiar(f.clave, { cantidad: e.target.value })} />
-                    </td>
-                    <td>{a?.unidad ?? ""}</td>
-                    <td className="num">{a ? eurPrecio(a.precioCompra) : "—"}</td>
-                    <td className="num">{eurPrecio(costeDe(f))}</td>
-                    <td className="acciones-fila">
-                      {onAbrirArticulo && a && <button type="button" className="btn small ghost" aria-label={`Abrir el componente ${i + 1}`} onClick={() => onAbrirArticulo(a.id)}>Abrir</button>}
-                      <button type="button" className="btn small ghost" aria-label={`Quitar el componente ${i + 1}`} onClick={() => onFilas(filas.filter((x) => x.clave !== f.clave))}>Quitar</button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="fila-total">
-                <td colSpan={4}>Coste del compuesto{margenCompuesto !== null && ` (margen ${margenCompuesto.toLocaleString("es-ES")} % sobre la venta)`}</td>
-                <td className="num">{eurPrecio(total)}</td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-      {!soloLectura && (
-        <div className="pie-lista">
-          <button type="button" className="btn small secondary" onClick={() => onFilas([...filas, { clave: nuevaClave(), componenteId: "", cantidad: "1" }])}>+ Añadir componente</button>
-          {total > 0 && <button type="button" className="btn small ghost" onClick={() => onUsarCoste(total)}>Usar como precio de compra</button>}
-        </div>
-      )}
-    </>
   );
 }

@@ -1299,6 +1299,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("descripcion");
 
+                            b1.Property<string>("Kit")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("kit");
+
                             b1.Property<Guid>("LineaPedidoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("linea_pedido_id");
@@ -1534,6 +1538,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("FactorPrecio")
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("factor_precio");
+
+                            b1.Property<string>("Kit")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("kit");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
@@ -1905,6 +1913,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("descripcion");
 
+                            b1.Property<string>("Kit")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("kit");
+
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
@@ -1976,6 +1988,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid>("EmpresaId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("empresa_id");
+
+                            b1.Property<string>("Kit")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("kit");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")

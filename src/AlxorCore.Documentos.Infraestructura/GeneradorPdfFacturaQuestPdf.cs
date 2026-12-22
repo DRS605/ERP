@@ -207,7 +207,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                         foreach (var linea in factura.Lineas)
                         {
-                            tabla.Cell().PaddingVertical(2).Text(linea.Descripcion);
+                            PlantillaImpreso.EscribirDescripcion(tabla.Cell().PaddingVertical(2), linea.Descripcion, linea.Kit, linea.Cantidad);
                             tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
                             tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
                             if (hayDescuentos)
@@ -394,6 +394,10 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             fila.RelativeItem().Text($"{Redondeo.Formatear(linea.Cantidad)} × {Redondeo.Formatear(precioFinalUnidad)} €{descuento}").FontSize(7);
                             fila.ConstantItem(70).AlignRight().Text($"{Impuesto.NombreDe([linea.CodigoIva])} {ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva)}").FontSize(7);
                         });
+                        foreach (var componente in PlantillaImpreso.Desglose(linea.Kit, linea.Cantidad))
+                        {
+                            col.Item().PaddingLeft(6).Text(componente).FontSize(7);
+                        }
                     }
 
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);

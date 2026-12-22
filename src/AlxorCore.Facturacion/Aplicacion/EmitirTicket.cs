@@ -202,8 +202,8 @@ public sealed class EmitirTicket
 
         // El ticket es entrega en mostrador: sale del almacén en el acto (del por defecto, por FEFO).
         var lineasVenta = t.Lineas
-            .Where(l => l.CantidadQueMueveStock > 0m)
-            .Select(l => new LineaVenta(l.ProductoId!.Value, l.CantidadQueMueveStock))
+            .SelectMany(l => l.MercanciaQueMueve)
+            .Select(m => new LineaVenta(m.ProductoId, m.Cantidad))
             .ToList();
         if (lineasVenta.Count > 0)
         {

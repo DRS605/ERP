@@ -34,6 +34,14 @@ public sealed class LineaAlbaranVenta
     public string Descripcion { get; private set; }
 
     public decimal Cantidad { get; private set; }
+
+    /// <summary>Lo que llevaba el kit al pedirlo, si el artículo es un kit: es lo que se ha entregado.</summary>
+    public KitDeLinea? Kit { get; private set; }
+
+    internal void FijarKit(KitDeLinea? kit) => Kit = kit;
+
+    /// <summary>Lo que ha salido del almacén: el artículo o, si es un kit, sus componentes.</summary>
+    public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia => MercanciaDeLinea.De(ProductoId, Kit, Cantidad);
 }
 
 /// <summary>
@@ -238,5 +246,15 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
         }
 
         return Resultado.Ok(albaran);
+    }
+
+    /// <summary>Toma del pedido lo que lleva cada kit entregado.</summary>
+    public void EstablecerKits(PedidoVenta pedido)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        foreach (var linea in _lineas)
+        {
+            linea.FijarKit(pedido.Lineas.FirstOrDefault(l => l.Id == linea.LineaPedidoId)?.Kit);
+        }
     }
 }

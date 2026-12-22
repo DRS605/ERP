@@ -1,3 +1,5 @@
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -61,6 +63,21 @@ internal static class PlantillaImpreso
         var contacto = LineaContacto(e);
         if (contacto is not null) col.Item().Text(contacto).FontSize(9).FontColor(Colors.Grey.Darken1);
     }
+
+    /// <summary>Lo que lleva un kit, si se desglosa: «2 kg · Naranja navel», una línea por componente. Vacío si no.</summary>
+    public static IEnumerable<string> Desglose(KitDeLinea? kit, decimal unidades) =>
+        kit is { Desglosar: true } ? kit.Componentes.Select(c => $"{c.Para(unidades).EnEspanol()} {c.Unidad} · {c.Descripcion}") : [];
+
+    /// <summary>La descripción de la línea de un documento con lo que lleva el kit debajo.</summary>
+    public static void EscribirDescripcion(IContainer celda, string descripcion, KitDeLinea? kit, decimal unidades) =>
+        celda.Column(col =>
+        {
+            col.Item().Text(descripcion);
+            foreach (var componente in Desglose(kit, unidades))
+            {
+                col.Item().PaddingLeft(8).Text(componente).FontSize(8).FontColor(Colors.Grey.Darken2);
+            }
+        });
 
     /// <summary>Pie de página: el texto configurado por la empresa, o el pie por defecto de Core Evolution.</summary>
     public static void EscribirPie(TextDescriptor texto, EmpresaDto e)

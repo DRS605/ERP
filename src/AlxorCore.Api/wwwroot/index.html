@@ -1217,7 +1217,7 @@
         const saldo=await api("/facturas/"+id+"/saldo").catch(()=>null);
         const tipoPill=f.tipo==="Simplificada"?'<span class="pill part">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part">Rectificativa</span>':"");
         const estPill=`<span class="pill ${f.estado==="Rectificada"||f.estado==="Anulada"?"wait":"ok"}">${f.estado}</span>`;
-        const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario,6)}</td><td class="num">${l.porcentajeDescuento?numCant(l.porcentajeDescuento)+" %":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
+        const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}${desgloseKit(l)}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario,6)}</td><td class="num">${l.porcentajeDescuento?numCant(l.porcentajeDescuento)+" %":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
         const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${fHora(f.fechaHoraGenRegistro)}`:""}${f.huellaAnulacion?`<br><strong>Registro de anulación</strong><br>Huella: ${f.huellaAnulacion}${f.huellaAnteriorAnulacion?`<br>Encadena: ${f.huellaAnteriorAnulacion}`:""}${f.fechaHoraAnulacion?`<br>Generado: ${fHora(f.fechaHoraAnulacion)}`:""}`:""}</div>`:"";
         const body=`<div class="doc-grid">
           <div class="f"><small>Cliente</small><b>${f.clienteNombre}</b>${f.clienteNif?`<div class="muted mono">${f.clienteNif}</div>`:""}</div>
@@ -2262,6 +2262,10 @@
     function tpvSetCant(i,v){ const n=Number(String(v).replace(",",".")); tpvCart[i].cantidad=isNaN(n)||n<0?0:n; if(tpvCart[i].cantidad===0) tpvCart.splice(i,1); tpvPintarCarrito(); tpvPreciar(); }
     function tpvCantidad(i){ const l=tpvCart[i]; if(!l)return; const v=prompt("Cantidad de "+l.descripcion+":",numCant(l.cantidad)); if(v===null)return; tpvSetCant(i,String(v)); }
     const numCant=n=>(Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:3});   // cantidad: siempre con separador de miles
+    // Lo que lleva el kit de una línea («6 ud · Aceite 1 l»), y la cantidad de un componente con su merma.
+    const lineasKit=l=>(l.kit?.componentes||[]).map(c=>`${numCant(c.cantidad*l.cantidad)} ${c.unidad} · ${cpEscapar(c.descripcion)}`);
+    const desgloseKit=l=>lineasKit(l).map(t=>`<div class="muted" style="font-size:12px">${t}</div>`).join("");
+    const conMerma=(x,cant)=>numCant(x.cantidad*(1+(x.merma||0)/100)*cant);
     // Nombre legible de un tipo de movimiento de stock (el libro único de existencias los guarda en inglés-técnico: «DevolucionVenta»).
     const TIPOS_MOV_STOCK={Entrada:"Entrada",Salida:"Salida",Ajuste:"Ajuste",TraspasoSalida:"Traspaso (salida)",TraspasoEntrada:"Traspaso (entrada)",Consumo:"Consumo",Venta:"Venta",DevolucionVenta:"Devolución de venta"};
     const tipoMov=t=>TIPOS_MOV_STOCK[t]||t;
@@ -2332,7 +2336,7 @@
       const contacto=[e.telefono,e.web,e.emailContacto].filter(Boolean).join(" · ");
       const icono=e.logoPng?`<img src="data:image/png;base64,${e.logoPng}" style="max-height:52px;max-width:62%"/>`:EMBLEMA_CESTA;
       const lineas=(f.lineas||[]).map(l=>{ const pct=l.porcentajeIva||0; const pFinalU=l.precioUnitario*(1+pct/100); const lineaFinal=(l.base+l.cuotaIva);
-        return `<div class="it"><div class="row"><span class="b">${escTk(l.descripcion)}</span><span class="b">${eur(lineaFinal)}</span></div><div class="row s"><span>${numCant(l.cantidad)} × ${eur(pFinalU)}${l.porcentajeDescuento?` · dto. ${numCant(l.porcentajeDescuento)} %`:""}</span><span>${esIgic(l.codigoIva)?"IGIC":"IVA"} ${numCant(pct)} %</span></div></div>`; }).join("");
+        return `<div class="it"><div class="row"><span class="b">${escTk(l.descripcion)}</span><span class="b">${eur(lineaFinal)}</span></div><div class="row s"><span>${numCant(l.cantidad)} × ${eur(pFinalU)}${l.porcentajeDescuento?` · dto. ${numCant(l.porcentajeDescuento)} %`:""}</span><span>${esIgic(l.codigoIva)?"IGIC":"IVA"} ${numCant(pct)} %</span></div>${l.kit?.desglosar?lineasKit(l).map(t=>`<div class="s">${t}</div>`).join(""):""}</div>`; }).join("");
       const mencion=f.mencionFiscal?`<div class="s" style="margin-top:6px;font-style:italic">${escTk(f.mencionFiscal)}</div>`:"";
       const pie=(e.textoPie&&e.textoPie.trim())?escTk(e.textoPie):"Gracias por su compra";
       const fecha=fdate(f.fechaEmision);
@@ -2808,7 +2812,7 @@
     }
     async function modalOrden(){
       const [prods,almacenes]=await Promise.all([api("/productos").catch(()=>[]),api("/inventario/almacenes").catch(()=>[])]);
-      const compuestos=prods.filter(p=>p.esCompuesto);
+      const compuestos=prods.filter(p=>p.esCompuesto&&p.composicion!=="Kit");
       if(!compuestos.length){ toast("Primero define un artículo compuesto (con lista de materiales).","err"); return; }
       if(!almacenes.length){ toast("Crea un almacén primero.","err"); return; }
       const prodOpts=compuestos.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
@@ -2820,7 +2824,7 @@
       ofEscandallo();
     }
     async function ofEscandallo(){ const cont=document.getElementById("of_esc"); if(!cont)return; const id=val("of_prod"), cant=Number(val("of_cant")||0);
-      try{ const c=await api(`/productos/${id}/composicion`); const filas=c.componentes.map(x=>`<tr><td>${x.nombre}</td><td class="num">${numCant(x.cantidad*cant)} ${x.unidad}</td></tr>`).join("");
+      try{ const c=await api(`/productos/${id}/composicion`); const filas=c.componentes.map(x=>`<tr><td>${x.nombre}</td><td class="num">${conMerma(x,cant)} ${x.unidad}</td></tr>`).join("");
         cont.innerHTML=`<label>Materiales necesarios</label><table><thead><tr><th>Componente</th><th class="num">Cantidad</th></tr></thead><tbody>${filas}</tbody></table>`;
       }catch(e){ cont.innerHTML=''; } }
 
@@ -2994,7 +2998,7 @@
       const filasAlm=alm.map(a=>`<tr><td><strong>${a.codigo}</strong> · ${a.nombre}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="modalUbicacion('${a.id}')">+ Ubicación</button> <button class="btn small secondary" onclick="verStockAlmacen('${a.id}','${a.nombre.replace(/'/g,"")}')">Ver stock</button></td></tr>`).join("");
       const tablaAlm=alm.length?`<table><thead><tr><th>Almacén</th><th class="right">Acciones</th></tr></thead><tbody>${filasAlm}</tbody></table>`
         :vacio("productos","Sin almacenes","Crea tu primer almacén para llevar stock por ubicaciones.",`<button class="btn small" onclick="modalAlmacen()">+ Nuevo almacén</button>`);
-      const hayCompuestos=_cacheProdInv.some(x=>x.esCompuesto);
+      const hayCompuestos=_cacheProdInv.some(x=>x.esCompuesto&&x.composicion!=="Kit");
       const btnMontaje=hayCompuestos?`<button class="btn small ghost" onclick="modalMontaje()">Montar compuesto</button> `:'';
       const prodOpts=(prods||[]).map(p=>`<option value="${p.id}">${cpEscapar(p.codigo?(p.codigo+' · '):'')}${cpEscapar(p.nombre)}</option>`).join("");
       const panelResv=panel("Disponibilidad y reservas",
@@ -3155,7 +3159,7 @@
     }
     async function modalMontaje(){
       if(!_cacheAlm.length){ toast("Crea un almacén primero.","err"); return; }
-      const compuestos=_cacheProdInv.filter(x=>x.esCompuesto);
+      const compuestos=_cacheProdInv.filter(x=>x.esCompuesto&&x.composicion!=="Kit");
       if(!compuestos.length){ toast("No hay artículos compuestos.","err"); return; }
       const prodOpts=compuestos.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const almOpts=_cacheAlm.map(a=>`<option value="${a.id}">${a.codigo} · ${a.nombre}</option>`).join("");
@@ -3168,7 +3172,7 @@
       montajeEscandallo();
     }
     async function montajeEscandallo(){ const cont=document.getElementById("mo_esc"); if(!cont)return; const id=val("mo_prod"), cant=Number(val("mo_cant")||0);
-      try{ const c=await api(`/productos/${id}/composicion`); const filas=c.componentes.map(x=>`<tr><td>${x.nombre}</td><td class="num">${numCant(x.cantidad*cant)} ${x.unidad}</td></tr>`).join("");
+      try{ const c=await api(`/productos/${id}/composicion`); const filas=c.componentes.map(x=>`<tr><td>${x.nombre}</td><td class="num">${conMerma(x,cant)} ${x.unidad}</td></tr>`).join("");
         cont.innerHTML=`<label>Necesitarás</label><table><thead><tr><th>Componente</th><th class="num">Cantidad</th></tr></thead><tbody>${filas}</tbody></table>`;
       }catch(e){ cont.innerHTML=''; } }
     function modalAlmacen(){ abrir("Nuevo almacén",`<div class="grid2"><div><label>Código</label><input id="alm_cod"/></div><div><label>Nombre</label><input id="alm_nom"/></div></div>`,
@@ -4171,7 +4175,7 @@
       try{ const f=await api("/pedidos-venta/"+id+"/facturar",{method:"POST",body:JSON.stringify({})}); toast("Factura "+f.numeroCompleto+" emitida.","ok"); vPedidosVenta(); }catch(e){ toast(e.message,"err"); } }
     async function entregarPedidoVenta(id){
       const p=await api("/pedidos-venta/"+id);
-      const filas=p.lineas.filter(l=>l.pendienteServir>0).map(l=>`<tr><td>${l.descripcion}</td><td class="num muted">${l.pendienteServir}</td><td><input type="number" step="0.001" min="0" max="${l.pendienteServir}" value="${l.pendienteServir}" class="ent-cant" data-id="${l.id}" style="width:100px;padding:6px 8px"/></td></tr>`).join("");
+      const filas=p.lineas.filter(l=>l.pendienteServir>0).map(l=>`<tr><td>${l.descripcion}${desgloseKit({...l,cantidad:l.pendienteServir})}</td><td class="num muted">${l.pendienteServir}</td><td><input type="number" step="0.001" min="0" max="${l.pendienteServir}" value="${l.pendienteServir}" class="ent-cant" data-id="${l.id}" style="width:100px;padding:6px 8px"/></td></tr>`).join("");
       if(!filas){ toast("No queda nada pendiente de entregar.","err"); return; }
       abrir("Albarán de entrega · pedido "+p.numeroCompleto,`
         <table><thead><tr><th>Línea</th><th class="num">Pendiente</th><th>Entregar</th></tr></thead><tbody>${filas}</tbody></table>
@@ -4185,7 +4189,7 @@
     async function verPedidoVenta(id){
       const [p,albaranes]=await Promise.all([api("/pedidos-venta/"+id),api("/pedidos-venta/"+id+"/albaranes").catch(()=>[])]);
       const facturas=await Promise.all((p.facturaIds||[]).map(fid=>api("/facturas/"+fid).catch(()=>null)));
-      const lin=p.lineas.map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario,6)}</td><td class="num">${l.porcentajeDescuento?numCant(l.porcentajeDescuento)+" %":""}</td><td class="num muted">${numCant(l.cantidadServida)}</td><td class="num muted">${numCant(l.cantidadFacturada)}</td><td class="num">${eur(l.base)}</td></tr>`).join("");
+      const lin=p.lineas.map(l=>`<tr><td>${l.descripcion}${desgloseKit(l)}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario,6)}</td><td class="num">${l.porcentajeDescuento?numCant(l.porcentajeDescuento)+" %":""}</td><td class="num muted">${numCant(l.cantidadServida)}</td><td class="num muted">${numCant(l.cantidadFacturada)}</td><td class="num">${eur(l.base)}</td></tr>`).join("");
       const fac=facturas.filter(Boolean).map(f=>`<tr><td><strong>${f.numeroCompleto}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="num">${eur(f.total)}</td><td class="right">${f.estado==="Anulada"?'<span class="pill neg">Anulada</span>':''} <button class="btn small ghost" title="Descargar PDF" onclick="abrirPdfFactura('${f.id}')">PDF</button></td></tr>`).join("");
       const alb=(albaranes||[]).map(a=>`<tr><td><strong>${a.numeroCompleto}</strong></td><td class="muted">${fdate(a.fecha)}</td><td class="muted">${a.lineas.length} línea(s)</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Descargar PDF" onclick="albaranVentaPdf('${a.id}')">PDF</button> <button class="btn small ghost" title="Enviar por correo" onclick="albaranVentaEmail('${a.id}')">✉</button> <button class="btn small ghost" title="Carta de porte de este albarán" onclick="cartaPorteDeAlbaran('${a.id}')">Carta de porte</button></td></tr>`).join("");
       abrir("Pedido de venta "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">${p.clienteNombre} · ${estadoPillPV(p.estado)} · Total <strong>${eur(p.total)}</strong> <button class="btn small ghost" onclick="pedidoVentaPdf('${p.id}')">PDF del pedido</button></p>

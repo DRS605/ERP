@@ -106,7 +106,7 @@ namespace AlxorCore.Produccion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("cantidad_total");
 
                             b1.Property<decimal>("CantidadUnitaria")
-                                .HasColumnType("numeric(14,3)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("cantidad_unitaria");
 
                             b1.Property<Guid>("ComponenteId")

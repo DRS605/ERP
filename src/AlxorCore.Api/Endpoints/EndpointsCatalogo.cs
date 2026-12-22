@@ -143,11 +143,24 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoGestionar);
 
         productos.MapGet("/{id:guid}/composicion", ComposicionAsync)
-            .WithSummary("Lista de materiales (escandallo) de un artículo compuesto.")
+            .WithSummary("Lista de materiales (escandallo) de un artículo compuesto: sus componentes a todos los niveles, lo que cuestan, valen y pesan, y cuántas unidades salen con lo que hay.")
+            .Produces<ComposicionDto>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapGet("/{id:guid}/usos", UsosAsync)
+            .WithSummary("Los compuestos en los que entra el artículo, directamente o dentro de otro, y cuánto gasta de él cada uno.")
+            .Produces<IReadOnlyList<UsoComponenteDto>>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapPost("/composiciones/iguales", async (IReadOnlyList<ComponenteComando> componentes, ObtenerComposicion caso, CancellationToken ct) =>
+                Results.Ok(await caso.IgualesAsync(componentes, ct).ConfigureAwait(false)))
+            .WithSummary("Los compuestos que ya hay con exactamente esos componentes y cantidades.")
+            .Produces<IReadOnlyList<CompuestoIgualDto>>()
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPut("/{id:guid}/composicion", DefinirComposicionAsync)
-            .WithSummary("Define (o vacía) la lista de materiales de un artículo compuesto.")
+            .WithSummary("Define (o vacía) la lista de materiales de un artículo compuesto y cómo se comporta: de fabricación o kit, precio y coste según sus componentes y desglose en los documentos.")
+            .Produces<ComposicionDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
         productos.MapGet("/{id:guid}/variantes", VariantesAsync)
@@ -558,6 +571,9 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> ComposicionAsync(Guid id, ObtenerComposicion caso, CancellationToken ct) =>
+        (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
+
+    private static async Task<IResult> UsosAsync(Guid id, UsosDeComponente caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> DefinirComposicionAsync(Guid id, DatosComposicion datos, DefinirComposicion caso, CancellationToken ct) =>

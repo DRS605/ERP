@@ -470,7 +470,15 @@ def main():
                                          "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
     llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600"), ("Existencias", None, "328"), ("Consumo", None, "62900001")))
     llamar("PUT", f"/productos/{caja}/cuentas", cuentas(("Compras", None, "602")))
-    llamar("PUT", f"/productos/{lote}/composicion", {"componentes": [{"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1}]})
+    # El lote se prepara y se guarda: de cada 20 cajas se rompe una, y su coste sale de lo que lleva.
+    llamar("PUT", f"/productos/{lote}/composicion", {"tipo": "Fabricacion", "costeSegunComponentes": True, "componentes": [
+        {"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1, "merma": 5}]})
+    # Un kit: se vende como uno, un 10 % más barato que por separado, y salen del almacén sus componentes.
+    pack = llamar("POST", "/productos", {"nombre": "Pack de bienvenida", "referencia": "PACK-BIENV", "clase": "Mercaderia", "precioUnitario": 0, "codigoIva": "IVA21", "seCompra": False,
+                                         "descripcion": "Libro técnico, camiseta blanca de la talla M y su caja."})["id"]
+    blanca = next(v["id"] for v in variantes if "M" in v["variante"] and "Blanco" in v["variante"])
+    llamar("PUT", f"/productos/{pack}/composicion", {"tipo": "Kit", "precioSegunComponentes": True, "ajustePrecio": -10, "desglosarEnDocumentos": True, "componentes": [
+        {"componenteId": productos["LIBRO"], "cantidad": 1}, {"componenteId": blanca, "cantidad": 1}, {"componenteId": caja, "cantidad": 1}]})
     antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,
                                             "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
     llamar("POST", f"/productos/{antiguo}/baja")
@@ -785,7 +793,7 @@ def main():
     #      con el descuento de su tarifa y el especial).
     print("Presupuestos")
     presupuesto = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 30, "lineas": [
-        {"productoId": papel, "cantidad": 100}, {"productoId": productos["LIBRO"], "cantidad": 6}]})
+        {"productoId": papel, "cantidad": 100}, {"productoId": productos["LIBRO"], "cantidad": 6}, {"productoId": pack, "cantidad": 3}]})
     paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
     # Y un pedido con más papel del que hay: en Reposición sale junto con lo que falta por sus niveles, en una sola compra.
     pedido = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": papel, "cantidad": 30}, {"productoId": productos["LIBRO"], "cantidad": 4}]})

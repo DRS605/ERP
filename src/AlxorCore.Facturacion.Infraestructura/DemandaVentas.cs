@@ -19,12 +19,13 @@ internal sealed class ConsultaDemandaVentas : IDemandaVentas
         var filas = await _contexto.PedidosVenta.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedidoVenta.Confirmado || p.Estado == EstadoPedidoVenta.Servido))
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { ProductoId = l.ProductoId!.Value, p.AlmacenId, Pendiente = l.Cantidad - l.CantidadServida }))
+                .Select(l => new { l.ProductoId, l.Kit, p.AlmacenId, Pendiente = l.Cantidad - l.CantidadServida }))
             .ToListAsync(ct).ConfigureAwait(false);
 
-        return filas.Where(x => x.Pendiente > 0m)
+        // De un kit no hacen falta existencias suyas, sino de sus componentes.
+        return filas.SelectMany(x => MercanciaDeLinea.De(x.ProductoId, x.Kit, x.Pendiente).Select(m => (m.ProductoId, x.AlmacenId, m.Cantidad)))
             .GroupBy(x => (x.ProductoId, x.AlmacenId))
-            .Select(g => new DemandaProducto(g.Key.ProductoId, Math.Round(g.Sum(x => x.Pendiente), 3, MidpointRounding.AwayFromZero), g.Key.AlmacenId))
+            .Select(g => new DemandaProducto(g.Key.ProductoId, Math.Round(g.Sum(x => x.Cantidad), 3, MidpointRounding.AwayFromZero), g.Key.AlmacenId))
             .ToList();
     }
 }

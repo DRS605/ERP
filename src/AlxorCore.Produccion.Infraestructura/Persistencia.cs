@@ -63,7 +63,7 @@ internal sealed class ConfiguracionOrden : IEntityTypeConfiguration<OrdenFabrica
             c.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             c.Property(x => x.ComponenteId).HasColumnName("componente_id").IsRequired();
             c.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(OrdenFabricacion.LongitudMaximaTexto).IsRequired();
-            c.Property(x => x.CantidadUnitaria).HasColumnName("cantidad_unitaria").HasColumnType("numeric(14,3)").IsRequired();
+            c.Property(x => x.CantidadUnitaria).HasColumnName("cantidad_unitaria").HasColumnType("numeric(18,6)").IsRequired();
             c.Property(x => x.CantidadTotal).HasColumnName("cantidad_total").HasColumnType("numeric(14,3)").IsRequired();
         });
         b.HasIndex(o => new { o.EmpresaId, o.Ejercicio, o.Numero }).IsUnique().HasDatabaseName("ux_orden_serie");
@@ -117,14 +117,14 @@ internal sealed class ConsultaListaMaterialesCatalogo : IConsultaListaMateriales
     public async Task<(string Nombre, IReadOnlyList<(Guid ComponenteId, string Nombre, decimal Cantidad)> Componentes)?> ObtenerAsync(Guid productoId, CancellationToken ct = default)
     {
         var comp = await _composicion.EjecutarAsync(productoId, ct).ConfigureAwait(false);
-        if (comp.EsFallo || !comp.Valor.EsCompuesto || comp.Valor.Componentes.Count == 0)
+        if (comp.EsFallo || comp.Valor.Tipo != AlxorCore.Catalogo.Dominio.TipoComposicion.Fabricacion || comp.Valor.Componentes.Count == 0)
         {
             return null;
         }
 
         var prod = await _producto.EjecutarAsync(productoId, ct).ConfigureAwait(false);
         var nombre = prod.EsCorrecto ? prod.Valor.Nombre : "Artículo";
-        var componentes = comp.Valor.Componentes.Select(c => (c.ComponenteId, c.Nombre, c.Cantidad)).ToList();
+        var componentes = comp.Valor.Componentes.Select(c => (c.ComponenteId, c.Nombre, c.Cantidad * (1m + (c.Merma / 100m)))).ToList();
         return (nombre, componentes);
     }
 }

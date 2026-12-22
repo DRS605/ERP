@@ -1729,8 +1729,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   (`orden`) y salen siempre como se escribieron; antes salían en el orden de su identificador, que es aleatorio. Lo que ya
   existía recibe uno fijo en la migración (`OrdenLineasSql.Numerar`): el albarán sigue el de su pedido y el asiento pone
   primero el debe. La hoja de recuento va por ubicación. Pruebas: `OrdenDeLineasTests`.
-- Siguiente: A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
-  procesos masivos.
+- **A7d Kits y escandallos** ✅ — un artículo compuesto dice ahora si es un kit (se vende como uno y salen del almacén sus componentes, sin
+  existencias propias) o si se fabrica (con su merma). Su precio y su coste pueden salir de los de sus componentes, con ajustes, y se
+  recalculan solos al cambiar uno. La línea de venta guarda lo que llevaba el kit, así que servir, anular o rectificar mueve lo que se vendió
+  aunque el kit cambie después; los impresos lo detallan si se quiere. Antes, vender un compuesto no movía sus componentes. Migraciones
+  `KitsYEscandallos`, `KitDeLinea` y `CantidadUnitariaPlan`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A7e referencias del cliente · A7f plástico · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

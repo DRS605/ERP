@@ -2834,6 +2834,25 @@ button.enlace {
     grid-template-columns: 1fr;
   }
 }
+/* Composición de un artículo: aire con sus reglas y cifras sin partir. */
+.rejilla + .tabla-desplazable:has(.tabla-composicion) {
+  margin-top: 16px;
+}
+.tabla-composicion th.num,
+.tabla-composicion .num .dato-menor {
+  white-space: nowrap;
+}
+/* La cantidad de un componente con su unidad al lado. */
+.cantidad-componente {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.cantidad-componente > span {
+  min-width: 28px;
+  text-align: left;
+}
 .dato-menor {
   display: block;
   font-size: 12px;

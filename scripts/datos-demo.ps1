@@ -415,7 +415,14 @@ $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
 $null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600"), (Cuenta "Existencias" "328"), (Cuenta "Consumo" "62900001")) }
 $null = Call PUT "/productos/$caja/cuentas" @{ cuentas = @((Cuenta "Compras" "602")) }
-$null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
+# El lote se prepara y se guarda: de cada 20 cajas se rompe una, y su coste sale de lo que lleva.
+$null = Call PUT "/productos/$lote/composicion" @{ tipo = "Fabricacion"; costeSegunComponentes = $true; componentes = @(
+    @{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1; merma = 5 }) }
+# Un kit: se vende como uno, un 10 % mas barato que por separado, y salen del almacen sus componentes.
+$pack = (Call POST "/productos" @{ nombre = "Pack de bienvenida"; referencia = "PACK-BIENV"; clase = "Mercaderia"; precioUnitario = 0; codigoIva = "IVA21"; seCompra = $false; descripcion = "Libro tecnico, camiseta blanca de la talla M y su caja." }).id
+$blanca = ($variantes | Where-Object { $_.variante -like "*M*" -and $_.variante -like "*Blanco*" } | Select-Object -First 1).id
+$null = Call PUT "/productos/$pack/composicion" @{ tipo = "Kit"; precioSegunComponentes = $true; ajustePrecio = -10; desglosarEnDocumentos = $true; componentes = @(
+    @{ componenteId = $productos['LIBRO']; cantidad = 1 }, @{ componenteId = $blanca; cantidad = 1 }, @{ componenteId = $caja; cantidad = 1 }) }
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
 $null = Call POST "/productos/$antiguo/baja"
 # Mercancia peligrosa: el esmalte va en cantidad limitada, en cajas de 4 botes; el fungicida en garrafas de 20 litros cumple el
@@ -684,7 +691,7 @@ if ($expedidos.ContainsKey("sat")) {
 #      con el descuento de su tarifa y el especial).
 Write-Host "Presupuestos"
 $presupuesto = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 30; lineas = @(
-    @{ productoId = $papel; cantidad = 100 }, @{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
+    @{ productoId = $papel; cantidad = 100 }, @{ productoId = $productos["LIBRO"]; cantidad = 6 }, @{ productoId = $pack; cantidad = 3 }) }
 Paso "presupuesto $($presupuesto.numeroCompleto) a Talleres Ebro, con sus precios"
 # Y un pedido con mas papel del que hay: en Reposicion sale junto con lo que falta por sus niveles, en una sola compra.
 $pedidoVenta = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = @(

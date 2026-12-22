@@ -76,7 +76,10 @@ public sealed record ProductoDto(
     string? AdrNombreTecnico = null,
     RegimenAdr? AdrRegimen = null,
     decimal? AdrCantidad = null,
-    bool AdrContaminante = false)
+    bool AdrContaminante = false,
+    TipoComposicion? Composicion = null,
+    bool PrecioSegunComponentes = false,
+    bool CosteSegunComponentes = false)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -84,7 +87,8 @@ public sealed record ProductoDto(
 
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
-    /// comparte por grupo), por lo que se pasan aparte; 0 cuando no procede o no hay existencias. El porcentaje
+    /// comparte por grupo), por lo que se pasan aparte; 0 cuando no procede o no hay existencias; las de un kit, los que se pueden
+    /// servir con sus componentes. El porcentaje
     /// de IVA es el del catálogo de la empresa activa (<paramref name="iva"/>).
     /// </summary>
     public static ProductoDto Desde(Producto p, CatalogoIva iva, decimal stock = 0m)
@@ -105,7 +109,8 @@ public sealed record ProductoDto(
             p.CodigoIvaCompra, p.SinRecargo,
             p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
             p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario,
-            p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante);
+            p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante,
+            p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes);
     }
 }
 
@@ -118,12 +123,6 @@ public sealed record UnidadArticuloDto(string Unidad, decimal Cantidad, string? 
 
 /// <summary>Código de barras del artículo. <paramref name="Unidad"/> es la que lo lleva (null = la base), con sus unidades base.</summary>
 public sealed record CodigoBarrasDto(string Codigo, TipoCodigoBarras Tipo, string? Unidad, bool Principal, decimal Factor);
-
-/// <summary>Componente de la lista de materiales, enriquecido con nombre y coste.</summary>
-public sealed record ComponenteDto(Guid ComponenteId, string Nombre, decimal Cantidad, string Unidad, decimal CosteUnitario, decimal CosteLinea);
-
-/// <summary>Lista de materiales de un artículo compuesto, con el coste agregado (escandallo).</summary>
-public sealed record ComposicionDto(Guid ProductoId, bool EsCompuesto, decimal CosteTotal, IReadOnlyList<ComponenteDto> Componentes);
 
 /// <summary>Fila del histórico de movimientos de stock de un producto.</summary>
 /// <param name="Fecha">Cuándo se registró.</param>
@@ -181,6 +180,18 @@ public interface IRepositorioProductos
 
     /// <summary>Los artículos con alguno de esos códigos (en mayúsculas) o de esas claves de código de barras, para cambiarlos.</summary>
     Task<IReadOnlyList<Producto>> PorCodigosAsync(IReadOnlyCollection<string> codigos, IReadOnlyCollection<string> clavesBarras, CancellationToken ct = default);
+
+    /// <summary>Los compuestos (también de baja) que llevan directamente alguno de esos artículos, para cambiarlos.</summary>
+    Task<IReadOnlyList<Producto>> CompuestosConAsync(IReadOnlyCollection<Guid> componentes, CancellationToken ct = default);
+
+    /// <summary>Los compuestos que llevan todos esos artículos y ninguno más.</summary>
+    Task<IReadOnlyList<Producto>> CompuestosSoloDeAsync(IReadOnlyCollection<Guid> componentes, CancellationToken ct = default);
+
+    /// <summary>
+    /// De lo que está sin guardar: los artículos a los que se les ha cambiado algún precio y los compuestos tocados cuyo precio o coste
+    /// sale de sus componentes.
+    /// </summary>
+    (IReadOnlyCollection<Guid> ConOtroPrecio, IReadOnlyCollection<Producto> Compuestos) CambiosDePrecioSinGuardar();
 
     /// <summary>Cuáles de esos artículos tienen existencias en alguna empresa del grupo.</summary>
     Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
@@ -263,6 +274,9 @@ public interface IConsultaProductos
     Task<PaginaResultado<ProductoDto>> BuscarAsync(Guid empresaId, FiltroProductos filtro, Paginacion paginacion, CancellationToken ct = default);
 
     Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default);
+
+    /// <summary>Los que son kits de esos artículos, tal como se venden ahora.</summary>
+    Task<IReadOnlyDictionary<Guid, KitVendido>> KitsAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 
     /// <summary>Artículo con alguna de esas claves de código de barras (véase <see cref="CodigosBarras.Claves"/>); null si ninguno.</summary>
     Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default);

@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace AlxorCore.Catalogo.Infraestructura;
 
 /// <summary>Contexto de persistencia del módulo Catálogo.</summary>
-public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCatalogo
+public sealed class CatalogoDbContext : DbContextEmpresaBase
 {
     public CatalogoDbContext(DbContextOptions<CatalogoDbContext> opciones, IPublicadorEventos publicador, IContextoEmpresa contexto)
         : base(opciones, publicador, contexto)
@@ -114,6 +114,12 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.DiasMinimosVida).HasColumnName("dias_minimos_vida");
         builder.Property(p => p.SalidaLotes).HasColumnName("salida_lotes").HasMaxLength(12).HasConversion<string>().IsRequired().HasDefaultValue(OrdenSalidaLote.Caducidad);
         builder.Property(p => p.EsCompuesto).HasColumnName("es_compuesto").IsRequired();
+        builder.Property(p => p.Composicion).HasColumnName("tipo_composicion").HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(p => p.PrecioSegunComponentes).HasColumnName("precio_segun_componentes").IsRequired();
+        builder.Property(p => p.AjustePrecioComponentes).HasColumnName("ajuste_precio_componentes").HasColumnType("numeric(6,2)").IsRequired();
+        builder.Property(p => p.CosteSegunComponentes).HasColumnName("coste_segun_componentes").IsRequired();
+        builder.Property(p => p.DesglosarEnDocumentos).HasColumnName("desglosar_en_documentos").IsRequired();
+        builder.Ignore(p => p.EsKit);
         builder.Property(p => p.ProductoPadreId).HasColumnName("producto_padre_id");
         builder.Property(p => p.EsPlantilla).HasColumnName("es_plantilla").IsRequired();
         builder.Property(p => p.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");
@@ -170,8 +176,12 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             c.WithOwner().HasForeignKey("producto_id");
             c.HasKey(x => x.Id);
             c.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            c.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             c.Property(x => x.ComponenteId).HasColumnName("componente_id").IsRequired();
-            c.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            c.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(18,6)").IsRequired();
+            c.Property(x => x.Merma).HasColumnName("merma").HasColumnType("numeric(6,2)").IsRequired();
+            c.Property(x => x.AjustePrecio).HasColumnName("ajuste_precio").HasColumnType("numeric(6,2)").IsRequired();
+            c.Ignore(x => x.CantidadConMerma);
         });
         builder.OwnsMany(p => p.Unidades, u =>
         {
@@ -550,6 +560,28 @@ internal sealed class RepositorioTiposImpositivos : IRepositorioTiposImpositivos
     public void Eliminar(TipoImpositivo tipo) => _contexto.TiposImpositivos.Remove(tipo);
 }
 
+/// <summary>
+/// Al guardar cualquier cambio del catálogo recalcula antes los compuestos cuyo precio o coste sale de sus componentes: van en la misma
+/// transacción, así que nunca quedan con los de ayer.
+/// </summary>
+internal sealed class UnidadDeTrabajoCatalogo : IUnidadDeTrabajoCatalogo
+{
+    private readonly CatalogoDbContext _contexto;
+    private readonly RecalculoDeCompuestos _recalculo;
+
+    public UnidadDeTrabajoCatalogo(CatalogoDbContext contexto, RecalculoDeCompuestos recalculo)
+    {
+        _contexto = contexto;
+        _recalculo = recalculo;
+    }
+
+    public async Task<int> GuardarCambiosAsync(CancellationToken ct = default)
+    {
+        await _recalculo.EjecutarAsync(ct).ConfigureAwait(false);
+        return await _contexto.GuardarCambiosAsync(ct).ConfigureAwait(false);
+    }
+}
+
 internal sealed class ConfiguracionExistenciaSimple : IEntityTypeConfiguration<ExistenciaSimple>
 {
     public void Configure(EntityTypeBuilder<ExistenciaSimple> builder)
@@ -743,6 +775,42 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             : await _contexto.Productos.Where(p => codigos.Contains(p.Referencia!.ToUpper()) || p.CodigosBarras.Any(c => clavesBarras.Contains(c.Clave)))
                 .OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<Producto>> CompuestosConAsync(IReadOnlyCollection<Guid> componentes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(componentes);
+        var ids = componentes.ToList();
+        return await _contexto.Productos.Where(p => p.Componentes.Any(c => ids.Contains(c.ComponenteId))).OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Producto>> CompuestosSoloDeAsync(IReadOnlyCollection<Guid> componentes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(componentes);
+        var ids = componentes.ToList();
+        return await _contexto.Productos.Where(p => p.EsCompuesto && p.Componentes.Count == ids.Count && p.Componentes.All(c => ids.Contains(c.ComponenteId)))
+            .OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public (IReadOnlyCollection<Guid> ConOtroPrecio, IReadOnlyCollection<Producto> Compuestos) CambiosDePrecioSinGuardar()
+    {
+        var tocados = _contexto.ChangeTracker.Entries<Producto>().Where(e => e.State is EntityState.Added or EntityState.Modified).ToList();
+        return (tocados.Where(e => e.State == EntityState.Modified && (e.Property(p => p.PrecioUnitario).IsModified || e.Property(p => p.PrecioCompra).IsModified)).Select(e => e.Entity.Id).ToList(),
+            tocados.Select(e => e.Entity).Where(p => p.PrecioSegunComponentes || p.CosteSegunComponentes).ToList());
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, KitVendido>> KitsAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var ids = productoIds.ToList();
+        var kits = ids.Count == 0 ? [] : await _contexto.Productos.Where(p => ids.Contains(p.Id) && p.EsCompuesto && p.Composicion == TipoComposicion.Kit).Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
+        if (kits.Count == 0)
+        {
+            return new Dictionary<Guid, KitVendido>();
+        }
+
+        var arbol = await ArbolComposiciones.AbrirAsync(this, kits, soloKits: true, ct).ConfigureAwait(false);
+        return kits.ToDictionary(id => id, id => arbol.Kit(id)!);
+    }
+
     public async Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -812,7 +880,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             return null;
         }
 
-        var stocks = await StocksAsync([producto.Id], ct).ConfigureAwait(false);
+        var stocks = await StocksAsync([producto], ct).ConfigureAwait(false);
         return ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false), stocks.GetValueOrDefault(producto.Id));
     }
 
@@ -951,16 +1019,35 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             return Array.Empty<ProductoDto>();
         }
 
-        var stocks = await StocksAsync(productos.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
+        var stocks = await StocksAsync(productos, ct).ConfigureAwait(false);
         var iva = await _iva.ObtenerAsync(ct).ConfigureAwait(false);
         return productos.Select(p => ProductoDto.Desde(p, iva, stocks.GetValueOrDefault(p.Id))).ToList();
     }
 
-    // Sin empresa activa (petición solo de grupo) no hay existencias que mostrar.
-    private async Task<IReadOnlyDictionary<Guid, decimal>> StocksAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
-        _empresa.EmpresaId is { } empresaId
-            ? await _existencias.TotalesAsync(empresaId, ids, ct).ConfigureAwait(false)
-            : new Dictionary<Guid, decimal>();
+    // Sin empresa activa (petición solo de grupo) no hay existencias que mostrar. Las de un kit, los que se pueden servir con sus componentes.
+    private async Task<IReadOnlyDictionary<Guid, decimal>> StocksAsync(IReadOnlyCollection<Producto> productos, CancellationToken ct)
+    {
+        if (_empresa.EmpresaId is not { } empresaId)
+        {
+            return new Dictionary<Guid, decimal>();
+        }
+
+        var kits = productos.Where(p => p.EsKit).ToList();
+        if (kits.Count == 0)
+        {
+            return await _existencias.TotalesAsync(empresaId, productos.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
+        }
+
+        var arbol = await ArbolComposiciones.AbrirAsync(this, kits.ConvertAll(p => p.Id), soloKits: true, ct).ConfigureAwait(false);
+        var stocks = await _existencias.TotalesAsync(empresaId, productos.Select(p => p.Id).Union(arbol.Ids).ToList(), ct).ConfigureAwait(false);
+        var conKits = new Dictionary<Guid, decimal>(stocks);
+        foreach (var kit in kits)
+        {
+            conKits[kit.Id] = arbol.Disponible(kit, stocks) ?? 0m;
+        }
+
+        return conKits;
+    }
 }
 
 internal sealed class RepositorioUnidadesMedida : IRepositorioUnidadesMedida

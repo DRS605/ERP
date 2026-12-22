@@ -37,11 +37,12 @@ public sealed class LineasCartaPorte
     {
         ArgumentNullException.ThrowIfNull(albaran);
         ArgumentNullException.ThrowIfNull(lotes);
-        var articulos = albaran.Lineas.Where(l => l.ProductoId is not null).GroupBy(l => l.ProductoId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
+        var lineas = await SinMontarAsync(albaran.Lineas, ct).ConfigureAwait(false);
+        var articulos = lineas.Where(l => l.ProductoId is not null).GroupBy(l => l.ProductoId!.Value).ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
         var expedidos = (await _expedicion.CalcularAsync(articulos.Select(a => new LineaExpedicion(a.Key, a.Value)).ToList(), ct).ConfigureAwait(false)).ToDictionary(a => a.ProductoId);
         var resultado = new List<LineaCartaPorteDto>();
         var puestos = new HashSet<Guid>();
-        foreach (var l in albaran.Lineas)
+        foreach (var l in lineas)
         {
             if (l.ProductoId is not { } id || !expedidos.TryGetValue(id, out var articulo))
             {
@@ -49,12 +50,34 @@ public sealed class LineasCartaPorte
             }
             else if (!articulo.EsServicio && puestos.Add(id))
             {
-                resultado.Add(Linea(articulo, l.Descripcion, Lotes(lotes.Where(x => x.ProductoId == id).ToList())));
+                resultado.Add(Linea(articulo, l.Descripcion, l.Kit is null ? Lotes(lotes.Where(x => x.ProductoId == id).ToList()) : Lotes(l.Kit, lotes)));
             }
         }
 
         return resultado;
     }
+
+    // Un kit va como un solo artículo si se sabe lo que pesa. Si no, o si dentro va mercancía peligrosa que hay que declarar, van sus componentes.
+    private async Task<IReadOnlyList<LineaAlbaranVentaDto>> SinMontarAsync(IReadOnlyList<LineaAlbaranVentaDto> lineas, CancellationToken ct)
+    {
+        var ids = lineas.Where(l => l.Kit is not null && l.ProductoId is not null).SelectMany(l => l.Kit!.Componentes.Select(c => c.ProductoId).Prepend(l.ProductoId!.Value)).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return lineas;
+        }
+
+        var fichas = (await _expedicion.CalcularAsync(ids.ConvertAll(id => new LineaExpedicion(id, 1m)), ct).ConfigureAwait(false)).ToDictionary(a => a.ProductoId);
+        bool SeDesmonta(LineaAlbaranVentaDto l) => l.Kit is not null && (!fichas.TryGetValue(l.ProductoId!.Value, out var kit) || kit.PesoKg is null
+            || (kit.Adr is null && l.Kit.Componentes.Any(c => fichas.GetValueOrDefault(c.ProductoId)?.Adr is not null)));
+        return lineas.SelectMany(l => SeDesmonta(l)
+            ? l.Kit!.Componentes.Select(c => new LineaAlbaranVentaDto(l.LineaPedidoId, c.ProductoId, c.Descripcion, c.Para(l.Cantidad)))
+            : [l]).ToList();
+    }
+
+    // Los de cada componente, con su nombre.
+    private static string? Lotes(KitDeLinea kit, IReadOnlyList<LoteVendido> lotes) =>
+        string.Join("; ", kit.Componentes.Select(c => (c.Descripcion, Lotes: Lotes(lotes.Where(x => x.ProductoId == c.ProductoId).ToList()))).Where(c => c.Lotes is not null)
+            .Select(c => $"{c.Descripcion}: {c.Lotes}")) is { Length: > 0 } texto ? texto : null;
 
     private static LineaCartaPorteDto Linea(ArticuloExpedido a, string descripcion, string? lote) =>
         new(descripcion, a.Bultos, a.PesoKg ?? 0m, lote, a.Embalaje, a.ProductoId, a.Cantidad, a.Unidad, a.VolumenM3,
@@ -107,7 +130,7 @@ public sealed class CartaDesdeAlbaran
 
         if (c.Lineas is not { Count: > 0 })
         {
-            var productos = albaran.Lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList();
+            var productos = albaran.Lineas.SelectMany(l => MercanciaDeLinea.De(l.ProductoId, l.Kit, l.Cantidad)).Select(m => m.ProductoId).Distinct().ToList();
             var lotes = await _stock.LotesVendidosAsync(empresaId, albaran.NumeroCompleto, _reloj.Zona.Dia(albaran.CreadoEn), productos, ct).ConfigureAwait(false);
             var lineas = await _lineas.DeAlbaranAsync(albaran, lotes, ct).ConfigureAwait(false);
             if (lineas.Count == 0)

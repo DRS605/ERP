@@ -31,11 +31,11 @@ internal sealed class AsignacionVentas : IAsignacionVentas
 
         var ids = productoIds.ToHashSet();
 
-        // Pedidos de venta vivos que incluyen alguno de los artículos recibidos, por antigüedad (FIFO).
+        // Pedidos de venta vivos que llevan alguno de los artículos recibidos, suelto o dentro de un kit, por antigüedad (FIFO).
         var pedidos = await _contexto.PedidosVenta.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId
                 && (p.Estado == EstadoPedidoVenta.Confirmado || p.Estado == EstadoPedidoVenta.Servido)
-                && p.Lineas.Any(l => l.ProductoId != null && ids.Contains(l.ProductoId.Value)))
+                && p.Lineas.Any(l => l.ProductoId != null && (l.Kit != null || ids.Contains(l.ProductoId.Value))))
             .OrderBy(p => p.Fecha).ThenBy(p => p.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
         if (pedidos.Count == 0)
@@ -48,11 +48,12 @@ internal sealed class AsignacionVentas : IAsignacionVentas
             var reservado = await _reservas.ReservadoActivoPorOrigenAsync(empresaId, "PedidoVenta", pedido.Id, ct).ConfigureAwait(false);
 
             var porCubrir = pedido.Lineas
-                .Where(l => l.ProductoId is { } pid && ids.Contains(pid))
-                .GroupBy(l => l.ProductoId!.Value)
+                .SelectMany(l => l.Mercancia(l.PendienteServir))
+                .Where(m => ids.Contains(m.ProductoId))
+                .GroupBy(m => m.ProductoId)
                 .Select(g =>
                 {
-                    var pendiente = g.Sum(x => x.Cantidad - x.CantidadServida);
+                    var pendiente = g.Sum(m => m.Cantidad);
                     var yaReservado = reservado.GetValueOrDefault(g.Key, 0m);
                     return new LineaAReservar(g.Key, Math.Round(pendiente - yaReservado, 3, MidpointRounding.AwayFromZero));
                 })

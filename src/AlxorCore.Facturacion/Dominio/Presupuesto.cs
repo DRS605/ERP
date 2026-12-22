@@ -42,7 +42,11 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
         PorcentajeIva = datos.PorcentajeIva;
         Base = Redondeo.Dos(Cantidad * PrecioUnitario * (1 - (PorcentajeDescuento / 100m)));
         CuotaIva = Redondeo.Dos(Base * PorcentajeIva / 100m);
+        Kit = datos.Kit;
     }
+
+    /// <summary>Lo que llevaba el kit al ponerlo en el presupuesto, si el artículo es un kit.</summary>
+    public KitDeLinea? Kit { get; private set; }
 
     public Guid EmpresaId { get; private set; }
 

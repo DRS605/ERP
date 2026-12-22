@@ -1068,6 +1068,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("adr_regimen");
 
+                    b.Property<decimal>("AjustePrecioComponentes")
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("ajuste_precio_componentes");
+
                     b.Property<string>("Alias")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
@@ -1103,9 +1107,19 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva_compra");
 
+                    b.Property<string>("Composicion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_composicion");
+
                     b.Property<bool>("ControlarStock")
                         .HasColumnType("boolean")
                         .HasColumnName("controlar_stock");
+
+                    b.Property<bool>("CosteSegunComponentes")
+                        .HasColumnType("boolean")
+                        .HasColumnName("coste_segun_componentes");
 
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -1120,6 +1134,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("descripcion_corta");
+
+                    b.Property<bool>("DesglosarEnDocumentos")
+                        .HasColumnType("boolean")
+                        .HasColumnName("desglosar_en_documentos");
 
                     b.Property<int?>("DiasMinimosVida")
                         .HasColumnType("integer")
@@ -1217,6 +1235,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("PrecioCompra")
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("precio_compra");
+
+                    b.Property<bool>("PrecioSegunComponentes")
+                        .HasColumnType("boolean")
+                        .HasColumnName("precio_segun_componentes");
 
                     b.Property<decimal>("PrecioUnitario")
                         .HasColumnType("numeric(14,4)")
@@ -2076,13 +2098,25 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<decimal>("AjustePrecio")
+                                .HasColumnType("numeric(6,2)")
+                                .HasColumnName("ajuste_precio");
+
                             b1.Property<decimal>("Cantidad")
-                                .HasColumnType("numeric(14,3)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("cantidad");
 
                             b1.Property<Guid>("ComponenteId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("componente_id");
+
+                            b1.Property<decimal>("Merma")
+                                .HasColumnType("numeric(6,2)")
+                                .HasColumnName("merma");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<Guid>("producto_id")
                                 .HasColumnType("uuid");

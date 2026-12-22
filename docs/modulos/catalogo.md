@@ -198,16 +198,33 @@ lleva el módulo **Inventario**, que no deja entrar uno de estos artículos sin 
 La ficha del artículo y la de la familia dicen además su **vida útil**, los **días mínimos** que le tienen que quedar a un lote para
 servirlo y **qué lote sale primero** (el que antes caduca o el que antes entró): ver [Lotes y caducidades](lotes-caducidad.md).
 
-### Artículos compuestos (lista de materiales)
+### Kits y artículos que se fabrican (A7d)
 
-Un artículo puede ser **compuesto** (`EsCompuesto`): se fabrica a partir de otros mediante una
-**lista de materiales** (`Componentes`), donde cada componente es otro artículo con una cantidad (en
-la unidad base del componente) por unidad del compuesto. Reglas: al menos un componente, cantidades
-`> 0`, sin autorreferencia ni componentes repetidos, ni composiciones circulares a cualquier nivel
-(`composicion.circular`). El dominio ofrece `Explosionar(cantidad)` (qué y
-cuánto hace falta para fabricar N unidades) y las consultas calculan el **escandallo** (coste
-agregado = Σ coste_componente × cantidad). Se edita en la pestaña Composición de la ficha. El módulo **Inventario** ya la usa en el **montaje** (`/inventario/montaje`), que
-consume los componentes del almacén y da entrada del artículo compuesto de forma atómica.
+Un artículo puede llevar otros (`Componentes`), en su orden y con la cantidad por unidad del compuesto, en la unidad base de cada uno.
+Hay dos clases (`TipoComposicion`):
+
+| | **Kit** | **Se fabrica o se confecciona** |
+| --- | --- | --- |
+| Existencias | No tiene: al venderlo salen las de sus componentes | Las suyas: entran al fabricarlo o montarlo y entonces se gastan los componentes |
+| Merma | No | Un % de más en cada componente, que cuenta en el coste, en el montaje y en la orden de fabricación |
+| Precio de compra | Siempre lo que cuestan sus componentes | Lo mismo, si se marca; si no, el de la ficha |
+| Precio de venta | El de la ficha o la suma de los de sus componentes, con un ajuste en cada uno y otro del conjunto | Igual |
+
+Reglas: al menos un componente, cantidades mayores que 0, sin repetir, sin llevarse a sí mismo a ningún nivel (`composicion.circular`) y hasta
+10 niveles. Un artículo con existencias no puede pasar a kit (`composicion.kit_con_existencias`): antes hay que darles salida.
+
+- **Precios al día.** Al guardar un artículo se recalculan los compuestos que lo llevan, a cualquier nivel, y los que cambian quedan en su
+  histórico de precios. Las tarifas y las condiciones de cliente se aplican después, como en cualquier artículo.
+- **En los documentos de venta** la línea guarda lo que llevaba el kit al ponerlo (`linea.kit`, `KitDeLinea`): si mañana cambia, el pedido se
+  sirve y la factura se rectifica con lo que se vendió. El albarán, el ticket y la factura directa sacan los componentes con sus lotes, y la
+  anulación y la rectificativa los devuelven. Reposición y las existencias comprometidas cuentan los componentes. Con «Imprimir lo que
+  lleva», presupuesto, pedido, albarán, factura y ticket lo detallan debajo («6 ud · Aceite 1 l»).
+- **Carta de porte.** El kit va como un bulto si su ficha tiene peso y nada de lo que lleva es mercancía peligrosa; si no, va por componentes.
+- **La ficha** (pestaña Composición) enseña lo que cuesta, a cuánto se vende, el margen, cuántos se pueden servir o hacer con lo que hay, en qué
+  otros compuestos se usa el artículo y si ya existe otro con la misma lista, y propone el peso de sus componentes.
+
+Los compuestos que ya había quedan como «Se fabrica», que es como funcionaban. Migraciones `KitsYEscandallos`, `KitDeLinea` (Facturación) y
+`CantidadUnitariaPlan` (Producción). Pruebas: `ComposicionTests` y `CompuestosTests`.
 
 ### Variantes de artículo
 
@@ -346,7 +363,9 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `POST` | `/productos/{id}/baja` · `/reactivar` | permiso `producto.gestionar` | Da de baja o reactiva. |
 | `DELETE` | `/productos/{id}` | permiso `producto.gestionar` | Elimina si no se ha usado; si no, **409** `producto.en_uso`. |
 | `GET` · `PUT` · `DELETE` | `/productos/{id}/imagen` | JWT + empresa · permiso `producto.gestionar` | Imagen del artículo (`PUT` con `base64`). |
-| `GET` · `PUT` | `/productos/{id}/composicion` | JWT + empresa · permiso `producto.gestionar` | Lista de materiales y escandallo. |
+| `GET` · `PUT` | `/productos/{id}/composicion` | JWT + empresa · permiso `producto.gestionar` | Componentes, tipo de compuesto y sus reglas de precio, con el escandallo. |
+| `GET` | `/productos/{id}/usos` | JWT + empresa | En qué compuestos entra, a cualquier nivel. |
+| `POST` | `/productos/composiciones/iguales` | JWT + empresa | Compuestos con esos mismos componentes y cantidades. |
 | `GET` · `POST` | `/productos/{id}/variantes` | JWT + empresa · permiso `producto.gestionar` | Variantes del artículo. |
 | `GET` | `/productos/{id}/stock` | JWT + empresa | Histórico de movimientos de stock. |
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |

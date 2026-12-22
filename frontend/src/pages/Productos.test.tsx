@@ -248,9 +248,9 @@ describe("Ficha del artículo", () => {
     // El propio artículo no se ofrece como componente.
     expect(within(screen.getByLabelText("Componente 2")).queryByRole("option", { name: /Lote de formación/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Componente 2"), { target: { value: "p2" } });
-    expect(within(screen.getByRole("table", { name: "Composición" })).getByText(/27,25/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Cifras del compuesto")).getByText(/^27,25/)).toBeInTheDocument();
     guardar();
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p3/composicion", { componentes: [{ componenteId: "p1", cantidad: 2 }, { componenteId: "p2", cantidad: 1 }] }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p3/composicion", expect.objectContaining({ componentes: [{ componenteId: "p1", cantidad: 2, merma: 0, ajustePrecio: 0 }, { componenteId: "p2", cantidad: 1, merma: 0, ajustePrecio: 0 }], tipo: "Fabricacion" })));
   });
 
   it("si no se pudo leer la composición, guardar no la borra", async () => {
@@ -344,7 +344,7 @@ describe("Ficha del artículo", () => {
     await waitFor(() => expect(screen.getByLabelText("Componente 1")).toBeInTheDocument());
     guardar();
     await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({ nombre: "Lote de formación (copia)", referencia: null, codigosBarras: [] })));
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/composicion", { componentes: [{ componenteId: "p1", cantidad: 2 }] }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/composicion", expect.objectContaining({ componentes: [{ componenteId: "p1", cantidad: 2, merma: 0, ajustePrecio: 0 }] })));
   });
 
   it("sin permiso es de solo lectura: ni guardar, ni duplicar, ni dar de baja", async () => {

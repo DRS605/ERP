@@ -653,7 +653,7 @@ public sealed class MontajeArticulo
         var componentes = await _composicion.ObtenerComponentesAsync(c.ProductoId, ct).ConfigureAwait(false);
         if (componentes is null || componentes.Count == 0)
         {
-            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.no_compuesto", "El artículo no tiene lista de materiales (no es compuesto)."));
+            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.no_compuesto", "El artículo no se fabrica: no tiene lista de materiales o es un kit, que se vende por sus componentes."));
         }
 
         // 1) Consumir los componentes del almacén (sin guardar hasta validarlos todos).

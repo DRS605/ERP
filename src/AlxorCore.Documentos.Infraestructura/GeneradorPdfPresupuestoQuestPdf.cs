@@ -83,7 +83,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 
                         foreach (var linea in presupuesto.Lineas)
                         {
-                            tabla.Cell().Text(linea.Descripcion);
+                            PlantillaImpreso.EscribirDescripcion(tabla.Cell(), linea.Descripcion, linea.Kit, linea.Cantidad);
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
                             tabla.Cell().AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
                             if (hayDescuentos)

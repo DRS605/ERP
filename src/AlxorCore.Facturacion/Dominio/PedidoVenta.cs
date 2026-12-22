@@ -64,6 +64,14 @@ public sealed class LineaPedidoVenta
 
     public decimal CantidadFacturada { get; private set; }
 
+    /// <summary>Lo que llevaba el kit al pedirlo, si el artículo es un kit: es lo que se sirve.</summary>
+    public KitDeLinea? Kit { get; private set; }
+
+    internal void FijarKit(KitDeLinea? kit) => Kit = kit;
+
+    /// <summary>Lo que sale del almacén al servir esas unidades de la línea: el artículo o, si es un kit, sus componentes.</summary>
+    public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia(decimal unidades) => MercanciaDeLinea.De(ProductoId, Kit, unidades);
+
     /// <summary>Base imponible de la línea (con descuento aplicado).</summary>
     public decimal Base => Redondeo.Dos(Cantidad * PrecioUnitario * (1m - PorcentajeDescuento / 100m));
 
@@ -461,6 +469,16 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         }
 
         return Resultado.Ok(pedido);
+    }
+
+    /// <summary>Fija lo que lleva cada kit del pedido, por líneas (null = no es un kit).</summary>
+    public void EstablecerKits(IReadOnlyList<KitDeLinea?> kits)
+    {
+        ArgumentNullException.ThrowIfNull(kits);
+        foreach (var (linea, kit) in Lineas.Zip(kits))
+        {
+            linea.FijarKit(kit);
+        }
     }
 
     public Resultado Confirmar()

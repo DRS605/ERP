@@ -1,0 +1,32 @@
+namespace AlxorCore.Facturacion.Dominio;
+
+/// <summary>Un componente de un kit vendido.</summary>
+/// <param name="Cantidad">Por unidad del kit, en la unidad base del componente.</param>
+public sealed record ComponenteDeLinea(Guid ProductoId, string? Referencia, string Descripcion, decimal Cantidad, string Unidad)
+{
+    /// <summary>Lo que hace falta para esas unidades del kit, con los decimales de las existencias.</summary>
+    public decimal Para(decimal unidades) => Math.Round(Cantidad * unidades, 3, MidpointRounding.AwayFromZero);
+}
+
+/// <summary>
+/// Lo que llevaba un kit al ponerlo en la línea de un documento. Se guarda con ella: es lo que se sirve, se devuelve y se imprime
+/// aunque el kit cambie después en el catálogo, y pasa del presupuesto al pedido, al albarán y a la factura.
+/// </summary>
+/// <param name="Desglosar">Sus componentes se imprimen debajo de la línea.</param>
+public sealed record KitDeLinea(bool Desglosar, IReadOnlyList<ComponenteDeLinea> Componentes);
+
+/// <summary>Lo que sale del almacén por una línea de un documento de venta.</summary>
+public static class MercanciaDeLinea
+{
+    /// <summary>El artículo de la línea o, si es un kit, sus componentes. Nada si la línea no lleva artículo o no hay cantidad.</summary>
+    /// <param name="unidades">Cuántas unidades de la línea.</param>
+    public static IEnumerable<(Guid ProductoId, decimal Cantidad)> De(Guid? productoId, KitDeLinea? kit, decimal unidades)
+    {
+        if (productoId is not { } id || unidades <= 0m)
+        {
+            return [];
+        }
+
+        return kit is null ? [(id, unidades)] : kit.Componentes.Select(c => (c.ProductoId, Cantidad: c.Para(unidades))).Where(c => c.Cantidad > 0m);
+    }
+}

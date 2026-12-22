@@ -1,3 +1,4 @@
+import type { FilaComponente, ReglasComposicion, TipoComposicion } from "./composicion";
 import type { CaracteristicaEfectiva } from "./caracteristicas";
 import type { ValoresFamilia } from "./familias";
 import type { RegimenAdr } from "./peligrosas";
@@ -92,6 +93,8 @@ export interface Articulo {
   diasMinimosVida?: number | null;
   salidaLotes?: OrdenSalidaLote;
   esCompuesto: boolean;
+  /** De qué tipo, si es un compuesto. */
+  composicion?: TipoComposicion | null;
   productoPadreId: string | null;
   esPlantilla: boolean;
   variante: string;
@@ -181,22 +184,6 @@ export interface MovimientoStock {
   motivo: string | null;
 }
 
-export interface Componente {
-  componenteId: string;
-  nombre: string;
-  cantidad: number;
-  unidad: string;
-  costeUnitario: number;
-  costeLinea: number;
-}
-
-export interface Composicion {
-  productoId: string;
-  esCompuesto: boolean;
-  costeTotal: number;
-  componentes: Componente[];
-}
-
 /** Fila editable de una unidad del artículo: contiene `cantidad` de `en` (vacío = la unidad base). */
 export interface FilaUnidad {
   clave: string;
@@ -214,13 +201,6 @@ export interface FilaCodigo {
   unidad: string;
   principal: boolean;
   interno: boolean;
-}
-
-/** Fila editable de la composición (escandallo). */
-export interface FilaComponente {
-  clave: string;
-  componenteId: string;
-  cantidad: string;
 }
 
 export interface FormularioArticulo {
@@ -280,6 +260,8 @@ export interface FormularioArticulo {
   proveedorHabitualId: string;
   actividadNegocioId: string;
   componentes: FilaComponente[];
+  /** Qué hace el compuesto con sus componentes; sin ellos, no cuenta. */
+  reglas: ReglasComposicion;
 }
 
 let claves = 0;
@@ -289,6 +271,8 @@ export const nuevaClave = () => `f${++claves}`;
 const txt = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
 const txtSinCero = (n: number | null | undefined) => (n ? txt(n) : "");
 
+const SIN_REGLAS: ReglasComposicion = { tipo: "Fabricacion", precioSegun: false, ajuste: "", costeSegun: false, desglosar: false };
+
 export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
@@ -296,7 +280,7 @@ export function formularioVacio(): FormularioArticulo {
     volumen: "", unidadBulto: "", mercanciaPeligrosaId: "", adrNombreTecnico: "", adrRegimen: "Completo", adrCantidad: "", adrContaminante: false,
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
     stockInicial: "", loteInicial: "", caducidadInicial: "", stockMinimo: "", stockMaximo: "",
-    stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [],
+    stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [], reglas: SIN_REGLAS,
   };
 }
 
@@ -318,8 +302,8 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     stockMinimo: txtSinCero(a.stockMinimo), stockMaximo: txtSinCero(a.stockMaximo), stockSeguridad: txtSinCero(a.stockSeguridad),
     plazoEntregaDias: a.plazoEntregaDias ? String(a.plazoEntregaDias) : "", proveedorHabitualId: a.proveedorHabitualId ?? "",
     actividadNegocioId: a.actividadNegocioId ?? "",
-    // La composición se lee aparte (GET /productos/{id}/composicion) y se añade con filasComposicion.
-    componentes: [],
+    // La composición se lee aparte (GET /productos/{id}/composicion) y se añade con formularioComposicion.
+    componentes: [], reglas: SIN_REGLAS,
   };
 }
 
@@ -327,9 +311,6 @@ export function formularioDe(a: Articulo): FormularioArticulo {
 export function formularioCopia(a: Articulo): FormularioArticulo {
   return { ...formularioDe(a), referencia: "", codigosBarras: [], nombre: `${a.nombre} (copia)`.slice(0, 200) };
 }
-
-export const filasComposicion = (c: Composicion | null): FilaComponente[] =>
-  (c?.componentes ?? []).map((x) => ({ clave: nuevaClave(), componenteId: x.componenteId, cantidad: txt(x.cantidad) }));
 
 /** Error del formulario que indica la pestaña del campo a corregir. */
 export class ErrorArticulo extends Error {
@@ -339,11 +320,18 @@ export class ErrorArticulo extends Error {
   }
 }
 
+/** En las listas enseña existencias: las suyas o, si es un kit, los que se pueden servir con sus componentes. */
+export const llevaStock = (a: Pick<Articulo, "controlarStock" | "composicion">) => a.controlarStock || a.composicion === "Kit";
+
+/** No tiene existencias propias: es un servicio o un kit, que las tiene en sus componentes. */
+const sinStock = (f: Pick<FormularioArticulo, "clase" | "componentes" | "reglas">) =>
+  f.clase === "Servicio" || (f.reglas.tipo === "Kit" && f.componentes.some((c) => c.componenteId));
+
 /** El artículo se lleva por lote o por número de serie. */
-export const conLotes = (f: Pick<FormularioArticulo, "clase" | "controlarStock" | "seguimiento">) => f.clase !== "Servicio" && f.controlarStock && f.seguimiento !== "Ninguno";
+export const conLotes = (f: Pick<FormularioArticulo, "clase" | "controlarStock" | "seguimiento" | "componentes" | "reglas">) => !sinStock(f) && f.controlarStock && f.seguimiento !== "Ninguno";
 
 /** Lee un número del formulario: vacío → null; mal escrito → error en su pestaña. */
-function numero(texto: string, campo: string, pestana: string, opciones: { entero?: boolean; negativo?: boolean } = {}): number | null {
+export function numero(texto: string, campo: string, pestana: string, opciones: { entero?: boolean; negativo?: boolean } = {}): number | null {
   if (!texto.trim()) return null;
   const n = numeroDeTexto(texto);
   if (n === null || (opciones.entero && !Number.isInteger(n)) || (!opciones.negativo && n < 0)) {
@@ -527,15 +515,15 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     codigosBarras: cuerpoCodigos(f),
     marca: f.marca.trim() || null,
     fabricante: f.fabricante.trim() || null,
-    controlarStock: f.clase === "Servicio" ? false : f.controlarStock,
-    seguimiento: f.clase === "Servicio" ? "Ninguno" : f.seguimiento,
+    controlarStock: sinStock(f) ? false : f.controlarStock,
+    seguimiento: sinStock(f) ? "Ninguno" : f.seguimiento,
     // Sin lote ni número de serie, la API no guarda ninguna de estas reglas.
     vidaUtilDias: conLotes(f) ? numero(f.vidaUtilDias, "Vida útil", "almacen", { negativo: false, entero: true }) : null,
     diasMinimosVida: conLotes(f) ? numero(f.diasMinimosVida, "Días mínimos al servir", "almacen", { negativo: false, entero: true }) : null,
     salidaLotes: conLotes(f) ? f.salidaLotes : "Caducidad",
     proveedorHabitualId: f.proveedorHabitualId || null,
     actividadNegocioId: f.actividadNegocioId || null,
-    stockInicial: numero(f.stockInicial, "Stock inicial", "almacen", { negativo: false }) ?? 0,
+    stockInicial: sinStock(f) ? 0 : numero(f.stockInicial, "Stock inicial", "almacen", { negativo: false }) ?? 0,
     loteInicial: conLotes(f) ? f.loteInicial.trim() || null : null,
     caducidadInicial: conLotes(f) && f.loteInicial.trim() ? f.caducidadInicial || null : null,
   };
@@ -552,27 +540,6 @@ export function cuerpoNiveles(f: FormularioArticulo) {
     stockSeguridad: numero(f.stockSeguridad, "Stock de seguridad", "almacen") ?? 0,
     plazoEntregaDias: numero(f.plazoEntregaDias, "Plazo de entrega", "almacen", { entero: true }) ?? 0,
   };
-}
-
-/** Composición (PUT /productos/{id}/composicion). Las filas sin componente se descartan; vacía, la quita. */
-export function cuerpoComposicion(f: FormularioArticulo) {
-  const filas = f.componentes.filter((c) => c.componenteId);
-  if (new Set(filas.map((c) => c.componenteId)).size !== filas.length) {
-    throw new ErrorArticulo("Un componente aparece dos veces en la composición: suma las cantidades en una sola línea.", "composicion");
-  }
-  return {
-    componentes: filas.map((c) => {
-      const cantidad = numero(c.cantidad, "Cantidad del componente", "composicion") ?? 0;
-      if (cantidad <= 0) throw new ErrorArticulo("La cantidad de cada componente tiene que ser mayor que cero.", "composicion");
-      return { componenteId: c.componenteId, cantidad };
-    }),
-  };
-}
-
-/** ¿Ha cambiado la composición respecto a la leída? (en un alta no hay ninguna leída). */
-export function cambiaComposicion(leida: Composicion | null, f: FormularioArticulo): boolean {
-  const firma = (l: { componenteId: string; cantidad: number }[]) => l.map((c) => `${c.componenteId}:${c.cantidad}`).sort().join("|");
-  return firma(leida?.componentes ?? []) !== firma(cuerpoComposicion(f).componentes);
 }
 
 /** ¿Han cambiado los niveles respecto a la ficha leída? (para no llamar a la API sin necesidad). */
@@ -601,7 +568,7 @@ export function sinIva(pvp: number, porcentaje: number): number {
 /** Pestaña en la que está el error que devuelve la API, por su texto. */
 export function pestanaArticulo(mensaje: string): string {
   const m = mensaje.toLowerCase();
-  if (/componente|composición/.test(m)) return "composicion";
+  if (/componente|composición|\bkit\b|merma/.test(m)) return "composicion";
   if (/peligrosa|\bun \d{4}\b/.test(m)) return "unidades";
   if (/stock inicial|vida útil|días mínimos|lote/.test(m)) return "almacen";
   if (/tipo de iva|recargo/.test(m)) return "fiscal";

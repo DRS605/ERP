@@ -1,17 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
-  cambiaComposicion, cambianNiveles, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
-  filasComposicion, formularioCopia, formularioDe, formularioVacio, margen, pestanaArticulo, sinIva, type Composicion,
+  cambianNiveles, conIva, cuerpoArticulo, cuerpoNiveles, formularioCopia, formularioDe, formularioVacio, margen, pestanaArticulo, sinIva,
 } from "./articulos";
 import { ARTICULO } from "./articulos.fixture";
 
-const COMPOSICION: Composicion = {
-  productoId: "p9", esCompuesto: true, costeTotal: 26.4,
-  componentes: [{ componenteId: "p1", nombre: "Libro técnico", cantidad: 2.5, unidad: "ud", costeUnitario: 13.2, costeLinea: 33 }],
-};
-
 describe("lib/articulos", () => {
-  it("guardar una ficha sin tocarla devuelve los mismos datos y no pide reposición ni composición", () => {
+  it("guardar una ficha sin tocarla devuelve los mismos datos y no pide reposición", () => {
     const f = formularioDe(ARTICULO);
     const cuerpo = cuerpoArticulo(f) as Record<string, unknown>;
     // Las unidades y los códigos van sin lo que calcula la API (factor, peso bruto, tipo).
@@ -25,7 +19,6 @@ describe("lib/articulos", () => {
     const transporte = { volumen: 1.25, unidadBulto: "caja", mercanciaPeligrosaId: "m1", adrNombreTecnico: "cobre", adrRegimen: "CantidadLimitada" as const, adrCantidad: 0.75, adrContaminante: true };
     expect(cuerpoArticulo(formularioDe({ ...ARTICULO, ...transporte }))).toMatchObject(transporte);
     expect(cambianNiveles(ARTICULO, f)).toBe(false);
-    expect(cambiaComposicion(COMPOSICION, { ...f, componentes: filasComposicion(COMPOSICION) })).toBe(false);
   });
 
   it("un servicio no lleva stock ni trazabilidad y su naturaleza fiscal es la de servicio", () => {
@@ -43,15 +36,6 @@ describe("lib/articulos", () => {
     const c = formularioCopia(ARTICULO);
     expect(c).toMatchObject({ nombre: "Libro técnico (copia)", referencia: "", codigosBarras: [], precioUnitario: "24,5", stockMinimo: "20" });
     expect(c.unidades).toHaveLength(1);
-  });
-
-  it("la composición exige cantidades positivas y componentes sin repetir, y descarta las filas vacías", () => {
-    const con = (...l: [string, string][]) => ({ ...formularioVacio(), componentes: l.map(([componenteId, cantidad], i) => ({ clave: `c${i}`, componenteId, cantidad })) });
-    expect(cuerpoComposicion(con(["p1", "2,5"], ["", "1"]))).toEqual({ componentes: [{ componenteId: "p1", cantidad: 2.5 }] });
-    expect(() => cuerpoComposicion(con(["p1", "0"]))).toThrow("mayor que cero");
-    expect(() => cuerpoComposicion(con(["p1", "1"], ["p1", "2"]))).toThrow("dos veces");
-    expect(cambiaComposicion(COMPOSICION, con())).toBe(true);
-    expect(cambiaComposicion(null, con())).toBe(false);
   });
 
   it("rechaza números mal escritos y máximos menores que el mínimo", () => {

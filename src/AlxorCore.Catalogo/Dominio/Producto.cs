@@ -60,28 +60,73 @@ public enum SeguimientoArticulo
 /// <summary>Se ha creado un producto.</summary>
 public sealed record ProductoCreado(Guid ProductoId, Guid GrupoId, DateTimeOffset OcurridoEn) : IEventoDominio;
 
+/// <summary>Para qué sirve la composición de un artículo.</summary>
+public enum TipoComposicion
+{
+    /// <summary>Se fabrica o se confecciona: gasta sus componentes al fabricarlo y tiene existencias propias.</summary>
+    Fabricacion = 1,
+
+    /// <summary>Se vende junto pero no existe como tal en el almacén: al venderlo salen sus componentes.</summary>
+    Kit = 2,
+}
+
+/// <summary>Un componente al definir la composición de un artículo.</summary>
+/// <param name="Cantidad">Por unidad del compuesto, en la unidad base del componente.</param>
+/// <param name="Merma">Lo que se gasta de más al fabricar, en % de la cantidad.</param>
+/// <param name="AjustePrecio">Lo que sube o baja su precio dentro del compuesto, en %.</param>
+public sealed record ComponenteNuevo(Guid ComponenteId, decimal Cantidad, decimal Merma = 0m, decimal AjustePrecio = 0m);
+
+/// <summary>Cómo se comporta un artículo compuesto.</summary>
+/// <param name="PrecioSegunComponentes">Su precio de venta es la suma de los de sus componentes, con <paramref name="AjustePrecio"/>.</param>
+/// <param name="AjustePrecio">Lo que sube o baja esa suma, en %.</param>
+/// <param name="CosteSegunComponentes">Su precio de compra es lo que cuestan sus componentes. En un kit, siempre.</param>
+/// <param name="DesglosarEnDocumentos">En los documentos de venta, debajo de la línea se imprimen sus componentes.</param>
+public sealed record ReglasComposicion(TipoComposicion Tipo = TipoComposicion.Fabricacion, bool PrecioSegunComponentes = false, decimal AjustePrecio = 0m,
+    bool CosteSegunComponentes = false, bool DesglosarEnDocumentos = false);
+
+/// <summary>Lo que cuesta y a cuánto se vende una unidad de un componente.</summary>
+public sealed record ValorComponente(decimal PrecioVenta, decimal PrecioCompra);
+
 /// <summary>
 /// Componente de la lista de materiales de un artículo compuesto: qué artículo entra y en qué
-/// cantidad (en la unidad base del componente) para fabricar una unidad del compuesto.
+/// cantidad (en la unidad base del componente) en una unidad del compuesto.
 /// </summary>
 public sealed class ComponenteArticulo
 {
     private ComponenteArticulo() { }
 
-    internal ComponenteArticulo(Guid id, Guid componenteId, decimal cantidad)
+    internal ComponenteArticulo(Guid id, int orden, ComponenteNuevo datos)
     {
         Id = id;
-        ComponenteId = componenteId;
-        Cantidad = cantidad;
+        Orden = orden;
+        ComponenteId = datos.ComponenteId;
+        Cantidad = RedondearCantidad(datos.Cantidad);
+        Merma = Redondeo.Dos(datos.Merma);
+        AjustePrecio = Redondeo.Dos(datos.AjustePrecio);
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto en la lista (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     /// <summary>Artículo que actúa como componente.</summary>
     public Guid ComponenteId { get; private set; }
 
     /// <summary>Cantidad de componente (en su unidad base) por unidad del artículo compuesto.</summary>
     public decimal Cantidad { get; private set; }
+
+    /// <summary>Lo que se gasta de más al fabricar, en % de la cantidad.</summary>
+    public decimal Merma { get; private set; }
+
+    /// <summary>Lo que sube o baja su precio de venta dentro del compuesto, en %.</summary>
+    public decimal AjustePrecio { get; private set; }
+
+    /// <summary>Lo que hay que gastar para una unidad del compuesto: la cantidad y su merma.</summary>
+    public decimal CantidadConMerma => RedondearCantidad(Cantidad * (1m + (Merma / 100m)));
+
+    /// <summary>Con seis decimales: la dosis de un componente puede ser muy pequeña.</summary>
+    internal static decimal RedondearCantidad(decimal cantidad) => Math.Round(cantidad, 6, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>Criterio para elegir el mejor proveedor de un artículo en la reposición.</summary>
@@ -404,37 +449,81 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>El artículo requiere indicar lote o número de serie en sus movimientos de stock.</summary>
     public bool RequiereLoteOSerie => Seguimiento != SeguimientoArticulo.Ninguno;
 
-    /// <summary>El artículo se fabrica a partir de otros (tiene lista de materiales).</summary>
+    /// <summary>El artículo se compone de otros (tiene lista de materiales).</summary>
     public bool EsCompuesto { get; private set; }
 
-    /// <summary>Lista de materiales (componentes) del artículo compuesto.</summary>
-    public IReadOnlyList<ComponenteArticulo> Componentes => _componentes;
+    /// <summary>Lista de materiales (componentes) del artículo compuesto, en su orden.</summary>
+    public IReadOnlyList<ComponenteArticulo> Componentes => _componentes.OrderBy(c => c.Orden).ToList();
+
+    /// <summary>Para qué sirve su composición. Sin componentes, no significa nada.</summary>
+    public TipoComposicion Composicion { get; private set; } = TipoComposicion.Fabricacion;
+
+    /// <summary>Se vende como un artículo, pero lo que sale del almacén son sus componentes.</summary>
+    public bool EsKit => EsCompuesto && Composicion == TipoComposicion.Kit;
+
+    /// <summary>Su precio de venta es la suma de los de sus componentes, con <see cref="AjustePrecioComponentes"/>.</summary>
+    public bool PrecioSegunComponentes { get; private set; }
+
+    /// <summary>Lo que sube o baja la suma de los precios de sus componentes, en %.</summary>
+    public decimal AjustePrecioComponentes { get; private set; }
+
+    /// <summary>Su precio de compra es lo que cuestan sus componentes, con su merma.</summary>
+    public bool CosteSegunComponentes { get; private set; }
+
+    /// <summary>En los documentos de venta, debajo de la línea se imprimen sus componentes.</summary>
+    public bool DesglosarEnDocumentos { get; private set; }
 
     /// <summary>
-    /// Define la lista de materiales del artículo (lo convierte en compuesto). Cada componente es
-    /// otro artículo con una cantidad &gt; 0; no puede incluirse a sí mismo.
+    /// Define la lista de materiales del artículo (lo convierte en compuesto) y cómo se comporta. Cada componente es otro artículo con
+    /// una cantidad &gt; 0; no puede incluirse a sí mismo. Un kit no tiene existencias propias: deja de llevar control de stock.
     /// </summary>
-    public Resultado DefinirComposicion(IReadOnlyList<(Guid ComponenteId, decimal Cantidad)> componentes, IReloj reloj)
+    public Resultado DefinirComposicion(IReadOnlyList<ComponenteNuevo> componentes, ReglasComposicion reglas, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(componentes);
+        ArgumentNullException.ThrowIfNull(reglas);
 
         if (componentes.Count == 0)
         {
             return Resultado.Fallo(Error.Validacion("composicion.vacia", "Un artículo compuesto necesita al menos un componente."));
         }
 
-        foreach (var (componenteId, cantidad) in componentes)
+        if (!Enum.IsDefined(reglas.Tipo))
         {
-            if (componenteId == Id)
+            return Resultado.Fallo(Error.Validacion("composicion.tipo", "Indica si el artículo se fabrica o es un kit."));
+        }
+
+        foreach (var c in componentes)
+        {
+            if (c.ComponenteId == Id)
             {
                 return Resultado.Fallo(Error.Validacion("composicion.autorreferencia", "Un artículo no puede ser componente de sí mismo."));
             }
 
-            if (cantidad <= 0m)
+            if (ComponenteArticulo.RedondearCantidad(c.Cantidad) <= 0m)
             {
                 return Resultado.Fallo(Error.Validacion("composicion.cantidad", "La cantidad de cada componente debe ser mayor que cero."));
             }
+
+            if (c.Merma is < 0m or > 1000m)
+            {
+                return Resultado.Fallo(Error.Validacion("composicion.merma", "La merma de un componente va de 0 a 1000 %."));
+            }
+
+            if (c.Merma > 0m && reglas.Tipo == TipoComposicion.Kit)
+            {
+                return Resultado.Fallo(Error.Validacion("composicion.merma_kit", "Un kit no se fabrica: sus componentes no tienen merma."));
+            }
+
+            if (!AjusteValido(c.AjustePrecio))
+            {
+                return Resultado.Fallo(ErrorAjuste());
+            }
+        }
+
+        if (!AjusteValido(reglas.AjustePrecio))
+        {
+            return Resultado.Fallo(ErrorAjuste());
         }
 
         if (componentes.Select(c => c.ComponenteId).Distinct().Count() != componentes.Count)
@@ -443,28 +532,80 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         }
 
         _componentes.Clear();
-        foreach (var (componenteId, cantidad) in componentes)
+        foreach (var c in componentes)
         {
-            _componentes.Add(new ComponenteArticulo(Guid.NewGuid(), componenteId, cantidad));
+            _componentes.Add(new ComponenteArticulo(Guid.NewGuid(), _componentes.Count + 1, c));
         }
 
         EsCompuesto = true;
+        Composicion = reglas.Tipo;
+        PrecioSegunComponentes = reglas.PrecioSegunComponentes;
+        AjustePrecioComponentes = reglas.PrecioSegunComponentes ? Redondeo.Dos(reglas.AjustePrecio) : 0m;
+        CosteSegunComponentes = EsKit || reglas.CosteSegunComponentes;
+        DesglosarEnDocumentos = reglas.DesglosarEnDocumentos;
+        SinExistenciasSiEsKit();
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
 
-    /// <summary>Elimina la lista de materiales (deja de ser compuesto).</summary>
+    private static bool AjusteValido(decimal ajuste) => ajuste is >= -100m and <= 1000m;
+
+    private static Error ErrorAjuste() => Error.Validacion("composicion.ajuste", "El ajuste del precio va de −100 a 1000 %.");
+
+    // Lo que se guarda en el almacén son sus componentes.
+    private void SinExistenciasSiEsKit()
+    {
+        if (EsKit)
+        {
+            ControlarStock = false;
+            Seguimiento = SeguimientoArticulo.Ninguno;
+        }
+    }
+
+    /// <summary>Elimina la lista de materiales (deja de ser compuesto). Los precios se quedan como estaban.</summary>
     public void QuitarComposicion(IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         _componentes.Clear();
         EsCompuesto = false;
+        Composicion = TipoComposicion.Fabricacion;
+        PrecioSegunComponentes = false;
+        AjustePrecioComponentes = 0m;
+        CosteSegunComponentes = false;
+        DesglosarEnDocumentos = false;
         ActualizadoEn = reloj.AhoraUtc;
     }
 
-    /// <summary>Explosiona la lista de materiales: componentes y cantidades necesarias para fabricar <paramref name="cantidad"/> unidades.</summary>
-    public IReadOnlyList<(Guid ComponenteId, decimal Cantidad)> Explosionar(decimal cantidad) =>
-        _componentes.Select(c => (c.ComponenteId, Math.Round(c.Cantidad * cantidad, 3, MidpointRounding.AwayFromZero))).ToList();
+    /// <summary>La suma de los precios de venta de sus componentes, cada uno con su ajuste y sin el del compuesto.</summary>
+    public decimal PrecioDeComponentes(IReadOnlyDictionary<Guid, ValorComponente> valores)
+    {
+        ArgumentNullException.ThrowIfNull(valores);
+        return _componentes.Sum(c => (valores.GetValueOrDefault(c.ComponenteId)?.PrecioVenta ?? 0m) * c.Cantidad * (1m + (c.AjustePrecio / 100m)));
+    }
+
+    /// <summary>Lo que cuestan sus componentes, con su merma.</summary>
+    public decimal CosteDeComponentes(IReadOnlyDictionary<Guid, ValorComponente> valores)
+    {
+        ArgumentNullException.ThrowIfNull(valores);
+        return _componentes.Sum(c => (valores.GetValueOrDefault(c.ComponenteId)?.PrecioCompra ?? 0m) * c.CantidadConMerma);
+    }
+
+    /// <summary>Pone el precio de venta y el de compra que salen de sus componentes, si son los que manda su composición. Devuelve si alguno era otro.</summary>
+    public bool RecalcularSegunComponentes(IReadOnlyDictionary<Guid, ValorComponente> valores, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var venta = PrecioSegunComponentes ? Redondeo.Precio(PrecioDeComponentes(valores) * (1m + (AjustePrecioComponentes / 100m))) : PrecioUnitario;
+        var compra = CosteSegunComponentes ? Redondeo.Precio(CosteDeComponentes(valores)) : PrecioCompra;
+        if (venta == PrecioUnitario && compra == PrecioCompra)
+        {
+            return false;
+        }
+
+        PrecioUnitario = venta;
+        PrecioCompra = compra;
+        ActualizadoEn = reloj.AhoraUtc;
+        return true;
+    }
 
     /// <summary>Artículo «plantilla» del que este es variante (null si no lo es).</summary>
     public Guid? ProductoPadreId { get; private set; }
@@ -750,23 +891,25 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         Referencia = codigo ?? Referencia;
         Nombre = nombre!.Trim();
         Tipo = tipo;
-        PrecioUnitario = Redondeo.Precio(precioUnitario);
-        PrecioCompra = Redondeo.Precio(precioCompra);
+        // Lo que sale de sus componentes no se escribe a mano.
+        PrecioUnitario = PrecioSegunComponentes ? PrecioUnitario : Redondeo.Precio(precioUnitario);
+        PrecioCompra = CosteSegunComponentes ? PrecioCompra : Redondeo.Precio(precioCompra);
         ProveedorHabitualId = proveedorHabitualId;
         ControlarStock = controlarStock;
         CodigoIva = codigoIva!;
         Seguimiento = seguimiento;
+        SinExistenciasSiEsKit();
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
 
-    /// <summary>Cambia solo el precio de compra de la ficha, por unidad base. Devuelve si era otro.</summary>
+    /// <summary>Cambia solo el precio de compra de la ficha, por unidad base. Devuelve si era otro; el que sale de sus componentes no se cambia.</summary>
     public bool CambiarPrecioCompra(decimal precioCompra, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentOutOfRangeException.ThrowIfNegative(precioCompra);
         var nuevo = Redondeo.Precio(precioCompra);
-        if (nuevo == PrecioCompra)
+        if (nuevo == PrecioCompra || CosteSegunComponentes)
         {
             return false;
         }

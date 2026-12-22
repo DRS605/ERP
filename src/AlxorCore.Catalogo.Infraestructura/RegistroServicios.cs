@@ -26,7 +26,8 @@ public static class RegistroServicios
                     npgsql.MigrationsHistoryTable("__historial_migraciones", CatalogoDbContext.Esquema))
                 .AddInterceptors(sp.GetRequiredService<InterceptorEmpresa>()));
 
-        servicios.AddScoped<IUnidadDeTrabajoCatalogo>(sp => sp.GetRequiredService<CatalogoDbContext>());
+        servicios.AddScoped<RecalculoDeCompuestos>();
+        servicios.AddScoped<IUnidadDeTrabajoCatalogo, UnidadDeTrabajoCatalogo>();
         servicios.AddScoped<RepositorioProductos>();
         servicios.AddScoped<IRepositorioProductos>(sp => sp.GetRequiredService<RepositorioProductos>());
         servicios.AddScoped<IConsultaProductos>(sp => sp.GetRequiredService<RepositorioProductos>());
@@ -91,6 +92,7 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerProducto>();
         servicios.AddScoped<DefinirComposicion>();
         servicios.AddScoped<ObtenerComposicion>();
+        servicios.AddScoped<UsosDeComponente>();
         servicios.AddScoped<CrearVariante>();
         servicios.AddScoped<BajasArticulos>();
         servicios.AddScoped<ImagenesArticulo>();

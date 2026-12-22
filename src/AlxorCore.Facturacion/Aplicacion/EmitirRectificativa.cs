@@ -121,7 +121,10 @@ public sealed class EmitirRectificativa
 
         // Una línea sin precio lleva el que le tocaba al cliente el día de la original; corregir el precio es justo a lo que viene.
         var venta = _lineasDeVenta.Venta(original.ClienteId, original.FechaEmision, aMano: false);
-        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, recargoEquivalencia: recargoEquivalencia, ct: ct).ConfigureAwait(false);
+        // Un kit de la original lleva lo que llevaba entonces: es lo que se devuelve.
+        var kits = original.Lineas.Where(l => l.Kit is not null).GroupBy(l => l.ProductoId!.Value).ToDictionary(g => g.Key, g => g.First().Kit);
+        var lineas = comando.Lineas.Select(l => l.ProductoId is { } id && kits.TryGetValue(id, out var kit) ? l with { Kit = kit } : l).ToList();
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, lineas, venta, recargoEquivalencia: recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
@@ -213,8 +216,9 @@ public sealed class EmitirRectificativa
         // Como al emitir: solo cuentan las líneas que venden mercancía de un artículo (no los abonos).
         static Dictionary<Guid, decimal> Cantidades(Factura f) => f.Lineas
             .Where(l => l.EsVentaDeMercancia)
-            .GroupBy(l => l.ProductoId!.Value)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
+            .SelectMany(l => MercanciaDeLinea.De(l.ProductoId, l.Kit, l.Cantidad))
+            .GroupBy(m => m.ProductoId)
+            .ToDictionary(g => g.Key, g => g.Sum(m => m.Cantidad));
 
         var nuevas = Cantidades(r);
         var antiguas = Cantidades(original);

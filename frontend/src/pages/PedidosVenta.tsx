@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { DesgloseKit, type KitDeLinea } from "../components/DesgloseKit";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
@@ -21,6 +22,7 @@ interface LineaDet {
   cantidadServida: number;
   cantidadFacturada: number;
   pendienteServir: number;
+  kit?: KitDeLinea | null;
 }
 interface FacturaEnlazada {
   id: string;
@@ -166,7 +168,7 @@ export function PedidosVenta() {
             <tbody>
               {detalle.lineas.map((l) => (
                 <tr key={l.id} style={{ borderBottom: "1px solid var(--line)" }}>
-                  <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
+                  <td style={{ padding: "8px 6px" }}>{l.descripcion}<DesgloseKit kit={l.kit} unidades={l.cantidad} /></td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadServida)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadFacturada)}</td>
