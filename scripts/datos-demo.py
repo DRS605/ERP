@@ -442,7 +442,7 @@ def main():
     anio = date.today().year
     mes_actual = date.today().month
 
-    # 6b) Tarifas de venta: la de por defecto, con el IVA incluido y una oferta este mes; la de mayorista, por cajas y por
+    # 6b) Tarifas de venta: la de por defecto, con el IVA incluido, una oferta este mes y la subida de enero; la de mayorista, por cajas y por
     #     cantidad, con descuento en los libros y en todo lo demás, y sus precios del año que viene ya puestos; y otra en dólares.
     print("Tarifas")
     fin_mes = (date(anio + mes_actual // 12, mes_actual % 12 + 1, 1) - timedelta(days=1)).isoformat()
@@ -452,6 +452,8 @@ def main():
                                       "esDefecto": True, "preciosConIva": True})["id"]
     poner(pvp, [{"precio": 14.95}], productoId=camiseta)
     poner(pvp, [{"precio": 24.95}, {"precio": 24.95, "descuento": 15, "desde": f"{anio}-{mes_actual:02d}-01", "hasta": fin_mes}], productoId=productos["LIBRO"])
+    llamar("POST", f"/tarifas/{pvp}/calcular", {"partida": "Suyo", "modo": "Porcentaje", "valor": 3, "desde": f"{anio + 1}-01-01", "multiplo": 1, "menos": 0.05, "haciaArriba": True,
+                                                "previsualizar": False})
     mayorista = llamar("POST", "/tarifas", {"codigo": "MAY", "nombre": "Mayorista", "descripcion": "Clientes que compran por volumen.", "permiteCambiarPrecio": False})["id"]
     poner(mayorista, [{"descuento": 5}])
     poner(mayorista, [{"descuento": 12}, {"descuento": 15, "cantidadDesde": 25}], familiaId=familias["libros"])
@@ -461,7 +463,7 @@ def main():
     exportacion = llamar("POST", "/tarifas", {"codigo": "USD", "nombre": "Exportación", "descripcion": "Ventas en dólares.", "divisa": "USD"})["id"]
     poner(exportacion, [{"precio": 27.5}], productoId=productos["LIBRO"])
     llamar("PUT", f"/clientes/{clientes[2]}", {"tarifaId": mayorista})
-    paso("3 tarifas de venta: la de por defecto, con IVA y una oferta hasta fin de mes; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dólares")
+    paso("3 tarifas de venta: la de por defecto, con IVA, una oferta hasta fin de mes y un 3 % más desde enero; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dólares")
     # Precios especiales: los de Talleres Ebro se aplican antes que su tarifa (el papel, a un precio cerrado; en libros, un 3 % más
     # de descuento, que se suma al de mayorista). La hostelería tiene un 4 % en todo.
     especiales = {"clienteId": clientes[2], "soloEmpresa": False}

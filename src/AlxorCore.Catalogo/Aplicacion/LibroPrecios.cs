@@ -87,6 +87,30 @@ public sealed class LibroPrecios
     }
 
     /// <summary>
+    /// Los precios de un artículo por cantidad: el de la primera unidad y el de cada cantidad (en unidades base) desde la que cambia, de
+    /// menor a mayor.
+    /// </summary>
+    public IReadOnlyList<(decimal Desde, PrecioVentaResuelto Precio)> Escala(ProductoDto articulo)
+    {
+        ArgumentNullException.ThrowIfNull(articulo);
+        var cortes = _especiales.Concat(_hojas).SelectMany(h => h.Candidatas(articulo, _padreDeFamilia))
+            .SelectMany(l => l.ListaDe(_dia).Select(p => p.CantidadDesde * Factor(l, articulo)));
+        var escala = new List<(decimal Desde, PrecioVentaResuelto Precio)>();
+        foreach (var corte in cortes.Append(0m).Distinct().Order())
+        {
+            var precio = Precio(articulo, corte);
+            if (escala.Count == 0 || Distinto(escala[^1].Precio, precio))
+            {
+                escala.Add((corte, precio));
+            }
+        }
+
+        return escala;
+    }
+
+    private static bool Distinto(PrecioVentaResuelto a, PrecioVentaResuelto b) => a.Precio != b.Precio || a.Descuento != b.Descuento || a.TarifaId != b.TarifaId || a.FaltaCambio != b.FaltaCambio;
+
+    /// <summary>
     /// El precio de una unidad base con un precio especial. Uno fijo sale tal cual; un descuento, un recargo o un importe se aplican
     /// sobre el precio de las tarifas a esa cantidad. Null si hace falta un tipo de cambio que no hay.
     /// </summary>

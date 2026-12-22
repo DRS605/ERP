@@ -1655,7 +1655,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   podían crear, se abren y se cambian. Periódicas con precio fijo o según tarifa en cada emisión. Punto de venta con cliente. De paso: el
   presupuesto perdía el artículo de sus líneas al corregirlo en la interfaz clásica, y el detalle del pedido no decía el descuento.
   Migración `PrecioLineaSeisDecimales`. Ver `docs/modulos/tarifas.md`.
-- Siguiente: A6c recálculo, modificación en bloque y tarifa impresa · A7 logística, lotes y almacén · A8 informes y procesos masivos.
+- **A6c1 Calcular e importar precios de venta** ✅ — poner precio a muchos artículos a la vez en una tarifa, o en los precios especiales de un cliente
+  o de un tipo: desde el que tienen, la ficha, otra tarifa, el coste de la ficha, el medio o el de la última entrada, con un porcentaje, un
+  importe, un descuento, un margen o el objetivo de cada familia, y con redondeo comercial (,95 y ,99). Lectura de los precios de un Excel o
+  CSV. Las dos enseñan antes cómo quedan, y el histórico dice cómo se calculó cada uno. Las variantes que parten de lo mismo llevan un solo
+  precio. De paso: los botones de un diálogo largo están siempre a la vista. Migración `DetalleCambioPrecio`. Ver `docs/modulos/tarifas.md`.
+- Siguiente: A6c2 tarifa impresa, general y por cliente, e informe de cambios de precio · A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

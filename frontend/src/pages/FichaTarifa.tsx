@@ -204,7 +204,8 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
             id: "precios", titulo: `Precios${cuantos(lineas?.length ?? editando.numeroLineas)}`,
             contenido: errorLineas ? <p className="ayuda-error" role="alert">{errorLineas}</p> : !lineas ? <p className="vacio-ficha">Cargando…</p> : (
               <TablaPrecios tarifa={editando} lineas={lineas} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo} donde="la tarifa"
-                poner={(datos) => api.put<LineaPrecios>(`/tarifas/${editando.id}/precios`, datos)} exportarComo={`tarifa-${editando.codigo ?? editando.nombre}`}
+                poner={(datos) => api.put<LineaPrecios>(`/tarifas/${editando.id}/precios`, datos)} calcular={(c) => api.post(`/tarifas/${editando.id}/calcular`, c)}
+                importar={(fichero) => api.post(`/tarifas/${editando.id}/importar`, fichero)} exportarComo={`tarifa-${editando.codigo ?? editando.nombre}`}
                 vacio="No tiene precios: se vende al de la ficha de cada artículo." onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }} />
             ),
           },

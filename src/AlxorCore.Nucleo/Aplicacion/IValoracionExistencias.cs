@@ -14,4 +14,10 @@ public sealed record ExistenciaValorada(
 public interface IValoracionExistencias
 {
     Task<(MetodoValoracion Metodo, IReadOnlyList<ExistenciaValorada> Existencias)> ValorarAsync(Guid empresaId, DateOnly fecha, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lo que cuesta hoy una unidad de cada artículo según sus entradas en el almacén, con el método que se diga (la última compra, el
+    /// medio…). No salen los que nunca han entrado con un coste.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> CostesAsync(Guid empresaId, MetodoValoracion metodo, CancellationToken ct = default);
 }

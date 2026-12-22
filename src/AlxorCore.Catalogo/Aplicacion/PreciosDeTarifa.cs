@@ -43,7 +43,8 @@ public sealed record ArticuloEnTarifaDto(Guid TarifaId, string Tarifa, string? C
 /// <summary>Un cambio de precio del histórico.</summary>
 /// <param name="Anterior">Null = no lo había: se puso.</param>
 /// <param name="Nuevo">Null = se quitó.</param>
-public sealed record CambioPrecioDto(DateTimeOffset RegistradoEn, string? Usuario, ProcesoPrecio Proceso, AmbitoPrecio Ambito, Guid? ProductoId, Guid? FamiliaId, string Nombre, string? Codigo,
+/// <param name="Detalle">Cómo se calculó o de qué fichero salió.</param>
+public sealed record CambioPrecioDto(DateTimeOffset RegistradoEn, string? Usuario, ProcesoPrecio Proceso, string? Detalle, AmbitoPrecio Ambito, Guid? ProductoId, Guid? FamiliaId, string Nombre, string? Codigo,
     DateOnly? Desde, DateOnly? Hasta, decimal CantidadDesde, PrecioRegistradoDto? Anterior, PrecioRegistradoDto? Nuevo);
 
 /// <summary>Un precio tal como estaba en el histórico.</summary>
@@ -246,7 +247,7 @@ public sealed class PreciosDeTarifa
         {
             var articulo = c.ProductoId is { } p ? articulos.GetValueOrDefault(p) : null;
             var ambito = c.ProductoId is not null ? AmbitoPrecio.Articulo : c.FamiliaId is not null ? AmbitoPrecio.Familia : AmbitoPrecio.Todos;
-            return new CambioPrecioDto(c.RegistradoEn, c.Usuario, c.Proceso, ambito, c.ProductoId, c.FamiliaId, Nombre(ambito, articulo?.Nombre, c.FamiliaId, familias), articulo?.Referencia, c.Desde, c.Hasta,
+            return new CambioPrecioDto(c.RegistradoEn, c.Usuario, c.Proceso, c.Detalle, ambito, c.ProductoId, c.FamiliaId, Nombre(ambito, articulo?.Nombre, c.FamiliaId, familias), articulo?.Referencia, c.Desde, c.Hasta,
                 c.CantidadDesde,
                 c.DescuentoAnterior is { } da ? new PrecioRegistradoDto(c.PrecioAnterior, c.VariacionAnterior ?? 0m, da, c.UnidadAnterior ?? "", c.PrecioPorAnterior ?? 1m) : null,
                 c.DescuentoNuevo is { } dn ? new PrecioRegistradoDto(c.PrecioNuevo, c.VariacionNueva ?? 0m, dn, c.UnidadNueva ?? "", c.PrecioPorNuevo ?? 1m) : null);

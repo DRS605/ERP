@@ -88,6 +88,8 @@ export interface CambioPrecio {
   registradoEn: string;
   usuario: string | null;
   proceso: ProcesoPrecio;
+  /** Cómo se calculó o de qué fichero salió. */
+  detalle: string | null;
   ambito: AmbitoPrecio;
   nombre: string;
   codigo: string | null;

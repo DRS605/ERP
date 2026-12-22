@@ -57,6 +57,20 @@ public class LibroPreciosTests
     }
 
     [Fact]
+    public void La_escala_dice_desde_que_cantidad_cambia_el_precio()
+    {
+        var t = Nueva(new FichaTarifa("Mayorista"));
+        var familia = Con(LineaPrecioVenta.DeFamilia(t, Vinos, Reloj), new DatosPrecioVenta(Descuento: 5m), new DatosPrecioVenta(Descuento: 5m, CantidadDesde: 3m));
+        var suya = LineaPrecioVenta.DeArticulo(t, _producto, Reloj);
+        suya.EstablecerUnidad(_producto, "caja", 1m, Reloj);
+        Con(suya, new DatosPrecioVenta(48m, CantidadDesde: 2m), new DatosPrecioVenta(42m, CantidadDesde: 10m));
+
+        // Dos cajas son 12 botellas. Por debajo, el de su familia; las 3 unidades de la familia no cambian nada.
+        Libro(Hoja(t, familia, suya)).Escala(Vino).Select(e => (e.Desde, e.Precio.Neto)).Should().Equal((0m, 9.5m), (12m, 8m), (60m, 7m));
+        Libro().Escala(Vino).Select(e => (e.Desde, e.Precio.Neto)).Should().Equal((0m, 10m));
+    }
+
+    [Fact]
     public void La_variante_toma_el_precio_de_su_articulo_plantilla()
     {
         var t = Nueva(new FichaTarifa("T"));

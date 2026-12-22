@@ -2707,6 +2707,28 @@ button.enlace {
 .modo-precios {
   margin-bottom: 12px;
 }
+.cabecera-pedido + .modo-precios {
+  margin-top: 14px;
+}
+/* Los botones de un diálogo largo están siempre a la vista, y el error, junto a ellos. */
+.pie-modal {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.pie-modal > p {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--neg);
+  font-size: 12.5px;
+}
 .nota-precios {
   margin: 8px 0;
   font-size: 13px;

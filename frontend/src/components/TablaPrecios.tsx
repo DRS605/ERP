@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { PreciosCalculados } from "../lib/calculoPrecios";
 import { api } from "../lib/cliente";
 import { hoyIso } from "../lib/cartasPorte";
 import type { Familia } from "../lib/familias";
 import { cantidad, eurPrecio, fecha, fechaHora } from "../lib/format";
+import type { LecturaTarifa } from "../lib/preciosCompra";
 import { enDivisa } from "../lib/proveedoresArticulo";
 import { AMBITOS, porUnidad, PROCESOS, textoPrecio, type CambioPrecio, type cuerpoPrecios, type LineaPrecios, type Partida, type Tarifa } from "../lib/tarifas";
-import { DataTable, type Columna } from "./DataTable";
+import { CalcularPreciosVenta } from "./CalcularPreciosVenta";
+import { DataTable, useTabla, type Columna } from "./DataTable";
 import { DialogoPrecios } from "./DialogoPrecios";
+import { ImportarPreciosVenta, type FicheroPreciosVenta } from "./ImportarPreciosVenta";
 
 const claseDe = (l: LineaPrecios) => (l.ambito === "Articulo" ? "" : l.ambito === "Familia" ? "Familia" : "Todos los artículos");
 
@@ -14,11 +18,15 @@ export type DatosLinea = ReturnType<typeof cuerpoPrecios> & { productoId: string
 
 interface PropsTabla {
   /** En qué están escritos los precios. */
-  tarifa: Pick<Tarifa, "divisa" | "preciosConIva">;
+  tarifa: Pick<Tarifa, "divisa" | "preciosConIva"> & { id?: string };
   lineas: LineaPrecios[];
   puedeEditar: boolean;
   /** Pone los precios de un artículo, de una familia o de todos y devuelve cómo quedan. */
   poner: (datos: DatosLinea) => Promise<LineaPrecios | undefined>;
+  /** Calcula muchos a la vez; con `previsualizar` solo dice cómo quedan. */
+  calcular: (cuerpo: object) => Promise<PreciosCalculados>;
+  /** Pone los de un fichero; con `previsualizar` solo dice qué cambia. */
+  importar: (fichero: FicheroPreciosVenta) => Promise<LecturaTarifa>;
   /** Se han puesto o quitado precios: hay que volver a leerlos. */
   onGuardado: () => void;
   onAbrirArticulo?: (id: string) => void;
@@ -33,10 +41,11 @@ interface PropsTabla {
 }
 
 /** Los precios de una tarifa o los especiales de un cliente, y el diálogo para ponerlos, cambiarlos y quitarlos. */
-export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, onGuardado, onAbrirArticulo, sobre, exportarComo, vacio, donde, children }: PropsTabla) {
+export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, calcular, importar, onGuardado, onAbrirArticulo, sobre, exportarComo, vacio, donde, children }: PropsTabla) {
   const partida: Partida = sobre ? "Tarifa" : "Ficha";
   // undefined: cerrado; null: poner un precio nuevo.
   const [abierta, setAbierta] = useState<LineaPrecios | null | undefined>();
+  const [enBloque, setEnBloque] = useState<"calcular" | "importar" | null>(null);
   const [familias, setFamilias] = useState<Familia[]>([]);
   const [aviso, setAviso] = useState("");
   const [fallo, setFallo] = useState("");
@@ -79,7 +88,7 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, onGuardado, o
       { clave: "por", titulo: "Por", filtro: "opciones", valor: (l) => (l.ambito === "Articulo" ? porUnidad(l.unidad, l.precioPor) : ""), render: (l) => (l.ambito === "Articulo" ? porUnidad(l.unidad, l.precioPor) : "") },
       { clave: "neto", titulo: "Queda", numerica: true, valor: (l) => l.hoy?.neto ?? null, render: (l) => (l.hoy ? enDivisa(l.hoy.neto, tarifa.divisa) : "") },
       {
-        clave: "siniva", titulo: "Sin IVA la unidad base", numerica: true, valor: (l) => l.hoy?.sinIva ?? null,
+        clave: "siniva", titulo: "Sin IVA, ud. base", numerica: true, valor: (l) => l.hoy?.sinIva ?? null,
         render: (l) => (l.hoy?.sinIva != null ? <>{eurPrecio(l.hoy.sinIva)}{l.unidadBase && <span className="dato-menor">por {l.unidadBase}</span>}</> : ""),
       },
       { clave: "ficha", titulo: "En su ficha", numerica: true, valor: (l) => l.precioFicha, render: (l) => (l.precioFicha !== null ? eurPrecio(l.precioFicha) : "") },
@@ -89,20 +98,34 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, onGuardado, o
       },
     ];
   }, [tarifa.divisa, partida, hoy]);
+  const tabla = useTabla(columnas, lineas);
+  const hecho = (mensaje: string) => {
+    setEnBloque(null);
+    setFallo("");
+    setAviso(mensaje);
+    onGuardado();
+  };
 
   return (
     <>
       {(puedeEditar || children) && (
         <div className="acciones-lista acciones-pestana">
           {puedeEditar && <button type="button" className="btn small" onClick={() => { setAviso(""); setAbierta(null); }}>+ Poner precio</button>}
+          {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setEnBloque("calcular"); }}>Calcular precios</button>}
+          {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setEnBloque("importar"); }}>Importar de Excel</button>}
           {children}
         </div>
       )}
       {aviso && <p className="aviso" role="status">{aviso}</p>}
       {fallo && <p className="ayuda-error" role="alert">{fallo}</p>}
-      <DataTable columnas={columnas} filas={lineas} nombres={["precio", "precios"]} exportarComo={exportarComo} claveFila={(l) => l.id} onFila={(l) => { setAviso(""); setAbierta(l); }}
+      <DataTable tabla={tabla} nombres={["precio", "precios"]} exportarComo={exportarComo} claveFila={(l) => l.id} onFila={(l) => { setAviso(""); setAbierta(l); }}
         vacio={vacio} />
       <p className="nota-campo" style={{ marginTop: 10 }}>Primero vale el precio del artículo; si no tiene, el de su familia, y si no, el de todos.</p>
+      {enBloque === "calcular" && (
+        <CalcularPreciosVenta tarifa={tarifa} lineas={lineas} visibles={tabla.hayFiltros && tabla.visibles.length > 0 ? tabla.visibles : null} familias={familias} tarifaBase={sobre?.tarifaId} partida={partida}
+          calcular={calcular} onCerrar={() => setEnBloque(null)} onAplicados={hecho} />
+      )}
+      {enBloque === "importar" && <ImportarPreciosVenta donde={donde} leer={importar} onCerrar={() => setEnBloque(null)} onAplicados={hecho} />}
       {abierta !== undefined && (
         <DialogoPrecios titulo={abierta ? (abierta.ambito === "Todos" ? "Todos los artículos" : abierta.nombre) : "Poner precio"} tarifa={tarifa} linea={abierta} familias={familias} soloLectura={!puedeEditar} sobre={sobre} textoQuitar={`Quitar de ${donde}`}
           onCerrar={() => setAbierta(undefined)}
@@ -153,7 +176,7 @@ export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo }: { 
     },
     { clave: "antes", titulo: "Antes", filtro: false, valor: (c) => enPalabras(c.anterior), render: (c) => enPalabras(c.anterior) || "No lo había" },
     { clave: "ahora", titulo: "Ahora", filtro: false, valor: (c) => enPalabras(c.nuevo), render: (c) => enPalabras(c.nuevo) || "Quitado" },
-    { clave: "proceso", titulo: "Cómo", filtro: "opciones", valor: (c) => PROCESOS[c.proceso], render: (c) => PROCESOS[c.proceso] },
+    { clave: "proceso", titulo: "Cómo", filtro: "opciones", valor: (c) => PROCESOS[c.proceso], render: (c) => <>{PROCESOS[c.proceso]}{c.detalle && <span className="dato-menor">{c.detalle}</span>}</> },
   ];
 
   return (

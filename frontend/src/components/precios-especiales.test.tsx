@@ -89,6 +89,21 @@ describe("precios especiales de un cliente", () => {
     }));
   });
 
+  it("se calculan en bloque aunque aún no tenga ninguno en esa empresa", async () => {
+    post.mockResolvedValue({ lineas: [], cambian: 0, nuevas: 0, conError: 0, aplicado: false });
+    render(<PreciosEspeciales dueno={{ clienteId: "c1" }} />);
+    fireEvent.change(await screen.findByLabelText("Valen en"), { target: { value: "una" } });
+    fireEvent.click(screen.getByRole("button", { name: "Calcular precios" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Calcular precios" }));
+    // Sin precios suyos no hay de los que partir.
+    expect(dialogo.queryByRole("option", { name: "El precio que tienen" })).toBeNull();
+    fireEvent.click(dialogo.getByRole("button", { name: "Margen de su familia" }));
+    expect(dialogo.queryByLabelText(/Margen sobre la venta/)).toBeNull();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/precios-especiales/calcular", {
+      clienteId: "c1", soloEmpresa: true, calculo: expect.objectContaining({ partida: "Coste", modo: "MargenFamilia", valor: 0, anadirNuevos: true, previsualizar: true }),
+    }));
+  });
+
   it("cambia las reglas y avisa de que los precios no se convierten", async () => {
     render(<PreciosEspeciales dueno={{ clienteId: "c1" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Cambiar" }));

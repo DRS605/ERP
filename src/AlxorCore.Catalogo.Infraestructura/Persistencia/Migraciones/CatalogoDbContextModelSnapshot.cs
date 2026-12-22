@@ -46,6 +46,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("desde");
 
+                    b.Property<string>("Detalle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("detalle");
+
                     b.Property<Guid?>("FamiliaId")
                         .HasColumnType("uuid")
                         .HasColumnName("familia_id");

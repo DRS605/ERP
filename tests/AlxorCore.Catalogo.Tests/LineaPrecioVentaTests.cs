@@ -121,6 +121,66 @@ public class LineaPrecioVentaTests
         l.Precios.Select(p => (p.Precio, p.CantidadDesde)).Should().Equal((24m, 0m), (20m, 120m));
     }
 
+    private static (DateOnly?, string?) Poner(LineaPrecioVenta l, DateOnly desde, DateOnly? hasta, params DatosPrecioVenta[] tramos)
+    {
+        var r = l.PonerLista(desde, hasta, tramos, ProcesoPrecio.Modificacion, Reloj);
+        return r.EsCorrecto ? (r.Valor, null) : (null, r.Error.Codigo);
+    }
+
+    [Fact]
+    public void Poner_una_lista_nueva_deja_los_precios_de_antes_hasta_ese_dia()
+    {
+        var l = Linea(new DatosPrecioVenta(10m), new DatosPrecioVenta(9m, CantidadDesde: 100m));
+
+        Poner(l, Marzo, null, new DatosPrecioVenta(9.5m, CantidadDesde: 100m), new DatosPrecioVenta(11m)).Should().Be((Marzo, null));
+
+        l.PrecioPara(Marzo.AddDays(-1), 1m)!.Precio.Should().Be(10m);
+        l.ListaDe(Marzo).Select(p => (p.Precio, p.CantidadDesde, p.Proceso)).Should().Equal((11m, 0m, ProcesoPrecio.Modificacion), (9.5m, 100m, ProcesoPrecio.Modificacion));
+        l.Precios.Should().HaveCount(4);
+    }
+
+    [Fact]
+    public void Una_oferta_termina_y_vuelve_el_precio_y_un_precio_nuevo_espera_a_que_acabe()
+    {
+        var l = Linea(new DatosPrecioVenta(10m));
+
+        Poner(l, Marzo, Marzo.AddDays(9), new DatosPrecioVenta(8m)).Should().Be((Marzo, null));
+        Poner(l, Marzo.AddDays(2), null, new DatosPrecioVenta(12m)).Should().Be((Marzo.AddDays(10), null));
+
+        l.PrecioPara(Marzo.AddDays(9), 1m)!.Precio.Should().Be(8m);
+        l.PrecioPara(Marzo.AddDays(10), 1m)!.Precio.Should().Be(12m);
+        l.SiguienteLista(Enero).Should().Be(Marzo);
+    }
+
+    [Fact]
+    public void Poner_los_mismos_precios_no_cambia_nada_y_repetir_dia_los_sustituye()
+    {
+        var l = Linea(new DatosPrecioVenta(10m), new DatosPrecioVenta(9m, CantidadDesde: 100m));
+
+        Poner(l, Marzo, null, new DatosPrecioVenta(10m), new DatosPrecioVenta(9m, CantidadDesde: 100m)).Should().Be((null, null));
+        Poner(l, Marzo, Junio, new DatosPrecioVenta(10m), new DatosPrecioVenta(9m, CantidadDesde: 100m)).Should().Be((null, null), "una oferta al mismo precio no es una oferta");
+        Poner(l, Marzo, null, new DatosPrecioVenta(11m)).Should().Be((Marzo, null));
+        Poner(l, Marzo, null, new DatosPrecioVenta(12m)).Should().Be((Marzo, null));
+        l.ListaDe(Marzo).Select(p => p.Precio).Should().Equal(12m);
+        Poner(l, Marzo, Junio, new DatosPrecioVenta(5m)).Should().Be((null, "precio_venta.oferta_sobre_precio"));
+        Poner(l, Junio, null).Should().Be((null, "precio_venta.sin_precio"));
+        Poner(l, Junio, null, new DatosPrecioVenta(-1m)).Should().Be((null, "precio_venta.precio_no_valido"));
+        l.Precios.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void Se_pasa_a_una_cantidad_mayor_sin_cambiar_lo_que_cuesta()
+    {
+        var l = Linea(new DatosPrecioVenta(0.5m), new DatosPrecioVenta(0.4m, CantidadDesde: 24m), new DatosPrecioVenta(Variacion: 0.1m, Desde: Marzo));
+
+        l.AmpliarUnidad("caja", 12m, 10m, 1m, Reloj);
+        (l.Unidad, l.PrecioPor).Should().Be(("caja", 10m));
+        l.Precios.Select(p => (p.Precio, p.Variacion, p.CantidadDesde)).Should().Equal((60m, 0m, 0m), (48m, 0m, 2m), (null, 12m, 0m));
+
+        l.AmpliarUnidad("ud", 1m, 1m, 12m, Reloj);
+        l.Unidad.Should().Be("caja", "a una menor perdería decimales");
+    }
+
     [Fact]
     public void Al_guardar_otra_vez_lo_que_no_cambia_conserva_de_donde_salio()
     {

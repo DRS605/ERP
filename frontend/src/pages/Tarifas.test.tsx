@@ -30,7 +30,7 @@ const LINEAS = [
 const AGUA = { id: "p1", nombre: "Agua 1L", referencia: "A1", unidad: "ud", unidades: [{ unidad: "caja", factor: 12, tara: null, pesoBruto: null }], precioUnitario: 1.2, precioCompra: 0.6, porcentajeIva: 10 };
 const ZUMO = { id: "p2", nombre: "Zumo 1L", referencia: "Z1", unidad: "ud", unidades: [], precioUnitario: 2.5, precioCompra: 1, porcentajeIva: 10 };
 const CAMBIOS = [{
-  registradoEn: "2026-02-03T10:20:00Z", usuario: "Ana", proceso: "Manual", ambito: "Articulo", productoId: "p1", familiaId: null, nombre: "Agua 1L", codigo: "A1", desde: null, hasta: null, cantidadDesde: 0,
+  registradoEn: "2026-02-03T10:20:00Z", usuario: "Ana", proceso: "Modificacion", detalle: "Coste medio con un margen del 40 %", ambito: "Articulo", productoId: "p1", familiaId: null, nombre: "Agua 1L", codigo: "A1", desde: null, hasta: null, cantidadDesde: 0,
   anterior: { precio: 13, variacion: 0, descuento: 0, unidad: "caja", precioPor: 1 }, nuevo: { precio: 12, variacion: 0, descuento: 0, unidad: "caja", precioPor: 1 },
 }];
 
@@ -157,6 +157,81 @@ describe("ficha de tarifa", () => {
     expect(await screen.findByText("Agua 1L ya no está en la tarifa.")).toBeTruthy();
   });
 
+  const calculada = (c: object) => ({
+    ambito: "Articulo", productoId: "p1", familiaId: null, nombre: "Agua 1L", codigo: "A1", unidad: "caja", precioPor: 1, partida: 7.2, desde: "2026-12-22", nueva: false, avisos: [], error: null,
+    tramos: [{ cantidadDesde: 0, antes: { precio: 12, variacion: 0, descuento: 5, neto: 11.4 }, despues: { precio: 12.99, variacion: 0, descuento: 0, neto: 12.99 }, margen: 44.57 }], ...c,
+  });
+
+  it("calcula los precios desde el coste, enseña cómo quedan y los pone", async () => {
+    post.mockImplementation((_: string, c: { previsualizar: boolean }) => Promise.resolve({
+      lineas: [calculada({}), calculada({ productoId: "p2", nombre: "Zumo 1L", codigo: "Z1", nueva: true, avisos: ["Queda por debajo del coste."] }), calculada({ productoId: "p3", nombre: "Bolsa", partida: null, desde: null, tramos: [], error: "No tiene coste." })],
+      cambian: 2, nuevas: 1, conError: 1, aplicado: !c.previsualizar,
+    }));
+    montar("/tarifas/t1?pestana=precios");
+    fireEvent.click(await screen.findByRole("button", { name: "Calcular precios" }));
+    const d = within(screen.getByRole("dialog", { name: "Calcular precios" }));
+    // Con precios puestos, lo primero es cambiar los que hay.
+    expect((d.getByLabelText("Partir de") as HTMLSelectElement).value).toBe("Suyo");
+    expect(d.getAllByRole("button", { pressed: false }).map((b) => b.textContent)).toEqual(["Importe", "Descuento"]);
+    fireEvent.change(d.getByLabelText("Qué artículos"), { target: { value: "todos" } });
+    expect((d.getByLabelText("Partir de") as HTMLSelectElement).value).toBe("Coste");
+    fireEvent.change(d.getByLabelText("Partir de"), { target: { value: "CosteMedio" } });
+    fireEvent.change(d.getByLabelText("Margen sobre la venta (%)"), { target: { value: "100" } });
+    expect(d.getByRole("alert").textContent).toContain("menor que el 100 %");
+    fireEvent.change(d.getByLabelText("Margen sobre la venta (%)"), { target: { value: "40" } });
+    fireEvent.change(d.getByLabelText("Redondeo"), { target: { value: "8" } });
+    fireEvent.click(d.getByLabelText("Redondear siempre hacia arriba"));
+    fireEvent.change(d.getByLabelText("Desde"), { target: { value: "2027-01-01" } });
+
+    const tabla = await d.findByRole("table", { name: "Cómo quedan los precios" });
+    const agua = within(tabla).getByText("Agua 1L").closest("tr")!.textContent!.replace(/\u00a0/g, " ");
+    ["7,20 €", "12,00 € −5 %", "11,40 €", "12,99 €", "por caja", "44,57 %"].forEach((t) => expect(agua).toContain(t));
+    expect(d.getByRole("heading", { name: "Cómo quedan los 2 precios · 1 no tenía" })).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "No se pueden 1" }));
+    expect(within(tabla).queryByText("Agua 1L")).toBeNull();
+    expect(within(tabla).getByText("No tiene coste.")).toBeTruthy();
+
+    fireEvent.click(d.getByRole("button", { name: "Poner 2 precios" }));
+    expect(await screen.findByText("Puestos 2 precios. 1 no se ha podido calcular y se queda como estaba.")).toBeTruthy();
+    expect(post).toHaveBeenLastCalledWith("/tarifas/t1/calcular", {
+      partida: "CosteMedio", modo: "Margen", valor: 40, desde: "2027-01-01", hasta: null, tarifaBaseId: null, lineaIds: null, familiaId: null, anadirNuevos: true, multiplo: 1, menos: 0.01, haciaArriba: true, previsualizar: false,
+    });
+  });
+
+  it("con la lista filtrada se cambian solo los que se ven", async () => {
+    post.mockResolvedValue({ lineas: [], cambian: 0, nuevas: 0, conError: 0, aplicado: false });
+    montar("/tarifas/t1?pestana=precios");
+    await screen.findByText("Agua 1L");
+    fireEvent.click(screen.getByRole("button", { name: /Filtr/ }));
+    fireEvent.change(screen.getByLabelText(/Filtrar.*Para/), { target: { value: "agua" } });
+    await waitFor(() => expect(screen.queryByText("Ficha −5 %")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Calcular precios" }));
+    const d = within(screen.getByRole("dialog", { name: "Calcular precios" }));
+    expect(d.getByRole("option", { name: "Los 1 que se ven en la lista" })).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "Descuento" }));
+    fireEvent.change(d.getByLabelText("Descuento (%)"), { target: { value: "0" } });
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/tarifas/t1/calcular", expect.objectContaining({ lineaIds: ["l1"], familiaId: null, modo: "Descuento", valor: 0, multiplo: 0, previsualizar: true })));
+    expect(await d.findByText("No hay artículos que calcular.")).toBeTruthy();
+  });
+
+  it("lee los precios de un fichero, enseña qué cambia y los pone", async () => {
+    const columnas = [{ indice: 0, nombre: "Ref", ejemplo: "A1" }, { indice: 1, nombre: "PVP", ejemplo: "13" }];
+    const fila = { fila: 2, codigo: "A1", descripcion: null, estado: "Sube", productoId: "p1", referencia: "A1", articulo: "Agua 1L", unidad: "caja", precioPor: 1, divisa: "EUR", cantidadDesde: 0, anterior: 12, nuevo: 13, variacion: 8.33, desde: "2026-12-22", avisos: [] };
+    post.mockResolvedValue({ columnas, mapa: { Codigo: 0, Precio: 1 }, falta: null, tarifa: { lineas: [fila], noVienen: [{ productoId: "p2", referencia: "Z1", articulo: "Zumo 1L", referenciaProveedor: null }], costesFicha: 0, aplicada: false } });
+    montar("/tarifas/t1?pestana=precios");
+    fireEvent.click(await screen.findByRole("button", { name: "Importar de Excel" }));
+    const d = within(screen.getByRole("dialog", { name: "Importar precios" }));
+    fireEvent.click(d.getByRole("button", { name: "Poner precios" }));
+    expect(await screen.findByText("Elige el fichero.")).toBeTruthy();
+    fireEvent.change(d.getByLabelText("Fichero de Excel o CSV"), { target: { files: [new File(["Ref;PVP\nA1;13\n"], "precios.csv", { type: "text/csv" })] } });
+    expect(await d.findByText("Código del artículo: Ref · Precio: PVP")).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: /No vienen 1/ }));
+    expect(d.getByText("Tienen precio en la tarifa y no están en el fichero. Se quedan como están.")).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "Poner precio a 1 artículo" }));
+    expect(await screen.findByText("Precios puestos en 1 artículo.")).toBeTruthy();
+    expect(post).toHaveBeenLastCalledWith("/tarifas/t1/importar", expect.objectContaining({ nombre: "precios.csv", contenidoBase64: btoa("Ref;PVP\nA1;13\n"), mapa: { Codigo: 0, Precio: 1 }, anadirNuevos: true, hasta: null, previsualizar: false }));
+  });
+
   it("enseña sus clientes y los cambios de precio con quién los hizo", async () => {
     montar("/tarifas/t1?pestana=clientes");
     expect(await screen.findByText("Bar Pepe")).toBeTruthy();
@@ -164,6 +239,7 @@ describe("ficha de tarifa", () => {
     const fila = (await screen.findByText("Ana")).closest("tr")!;
     expect(fila.textContent!.replace(/\u00a0/g, " ")).toContain("13,00 € por caja");
     expect(fila.textContent!.replace(/\u00a0/g, " ")).toContain("12,00 € por caja");
+    expect(within(fila).getByText("Coste medio con un margen del 40 %")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-02-01" } });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/tarifas/t1/historico?limite=200&desde=2026-02-01"));
   });

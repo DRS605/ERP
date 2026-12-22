@@ -32,7 +32,46 @@ Cambiar la divisa o el IVA de una tarifa con precios **no los convierte**: sigue
 - **En qué unidad**: la del artículo que se elija (caja, palé) y «precio por» (p. ej. 1.000 unidades). El tramo se cuenta en
   esa unidad. Si cambia la unidad en la ficha del artículo o en el maestro, la línea se adapta.
 
-Cada cambio queda en `CambioPrecioVenta`: qué había, qué hay, quién, cuándo y cómo se hizo (a mano, copia, modificación o fichero).
+Cada cambio queda en `CambioPrecioVenta`: qué había, qué hay, quién, cuándo y cómo se hizo (a mano, copia, modificación o fichero), con el detalle:
+«Coste de la ficha con un margen del 30 %, terminado en ,95» o el nombre del fichero.
+
+## Muchos precios a la vez
+
+### Calcular
+
+`CalculoDeTarifa` pone precio a los artículos que ya lo tienen en la tarifa, a los que se ven en la lista filtrada, a los de una familia o a
+todos los que se venden.
+
+| Partir de | Cómo se calcula |
+|-----------|-----------------|
+| El precio que tienen | Porcentaje, importe o descuento. Cada tramo por cantidad, el suyo. |
+| El precio de la ficha | Porcentaje o importe. |
+| Otra tarifa | Porcentaje o importe. Se llevan sus tramos, su unidad y sus descuentos. |
+| El precio de compra de la ficha, el coste medio del almacén o el de la última entrada | El margen objetivo de la familia de cada artículo (heredado si no lo fija la suya), un margen, un porcentaje o un importe. |
+
+- **El margen es sobre la venta**: con un coste de 7 € y un 30 %, el precio es 10 €.
+- **Redondeo**: dos decimales, múltiplos de 0,05, 0,10 o 0,50, sin decimales, o terminado en ,90, ,95 o ,99; al más cercano o siempre hacia
+  arriba.
+- **IVA y divisa**: el coste y la ficha se pasan a como están escritos los precios de la tarifa.
+- **Fechas**: valen desde el día que se diga. Con «hasta» son una oferta y al acabar vuelven los de antes. Si hay una oferta en curso, el
+  precio nuevo empieza cuando termina.
+- **Variantes**: si todas parten de lo mismo, el precio se pone una vez, en su artículo. Si cada una tiene su coste, una a una.
+- **Lo que no se puede calcular** (sin coste, sin margen en su familia, sin precio en la otra tarifa) se dice y se queda como está. Los
+  precios que son «Ficha menos un %» no cambian con un porcentaje: ya siguen a la ficha.
+- **Coste del almacén**: el de las entradas de la empresa activa. Si un artículo no ha entrado nunca, el de su ficha, y se avisa.
+
+### Leer un fichero
+
+`ImportacionDeTarifa` lee un Excel o un CSV con cualquier orden de columnas, aunque lleve un membrete encima. Hacen falta el código del artículo o
+su código de barras, y el precio; puede traer descuento, unidad, «precio por», cantidad y divisa.
+
+- Varias filas del mismo artículo con distinta cantidad son sus tramos.
+- Un precio en otra unidad del artículo se pasa a la de la tarifa; si perdiera decimales, la tarifa pasa a la del fichero.
+- Lo que no trae el fichero (el descuento) se queda como estaba, y los artículos que no vienen conservan su precio y se listan aparte.
+- No valen las filas en otra divisa, sin precio, con una unidad que el artículo no tiene o repetidas.
+
+En los dos casos se ve antes cómo queda cada precio, y no se guarda nada hasta confirmarlo. Valen también para los precios especiales de un
+cliente o de un tipo de cliente, aunque todavía no tenga ninguno.
 
 ## La tarifa de cada cliente
 
@@ -106,7 +145,7 @@ cobrar se vuelven a leer; si el total ha cambiado, se enseña y no se cobra hast
 - **Precios**: cada línea con el precio de hoy, cuántos tramos tiene, hasta cuándo dura la oferta, cuándo cambia, el precio sin IVA de la
   unidad base, el de la ficha y el margen. «Poner precio» busca el artículo, o elige familia o todos. El diálogo enseña cómo
   queda cada precio y su margen mientras se escribe; «Cambiar precios desde hoy» copia los que valen a una lista nueva y deja los
-  de antes. Se guarda al aceptar cada línea.
+  de antes. Se guarda al aceptar cada línea. «Calcular precios» e «Importar de Excel» ponen muchos a la vez.
 - **Clientes**: los que la tienen y dónde (en su ficha, solo en esta empresa, o en su ficha pero aquí llevan otra). Ponérsela y quitársela
   a varios.
 - **Histórico**: los cambios de precio, por fechas.
@@ -132,6 +171,8 @@ estas mismas fichas.
 | `POST` | `/tarifas/{id}/copia` | Otra tarifa con los mismos datos y los precios que aún valen. |
 | `GET` `PUT` | `/tarifas/{id}/precios` | Sus precios. El `PUT` fija los de un artículo (`productoId`), una familia (`familiaId`) o todos (ninguno). |
 | `DELETE` | `/tarifas/precios/{lineaId}` | Quita una línea. |
+| `POST` | `/tarifas/{id}/calcular` | Calcula precios en bloque: `partida`, `modo`, `valor`, `desde`, `hasta`, `lineaIds` o `familiaId`, `anadirNuevos`, `multiplo`, `menos` y `haciaArriba`. Con `previsualizar` (lo normal) no guarda. |
+| `POST` | `/tarifas/{id}/importar` | Pone los precios de un fichero: `contenidoBase64`, `nombre`, `mapa` (columna de cada dato), `desde`, `hasta`, `anadirNuevos` y `previsualizar`. |
 | `GET` | `/tarifas/{id}/historico?productoId=&familiaId=&desde=&hasta=&limite=` | Los cambios de precio. |
 | `GET` | `/tarifas/{id}/clientes` | Los clientes que la tienen. |
 | `POST` | `/tarifas/{id}/clientes` | La pone a varios: `clienteIds` y `soloEmpresa`. Responde a cuántos les ha cambiado. |
@@ -142,6 +183,7 @@ estas mismas fichas.
 | `GET` | `/productos/{id}/precios-especiales` | Quién tiene un precio especial para él, suyo, por su familia o para todos. |
 | `GET` `PUT` | `/precios-especiales?clienteId=` o `?tipoClienteId=` | Los del grupo y los de la empresa. El `PUT` cambia sus reglas. |
 | `PUT` | `/precios-especiales/precios` | Fija los de un artículo, una familia o todos. |
+| `POST` | `/precios-especiales/calcular` · `/precios-especiales/importar` | Lo mismo que en una tarifa: `clienteId` o `tipoClienteId`, `soloEmpresa` y `calculo` o `fichero`. |
 | `POST` | `/precios-especiales/copia` | Copia los de otro cliente (`deClienteId`) o tipo (`deTipoClienteId`). |
 
 Un precio especial se quita con `DELETE /tarifas/precios/{lineaId}` y su histórico es `/tarifas/{id de la hoja}/historico`.
@@ -157,6 +199,8 @@ Migración `TarifasCompletas`: tablas `linea_precio_venta`, `precio_venta` y `ca
 Migración `PreciosEspeciales`: `tarifa.cliente_id`, `tarifa.tipo_cliente_id` y `tarifa.suma_descuentos`, con una sola hoja por dueño y
 empresa. Al deshacerla se borran los precios especiales. `TarifaPorEmpresa` (Terceros) añade la tarifa a las condiciones por empresa y
 `UsoPreciosEspeciales` (Organización) los tiene en cuenta al eliminar clientes y tipos.
+
+Migración `DetalleCambioPrecio`: `cambio_precio_venta.detalle`, cómo se calculó el precio o de qué fichero salió.
 
 Migración `PrecioLineaSeisDecimales` (Facturación): los precios de las líneas de factura, presupuesto, pedido y periódica pasan de 4 a 6
 decimales, y la línea periódica guarda si va según tarifa (`segun_tarifa`). Al deshacerla se redondean a 4.

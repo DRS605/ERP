@@ -6,13 +6,13 @@ using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Api.Comun;
 
-/// <summary>Lo que se puede leer de la tarifa de un proveedor.</summary>
+/// <summary>Lo que se puede leer de un fichero de precios.</summary>
 public enum CampoTarifa
 {
     /// <summary>La referencia del proveedor.</summary>
     Referencia,
 
-    /// <summary>Nuestro código.</summary>
+    /// <summary>El código del artículo: nuestro.</summary>
     Codigo,
     CodigoBarras,
     Descripcion,
@@ -33,8 +33,8 @@ public enum CampoTarifa
 public sealed record ColumnaTarifa(int Indice, string Nombre, string? Ejemplo);
 
 /// <summary>
-/// Lee la tarifa que manda un proveedor, en Excel o en CSV y con las columnas que él use: busca la fila de títulos aunque lleve
-/// antes un membrete y reconoce las columnas por su nombre. Lo que no acierte se le puede indicar.
+/// Lee la tarifa que manda un proveedor, o los precios de una tarifa de venta, en Excel o en CSV y con las columnas que traiga: busca la
+/// fila de títulos aunque lleve antes un membrete y reconoce las columnas por su nombre. Lo que no acierte se le puede indicar.
 /// </summary>
 public sealed partial class LectorTarifa
 {
@@ -43,7 +43,7 @@ public sealed partial class LectorTarifa
     private const int FilasDeMembrete = 30;
 
     // Los nombres habituales de cada columna, del más claro al más dudoso, sin tildes, signos ni mayúsculas.
-    private static readonly Dictionary<CampoTarifa, string[]> Nombres = new()
+    private static readonly Dictionary<CampoTarifa, string[]> NombresCompra = new()
     {
         [CampoTarifa.CodigoBarras] = ["codigo de barras", "codigo barras", "cod barras", "ean", "ean13", "ean 13", "gtin", "barcode"],
         [CampoTarifa.Codigo] = ["nuestro codigo", "nuestra referencia", "codigo cliente", "referencia cliente", "codigo propio", "codigo interno"],
@@ -63,10 +63,25 @@ public sealed partial class LectorTarifa
         [CampoTarifa.Unidad] = ["unidad", "unidad de medida", "unidad medida", "unidad precio", "ud", "uds", "um", "u m", "uom", "formato"],
     };
 
+    // En una tarifa de venta no hay más códigos que los nuestros.
+    private static readonly Dictionary<CampoTarifa, string[]> NombresVenta = new()
+    {
+        [CampoTarifa.CodigoBarras] = NombresCompra[CampoTarifa.CodigoBarras],
+        [CampoTarifa.Codigo] = ["codigo", "codigo articulo", "cod articulo", "cod", "referencia", "ref", .. NombresCompra[CampoTarifa.Codigo], "sku", "articulo", "reference", "item", "code"],
+        [CampoTarifa.Descripcion] = NombresCompra[CampoTarifa.Descripcion],
+        [CampoTarifa.Precio] = ["precio", "precio venta", "precio de venta", "pvp", "p v p", "precio tarifa", "precio de tarifa", "tarifa", "precio sin iva", "pvp sin iva", "precio con iva", "pvp con iva",
+            "precio unitario", "precio ud", "importe", "price"],
+        [CampoTarifa.Descuento] = NombresCompra[CampoTarifa.Descuento],
+        [CampoTarifa.PrecioPor] = NombresCompra[CampoTarifa.PrecioPor],
+        [CampoTarifa.CantidadDesde] = [.. NombresCompra[CampoTarifa.CantidadDesde], "cantidad", "cantidad minima"],
+        [CampoTarifa.Divisa] = NombresCompra[CampoTarifa.Divisa],
+        [CampoTarifa.Unidad] = NombresCompra[CampoTarifa.Unidad],
+    };
+
     private readonly List<(int Numero, IReadOnlyList<string> Celdas)> _filas;
     private readonly bool _comaDecimal;
 
-    private LectorTarifa(List<(int Numero, IReadOnlyList<string> Celdas)> filas, IReadOnlyList<string> titulos, bool esTexto)
+    private LectorTarifa(List<(int Numero, IReadOnlyList<string> Celdas)> filas, IReadOnlyList<string> titulos, bool esTexto, Dictionary<CampoTarifa, string[]> nombres)
     {
         _filas = filas;
         // En un texto con comas decimales, «1.234» son mil doscientos treinta y cuatro; en Excel los números van siempre con punto.
@@ -75,7 +90,7 @@ public sealed partial class LectorTarifa
         Columnas = Enumerable.Range(0, ancho).Select(i => new ColumnaTarifa(i, i < titulos.Count && titulos[i].Trim() is { Length: > 0 } t ? t : $"Columna {Letra(i)}",
                 filas.Select(f => Celda(f.Celdas, i)).FirstOrDefault(v => v is not null)))
             .Where(c => c.Ejemplo is not null).ToList();
-        Reconocidas = Reconocer(titulos).Where(m => Columnas.Any(c => c.Indice == m.Value)).ToDictionary(m => m.Key, m => m.Value);
+        Reconocidas = Reconocer(titulos, nombres).Where(m => Columnas.Any(c => c.Indice == m.Value)).ToDictionary(m => m.Key, m => m.Value);
     }
 
     /// <summary>Las columnas que traen algún dato.</summary>
@@ -84,10 +99,12 @@ public sealed partial class LectorTarifa
     /// <summary>Las que se han reconocido por su nombre.</summary>
     public IReadOnlyDictionary<CampoTarifa, int> Reconocidas { get; }
 
+    /// <param name="deVenta">Es una tarifa nuestra: su código es el del artículo. Si no, la de un proveedor, y es el suyo.</param>
     /// <exception cref="InvalidDataException">No es un Excel ni un texto.</exception>
-    public static LectorTarifa Abrir(byte[] contenido)
+    public static LectorTarifa Abrir(byte[] contenido, bool deVenta = false)
     {
         ArgumentNullException.ThrowIfNull(contenido);
+        var nombres = deVenta ? NombresVenta : NombresCompra;
         var esExcel = contenido is [0x50, 0x4B, ..];
         if (contenido is [0xD0, 0xCF, 0x11, 0xE0, ..] or [0x25, 0x50, 0x44, 0x46, ..])
         {
@@ -101,11 +118,11 @@ public sealed partial class LectorTarifa
         }
 
         // La fila de títulos es, de las primeras, en la que se reconocen más columnas; si en ninguna, la primera con más de una celda.
-        var titulos = todas.Take(FilasDeMembrete).Select((f, i) => (Indice: i, Cuantas: Reconocer(f.Celdas).Count)).Where(x => x.Cuantas > 1).OrderByDescending(x => x.Cuantas).ThenBy(x => x.Indice)
+        var titulos = todas.Take(FilasDeMembrete).Select((f, i) => (Indice: i, Cuantas: Reconocer(f.Celdas, nombres).Count)).Where(x => x.Cuantas > 1).OrderByDescending(x => x.Cuantas).ThenBy(x => x.Indice)
             .Select(x => x.Indice).FirstOrDefault(Math.Max(0, todas.FindIndex(f => f.Celdas.Count(c => c.Trim().Length > 0) > 1)));
         // Un rótulo («PAPELERÍA») ocupa una sola celda.
         var datos = todas.Skip(titulos + 1).Where(f => f.Celdas.Count(c => c.Trim().Length > 0) > 1).ToList();
-        return new LectorTarifa(datos, todas.Count == 0 ? [] : todas[titulos].Celdas, !esExcel);
+        return new LectorTarifa(datos, todas.Count == 0 ? [] : todas[titulos].Celdas, !esExcel, nombres);
     }
 
     /// <summary>Las filas con esas columnas. Un valor que no es un número deja la fila con su motivo.</summary>
@@ -164,11 +181,11 @@ public sealed partial class LectorTarifa
         return partes is null or { Count: 0 or > 2 } || partes.Contains(null) ? (null, null) : (partes[0], partes.Count > 1 ? partes[1] : null);
     }
 
-    private static Dictionary<CampoTarifa, int> Reconocer(IReadOnlyList<string> titulos)
+    private static Dictionary<CampoTarifa, int> Reconocer(IReadOnlyList<string> titulos, Dictionary<CampoTarifa, string[]> nombresDe)
     {
         var limpios = titulos.Select(Limpiar).ToList();
         var mapa = new Dictionary<CampoTarifa, int>();
-        foreach (var (campo, nombres) in Nombres)
+        foreach (var (campo, nombres) in nombresDe)
         {
             foreach (var i in nombres.Select(n => limpios.FindIndex(t => t == n)).Where(i => i >= 0 && !mapa.ContainsValue(i)).Take(1))
             {

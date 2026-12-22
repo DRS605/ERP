@@ -109,6 +109,7 @@ internal sealed class ConfiguracionCambioPrecioVenta : IEntityTypeConfiguration<
         builder.Property(c => c.UnidadNueva).HasColumnName("unidad_nueva").HasMaxLength(20);
         builder.Property(c => c.PrecioPorNuevo).HasColumnName("precio_por_nuevo").HasColumnType("numeric(18,6)");
         builder.Property(c => c.Proceso).HasColumnName("proceso").HasMaxLength(15).HasConversion<string>().IsRequired();
+        builder.Property(c => c.Detalle).HasColumnName("detalle").HasMaxLength(CambioPrecioVenta.LongitudMaximaDetalle);
         builder.Property(c => c.UsuarioId).HasColumnName("usuario_id");
         builder.Property(c => c.Usuario).HasColumnName("usuario").HasMaxLength(CambioPrecioVenta.LongitudMaximaUsuario);
         builder.Property(c => c.RegistradoEn).HasColumnName("registrado_en").IsRequired();
@@ -150,6 +151,9 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
 
     public async Task<IReadOnlyList<LineaPrecioVenta>> LineasAsync(Guid tarifaId, CancellationToken ct = default) =>
         await _contexto.LineasPrecioVenta.AsNoTracking().Where(l => l.TarifaId == tarifaId).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<LineaPrecioVenta>> LineasParaCambiarAsync(Guid tarifaId, CancellationToken ct = default) =>
+        await _contexto.LineasPrecioVenta.Where(l => l.TarifaId == tarifaId).ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<LineaPrecioVenta>> LineasParaAsync(IReadOnlyCollection<Guid> tarifaIds, IReadOnlyCollection<Guid>? productoIds, CancellationToken ct = default) =>
         tarifaIds.Count == 0 ? [] : await _contexto.LineasPrecioVenta.AsNoTracking()

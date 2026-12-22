@@ -47,10 +47,10 @@ export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "G
         </div>
         <div style={{ padding: 20 }}>
           {children}
-          {error && <p style={{ color: "var(--neg)", fontSize: 12.5, marginTop: 12 }}>{error}</p>}
         </div>
         {onGuardar && (
-          <div style={{ padding: "0 20px 20px", display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <div className="pie-modal">
+            {error && <p role="alert">{error}</p>}
             <button className="btn secondary small" onClick={onCerrar}>Cancelar</button>
             <button className="btn small" onClick={guardar} disabled={guardando}>{guardando ? "Guardando…" : textoGuardar}</button>
           </div>

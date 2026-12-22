@@ -165,6 +165,18 @@ export const CAMPOS_TARIFA = [
   { campo: "Divisa", nombre: "Divisa" },
 ] as const;
 export type CampoTarifa = (typeof CAMPOS_TARIFA)[number]["campo"];
+/** Los de un fichero con precios de venta. */
+export const CAMPOS_VENTA: { campo: CampoTarifa; nombre: string }[] = [
+  { campo: "CodigoBarras", nombre: "Código de barras" },
+  { campo: "Codigo", nombre: "Código del artículo" },
+  { campo: "Descripcion", nombre: "Descripción" },
+  { campo: "Precio", nombre: "Precio" },
+  { campo: "Descuento", nombre: "Descuento" },
+  { campo: "Unidad", nombre: "Unidad del precio" },
+  { campo: "PrecioPor", nombre: "Precio por" },
+  { campo: "CantidadDesde", nombre: "Desde cantidad" },
+  { campo: "Divisa", nombre: "Divisa" },
+];
 export type MapaTarifa = Partial<Record<CampoTarifa, number>>;
 
 export type EstadoFila = "Sube" | "Baja" | "Igual" | "Nuevo" | "Omitida" | "SinArticulo" | "Error";

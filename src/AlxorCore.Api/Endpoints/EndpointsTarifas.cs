@@ -30,6 +30,19 @@ public static class EndpointsTarifas
     /// <summary>Los artículos de un documento de venta, para saber sus precios.</summary>
     public sealed record PreciosDeDocumento(IReadOnlyList<ArticuloVendido>? Lineas, Guid? ClienteId = null, DateOnly? Fecha = null);
 
+    /// <summary>El fichero con los precios de una tarifa y cómo leerlo.</summary>
+    /// <param name="Mapa">En qué columna está cada dato (empezando en 0). Null = las que se reconozcan por su nombre.</param>
+    /// <param name="Desde">Primer día de los precios. Null = hoy.</param>
+    /// <param name="AnadirNuevos">Poner precio también a los artículos que no lo tienen en la tarifa.</param>
+    public sealed record PeticionPreciosTarifa(string? Nombre, string? ContenidoBase64, IReadOnlyDictionary<CampoTarifa, int>? Mapa = null, DateOnly? Desde = null, DateOnly? Hasta = null,
+        bool AnadirNuevos = true, bool Previsualizar = true);
+
+    /// <summary>Los precios especiales de quién se calculan en bloque, y cómo.</summary>
+    public sealed record PeticionCalculoEspecial(CalcularPreciosComando Calculo, Guid? ClienteId = null, Guid? TipoClienteId = null, bool SoloEmpresa = false);
+
+    /// <summary>Los precios especiales de quién vienen en un fichero, y cómo leerlo.</summary>
+    public sealed record PeticionFicheroEspecial(PeticionPreciosTarifa Fichero, Guid? ClienteId = null, Guid? TipoClienteId = null, bool SoloEmpresa = false);
+
     /// <summary>A cuántos clientes se les ha cambiado la tarifa.</summary>
     public sealed record ClientesCambiadosDto(int Clientes);
 
@@ -92,6 +105,19 @@ public static class EndpointsTarifas
         tarifas.MapDelete("/precios/{lineaId:guid}", async (Guid lineaId, ClaimsPrincipal usuario, IContextoEmpresa contexto, PreciosDeTarifa caso, CancellationToken ct) =>
                 (await caso.QuitarAsync(lineaId, Autor(usuario, contexto), ct).ConfigureAwait(false)).ASinContenido())
             .WithSummary("Quita de una tarifa los precios de un artículo, de una familia o de todos.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        tarifas.MapPost("/{id:guid}/calcular", async (Guid id, CalcularPreciosComando comando, ClaimsPrincipal usuario, IContextoEmpresa contexto, CalculoDeTarifa caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.EjecutarAsync(empresaId, id, comando, Autor(usuario, contexto), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Calcula los precios de muchos artículos: a partir del que tienen, de la ficha, de otra tarifa o del coste, con un porcentaje, un importe, un descuento o el margen que se quiere. Con previsualizar=true (lo normal) solo dice cómo quedan.")
+            .Produces<PreciosCalculadosDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        tarifas.MapPost("/{id:guid}/importar", (Guid id, PeticionPreciosTarifa fichero, ClaimsPrincipal usuario, IContextoEmpresa contexto, ImportacionDeTarifa caso, Nucleo.Tiempo.IReloj reloj,
+                CancellationToken ct) => contexto.EmpresaId is null ? Task.FromResult(SinEmpresa())
+                    : ImportarAsync(fichero, reloj, (filas, opciones) => caso.EjecutarAsync(id, filas, opciones, Autor(usuario, contexto), ct)))
+            .WithSummary("Pone los precios de un fichero de Excel o CSV (en Base64). Reconoce sus columnas y busca cada artículo por su código de barras o su código. Con previsualizar=true (lo normal) solo dice qué cambia.")
+            .Produces<EndpointsPreciosCompra.LecturaTarifaDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
         tarifas.MapGet("/{id:guid}/historico", async (Guid id, [AsParameters] FiltroHistoricoTarifaConsulta filtro, PreciosDeTarifa caso, CancellationToken ct) =>
@@ -166,6 +192,23 @@ public static class EndpointsTarifas
             .Produces<CopiaPreciosEspecialesDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
+        rutas.MapPost("/precios-especiales/calcular", async (PeticionCalculoEspecial p, ClaimsPrincipal usuario, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
+                contexto is { GrupoId: { } grupoId, EmpresaId: { } empresaId }
+                    ? (await caso.CalcularAsync(grupoId, empresaId, new DuenoPrecios(p.ClienteId, p.TipoClienteId), p.SoloEmpresa, p.Calculo, Autor(usuario, contexto), ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithTags("Precios especiales")
+            .WithSummary("Calcula en bloque los precios especiales de un cliente o de un tipo de cliente, como los de una tarifa. Con previsualizar=true (lo normal) solo dice cómo quedan.")
+            .Produces<PreciosCalculadosDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        rutas.MapPost("/precios-especiales/importar", (PeticionFicheroEspecial p, ClaimsPrincipal usuario, IContextoEmpresa contexto, PreciosEspeciales caso, Nucleo.Tiempo.IReloj reloj, CancellationToken ct) =>
+                contexto is { GrupoId: { } grupoId, EmpresaId: { } empresaId }
+                    ? ImportarAsync(p.Fichero, reloj, (filas, opciones) => caso.ImportarAsync(grupoId, empresaId, new DuenoPrecios(p.ClienteId, p.TipoClienteId), p.SoloEmpresa, filas, opciones,
+                        Autor(usuario, contexto), ct)) : Task.FromResult(SinEmpresa()))
+            .WithTags("Precios especiales")
+            .WithSummary("Pone los precios especiales que vienen en un fichero de Excel o CSV (en Base64), como los de una tarifa. Con previsualizar=true (lo normal) solo dice qué cambia.")
+            .Produces<EndpointsPreciosCompra.LecturaTarifaDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
         rutas.MapGet("/productos/{id:guid}/precios-especiales", async (Guid id, IContextoEmpresa contexto, PreciosEspeciales caso, CancellationToken ct) =>
                 contexto is { EmpresaId: { } empresaId, GrupoId: { } grupoId } ? (await caso.DeArticuloAsync(grupoId, empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithTags("Precios especiales")
@@ -220,6 +263,30 @@ public static class EndpointsTarifas
             ? await precios.DeClienteAsync(empresaId, clienteId, fecha, [articulo], ct).ConfigureAwait(false)
             : await precios.AbrirAsync(empresaId, tarifaId, fecha, [articulo], ct).ConfigureAwait(false);
         return Results.Ok(PrecioResueltoDto.Desde(libro.Precio(articulo, cantidad ?? 1m)));
+    }
+
+    // Lee el fichero y, si están las columnas que hacen falta, pone sus precios (o solo dice qué cambia).
+    private static async Task<IResult> ImportarAsync(PeticionPreciosTarifa p, Nucleo.Tiempo.IReloj reloj, Func<IReadOnlyList<FilaTarifa>, OpcionesImportarTarifa, Task<Resultado<TarifaImportadaDto>>> poner)
+    {
+        var abierto = EndpointsPreciosCompra.Abrir(p.ContenidoBase64, deVenta: true);
+        if (abierto.EsFallo)
+        {
+            return ResultadosHttp.AProblema(abierto.Error);
+        }
+
+        var lector = abierto.Valor;
+        var mapa = p.Mapa ?? lector.Reconocidas;
+        var falta = !mapa.ContainsKey(CampoTarifa.Precio) ? "Indica en qué columna está el precio."
+            : !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras) ? "Indica en qué columna está el código del artículo o su código de barras." : null;
+        if (falta is not null)
+        {
+            return p.Previsualizar ? Results.Ok(new EndpointsPreciosCompra.LecturaTarifaDto(lector.Columnas, mapa, falta, null))
+                : ResultadosHttp.AProblema(Error.Validacion("tarifa.falta_columna", falta));
+        }
+
+        var opciones = new OpcionesImportarTarifa(p.Desde ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime), p.Hasta, p.Nombre, p.AnadirNuevos, p.Previsualizar);
+        var tarifa = await poner(lector.Leer(mapa), opciones).ConfigureAwait(false);
+        return tarifa.EsCorrecto ? Results.Ok(new EndpointsPreciosCompra.LecturaTarifaDto(lector.Columnas, mapa, null, tarifa.Valor)) : ResultadosHttp.AProblema(tarifa.Error);
     }
 
     private static AutorCambio Autor(ClaimsPrincipal usuario, IContextoEmpresa contexto) => new(contexto.UsuarioId, usuario.NombreVisible());

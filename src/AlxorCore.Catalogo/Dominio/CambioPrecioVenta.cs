@@ -24,13 +24,14 @@ public sealed record FotoPrecios(string Unidad, decimal PrecioPor, IReadOnlyList
 public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
 {
     public const int LongitudMaximaUsuario = 200;
+    public const int LongitudMaximaDetalle = 200;
 
     private CambioPrecioVenta(Guid id)
         : base(id, Guid.Empty)
     {
     }
 
-    private CambioPrecioVenta(LineaPrecioVenta linea, FotoPrecios antes, FotoPrecios ahora, DatosPrecioVenta? anterior, DatosPrecioVenta? nuevo, ProcesoPrecio proceso, AutorCambio autor, DateTimeOffset cuando)
+    private CambioPrecioVenta(LineaPrecioVenta linea, FotoPrecios antes, FotoPrecios ahora, DatosPrecioVenta? anterior, DatosPrecioVenta? nuevo, ProcesoPrecio proceso, AutorCambio autor, DateTimeOffset cuando, string? detalle)
         : base(Guid.NewGuid(), linea.GrupoId)
     {
         var clave = nuevo ?? anterior!;
@@ -53,8 +54,9 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
         }
 
         Proceso = proceso;
+        Detalle = Recortar(detalle, LongitudMaximaDetalle);
         UsuarioId = autor.UsuarioId;
-        Usuario = autor.Nombre is { Length: > LongitudMaximaUsuario } largo ? largo[..LongitudMaximaUsuario] : autor.Nombre;
+        Usuario = Recortar(autor.Nombre, LongitudMaximaUsuario);
         RegistradoEn = cuando;
     }
 
@@ -95,6 +97,9 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
 
     public ProcesoPrecio Proceso { get; private set; }
 
+    /// <summary>Cómo se calculó o de qué fichero salió: «Coste con un margen del 30 %», «tarifa-2027.xlsx». Null = a mano.</summary>
+    public string? Detalle { get; private set; }
+
     public Guid? UsuarioId { get; private set; }
 
     /// <summary>Nombre de quien lo hizo, tal como era entonces.</summary>
@@ -103,7 +108,8 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
     public DateTimeOffset RegistradoEn { get; private set; }
 
     /// <summary>Lo que ha cambiado en una línea entre dos momentos: un registro por precio puesto, cambiado o quitado.</summary>
-    public static IReadOnlyList<CambioPrecioVenta> Entre(LineaPrecioVenta linea, FotoPrecios antes, FotoPrecios ahora, ProcesoPrecio proceso, AutorCambio autor, DateTimeOffset cuando)
+    public static IReadOnlyList<CambioPrecioVenta> Entre(LineaPrecioVenta linea, FotoPrecios antes, FotoPrecios ahora, ProcesoPrecio proceso, AutorCambio autor, DateTimeOffset cuando,
+        string? detalle = null)
     {
         ArgumentNullException.ThrowIfNull(linea);
         ArgumentNullException.ThrowIfNull(antes);
@@ -114,9 +120,11 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
         return claves
             .Select(c => (Anterior: Buscar(antes, c), Nuevo: Buscar(ahora, c)))
             .Where(c => c.Anterior != c.Nuevo || !mismaUnidad)
-            .Select(c => new CambioPrecioVenta(linea, antes, ahora, c.Anterior, c.Nuevo, proceso, autor, cuando))
+            .Select(c => new CambioPrecioVenta(linea, antes, ahora, c.Anterior, c.Nuevo, proceso, autor, cuando, detalle))
             .ToList();
     }
+
+    private static string? Recortar(string? texto, int maximo) => texto is { Length: var n } && n > maximo ? texto[..maximo] : texto;
 
     private static DatosPrecioVenta? Buscar(FotoPrecios foto, (DateOnly? Desde, decimal CantidadDesde) clave) =>
         foto.Precios.FirstOrDefault(p => p.Desde == clave.Desde && p.CantidadDesde == clave.CantidadDesde);

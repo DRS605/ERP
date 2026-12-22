@@ -60,6 +60,9 @@ public interface IRepositorioTarifas
     /// </summary>
     Task<IReadOnlyList<LineaPrecioVenta>> LineasParaAsync(IReadOnlyCollection<Guid> tarifaIds, IReadOnlyCollection<Guid>? productoIds, CancellationToken ct = default);
 
+    /// <summary>Todas las líneas de una tarifa, para cambiarlas.</summary>
+    Task<IReadOnlyList<LineaPrecioVenta>> LineasParaCambiarAsync(Guid tarifaId, CancellationToken ct = default);
+
     /// <summary>La línea de un artículo, de una familia o, sin decir ninguno, la de todos, para cambiarla.</summary>
     Task<LineaPrecioVenta?> LineaAsync(Guid tarifaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default);
 

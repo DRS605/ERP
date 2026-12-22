@@ -85,7 +85,8 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
       <TablaPrecios key={alcance} tarifa={{ divisa: hoja?.divisa ?? "EUR", preciosConIva: hoja?.preciosConIva ?? false }} lineas={hoja?.precios ?? []} puedeEditar={puedeEditar}
         sobre={{ tarifaId: datos.tarifaId, suma: hoja?.sumaDescuentos ?? true }} donde="sus precios especiales" exportarComo={`precios-${datos.nombre}`}
         vacio={esCliente ? "No tiene precios especiales: se le vende con su tarifa." : "No tiene precios especiales."}
-        poner={(d) => api.put<LineaPrecios>("/precios-especiales/precios", { ...dueno, soloEmpresa, ...d })} onGuardado={cargar} onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))}>
+        poner={(d) => api.put<LineaPrecios>("/precios-especiales/precios", { ...dueno, soloEmpresa, ...d })} calcular={(calculo) => api.post("/precios-especiales/calcular", { ...dueno, soloEmpresa, calculo })}
+        importar={(fichero) => api.post("/precios-especiales/importar", { ...dueno, soloEmpresa, fichero })} onGuardado={cargar} onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))}>
         {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("copiar"); }}>Copiar de otro</button>}
         {esCliente && <button type="button" className="btn small secondary" onClick={() => setDialogo("consultar")}>Consultar un precio</button>}
         {hoja && <button type="button" className="btn small secondary" onClick={() => setDialogo("historico")}>Histórico</button>}

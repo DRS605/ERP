@@ -45,15 +45,20 @@ public sealed class PreciosEspeciales
 {
     private readonly IRepositorioTarifas _tarifas;
     private readonly PreciosDeTarifa _precios;
+    private readonly CalculoDeTarifa _calculo;
+    private readonly ImportacionDeTarifa _importacion;
     private readonly IConsultaProductos _productos;
     private readonly IClientesDeVenta _clientes;
     private readonly IUnidadDeTrabajoCatalogo _unidad;
     private readonly IReloj _reloj;
 
-    public PreciosEspeciales(IRepositorioTarifas tarifas, PreciosDeTarifa precios, IConsultaProductos productos, IClientesDeVenta clientes, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
+    public PreciosEspeciales(IRepositorioTarifas tarifas, PreciosDeTarifa precios, CalculoDeTarifa calculo, ImportacionDeTarifa importacion, IConsultaProductos productos, IClientesDeVenta clientes,
+        IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
     {
         _tarifas = tarifas;
         _precios = precios;
+        _calculo = calculo;
+        _importacion = importacion;
         _productos = productos;
         _clientes = clientes;
         _unidad = unidad;
@@ -117,6 +122,21 @@ public sealed class PreciosEspeciales
         return hoja.EsFallo ? Resultado.Fallo<PreciosEnTarifaDto>(hoja.Error)
             : await _precios.FijarAsync(empresaId, hoja.Valor, new DatosLineaTarifa(datos.ProductoId, datos.FamiliaId, datos.Unidad, datos.PrecioPor, datos.Precios, datos.Precio, datos.DescuentoPorcentaje), autor, ct)
                 .ConfigureAwait(false);
+    }
+
+    /// <summary>Calcula en bloque sus precios. Si aún no tiene ninguno, los nuevos.</summary>
+    public async Task<Resultado<PreciosCalculadosDto>> CalcularAsync(Guid grupoId, Guid empresaId, DuenoPrecios dueno, bool soloEmpresa, CalcularPreciosComando comando, AutorCambio autor, CancellationToken ct = default)
+    {
+        var hoja = await AbrirHojaAsync(grupoId, empresaId, dueno, soloEmpresa, new FichaPreciosEspeciales(), ct).ConfigureAwait(false);
+        return hoja.EsFallo ? Resultado.Fallo<PreciosCalculadosDto>(hoja.Error) : await _calculo.EjecutarAsync(empresaId, hoja.Valor, comando, autor, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Pone los precios leídos de un fichero.</summary>
+    public async Task<Resultado<TarifaImportadaDto>> ImportarAsync(Guid grupoId, Guid empresaId, DuenoPrecios dueno, bool soloEmpresa, IReadOnlyList<FilaTarifa> filas, OpcionesImportarTarifa opciones,
+        AutorCambio autor, CancellationToken ct = default)
+    {
+        var hoja = await AbrirHojaAsync(grupoId, empresaId, dueno, soloEmpresa, new FichaPreciosEspeciales(), ct).ConfigureAwait(false);
+        return hoja.EsFallo ? Resultado.Fallo<TarifaImportadaDto>(hoja.Error) : await _importacion.EjecutarAsync(hoja.Valor, filas, opciones, autor, ct).ConfigureAwait(false);
     }
 
     /// <summary>Copia los precios especiales de otro que aún valen. Los que ya tenga para lo mismo se quedan como están.</summary>

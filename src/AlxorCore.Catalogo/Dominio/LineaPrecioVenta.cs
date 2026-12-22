@@ -103,6 +103,12 @@ public sealed class PrecioVenta : IPrecioPorFechas
     }
 
     internal void CambiarCantidad(decimal cantidadDesde) => CantidadDesde = cantidadDesde;
+
+    internal void Multiplicar(decimal veces)
+    {
+        Precio = Precio is { } p ? Redondeo.Precio(p * veces) : null;
+        Variacion = Redondeo.Precio(Variacion * veces);
+    }
 }
 
 /// <summary>
@@ -153,10 +159,16 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
     /// <summary>Línea de un artículo, en su unidad base.</summary>
     public static LineaPrecioVenta DeArticulo(Tarifa tarifa, Producto articulo, IReloj reloj)
     {
-        ArgumentNullException.ThrowIfNull(tarifa);
         ArgumentNullException.ThrowIfNull(articulo);
+        return DeArticulo(tarifa, articulo.Id, articulo.Unidad, 1m, reloj);
+    }
+
+    /// <summary>Línea de un artículo con sus precios en una de sus unidades y por una cantidad que ya se sabe que valen.</summary>
+    internal static LineaPrecioVenta DeArticulo(Tarifa tarifa, Guid articuloId, string unidad, decimal precioPor, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(tarifa);
         ArgumentNullException.ThrowIfNull(reloj);
-        return new LineaPrecioVenta(tarifa.GrupoId, tarifa.Id, articulo.Id, null, reloj.AhoraUtc) { Unidad = articulo.Unidad };
+        return new LineaPrecioVenta(tarifa.GrupoId, tarifa.Id, articuloId, null, reloj.AhoraUtc) { Unidad = unidad, PrecioPor = precioPor };
     }
 
     /// <summary>Línea de una familia o, sin decirla, de todos los artículos.</summary>
@@ -238,6 +250,82 @@ public sealed class LineaPrecioVenta : RaizAgregadoGrupo<Guid>
 
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Los precios de los que se parte para poner otros que empiezan <paramref name="desde"/>, y el día en que esos pueden empezar: una
+    /// oferta en curso se respeta y los nuevos empiezan al acabar, salvo que sean también una oferta. Sin anteriores, vacía.
+    /// </summary>
+    public (DateOnly Desde, IReadOnlyList<PrecioVenta> Precios) ListaAnterior(DateOnly desde, DateOnly? hasta) => ListasPorFechas.Anterior(_precios, desde, hasta);
+
+    /// <summary>El primer día posterior a ese en el que empiezan otros precios ya puestos. Null = ninguno.</summary>
+    public DateOnly? SiguienteLista(DateOnly dia) => ListasPorFechas.Siguiente(_precios, dia);
+
+    /// <summary>
+    /// Pone unos precios que empiezan un día, con sus tramos por cantidad, y deja los demás: los que valían quedan hasta entonces y,
+    /// si los nuevos son una oferta (con fecha de fin), vuelven al acabar. Devuelve el día en que empiezan (<see cref="ListaAnterior"/>)
+    /// o null si ya valían esos mismos.
+    /// </summary>
+    public Resultado<DateOnly?> PonerLista(DateOnly desde, DateOnly? hasta, IReadOnlyList<DatosPrecioVenta> tramos, ProcesoPrecio proceso, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(tramos);
+        if (tramos.Count == 0)
+        {
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("precio_venta.sin_precio", "Falta el precio o el descuento."));
+        }
+
+        var (inicio, _) = ListaAnterior(desde, hasta);
+        var nuevos = new List<DatosPrecioVenta>();
+        foreach (var t in tramos)
+        {
+            var leido = Leer(t with { Desde = inicio, Hasta = hasta });
+            if (leido.EsFallo)
+            {
+                return Resultado.Fallo<DateOnly?>(leido.Error);
+            }
+
+            nuevos.Add(leido.Valor);
+        }
+
+        nuevos.Sort((a, b) => a.CantidadDesde.CompareTo(b.CantidadDesde));
+        var valen = ListaDe(inicio);
+        if (valen.Count > 0 && (valen[0].Hasta is null || valen[0].Hasta >= hasta)
+            && valen.Select(p => p.Datos with { Desde = null, Hasta = null }).SequenceEqual(nuevos.Select(n => n with { Desde = null, Hasta = null })))
+        {
+            return Resultado.Ok<DateOnly?>(null);
+        }
+
+        if (hasta is not null && _precios.Exists(p => p.Desde == inicio && p.Hasta is null))
+        {
+            // La oferta ocuparía el sitio del precio de siempre, que ya no volvería al acabar.
+            return Resultado.Fallo<DateOnly?>(Error.Validacion("precio_venta.oferta_sobre_precio", $"Su precio empieza el mismo día, el {inicio:dd/MM/yyyy}: pon la oferta desde otro."));
+        }
+
+        var r = EstablecerPrecios([.. _precios.Where(p => p.Desde != inicio).Select(p => p.Datos), .. nuevos], proceso, reloj);
+        return r.EsCorrecto ? Resultado.Ok<DateOnly?>(inicio) : Resultado.Fallo<DateOnly?>(r.Error);
+    }
+
+    /// <summary>
+    /// Pasa sus precios a otra unidad y cantidad sin cambiar lo que cuestan: 0,012 € la unidad son 12 € cada 1.000. Solo si es una
+    /// cantidad mayor, para no perder decimales. <paramref name="factorActual"/> y <paramref name="factor"/> dicen las unidades base que
+    /// contienen la unidad de ahora y la nueva.
+    /// </summary>
+    internal void AmpliarUnidad(string unidad, decimal factor, decimal por, decimal factorActual, IReloj reloj)
+    {
+        var veces = por * factor / (PrecioPor * factorActual);
+        if (veces < 1m || (PrecioPor == por && string.Equals(Unidad, unidad, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        _precios.ForEach(p =>
+        {
+            p.Multiplicar(veces);
+            p.CambiarCantidad(Cantidad(p.CantidadDesde * factorActual / factor));
+        });
+        Unidad = unidad;
+        PrecioPor = por;
+        ActualizadoEn = reloj.AhoraUtc;
     }
 
     /// <summary>

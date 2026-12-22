@@ -90,7 +90,13 @@ public enum EstadoFilaTarifa
 /// <param name="Desde">Día en el que empieza el precio. Null = no cambia.</param>
 /// <param name="Variacion">Tanto por ciento. Null = no tenía precio.</param>
 public sealed record LineaTarifaDto(int Fila, string? Codigo, string? Descripcion, EstadoFilaTarifa Estado, Guid? ProductoId, string? Referencia, string? Articulo, string? Unidad,
-    decimal PrecioPor, string? Divisa, decimal CantidadDesde, decimal? Anterior, decimal? Nuevo, decimal? Variacion, DateOnly? Desde, IReadOnlyList<string> Avisos);
+    decimal PrecioPor, string? Divisa, decimal CantidadDesde, decimal? Anterior, decimal? Nuevo, decimal? Variacion, DateOnly? Desde, IReadOnlyList<string> Avisos)
+{
+    /// <summary>Una fila que no pone ningún precio, y por qué.</summary>
+    internal static LineaTarifaDto SinPoner(FilaTarifa f, EstadoFilaTarifa estado, Producto? articulo, string? motivo) =>
+        new(f.Numero, BuscadorArticulos.CodigoDe(f), f.Descripcion, estado, articulo?.Id, articulo?.Referencia, articulo?.Nombre, f.Unidad, f.PrecioPor ?? 1m, f.Divisa, f.CantidadDesde ?? 0m, null, f.Precio,
+            null, null, motivo is null ? [] : [motivo]);
+}
 
 /// <summary>Un artículo que se le compra al proveedor y no viene en su tarifa.</summary>
 public sealed record ArticuloAusenteDto(Guid ProductoId, string? Referencia, string Articulo, string? ReferenciaProveedor);
@@ -195,7 +201,8 @@ public sealed class TarifasDeCompra
 
         var suyas = (await _proveedores.DeProveedorAsync(o.ProveedorId, ct).ConfigureAwait(false)).ToDictionary(s => s.ProductoId);
         var unidades = await _unidades.UnidadesAsync(grupoId, ct).ConfigureAwait(false);
-        var buscador = await BuscadorAsync(filas, suyas, ct).ConfigureAwait(false);
+        var buscador = await BuscadorArticulos.AbrirAsync(_productos, filas, suyas.Keys, suyas.Values.Where(s => s.Referencia is not null).Select(s => (s.Referencia!, s.ProductoId)), ct)
+            .ConfigureAwait(false);
         var lineas = new List<LineaTarifaDto>();
         var delArticulo = new Dictionary<Guid, List<(FilaTarifa Fila, string? UnidadCodigo)>>();
         var vienen = new HashSet<Guid>();
@@ -209,7 +216,7 @@ public sealed class TarifasDeCompra
 
             if (articulo is null || f.Error is not null)
             {
-                lineas.Add(Sola(f, f.Error is not null || motivo is not null ? EstadoFilaTarifa.Error : EstadoFilaTarifa.SinArticulo, articulo, f.Error ?? motivo));
+                lineas.Add(LineaTarifaDto.SinPoner(f, f.Error is not null || motivo is not null ? EstadoFilaTarifa.Error : EstadoFilaTarifa.SinArticulo, articulo, f.Error ?? motivo));
             }
             else if (delArticulo.TryGetValue(articulo.Id, out var otras))
             {
@@ -310,7 +317,7 @@ public sealed class TarifasDeCompra
     private (IReadOnlyList<LineaTarifaDto> Lineas, ProveedorArticulo? Cambiadas) Tarifar(Producto articulo, ProveedorArticulo? suyas, List<(FilaTarifa Fila, string? UnidadCodigo)> filas,
         IReadOnlyList<UnidadMedida> unidades, OpcionesTarifa o)
     {
-        List<LineaTarifaDto> Todas(EstadoFilaTarifa estado, string motivo) => filas.Select(x => Sola(x.Fila, estado, articulo, motivo)).ToList();
+        List<LineaTarifaDto> Todas(EstadoFilaTarifa estado, string motivo) => filas.Select(x => LineaTarifaDto.SinPoner(x.Fila, estado, articulo, motivo)).ToList();
         if (suyas is null && (!articulo.Activo || !o.AnadirNuevos))
         {
             return (Todas(EstadoFilaTarifa.Omitida, articulo.Activo ? "No se le compra a este proveedor." : "El artículo está de baja."), null);
@@ -330,7 +337,7 @@ public sealed class TarifasDeCompra
                 : null;
             if (motivo is not null)
             {
-                lineas.Add(Sola(f, EstadoFilaTarifa.Error, articulo, motivo));
+                lineas.Add(LineaTarifaDto.SinPoner(f, EstadoFilaTarifa.Error, articulo, motivo));
             }
             else
             {
@@ -347,7 +354,7 @@ public sealed class TarifasDeCompra
         var divisa = (primera.Divisa ?? o.Divisa)?.Trim().ToUpperInvariant() is { Length: > 0 } d ? d : suyas?.Divisa ?? "EUR";
         if (suyas is { Precios.Count: > 0 } && suyas.Divisa != divisa)
         {
-            return ([.. lineas, .. leidas.Select(x => Sola(x.Fila, EstadoFilaTarifa.Error, articulo, $"Sus precios están en {suyas.Divisa} y la tarifa, en {divisa}."))], null);
+            return ([.. lineas, .. leidas.Select(x => LineaTarifaDto.SinPoner(x.Fila, EstadoFilaTarifa.Error, articulo, $"Sus precios están en {suyas.Divisa} y la tarifa, en {divisa}."))], null);
         }
 
         var nuevas = suyas is null;
@@ -357,7 +364,7 @@ public sealed class TarifasDeCompra
             var creadas = ProveedorArticulo.Crear(articulo, o.ProveedorId, Condiciones(null, leidas, divisa), _reloj);
             if (creadas.EsFallo)
             {
-                return ([.. lineas, .. leidas.Select(x => Sola(x.Fila, EstadoFilaTarifa.Error, articulo, creadas.Error.Mensaje))], null);
+                return ([.. lineas, .. leidas.Select(x => LineaTarifaDto.SinPoner(x.Fila, EstadoFilaTarifa.Error, articulo, creadas.Error.Mensaje))], null);
             }
 
             suyas = creadas.Valor;
@@ -375,7 +382,7 @@ public sealed class TarifasDeCompra
         var puesta = suyas.PonerLista(o.Desde, o.Hasta, tramos, OrigenPrecioCompra.Importacion, Recortar(o.Documento, LongitudMaximaDocumento), _reloj);
         if (puesta.EsFallo)
         {
-            return ([.. lineas, .. leidas.Select(x => Sola(x.Fila, EstadoFilaTarifa.Error, articulo, puesta.Error.Mensaje))], null);
+            return ([.. lineas, .. leidas.Select(x => LineaTarifaDto.SinPoner(x.Fila, EstadoFilaTarifa.Error, articulo, puesta.Error.Mensaje))], null);
         }
 
         avisos.AddRange(puesta.Valor is null ? [] : fechas);
@@ -414,7 +421,7 @@ public sealed class TarifasDeCompra
             var (viejo, nuevo) = (previo is null ? (decimal?)null : Neto(previo), Neto(tramos[i]));
             var variacion = viejo > 0m ? Math.Round((nuevo / viejo.Value - 1m) * 100m, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
             var suyos = i == 0 ? avisos : [];
-            lineas.Add(new LineaTarifaDto(f.Numero, CodigoDe(f), f.Descripcion, viejo is null ? EstadoFilaTarifa.Nuevo : nuevo > viejo ? EstadoFilaTarifa.Sube : nuevo < viejo ? EstadoFilaTarifa.Baja : EstadoFilaTarifa.Igual,
+            lineas.Add(new LineaTarifaDto(f.Numero, BuscadorArticulos.CodigoDe(f), f.Descripcion, viejo is null ? EstadoFilaTarifa.Nuevo : nuevo > viejo ? EstadoFilaTarifa.Sube : nuevo < viejo ? EstadoFilaTarifa.Baja : EstadoFilaTarifa.Igual,
                 articulo.Id, articulo.Referencia, articulo.Nombre, suyas.UnidadPrecio, suyas.PrecioPor, suyas.Divisa, tramos[i].CantidadDesde, viejo, nuevo, variacion, puesta.Valor,
                 Math.Abs(variacion ?? 0m) > VariacionLlamativa ? [.. suyos, "Cambia mucho: comprueba a qué unidad se refiere el precio."] : suyos));
         }
@@ -449,73 +456,5 @@ public sealed class TarifasDeCompra
 
     private static DatosPrecioProveedor? TramoPara(List<DatosPrecioProveedor> tramos, decimal cantidad) => tramos.FindLast(p => p.CantidadDesde <= cantidad) ?? tramos.FirstOrDefault();
 
-    private static LineaTarifaDto Sola(FilaTarifa f, EstadoFilaTarifa estado, Producto? articulo, string? motivo) =>
-        new(f.Numero, CodigoDe(f), f.Descripcion, estado, articulo?.Id, articulo?.Referencia, articulo?.Nombre, f.Unidad, f.PrecioPor ?? 1m, f.Divisa, f.CantidadDesde ?? 0m, null, f.Precio, null, null,
-            motivo is null ? [] : [motivo]);
-
-    private static string? CodigoDe(FilaTarifa f) => new[] { f.Referencia, f.CodigoBarras, f.Codigo }.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c))?.Trim();
-
     private static string? Recortar(string? texto, int maximo) => texto?.Trim() is not { Length: > 0 } t ? null : t.Length <= maximo ? t : t[..maximo].TrimEnd();
-
-    private async Task<Buscador> BuscadorAsync(IReadOnlyList<FilaTarifa> filas, Dictionary<Guid, ProveedorArticulo> suyas, CancellationToken ct)
-    {
-        var claves = filas.SelectMany(f => CodigosBarras.Claves(f.CodigoBarras)).Distinct().ToList();
-        var codigos = filas.Where(f => !string.IsNullOrWhiteSpace(f.Codigo)).Select(f => f.Codigo!.Trim().ToUpperInvariant()).Distinct().ToList();
-        var encontrados = await _productos.PorCodigosAsync(codigos, claves, ct).ConfigureAwait(false);
-        var suyos = await _productos.PorVariosIdsAsync(suyas.Keys, ct).ConfigureAwait(false);
-        return new Buscador(suyos.Concat(encontrados).DistinctBy(p => p.Id).ToDictionary(p => p.Id), suyas.Values);
-    }
-
-    /// <summary>Encuentra el artículo de cada fila.</summary>
-    private sealed class Buscador
-    {
-        private readonly ILookup<string, Guid> _porReferencia;
-        private readonly Dictionary<string, (Producto Articulo, string? Unidad)> _porBarras = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Producto> _porCodigo = new(StringComparer.OrdinalIgnoreCase);
-
-        public Buscador(Dictionary<Guid, Producto> articulos, IEnumerable<ProveedorArticulo> suyas)
-        {
-            Articulos = articulos;
-            _porReferencia = suyas.Where(s => s.Referencia is not null).ToLookup(s => s.Referencia!, s => s.ProductoId, StringComparer.OrdinalIgnoreCase);
-            foreach (var p in articulos.Values)
-            {
-                if (p.Referencia is not null)
-                {
-                    _porCodigo[p.Referencia] = p;
-                }
-
-                foreach (var c in p.CodigosBarras)
-                {
-                    _porBarras[c.Clave] = (p, c.Unidad);
-                }
-            }
-        }
-
-        public Dictionary<Guid, Producto> Articulos { get; }
-
-        /// <summary>El artículo, la unidad de su código de barras (la caja) si es por la que se ha encontrado, o por qué no se sabe cuál es.</summary>
-        public (Producto? Articulo, string? Unidad, string? Motivo) Buscar(FilaTarifa f)
-        {
-            var barras = CodigosBarras.Claves(f.CodigoBarras).Select(c => _porBarras.TryGetValue(c, out var x) ? x : default).FirstOrDefault(x => x.Articulo is not null);
-            var referidos = string.IsNullOrWhiteSpace(f.Referencia) ? [] : _porReferencia[f.Referencia.Trim()].ToList();
-            if (referidos.Count == 1)
-            {
-                return (Articulos[referidos[0]], null, null);
-            }
-
-            if (barras.Articulo is not null && (referidos.Count == 0 || referidos.Contains(barras.Articulo.Id)))
-            {
-                return (barras.Articulo, barras.Unidad, null);
-            }
-
-            if (referidos.Count > 1)
-            {
-                return (null, null, $"Varios artículos tienen la referencia {f.Referencia!.Trim()}: {string.Join(", ", referidos.Take(3).Select(id => Articulos[id].Nombre))}.");
-            }
-
-            var codigo = f.Codigo?.Trim();
-            return codigo is { Length: > 0 } && _porCodigo.TryGetValue(codigo, out var propio) ? (propio, null, null)
-                : CodigoDe(f) is null ? (null, null, "La fila no tiene ningún código.") : (null, null, null);
-        }
-    }
 }

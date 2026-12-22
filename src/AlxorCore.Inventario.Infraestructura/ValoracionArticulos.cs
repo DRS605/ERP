@@ -77,6 +77,14 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
         return (metodo, existencias.OrderBy(e => e.Nombre, StringComparer.OrdinalIgnoreCase).ToList());
     }
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> CostesAsync(Guid empresaId, MetodoValoracion metodo, CancellationToken ct = default)
+    {
+        var comprados = (await StockAsync(empresaId, DateOnly.MaxValue, metodo, null, ct).ConfigureAwait(false))
+            .Where(s => s.Value.Exists(p => p is { Cantidad: > 0m, Coste: not null })).ToDictionary(s => s.Key, s => s.Value);
+        var articulos = await _articulos.PorIdsAsync(comprados.Keys, ct).ConfigureAwait(false);
+        return comprados.ToDictionary(s => s.Key, s => ValoradorExistencias.Valorar(metodo, articulos.GetValueOrDefault(s.Key)?.PrecioCompra ?? 0m, s.Value).CosteSalida);
+    }
+
     /// <summary>
     /// Los movimientos de cada artículo hasta la fecha, por orden. La cantidad manda del libro de existencias: es lo que hay
     /// ahora menos lo que se movió después de la fecha. Si los movimientos no suman eso (existencias cargadas sin movimiento),

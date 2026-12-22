@@ -391,7 +391,7 @@ Paso "12 articulos: servicios, mercaderia con stock, uno con todo lo de su famil
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
 
-# 6b) Tarifas de venta: la de por defecto, con el IVA incluido y una oferta este mes; la de mayorista, por cajas y por
+# 6b) Tarifas de venta: la de por defecto, con el IVA incluido, una oferta este mes y la subida de enero; la de mayorista, por cajas y por
 #     cantidad, con descuento en los libros y en todo lo demas, y sus precios del anio que viene ya puestos; y otra en dolares.
 Write-Host "Tarifas"
 $inicioMes = Get-Date -Year $anio -Month $mesActual -Day 1
@@ -399,6 +399,7 @@ function PonerPrecios($tarifa, $linea, $precios) { $null = Call PUT "/tarifas/$t
 $pvp = (Call POST "/tarifas" @{ codigo = "PVP"; nombre = "Venta al publico"; descripcion = "Precios de tienda, con el IVA incluido."; esDefecto = $true; preciosConIva = $true }).id
 PonerPrecios $pvp @{ productoId = $camiseta } @(@{ precio = 14.95 })
 PonerPrecios $pvp @{ productoId = $productos["LIBRO"] } @(@{ precio = 24.95 }, @{ precio = 24.95; descuento = 15; desde = $inicioMes.ToString("yyyy-MM-dd"); hasta = $inicioMes.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd") })
+$null = Call POST "/tarifas/$pvp/calcular" @{ partida = "Suyo"; modo = "Porcentaje"; valor = 3; desde = "$($anio + 1)-01-01"; multiplo = 1; menos = 0.05; haciaArriba = $true; previsualizar = $false }
 $mayorista = (Call POST "/tarifas" @{ codigo = "MAY"; nombre = "Mayorista"; descripcion = "Clientes que compran por volumen."; permiteCambiarPrecio = $false }).id
 PonerPrecios $mayorista @{} @(@{ descuento = 5 })
 PonerPrecios $mayorista @{ familiaId = $familias["libros"] } @(@{ descuento = 12 }, @{ descuento = 15; cantidadDesde = 25 })
@@ -408,7 +409,7 @@ $null = Call POST "/tipos-cambio" @{ divisa = "USD"; fecha = "$anio-01-01"; tasa
 $exportacion = (Call POST "/tarifas" @{ codigo = "USD"; nombre = "Exportacion"; descripcion = "Ventas en dolares."; divisa = "USD" }).id
 PonerPrecios $exportacion @{ productoId = $productos["LIBRO"] } @(@{ precio = 27.5 })
 $null = Call PUT "/clientes/$($clientes[2])" @{ tarifaId = $mayorista }
-Paso "3 tarifas de venta: la de por defecto, con IVA y una oferta hasta fin de mes; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dolares"
+Paso "3 tarifas de venta: la de por defecto, con IVA, una oferta hasta fin de mes y un 3 % mas desde enero; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dolares"
 # Precios especiales: los de Talleres Ebro se aplican antes que su tarifa (el papel, a un precio cerrado; en libros, un 3 % mas
 # de descuento, que se suma al de mayorista). La hosteleria tiene un 4 % en todo.
 $especiales = @{ clienteId = $clientes[2]; soloEmpresa = $false }

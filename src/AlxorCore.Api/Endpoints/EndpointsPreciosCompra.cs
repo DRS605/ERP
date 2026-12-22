@@ -128,6 +128,23 @@ public static class EndpointsPreciosCompra
             : ResultadosHttp.AProblema(datos.Error);
     }
 
+    /// <summary>El fichero de precios que llega en Base64, abierto para leerlo.</summary>
+    internal static Resultado<LectorTarifa> Abrir(string? contenidoBase64, bool deVenta)
+    {
+        try
+        {
+            return Resultado.Ok(LectorTarifa.Abrir(Convert.FromBase64String(contenidoBase64 ?? string.Empty), deVenta));
+        }
+        catch (FormatException)
+        {
+            return Resultado.Fallo<LectorTarifa>(Error.Validacion("importar.base64", "El archivo no es un base64 válido."));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or System.Xml.XmlException)
+        {
+            return Resultado.Fallo<LectorTarifa>(Error.Validacion("importar.archivo_invalido", "No se pudo leer el archivo. " + ex.Message));
+        }
+    }
+
     private static async Task<IResult> ImportarAsync(PeticionTarifa p, IContextoEmpresa contexto, IConsultaProveedores proveedores, TarifasDeCompra caso, Nucleo.Tiempo.IReloj reloj, CancellationToken ct)
     {
         if (contexto.EmpresaId is not { } empresaId || contexto.GrupoId is not { } grupoId)
@@ -150,20 +167,13 @@ public static class EndpointsPreciosCompra
             return ResultadosHttp.AProblema(Error.Validacion("proveedores.divisa_no_valida", $"La divisa «{divisa}» no está entre las admitidas."));
         }
 
-        LectorTarifa lector;
-        try
+        var abierto = Abrir(p.ContenidoBase64, deVenta: false);
+        if (abierto.EsFallo)
         {
-            lector = LectorTarifa.Abrir(Convert.FromBase64String(p.ContenidoBase64 ?? string.Empty));
-        }
-        catch (FormatException)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("importar.base64", "El archivo no es un base64 válido."));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or System.Xml.XmlException)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("importar.archivo_invalido", "No se pudo leer el archivo. " + ex.Message));
+            return ResultadosHttp.AProblema(abierto.Error);
         }
 
+        var lector = abierto.Valor;
         var mapa = p.Mapa ?? lector.Reconocidas;
         var falta = !mapa.ContainsKey(CampoTarifa.Precio) ? "Indica en qué columna está el precio."
             : !mapa.ContainsKey(CampoTarifa.Referencia) && !mapa.ContainsKey(CampoTarifa.Codigo) && !mapa.ContainsKey(CampoTarifa.CodigoBarras)
