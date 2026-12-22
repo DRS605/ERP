@@ -644,7 +644,11 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
 
-                    b.Property<Guid>("ProductoId")
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
+                    b.Property<Guid?>("ProductoId")
                         .HasColumnType("uuid")
                         .HasColumnName("producto_id");
 
@@ -658,10 +662,16 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "ProductoId", "AlmacenId", "ProveedorId")
-                        .HasDatabaseName("ix_ubidef_clave");
+                    b.HasIndex("EmpresaId", "ProductoId", "FamiliaId", "AlmacenId", "ProveedorId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ubidef_clave");
 
-                    b.ToTable("ubicacion_defecto", "inventario");
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("EmpresaId", "ProductoId", "FamiliaId", "AlmacenId", "ProveedorId"), false);
+
+                    b.ToTable("ubicacion_defecto", "inventario", t =>
+                        {
+                            t.HasCheckConstraint("ck_ubidef_de_quien", "(producto_id IS NULL) <> (familia_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Clasificacion", b =>

@@ -17,15 +17,18 @@ por recuento y traspaso), trazabilidad y **ubicación por defecto** del artícul
 - **Lote / número de serie**: dimensión opcional (`Lote`, texto). El artículo declara en Catálogo si
   se traza por lote o por número de serie; Inventario lo trata como una etiqueta que segmenta el
   stock y alimenta la trazabilidad.
-- **Ubicación por defecto** (`UbicacionDefecto`): dónde colocar un artículo por defecto. Puede ser
-  **solo por almacén** o **por proveedor y almacén**.
+- **Ubicación por defecto** (`UbicacionDefecto`): dónde se guarda en un almacén un artículo, o todos los de
+  una familia; **venga de quien venga** o **solo lo que sirve un proveedor**.
 
 ## Movimientos
 
 - **Entrada** (+): suma stock (crea la existencia si no existía).
-- **Salida** (−): resta stock; falla si no hay suficiente.
+- **Salida** (−): resta stock; falla si no hay suficiente. Con `repartir: true` y sin lote ni ubicación sale de donde haya
+  por el orden del artículo (lo que antes caduca o lo que antes entró), sin tocar lo que no se sirve.
 - **Ajuste** (recuento): fija la cantidad contada y registra el movimiento por la **diferencia**.
-- **Traspaso**: salida en origen + entrada en destino (entre almacenes y/o ubicaciones), atómico.
+- **Traspaso**: salida en origen + entrada en destino (entre almacenes, o entre dos ubicaciones del mismo), atómico. Conserva los
+  lotes; sin ubicación de destino, en otro almacén va a la habitual. Lleva motivo y referencia. Mover algo a donde ya está se
+  rechaza (`inventario.mismo_sitio`).
 - **Montaje**: fabrica un artículo compuesto — consume del almacén los componentes de su lista de
   materiales (Catálogo, vía el puerto `IConsultaComposicion`) y da entrada del compuesto, todo en una
   única unidad de trabajo. Es el germen del futuro módulo de producción.
@@ -34,13 +37,34 @@ por recuento y traspaso), trazabilidad y **ubicación por defecto** del artícul
 
 ## Ubicación por defecto (resolución)
 
-Al dar entrada a mercancía de un proveedor se resuelve la ubicación así:
+Toda entrada que no dice su ubicación (recepción de compra, entrada a mano, fabricación, stock inicial, devolución de venta
+cuyo sitio no se conoce, traspaso a otro almacén) va a la habitual del artículo en ese almacén (`UbicacionHabitual`). Manda lo más concreto:
 
-1. Regla **específica del proveedor** para ese artículo y almacén, si existe.
-2. Si no, la regla **general del almacén** para ese artículo.
+1. La del **artículo**: primero la del proveedor que lo sirve y, si no, la general.
+2. La de su **familia**, y si no la de la familia de encima, y así hasta arriba; en cada una, también primero la del proveedor.
+3. Sin ninguna, queda sin ubicación.
 
-Esto permite, por ejemplo, que un mismo artículo se ubique en `RECEPCIÓN-A` cuando llega del
-proveedor X y en la ubicación estándar del almacén para el resto.
+Así los libros van a su estantería sin decirlo en cada artículo, y el papel que llega en palés de la distribuidora se queda en
+el suelo mientras el de la papelería va a la suya.
+
+Se ponen en la ficha del artículo y en la de la familia, pestaña **Almacén**, sección «Dónde se guarda»: la del artículo enseña
+además lo que hereda y de qué familia. Se guarda la lista entera: `GET` y `PUT /inventario/ubicaciones-defecto/productos/{id}` y
+`/familias/{id}`, con `{ reglas: [{ almacenId, ubicacionId, proveedorId }] }`. La ubicación tiene que ser del almacén
+(`ubicacion_defecto.otro_almacen`) y no puede haber dos para el mismo almacén y proveedor (`ubicacion_defecto.repetida`; también
+lo impide la base de datos). No impiden eliminar un artículo o una familia sin usar: se van con él.
+
+## Existencias del artículo
+
+La ficha del artículo que lleva stock tiene la pestaña **Existencias**: cuánto hay en la empresa, cuánto está en reservas, cuánto no
+se puede servir y cuánto queda; el desglose por **almacén, ubicación y lote** con su caducidad y el día que entró, en el orden en que sale;
+las reservas vivas con su pedido; y los movimientos con su almacén, su lote y su documento, traspasos incluidos.
+
+Desde ahí mismo se dan entradas, salidas, ajustes y traspasos (con `inventario.gestionar`). El diálogo es el mismo que el de Stock y enseña lo
+que hay de verdad en cada sitio: una salida sale «de donde haya» o del lote y la ubicación que se elija; un ajuste cuenta un sitio
+concreto y dice cuánto sobra o falta; un traspaso propone la ubicación habitual del destino y también mueve dentro del almacén.
+Lo caducado o con poca vida no sale solo: para darlo de baja se elige su lote.
+
+`GET /inventario/disponibilidad/{productoId}` da ese desglose en `huecos` (`estado`: `Servible`, `PocaVida` o `Caducado`).
 
 ## Reservas de stock (disponible vs físico)
 

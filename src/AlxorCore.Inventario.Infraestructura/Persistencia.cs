@@ -293,15 +293,16 @@ internal sealed class ConfiguracionUbicacionDefecto : IEntityTypeConfiguration<U
 {
     public void Configure(EntityTypeBuilder<UbicacionDefecto> b)
     {
-        b.ToTable("ubicacion_defecto");
+        b.ToTable("ubicacion_defecto", t => t.HasCheckConstraint("ck_ubidef_de_quien", "(producto_id IS NULL) <> (familia_id IS NULL)"));
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        b.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
+        b.Property(x => x.ProductoId).HasColumnName("producto_id");
+        b.Property(x => x.FamiliaId).HasColumnName("familia_id");
         b.Property(x => x.AlmacenId).HasColumnName("almacen_id").IsRequired();
         b.Property(x => x.ProveedorId).HasColumnName("proveedor_id");
         b.Property(x => x.UbicacionId).HasColumnName("ubicacion_id").IsRequired();
-        b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.AlmacenId, x.ProveedorId }).HasDatabaseName("ix_ubidef_clave");
+        b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.FamiliaId, x.AlmacenId, x.ProveedorId }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_ubidef_clave");
         b.Ignore(x => x.EventosDominio);
     }
 }
@@ -587,16 +588,26 @@ internal sealed class RepositorioUbicacionesDefecto : IRepositorioUbicacionesDef
 
     public void Agregar(UbicacionDefecto regla) => _ctx.UbicacionesDefecto.Add(regla);
 
-    public Task<UbicacionDefecto?> ObtenerAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? proveedorId, CancellationToken ct = default) =>
-        _ctx.UbicacionesDefecto.FirstOrDefaultAsync(r => r.EmpresaId == empresaId && r.ProductoId == productoId && r.AlmacenId == almacenId && r.ProveedorId == proveedorId, ct);
+    public void Quitar(UbicacionDefecto regla) => _ctx.UbicacionesDefecto.Remove(regla);
 
-    public async Task<IReadOnlyList<UbicacionDefectoDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<UbicacionDefecto>> CargarAsync(Guid empresaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default) =>
+        await _ctx.UbicacionesDefecto.Where(r => r.EmpresaId == empresaId && r.ProductoId == productoId && r.FamiliaId == familiaId).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<UbicacionDefecto>> DeAlmacenAsync(Guid empresaId, Guid almacenId, Guid productoId, CancellationToken ct = default) =>
+        await _ctx.UbicacionesDefecto.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId && r.AlmacenId == almacenId && (r.ProductoId == productoId || r.ProductoId == null))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<UbicacionDefectoDto>> ListarAsync(Guid empresaId, Guid? productoId, IReadOnlyCollection<Guid> familiaIds, CancellationToken ct = default)
     {
+        var familias = familiaIds.ToList();
         var consulta =
-            from r in _ctx.UbicacionesDefecto.AsNoTracking().Where(r => r.EmpresaId == empresaId && r.ProductoId == productoId)
+            from r in _ctx.UbicacionesDefecto.AsNoTracking().Where(r => r.EmpresaId == empresaId
+                && ((productoId != null && r.ProductoId == productoId) || (r.FamiliaId != null && familias.Contains(r.FamiliaId.Value))))
             join a in _ctx.Almacenes.AsNoTracking() on r.AlmacenId equals a.Id
             join u in _ctx.Ubicaciones.AsNoTracking() on r.UbicacionId equals u.Id
-            select new UbicacionDefectoDto(r.Id, r.ProductoId, r.AlmacenId, a.Nombre, r.ProveedorId, r.UbicacionId, u.Codigo);
+            orderby a.Codigo, r.ProveedorId == null ? 0 : 1, u.Codigo
+            select new UbicacionDefectoDto(r.Id, r.ProductoId, r.AlmacenId, a.Nombre, r.ProveedorId, r.UbicacionId, u.Codigo, r.FamiliaId, u.Nombre);
         return await consulta.ToListAsync(ct).ConfigureAwait(false);
     }
 }

@@ -43,6 +43,7 @@ public sealed record LoteEntrada(string Codigo, decimal? Cantidad = null, DateOn
 public sealed record LotePreparado(string? Codigo, decimal Cantidad, DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null, string? LoteProveedor = null);
 
 /// <summary>Una entrada de stock de un artículo.</summary>
+/// <param name="UbicacionId">Null = la ubicación por defecto del artículo (o de su familia) en ese almacén, si tiene.</param>
 public sealed record OrdenEntrada(
     Guid ProductoId,
     Guid AlmacenId,
@@ -69,10 +70,13 @@ public sealed class EntradasStock
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioLotes _lotes;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly UbicacionHabitual _ubicaciones;
     private readonly IReloj _reloj;
 
-    public EntradasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes, IConsultaArticulosInventario articulos, IReloj reloj)
+    public EntradasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes, IConsultaArticulosInventario articulos,
+        UbicacionHabitual ubicaciones, IReloj reloj)
     {
+        _ubicaciones = ubicaciones;
         _existencias = existencias;
         _movimientos = movimientos;
         _lotes = lotes;
@@ -152,19 +156,21 @@ public sealed class EntradasStock
             return Resultado.Fallo<IReadOnlyList<Existencia>>(preparados.Error);
         }
 
+        var ubicacionId = orden.UbicacionId
+            ?? await _ubicaciones.ResolverAsync(empresaId, orden.ProductoId, orden.AlmacenId, orden.ProveedorId, ct).ConfigureAwait(false);
         var tocadas = new List<Existencia>(preparados.Valor.Count);
         foreach (var l in preparados.Valor)
         {
-            var existencia = await _existencias.ObtenerAsync(empresaId, orden.ProductoId, orden.AlmacenId, orden.UbicacionId, l.Codigo, ct).ConfigureAwait(false);
+            var existencia = await _existencias.ObtenerAsync(empresaId, orden.ProductoId, orden.AlmacenId, ubicacionId, l.Codigo, ct).ConfigureAwait(false);
             if (existencia is null)
             {
-                existencia = Existencia.Nueva(empresaId, orden.ProductoId, orden.AlmacenId, orden.UbicacionId, l.Codigo);
+                existencia = Existencia.Nueva(empresaId, orden.ProductoId, orden.AlmacenId, ubicacionId, l.Codigo);
                 _existencias.Agregar(existencia);
             }
 
             existencia.Aumentar(l.Cantidad);
             tocadas.Add(existencia);
-            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, orden.ProductoId, orden.AlmacenId, orden.UbicacionId, orden.Tipo, l.Cantidad, orden.Fecha,
+            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, orden.ProductoId, orden.AlmacenId, ubicacionId, orden.Tipo, l.Cantidad, orden.Fecha,
                 orden.Motivo, orden.Referencia, _reloj, l.Codigo, orden.CosteUnitario));
             await RegistrarLoteAsync(empresaId, orden, l, ct).ConfigureAwait(false);
         }

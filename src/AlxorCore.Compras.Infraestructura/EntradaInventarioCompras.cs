@@ -10,8 +10,8 @@ namespace AlxorCore.Compras.Infraestructura;
 /// <summary>
 /// Adaptador de <see cref="IEntradaInventarioCompras"/> sobre el módulo Inventario: al recibir un
 /// albarán, registra la entrada de la mercancía en el almacén indicado (o, si no lo hay, en el almacén
-/// por defecto de la empresa para los artículos con control de stock), resolviendo la ubicación por
-/// defecto por proveedor+almacén (o, si no hay, la general del almacén).
+/// por defecto de la empresa para los artículos con control de stock), en la ubicación
+/// por defecto del artículo o de su familia (la de ese proveedor, si la hay).
 ///
 /// La cantidad recibida llega en la <b>unidad del pedido</b> (p. ej. cajas); aquí se convierte a
 /// <b>unidades base</b> con el factor que quedó fijado en la línea del pedido, porque el stock
@@ -21,19 +21,17 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
 {
     private readonly MovimientosInventario _movimientos;
     private readonly EntradasStock _entradas;
-    private readonly UbicacionesPorDefecto _ubicaciones;
     private readonly AlmacenPorDefecto _almacenPorDefecto;
     private readonly IConsultaArticulosInventario _articulos;
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioAlmacenes _almacenes;
 
-    public EntradaInventarioCompras(MovimientosInventario movimientos, EntradasStock entradas, UbicacionesPorDefecto ubicaciones, AlmacenPorDefecto almacenPorDefecto,
+    public EntradaInventarioCompras(MovimientosInventario movimientos, EntradasStock entradas, AlmacenPorDefecto almacenPorDefecto,
         IConsultaArticulosInventario articulos, IConsultaProductos productos, IRepositorioAlmacenes almacenes)
     {
         _almacenes = almacenes;
         _movimientos = movimientos;
         _entradas = entradas;
-        _ubicaciones = ubicaciones;
         _almacenPorDefecto = almacenPorDefecto;
         _articulos = articulos;
         _productos = productos;
@@ -52,9 +50,8 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         var almacenId = almacenIndicado ?? await _almacenPorDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
         // El precio del pedido es por su unidad; el coste por unidad base = precio / factor.
         var costeBase = Math.Round(costeUnitarioCompra / factorUnidad, 4, MidpointRounding.AwayFromZero);
-        var ubicacionId = await _ubicaciones.ResolverAsync(empresaId, productoId, almacenId, proveedorId, ct).ConfigureAwait(false);
         var entrada = await _movimientos.EntradaAsync(empresaId,
-            new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), ubicacionId, fecha, "Recepción de compra", referencia, CosteUnitario: costeBase,
+            new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), null, fecha, "Recepción de compra", referencia, CosteUnitario: costeBase,
                 Origen: origen, ProveedorId: proveedorId,
                 Lotes: lotes.Select(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList()), ct).ConfigureAwait(false);
         return entrada.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(entrada.Error);

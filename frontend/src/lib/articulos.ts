@@ -149,7 +149,15 @@ export interface HistoricoPrecio {
 }
 
 export interface MovimientoStock {
+  /** Cuándo se registró. */
   fecha: string;
+  /** El día del movimiento. */
+  dia?: string | null;
+  almacen?: string | null;
+  ubicacion?: string | null;
+  lote?: string | null;
+  referencia?: string | null;
+  coste?: number | null;
   tipo: string;
   cantidad: number;
   stockResultante: number;

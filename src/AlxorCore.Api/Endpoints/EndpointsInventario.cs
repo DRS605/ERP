@@ -71,8 +71,24 @@ public static class EndpointsInventario
         g.MapGet("/ubicacion-defecto/producto/{productoId:guid}", ListarUbiDefAsync).WithSummary("Ubicaciones por defecto de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/ubicacion-defecto", FijarUbiDefAsync).WithSummary("Fija la ubicación por defecto (por almacén o por proveedor+almacén).").RequierePermiso(Permisos.InventarioGestionar);
 
+        var porDefecto = g.MapGroup("/ubicaciones-defecto");
+        porDefecto.MapGet("/productos/{id:guid}", async (Guid id, IContextoEmpresa c, UbicacionesPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? Results.Ok(await caso.DeArticuloAsync(e, id, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Dónde se guarda un artículo en cada almacén si la entrada no lo dice: sus reglas y las que hereda de su familia.").RequierePermiso(Permisos.InventarioLeer);
+        porDefecto.MapGet("/familias/{id:guid}", async (Guid id, IContextoEmpresa c, UbicacionesPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? Results.Ok(await caso.DeFamiliaAsync(e, id, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Dónde se guardan los artículos de una familia en cada almacén, y lo que hereda de las de encima.").RequierePermiso(Permisos.InventarioLeer);
+        porDefecto.MapPut("/productos/{id:guid}", async (Guid id, PeticionUbicaciones p, IContextoEmpresa c, UbicacionesPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await caso.GuardarDeArticuloAsync(e, id, p.Reglas ?? [], ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Deja como ubicaciones por defecto del artículo exactamente las indicadas.").RequierePermiso(Permisos.InventarioGestionar);
+        porDefecto.MapPut("/familias/{id:guid}", async (Guid id, PeticionUbicaciones p, IContextoEmpresa c, UbicacionesPorDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await caso.GuardarDeFamiliaAsync(e, id, p.Reglas ?? [], ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Deja como ubicaciones por defecto de la familia exactamente las indicadas.").RequierePermiso(Permisos.InventarioGestionar);
+
         return rutas;
     }
+
+    public sealed record PeticionUbicaciones(IReadOnlyList<ReglaUbicacion>? Reglas);
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 

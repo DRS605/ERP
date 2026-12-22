@@ -252,7 +252,9 @@ Inventario).
 - **Stock inicial**: al crear el artículo con `StockInicial > 0` se registra una `Entrada` «Stock
   inicial» en el almacén por defecto.
 - **Histórico** (`GET /productos/{id}/stock`): los movimientos del inventario (sin los traspasos, que no
-  cambian el total), más recientes primero, con el stock resultante tras cada uno.
+  cambian el total), más recientes primero, con el stock resultante tras cada uno, su almacén, ubicación, lote, coste y documento.
+  Con `?traspasos=true` van también los traspasos. En la ficha se ven y se dan de alta en la pestaña **Existencias**, con lo que hay por
+  almacén, ubicación y lote (ver `inventario.md`).
 - **Venta**: al emitir una **factura** o un **ticket**, Facturación llama al puerto `IStockVentas`
   (también lo implementa Inventario), que saca por FEFO del almacén del documento —o del almacén por
   defecto— la parte de cada línea **no entregada ya con albarán**. La venta nunca se bloquea por falta

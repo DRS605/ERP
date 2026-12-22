@@ -8,6 +8,8 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { CuentasContables } from "../components/CuentasContables";
 import { SelectorIva } from "../components/SelectorIva";
 import { ArticulosFamilia } from "../components/ArticulosFamilia";
+import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
+import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
 import { CaracteristicasFamilia } from "../components/CaracteristicasFamilia";
 import { CLASES_ARTICULO, nombreClase, SALIDAS_LOTE, SEGUIMIENTOS, type ClaseArticulo, type OrdenSalidaLote, type SeguimientoArticulo } from "../lib/articulos";
 import { useCuentasContables } from "../lib/cuentasContables";
@@ -42,7 +44,7 @@ type Dialogo = "baja" | "reactivar" | "eliminar" | { enUso: string } | null;
 
 /**
  * Ficha de una familia de artículos: de quién cuelga, lo que reciben sus artículos nuevos (y de quién lo hereda si no lo
- * fija ella), su IVA, las características que llevan, sus cuentas contables en la empresa y los artículos que tiene, con su margen frente al objetivo.
+ * fija ella), dónde se guardan, su IVA, las características que llevan, sus cuentas contables en la empresa y los artículos que tiene, con su margen frente al objetivo.
  */
 export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio, onAbrirFamilia, onNuevaSubfamilia, onAbrirArticulo, pestana }: Props) {
   const [editando, setEditando] = useState<Familia | null>(familia);
@@ -66,6 +68,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
   const id = editando?.id;
   const padre = familias.find((f) => f.id === form.padreId);
   const contables = useCuentasContables({ recurso: "familias", id, familia: padre, familiaGuardada: editando?.padreId });
+  const guardadoEn = useUbicacionesDefecto({ recurso: "familias", id, familiaId: form.padreId, familiaGuardada: editando?.padreId });
   const adicionales = useCamposPersonalizados("familia", id);
   const obligatorios = useObligatoriosEstandar("familia");
 
@@ -116,6 +119,8 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
     const falloCuentas = contables.revisar();
     if (falloCuentas) throw new ErrorFicha(falloCuentas, "contabilidad");
+    const falloUbicaciones = guardadoEn.revisar();
+    if (falloUbicaciones) throw new ErrorFicha(falloUbicaciones, "almacen");
     const falloAdicionales = adicionales.revisar();
     if (falloAdicionales) throw new ErrorFicha(falloAdicionales.mensaje, falloAdicionales.pestana);
 
@@ -127,11 +132,12 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
       throw new ErrorFicha(mensaje, pestanaFamilia(mensaje));
     }
 
-    // Las cuentas y los datos adicionales van aparte: si fallan, la familia queda guardada y la ficha abierta para corregirlo.
+    // Las cuentas, las ubicaciones y los datos adicionales van aparte: si fallan, la familia queda guardada y la ficha abierta para corregirlo.
     const idGuardada = guardada?.id ?? editando?.id;
     const pasos: [() => Promise<unknown>, string, string][] = idGuardada
       ? [
           [() => contables.guardar(idGuardada), "contabilidad", "sus cuentas contables"],
+          [() => guardadoEn.guardar(idGuardada), "almacen", "dónde se guardan sus artículos"],
           [() => adicionales.guardar(idGuardada), "adicionales", "sus datos adicionales"],
         ]
       : [];
@@ -342,6 +348,13 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
         </div>
       ),
     },
+    ...(servicio || !guardadoEn.ve
+      ? []
+      : [{
+          id: "almacen",
+          titulo: "Almacén",
+          contenido: <UbicacionesDefecto estado={guardadoEn} proveedores={proveedores} nombreFamilia={(f) => familias.find((x) => x.id === f)?.nombre ?? ""} />,
+        }]),
     {
       id: "fiscal",
       titulo: "Fiscal",
@@ -408,7 +421,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
       )}
       {dialogo === "eliminar" && editando && (
         <Confirmacion titulo={`Eliminar «${editando.nombre}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
-          Se borra con sus cuentas contables en todas las empresas del grupo. Solo es posible si no tiene subfamilias, artículos, comisiones ni reglas de contabilización.
+          Se borra con sus cuentas contables y sus ubicaciones por defecto en todas las empresas del grupo. Solo es posible si no tiene subfamilias, artículos, comisiones ni reglas de contabilización.
         </Confirmacion>
       )}
       {dialogo !== null && typeof dialogo === "object" && editando && (

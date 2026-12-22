@@ -637,8 +637,8 @@ public sealed class ListarMovimientosStock
 
     public ListarMovimientosStock(ILibroExistencias existencias) => _existencias = existencias;
 
-    public Task<IReadOnlyList<MovimientoStockDto>> EjecutarAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
-        _existencias.MovimientosAsync(empresaId, productoId, ct);
+    public Task<IReadOnlyList<MovimientoStockDto>> EjecutarAsync(Guid empresaId, Guid productoId, bool conTraspasos = false, CancellationToken ct = default) =>
+        _existencias.MovimientosAsync(empresaId, productoId, conTraspasos, ct);
 }
 
 /// <summary>Caso de uso: fijar los niveles de reposición (stock mínimo y máximo) de un artículo.</summary>

@@ -3041,3 +3041,54 @@ input.casilla-fila {
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ Existencias y ubicaciones del artículo (A7b1) */
+.cabecera-existencias {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-bottom: 4px;
+}
+.cifras-existencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  font-size: 13px;
+}
+.cifras-existencias strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.tabla-existencias .fila-almacen td {
+  background: var(--band);
+}
+.tabla-existencias .fila-hueco td:first-child {
+  padding-left: 26px;
+}
+.boton-seccion {
+  margin-top: 10px;
+}
+@media (max-width: 720px) {
+  .tabla-existencias .fila-almacen td:first-child,
+  .tabla-existencias .fila-hueco td:first-child {
+    padding-left: 16px;
+  }
+  .tabla-existencias td:empty {
+    display: none;
+  }
+  .tabla-ubicaciones td[data-titulo]::before {
+    flex: 0 0 84px;
+  }
+  .tabla-ubicaciones td select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (min-width: 721px) {
+  .tabla-ubicaciones td:nth-child(-n + 3) {
+    width: 32%;
+  }
+}

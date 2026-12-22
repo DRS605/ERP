@@ -17,6 +17,12 @@ public interface IComprobadorUso
     /// contable sin apuntes deja de estar ligada a él (se queda en el plan) en todas las empresas del grupo.
     /// </summary>
     Task SoltarTerceroAsync(Guid terceroId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Tras eliminar un artículo o una familia sin uso, quita lo que el almacén de cada empresa del grupo tenía puesto para él:
+    /// sus ubicaciones por defecto.
+    /// </summary>
+    Task SoltarArticuloAsync(Guid articuloOFamiliaId, CancellationToken ct = default);
 }
 
 /// <summary>Tipos de registro maestro que se pueden eliminar o dar de baja.</summary>

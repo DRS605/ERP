@@ -5,14 +5,14 @@ import { sesion } from "../lib/sesion";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
-import { cantidad, eurPrecio, fecha } from "../lib/format";
+import { eurPrecio, fecha } from "../lib/format";
 import { numeroDeTexto } from "../lib/tabla";
 import {
   cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, conLotes, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SALIDAS_LOTE, SEGUIMIENTOS, sinIva,
-  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio, type MovimientoStock, type OrdenSalidaLote, type SeguimientoArticulo,
+  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio, type OrdenSalidaLote, type SeguimientoArticulo,
 } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
-import { cantidadCon, useUnidades } from "../lib/unidades";
+import { useUnidades } from "../lib/unidades";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
@@ -25,6 +25,9 @@ import { ProveedoresArticulo } from "../components/ProveedoresArticulo";
 import { useProveedoresArticulo } from "../lib/proveedoresArticulo";
 import { EspecialesArticulo } from "../components/EspecialesArticulo";
 import { TarifasArticulo } from "../components/TarifasArticulo";
+import { ExistenciasArticulo } from "../components/ExistenciasArticulo";
+import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
+import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 import { conFamilia, diferenciasConFamilia, precioConMargen } from "../lib/familias";
 
@@ -50,7 +53,7 @@ const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => (Array.isArra
 
 /**
  * Ficha del artículo: identificación (código único, clase, descripciones, alias, usos e imagen), precios con margen y PVP,
- * fiscal (IVA de venta y de compra, recargo), características con su histórico, cuentas contables en la empresa, unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
+ * fiscal (IVA de venta y de compra, recargo), características con su histórico, cuentas contables en la empresa, unidades y logística, existencias por almacén y sus movimientos, almacén (lote o serie, dónde se guarda, reposición), proveedores, composición, variantes, datos adicionales
  * y notas. Es la misma en la interfaz React y en el marco de la clásica.
  */
 export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, onCambio, onAbrirArticulo, onDuplicar, pestana }: Props) {
@@ -62,7 +65,6 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const { impuestos, general } = useImpuestos();
   const [proveedores, setProveedores] = useState<Opcion[]>([]);
   const [historico, setHistorico] = useState<HistoricoPrecio[] | null>(null);
-  const [movimientos, setMovimientos] = useState<MovimientoStock[] | null>(null);
   const [composicion, setComposicion] = useState<Composicion | null>(null);
   const [composicionLeida, setComposicionLeida] = useState(false);
   const [falloComposicion, setFalloComposicion] = useState(false);
@@ -116,7 +118,6 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   useEffect(() => {
     if (!id) return;
     lista<HistoricoPrecio>(`/productos/${id}/precios`).then(setHistorico);
-    lista<MovimientoStock>(`/productos/${id}/stock`).then(setMovimientos);
     lista<Articulo>(`/productos/${id}/variantes`).then(setVariantes);
   }, [id]);
   useEffect(() => {
@@ -148,6 +149,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const contables = useCuentasContables({ recurso: "productos", id, copiaDe: copiaDe?.id, familia, familiaGuardada: editando?.familiaId });
   const caracteristicas = useCaracteristicasArticulo({ id, copiaDe: copiaDe?.id, deFamilia: familia?.caracteristicasEfectivas });
   const condiciones = useProveedoresArticulo({ id, copiaDe: copiaDe?.id });
+  const guardadoEn = useUbicacionesDefecto({ recurso: "productos", id, copiaDe: copiaDe?.id, familiaId: form.familiaId, familiaGuardada: editando?.familiaId });
   const deFamilia = familia?.efectivos;
   const ivaVenta = form.codigoIva || deFamilia?.codigoIva || general;
   const ivaPropuesto = editando ? undefined : deFamilia?.codigoIva ? `El de la familia (${deFamilia.codigoIva})` : `El general de la empresa (${general})`;
@@ -195,6 +197,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
     const falloProveedores = condiciones.revisar(form);
     if (falloProveedores) throw new ErrorFicha(falloProveedores, "proveedores");
+    const falloUbicaciones = guardadoEn.revisar();
+    if (falloUbicaciones) throw new ErrorFicha(falloUbicaciones, "almacen");
     const falloCaracteristicas = caracteristicas.revisar();
     if (falloCaracteristicas) throw new ErrorFicha(falloCaracteristicas, "caracteristicas");
     const falloCuentas = contables.revisar();
@@ -216,12 +220,13 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       throw new ErrorFicha(mensaje, pestanaArticulo(mensaje));
     }
 
-    // Reposición, proveedores, composición, características, cuentas y datos adicionales van aparte: si falla uno, la ficha queda guardada y abierta para corregirlo.
+    // Reposición, ubicaciones, proveedores, composición, características, cuentas y datos adicionales van aparte: si falla uno, la ficha queda guardada y abierta para corregirlo.
     const idGuardado = guardado?.id ?? editando?.id;
     const pasos: [() => Promise<unknown>, string, string][] = [];
     if (idGuardado) {
       const base = editando ?? guardado;
       if (!base || cambianNiveles(base, form)) pasos.push([() => api.put(`/productos/${idGuardado}/niveles-stock`, niveles), "almacen", "su reposición"]);
+      if (!esServicio) pasos.push([() => guardadoEn.guardar(idGuardado), "almacen", "dónde se guarda"]);
       pasos.push([() => condiciones.guardar(idGuardado, form), "proveedores", "sus proveedores"]);
       if ((!deQuien || composicionLeida) && cambiaComposicion(composicion, form)) {
         pasos.push([
@@ -494,6 +499,19 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
     ...(esServicio
       ? []
       : [
+          ...(editando?.controlarStock
+            ? [{
+                id: "existencias",
+                titulo: "Existencias",
+                contenido: (
+                  <ExistenciasArticulo articulo={editando}
+                    onStock={(stock) => {
+                      setEditando((e) => (e ? { ...e, stock } : e));
+                      onCambio();
+                    }} />
+                ),
+              }]
+            : []),
           {
             id: "almacen",
             titulo: "Almacén",
@@ -549,6 +567,11 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                       )}
                     </>
                   )}
+                </div>
+                {form.controlarStock && (
+                  <UbicacionesDefecto estado={guardadoEn} proveedores={proveedores} nombreFamilia={(f) => familias.find((x) => x.id === f)?.nombre ?? ""} />
+                )}
+                <div className="rejilla">
                   <h3 className="seccion-ficha">Reposición</h3>
                   <Campo etiqueta="Stock mínimo" id="ar_min" ancho={1}>
                     <input id="ar_min" className="num" inputMode="decimal" value={form.stockMinimo} onChange={(e) => set("stockMinimo", e.target.value)} />
@@ -563,33 +586,6 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                     <input id="ar_plazo" className="num" inputMode="numeric" value={form.plazoEntregaDias} onChange={(e) => set("plazoEntregaDias", e.target.value)} />
                   </Campo>
                 </div>
-                {editando && editando.controlarStock && (
-                  <>
-                    <h3 className="seccion-ficha">Existencias en esta empresa: {cantidadCon(editando.stock, editando.unidad)}</h3>
-                    {movimientos === null ? (
-                      <p className="vacio-ficha">Cargando…</p>
-                    ) : movimientos.length === 0 ? (
-                      <p className="vacio-ficha">Sin movimientos de stock.</p>
-                    ) : (
-                      <table className="tabla-ficha" aria-label="Movimientos de stock">
-                        <thead>
-                          <tr><th>Fecha</th><th>Movimiento</th><th className="num">Cantidad</th><th className="num">Stock</th><th>Motivo</th></tr>
-                        </thead>
-                        <tbody>
-                          {movimientos.slice(0, 50).map((m, i) => (
-                            <tr key={`${m.fecha}-${i}`}>
-                              <td>{fecha(m.fecha)}</td>
-                              <td>{m.tipo}</td>
-                              <td className="num">{cantidad(m.cantidad)}</td>
-                              <td className="num">{cantidad(m.stockResultante)}</td>
-                              <td>{m.motivo ?? ""}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </>
-                )}
               </>
             ),
           },

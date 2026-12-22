@@ -545,20 +545,44 @@ $null = Call PUT "/productos/$($productos['LIBRO'])/proveedores" @{ proveedores 
 Paso "Condiciones de compra: el papel de dos proveedores, con precio por caja, tramos, subida anunciada y precio por 100 paquetes, y los libros con descuento sobre el PVP"
 $null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4 }, @{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 10; precioUnitario = 13.2 }) }
 Paso "1 pedido de compra de papel en cajas y libros, con dos tipos de IVA"
+# Dos almacenes con sus ubicaciones. Lo que llega sin decir donde va a la de su familia o a la suya: los libros a su estanteria
+# y al mostrador de la tienda, el papel a la suya salvo el de la distribuidora, que viene en pales y se queda en el suelo.
+$general = @(Call GET "/inventario/almacenes")[0].id
+$tienda = (Call POST "/inventario/almacenes" @{ codigo = "TIENDA"; nombre = "Tienda" }).id
+$sitios = @{}
+foreach ($u in @(@($general, "A-01", "Estanteria de libros"), @($general, "A-02", "Papel y envases"), @($general, "B-01", "Bebidas"), @($general, "SUELO", "Pales"), @($tienda, "MOSTRADOR", "Mostrador"), @($tienda, "NEVERA", "Nevera"))) {
+    $sitios[$u[1]] = @{ almacenId = $u[0]; ubicacionId = (Call POST "/inventario/ubicaciones" @{ almacenId = $u[0]; codigo = $u[1]; nombre = $u[2] }).id }
+}
+$null = Call PUT "/inventario/ubicaciones-defecto/familias/$($familias['libros'])" @{ reglas = @($sitios["A-01"], $sitios["MOSTRADOR"]) }
+$null = Call PUT "/inventario/ubicaciones-defecto/productos/$papel" @{ reglas = @($sitios["A-02"], ($sitios["SUELO"] + @{ proveedorId = $proveedores.distribuidora })) }
+# Lo que ya habia estaba sin colocar: se pasa a su sitio.
+foreach ($c in @(@($productos['LIBRO'], "A-01"), @($papel, "A-02"))) {
+    foreach ($e in @(Call GET "/inventario/stock/producto/$($c[0])")) {
+        if ($e.cantidad -gt 0) {
+            $null = Call POST "/inventario/traspaso" @{ productoId = $c[0]; almacenOrigenId = $general; almacenDestinoId = $general; cantidad = $e.cantidad; ubicacionDestinoId = $sitios[$c[1]].ubicacionId; motivo = "Colocar en su estanteria" }
+        }
+    }
+}
+Paso "Almacen general y tienda, con sus ubicaciones y donde se guardan los libros y el papel"
 # Otro a la distribuidora, ya recibido: 5 libros con el 42+5 pactado por telefono en vez del 40+5. Al recibirlo queda como su precio.
 $libros = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.distribuidora; fecha = ("{0}-{1:d2}-01" -f $anio, $mesActual); lineas = @(@{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 5; precioUnitario = 24; descuento = 42; descuento2 = 5 }) }
 $null = Call POST "/compras/pedidos/$($libros.id)/confirmar"
-$null = Call POST "/compras/pedidos/$($libros.id)/recibir" @{ referencia = "ALB-20931"; almacenId = @(Call GET "/inventario/almacenes")[0].id; lineas = @(@{ lineaPedidoId = $libros.lineas[0].id; cantidad = 5 }) }
+$null = Call POST "/compras/pedidos/$($libros.id)/recibir" @{ referencia = "ALB-20931"; almacenId = $general; lineas = @(@{ lineaPedidoId = $libros.lineas[0].id; cantidad = 5 }) }
 Paso "1 pedido de libros recibido con un descuento mejor que el de la tarifa, que queda como precio de la distribuidora"
 # Un articulo por lotes: 180 dias de vida util y no se sirve con menos de 30. Un pedido suyo llega en dos lotes: el que caduca
 # antes ya no tiene vida para servirse y sale en Caducidades; el otro, sin fecha en el albaran, toma la de su vida util.
 $zumo = (Call POST "/productos" @{ nombre = "Zumo de naranja 1 l"; referencia = "ZUMO-1L"; clase = "Mercaderia"; unidad = "botella"; precioUnitario = 2.4; precioCompra = 1.35
     codigoIva = "IVA10"; controlarStock = $true; seguimiento = "Lote"; vidaUtilDias = 180; diasMinimosVida = 30; proveedorHabitualId = $proveedores.distribuidora }).id
+$null = Call PUT "/inventario/ubicaciones-defecto/productos/$zumo" @{ reglas = @($sitios["B-01"], $sitios["NEVERA"]) }
 $zumos = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.distribuidora; lineas = @(@{ productoId = $zumo; descripcion = "Zumo de naranja 1 l"; cantidad = 120; precioUnitario = 1.35 }) }
 $null = Call POST "/compras/pedidos/$($zumos.id)/confirmar"
-$null = Call POST "/compras/pedidos/$($zumos.id)/recibir" @{ referencia = "ALB-21107"; almacenId = @(Call GET "/inventario/almacenes")[0].id; lineas = @(@{ lineaPedidoId = $zumos.lineas[0].id; cantidad = 120; lotes = @(
+$null = Call POST "/compras/pedidos/$($zumos.id)/recibir" @{ referencia = "ALB-21107"; almacenId = $general; lineas = @(@{ lineaPedidoId = $zumos.lineas[0].id; cantidad = 120; lotes = @(
     @{ codigo = "ZN-0412"; cantidad = 24; caducidad = (Get-Date).AddDays(21).ToString("yyyy-MM-dd"); loteProveedor = "L-88120" }, @{ codigo = "ZN-0533"; cantidad = 96; loteProveedor = "L-88954" }) }) }
-Paso "Zumo por lotes, con vida util y dias minimos al servir, y un pedido recibido en dos lotes"
+# La tienda se surte del almacen general: del zumo sale el lote que antes caduca y va a la nevera; los libros, al mostrador.
+foreach ($t in @(@($zumo, 30), @($productos['LIBRO'], 8))) {
+    $null = Call POST "/inventario/traspaso" @{ productoId = $t[0]; almacenOrigenId = $general; almacenDestinoId = $tienda; cantidad = $t[1]; repartir = $true; motivo = "Reponer la tienda" }
+}
+Paso "Zumo por lotes, con vida util y dias minimos al servir, un pedido recibido en dos lotes y la tienda surtida del almacen general"
 
 # 10) Gastos repartidos por el anio. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 #     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de

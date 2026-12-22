@@ -85,6 +85,30 @@ public static class ComprobacionUsoSql
         """;
 
     /// <summary>
+    /// <c>alxor_soltar_articulo(id)</c>: tras eliminar un artículo o una familia sin uso, quita sus ubicaciones por defecto en
+    /// todas las empresas del grupo.
+    /// </summary>
+    public const string FuncionSoltarArticulo = """
+        DROP FUNCTION IF EXISTS public.alxor_soltar_articulo(uuid);
+        CREATE FUNCTION public.alxor_soltar_articulo(p_id uuid) RETURNS void
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp uuid;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_soltar_articulo necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
+                PERFORM set_config('app.empresa_actual', emp::text, true);
+                DELETE FROM inventario.ubicacion_defecto u WHERE u.empresa_id = emp AND (u.producto_id = p_id OR u.familia_id = p_id);
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+        END $f$;
+        """;
+
+    /// <summary>
     /// <c>alxor_uso_tipo_tercero(nombre)</c>: dónde guardan otros módulos, por su nombre, un tipo de cliente/proveedor,
     /// en cada empresa del grupo: reglas de contabilización de ventas (<c>regla_venta</c>) y de compras
     /// (<c>regla_compra</c>), cargos/abonos por defecto de ese tipo de cliente (<c>cargo_defecto</c>), cuentas de

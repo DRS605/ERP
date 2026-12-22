@@ -1,7 +1,8 @@
 // Existencias y movimientos de almacén, y los consumos internos.
 import type { Dispatch, SetStateAction } from "react";
-import type { SeguimientoArticulo } from "./articulos";
+import type { OrdenSalidaLote, SeguimientoArticulo } from "./articulos";
 import type { ArticuloLeido } from "./codigosBarras";
+import { fecha } from "./format";
 import { cantidadCon } from "./unidades";
 
 export interface Almacen { id: string; codigo: string; nombre: string; activo: boolean; }
@@ -14,7 +15,49 @@ export interface ArticuloStock {
   seguimiento?: SeguimientoArticulo;
   vidaUtilDias?: number | null;
   diasMinimosVida?: number | null;
+  salidaLotes?: OrdenSalidaLote;
 }
+
+export interface Ubicacion { id: string; almacenId: string; codigo: string; nombre: string | null }
+export const nombreUbicacion = (u: Pick<Ubicacion, "codigo" | "nombre">) => (u.nombre && u.nombre !== u.codigo ? `${u.codigo} · ${u.nombre}` : u.codigo);
+
+/** Lo que hay de un artículo en una ubicación y un lote de un almacén. */
+export interface Hueco {
+  ubicacionId: string | null;
+  ubicacion: string | null;
+  lote: string | null;
+  caducidad: string | null;
+  /** Cuándo entró el lote por primera vez. */
+  entrada: string | null;
+  cantidad: number;
+  estado: "Servible" | "PocaVida" | "Caducado";
+}
+export interface DisponibilidadAlmacen {
+  almacenId: string;
+  almacenNombre: string;
+  fisico: number;
+  reservado: number;
+  disponible: number;
+  noServible: number;
+  /** En el orden en que sale; lo que no se sirve, al final. */
+  huecos: Hueco[] | null;
+}
+/** Respuesta de GET /inventario/disponibilidad/{id}. */
+export interface DisponibilidadArticulo { fisicoTotal: number; reservadoTotal: number; disponibleTotal: number; porAlmacen: DisponibilidadAlmacen[] }
+
+export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", PocaVida: "Poca vida", Caducado: "Caducado" };
+export const claveHueco = (h: Hueco) => `${h.ubicacionId ?? ""}|${h.lote ?? ""}`;
+/** Un hueco para elegirlo: «A-01 · lote L-22, caduca 03/01/2027: 40 kg». */
+export const describirHueco = (h: Hueco, unidad?: string | null) =>
+  `${[h.ubicacion ?? (h.lote ? "" : "Sin ubicación"), h.lote && `lote ${h.lote}`].filter(Boolean).join(" · ")}${h.caducidad ? `, ${h.estado === "Caducado" ? "caducó" : "caduca"} ${fecha(h.caducidad)}` : ""}: ${cantidadCon(h.cantidad, unidad)}`;
+
+/** Nombre legible de cada tipo de movimiento del libro de existencias. */
+const TIPO_MOVIMIENTO: Record<string, string> = {
+  Entrada: "Entrada", Salida: "Salida", Ajuste: "Ajuste", TraspasoSalida: "Traspaso (salida)", TraspasoEntrada: "Traspaso (entrada)",
+  Consumo: "Consumo", Venta: "Venta", DevolucionVenta: "Devolución de venta",
+};
+/** Un consumo en positivo es lo que vuelve al anularlo. */
+export const nombreMovimiento = (m: { tipo: string; cantidad: number }) => (m.tipo === "Consumo" && m.cantidad > 0 ? "Consumo anulado" : TIPO_MOVIMIENTO[m.tipo] ?? m.tipo);
 export interface Existencia {
   productoId: string;
   almacenId: string;

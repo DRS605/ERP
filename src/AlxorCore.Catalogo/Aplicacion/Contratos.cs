@@ -114,7 +114,10 @@ public sealed record ComponenteDto(Guid ComponenteId, string Nombre, decimal Can
 public sealed record ComposicionDto(Guid ProductoId, bool EsCompuesto, decimal CosteTotal, IReadOnlyList<ComponenteDto> Componentes);
 
 /// <summary>Fila del histórico de movimientos de stock de un producto.</summary>
-public sealed record MovimientoStockDto(DateTimeOffset Fecha, string Tipo, decimal Cantidad, decimal StockResultante, string? Motivo)
+/// <param name="Fecha">Cuándo se registró.</param>
+/// <param name="Dia">El día del movimiento.</param>
+public sealed record MovimientoStockDto(DateTimeOffset Fecha, string Tipo, decimal Cantidad, decimal StockResultante, string? Motivo,
+    DateOnly? Dia = null, string? Almacen = null, string? Ubicacion = null, string? Lote = null, string? Referencia = null, decimal? Coste = null)
 {
     public static MovimientoStockDto Desde(MovimientoStock m) => new(m.CreadoEn, m.Tipo.ToString(), m.Cantidad, m.StockResultante, m.Motivo);
 }
@@ -228,6 +231,12 @@ public interface IConsultaArticulosValorables
 {
     /// <summary>Los artículos pedidos, también los dados de baja (pueden tener existencias); los que no existen no salen.</summary>
     Task<IReadOnlyDictionary<Guid, ArticuloValorable>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>La familia de un artículo y las de encima, de la más cercana a la principal. Vacía si no tiene.</summary>
+    Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default);
+
+    /// <summary>Una familia y las de encima, de ella a la principal. Vacía si no existe.</summary>
+    Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default);
 }
 
 public interface IConsultaProductos
@@ -292,8 +301,9 @@ public interface ILibroExistencias
     /// </summary>
     Task<Resultado<decimal>> RegistrarAsync(Guid empresaId, Guid productoId, TipoMovimientoStock tipo, decimal cantidad, string? motivo, LoteMovimiento? lote = null, CancellationToken ct = default);
 
-    /// <summary>Movimientos del artículo en la empresa (más reciente primero) con el stock total tras cada uno. Sin traspasos entre almacenes, que no lo cambian.</summary>
-    Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
+    /// <summary>Movimientos del artículo en la empresa (más reciente primero) con el stock total tras cada uno.</summary>
+    /// <param name="conTraspasos">Incluir los traspasos entre almacenes, que no cambian ese total.</param>
+    Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, bool conTraspasos = false, CancellationToken ct = default);
 }
 
 /// <summary>Una línea vendida que puede descontar existencias (producto + cantidad).</summary>

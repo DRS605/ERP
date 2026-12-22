@@ -21,8 +21,6 @@ public sealed record ExistenciaDto(Guid ProductoId, Guid AlmacenId, string Almac
 
 public sealed record MovimientoDto(Guid Id, Guid ProductoId, Guid AlmacenId, Guid? UbicacionId, string Tipo, decimal Cantidad, DateOnly Fecha, string? Motivo, string? Referencia, string? Lote = null);
 
-public sealed record UbicacionDefectoDto(Guid Id, Guid ProductoId, Guid AlmacenId, string AlmacenNombre, Guid? ProveedorId, Guid UbicacionId, string UbicacionCodigo);
-
 // ---------------------------------------------------------------------------- Puertos
 public interface IRepositorioAlmacenes
 {
@@ -76,13 +74,6 @@ public interface IRepositorioMovimientos
     Task<IReadOnlyList<MovimientoDto>> ListarVentasPorReferenciaAsync(Guid empresaId, Guid productoId, string referencia, CancellationToken ct = default);
 }
 
-public interface IRepositorioUbicacionesDefecto
-{
-    void Agregar(UbicacionDefecto regla);
-    Task<UbicacionDefecto?> ObtenerAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? proveedorId, CancellationToken ct = default);
-    Task<IReadOnlyList<UbicacionDefectoDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
-}
-
 /// <summary>Stock de un lote (suma de existencias) con los datos de su ficha, para avisos y para saber cuál sale antes.</summary>
 /// <param name="LoteId">Null en lotes antiguos que no tienen ficha.</param>
 public sealed record LoteStockDto(Guid ProductoId, string Lote, DateOnly? Caducidad, decimal Stock, Guid? LoteId = null, DateOnly? Entrada = null,
@@ -118,11 +109,16 @@ public sealed record CompartirAlmacenComando(bool Compartido);
 public sealed record CrearUbicacionComando(Guid AlmacenId, string Codigo, string? Nombre = null);
 /// <param name="Lote">Lote (o número de serie) del movimiento.</param>
 /// <param name="Lotes">En una entrada, varios lotes en vez de uno: tienen que sumar la cantidad. Con números de serie, uno por unidad.</param>
+/// <param name="UbicacionId">En una entrada, null = la ubicación por defecto del artículo.</param>
+/// <param name="Repartir">En una salida, coger de los huecos del almacén según las reglas del artículo (sin lo caducado) en vez de uno solo.</param>
 public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, DateOnly? Fecha = null, string? Motivo = null, string? Referencia = null, string? Lote = null, decimal? CosteUnitario = null, DateOnly? Caducidad = null, string? Origen = null, Guid? PartidaId = null,
-    DateOnly? FechaFabricacion = null, string? LoteProveedor = null, Guid? ProveedorId = null, IReadOnlyList<LoteEntrada>? Lotes = null);
-public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null);
+    DateOnly? FechaFabricacion = null, string? LoteProveedor = null, Guid? ProveedorId = null, IReadOnlyList<LoteEntrada>? Lotes = null,
+    bool Repartir = false);
 
-public sealed record UbicacionDefectoComando(Guid ProductoId, Guid AlmacenId, Guid UbicacionId, Guid? ProveedorId = null);
+/// <param name="UbicacionDestinoId">Null, a otro almacén = la ubicación por defecto del artículo en él.</param>
+/// <param name="Repartir">Coger de los huecos del almacén de origen según las reglas del artículo (sin lo caducado) en vez de uno solo.</param>
+public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null,
+    string? Motivo = null, string? Referencia = null, bool Repartir = false);
 
 // ---------------------------------------------------------------------------- Almacenes y ubicaciones
 public sealed class GestionAlmacenes
@@ -207,13 +203,16 @@ public sealed class MovimientosInventario
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly EntradasStock _entradas;
+    private readonly SalidasStock _salidas;
     private readonly StockPorLotes _stock;
+    private readonly UbicacionHabitual _ubicaciones;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, EntradasStock entradas, StockPorLotes stock, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, EntradasStock entradas, SalidasStock salidas, StockPorLotes stock,
+        UbicacionHabitual ubicaciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _existencias = existencias; _movimientos = movimientos; _entradas = entradas; _stock = stock; _unidad = unidad; _reloj = reloj;
+        _existencias = existencias; _movimientos = movimientos; _entradas = entradas; _salidas = salidas; _stock = stock; _ubicaciones = ubicaciones; _unidad = unidad; _reloj = reloj;
     }
 
     private async Task<Existencia> ObtenerOCrearAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, CancellationToken ct)
@@ -246,7 +245,7 @@ public sealed class MovimientosInventario
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         var tocadas = entrada.Valor;
-        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, c.UbicacionId, null, tocadas.Sum(e => e.Cantidad),
+        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, tocadas[0].UbicacionId, null, tocadas.Sum(e => e.Cantidad),
             tocadas is [var sola] ? sola.Lote : null));
     }
 
@@ -259,6 +258,11 @@ public sealed class MovimientosInventario
         }
 
         c = c with { Lote = Limpio(c.Lote) };
+        if (c.Repartir)
+        {
+            return await SalidaRepartidaAsync(empresaId, c, ct).ConfigureAwait(false);
+        }
+
         var e = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
         if (e is null || e.Disminuir(c.Cantidad).EsFallo)
         {
@@ -269,6 +273,21 @@ public sealed class MovimientosInventario
             TipoMovimientoInventario.Salida, -c.Cantidad, c.Fecha ?? Hoy(), c.Motivo, c.Referencia, _reloj, c.Lote));
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(new ExistenciaDto(e.ProductoId, e.AlmacenId, string.Empty, e.UbicacionId, null, e.Cantidad, e.Lote));
+    }
+
+    /// <returns>Lo que queda del artículo en el almacén.</returns>
+    private async Task<Resultado<ExistenciaDto>> SalidaRepartidaAsync(Guid empresaId, MovimientoComando c, CancellationToken ct)
+    {
+        var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(c.ProductoId, c.Cantidad, TipoMovimientoInventario.Salida,
+            string.IsNullOrWhiteSpace(c.Motivo) ? "Salida" : c.Motivo.Trim(), c.Referencia, c.AlmacenId, c.UbicacionId, c.Lote, Fecha: c.Fecha, Lotes: QueLotes.SinCaducar), ct).ConfigureAwait(false);
+        if (salida.EsFallo)
+        {
+            return Resultado.Fallo<ExistenciaDto>(salida.Error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        var queda = (await _existencias.ListarPorProductoAsync(empresaId, c.ProductoId, ct).ConfigureAwait(false)).Where(e => e.AlmacenId == c.AlmacenId).Sum(e => e.Cantidad);
+        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, c.UbicacionId, null, queda, c.Lote));
     }
 
     /// <summary>Ajuste por recuento: fija la cantidad contada y registra el movimiento por la diferencia.</summary>
@@ -310,18 +329,51 @@ public sealed class MovimientosInventario
         }
 
         c = c with { Lote = Limpio(c.Lote) };
-        var origen = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, ct).ConfigureAwait(false);
-        if (origen is null || origen.Disminuir(c.Cantidad).EsFallo)
+        var fecha = c.Fecha ?? Hoy();
+        var motivo = string.IsNullOrWhiteSpace(c.Motivo) ? "Traspaso" : c.Motivo.Trim();
+        var destinoId = c.UbicacionDestinoId;
+        if (destinoId is null && c.AlmacenDestinoId != c.AlmacenOrigenId)
         {
-            return Resultado.Fallo(await SinStockAsync(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, origen, ct).ConfigureAwait(false));
+            destinoId = await _ubicaciones.ResolverAsync(empresaId, c.ProductoId, c.AlmacenDestinoId, ct: ct).ConfigureAwait(false);
         }
 
-        var destino = await ObtenerOCrearAsync(empresaId, c.ProductoId, c.AlmacenDestinoId, c.UbicacionDestinoId, c.Lote, ct).ConfigureAwait(false);
-        destino.Aumentar(c.Cantidad);
+        List<(Guid? UbicacionId, string? Lote, decimal Cantidad)> tramos;
+        if (c.Repartir)
+        {
+            var salida = await _salidas.SacarTramosAsync(empresaId, new OrdenSalida(c.ProductoId, c.Cantidad, TipoMovimientoInventario.TraspasoSalida, motivo, c.Referencia,
+                c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, Fecha: fecha, Lotes: QueLotes.SinCaducar), ct).ConfigureAwait(false);
+            if (salida.EsFallo)
+            {
+                return Resultado.Fallo(salida.Error);
+            }
 
-        var fecha = c.Fecha ?? Hoy();
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, TipoMovimientoInventario.TraspasoSalida, -c.Cantidad, fecha, "Traspaso", null, _reloj, c.Lote));
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenDestinoId, c.UbicacionDestinoId, TipoMovimientoInventario.TraspasoEntrada, c.Cantidad, fecha, "Traspaso", null, _reloj, c.Lote));
+            tramos = salida.Valor.Tramos.Select(t => (t.Hueco.UbicacionId, t.Hueco.Lote, t.Cantidad)).ToList();
+        }
+        else
+        {
+            var origen = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, ct).ConfigureAwait(false);
+            if (origen is null || origen.Disminuir(c.Cantidad).EsFallo)
+            {
+                return Resultado.Fallo(await SinStockAsync(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, c.Lote, origen, ct).ConfigureAwait(false));
+            }
+
+            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenOrigenId, c.UbicacionOrigenId, TipoMovimientoInventario.TraspasoSalida, -c.Cantidad, fecha, motivo, c.Referencia, _reloj, c.Lote));
+            tramos = [(c.UbicacionOrigenId, c.Lote, c.Cantidad)];
+        }
+
+        if (c.AlmacenOrigenId == c.AlmacenDestinoId && tramos.Exists(t => t.UbicacionId == destinoId))
+        {
+            return Resultado.Fallo(Error.Validacion("inventario.mismo_sitio", "La mercancía ya está en ese sitio: elige otro almacén u otra ubicación de destino."));
+        }
+
+        foreach (var lote in tramos.GroupBy(t => t.Lote, StringComparer.Ordinal))
+        {
+            var cantidad = ReglaReparto.Redondear(lote.Sum(t => t.Cantidad));
+            var destino = await ObtenerOCrearAsync(empresaId, c.ProductoId, c.AlmacenDestinoId, destinoId, lote.Key, ct).ConfigureAwait(false);
+            destino.Aumentar(cantidad);
+            _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenDestinoId, destinoId, TipoMovimientoInventario.TraspasoEntrada, cantidad, fecha, motivo, c.Referencia, _reloj, lote.Key));
+        }
+
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
@@ -630,52 +682,8 @@ public sealed class MontajeArticulo
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         var tocadas = entrada.Valor;
-        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, c.UbicacionId, null, tocadas.Sum(e => e.Cantidad),
+        return Resultado.Ok(new ExistenciaDto(c.ProductoId, c.AlmacenId, string.Empty, tocadas[0].UbicacionId, null, tocadas.Sum(e => e.Cantidad),
             tocadas is [var sola] ? sola.Lote : null));
-    }
-}
-
-// ---------------------------------------------------------------------------- Ubicación por defecto
-public sealed class UbicacionesPorDefecto
-{
-    private readonly IRepositorioUbicacionesDefecto _repo;
-    private readonly IUnidadDeTrabajoInventario _unidad;
-
-    public UbicacionesPorDefecto(IRepositorioUbicacionesDefecto repo, IUnidadDeTrabajoInventario unidad) { _repo = repo; _unidad = unidad; }
-
-    public async Task<Resultado> FijarAsync(Guid empresaId, UbicacionDefectoComando c, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(c);
-        var existente = await _repo.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.ProveedorId, ct).ConfigureAwait(false);
-        if (existente is null)
-        {
-            _repo.Agregar(new UbicacionDefecto(empresaId, c.ProductoId, c.AlmacenId, c.ProveedorId, c.UbicacionId));
-        }
-        else
-        {
-            existente.CambiarUbicacion(c.UbicacionId);
-        }
-
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok();
-    }
-
-    public Task<IReadOnlyList<UbicacionDefectoDto>> ListarAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) => _repo.ListarPorProductoAsync(empresaId, productoId, ct);
-
-    /// <summary>Resuelve la ubicación por defecto: primero la regla del proveedor y, si no, la general del almacén.</summary>
-    public async Task<Guid?> ResolverAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? proveedorId, CancellationToken ct = default)
-    {
-        if (proveedorId is not null)
-        {
-            var especifica = await _repo.ObtenerAsync(empresaId, productoId, almacenId, proveedorId, ct).ConfigureAwait(false);
-            if (especifica is not null)
-            {
-                return especifica.UbicacionId;
-            }
-        }
-
-        var general = await _repo.ObtenerAsync(empresaId, productoId, almacenId, null, ct).ConfigureAwait(false);
-        return general?.UbicacionId;
     }
 }
 

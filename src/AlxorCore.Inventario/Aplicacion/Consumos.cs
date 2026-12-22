@@ -61,6 +61,12 @@ public interface IConsultaArticulosInventario
     /// <summary>Un artículo. Si ya no existe, uno sin datos ni reglas: su stock se sigue pudiendo mover.</summary>
     async Task<ArticuloInventario> ObtenerAsync(Guid id, CancellationToken ct = default) =>
         (await PorIdsAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id) ?? new ArticuloInventario(id, null, "Artículo", null);
+
+    /// <summary>La familia de un artículo y las de encima, de la más cercana a la principal. Vacía si no tiene.</summary>
+    Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default);
+
+    /// <summary>Una familia y las de encima, de ella a la principal. Vacía si no existe.</summary>
+    Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de los consumos internos.</summary>

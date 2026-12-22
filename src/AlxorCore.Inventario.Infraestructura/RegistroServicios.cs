@@ -41,6 +41,7 @@ public static class RegistroServicios
         // usan (stock de la ficha del artículo y descuento por ventas).
         servicios.AddScoped<AlmacenPorDefecto>();
         servicios.AddScoped<StockPorLotes>();
+        servicios.AddScoped<UbicacionHabitual>();
         servicios.AddScoped<EntradasStock>();
         servicios.AddScoped<SalidasStock>();
         servicios.AddScoped<AlxorCore.Catalogo.Aplicacion.ILibroExistencias, LibroExistencias>();

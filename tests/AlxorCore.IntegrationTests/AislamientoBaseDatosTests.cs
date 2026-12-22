@@ -215,7 +215,7 @@ public sealed class AislamientoBaseDatosTests : IClassFixture<FabricaApiPruebas>
                          ELSE format('left(md5(random()::text), %s)', least(coalesce(nullif(a.atttypmod, -1) - 4, 12), 12)) END END, ', ' ORDER BY a.attnum))
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = '' AND a.attidentity = ''
-              AND (a.attnotnull OR a.attname IN ('empresa_id', 'grupo_id') OR (a.attname = 'producto_id' AND c.relname IN ('cuenta_articulo', 'centro_coste_articulo')))
+              AND (a.attnotnull OR a.attname IN ('empresa_id', 'grupo_id') OR (a.attname = 'producto_id' AND c.relname IN ('cuenta_articulo', 'centro_coste_articulo', 'ubicacion_defecto')))
             WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('information_schema', 'public') AND n.nspname NOT LIKE 'pg\_%'
             GROUP BY n.nspname, c.relname
             HAVING bool_or(a.attname IN ('empresa_id', 'grupo_id'))

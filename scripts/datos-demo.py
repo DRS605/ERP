@@ -635,25 +635,46 @@ def main():
         {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4},
         {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 10, "precioUnitario": 13.2}]})
     paso("1 pedido de compra de papel en cajas y libros, con dos tipos de IVA")
+    # Dos almacenes con sus ubicaciones. Lo que llega sin decir dónde va a la de su familia o a la suya: los libros a su estantería
+    # y al mostrador de la tienda, el papel a la suya salvo el de la distribuidora, que viene en palés y se queda en el suelo.
+    general = llamar("GET", "/inventario/almacenes")[0]["id"]
+    tienda = llamar("POST", "/inventario/almacenes", {"codigo": "TIENDA", "nombre": "Tienda"})["id"]
+    sitios = {}
+    for almacen, codigo, nombre in [(general, "A-01", "Estantería de libros"), (general, "A-02", "Papel y envases"), (general, "B-01", "Bebidas"), (general, "SUELO", "Palés"),
+                                    (tienda, "MOSTRADOR", "Mostrador"), (tienda, "NEVERA", "Nevera")]:
+        sitios[codigo] = {"almacenId": almacen, "ubicacionId": llamar("POST", "/inventario/ubicaciones", {"almacenId": almacen, "codigo": codigo, "nombre": nombre})["id"]}
+    llamar("PUT", f"/inventario/ubicaciones-defecto/familias/{familias['libros']}", {"reglas": [sitios["A-01"], sitios["MOSTRADOR"]]})
+    llamar("PUT", f"/inventario/ubicaciones-defecto/productos/{papel}", {"reglas": [sitios["A-02"], {**sitios["SUELO"], "proveedorId": proveedores["distribuidora"]}]})
+    # Lo que ya había estaba sin colocar: se pasa a su sitio.
+    for articulo, codigo in [(productos["LIBRO"], "A-01"), (papel, "A-02")]:
+        for e in llamar("GET", f"/inventario/stock/producto/{articulo}"):
+            if e["cantidad"] > 0:
+                llamar("POST", "/inventario/traspaso", {"productoId": articulo, "almacenOrigenId": general, "almacenDestinoId": general, "cantidad": e["cantidad"],
+                                                        "ubicacionDestinoId": sitios[codigo]["ubicacionId"], "motivo": "Colocar en su estantería"})
+    paso("Almacén general y tienda, con sus ubicaciones y dónde se guardan los libros y el papel")
     # Otro a la distribuidora, ya recibido: 5 libros con el 42+5 pactado por teléfono en vez del 40+5. Al recibirlo queda como su precio.
     libros = llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["distribuidora"], "fecha": f"{anio}-{mes_actual:02d}-01", "lineas": [
         {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 5, "precioUnitario": 24, "descuento": 42, "descuento2": 5}]})
     llamar("POST", f"/compras/pedidos/{libros['id']}/confirmar")
-    llamar("POST", f"/compras/pedidos/{libros['id']}/recibir", {"referencia": "ALB-20931", "almacenId": llamar("GET", "/inventario/almacenes")[0]["id"], "lineas": [{"lineaPedidoId": libros["lineas"][0]["id"], "cantidad": 5}]})
+    llamar("POST", f"/compras/pedidos/{libros['id']}/recibir", {"referencia": "ALB-20931", "almacenId": general, "lineas": [{"lineaPedidoId": libros["lineas"][0]["id"], "cantidad": 5}]})
     paso("1 pedido de libros recibido con un descuento mejor que el de la tarifa, que queda como precio de la distribuidora")
     # Un artículo por lotes: 180 días de vida útil y no se sirve con menos de 30. Un pedido suyo llega en dos lotes: el que caduca
     # antes ya no tiene vida para servirse y sale en Caducidades; el otro, sin fecha en el albarán, toma la de su vida útil.
     zumo = llamar("POST", "/productos", {"nombre": "Zumo de naranja 1 l", "referencia": "ZUMO-1L", "clase": "Mercaderia", "unidad": "botella", "precioUnitario": 2.4, "precioCompra": 1.35,
                                          "codigoIva": "IVA10", "controlarStock": True, "seguimiento": "Lote", "vidaUtilDias": 180, "diasMinimosVida": 30,
                                          "proveedorHabitualId": proveedores["distribuidora"]})["id"]
+    llamar("PUT", f"/inventario/ubicaciones-defecto/productos/{zumo}", {"reglas": [sitios["B-01"], sitios["NEVERA"]]})
     zumos = llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["distribuidora"], "lineas": [
         {"productoId": zumo, "descripcion": "Zumo de naranja 1 l", "cantidad": 120, "precioUnitario": 1.35}]})
     llamar("POST", f"/compras/pedidos/{zumos['id']}/confirmar")
-    llamar("POST", f"/compras/pedidos/{zumos['id']}/recibir", {"referencia": "ALB-21107", "almacenId": llamar("GET", "/inventario/almacenes")[0]["id"], "lineas": [
+    llamar("POST", f"/compras/pedidos/{zumos['id']}/recibir", {"referencia": "ALB-21107", "almacenId": general, "lineas": [
         {"lineaPedidoId": zumos["lineas"][0]["id"], "cantidad": 120, "lotes": [
             {"codigo": "ZN-0412", "cantidad": 24, "caducidad": (date.today() + timedelta(days=21)).isoformat(), "loteProveedor": "L-88120"},
             {"codigo": "ZN-0533", "cantidad": 96, "loteProveedor": "L-88954"}]}]})
-    paso("Zumo por lotes, con vida útil y días mínimos al servir, y un pedido recibido en dos lotes")
+    # La tienda se surte del almacén general: del zumo sale el lote que antes caduca y va a la nevera; los libros, al mostrador.
+    for articulo, cantidad in [(zumo, 30), (productos["LIBRO"], 8)]:
+        llamar("POST", "/inventario/traspaso", {"productoId": articulo, "almacenOrigenId": general, "almacenDestinoId": tienda, "cantidad": cantidad, "repartir": True, "motivo": "Reponer la tienda"})
+    paso("Zumo por lotes, con vida útil y días mínimos al servir, un pedido recibido en dos lotes y la tienda surtida del almacén general")
 
     # 10) Gastos repartidos por el año. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

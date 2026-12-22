@@ -16,7 +16,7 @@ public class EntradasStockTests
     private readonly Libro _libro = new();
     private readonly EntradasStock _entradas;
 
-    public EntradasStockTests() => _entradas = new EntradasStock(_libro, _libro, _libro, _libro, new RelojFijo());
+    public EntradasStockTests() => _entradas = new EntradasStock(_libro, _libro, _libro, _libro, new UbicacionHabitual(_libro, _libro), new RelojFijo());
 
     private Guid Articulo(TrazabilidadArticulo trazabilidad, int? vidaUtil = null)
     {
@@ -131,14 +131,34 @@ public class EntradasStockTests
         _libro.Lotes.Should().ContainSingle(l => l.Codigo == "NUEVO" && l.Origen == "Recuento" && l.Caducidad == Hoy.AddDays(10));
     }
 
+    [Fact]
+    public async Task Lo_que_entra_sin_ubicacion_va_a_la_habitual_y_lo_que_la_dice_a_la_suya()
+    {
+        var zumo = Articulo(TrazabilidadArticulo.Lote);
+        var proveedor = Guid.NewGuid();
+        var (estanteria, muelle, otra) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _libro.Reglas.Add(UbicacionDefecto.DeArticulo(Empresa, zumo, Central, null, estanteria));
+        _libro.Reglas.Add(UbicacionDefecto.DeArticulo(Empresa, zumo, Central, proveedor, muelle));
+        OrdenEntrada Orden(Guid? ubicacion, Guid? de) =>
+            new(zumo, Central, 5m, TipoMovimientoInventario.Entrada, Hoy, "Prueba", UbicacionId: ubicacion, Lotes: [new LoteEntrada("L1")], ProveedorId: de);
+
+        await _entradas.EntrarAsync(Empresa, Orden(null, null));
+        await _entradas.EntrarAsync(Empresa, Orden(null, proveedor));
+        await _entradas.EntrarAsync(Empresa, Orden(otra, proveedor));
+
+        _libro.Movimientos.Select(m => m.UbicacionId).Should().Equal(estanteria, muelle, otra);
+        _libro.Existencias.Select(e => e.UbicacionId).Should().BeEquivalentTo(new Guid?[] { estanteria, muelle, otra });
+    }
+
     private sealed class RelojFijo : IReloj
     {
         public DateTimeOffset AhoraUtc { get; } = new(2027, 3, 10, 9, 0, 0, TimeSpan.Zero);
     }
 
     /// <summary>El libro de existencias en memoria.</summary>
-    private sealed class Libro : IRepositorioExistencias, IRepositorioMovimientos, IRepositorioLotes, IConsultaArticulosInventario
+    private sealed class Libro : IRepositorioExistencias, IRepositorioMovimientos, IRepositorioLotes, IConsultaArticulosInventario, IRepositorioUbicacionesDefecto
     {
+        public List<UbicacionDefecto> Reglas { get; } = [];
         public Dictionary<Guid, ArticuloInventario> Articulos { get; } = [];
         public List<Existencia> Existencias { get; } = [];
         public List<MovimientoInventario> Movimientos { get; } = [];
@@ -146,6 +166,16 @@ public class EntradasStockTests
 
         public Task<IReadOnlyDictionary<Guid, ArticuloInventario>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, ArticuloInventario>>(Articulos.Where(a => ids.Contains(a.Key)).ToDictionary(a => a.Key, a => a.Value));
+
+        public Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public void Agregar(UbicacionDefecto regla) => Reglas.Add(regla);
+        public void Quitar(UbicacionDefecto regla) => Reglas.Remove(regla);
+        public Task<IReadOnlyList<UbicacionDefecto>> CargarAsync(Guid empresaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UbicacionDefecto>> DeAlmacenAsync(Guid empresaId, Guid almacenId, Guid productoId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<UbicacionDefecto>>(Reglas.Where(r => r.AlmacenId == almacenId && (r.ProductoId == productoId || r.ProductoId is null)).ToList());
+        public Task<IReadOnlyList<UbicacionDefectoDto>> ListarAsync(Guid empresaId, Guid? productoId, IReadOnlyCollection<Guid> familiaIds, CancellationToken ct = default) => throw new NotSupportedException();
 
         public void Agregar(Existencia existencia) => Existencias.Add(existencia);
 

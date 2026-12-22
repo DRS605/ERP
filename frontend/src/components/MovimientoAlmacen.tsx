@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { sumarLeido, type Almacen, type ArticuloStock } from "../lib/movimientosStock";
+import {
+  claveHueco, describirHueco, nombreUbicacion, sumarLeido,
+  type Almacen, type ArticuloStock, type DisponibilidadArticulo, type Ubicacion,
+} from "../lib/movimientosStock";
+import { habitualEn, leerUbicaciones, type UbicacionesDefecto } from "../lib/ubicacionesDefecto";
 import { Campo } from "./Ficha";
 import { cuerpoLotes, loteVacio, reglasDe, seriesDe, type FilaLote } from "../lib/lotes";
 import type { ArticuloLeido } from "../lib/codigosBarras";
@@ -8,6 +12,7 @@ import { EditorLotes } from "./EditorLotes";
 import { LectorCodigos } from "./LectorCodigos";
 import { Modal } from "./Modal";
 import { hoyIso } from "../lib/hoy";
+import { cantidadCon } from "../lib/unidades";
 
 export type TipoMovimiento = "entrada" | "salida" | "ajuste" | "traspaso";
 export const MOVIMIENTOS: Record<TipoMovimiento, { titulo: string; hecho: string }> = {
@@ -17,52 +22,104 @@ export const MOVIMIENTOS: Record<TipoMovimiento, { titulo: string; hecho: string
   traspaso: { titulo: "Traspaso", hecho: "Traspaso registrado." },
 };
 
-interface Ubicacion { id: string; almacenId: string; codigo: string; nombre: string | null; activa?: boolean; }
-
 interface Props {
   tipo: TipoMovimiento;
+  /** Almacén con el que se abre; se puede cambiar. */
   almacenId: string;
   almacenes: Almacen[];
   articulos: ArticuloStock[];
+  /** El movimiento es de ese artículo (desde su ficha): no se elige otro. */
+  fijo?: ArticuloStock;
   onRegistrado: () => void;
   onCerrar: () => void;
 }
 
+/** Contar algo que no está en la lista: otra ubicación u otro lote. */
+const OTRO = "otro";
+
 /** Entrada, salida, ajuste o traspaso de un artículo en un almacén. */
-export function MovimientoAlmacen({ tipo, almacenId, almacenes, articulos, onRegistrado, onCerrar }: Props) {
-  const otros = almacenes.filter((a) => a.id !== almacenId);
+export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes, articulos, fijo, onRegistrado, onCerrar }: Props) {
   const [form, setForm] = useState({
-    productoId: "", cantidad: "", fecha: hoyIso(), ubicacionId: "", lote: "", caducidad: "", coste: "", motivo: "", referencia: "",
-    destinoId: otros[0]?.id ?? "", ubicacionDestinoId: "",
+    productoId: fijo?.id ?? "", almacenId: inicial, cantidad: "", fecha: hoyIso(), ubicacionId: "", lote: "", caducidad: "", coste: "", motivo: "", referencia: "",
+    destinoId: "", ubicacionDestinoId: "",
   });
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
   useEffect(() => {
     api.get<Ubicacion[]>("/inventario/ubicaciones").then((l) => setUbicaciones(Array.isArray(l) ? l : [])).catch(() => setUbicaciones([]));
   }, []);
 
-  // Los lotes de una entrada, si el artículo los lleva. En lo demás basta con decir de cuál es (o ninguno: sale el que toca).
+  // Los lotes de una entrada, si el artículo los lleva.
   const [lotes, setLotes] = useState<FilaLote[]>(() => [loteVacio()]);
   // El primero mientras no se elija otro: la lista puede llegar con el diálogo ya abierto.
   const productoId = form.productoId || (articulos[0]?.id ?? "");
-  const articulo = articulos.find((a) => a.id === productoId);
+  const articulo = fijo ?? articulos.find((a) => a.id === productoId);
   const unidad = articulo?.unidad;
   const reglas = reglasDe(articulo);
   const porLotes = tipo === "entrada" && reglas.trazabilidad !== "Ninguna";
   const poner = (campo: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [campo]: e.target.value }));
-  const traspaso = tipo === "traspaso";
+  const [entrada, ajuste, traspaso] = [tipo === "entrada", tipo === "ajuste", tipo === "traspaso"];
+
+  // Lo que hay (para lo que sale o se cuenta) y dónde se guarda si no se dice (para lo que entra).
+  const [hay, setHay] = useState<DisponibilidadArticulo | null>(null);
+  const [habituales, setHabituales] = useState<UbicacionesDefecto | null>(null);
+  useEffect(() => {
+    setHay(null);
+    setHabituales(null);
+    if (!productoId) return;
+    let vigente = true;
+    if (!entrada) {
+      api.get<DisponibilidadArticulo>(`/inventario/disponibilidad/${productoId}`).then((d) => vigente && setHay(d)).catch(() => undefined);
+    }
+    if (entrada || traspaso) leerUbicaciones("productos", productoId).then((u) => vigente && setHabituales(u)).catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [productoId, entrada, traspaso]);
+
+  const enAlmacen = Array.isArray(hay?.porAlmacen) ? hay.porAlmacen.find((a) => a.almacenId === form.almacenId) : undefined;
+  const huecos = (enAlmacen?.huecos ?? []).filter((h) => h.cantidad > 0 || ajuste);
+  // De dónde sale: "" = lo que toque según el artículo. Un recuento es siempre de un sitio concreto.
+  const [elegido, setElegido] = useState<string | null>(null);
+  const leidoEn = form.lote ? huecos.find((h) => h.lote === form.lote) : huecos[0];
+  const origen = elegido ?? (!ajuste ? "" : leidoEn ? claveHueco(leidoEn) : OTRO);
+  const hueco = huecos.find((h) => claveHueco(h) === origen);
+  const servibles = huecos.filter((h) => h.estado !== "Caducado" && (!form.lote || h.lote === form.lote));
+  const enOrigen = hueco ? hueco.cantidad : servibles.reduce((t, h) => t + h.cantidad, 0);
+  const primero = reglas.trazabilidad === "Ninguna" ? "" : articulo?.salidaLotes === "Antiguedad" ? ", primero lo que antes entró" : ", primero lo que antes caduca";
+  const automatico = form.lote ? `Lote ${form.lote}, de donde haya` : `De donde haya${primero}`;
+
+  const conUbicaciones = (almacen: string) => ubicaciones.some((u) => u.almacenId === almacen);
+  // Con ubicaciones, también se mueve dentro del mismo almacén.
+  const destinos = almacenes.filter((a) => a.id !== form.almacenId || conUbicaciones(a.id));
+  const destinoId = destinos.some((a) => a.id === form.destinoId) ? form.destinoId : (destinos.find((a) => a.id !== form.almacenId) ?? destinos[0])?.id ?? "";
+
+  const elegirAlmacen = (almacenId: string) => {
+    setForm((f) => ({ ...f, almacenId, ubicacionId: "", ubicacionDestinoId: "" }));
+    setElegido(null);
+  };
+  const elegirOrigen = (clave: string) => {
+    setElegido(clave);
+    setForm((f) => ({ ...f, lote: "", ubicacionId: "" }));
+  };
 
   async function registrar() {
     if (!productoId) throw new Error("Elige un artículo.");
     // En un recuento, cero es una respuesta: no queda nada.
-    if (!form.cantidad.trim() || (tipo !== "ajuste" && !(Number(form.cantidad) > 0))) throw new Error("Indica una cantidad mayor que cero.");
+    if (!form.cantidad.trim() || (!ajuste && !(Number(form.cantidad) > 0))) throw new Error("Indica una cantidad mayor que cero.");
+    if (traspaso && !destinoId) throw new Error("No hay otro almacén ni ubicaciones a donde llevarlo.");
     const deLotes = porLotes ? cuerpoLotes(lotes, Number(form.cantidad), reglas, articulo?.nombre ?? "") : null;
-    const base = { productoId, cantidad: Number(form.cantidad), fecha: form.fecha || null, lote: form.lote.trim() || null };
+    const lote = hueco ? hueco.lote : form.lote.trim() || null;
+    const ubicacionId = hueco ? hueco.ubicacionId : form.ubicacionId || null;
+    const base = {
+      productoId, cantidad: Number(form.cantidad), fecha: form.fecha || null, lote, motivo: form.motivo.trim() || null, referencia: form.referencia.trim() || null,
+      ...((tipo === "salida" || traspaso) && { repartir: !hueco }),
+    };
     await api.post(`/inventario/${tipo}`, traspaso
-      ? { ...base, almacenOrigenId: almacenId, almacenDestinoId: form.destinoId, ubicacionOrigenId: form.ubicacionId || null, ubicacionDestinoId: form.ubicacionDestinoId || null }
+      ? { ...base, almacenOrigenId: form.almacenId, almacenDestinoId: destinoId, ubicacionOrigenId: ubicacionId, ubicacionDestinoId: form.ubicacionDestinoId || null }
       : {
-          ...base, almacenId, ubicacionId: form.ubicacionId || null, motivo: form.motivo.trim() || null, referencia: form.referencia.trim() || null,
+          ...base, almacenId: form.almacenId, ubicacionId,
           ...(deLotes && { lote: null, lotes: deLotes }),
-          ...(tipo === "entrada" && { costeUnitario: form.coste.trim() ? Number(form.coste) : null, caducidad: porLotes ? null : form.caducidad || null }),
+          ...(entrada && { costeUnitario: form.coste.trim() ? Number(form.coste) : null, caducidad: porLotes ? null : form.caducidad || null }),
         });
     onRegistrado();
   }
@@ -71,7 +128,8 @@ export function MovimientoAlmacen({ tipo, almacenId, almacenes, articulos, onReg
   function leido(l: ArticuloLeido) {
     const mismo = productoId === l.producto.id;
     sumarLeido(setForm)(l);
-    if (tipo !== "entrada") return;
+    setElegido(null);
+    if (!entrada) return;
     setLotes((antes) => {
       const filas = mismo ? antes : [loteVacio()];
       const caducidad = l.caducidad ?? l.consumoPreferente ?? "";
@@ -86,60 +144,84 @@ export function MovimientoAlmacen({ tipo, almacenId, almacenes, articulos, onReg
     });
   }
 
-  const selectorUbicacion = (id: string, etiqueta: string, almacen: string, campo: "ubicacionId" | "ubicacionDestinoId") => {
-    const suyas = ubicaciones.filter((u) => u.almacenId === almacen);
-    return suyas.length > 0 && (
-      <Campo etiqueta={etiqueta} id={id}>
+  function selectorUbicacion(id: string, etiqueta: string, almacen: string, campo: "ubicacionId" | "ubicacionDestinoId", conHabitual: boolean, ancho?: 4) {
+    const habitual = conHabitual ? habitualEn(habituales, almacen) : undefined;
+    return conUbicaciones(almacen) && (
+      <Campo etiqueta={etiqueta} id={id} ancho={ancho}>
         <select id={id} value={form[campo]} onChange={poner(campo)}>
-          <option value="">Sin ubicación</option>
-          {suyas.map((u) => <option key={u.id} value={u.id}>{u.nombre ? `${u.codigo} · ${u.nombre}` : u.codigo}</option>)}
+          <option value="">{habitual ? `La habitual: ${habitual.ubicacionCodigo}` : "Sin ubicación"}</option>
+          {ubicaciones.filter((u) => u.almacenId === almacen).map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
         </select>
       </Campo>
     );
-  };
+  }
+
+  const nombreLote = reglas.trazabilidad === "Serie" ? "Número de serie" : "Lote";
+  const almacen = almacenes.find((a) => a.id === form.almacenId);
+  const diferencia = ajuste && form.cantidad.trim() && origen !== OTRO ? Math.round((Number(form.cantidad) - enOrigen) * 1000) / 1000 : 0;
+  const reservado = enAlmacen?.reservado ?? 0;
 
   return (
-    <Modal titulo={`${MOVIMIENTOS[tipo].titulo} · ${almacenes.find((a) => a.id === almacenId)?.nombre ?? ""}`} ancho={porLotes ? 760 : 680} onGuardar={registrar} onCerrar={onCerrar} textoGuardar="Registrar">
+    <Modal titulo={`${MOVIMIENTOS[tipo].titulo} · ${fijo ? fijo.nombre : almacen?.nombre ?? ""}`} ancho={porLotes ? 760 : 680} onGuardar={registrar} onCerrar={onCerrar} textoGuardar="Registrar">
       {/* El código de barras elige el artículo y pone la cantidad que lleve (una caja, sus unidades) y su lote. */}
-      <LectorCodigos textoBoton="Leer" onLeido={leido} />
+      {!fijo && <LectorCodigos textoBoton="Leer" onLeido={leido} />}
       <div className="rejilla">
-        <Campo etiqueta="Artículo" id="mv_prod" ancho={4}>
-          <select id="mv_prod" value={productoId} onChange={(e) => { poner("productoId")(e); setLotes([loteVacio()]); }}>
-            {articulos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+        {!fijo && (
+          <Campo etiqueta="Artículo" id="mv_prod" ancho={6}>
+            <select id="mv_prod" value={productoId} onChange={(e) => { setForm((f) => ({ ...f, productoId: e.target.value, lote: "", ubicacionId: "" })); setElegido(null); setLotes([loteVacio()]); }}>
+              {articulos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </Campo>
+        )}
+        <Campo etiqueta={traspaso ? "Desde el almacén" : "Almacén"} id="mv_almacen">
+          <select id="mv_almacen" value={form.almacenId} onChange={(e) => elegirAlmacen(e.target.value)}>
+            {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Fecha" id="mv_fecha"><input id="mv_fecha" type="date" value={form.fecha} onChange={poner("fecha")} /></Campo>
-        <Campo etiqueta={`${tipo === "ajuste" ? "Cantidad contada" : "Cantidad"}${unidad ? ` (${unidad})` : ""}`} id="mv_cant">
-          <input id="mv_cant" type="number" step="0.001" min="0" value={form.cantidad} onChange={poner("cantidad")} />
-        </Campo>
-        {!porLotes && (
-          <Campo etiqueta={reglas.trazabilidad === "Serie" ? "Número de serie" : "Lote"} id="mv_lote"><input id="mv_lote" className="mono" maxLength={80} value={form.lote} onChange={poner("lote")} /></Campo>
+        {!entrada && (
+          <Campo etiqueta={ajuste ? "Lo que se cuenta" : "Sale de"} id="mv_origen" ancho={4}>
+            <select id="mv_origen" value={origen} onChange={(e) => elegirOrigen(e.target.value)}>
+              {!ajuste && <option value="">{automatico}</option>}
+              {huecos.map((h) => <option key={claveHueco(h)} value={claveHueco(h)}>{describirHueco(h, unidad)}</option>)}
+              {ajuste && <option value={OTRO}>{huecos.length > 0 ? `Otra ubicación u otro ${nombreLote.toLowerCase()}` : "Algo que no estaba"}</option>}
+            </select>
+            {hay && !ajuste && (
+              <p className="nota-campo">
+                {huecos.length === 0 ? `No queda en ${almacen?.nombre ?? "este almacén"}.` : `Hay ${cantidadCon(enOrigen, unidad)}${reservado > 0 ? `; en reservas, ${cantidadCon(reservado, unidad)}` : ""}.`}
+              </p>
+            )}
+          </Campo>
         )}
-        {selectorUbicacion("mv_ubi", traspaso ? "Desde la ubicación" : "Ubicación", almacenId, "ubicacionId")}
-        {tipo === "entrada" && (
+        {traspaso && destinos.length > 0 && (
+          <>
+            <Campo etiqueta="Almacén destino" id="mv_dest">
+              <select id="mv_dest" value={destinoId} onChange={(e) => setForm((f) => ({ ...f, destinoId: e.target.value, ubicacionDestinoId: "" }))}>
+                {destinos.map((a) => <option key={a.id} value={a.id}>{a.id === form.almacenId ? `${a.nombre}, a otra ubicación` : a.nombre}</option>)}
+              </select>
+            </Campo>
+            {selectorUbicacion("mv_ubides", "A la ubicación", destinoId, "ubicacionDestinoId", destinoId !== form.almacenId, 4)}
+          </>
+        )}
+        {(entrada || origen === OTRO) && selectorUbicacion("mv_ubi", "Ubicación", form.almacenId, "ubicacionId", entrada)}
+        {((entrada && !porLotes) || origen === OTRO) && (
+          <Campo etiqueta={nombreLote} id="mv_lote"><input id="mv_lote" className="mono" maxLength={80} value={form.lote} onChange={poner("lote")} /></Campo>
+        )}
+        <Campo etiqueta={`${ajuste ? "Cantidad contada" : "Cantidad"}${unidad ? ` (${unidad})` : ""}`} id="mv_cant">
+          <input id="mv_cant" type="number" step="0.001" min="0" value={form.cantidad} onChange={poner("cantidad")} />
+          {diferencia !== 0 && <p className="nota-campo">{diferencia > 0 ? "Sobran" : "Faltan"} {cantidadCon(Math.abs(diferencia), unidad)}.</p>}
+        </Campo>
+        <Campo etiqueta="Fecha" id="mv_fecha"><input id="mv_fecha" type="date" value={form.fecha} onChange={poner("fecha")} /></Campo>
+        {entrada && (
           <>
             <Campo etiqueta="Coste unitario (€)" id="mv_coste"><input id="mv_coste" type="number" step="0.0001" min="0" value={form.coste} onChange={poner("coste")} /></Campo>
             {!porLotes && <Campo etiqueta="Caducidad" id="mv_cad"><input id="mv_cad" type="date" value={form.caducidad} disabled={!form.lote.trim()} onChange={poner("caducidad")} /></Campo>}
           </>
         )}
-        {traspaso ? (
-          <>
-            <Campo etiqueta="Almacén destino" id="mv_dest">
-              <select id="mv_dest" value={form.destinoId} onChange={(e) => setForm((f) => ({ ...f, destinoId: e.target.value, ubicacionDestinoId: "" }))}>
-                {otros.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-              </select>
-            </Campo>
-            {selectorUbicacion("mv_ubides", "A la ubicación", form.destinoId, "ubicacionDestinoId")}
-          </>
-        ) : (
-          <>
-            <Campo etiqueta="Motivo" id="mv_motivo" ancho={4}><input id="mv_motivo" maxLength={200} value={form.motivo} onChange={poner("motivo")} /></Campo>
-            <Campo etiqueta="Referencia" id="mv_ref"><input id="mv_ref" maxLength={120} value={form.referencia} onChange={poner("referencia")} /></Campo>
-          </>
-        )}
+        <Campo etiqueta="Motivo" id="mv_motivo" ancho={4}><input id="mv_motivo" maxLength={200} value={form.motivo} onChange={poner("motivo")} /></Campo>
+        <Campo etiqueta="Referencia" id="mv_ref"><input id="mv_ref" maxLength={120} value={form.referencia} onChange={poner("referencia")} /></Campo>
       </div>
       {porLotes && <EditorLotes id="mv" filas={lotes} onCambio={setLotes} reglas={reglas} entra={Number(form.cantidad) || 0} dia={form.fecha || hoyIso()} articulo={articulo?.nombre ?? ""} />}
-      {tipo === "entrada" && <p className="nota-campo">Sin coste, la entrada se valora al que ya lleva el artículo.</p>}
+      {entrada && <p className="nota-campo">Sin coste, la entrada se valora al que ya lleva el artículo.</p>}
     </Modal>
   );
 }

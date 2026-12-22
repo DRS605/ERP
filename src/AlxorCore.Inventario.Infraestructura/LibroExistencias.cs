@@ -124,22 +124,30 @@ internal sealed class LibroExistencias : ILibroExistencias
         return entrada.EsFallo ? Resultado.Fallo(entrada.Error) : Resultado.Ok();
     }
 
-    public async Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<MovimientoStockDto>> MovimientosAsync(Guid empresaId, Guid productoId, bool conTraspasos = false, CancellationToken ct = default)
     {
         var movimientos = await _contexto.Movimientos.AsNoTracking()
             .Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId
-                && m.Tipo != TipoMovimientoInventario.TraspasoSalida && m.Tipo != TipoMovimientoInventario.TraspasoEntrada)
+                && (conTraspasos || (m.Tipo != TipoMovimientoInventario.TraspasoSalida && m.Tipo != TipoMovimientoInventario.TraspasoEntrada)))
             .OrderByDescending(m => m.CreadoEn)
             .ToListAsync(ct).ConfigureAwait(false);
 
         // El stock tras cada movimiento se reconstruye hacia atrás desde el total actual, así la fila más
         // reciente coincide siempre con el stock de la ficha.
         var saldo = await _salidas.TotalAsync(empresaId, productoId, ct: ct).ConfigureAwait(false);
+        var almacenes = await _contexto.Almacenes.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Nombre, ct).ConfigureAwait(false);
+        var ubicaciones = movimientos.Exists(m => m.UbicacionId is not null)
+            ? await _contexto.Ubicaciones.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Codigo, ct).ConfigureAwait(false)
+            : [];
         var filas = new List<MovimientoStockDto>(movimientos.Count);
         foreach (var m in movimientos)
         {
-            filas.Add(new MovimientoStockDto(m.CreadoEn, m.Tipo.ToString(), m.Cantidad, saldo, m.Motivo));
-            saldo = ReglaReparto.Redondear(saldo - m.Cantidad);
+            filas.Add(new MovimientoStockDto(m.CreadoEn, m.Tipo.ToString(), m.Cantidad, saldo, m.Motivo, m.Fecha, almacenes.GetValueOrDefault(m.AlmacenId),
+                m.UbicacionId is { } u ? ubicaciones.GetValueOrDefault(u) : null, m.Lote, m.Referencia, m.CosteUnitario));
+            if (m.Tipo is not (TipoMovimientoInventario.TraspasoSalida or TipoMovimientoInventario.TraspasoEntrada))
+            {
+                saldo = ReglaReparto.Redondear(saldo - m.Cantidad);
+            }
         }
 
         return filas;

@@ -1683,7 +1683,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   lote o en una ubicación; las reservas contaban con lo caducado; y el stock inicial o la factura de proveedor importada que no podían entrar en el
   almacén no lo decían. Migraciones `ReglasLote`, `FichaLoteCompleta`, `LotesAlbaranCompra` y `LotesOrdenFabricacion`. Ver
   `docs/modulos/lotes-caducidad.md`.
-- Siguiente: A7b almacén del artículo · A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7b1 Existencias del artículo y dónde se guarda** ✅ — la ficha tiene la pestaña «Existencias»: lo que hay por almacén, ubicación y lote, lo
+  reservado y para qué pedido, lo que ya no se puede servir y los movimientos con su almacén, lote y documento, traspasos incluidos. Desde ahí se dan
+  entradas, salidas, ajustes y traspasos con lo que hay de verdad en cada sitio. El artículo o su familia dicen en qué ubicación de cada almacén se
+  guardan, para lo que sirva cualquiera o un proveedor concreto, y ahí va todo lo que entra sin decir dónde. Un traspaso conserva los lotes, lleva
+  motivo y referencia, y también mueve dentro del mismo almacén. De paso: la ubicación por defecto solo la usaban las recepciones y se podía repetir;
+  y una regla suya impedía eliminar un artículo sin usar. Migraciones `UbicacionDefectoFamilia` y `SoltarArticulo`. Ver `docs/modulos/inventario.md`.
+- Siguiente: A7b2 niveles por almacén y reposición · A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

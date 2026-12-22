@@ -236,6 +236,7 @@ public sealed class BajasArticulos
         var padreId = producto.ProductoPadreId;
         _productos.Eliminar(producto);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        await _uso.SoltarArticuloAsync(id, ct).ConfigureAwait(false);
 
         // Una plantilla sin variantes deja de serlo.
         if (padreId is { } p && await _productos.ObtenerPorIdAsync(p, ct).ConfigureAwait(false) is { } padre

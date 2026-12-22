@@ -5,7 +5,7 @@ import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { MovimientoAlmacen, MOVIMIENTOS, type TipoMovimiento } from "../components/MovimientoAlmacen";
 import { cantidad, fecha } from "../lib/format";
-import { claveExistencia, type Almacen, type ArticuloStock, type Existencia } from "../lib/movimientosStock";
+import { claveExistencia, nombreMovimiento, type Almacen, type ArticuloStock, type Existencia } from "../lib/movimientosStock";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { cantidadCon } from "../lib/unidades";
@@ -13,15 +13,9 @@ import { cantidadCon } from "../lib/unidades";
 interface KardexLinea { fecha: string; tipo: string; cantidad: number; saldo: number; almacenId: string; lote: string | null; motivo: string | null; referencia: string | null; }
 interface Kardex { productoId: string; saldoInicial: number; saldoFinal: number; lineas: KardexLinea[]; }
 
-/** Nombre legible de cada tipo de movimiento del libro de existencias. */
-const TIPO_MOVIMIENTO: Record<string, string> = {
-  Entrada: "Entrada", Salida: "Salida", Ajuste: "Ajuste", TraspasoSalida: "Traspaso (salida)", TraspasoEntrada: "Traspaso (entrada)",
-  Consumo: "Consumo", Venta: "Venta", DevolucionVenta: "Devolución de venta",
-};
 const COLUMNAS_KARDEX: Columna<KardexLinea>[] = [
   { clave: "fecha", titulo: "Fecha", render: (l) => fecha(l.fecha) },
-  // Un consumo en positivo es lo que vuelve al anularlo.
-  { clave: "tipo", titulo: "Tipo", filtro: "opciones", render: (l) => (l.tipo === "Consumo" && l.cantidad > 0 ? "Consumo anulado" : TIPO_MOVIMIENTO[l.tipo] ?? l.tipo) },
+  { clave: "tipo", titulo: "Tipo", filtro: "opciones", render: nombreMovimiento },
   { clave: "lote", titulo: "Lote", render: (l) => l.lote },
   { clave: "motivo", titulo: "Motivo", render: (l) => [l.motivo, l.referencia].filter(Boolean).join(" · ") },
   { clave: "cantidad", titulo: "Cantidad", numerica: true, valor: (l) => l.cantidad, render: (l) => <span style={l.cantidad < 0 ? { color: "var(--neg)" } : undefined}>{cantidad(l.cantidad)}</span> },
@@ -92,7 +86,7 @@ export function Stock() {
         {puede && (
           <div className="acciones-lista">
             {(["traspaso", "ajuste", "salida"] as TipoMovimiento[]).map((t) => (
-              <button key={t} type="button" className="btn small secondary" disabled={!almacenId || (t === "traspaso" && almacenes.length < 2)} onClick={() => setMovimiento(t)}>
+              <button key={t} type="button" className="btn small secondary" disabled={!almacenId} onClick={() => setMovimiento(t)}>
                 {t === "ajuste" ? "Ajuste" : MOVIMIENTOS[t].titulo}
               </button>
             ))}

@@ -618,6 +618,23 @@ internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
                 new ReglasLote(p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes)))
             .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) =>
+        await _contexto.Productos.AsNoTracking().Where(p => p.Id == productoId).Select(p => p.FamiliaId).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } familia
+            ? await FamiliasDesdeAsync(familia, ct).ConfigureAwait(false)
+            : [];
+
+    public async Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default)
+    {
+        var padres = await _contexto.Familias.AsNoTracking().Select(f => new { f.Id, f.PadreId }).ToDictionaryAsync(f => f.Id, f => f.PadreId, ct).ConfigureAwait(false);
+        var rama = new List<Guid>();
+        for (Guid? actual = familiaId; actual is { } id && padres.TryGetValue(id, out var padre) && !rama.Contains(id); actual = padre)
+        {
+            rama.Add(id);
+        }
+
+        return rama;
+    }
 }
 
 internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos

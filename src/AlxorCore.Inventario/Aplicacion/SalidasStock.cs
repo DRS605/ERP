@@ -90,6 +90,10 @@ public sealed record OrdenSalida(
     DateOnly? Fecha = null,
     QueLotes? Lotes = null);
 
+/// <summary>De dónde ha salido una cantidad.</summary>
+/// <param name="Resto">Lo que quedó sin sacar.</param>
+public sealed record SalidaRepartida(IReadOnlyList<TramoSalida> Tramos, decimal Resto);
+
 /// <summary>
 /// Salidas y devoluciones del libro de existencias que no eligen a mano ubicación ni lote: ventas (factura, ticket,
 /// albarán), movimientos de la ficha del artículo, fabricaciones y servicio de reservas.
@@ -104,11 +108,13 @@ public sealed class SalidasStock
     private readonly IRepositorioAlmacenes _almacenes;
     private readonly AlmacenPorDefecto _porDefecto;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly UbicacionHabitual _ubicaciones;
     private readonly IReloj _reloj;
 
     public SalidasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes,
-        IRepositorioAlmacenes almacenes, AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, IReloj reloj)
+        IRepositorioAlmacenes almacenes, AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, UbicacionHabitual ubicaciones, IReloj reloj)
     {
+        _ubicaciones = ubicaciones;
         _existencias = existencias;
         _movimientos = movimientos;
         _lotes = lotes;
@@ -125,11 +131,18 @@ public sealed class SalidasStock
     /// </summary>
     public async Task<Resultado<decimal>> SacarAsync(Guid empresaId, OrdenSalida orden, CancellationToken ct = default)
     {
+        var salida = await SacarTramosAsync(empresaId, orden, ct).ConfigureAwait(false);
+        return salida.EsFallo ? Resultado.Fallo<decimal>(salida.Error) : Resultado.Ok(salida.Valor.Resto);
+    }
+
+    /// <summary>Lo mismo que <see cref="SacarAsync"/>, diciendo además de dónde ha salido cada parte.</summary>
+    public async Task<Resultado<SalidaRepartida>> SacarTramosAsync(Guid empresaId, OrdenSalida orden, CancellationToken ct = default)
+    {
         ArgumentNullException.ThrowIfNull(orden);
         var cantidad = ReglaReparto.Redondear(orden.Cantidad);
         if (cantidad <= 0m)
         {
-            return Resultado.Fallo<decimal>(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
+            return Resultado.Fallo<SalidaRepartida>(Error.Validacion("inventario.cantidad_invalida", "La cantidad debe ser mayor que cero."));
         }
 
         var candidatas = (await _existencias.CargarPorProductoAsync(empresaId, orden.ProductoId, orden.AlmacenId, ct).ConfigureAwait(false))
@@ -156,7 +169,7 @@ public sealed class SalidasStock
         var asignado = ReglaReparto.Redondear(tramos.Sum(t => t.Cantidad));
         if (asignado < cantidad && orden.SiFalta == SiFaltaStock.Fallar)
         {
-            return Resultado.Fallo<decimal>(Error.Validacion("existencia.insuficiente",
+            return Resultado.Fallo<SalidaRepartida>(Error.Validacion("existencia.insuficiente",
                 $"No hay stock suficiente (disponible {asignado.EnEspanol()}{ReglaReparto.Fuera(huecos.Keys, criterio).Nota})."));
         }
 
@@ -185,14 +198,14 @@ public sealed class SalidasStock
             resto = 0m;
         }
 
-        return Resultado.Ok(resto);
+        return Resultado.Ok(new SalidaRepartida(tramos, resto));
     }
 
     /// <summary>
     /// Devuelve al almacén lo vendido con una referencia (anulación o rectificativa a la baja): vuelve a
     /// la misma ubicación y lote de donde salió, sin pasar de lo que salió y no se ha devuelto ya. Lo que
-    /// no se encuentre (venta anterior al libro único o sin referencia) entra en la existencia general del
-    /// almacén indicado o del por defecto. Los movimientos llevan la referencia de la venta original.
+    /// no se encuentre (venta anterior al libro único o sin referencia) entra en el almacén indicado o en el por
+    /// defecto, en la ubicación habitual del artículo. Los movimientos llevan la referencia de la venta original.
     /// </summary>
     public async Task DevolverVentaAsync(Guid empresaId, Guid productoId, decimal cantidad, string motivo,
         string? referencia, Guid? almacenId = null, CancellationToken ct = default)
@@ -236,9 +249,10 @@ public sealed class SalidasStock
         if (restante > 0m)
         {
             var almacen = almacenId ?? await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
-            var general = await ObtenerOCrearAsync(empresaId, productoId, almacen, null, null, ct).ConfigureAwait(false);
+            var ubicacion = await _ubicaciones.ResolverAsync(empresaId, productoId, almacen, ct: ct).ConfigureAwait(false);
+            var general = await ObtenerOCrearAsync(empresaId, productoId, almacen, ubicacion, null, ct).ConfigureAwait(false);
             general.Aumentar(restante);
-            Registrar(empresaId, productoId, almacen, null, null, TipoMovimientoInventario.DevolucionVenta, restante, fecha, motivo, refVenta);
+            Registrar(empresaId, productoId, almacen, ubicacion, null, TipoMovimientoInventario.DevolucionVenta, restante, fecha, motivo, refVenta);
         }
     }
 

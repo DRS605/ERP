@@ -94,7 +94,6 @@ public static class ReferenciasRegistros
                 ("inventario.partida.producto_id", "partidas de trazabilidad"),
                 ("inventario.reserva_stock.producto_id", "reservas de stock"),
                 ("inventario.linea_recuento.producto_id", "recuentos de inventario"),
-                ("inventario.ubicacion_defecto.producto_id", "ubicaciones por defecto"),
                 ("inventario.clasificacion.producto_origen_id", "clasificaciones (como producto de origen)"),
                 ("inventario.linea_clasificacion.producto_destino_id", "clasificaciones (como producto resultante)"),
                 ("produccion.orden_fabricacion.producto_id", "órdenes de fabricación"),
@@ -145,6 +144,9 @@ public static class ReferenciasRegistros
         "catalogo.imagen_articulo.producto_id",
         "catalogo.cuenta_articulo.producto_id",
         "catalogo.centro_coste_articulo.producto_id",
+        // Dónde se guarda en cada almacén también va con él (o con la familia): lo quita alxor_soltar_articulo.
+        "inventario.ubicacion_defecto.producto_id",
+        "inventario.ubicacion_defecto.familia_id",
         // Y las de una familia, con ella.
         "catalogo.cuenta_articulo.familia_id",
         "catalogo.centro_coste_articulo.familia_id",
@@ -160,7 +162,7 @@ public static class ReferenciasRegistros
     ];
 }
 
-/// <summary>Implementación de <see cref="IComprobadorUso"/> con las funciones SQL <c>alxor_en_uso</c> y <c>alxor_soltar_tercero</c>.</summary>
+/// <summary>Implementación de <see cref="IComprobadorUso"/> con las funciones SQL <c>alxor_en_uso</c>, <c>alxor_soltar_tercero</c> y <c>alxor_soltar_articulo</c>.</summary>
 public sealed class ComprobadorUso : IComprobadorUso
 {
     private readonly OrganizacionDbContext _db;
@@ -183,4 +185,7 @@ public sealed class ComprobadorUso : IComprobadorUso
 
     public async Task SoltarTerceroAsync(Guid terceroId, CancellationToken ct = default) =>
         await _db.Database.ExecuteSqlAsync($"SELECT public.alxor_soltar_tercero({terceroId})", ct).ConfigureAwait(false);
+
+    public async Task SoltarArticuloAsync(Guid articuloOFamiliaId, CancellationToken ct = default) =>
+        await _db.Database.ExecuteSqlAsync($"SELECT public.alxor_soltar_articulo({articuloOFamiliaId})", ct).ConfigureAwait(false);
 }

@@ -570,6 +570,7 @@ public sealed class BajasFamilias
         // Sus cuentas contables y su centro de coste en cada empresa van con ella.
         _familias.Eliminar(familia);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        await _uso.SoltarArticuloAsync(id, ct).ConfigureAwait(false);
         return Resultado.Ok(new BajaDto(id, true, false));
     }
 

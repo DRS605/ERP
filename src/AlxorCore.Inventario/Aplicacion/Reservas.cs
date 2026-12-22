@@ -12,7 +12,14 @@ public sealed record ReservaStockDto(
 
 /// <summary>Disponibilidad de un artículo en un almacén: físico, reservado y disponible.</summary>
 /// <param name="NoServible">Parte del físico en lotes caducados o a los que les queda menos vida de la que hay que servir: no está disponible.</param>
-public sealed record DisponibilidadAlmacenDto(Guid AlmacenId, string AlmacenNombre, decimal Fisico, decimal Reservado, decimal Disponible, decimal NoServible = 0m);
+/// <param name="Huecos">Dónde está el físico, en el orden en que sale; lo que no se sirve, al final.</param>
+public sealed record DisponibilidadAlmacenDto(Guid AlmacenId, string AlmacenNombre, decimal Fisico, decimal Reservado, decimal Disponible, decimal NoServible = 0m,
+    IReadOnlyList<HuecoDto>? Huecos = null);
+
+/// <summary>Lo que hay de un artículo en una ubicación y un lote.</summary>
+/// <param name="Entrada">Cuándo entró el lote por primera vez.</param>
+/// <param name="Estado">«Servible», «PocaVida» o «Caducado».</param>
+public sealed record HuecoDto(Guid? UbicacionId, string? Ubicacion, string? Lote, DateOnly? Caducidad, DateOnly? Entrada, decimal Cantidad, string Estado);
 
 /// <summary>Disponibilidad de un artículo (total y por almacén).</summary>
 public sealed record DisponibilidadDto(
@@ -63,7 +70,7 @@ public sealed class ConsultarDisponibilidad
                 var noServible = stock.NoServibleEn(almacenId);
                 var res = reservado.GetValueOrDefault(almacenId, 0m);
                 return new DisponibilidadAlmacenDto(almacenId, stock.Almacenes.GetValueOrDefault(almacenId, "—"), fisico, Round(res),
-                    Round(Math.Max(0m, fisico - noServible - res)), noServible);
+                    Round(Math.Max(0m, fisico - noServible - res)), noServible, Huecos(stock, almacenId));
             })
             .OrderByDescending(a => a.Disponible)
             .ToList();
@@ -72,6 +79,13 @@ public sealed class ConsultarDisponibilidad
             Round(porAlmacen.Sum(a => a.Fisico)), Round(porAlmacen.Sum(a => a.Reservado)), Round(porAlmacen.Sum(a => a.Disponible)),
             porAlmacen, Round(porAlmacen.Sum(a => a.NoServible)));
     }
+
+    private static List<HuecoDto> Huecos(StockArticulo stock, Guid almacenId) =>
+        ReglaReparto.Ordenar(stock.Huecos.Where(h => h.AlmacenId == almacenId && h.Cantidad != 0m), stock.ParaServir.SalePrimero)
+            .Select(h => new HuecoDto(h.UbicacionId, h.UbicacionCodigo, h.Lote, h.Caducidad, h.Entrada, h.Cantidad,
+                stock.ParaServir.Caducado(h) ? "Caducado" : stock.ParaServir.ConPocaVida(h) ? "PocaVida" : "Servible"))
+            .OrderBy(h => h.Estado == "Servible" ? 0 : 1)
+            .ToList();
 
     internal static decimal Round(decimal v) => Math.Round(v, 3, MidpointRounding.AwayFromZero);
 }
