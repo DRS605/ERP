@@ -7,16 +7,16 @@ using AlxorCore.Terceros.Dominio;
 namespace AlxorCore.Terceros.Aplicacion;
 
 /// <summary>Vehículo de un transportista (la carga útil, calculada).</summary>
-public sealed record VehiculoTransportistaDto(Guid Id, string Matricula, TipoVehiculo Tipo, string? MarcaModelo, int? TaraKg, int? MmaKg, int? CargaUtilKg, bool Refrigerado, bool Activo)
+public sealed record VehiculoTransportistaDto(Guid Id, string Matricula, TipoVehiculo Tipo, string? MarcaModelo, int? TaraKg, int? MmaKg, int? CargaUtilKg, bool Refrigerado, bool EquipoAdr, bool Activo)
 {
     public static VehiculoTransportistaDto Desde(VehiculoTransportista v) =>
-        new(v.Id, v.Matricula, v.Tipo, v.MarcaModelo, v.TaraKg, v.MmaKg, v.CargaUtilKg, v.Refrigerado, v.Activo);
+        new(v.Id, v.Matricula, v.Tipo, v.MarcaModelo, v.TaraKg, v.MmaKg, v.CargaUtilKg, v.Refrigerado, v.EquipoAdr, v.Activo);
 }
 
 /// <summary>Conductor de un transportista.</summary>
-public sealed record ConductorTransportistaDto(Guid Id, string Nombre, string? Documento, string? Telefono, string? Permiso, bool Activo)
+public sealed record ConductorTransportistaDto(Guid Id, string Nombre, string? Documento, string? Telefono, string? Permiso, DateOnly? AdrHasta, bool Activo)
 {
-    public static ConductorTransportistaDto Desde(ConductorTransportista c) => new(c.Id, c.Nombre, c.Documento, c.Telefono, c.Permiso, c.Activo);
+    public static ConductorTransportistaDto Desde(ConductorTransportista c) => new(c.Id, c.Nombre, c.Documento, c.Telefono, c.Permiso, c.AdrHasta, c.Activo);
 }
 
 /// <summary>Cuántas rutas cubre un transportista y de cuántos clientes y proveedores es el habitual.</summary>
@@ -70,10 +70,10 @@ public sealed record TransportistaDto(
 
 /// <summary>Vehículo tal como llega de la ficha (sin id: es nuevo).</summary>
 public sealed record DatosVehiculoTransportista(Guid? Id, string? Matricula, TipoVehiculo Tipo = TipoVehiculo.Rigido, string? MarcaModelo = null,
-    int? TaraKg = null, int? MmaKg = null, bool Refrigerado = false, bool Activo = true);
+    int? TaraKg = null, int? MmaKg = null, bool Refrigerado = false, bool Activo = true, bool EquipoAdr = false);
 
 /// <summary>Conductor tal como llega de la ficha (sin id: es nuevo).</summary>
-public sealed record DatosConductorTransportista(Guid? Id, string? Nombre, string? Documento = null, string? Telefono = null, string? Permiso = null, bool Activo = true);
+public sealed record DatosConductorTransportista(Guid? Id, string? Nombre, string? Documento = null, string? Telefono = null, string? Permiso = null, bool Activo = true, DateOnly? AdrHasta = null);
 
 /// <summary>Datos para crear o editar un transportista (en la edición se fusionan sobre la ficha guardada).</summary>
 public sealed record DatosTransportista(
@@ -336,7 +336,7 @@ public sealed class FichaTransportistas
         if (datos.Vehiculos is not null || esAlta)
         {
             var vehiculos = t.EstablecerVehiculos(
-                datos.Vehiculos?.Select(v => new DatosVehiculo(v.Id, v.Matricula, v.Tipo, v.MarcaModelo, v.TaraKg, v.MmaKg, v.Refrigerado, v.Activo)).ToList(), _reloj);
+                datos.Vehiculos?.Select(v => new DatosVehiculo(v.Id, v.Matricula, v.Tipo, v.MarcaModelo, v.TaraKg, v.MmaKg, v.Refrigerado, v.Activo, v.EquipoAdr)).ToList(), _reloj);
             if (vehiculos.EsFallo)
             {
                 return vehiculos;
@@ -346,7 +346,7 @@ public sealed class FichaTransportistas
         if (datos.Conductores is not null || esAlta)
         {
             var conductores = t.EstablecerConductores(
-                datos.Conductores?.Select(c => new DatosConductor(c.Id, c.Nombre, c.Documento, c.Telefono, c.Permiso, c.Activo)).ToList(), _reloj);
+                datos.Conductores?.Select(c => new DatosConductor(c.Id, c.Nombre, c.Documento, c.Telefono, c.Permiso, c.Activo, c.AdrHasta)).ToList(), _reloj);
             if (conductores.EsFallo)
             {
                 return conductores;

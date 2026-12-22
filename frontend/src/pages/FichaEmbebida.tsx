@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
-// de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
+// de carta de porte, de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -22,6 +22,7 @@ import { FichaZona } from "./FichaZona";
 import type { Zona } from "../lib/zonas";
 import { FichaTransportista } from "./FichaTransportista";
 import type { Transportista } from "../lib/transportistas";
+import { FichaCartaPorte } from "./FichaCartaPorte";
 import { FichaTipoTercero } from "./FichaTipoTercero";
 import type { TipoTercero } from "../lib/tiposTercero";
 import { FichaEntidadBancaria } from "./FichaEntidadBancaria";
@@ -49,7 +50,7 @@ import type { Tarifa } from "../lib/tarifas";
 
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
-  transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
+  transportista: "/transportistas", "carta-porte": "/cartas-porte", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
   "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", peligrosa: "/mercancias-peligrosas", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
 };
@@ -217,6 +218,12 @@ export function FichaEmbebida() {
   }
   if (entidad === "transportista") {
     return <FichaTransportista {...comun} transportista={tercero as Transportista | null} onGuardado={(t, mensaje) => terminar("guardada", mensaje, t?.id)} />;
+  }
+  if (entidad === "carta-porte") {
+    return (
+      <FichaCartaPorte {...comun} cartaId={alta ? null : id} albaranId={alta ? (consulta.get("albaran") ?? undefined) : undefined}
+        onGuardado={(mensaje) => terminar("guardada", mensaje)} />
+    );
   }
   if (entidad === "comercial") {
     const desde = consulta.get("desde");

@@ -123,12 +123,23 @@ export const unidadesMedida = (m: MedidaAdr) => (m === "Litros" ? "litros" : "ki
 /** «UN 1263 · II». */
 export const nombrePeligrosa = (m: { numeroOnu: string; grupoEmbalaje: GrupoEmbalaje | null }) => `UN ${m.numeroOnu}${m.grupoEmbalaje ? ` · ${m.grupoEmbalaje}` : ""}`;
 
+/** Hasta cuántos puntos se puede llevar un vehículo sin certificado ADR del conductor ni paneles naranja (1.1.3.6). */
+export const PUNTOS_MAXIMOS = 1000;
+
+const CINCUENTA_KILOS = new Set(["0081", "0082", "0084", "0241", "0331", "0332", "0482", "1005", "1017"]);
+
+/** Puntos por litro o kilo de una categoría de transporte. Null = no tiene exención: con cualquier cantidad se cumple todo el ADR. */
+export function puntosAdr(categoria: number, numeroOnu: string | null): number | null {
+  if (categoria === 1) return numeroOnu && CINCUENTA_KILOS.has(numeroOnu) ? 20 : 50;
+  return { 2: 3, 3: 1, 4: 0 }[categoria] ?? null;
+}
+
 /** Cuánto se puede llevar sin certificado ADR del conductor ni paneles naranja. */
 export function textoExencion(m: Pick<MercanciaPeligrosa, "categoriaTransporte" | "puntosPorUnidad" | "medida">): string {
   if (m.categoriaTransporte === null) return "";
   if (m.puntosPorUnidad === null) return "Con cualquier cantidad hacen falta el certificado ADR del conductor y los paneles naranja.";
   if (m.puntosPorUnidad === 0) return "No cuenta para el límite a partir del que hacen falta el certificado ADR del conductor y los paneles naranja.";
-  const hasta = Math.floor(1000 / m.puntosPorUnidad);
+  const hasta = Math.floor(PUNTOS_MAXIMOS / m.puntosPorUnidad);
   return `Si va sola, hasta ${cantidad(hasta)} ${unidadesMedida(m.medida)} por vehículo no hacen falta el certificado ADR del conductor ni los paneles naranja.`;
 }
 

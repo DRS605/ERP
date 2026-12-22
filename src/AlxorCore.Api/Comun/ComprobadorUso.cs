@@ -86,6 +86,7 @@ public static class ReferenciasRegistros
                 ("facturacion.linea_pedido_venta.producto_id", "pedidos de venta"),
                 ("facturacion.linea_presupuesto.producto_id", "presupuestos"),
                 ("facturacion.linea_recurrente.producto_id", "facturas periódicas"),
+                ("facturacion.linea_carta_porte.producto_id", "cartas de porte"),
                 ("compras.linea_pedido.producto_id", "pedidos de compra"),
                 ("compras.linea_albaran.producto_id", "albaranes de compra"),
                 ("contabilidad.documento_pendiente.producto_id", "documentos pendientes de contabilizar"),

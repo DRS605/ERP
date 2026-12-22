@@ -45,5 +45,11 @@ export function inicioDeMes(iso: string, meses = 0): string {
   return new Date(Date.UTC(anio, mes - 1 + meses, 1)).toISOString().slice(0, 10);
 }
 
+/** El mismo día del mes anterior o, si no lo tiene, su último día. */
+export function haceUnMes(iso = hoyIso()): string {
+  const [antes, ultimo] = [inicioDeMes(iso, -1), finDeMes(iso, -1)];
+  return `${antes.slice(0, 8)}${iso.slice(8) < ultimo.slice(8) ? iso.slice(8) : ultimo.slice(8)}`;
+}
+
 /** El último día del mes que está a tantos meses del de una fecha. */
 export const finDeMes = (iso: string, meses = 0): string => masDias(inicioDeMes(iso, meses + 1), -1);

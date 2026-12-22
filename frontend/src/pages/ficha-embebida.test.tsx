@@ -138,6 +138,13 @@ describe("Ficha embebida en la interfaz clásica", () => {
     await waitFor(() => expect((document.getElementById("ar_nombre") as HTMLInputElement | null)?.value).toBe("Libro técnico (copia)"));
   });
 
+  it("la carta de porte de un albarán llega con lo que propone el servidor", async () => {
+    get.mockImplementation((r: string) => (r.startsWith("/cartas-porte/propuesta") ? Promise.reject(new Error("El albarán 7 solo lleva servicios: no hay nada que transportar.")) : respuesta(r)));
+    abrir("/ficha/carta-porte/nuevo?albaran=a1");
+    expect(await screen.findByText(/solo lleva servicios/)).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/cartas-porte/propuesta?albaranId=a1");
+  });
+
   it("una entidad que no es cliente ni proveedor no existe", async () => {
     abrir("/ficha/tractor/a1");
     expect(await screen.findByRole("alert")).toHaveTextContent("Esta ficha no existe.");

@@ -3,17 +3,22 @@ import { api } from "../lib/cliente";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { Confirmacion } from "../components/BajaTercero";
 import { fecha } from "../lib/format";
+import { avisosTransporteAdr, MercanciasCarta } from "../components/MercanciasCarta";
 import {
-  cuerpoCarta, descargarCarta, domicilio, ErrorCarta, formularioDe, formularioVacio, leerNumero, mercanciaVacia, MODALIDADES,
-  nombreModalidad, pestanaCarta, PORTES,
-  type CartaPorte, type FilaMercancia, type FormularioCarta, type ModalidadTransporte,
+  cuerpoCarta, descargarCarta, domicilio, ErrorCarta, formularioDe, formularioVacio, MODALIDADES,
+  nombreModalidad, pestanaCarta, PORTES, resumenAdr,
+  type CartaPorte, type FormularioCarta, type ModalidadTransporte, type PropuestaCarta,
 } from "../lib/cartasPorte";
+import { useIr } from "../lib/ruta";
+import { dentroDeMarco } from "../lib/marco";
 import { nombreTipoVehiculo, normalizarMatricula, type Transportista, type VehiculoTransportista } from "../lib/transportistas";
 import type { Cliente, CondicionPortes } from "../lib/tipos";
 
 interface Props {
   /** La carta a abrir; null para hacer una nueva. */
   cartaId: string | null;
+  /** En una carta nueva, el albarán de venta del que sale. */
+  albaranId?: string;
   onCerrar: () => void;
   /** Guardada: la ficha se cierra; el mensaje para el usuario. */
   onGuardado: (mensaje: string) => void;
@@ -46,6 +51,17 @@ const OTRO = "__otro";
 const esRemolque = (v: VehiculoTransportista) => v.tipo === "Semirremolque" || v.tipo === "Remolque";
 const MODALIDAD_DE_TIPO: Record<Transportista["tipo"], ModalidadTransporte> = { Agencia: "Agencia", Carretera: "Carretera", Propio: "MediosPropios" };
 
+/** Lo que un transportista deja puesto si solo tiene un vehículo, un remolque (con tractora) o un conductor en uso. */
+function flotaUnica(t: Transportista) {
+  const solo = <T,>(l: T[]) => (l.length === 1 ? l[0] : undefined);
+  const vehiculo = solo(t.vehiculos.filter((x) => x.activo && !esRemolque(x)));
+  return {
+    vehiculo,
+    remolque: vehiculo?.tipo === "Tractora" ? solo(t.vehiculos.filter((x) => x.activo && esRemolque(x))) : undefined,
+    conductor: solo(t.conductores.filter((x) => x.activo)),
+  };
+}
+
 /** Clase, marca y modelo y si es frigorífico, como en la carta: «Cabeza tractora · Volvo FH 500 · frigorífico». */
 const describir = (v: VehiculoTransportista) =>
   [nombreTipoVehiculo(v.tipo), v.marcaModelo, v.refrigerado && !/frigor/i.test(v.marcaModelo ?? "") ? "frigorífico" : null].filter(Boolean).join(" · ");
@@ -53,11 +69,15 @@ const describir = (v: VehiculoTransportista) =>
 /**
  * Ficha de una carta de porte (documento de control del transporte por carretera): fechas, destinatario y ruta;
  * transportista, vehículo, semirremolque y conductor, elegidos de la ficha del transportista o escritos; mercancías con
- * lote y embalaje; notas. Avisa de los datos que le faltan al documento de control, se imprime y se anula con motivo.
+ * lote y embalaje; notas. Puede salir de un albarán de venta, con todo lo que él ya sabe. Avisa de los datos que le faltan al
+ * documento de control, se imprime y se anula con motivo.
  */
-export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pestana }: Props) {
+export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCambio, pestana }: Props) {
   const [carta, setCarta] = useState<CartaPorte | null>(null);
-  const [cargando, setCargando] = useState(!!cartaId);
+  const [cargando, setCargando] = useState(!!cartaId || !!albaranId);
+  const [albaran, setAlbaran] = useState<{ numero: string; yaEmitidas: PropuestaCarta["yaEmitidas"] } | null>(null);
+  const navegar = useIr();
+  const ir = dentroDeMarco() ? undefined : navegar;
   const [errorCarga, setErrorCarga] = useState("");
   const [form, setForm] = useState<FormularioCarta>(() => formularioVacio());
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -83,9 +103,24 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
   useEffect(() => {
     const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => r ?? []).catch(() => [] as T[]);
     lista<Cliente>("/clientes").then(setClientes);
-    lista<Transportista>("/transportistas").then(setTransportistas);
+    const flotas = lista<Transportista>("/transportistas");
+    flotas.then(setTransportistas);
     api.get<EmpresaActual>("/empresas/actual").then((e) => setEmpresa(e ?? null)).catch(() => setEmpresa(null));
-  }, []);
+    if (cartaId || !albaranId) return;
+    api.get<PropuestaCarta>(`/cartas-porte/propuesta?albaranId=${albaranId}`)
+      .then(async (p) => {
+        if (!p) return setErrorCarga("El albarán no existe.");
+        const f = formularioDe(p.carta);
+        const suyo = (await flotas).find((t) => t.id === f.transportistaId);
+        const { vehiculo: v, remolque: r, conductor: c } = suyo ? flotaUnica(suyo) : {};
+        const conVehiculo = f.matricula ? {} : { matricula: v?.matricula ?? "", matriculaRemolque: f.matriculaRemolque || (r?.matricula ?? "") };
+        const conConductor = f.conductorNombre || !c ? {} : { conductorNombre: c.nombre, conductorDocumento: c.documento ?? "", conductorAdrHasta: c.adrHasta ?? "" };
+        setForm({ ...f, ...conVehiculo, ...conConductor });
+        setAlbaran({ numero: p.carta.albaranNumero ?? "", yaEmitidas: p.yaEmitidas });
+      })
+      .catch((e: Error) => setErrorCarga(e.message || "No se pudo leer el albarán."))
+      .finally(() => setCargando(false));
+  }, [cartaId, albaranId]);
   // En una carta nueva, el origen es el domicilio de la empresa (se puede cambiar por el almacén de carga).
   useEffect(() => {
     if (cartaId || !empresa) return;
@@ -140,21 +175,17 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
     if (!t) {
       setForm((f) => ({
         ...f, transportistaId: "", transportistaNombre: "", transportistaNif: "", transportistaDomicilio: "", transportistaAutorizacion: "",
-        vehiculoId: "", matricula: "", remolqueId: "", matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "",
+        vehiculoId: "", matricula: "", remolqueId: "", matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "", conductorAdrHasta: "",
       }));
       return;
     }
-    // Si solo tiene un vehículo, un remolque (con tractora) o un conductor en uso, ya quedan puestos.
-    const solo = <T,>(l: T[]) => (l.length === 1 ? l[0] : undefined);
-    const v = solo(t.vehiculos.filter((x) => x.activo && !esRemolque(x)));
-    const r = v?.tipo === "Tractora" ? solo(t.vehiculos.filter((x) => x.activo && esRemolque(x))) : undefined;
-    const c = solo(t.conductores.filter((x) => x.activo));
+    const { vehiculo: v, remolque: r, conductor: c } = flotaUnica(t);
     setForm((f) => ({
       ...f,
       transportistaId: t.id, modalidad: MODALIDAD_DE_TIPO[t.tipo], transportistaNombre: t.nombre, transportistaNif: t.nifFiscal ?? "",
       transportistaDomicilio: domicilio(t), transportistaAutorizacion: t.autorizacion ?? "",
       vehiculoId: v?.id ?? "", matricula: v?.matricula ?? "", remolqueId: r?.id ?? "", matriculaRemolque: r?.matricula ?? "",
-      conductorId: c?.id ?? "", conductorNombre: c?.nombre ?? "", conductorDocumento: c?.documento ?? "",
+      conductorId: c?.id ?? "", conductorNombre: c?.nombre ?? "", conductorDocumento: c?.documento ?? "", conductorAdrHasta: c?.adrHasta ?? "",
     }));
   }
 
@@ -173,12 +204,17 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
       conductorId: c?.id ?? "",
       conductorNombre: c?.nombre ?? (valor === OTRO && !conductor ? f.conductorNombre : ""),
       conductorDocumento: c?.documento ?? (valor === OTRO && !conductor ? f.conductorDocumento : ""),
+      conductorAdrHasta: c?.adrHasta ?? (valor === OTRO && !conductor ? f.conductorAdrHasta : ""),
     }));
   }
 
-  const setLinea = (clave: string, cambio: Partial<FilaMercancia>) => setForm((f) => ({ ...f, lineas: f.lineas.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)) }));
-  const totalBultos = form.lineas.reduce((s, l) => s + (leerNumero(l.bultos) || 0), 0);
-  const totalPeso = form.lineas.reduce((s, l) => s + (leerNumero(l.pesoKg) || 0), 0);
+  // Con una tractora, lo que carga es el semirremolque; un camión con remolque carga en los dos.
+  const queCargan = [vehiculo?.tipo === "Tractora" ? undefined : vehiculo, remolque].filter((v) => v !== undefined);
+  const cargaUtil = queCargan.length && queCargan.every((v) => v.cargaUtilKg)
+    ? { kilos: queCargan.reduce((s, v) => s + (v.cargaUtilKg ?? 0), 0), de: queCargan.map((v) => v.matricula).join(" con ") }
+    : null;
+  const llevaAdr = resumenAdr(form.lineas) !== null;
+  const sinEquipo = [vehiculo, remolque].find((v) => v && !v.equipoAdr)?.matricula ?? null;
 
   async function guardar() {
     let cuerpo: ReturnType<typeof cuerpoCarta>;
@@ -235,12 +271,13 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
     );
   }
 
-  const titulo = carta ? `Carta de porte ${carta.numeroCompleto}` : "Nueva carta de porte";
+  const titulo = carta ? `Carta de porte ${carta.numeroCompleto}` : albaran ? `Nueva carta de porte del albarán ${albaran.numero}` : "Nueva carta de porte";
   const pendientes = carta?.datosPendientes ?? [];
   const subtitulo = carta ? (
     <>
       <span>{carta.destinatarioNombre}</span>
       <span>· Expedida el {fecha(carta.fechaExpedicion)}</span>
+      {carta.albaranNumero && <span>· Albarán {carta.albaranNumero}</span>}
       {anulada ? (
         <span className="pill err">Anulada</span>
       ) : pendientes.length ? (
@@ -272,6 +309,14 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
           {anulada && (
             <div className="aviso error" role="status">
               Anulada{carta?.anuladaEn ? ` el ${fecha(carta.anuladaEn)}` : ""}: {(carta?.motivoAnulacion ?? "").replace(/[\s.]+$/, "")}. Conserva su número, pero ya no vale para ningún transporte.
+            </div>
+          )}
+          {albaran && albaran.yaEmitidas.length > 0 && (
+            <div className="aviso" role="status">
+              El albarán {albaran.numero} ya tiene {albaran.yaEmitidas.length === 1 ? "la carta de porte" : "las cartas de porte"}{" "}
+              {albaran.yaEmitidas.map((c, i) => (
+                <span key={c.id}>{i ? ", " : ""}{ir ? <button type="button" className="enlace" onClick={() => ir(`/cartas-porte/${c.id}`)}>{c.numeroCompleto}</button> : c.numeroCompleto}</span>
+              ))}. Al guardar esta tendrá otra más.
             </div>
           )}
           {!anulada && pendientes.length > 0 && (
@@ -438,10 +483,15 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
                 <input id="cp_cond_nombre" maxLength={120} value={form.conductorNombre} onChange={(e) => set("conductorNombre", e.target.value)} />
               </Campo>
             )}
-            <Campo etiqueta="DNI o NIE del conductor" id="cp_cond_doc" ancho={1}>
+            <Campo etiqueta="DNI o NIE del conductor" id="cp_cond_doc">
               <input id="cp_cond_doc" className="mono" maxLength={20} value={form.conductorDocumento} readOnly={!!conductor && !manual.conductor}
                 onChange={(e) => set("conductorDocumento", e.target.value)} />
             </Campo>
+            {(llevaAdr || form.conductorAdrHasta) && (
+              <Campo etiqueta="Certificado ADR hasta" id="cp_cond_adr">
+                <input id="cp_cond_adr" type="date" value={form.conductorAdrHasta} readOnly={!!conductor && !manual.conductor} onChange={(e) => set("conductorAdrHasta", e.target.value)} />
+              </Campo>
+            )}
             <Campo etiqueta="Temperatura de transporte" id="cp_temp">
               <input id="cp_temp" maxLength={40} value={form.temperatura} onChange={(e) => set("temperatura", e.target.value)} />
             </Campo>
@@ -453,60 +503,16 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
       id: "mercancias",
       titulo: `Mercancías${form.lineas.filter((l) => l.descripcion.trim()).length ? ` (${form.lineas.filter((l) => l.descripcion.trim()).length})` : ""}`,
       contenido: (
-        <fieldset className="ficha-campos" disabled={anulada}>
-          <div className="tabla-desplazable">
-            <table className="tabla-ficha tabla-flota tabla-mercancias" aria-label="Mercancías">
-              <thead>
-                <tr>
-                  <th>Mercancía</th>
-                  <th>Lote</th>
-                  <th>Embalaje</th>
-                  <th className="num">Bultos</th>
-                  <th className="num">Peso (kg)</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {form.lineas.map((l, i) => (
-                  <tr key={l.clave}>
-                    <td className="col-texto">
-                      <input aria-label={`Mercancía ${i + 1}`} maxLength={300} value={l.descripcion} onChange={(e) => setLinea(l.clave, { descripcion: e.target.value })} />
-                    </td>
-                    <td className="col-corto">
-                      <input aria-label={`Lote de la mercancía ${i + 1}`} className="mono" maxLength={80} value={l.lote} onChange={(e) => setLinea(l.clave, { lote: e.target.value })} />
-                    </td>
-                    <td className="col-corto">
-                      <input aria-label={`Embalaje de la mercancía ${i + 1}`} maxLength={40} value={l.embalaje} onChange={(e) => setLinea(l.clave, { embalaje: e.target.value })} />
-                    </td>
-                    <td>
-                      <input aria-label={`Bultos de la mercancía ${i + 1}`} inputMode="numeric" className="num" value={l.bultos} onChange={(e) => setLinea(l.clave, { bultos: e.target.value })} />
-                    </td>
-                    <td>
-                      <input aria-label={`Peso de la mercancía ${i + 1}`} inputMode="decimal" className="num" value={l.pesoKg} onChange={(e) => setLinea(l.clave, { pesoKg: e.target.value })} />
-                    </td>
-                    <td className="acciones-fila">
-                      <button type="button" className="btn small ghost" aria-label={`Quitar la mercancía ${i + 1}`} disabled={form.lineas.length === 1}
-                        onClick={() => setForm((f) => ({ ...f, lineas: f.lineas.filter((x) => x.clave !== l.clave) }))}>Quitar</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={3}><strong>Total</strong></td>
-                  <td className="num"><strong>{totalBultos.toLocaleString("es-ES")}</strong></td>
-                  <td className="num"><strong>{totalPeso.toLocaleString("es-ES", { maximumFractionDigits: 3 })}</strong></td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          {!anulada && (
-            <div className="pie-lista">
-              <button type="button" className="btn small secondary" onClick={() => setForm((f) => ({ ...f, lineas: [...f.lineas, mercanciaVacia()] }))}>+ Añadir mercancía</button>
-            </div>
-          )}
-        </fieldset>
+        <MercanciasCarta
+          lineas={form.lineas}
+          onCambiar={(cambio) => setForm((f) => ({ ...f, lineas: cambio(f.lineas) }))}
+          cargaUtil={cargaUtil}
+          // El conductor y el vehículo de una agencia los pone ella.
+          avisosAdr={(r) => (r.pideAdr && form.modalidad !== "Agencia"
+            ? avisosTransporteAdr({ conductor: form.conductorNombre.trim(), adrHasta: form.conductorAdrHasta, fechaCarga: form.fechaCarga, vehiculoSinEquipo: sinEquipo })
+            : [])}
+          soloLectura={anulada}
+        />
       ),
     },
     {

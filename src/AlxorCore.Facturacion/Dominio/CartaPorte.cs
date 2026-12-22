@@ -29,7 +29,10 @@ public enum EstadoCartaPorte
 }
 
 /// <summary>Mercancía de una carta de porte tal como llega para crearla o corregirla.</summary>
-public sealed record DatosLineaCartaPorte(string? Descripcion, int Bultos, decimal PesoKg, string? Lote = null, string? Embalaje = null);
+/// <param name="Cantidad">Lo que se vende de ella («40 botes»), con su unidad. Opcional.</param>
+/// <param name="Adr">Null = no es mercancía peligrosa.</param>
+public sealed record DatosLineaCartaPorte(string? Descripcion, int Bultos, decimal PesoKg, string? Lote = null, string? Embalaje = null, Guid? ProductoId = null, decimal? Cantidad = null, string? Unidad = null,
+    decimal? VolumenM3 = null, AdrLineaCarta? Adr = null);
 
 /// <summary>
 /// Datos de una carta de porte ya resueltos (el transportista, el vehículo, el remolque y el conductor llegan copiados de
@@ -74,6 +77,9 @@ public sealed record DatosCartaPorte(
 
     public string? ConductorDocumento { get; init; }
 
+    /// <summary>Hasta cuándo vale el certificado ADR del conductor. Null = no tiene o no se sabe.</summary>
+    public DateOnly? ConductorAdrHasta { get; init; }
+
     public DateOnly? FechaCarga { get; init; }
 
     public DateOnly? FechaEntrega { get; init; }
@@ -86,18 +92,21 @@ public sealed record DatosCartaPorte(
     public string? Observaciones { get; init; }
 
     public Guid? AlbaranId { get; init; }
+
+    public string? AlbaranNumero { get; init; }
 }
 
-/// <summary>Línea de mercancía de una carta de porte: qué se transporta, en qué embalaje, cuántos bultos y su peso.</summary>
-public sealed class LineaCartaPorte
+/// <summary>Línea de mercancía de una carta de porte: qué se transporta, en qué embalaje, cuántos bultos, su peso y su volumen.</summary>
+public sealed partial class LineaCartaPorte
 {
     public const int LongitudMaximaDescripcion = 300;
-    public const int LongitudMaximaLote = 80;
+    public const int LongitudMaximaLote = 500;
     public const int LongitudMaximaEmbalaje = 40;
+    public const int LongitudMaximaUnidad = 20;
 
     private LineaCartaPorte() => Descripcion = null!;
 
-    internal LineaCartaPorte(Guid id, int orden, string descripcion, int bultos, decimal pesoKg, string? lote, string? embalaje)
+    internal LineaCartaPorte(Guid id, int orden, string descripcion, int bultos, decimal pesoKg, string? lote, string? embalaje, Guid? productoId, decimal? cantidad, string? unidad, decimal? volumenM3)
     {
         Id = id;
         Orden = orden;
@@ -106,6 +115,10 @@ public sealed class LineaCartaPorte
         PesoKg = pesoKg;
         Lote = lote;
         Embalaje = embalaje;
+        ProductoId = productoId;
+        Cantidad = cantidad;
+        Unidad = unidad;
+        VolumenM3 = volumenM3;
     }
 
     public Guid Id { get; private set; }
@@ -113,14 +126,25 @@ public sealed class LineaCartaPorte
     /// <summary>Posición de la línea en la carta (1, 2, 3…), para listarlas siempre en el orden en que se escribieron.</summary>
     public int Orden { get; private set; }
 
+    /// <summary>El artículo del que salieron sus datos. Null = se escribió.</summary>
+    public Guid? ProductoId { get; private set; }
+
     /// <summary>Naturaleza de la mercancía.</summary>
     public string Descripcion { get; private set; }
+
+    /// <summary>Lo que va de ella en la unidad en que se vende. Opcional.</summary>
+    public decimal? Cantidad { get; private set; }
+
+    public string? Unidad { get; private set; }
 
     /// <summary>Número de bultos (unidades de carga).</summary>
     public int Bultos { get; private set; }
 
     /// <summary>Peso bruto de la línea en kilogramos.</summary>
     public decimal PesoKg { get; private set; }
+
+    /// <summary>Lo que ocupa, en metros cúbicos. Opcional.</summary>
+    public decimal? VolumenM3 { get; private set; }
 
     /// <summary>Lote/partida de la mercancía expedida (trazabilidad hasta el cliente; paso adelante). Opcional.</summary>
     public string? Lote { get; private set; }
@@ -136,7 +160,7 @@ public sealed class LineaCartaPorte
 /// (documento operativo, no maestro compartido), se numera por serie y ejercicio, se corrige mientras está emitida y
 /// se anula conservando el número.
 /// </summary>
-public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
+public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaTexto = 200;
     public const int LongitudMaximaNif = 25;
@@ -148,6 +172,7 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
     public const int LongitudMaximaTemperatura = 40;
     public const int LongitudMaximaObservaciones = 1000;
     public const int LongitudMaximaMotivo = 300;
+    public const int LongitudMaximaAlbaran = 40;
     public const int MaximoLineas = 200;
 
     private readonly List<LineaCartaPorte> _lineas = new();
@@ -238,6 +263,9 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
 
     public string? ConductorDocumento { get; private set; }
 
+    /// <summary>Último día en que vale el certificado ADR del conductor, para llevar mercancías peligrosas.</summary>
+    public DateOnly? ConductorAdrHasta { get; private set; }
+
     // --- Ruta y condiciones ---
     public string LugarOrigen { get; private set; }
 
@@ -256,6 +284,8 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
     /// <summary>Albarán de entrega del que procede la carta de porte (opcional).</summary>
     public Guid? AlbaranId { get; private set; }
 
+    public string? AlbaranNumero { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -269,19 +299,28 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
     /// <summary>Peso total transportado (kg), a 3 decimales.</summary>
     public decimal TotalPesoKg => Math.Round(_lineas.Sum(l => l.PesoKg), 3, MidpointRounding.AwayFromZero);
 
+    /// <summary>Lo que ocupa lo que se sabe cuánto ocupa (m³). Null = no se sabe de nada.</summary>
+    public decimal? TotalVolumenM3 => _lineas.Exists(l => l.VolumenM3 is not null) ? _lineas.Sum(l => l.VolumenM3 ?? 0m) : null;
+
     /// <summary>
     /// Datos del documento de control que faltan para que el transporte pueda circular (vacío si está completo, si se
     /// hace con medios propios o si está anulada): NIF y domicilio del cargador, transportista y su NIF, origen,
-    /// destino, peso, matrícula (salvo agencia) y la del semirremolque si el vehículo es una tractora.
+    /// destino, peso, matrícula (salvo agencia) y la del semirremolque si el vehículo es una tractora. Lo que pide el ADR a las
+    /// mercancías peligrosas falta también con medios propios.
     /// </summary>
     public IReadOnlyList<string> DatosPendientes
     {
         get
         {
             var faltan = new List<string>();
-            if (Estado == EstadoCartaPorte.Anulada || Modalidad == ModalidadTransporte.MediosPropios)
+            if (Estado == EstadoCartaPorte.Anulada)
             {
                 return faltan;
+            }
+
+            if (Modalidad == ModalidadTransporte.MediosPropios)
+            {
+                return PendientesAdr().ToList();
             }
 
             if (string.IsNullOrWhiteSpace(RemitenteNif))
@@ -317,6 +356,11 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
             {
                 faltan.Add("peso de la mercancía");
             }
+            else
+            {
+                // Con una línea sin peso, el total no es lo que lleva el vehículo.
+                faltan.AddRange(_lineas.Where(l => l.PesoKg <= 0).OrderBy(l => l.Orden).Select(l => $"peso de {l.Descripcion}"));
+            }
 
             if (Modalidad != ModalidadTransporte.Agencia && string.IsNullOrWhiteSpace(Matricula))
             {
@@ -328,6 +372,7 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
                 faltan.Add("matrícula del semirremolque");
             }
 
+            faltan.AddRange(PendientesAdr());
             return faltan;
         }
     }
@@ -444,6 +489,16 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
             return Fallo("peso_excesivo", "El peso de una mercancía no puede llegar a 100.000 toneladas.");
         }
 
+        if (lineas.Any(l => l.VolumenM3 is < 0 or >= 1_000_000m || l.Cantidad is < 0 or >= 100_000_000m))
+        {
+            return Fallo("volumen", "La cantidad o el volumen de una mercancía no son válidos.");
+        }
+
+        if (lineas.Select((l, i) => LineaCartaPorte.RevisarAdr(l.Adr, i + 1)).FirstOrDefault(e => e is not null) is { } adr)
+        {
+            return Resultado.Fallo(adr);
+        }
+
         var matricula = NormalizarMatricula(datos.Matricula);
         var remolque = NormalizarMatricula(datos.MatriculaRemolque);
         if (matricula is { Length: > LongitudMaximaMatricula } || remolque is { Length: > LongitudMaximaMatricula })
@@ -511,6 +566,7 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
         RemolqueDescripcion = remolque is null ? null : Recortar(datos.RemolqueDescripcion, LongitudMaximaDescripcionVehiculo);
         ConductorNombre = Recortar(datos.ConductorNombre, LongitudMaximaConductor);
         ConductorDocumento = ConductorNombre is null ? null : documento;
+        ConductorAdrHasta = ConductorNombre is null ? null : datos.ConductorAdrHasta;
         LugarOrigen = Recortar(datos.LugarOrigen, LongitudMaximaTexto) ?? string.Empty;
         LugarDestino = Recortar(datos.LugarDestino, LongitudMaximaTexto) ?? string.Empty;
         FechaCarga = datos.FechaCarga;
@@ -519,13 +575,18 @@ public sealed class CartaPorte : RaizAgregadoEmpresa<Guid>
         Temperatura = Recortar(datos.Temperatura, LongitudMaximaTemperatura);
         Observaciones = Recortar(datos.Observaciones, LongitudMaximaObservaciones);
         AlbaranId = datos.AlbaranId;
+        AlbaranNumero = datos.AlbaranId is null ? null : Recortar(datos.AlbaranNumero, LongitudMaximaAlbaran);
 
         _lineas.Clear();
         foreach (var (l, i) in lineas.Select((l, i) => (l, i)))
         {
-            _lineas.Add(new LineaCartaPorte(Guid.NewGuid(), i + 1, Recortar(l.Descripcion, LineaCartaPorte.LongitudMaximaDescripcion)!, l.Bultos,
+            var linea = new LineaCartaPorte(Guid.NewGuid(), i + 1, Recortar(l.Descripcion, LineaCartaPorte.LongitudMaximaDescripcion)!, l.Bultos,
                 Math.Round(l.PesoKg, 3, MidpointRounding.AwayFromZero), Recortar(l.Lote, LineaCartaPorte.LongitudMaximaLote),
-                Recortar(l.Embalaje, LineaCartaPorte.LongitudMaximaEmbalaje)));
+                Recortar(l.Embalaje, LineaCartaPorte.LongitudMaximaEmbalaje), l.ProductoId is { } p && p != Guid.Empty ? p : null,
+                l.Cantidad is { } cantidad ? Math.Round(cantidad, 4, MidpointRounding.AwayFromZero) : null, l.Cantidad is null ? null : Recortar(l.Unidad, LineaCartaPorte.LongitudMaximaUnidad),
+                l.VolumenM3 is { } volumen ? Math.Round(volumen, 3, MidpointRounding.AwayFromZero) : null);
+            linea.FijarAdr(l.Adr);
+            _lineas.Add(linea);
         }
 
         ActualizadoEn = reloj.AhoraUtc;

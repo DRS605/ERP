@@ -294,12 +294,12 @@ def main():
         "telefono": "978 830 100", "email": "trafico@tbajoaragon.example", "proveedorId": acreedor_tba,
         "calle": "Polígono Las Horcas, parcela 7", "codigoPostal": "44600", "poblacion": "Alcañiz",
         "vehiculos": [
-            {"matricula": "4521 KBD", "tipo": "Tractora", "marcaModelo": "Volvo FH 500", "taraKg": 8200, "mmaKg": 18000},
+            {"matricula": "4521 KBD", "tipo": "Tractora", "marcaModelo": "Volvo FH 500", "taraKg": 8200, "mmaKg": 18000, "equipoAdr": True},
             {"matricula": "R-1837-BCF", "tipo": "Semirremolque", "marcaModelo": "Lamberet SR2", "taraKg": 8900, "mmaKg": 36000, "refrigerado": True},
-            {"matricula": "7310 JHL", "tipo": "Rigido", "marcaModelo": "Iveco Eurocargo 120", "taraKg": 5600, "mmaKg": 12000, "refrigerado": True},
+            {"matricula": "7310 JHL", "tipo": "Rigido", "marcaModelo": "Iveco Eurocargo 120", "taraKg": 5600, "mmaKg": 12000, "refrigerado": True, "equipoAdr": True},
         ],
         "conductores": [
-            {"nombre": "Javier Lahoz Pina", "documento": "12345678Z", "telefono": "629 410 220", "permiso": "C+E, CAP"},
+            {"nombre": "Javier Lahoz Pina", "documento": "12345678Z", "telefono": "629 410 220", "permiso": "C+E, CAP", "adrHasta": f"{date.today().year + 2}-05-31"},
             {"nombre": "Ion Popescu", "documento": "X1234567L", "telefono": "631 220 118", "permiso": "C, CAP"},
         ]})
     tba = tba_ficha["id"]
@@ -785,6 +785,17 @@ def main():
     pedido = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": papel, "cantidad": 30}, {"productoId": productos["LIBRO"], "cantidad": 4}]})
     llamar("POST", f"/pedidos-venta/{pedido['id']}/confirmar")
     paso(f"pedido {pedido['numeroCompleto']} confirmado: falta papel para servirlo")
+    # Dos entregas con mercancía peligrosa: de la primera sale su carta de porte (960 puntos: no llega a pedir todo el ADR) y la segunda
+    # está sin ella, en «Desde un albarán».
+    def servir(lineas, **transporte):
+        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
+        llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
+        return llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]],
+                                                                     "transportistaId": tba, "transportistaNombre": "Transportes Bajo Aragón SL", "portes": "Pagados", **transporte})
+    con_carta = servir([(fungicida, 48), (esmalte, 10), (productos["LIBRO"], 2)], matricula="7310 JHL", conductor="Javier Lahoz Pina")
+    carta = llamar("POST", "/cartas-porte", {"albaranId": con_carta["id"], "observaciones": "Descargar en la zona de fitosanitarios."})
+    sin_carta = servir([(esmalte, 6), (fungicida, 8)])
+    paso(f"albarán {con_carta['numeroCompleto']} con su carta de porte {carta['numeroCompleto']}, y el {sin_carta['numeroCompleto']}, que está sin ella")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

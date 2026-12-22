@@ -235,9 +235,18 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("albaran_id");
 
+                    b.Property<string>("AlbaranNumero")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("albaran_numero");
+
                     b.Property<DateTimeOffset?>("AnuladaEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("anulada_en");
+
+                    b.Property<DateOnly?>("ConductorAdrHasta")
+                        .HasColumnType("date")
+                        .HasColumnName("conductor_adr_hasta");
 
                     b.Property<string>("ConductorDocumento")
                         .HasMaxLength(20)
@@ -412,6 +421,9 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("vehiculo_descripcion");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AlbaranId")
+                        .HasDatabaseName("ix_carta_porte_albaran");
 
                     b.HasIndex("TransportistaId")
                         .HasDatabaseName("ix_carta_porte_transportista");
@@ -1214,6 +1226,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("linea_pedido_id");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
@@ -1242,9 +1258,41 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<decimal?>("AdrCantidad")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("adr_cantidad");
+
+                            b1.Property<int?>("AdrCategoria")
+                                .HasColumnType("integer")
+                                .HasColumnName("adr_categoria");
+
+                            b1.Property<string>("AdrMedida")
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("adr_medida");
+
+                            b1.Property<string>("AdrNumeroOnu")
+                                .HasMaxLength(4)
+                                .HasColumnType("character varying(4)")
+                                .HasColumnName("adr_numero_onu");
+
+                            b1.Property<string>("AdrRegimen")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("adr_regimen");
+
+                            b1.Property<string>("AdrTexto")
+                                .HasMaxLength(800)
+                                .HasColumnType("character varying(800)")
+                                .HasColumnName("adr_texto");
+
                             b1.Property<int>("Bultos")
                                 .HasColumnType("integer")
                                 .HasColumnName("bultos");
+
+                            b1.Property<decimal?>("Cantidad")
+                                .HasColumnType("numeric(18,4)")
+                                .HasColumnName("cantidad");
 
                             b1.Property<string>("Descripcion")
                                 .IsRequired()
@@ -1258,8 +1306,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("embalaje");
 
                             b1.Property<string>("Lote")
-                                .HasMaxLength(80)
-                                .HasColumnType("character varying(80)")
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)")
                                 .HasColumnName("lote");
 
                             b1.Property<int>("Orden")
@@ -1270,10 +1318,26 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("peso_kg");
 
+                            b1.Property<Guid?>("ProductoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("producto_id");
+
+                            b1.Property<string>("Unidad")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("unidad");
+
+                            b1.Property<decimal?>("VolumenM3")
+                                .HasColumnType("numeric(12,3)")
+                                .HasColumnName("volumen_m3");
+
                             b1.Property<Guid>("carta_porte_id")
                                 .HasColumnType("uuid");
 
                             b1.HasKey("Id");
+
+                            b1.HasIndex("ProductoId")
+                                .HasDatabaseName("ix_linea_carta_porte_producto");
 
                             b1.HasIndex("carta_porte_id");
 

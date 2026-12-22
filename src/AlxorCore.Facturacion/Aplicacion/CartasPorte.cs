@@ -1,4 +1,6 @@
+using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -9,13 +11,18 @@ using AlxorCore.Terceros.Dominio;
 namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Línea de mercancía al crear o corregir una carta de porte.</summary>
-public sealed record LineaCartaPorteComando(string? Descripcion, int Bultos, decimal PesoKg, string? Lote = null, string? Embalaje = null);
+/// <param name="ProductoId">El artículo del que salen sus datos. Null = escrita.</param>
+/// <param name="Cantidad">Lo que va de ella en la unidad en que se vende.</param>
+/// <param name="Adr">Null = no es mercancía peligrosa.</param>
+public sealed record LineaCartaPorteComando(string? Descripcion, int Bultos, decimal PesoKg, string? Lote = null, string? Embalaje = null, Guid? ProductoId = null, decimal? Cantidad = null, string? Unidad = null,
+    decimal? VolumenM3 = null, AdrLineaCarta? Adr = null);
 
 /// <summary>
 /// Datos para crear o corregir una carta de porte. El transportista, el vehículo, el remolque y el conductor se eligen de
 /// la ficha del transportista (por id) o se escriben a mano; lo elegido se copia en la carta. Al crearla, lo que no se
 /// indica lo pone la ficha del cliente (portes y transportista habitual o de su ruta). Un origen vacío es el domicilio de
-/// la empresa; un destino vacío, la dirección de envío del cliente (o su domicilio).
+/// la empresa; un destino vacío, la dirección de envío del cliente (o su domicilio). Al crearla con un albarán, lo que no se
+/// indica sale de él (<see cref="CartaDesdeAlbaran"/>).
 /// </summary>
 public sealed record CrearCartaPorteComando(
     IReadOnlyList<LineaCartaPorteComando> Lineas,
@@ -38,6 +45,7 @@ public sealed record CrearCartaPorteComando(
     Guid? ConductorId = null,
     string? ConductorNombre = null,
     string? ConductorDocumento = null,
+    DateOnly? ConductorAdrHasta = null,
     string? LugarOrigen = null,
     string? LugarDestino = null,
     DateOnly? FechaCarga = null,
@@ -51,12 +59,14 @@ public sealed record CrearCartaPorteComando(
 public sealed record AnularCartaPorteComando(string? Motivo);
 
 /// <summary>Vista de una línea de mercancía de la carta de porte.</summary>
-public sealed record LineaCartaPorteDto(string Descripcion, int Bultos, decimal PesoKg, string? Lote, string? Embalaje)
+public sealed record LineaCartaPorteDto(string Descripcion, int Bultos, decimal PesoKg, string? Lote, string? Embalaje, Guid? ProductoId, decimal? Cantidad, string? Unidad, decimal? VolumenM3, AdrLineaCarta? Adr)
 {
-    public static LineaCartaPorteDto Desde(LineaCartaPorte l) => new(l.Descripcion, l.Bultos, l.PesoKg, l.Lote, l.Embalaje);
+    public static LineaCartaPorteDto Desde(LineaCartaPorte l) => new(l.Descripcion, l.Bultos, l.PesoKg, l.Lote, l.Embalaje, l.ProductoId, l.Cantidad, l.Unidad, l.VolumenM3, l.Adr);
 }
 
 /// <summary>Vista completa de una carta de porte.</summary>
+/// <param name="TotalVolumenM3">Null = no se sabe de ninguna línea.</param>
+/// <param name="Adr">Lo que lleva de mercancía peligrosa. Null = nada.</param>
 public sealed record CartaPorteDto(
     Guid Id, string NumeroCompleto, string? Serie, DateOnly FechaExpedicion, EstadoCartaPorte Estado, string? MotivoAnulacion, DateTimeOffset? AnuladaEn,
     string RemitenteNombre, string? RemitenteNif, string? RemitenteDomicilio,
@@ -64,9 +74,9 @@ public sealed record CartaPorteDto(
     ModalidadTransporte Modalidad, Guid? TransportistaId, string? TransportistaNombre, string? TransportistaNif, string? TransportistaDomicilio,
     string? TransportistaAutorizacion,
     string? Matricula, string? VehiculoDescripcion, bool RequiereRemolque, string? MatriculaRemolque, string? RemolqueDescripcion,
-    string? ConductorNombre, string? ConductorDocumento,
+    string? ConductorNombre, string? ConductorDocumento, DateOnly? ConductorAdrHasta,
     string LugarOrigen, string LugarDestino, DateOnly? FechaCarga, DateOnly? FechaEntrega, PortesFactura Portes, string? Temperatura,
-    string? Observaciones, Guid? AlbaranId, int TotalBultos, decimal TotalPesoKg, IReadOnlyList<string> DatosPendientes,
+    string? Observaciones, Guid? AlbaranId, string? AlbaranNumero, int TotalBultos, decimal TotalPesoKg, decimal? TotalVolumenM3, ResumenAdrCarta? Adr, IReadOnlyList<string> DatosPendientes,
     DateTimeOffset CreadoEn, DateTimeOffset ActualizadoEn, IReadOnlyList<LineaCartaPorteDto> Lineas)
 {
     public static CartaPorteDto Desde(CartaPorte c) => new(
@@ -75,9 +85,9 @@ public sealed record CartaPorteDto(
         c.DestinatarioClienteId, c.DestinatarioNombre, c.DestinatarioNif, c.DestinatarioDomicilio,
         c.Modalidad, c.TransportistaId, c.TransportistaNombre, c.TransportistaNif, c.TransportistaDomicilio, c.TransportistaAutorizacion,
         c.Matricula, c.VehiculoDescripcion, c.RequiereRemolque, c.MatriculaRemolque, c.RemolqueDescripcion,
-        c.ConductorNombre, c.ConductorDocumento,
+        c.ConductorNombre, c.ConductorDocumento, c.ConductorAdrHasta,
         c.LugarOrigen, c.LugarDestino, c.FechaCarga, c.FechaEntrega, c.Portes, c.Temperatura,
-        c.Observaciones, c.AlbaranId, c.TotalBultos, c.TotalPesoKg, c.DatosPendientes,
+        c.Observaciones, c.AlbaranId, c.AlbaranNumero, c.TotalBultos, c.TotalPesoKg, c.TotalVolumenM3, c.Adr, c.DatosPendientes,
         c.CreadoEn, c.ActualizadoEn, c.Lineas.Select(LineaCartaPorteDto.Desde).ToList());
 }
 
@@ -85,11 +95,12 @@ public sealed record CartaPorteDto(
 public sealed record CartaPorteResumen(
     Guid Id, string NumeroCompleto, DateOnly FechaExpedicion, EstadoCartaPorte Estado, string DestinatarioNombre, string LugarDestino,
     ModalidadTransporte Modalidad, string? TransportistaNombre, string? Matricula, string? MatriculaRemolque, string? ConductorNombre,
-    DateOnly? FechaCarga, int TotalBultos, decimal TotalPesoKg, int DatosPendientes)
+    DateOnly? FechaCarga, int TotalBultos, decimal TotalPesoKg, int DatosPendientes, string? AlbaranNumero, bool LlevaAdr)
 {
     public static CartaPorteResumen Desde(CartaPorte c) => new(
         c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado, c.DestinatarioNombre, c.LugarDestino, c.Modalidad, c.TransportistaNombre,
-        c.Matricula, c.MatriculaRemolque, c.ConductorNombre, c.FechaCarga, c.TotalBultos, c.TotalPesoKg, c.DatosPendientes.Count);
+        c.Matricula, c.MatriculaRemolque, c.ConductorNombre, c.FechaCarga, c.TotalBultos, c.TotalPesoKg, c.DatosPendientes.Count,
+        c.AlbaranNumero, c.Lineas.Any(l => l.AdrRegimen is not null and not RegimenAdr.Exento));
 }
 
 /// <summary>Repositorio de cartas de porte (escritura y numeración).</summary>
@@ -110,6 +121,12 @@ public interface IConsultaCartasPorte
     Task<CartaPorteDto?> ObtenerAsync(Guid id, CancellationToken ct = default);
 
     Task<IReadOnlyList<CartaPorteResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Las emitidas (sin las anuladas) con ese albarán.</summary>
+    Task<IReadOnlyList<CartaDeAlbaran>> DeAlbaranAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default);
+
+    /// <summary>Los albaranes desde esa fecha que no tienen ninguna carta emitida, del más reciente al más antiguo.</summary>
+    Task<IReadOnlyList<AlbaranSinCarta>> AlbaranesSinCartaAsync(Guid empresaId, DateOnly desde, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -179,7 +196,8 @@ public sealed class ResolutorCartaPorte
 
         var datos = new DatosCartaPorte(c.FechaExpedicion ?? actual?.FechaExpedicion ?? hoy, clienteId,
             destinatarioNombre, destinatarioNif, destinatarioDomicilio, origen, destino,
-            (c.Lineas ?? Array.Empty<LineaCartaPorteComando>()).Select(l => new DatosLineaCartaPorte(l.Descripcion, l.Bultos, l.PesoKg, l.Lote, l.Embalaje)).ToList())
+            (c.Lineas ?? Array.Empty<LineaCartaPorteComando>()).Select(l => new DatosLineaCartaPorte(l.Descripcion, l.Bultos, l.PesoKg, l.Lote, l.Embalaje,
+                l.ProductoId, l.Cantidad, l.Unidad, l.VolumenM3, l.Adr)).ToList())
         {
             FechaCarga = c.FechaCarga,
             FechaEntrega = c.FechaEntrega,
@@ -294,18 +312,31 @@ public sealed class ResolutorCartaPorte
                 return Fallo(Error.Validacion("cartaporte.conductor_inactivo", $"{conductor.Nombre} ya no conduce para {transportista.Nombre}."));
             }
 
-            datos = datos with { ConductorNombre = conductor.Nombre, ConductorDocumento = conductor.Documento };
+            datos = datos with { ConductorNombre = conductor.Nombre, ConductorDocumento = conductor.Documento, ConductorAdrHasta = conductor.AdrHasta };
         }
         else
         {
-            datos = datos with { ConductorNombre = c.ConductorNombre, ConductorDocumento = c.ConductorDocumento };
+            // Un nombre escrito igual que el de un conductor de la ficha trae su documento y su certificado ADR.
+            var suyo = string.IsNullOrWhiteSpace(c.ConductorNombre) || (!alta && c.ConductorNombre.Trim() == actual!.ConductorNombre) ? null
+                : transportista?.Conductores.FirstOrDefault(x => x.Activo && MismoNombre(x.Nombre, c.ConductorNombre));
+            datos = datos with { ConductorNombre = suyo?.Nombre ?? c.ConductorNombre, ConductorDocumento = c.ConductorDocumento ?? suyo?.Documento, ConductorAdrHasta = c.ConductorAdrHasta ?? suyo?.AdrHasta };
         }
 
         // Albarán de origen: ha de ser de la empresa.
-        if (datos.AlbaranId is { } albaranId && albaranId != actual?.AlbaranId
-            && await _albaranes.ObtenerAsync(empresaId, albaranId, ct).ConfigureAwait(false) is null)
+        if (datos.AlbaranId is { } albaranId)
         {
-            return Fallo(Error.Validacion("cartaporte.albaran_no_existe", "El albarán indicado no existe."));
+            if (albaranId == actual?.AlbaranId)
+            {
+                datos = datos with { AlbaranNumero = actual.AlbaranNumero };
+            }
+            else if (await _albaranes.ObtenerAsync(empresaId, albaranId, ct).ConfigureAwait(false) is { } albaran)
+            {
+                datos = datos with { AlbaranNumero = albaran.NumeroCompleto };
+            }
+            else
+            {
+                return Fallo(CartaDesdeAlbaran.NoExiste());
+            }
         }
 
         return Resultado.Ok(datos);
@@ -409,52 +440,40 @@ public sealed class ResolutorCartaPorte
     private static Resultado<VehiculoElegido> FalloVehiculo(string codigo, string mensaje) =>
         Resultado.Fallo<VehiculoElegido>(Error.Validacion("cartaporte." + codigo, mensaje));
 
+    private static bool MismoNombre(string uno, string otro) =>
+        string.Equals(TextoPlano.SinAcentos(uno).Trim(), TextoPlano.SinAcentos(otro).Trim(), StringComparison.OrdinalIgnoreCase);
+
     private static Resultado<DatosCartaPorte> Fallo(Error error) => Resultado.Fallo<DatosCartaPorte>(error);
 }
 
 /// <summary>
 /// Caso de uso: crear una carta de porte. El cargador es la empresa emisora (con su NIF y domicilio); el destinatario,
-/// el cliente indicado o los datos escritos; el transportista, el vehículo y el conductor, de su ficha o escritos. El
-/// número es correlativo por empresa, serie y ejercicio.
+/// el cliente indicado o los datos escritos; el transportista, el vehículo y el conductor, de su ficha o escritos. Con un
+/// albarán, lo que no se indica sale de él. El número es correlativo por empresa, serie y ejercicio.
 /// </summary>
 public sealed class CrearCartaPorte
 {
     private readonly IRepositorioCartasPorte _cartas;
     private readonly IConsultaEmpresas _empresas;
     private readonly ResolutorCartaPorte _resolutor;
+    private readonly CartaDesdeAlbaran _desdeAlbaran;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, ResolutorCartaPorte resolutor,
+    public CrearCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, ResolutorCartaPorte resolutor, CartaDesdeAlbaran desdeAlbaran,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
     {
         _cartas = cartas;
         _empresas = empresas;
         _resolutor = resolutor;
+        _desdeAlbaran = desdeAlbaran;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
 
     public async Task<Resultado<CartaPorteDto>> EjecutarAsync(Guid empresaId, CrearCartaPorteComando comando, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(comando);
-
-        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        if (empresa is null)
-        {
-            return Resultado.Fallo<CartaPorteDto>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
-        }
-
-        var datos = await _resolutor.ResolverAsync(empresaId, empresa, comando, null, _reloj.Hoy, ct)
-            .ConfigureAwait(false);
-        if (datos.EsFallo)
-        {
-            return Resultado.Fallo<CartaPorteDto>(datos.Error);
-        }
-
-        var numero = await _cartas.SiguienteNumeroAsync(empresaId, comando.Serie, datos.Valor.FechaExpedicion.Year, ct).ConfigureAwait(false);
-        var carta = CartaPorte.Crear(empresaId, comando.Serie, numero, empresa.RazonSocial, empresa.Nif,
-            ResolutorCartaPorte.Domicilio(empresa.Calle, empresa.CodigoPostal, empresa.Poblacion, empresa.Provincia, empresa.Pais), datos.Valor, _reloj);
+        var carta = await MontarAsync(empresaId, comando, ct).ConfigureAwait(false);
         if (carta.EsFallo)
         {
             return Resultado.Fallo<CartaPorteDto>(carta.Error);
@@ -463,6 +482,41 @@ public sealed class CrearCartaPorte
         _cartas.Agregar(carta.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(CartaPorteDto.Desde(carta.Valor));
+    }
+
+    /// <summary>Cómo quedaría la carta, sin guardarla.</summary>
+    public async Task<Resultado<CartaPorteDto>> ProponerAsync(Guid empresaId, CrearCartaPorteComando comando, CancellationToken ct = default)
+    {
+        var carta = await MontarAsync(empresaId, comando, ct).ConfigureAwait(false);
+        return carta.EsFallo ? Resultado.Fallo<CartaPorteDto>(carta.Error) : Resultado.Ok(CartaPorteDto.Desde(carta.Valor));
+    }
+
+    private async Task<Resultado<CartaPorte>> MontarAsync(Guid empresaId, CrearCartaPorteComando comando, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is null)
+        {
+            return Resultado.Fallo<CartaPorte>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
+        }
+
+        var completo = await _desdeAlbaran.CompletarAsync(empresaId, comando, ct).ConfigureAwait(false);
+        if (completo.EsFallo)
+        {
+            return Resultado.Fallo<CartaPorte>(completo.Error);
+        }
+
+        var datos = await _resolutor.ResolverAsync(empresaId, empresa, completo.Valor, null, _reloj.Hoy, ct)
+            .ConfigureAwait(false);
+        if (datos.EsFallo)
+        {
+            return Resultado.Fallo<CartaPorte>(datos.Error);
+        }
+
+        var numero = await _cartas.SiguienteNumeroAsync(empresaId, comando.Serie, datos.Valor.FechaExpedicion.Year, ct).ConfigureAwait(false);
+        return CartaPorte.Crear(empresaId, comando.Serie, numero, empresa.RazonSocial, empresa.Nif,
+            ResolutorCartaPorte.Domicilio(empresa.Calle, empresa.CodigoPostal, empresa.Poblacion, empresa.Provincia, empresa.Pais), datos.Valor, _reloj);
     }
 }
 

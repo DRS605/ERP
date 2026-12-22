@@ -100,7 +100,10 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioCartasPorte>(sp => sp.GetRequiredService<RepositorioCartasPorte>());
         servicios.AddScoped<IConsultaCartasPorte>(sp => sp.GetRequiredService<RepositorioCartasPorte>());
         servicios.AddScoped<ResolutorCartaPorte>();
+        servicios.AddScoped<LineasCartaPorte>();
+        servicios.AddScoped<CartaDesdeAlbaran>();
         servicios.AddScoped<CrearCartaPorte>();
+        servicios.AddScoped<ProponerCartaPorte>();
         servicios.AddScoped<ActualizarCartaPorte>();
         servicios.AddScoped<AnularCartaPorte>();
         servicios.AddScoped<ListarCartasPorte>();

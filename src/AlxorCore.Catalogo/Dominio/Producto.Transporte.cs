@@ -21,6 +21,11 @@ public enum RegimenAdr
 /// <param name="Contaminante">Es peligrosa para el medio ambiente además de por su clase.</param>
 public sealed record DatosAdrArticulo(Guid MercanciaId, string? NombreTecnico = null, RegimenAdr Regimen = RegimenAdr.Completo, decimal? Cantidad = null, bool Contaminante = false);
 
+/// <summary>Lo que abulta, pesa y ocupa una cantidad del artículo cuando se expide.</summary>
+/// <param name="PesoKg">Peso bruto, con el embalaje. Null = la ficha no lleva peso.</param>
+/// <param name="VolumenDm3">Null = no se sabe lo que ocupa.</param>
+public sealed record CargaArticulo(int Bultos, string Unidad, decimal? PesoKg, decimal? VolumenDm3);
+
 // Lo que hace falta para transportar el artículo: lo que ocupa, en qué bulto va y si es mercancía peligrosa.
 public sealed partial class Producto
 {
@@ -106,5 +111,24 @@ public sealed partial class Producto
 
         return _unidades.Find(x => Iguales(x.Unidad, codigo)) is not { } u ? null
             : u.Volumen ?? (VolumenDe(u.EnUnidad) is { } contenido ? Math.Round(u.Cantidad * contenido, 3, MidpointRounding.AwayFromZero) : null);
+    }
+
+    /// <summary>
+    /// Lo que supone expedir una cantidad (en la unidad base): los bultos, contando entero el que no va lleno, el peso bruto y lo que
+    /// ocupa. El último bulto pesa su embalaje y lo que lleva, y si se sabe lo que mide por fuera, ocupa lo mismo que lleno.
+    /// </summary>
+    public CargaArticulo Expedir(decimal cantidad)
+    {
+        var unidad = UnidadPropia(UnidadBultoEfectiva) ?? Unidad;
+        var factor = FactorDe(unidad) is { } f and > 0 ? f : 1m;
+        var llenos = Math.Max(0m, cantidad) / factor;
+        var bultos = (int)Math.Min(int.MaxValue, Math.Ceiling(Math.Round(llenos, 6)));
+        var envase = _unidades.Find(x => Iguales(x.Unidad, unidad));
+        var tara = envase?.Tara ?? 0m;
+        return new CargaArticulo(
+            bultos,
+            unidad,
+            PesoBrutoDe(unidad) is { } peso ? Math.Round((llenos * (peso - tara)) + (bultos * tara), 3, MidpointRounding.AwayFromZero) : null,
+            VolumenDe(unidad) is { } volumen ? Math.Round((envase?.Volumen is null ? llenos : bultos) * volumen, 3, MidpointRounding.AwayFromZero) : null);
     }
 }

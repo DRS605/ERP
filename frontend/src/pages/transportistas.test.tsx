@@ -32,10 +32,10 @@ const TBA: Transportista = {
   autorizacion: "MDP-44123", proveedorId: "p1", proveedor: "Transportes Bajo Aragón SL", observaciones: null, activo: true, fechaBaja: null,
   creadoEn: "2026-01-10T10:00:00Z", actualizadoEn: "2026-11-02T10:00:00Z",
   vehiculos: [
-    { id: "v1", matricula: "1234BCD", tipo: "Tractora", marcaModelo: "Volvo FH 500", taraKg: null, mmaKg: null, cargaUtilKg: null, refrigerado: false, activo: true },
-    { id: "v2", matricula: "R5678BBB", tipo: "Semirremolque", marcaModelo: null, taraKg: 7500, mmaKg: 34000, cargaUtilKg: 26500, refrigerado: true, activo: true },
+    { id: "v1", matricula: "1234BCD", tipo: "Tractora", marcaModelo: "Volvo FH 500", taraKg: null, mmaKg: null, cargaUtilKg: null, refrigerado: false, equipoAdr: false, activo: true },
+    { id: "v2", matricula: "R5678BBB", tipo: "Semirremolque", marcaModelo: null, taraKg: 7500, mmaKg: 34000, cargaUtilKg: 26500, refrigerado: true, equipoAdr: true, activo: true },
   ],
-  conductores: [{ id: "c1", nombre: "Pepe Roca", documento: "12345678Z", telefono: "600111222", permiso: "C+E, CAP", activo: true }],
+  conductores: [{ id: "c1", nombre: "Pepe Roca", documento: "12345678Z", telefono: "600111222", permiso: "C+E, CAP", adrHasta: "2028-05-31", activo: true }],
   rutas: 1, clientes: 2, proveedores: 0,
 };
 const PROPIA: Transportista = {
@@ -84,10 +84,10 @@ describe("Transportista: lógica de la ficha", () => {
       proveedorId: "p1", calle: "Pol. La Paz, 12", codigoPostal: "44003",
     });
     expect(c.vehiculos).toEqual([
-      { id: "v1", matricula: "1234BCD", tipo: "Tractora", marcaModelo: "Volvo FH 500", taraKg: null, mmaKg: null, refrigerado: false, activo: true },
-      { id: "v2", matricula: "R5678BBB", tipo: "Semirremolque", marcaModelo: null, taraKg: 7500, mmaKg: 34000, refrigerado: true, activo: true },
+      { id: "v1", matricula: "1234BCD", tipo: "Tractora", marcaModelo: "Volvo FH 500", taraKg: null, mmaKg: null, refrigerado: false, equipoAdr: false, activo: true },
+      { id: "v2", matricula: "R5678BBB", tipo: "Semirremolque", marcaModelo: null, taraKg: 7500, mmaKg: 34000, refrigerado: true, equipoAdr: true, activo: true },
     ]);
-    expect(c.conductores).toEqual([{ id: "c1", nombre: "Pepe Roca", documento: "12345678Z", telefono: "600111222", permiso: "C+E, CAP", activo: true }]);
+    expect(c.conductores).toEqual([{ id: "c1", nombre: "Pepe Roca", documento: "12345678Z", telefono: "600111222", permiso: "C+E, CAP", adrHasta: "2028-05-31", activo: true }]);
     // Con medios propios nadie factura los portes.
     expect(cuerpoTransportista({ ...formularioDe(TBA), tipo: "Propio" }).proveedorId).toBeNull();
   });
@@ -108,7 +108,7 @@ describe("Transportista: lógica de la ficha", () => {
     expect(fallo({ vehiculos: [v("1234 BCD"), v("1234-bcd")] })?.[1]).toContain("ya está en otro vehículo");
     expect(fallo({ vehiculos: [v("1234BCD", "8000", "7000")] })?.[1]).toContain("la MMA no puede ser menor que la tara");
     expect(fallo({ vehiculos: [v("1234BCD", "7,5")] })?.[0]).toBe("vehiculos");
-    expect(fallo({ conductores: [{ clave: "x", id: null, nombre: " ", documento: "", telefono: "", permiso: "", activo: true }] })?.[0]).toBe("conductores");
+    expect(fallo({ conductores: [{ clave: "x", id: null, nombre: " ", documento: "", telefono: "", permiso: "", adrHasta: "", activo: true }] })?.[0]).toBe("conductores");
     expect(cuerpoTransportista({ ...f, vehiculos: [v("1234BCD", "12.000", "18.000")] }).vehiculos[0]).toMatchObject({ taraKg: 12000, mmaKg: 18000 });
   });
 
@@ -168,24 +168,27 @@ describe("Transportistas: lista y ficha", () => {
     fireEvent.change(screen.getByLabelText("Tara del vehículo 3"), { target: { value: "6000" } });
     fireEvent.change(screen.getByLabelText("MMA del vehículo 3"), { target: { value: "12000" } });
     fireEvent.click(screen.getByLabelText("Vehículo 3 frigorífico"));
+    fireEvent.click(screen.getByLabelText("Vehículo 3 con equipo ADR"));
     fireEvent.click(screen.getByRole("button", { name: "Quitar el vehículo 1" }));
 
     fireEvent.click(pestana("Conductores"));
     fireEvent.click(screen.getByRole("button", { name: "+ Añadir conductor" }));
     fireEvent.change(screen.getByLabelText("Nombre del conductor 2"), { target: { value: "Ion Popescu" } });
     fireEvent.change(screen.getByLabelText("Documento del conductor 2"), { target: { value: "X1234567L" } });
+    expect(screen.getByLabelText("Certificado ADR del conductor 1")).toHaveValue("2028-05-31");
+    fireEvent.change(screen.getByLabelText("Certificado ADR del conductor 2"), { target: { value: "2029-02-01" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(put).toHaveBeenCalled());
     const [ruta, cuerpo] = put.mock.calls[0];
     expect(ruta).toBe("/transportistas/t1");
     expect(cuerpo.vehiculos).toEqual([
-      expect.objectContaining({ id: "v2", matricula: "R5678BBB" }),
-      { id: null, matricula: "9876CCC", tipo: "Rigido", marcaModelo: null, taraKg: 6000, mmaKg: 12000, refrigerado: true, activo: true },
+      expect.objectContaining({ id: "v2", matricula: "R5678BBB", equipoAdr: true }),
+      { id: null, matricula: "9876CCC", tipo: "Rigido", marcaModelo: null, taraKg: 6000, mmaKg: 12000, refrigerado: true, equipoAdr: true, activo: true },
     ]);
     expect(cuerpo.conductores).toEqual([
-      expect.objectContaining({ id: "c1", nombre: "Pepe Roca" }),
-      { id: null, nombre: "Ion Popescu", documento: "X1234567L", telefono: null, permiso: null, activo: true },
+      expect.objectContaining({ id: "c1", nombre: "Pepe Roca", adrHasta: "2028-05-31" }),
+      { id: null, nombre: "Ion Popescu", documento: "X1234567L", telefono: null, permiso: null, adrHasta: "2029-02-01", activo: true },
     ]);
     expect(cuerpo).toMatchObject({ nombre: "Transportes Bajo Aragón SL", email: "trafico@tba.es", tipo: "Carretera", proveedorId: "p1" });
   });

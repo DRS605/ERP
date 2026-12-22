@@ -1,6 +1,7 @@
 import { api } from "./cliente";
 import type { CondicionPortes } from "./tipos";
 import { hoyIso } from "./hoy";
+import { puntosAdr, PUNTOS_MAXIMOS, type MedidaAdr, type RegimenAdr } from "./peligrosas";
 
 // T7c2b: carta de porte como documento de control del transporte (Orden FOM/2861/2012), con el transportista, el
 // vehículo, el remolque y el conductor elegidos de la ficha del transportista.
@@ -21,12 +22,46 @@ export const PORTES: { valor: CondicionPortes; nombre: string }[] = [
   { valor: "Debidos", nombre: "Debidos" },
 ];
 
+/** La mercancía peligrosa de una línea. */
+export interface AdrLinea {
+  /** En el orden del ADR: «UN 1263 PINTURA, 3, II, (D/E)». */
+  texto: string;
+  numeroOnu: string | null;
+  categoria: number | null;
+  /** Litros o kilos en total. */
+  cantidad: number | null;
+  medida: MedidaAdr;
+  regimen: RegimenAdr;
+}
+
 export interface LineaCartaPorte {
   descripcion: string;
   bultos: number;
   pesoKg: number;
   lote: string | null;
   embalaje: string | null;
+  /** El artículo del que salen sus datos; null si se escribió. */
+  productoId: string | null;
+  cantidad: number | null;
+  unidad: string | null;
+  volumenM3: number | null;
+  adr: AdrLinea | null;
+}
+
+/** Lo que lleva de una categoría de transporte. `puntos` null = no tiene exención. */
+export interface CategoriaAdr {
+  categoria: number;
+  litros: number;
+  kilos: number;
+  puntos: number | null;
+}
+
+export interface ResumenAdr {
+  categorias: CategoriaAdr[];
+  puntos: number;
+  /** Hacen falta el certificado ADR del conductor y los paneles naranja. */
+  pideAdr: boolean;
+  kilosLimitada: number;
 }
 
 export interface CartaPorte {
@@ -57,6 +92,7 @@ export interface CartaPorte {
   remolqueDescripcion: string | null;
   conductorNombre: string | null;
   conductorDocumento: string | null;
+  conductorAdrHasta: string | null;
   lugarOrigen: string;
   lugarDestino: string;
   fechaCarga: string | null;
@@ -65,8 +101,11 @@ export interface CartaPorte {
   temperatura: string | null;
   observaciones: string | null;
   albaranId: string | null;
+  albaranNumero: string | null;
   totalBultos: number;
   totalPesoKg: number;
+  totalVolumenM3: number | null;
+  adr: ResumenAdr | null;
   datosPendientes: string[];
   creadoEn: string;
   actualizadoEn: string;
@@ -89,15 +128,52 @@ export interface CartaPorteResumen {
   totalBultos: number;
   totalPesoKg: number;
   datosPendientes: number;
+  albaranNumero: string | null;
+  /** Lleva mercancía peligrosa que no está exenta. */
+  llevaAdr: boolean;
+}
+
+/** Un albarán de venta sin carta de porte (GET /cartas-porte/albaranes). */
+export interface AlbaranSinCarta {
+  id: string;
+  numeroCompleto: string;
+  fecha: string;
+  referencia: string | null;
+  clienteNombre: string;
+  direccionEnvio: string | null;
+  transportistaNombre: string | null;
+  lineas: number;
+}
+
+/** La carta que sale de un albarán, sin guardar (GET /cartas-porte/propuesta). */
+export interface PropuestaCarta {
+  carta: CartaPorte;
+  yaEmitidas: { id: string; numeroCompleto: string; fechaExpedicion: string }[];
+}
+
+/** La mercancía peligrosa mientras se edita. */
+export interface FilaAdr {
+  texto: string;
+  numeroOnu: string;
+  categoria: string;
+  cantidad: string;
+  medida: MedidaAdr;
+  regimen: RegimenAdr;
 }
 
 export interface FilaMercancia {
   clave: string;
+  /** Vacío: escrita. */
+  productoId: string;
   descripcion: string;
+  cantidad: string;
+  unidad: string;
   lote: string;
   embalaje: string;
   bultos: string;
   pesoKg: string;
+  volumenM3: string;
+  adr: FilaAdr | null;
 }
 
 /** Lo que se edita en la ficha. Un id vacío (cliente, transportista, vehículo…) significa «escrito a mano». */
@@ -125,24 +201,73 @@ export interface FormularioCarta {
   conductorId: string;
   conductorNombre: string;
   conductorDocumento: string;
+  conductorAdrHasta: string;
   temperatura: string;
   observaciones: string;
+  /** El albarán del que sale; vacío si no sale de ninguno. */
+  albaranId: string;
   lineas: FilaMercancia[];
 }
 
 let contador = 0;
 const nuevaClave = () => `m${++contador}`;
 
-export const mercanciaVacia = (): FilaMercancia => ({ clave: nuevaClave(), descripcion: "", lote: "", embalaje: "", bultos: "", pesoKg: "" });
+export const mercanciaVacia = (): FilaMercancia => ({
+  clave: nuevaClave(), productoId: "", descripcion: "", cantidad: "", unidad: "", lote: "", embalaje: "", bultos: "", pesoKg: "", volumenM3: "", adr: null,
+});
+export const adrVacio = (): FilaAdr => ({ texto: "", numeroOnu: "", categoria: "", cantidad: "", medida: "Kilos", regimen: "Completo" });
+
+/** Sin nada escrito: no se guarda. */
+export const mercanciaSinDatos = (l: FilaMercancia) => ![l.descripcion, l.cantidad, l.lote, l.embalaje, l.bultos, l.pesoKg, l.volumenM3, l.adr?.texto ?? ""].some((v) => v.trim());
 
 export const formularioVacio = (hoy = hoyIso()): FormularioCarta => ({
   fechaExpedicion: hoy, destinatarioClienteId: "", destinatarioNombre: "", destinatarioNif: "", destinatarioDomicilio: "", lugarOrigen: "",
   lugarDestino: "", fechaCarga: hoy, fechaEntrega: "", portes: "NoAplica", modalidad: "Carretera", transportistaId: "", transportistaNombre: "",
   transportistaNif: "", transportistaDomicilio: "", transportistaAutorizacion: "", vehiculoId: "", matricula: "", remolqueId: "",
-  matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "", temperatura: "", observaciones: "", lineas: [mercanciaVacia()],
+  matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "", conductorAdrHasta: "", temperatura: "", observaciones: "", albaranId: "",
+  lineas: [mercanciaVacia()],
 });
 
-const numeroTexto = (n: number) => (n ? String(n).replace(".", ",") : "");
+export const numeroTexto = (n: number | null) => (n ? String(n).replace(".", ",") : "");
+
+/** Una línea de la carta para editarla. */
+export const filaMercancia = (l: LineaCartaPorte): FilaMercancia => ({
+  clave: nuevaClave(), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: numeroTexto(l.cantidad), unidad: l.unidad ?? "", lote: l.lote ?? "", embalaje: l.embalaje ?? "",
+  bultos: String(l.bultos), pesoKg: numeroTexto(l.pesoKg), volumenM3: numeroTexto(l.volumenM3), adr: l.adr && filaAdr(l.adr),
+});
+export const filaAdr = (a: AdrLinea): FilaAdr => ({
+  texto: a.texto, numeroOnu: a.numeroOnu ?? "", categoria: a.categoria === null ? "" : String(a.categoria), cantidad: numeroTexto(a.cantidad), medida: a.medida, regimen: a.regimen,
+});
+
+/** El número ONU de una mercancía peligrosa: el que se lee en su descripción. */
+const onuDe = (a: FilaAdr) => /\bUN\s*(\d{4})\b/i.exec(a.texto)?.[1] ?? null;
+
+/** Lo que suma el vehículo de mercancías peligrosas. Null = no lleva ninguna. */
+export function resumenAdr(lineas: FilaMercancia[]): ResumenAdr | null {
+  const peligrosas = lineas.filter((l) => l.adr);
+  if (!peligrosas.length) return null;
+  const valor = (t: string) => leerNumero(t) || 0;
+  const categorias = new Map<number, CategoriaAdr>();
+  for (const { adr } of peligrosas) {
+    if (!adr || adr.regimen !== "Completo" || adr.categoria === "") continue;
+    const categoria = Number(adr.categoria);
+    const lleva = valor(adr.cantidad);
+    const porUnidad = puntosAdr(categoria, onuDe(adr));
+    const suma = categorias.get(categoria) ?? { categoria, litros: 0, kilos: 0, puntos: porUnidad === null ? null : 0 };
+    if (adr.medida === "Litros") suma.litros += lleva;
+    else suma.kilos += lleva;
+    if (porUnidad !== null) suma.puntos = (suma.puntos ?? 0) + porUnidad * lleva;
+    categorias.set(categoria, suma);
+  }
+  const todas = [...categorias.values()].sort((a, b) => a.categoria - b.categoria);
+  const puntos = todas.reduce((s, c) => s + (c.puntos ?? 0), 0);
+  return {
+    categorias: todas,
+    puntos,
+    pideAdr: puntos > PUNTOS_MAXIMOS || todas.some((c) => c.puntos === null),
+    kilosLimitada: peligrosas.filter((l) => l.adr?.regimen === "CantidadLimitada").reduce((s, l) => s + valor(l.pesoKg), 0),
+  };
+}
 
 export function formularioDe(c: CartaPorte): FormularioCarta {
   return {
@@ -152,10 +277,9 @@ export function formularioDe(c: CartaPorte): FormularioCarta {
     transportistaId: c.transportistaId ?? "", transportistaNombre: c.transportistaNombre ?? "", transportistaNif: c.transportistaNif ?? "",
     transportistaDomicilio: c.transportistaDomicilio ?? "", transportistaAutorizacion: c.transportistaAutorizacion ?? "", vehiculoId: "",
     matricula: c.matricula ?? "", remolqueId: "", matriculaRemolque: c.matriculaRemolque ?? "", conductorId: "", conductorNombre: c.conductorNombre ?? "",
-    conductorDocumento: c.conductorDocumento ?? "", temperatura: c.temperatura ?? "", observaciones: c.observaciones ?? "",
-    lineas: c.lineas.length
-      ? c.lineas.map((l) => ({ clave: nuevaClave(), descripcion: l.descripcion, lote: l.lote ?? "", embalaje: l.embalaje ?? "", bultos: String(l.bultos), pesoKg: numeroTexto(l.pesoKg) }))
-      : [mercanciaVacia()],
+    conductorDocumento: c.conductorDocumento ?? "", conductorAdrHasta: c.conductorAdrHasta ?? "", temperatura: c.temperatura ?? "", observaciones: c.observaciones ?? "",
+    albaranId: c.albaranId ?? "",
+    lineas: c.lineas.length ? c.lineas.map(filaMercancia) : [mercanciaVacia()],
   };
 }
 
@@ -185,7 +309,7 @@ const texto = (v: string) => (v.trim() ? v.trim() : null);
 export function cuerpoCarta(f: FormularioCarta) {
   if (!f.destinatarioClienteId && !f.destinatarioNombre.trim()) throw new ErrorCarta("Indica el destinatario: elige un cliente o escribe su nombre.", "datos");
   if (f.fechaCarga && f.fechaEntrega && f.fechaEntrega < f.fechaCarga) throw new ErrorCarta("La entrega no puede ser anterior a la carga.", "datos");
-  const lineas = f.lineas.filter((l) => l.descripcion.trim() || l.bultos.trim() || l.pesoKg.trim());
+  const lineas = f.lineas.filter((l) => !mercanciaSinDatos(l));
   if (!lineas.some((l) => l.descripcion.trim())) throw new ErrorCarta("Añade al menos una mercancía con su descripción.", "mercancias");
   const mercancias = lineas.map((l, i) => {
     if (!l.descripcion.trim()) throw new ErrorCarta(`Mercancía ${i + 1}: escribe qué es.`, "mercancias");
@@ -193,7 +317,24 @@ export function cuerpoCarta(f: FormularioCarta) {
     const peso = leerNumero(l.pesoKg);
     if (Number.isNaN(bultos) || !Number.isInteger(bultos) || bultos < 0) throw new ErrorCarta(`Mercancía ${i + 1}: los bultos han de ser un número entero.`, "mercancias");
     if (Number.isNaN(peso) || peso < 0) throw new ErrorCarta(`Mercancía ${i + 1}: el peso no es un número válido.`, "mercancias");
-    return { descripcion: l.descripcion.trim(), lote: texto(l.lote), embalaje: texto(l.embalaje), bultos, pesoKg: peso };
+    const positivo = (v: string, que: string) => {
+      if (!v.trim()) return null;
+      const n = leerNumero(v);
+      if (Number.isNaN(n) || n < 0) throw new ErrorCarta(`Mercancía ${i + 1}: ${que} no es un número válido.`, "mercancias");
+      return n;
+    };
+    const cantidad = positivo(l.cantidad, "la cantidad");
+    const volumenM3 = positivo(l.volumenM3, "el volumen");
+    if (l.adr && !l.adr.texto.trim())
+      throw new ErrorCarta(`Mercancía ${i + 1}: escribe la mercancía peligrosa como va en la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».`, "mercancias");
+    const adr = l.adr && {
+      texto: l.adr.texto.trim(), numeroOnu: onuDe(l.adr), categoria: l.adr.categoria === "" ? null : Number(l.adr.categoria),
+      cantidad: positivo(l.adr.cantidad, "la cantidad de mercancía peligrosa"), medida: l.adr.medida, regimen: l.adr.regimen,
+    };
+    return {
+      descripcion: l.descripcion.trim(), lote: texto(l.lote), embalaje: texto(l.embalaje), bultos, pesoKg: peso, productoId: l.productoId || null, cantidad,
+      unidad: cantidad === null ? null : texto(l.unidad), volumenM3, adr,
+    };
   });
   const maestro = !!f.transportistaId;
   return {
@@ -220,8 +361,10 @@ export function cuerpoCarta(f: FormularioCarta) {
     conductorId: f.conductorId || null,
     conductorNombre: f.conductorId ? null : texto(f.conductorNombre),
     conductorDocumento: f.conductorId ? null : texto(f.conductorDocumento),
+    conductorAdrHasta: f.conductorId ? null : f.conductorAdrHasta || null,
     temperatura: texto(f.temperatura),
     observaciones: texto(f.observaciones),
+    albaranId: f.albaranId || null,
     lineas: mercancias,
   };
 }
@@ -229,7 +372,7 @@ export function cuerpoCarta(f: FormularioCarta) {
 /** Pestaña del campo al que se refiere un error del servidor. */
 export function pestanaCarta(mensaje: string): string {
   const m = mensaje.toLowerCase();
-  if (/mercanc|bultos|peso/.test(m)) return "mercancias";
+  if (/mercanc|bultos|peso|volumen/.test(m)) return "mercancias";
   if (/transportista|vehículo|remolque|matrícula|conductor|dni|nie|temperatura/.test(m)) return "transporte";
   if (/observaciones/.test(m)) return "notas";
   return "datos";

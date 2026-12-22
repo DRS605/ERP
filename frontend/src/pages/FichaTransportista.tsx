@@ -343,7 +343,7 @@ interface PestanaVehiculosProps {
   onQuitar: (clave: string) => void;
 }
 
-/** Flota del transportista: matrícula, clase, marca y modelo, tara y MMA (con la carga útil), frigorífico y si sigue en uso. */
+/** Flota del transportista: matrícula, clase, marca y modelo, tara y MMA (con la carga útil), frigorífico, equipo ADR y si sigue en uso. */
 function PestanaVehiculos({ vehiculos, onCambiar, onAnadir, onQuitar }: PestanaVehiculosProps) {
   return (
     <>
@@ -361,6 +361,7 @@ function PestanaVehiculos({ vehiculos, onCambiar, onAnadir, onQuitar }: PestanaV
                 <th className="num">MMA (kg)</th>
                 <th className="num">Carga útil</th>
                 <th className="col-marca">Frigorífico</th>
+                <th className="col-marca" title="Lleva el equipo del ADR">ADR</th>
                 <th className="col-marca">En uso</th>
                 <th />
               </tr>
@@ -368,32 +369,35 @@ function PestanaVehiculos({ vehiculos, onCambiar, onAnadir, onQuitar }: PestanaV
             <tbody>
               {vehiculos.map((v, i) => (
                 <tr key={v.clave}>
-                  <td>
+                  <td data-titulo="Matrícula">
                     <input aria-label={`Matrícula del vehículo ${i + 1}`} className="mono" maxLength={14} size={10} value={v.matricula}
                       onChange={(e) => onCambiar(v.clave, { matricula: e.target.value })}
                       onBlur={(e) => onCambiar(v.clave, { matricula: normalizarMatricula(e.target.value) })} />
                   </td>
-                  <td>
+                  <td data-titulo="Clase">
                     <select aria-label={`Clase del vehículo ${i + 1}`} value={v.tipo} onChange={(e) => onCambiar(v.clave, { tipo: e.target.value as TipoVehiculo })}>
                       {TIPOS_VEHICULO.map((t) => (
                         <option key={t.valor} value={t.valor}>{t.nombre}</option>
                       ))}
                     </select>
                   </td>
-                  <td className="col-texto">
+                  <td className="col-texto" data-titulo="Marca y modelo">
                     <input aria-label={`Marca y modelo del vehículo ${i + 1}`} maxLength={80} value={v.marcaModelo} onChange={(e) => onCambiar(v.clave, { marcaModelo: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-titulo="Tara (kg)">
                     <input aria-label={`Tara del vehículo ${i + 1}`} inputMode="numeric" className="num" size={7} value={v.taraKg} onChange={(e) => onCambiar(v.clave, { taraKg: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-titulo="MMA (kg)">
                     <input aria-label={`MMA del vehículo ${i + 1}`} inputMode="numeric" className="num" size={7} value={v.mmaKg} onChange={(e) => onCambiar(v.clave, { mmaKg: e.target.value })} />
                   </td>
-                  <td className="num">{cargaUtil(v)}</td>
-                  <td className="col-marca">
+                  <td className="num" data-titulo="Carga útil">{cargaUtil(v)}</td>
+                  <td className="col-marca" data-titulo="Frigorífico">
                     <input type="checkbox" aria-label={`Vehículo ${i + 1} frigorífico`} checked={v.refrigerado} onChange={(e) => onCambiar(v.clave, { refrigerado: e.target.checked })} />
                   </td>
-                  <td className="col-marca">
+                  <td className="col-marca" data-titulo="Equipo ADR">
+                    <input type="checkbox" aria-label={`Vehículo ${i + 1} con equipo ADR`} checked={v.equipoAdr} onChange={(e) => onCambiar(v.clave, { equipoAdr: e.target.checked })} />
+                  </td>
+                  <td className="col-marca" data-titulo="En uso">
                     <input type="checkbox" aria-label={`Vehículo ${i + 1} en uso`} checked={v.activo} onChange={(e) => onCambiar(v.clave, { activo: e.target.checked })} />
                   </td>
                   <td className="acciones-fila">
@@ -420,7 +424,7 @@ interface PestanaConductoresProps {
   onQuitar: (clave: string) => void;
 }
 
-/** Conductores del transportista: nombre, DNI/NIE o pasaporte (los españoles se validan), teléfono y permisos. */
+/** Conductores del transportista: nombre, DNI/NIE o pasaporte (los españoles se validan), teléfono, permisos y certificado ADR. */
 function PestanaConductores({ conductores, onCambiar, onAnadir, onQuitar }: PestanaConductoresProps) {
   return (
     <>
@@ -434,7 +438,8 @@ function PestanaConductores({ conductores, onCambiar, onAnadir, onQuitar }: Pest
                 <th>Nombre y apellidos</th>
                 <th>DNI, NIE o pasaporte</th>
                 <th>Teléfono</th>
-                <th>Permiso y certificados</th>
+                <th>Permiso y CAP</th>
+                <th>Certificado ADR hasta</th>
                 <th className="col-marca">En activo</th>
                 <th />
               </tr>
@@ -442,20 +447,23 @@ function PestanaConductores({ conductores, onCambiar, onAnadir, onQuitar }: Pest
             <tbody>
               {conductores.map((c, i) => (
                 <tr key={c.clave}>
-                  <td className="col-texto">
+                  <td className="col-texto" data-titulo="Nombre y apellidos">
                     <input aria-label={`Nombre del conductor ${i + 1}`} maxLength={120} value={c.nombre} onChange={(e) => onCambiar(c.clave, { nombre: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-titulo="DNI, NIE o pasaporte">
                     <input aria-label={`Documento del conductor ${i + 1}`} className="mono" maxLength={20} size={12} value={c.documento}
                       onChange={(e) => onCambiar(c.clave, { documento: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-titulo="Teléfono">
                     <input aria-label={`Teléfono del conductor ${i + 1}`} type="tel" maxLength={30} size={12} value={c.telefono} onChange={(e) => onCambiar(c.clave, { telefono: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-titulo="Permiso y CAP">
                     <input aria-label={`Permiso del conductor ${i + 1}`} maxLength={20} size={12} value={c.permiso} onChange={(e) => onCambiar(c.clave, { permiso: e.target.value })} />
                   </td>
-                  <td className="col-marca">
+                  <td data-titulo="Certificado ADR hasta">
+                    <input aria-label={`Certificado ADR del conductor ${i + 1}`} type="date" value={c.adrHasta} onChange={(e) => onCambiar(c.clave, { adrHasta: e.target.value })} />
+                  </td>
+                  <td className="col-marca" data-titulo="En activo">
                     <input type="checkbox" aria-label={`Conductor ${i + 1} en activo`} checked={c.activo} onChange={(e) => onCambiar(c.clave, { activo: e.target.checked })} />
                   </td>
                   <td className="acciones-fila">

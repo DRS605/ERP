@@ -261,11 +261,11 @@ $tbaFicha = (Call POST "/transportistas" @{ nombre = "Transportes Bajo Aragon SL
     telefono = "978 830 100"; email = "trafico@tbajoaragon.example"; proveedorId = $acreedorTba;
     calle = "Poligono Las Horcas, parcela 7"; codigoPostal = "44600"; poblacion = "Alcaniz";
     vehiculos = @(
-        @{ matricula = "4521 KBD"; tipo = "Tractora"; marcaModelo = "Volvo FH 500"; taraKg = 8200; mmaKg = 18000 },
+        @{ matricula = "4521 KBD"; tipo = "Tractora"; marcaModelo = "Volvo FH 500"; taraKg = 8200; mmaKg = 18000; equipoAdr = $true },
         @{ matricula = "R-1837-BCF"; tipo = "Semirremolque"; marcaModelo = "Lamberet SR2"; taraKg = 8900; mmaKg = 36000; refrigerado = $true },
-        @{ matricula = "7310 JHL"; tipo = "Rigido"; marcaModelo = "Iveco Eurocargo 120"; taraKg = 5600; mmaKg = 12000; refrigerado = $true });
+        @{ matricula = "7310 JHL"; tipo = "Rigido"; marcaModelo = "Iveco Eurocargo 120"; taraKg = 5600; mmaKg = 12000; refrigerado = $true; equipoAdr = $true });
     conductores = @(
-        @{ nombre = "Javier Lahoz Pina"; documento = "12345678Z"; telefono = "629 410 220"; permiso = "C+E, CAP" },
+        @{ nombre = "Javier Lahoz Pina"; documento = "12345678Z"; telefono = "629 410 220"; permiso = "C+E, CAP"; adrHasta = "$((Get-Date).Year + 2)-05-31" },
         @{ nombre = "Ion Popescu"; documento = "X1234567L"; telefono = "631 220 118"; permiso = "C, CAP" }) })
 $tba = $tbaFicha.id
 $ebx = (Call POST "/transportistas" @{ nombre = "Logistica Ebro Express SA"; codigo = "EBX"; nifFiscal = "A50123454"; tipo = "Agencia"; telefono = "976 500 200";
@@ -685,6 +685,19 @@ $pedidoVenta = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = 
     @{ productoId = $papel; cantidad = 30 }, @{ productoId = $productos["LIBRO"]; cantidad = 4 }) }
 $null = Call POST "/pedidos-venta/$($pedidoVenta.id)/confirmar"
 Paso "pedido $($pedidoVenta.numeroCompleto) confirmado: falta papel para servirlo"
+# Dos entregas con mercancia peligrosa: de la primera sale su carta de porte (960 puntos: no llega a pedir todo el ADR) y la segunda
+# esta sin ella, en "Desde un albaran".
+function Servir($lineasPedido, $transporte) {
+    $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = $lineasPedido }
+    $null = Call POST "/pedidos-venta/$($p.id)/confirmar"
+    $entrega = @{ lineas = @($p.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }); transportistaId = $tba; transportistaNombre = "Transportes Bajo Aragon SL"; portes = "Pagados" }
+    foreach ($k in $transporte.Keys) { $entrega[$k] = $transporte[$k] }
+    return Call POST "/pedidos-venta/$($p.id)/entregar" $entrega
+}
+$conCarta = Servir @(@{ productoId = $fungicida; cantidad = 48 }, @{ productoId = $esmalte; cantidad = 10 }, @{ productoId = $productos["LIBRO"]; cantidad = 2 }) @{ matricula = "7310 JHL"; conductor = "Javier Lahoz Pina" }
+$carta = Call POST "/cartas-porte" @{ albaranId = $conCarta.id; observaciones = "Descargar en la zona de fitosanitarios." }
+$sinCarta = Servir @(@{ productoId = $esmalte; cantidad = 6 }, @{ productoId = $fungicida; cantidad = 8 }) @{}
+Paso "albaran $($conCarta.numeroCompleto) con su carta de porte $($carta.numeroCompleto), y el $($sinCarta.numeroCompleto), que esta sin ella"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

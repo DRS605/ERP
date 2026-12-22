@@ -416,6 +416,18 @@ public sealed class UnidadMedida : RaizAgregadoGrupo<Guid>
         return Math.Ceiling(Math.Round(cantidad, 5, MidpointRounding.AwayFromZero) * escala) / escala;
     }
 
+    /// <summary>
+    /// La unidad como se lee detrás de una cantidad: «1 garrafa», «48 garrafas». Los símbolos y las abreviaturas no cambian
+    /// («2 ud», «10 kg»), ni lo que no está en el maestro.
+    /// </summary>
+    public static string TrasCantidad(IEnumerable<UnidadMedida> unidades, string unidad, decimal cantidad)
+    {
+        ArgumentNullException.ThrowIfNull(unidad);
+        return cantidad != 1m && Buscar(unidades, unidad) is { Plural: { } plural, Codigo.Length: > 2 } u && Clave(plural).StartsWith(Clave(u.Codigo), StringComparison.Ordinal)
+            ? plural.ToLowerInvariant()
+            : unidad;
+    }
+
     private static string? NormalizarSinonimos(string? texto, string codigo)
     {
         var vistos = new HashSet<string>(StringComparer.Ordinal) { Clave(codigo) };

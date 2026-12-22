@@ -131,6 +131,7 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
             linea.WithOwner().HasForeignKey("albaran_venta_id");
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
+            linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.LineaPedidoId).HasColumnName("linea_pedido_id").IsRequired();
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
@@ -256,6 +257,7 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.RemolqueDescripcion).HasColumnName("remolque_descripcion").HasMaxLength(CartaPorte.LongitudMaximaDescripcionVehiculo);
         builder.Property(c => c.ConductorNombre).HasColumnName("conductor_nombre").HasMaxLength(CartaPorte.LongitudMaximaConductor);
         builder.Property(c => c.ConductorDocumento).HasColumnName("conductor_documento").HasMaxLength(CartaPorte.LongitudMaximaDocumento);
+        builder.Property(c => c.ConductorAdrHasta).HasColumnName("conductor_adr_hasta");
 
         builder.Property(c => c.LugarOrigen).HasColumnName("lugar_origen").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
         builder.Property(c => c.LugarDestino).HasColumnName("lugar_destino").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
@@ -265,6 +267,7 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.Temperatura).HasColumnName("temperatura").HasMaxLength(CartaPorte.LongitudMaximaTemperatura);
         builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(CartaPorte.LongitudMaximaObservaciones);
         builder.Property(c => c.AlbaranId).HasColumnName("albaran_id");
+        builder.Property(c => c.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -280,13 +283,28 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
             linea.Property(l => l.PesoKg).HasColumnName("peso_kg").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.Lote).HasColumnName("lote").HasMaxLength(LineaCartaPorte.LongitudMaximaLote);
             linea.Property(l => l.Embalaje).HasColumnName("embalaje").HasMaxLength(LineaCartaPorte.LongitudMaximaEmbalaje);
+            linea.Property(l => l.ProductoId).HasColumnName("producto_id");
+            linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(18,4)");
+            linea.Property(l => l.Unidad).HasColumnName("unidad").HasMaxLength(LineaCartaPorte.LongitudMaximaUnidad);
+            linea.Property(l => l.VolumenM3).HasColumnName("volumen_m3").HasColumnType("numeric(12,3)");
+            linea.Property(l => l.AdrTexto).HasColumnName("adr_texto").HasMaxLength(LineaCartaPorte.LongitudMaximaAdr);
+            linea.Property(l => l.AdrNumeroOnu).HasColumnName("adr_numero_onu").HasMaxLength(4);
+            linea.Property(l => l.AdrCategoria).HasColumnName("adr_categoria");
+            linea.Property(l => l.AdrCantidad).HasColumnName("adr_cantidad").HasColumnType("numeric(14,3)");
+            linea.Property(l => l.AdrMedida).HasColumnName("adr_medida").HasConversion<string>().HasMaxLength(10);
+            linea.Property(l => l.AdrRegimen).HasColumnName("adr_regimen").HasConversion<string>().HasMaxLength(20);
+            linea.Ignore(l => l.Adr);
+            linea.HasIndex(l => l.ProductoId).HasDatabaseName("ix_linea_carta_porte_producto");
         });
         builder.Navigation(c => c.Lineas).HasField("_lineas").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.HasIndex(c => new { c.EmpresaId, c.Serie, c.Ejercicio, c.Numero })
             .IsUnique().HasDatabaseName("ux_carta_porte_empresa_serie_ejercicio_numero");
         builder.HasIndex(c => c.TransportistaId).HasDatabaseName("ix_carta_porte_transportista");
+        builder.HasIndex(c => c.AlbaranId).HasDatabaseName("ix_carta_porte_albaran");
         builder.Ignore(c => c.EventosDominio);
+        builder.Ignore(c => c.TotalVolumenM3);
+        builder.Ignore(c => c.Adr);
         builder.Ignore(c => c.TotalBultos);
         builder.Ignore(c => c.TotalPesoKg);
         builder.Ignore(c => c.NumeroCompleto);
@@ -328,5 +346,22 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
             .OrderByDescending(c => c.FechaExpedicion).ThenByDescending(c => c.Ejercicio).ThenByDescending(c => c.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
         return cartas.Select(CartaPorteResumen.Desde).ToList();
+    }
+
+    public async Task<IReadOnlyList<CartaDeAlbaran>> DeAlbaranAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default)
+    {
+        var cartas = await _contexto.CartasPorte.AsNoTracking().IgnoreAutoIncludes()
+            .Where(c => c.EmpresaId == empresaId && c.AlbaranId == albaranId && c.Estado == EstadoCartaPorte.Emitida)
+            .OrderBy(c => c.FechaExpedicion).ThenBy(c => c.Numero).ToListAsync(ct).ConfigureAwait(false);
+        return cartas.Select(c => new CartaDeAlbaran(c.Id, c.NumeroCompleto, c.FechaExpedicion)).ToList();
+    }
+
+    public async Task<IReadOnlyList<AlbaranSinCarta>> AlbaranesSinCartaAsync(Guid empresaId, DateOnly desde, CancellationToken ct = default)
+    {
+        var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
+            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && !_contexto.CartasPorte.Any(c => c.AlbaranId == a.Id && c.Estado == EstadoCartaPorte.Emitida))
+            .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return albaranes.Select(a => new AlbaranSinCarta(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.ClienteNombre, a.DireccionEnvio, a.TransportistaNombre, a.Lineas.Count)).ToList();
     }
 }

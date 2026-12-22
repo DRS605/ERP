@@ -70,6 +70,21 @@ describe("Interfaz clásica: la ficha de cliente y proveedor es la React", () =>
     expect(ui.win.localStorage.getItem("alxor.sesion")).toBe('{"token":"de-la-app-react"}');
   });
 
+  it("cada albarán del pedido de venta abre su carta de porte, ya rellena, y al guardarla se sigue en el pedido", async () => {
+    ui.responder("/pedidos-venta/pv1", { cuerpo: { id: "pv1", numeroCompleto: "PV2026/00001", clienteNombre: "Frutas Levante SL", estado: "Servido", total: 121, facturaIds: [], lineas: [] } });
+    ui.responder("/pedidos-venta/pv1/albaranes", { cuerpo: [{ id: "a1", numeroCompleto: "AV2026/00007", fecha: "2026-12-22", lineas: [{}, {}] }] });
+    await ui.win.eval('verPedidoVenta("pv1")');
+    await ui.esperar();
+    (ui.doc.querySelector("button[title='Carta de porte de este albarán']") as HTMLButtonElement).click();
+    expect(ruta(marco()!)).toBe("/app/ficha/carta-porte/nuevo?albaran=a1");
+    expect(marco()!.title).toBe("Carta de porte");
+    avisar({ tipo: "alxor.ficha", accion: "guardada", mensaje: "Carta de porte CP2026/00001 creada." });
+    await ui.esperar();
+    expect(marco()).toBeNull();
+    expect(ui.textoToast()).toBe("Carta de porte CP2026/00001 creada.");
+    expect(ui.tituloModal()).toBe("Pedido de venta PV2026/00001");
+  });
+
   it("«+ Nuevo proveedor» abre el alta; con la lista en «Acreedores» nace como acreedor", async () => {
     ui.win.ir("proveedores");
     await ui.esperar();

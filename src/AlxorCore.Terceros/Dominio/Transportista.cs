@@ -84,10 +84,10 @@ public sealed record DatosFichaTransportista(
     string? Observaciones);
 
 /// <summary>Vehículo tal como llega de la ficha (con su id si ya existía).</summary>
-public sealed record DatosVehiculo(Guid? Id, string? Matricula, TipoVehiculo Tipo, string? MarcaModelo, int? TaraKg, int? MmaKg, bool Refrigerado, bool Activo);
+public sealed record DatosVehiculo(Guid? Id, string? Matricula, TipoVehiculo Tipo, string? MarcaModelo, int? TaraKg, int? MmaKg, bool Refrigerado, bool Activo, bool EquipoAdr = false);
 
 /// <summary>Conductor tal como llega de la ficha (con su id si ya existía).</summary>
-public sealed record DatosConductor(Guid? Id, string? Nombre, string? Documento, string? Telefono, string? Permiso, bool Activo);
+public sealed record DatosConductor(Guid? Id, string? Nombre, string? Documento, string? Telefono, string? Permiso, bool Activo, DateOnly? AdrHasta = null);
 
 /// <summary>Vehículo (camión, tractora, remolque…) de un transportista, para la carta de porte.</summary>
 public sealed class VehiculoTransportista
@@ -125,6 +125,9 @@ public sealed class VehiculoTransportista
     /// <summary>Caja frigorífica o isoterma (producto fresco).</summary>
     public bool Refrigerado { get; private set; }
 
+    /// <summary>Lleva lo que pide el ADR para mercancías peligrosas: paneles naranja, extintores y equipo de emergencia.</summary>
+    public bool EquipoAdr { get; private set; }
+
     public bool Activo { get; private set; }
 
     /// <summary>Carga útil (MMA menos tara) si se conocen las dos.</summary>
@@ -150,6 +153,7 @@ public sealed class VehiculoTransportista
         TaraKg = d.TaraKg;
         MmaKg = d.MmaKg;
         Refrigerado = d.Refrigerado;
+        EquipoAdr = d.EquipoAdr;
         Activo = d.Activo;
     }
 }
@@ -182,17 +186,21 @@ public sealed class ConductorTransportista
 
     public string? Telefono { get; private set; }
 
-    /// <summary>Permiso de conducir (C, C+E…) o certificados (CAP, ADR).</summary>
+    /// <summary>Permiso de conducir (C, C+E…) o certificados (CAP).</summary>
     public string? Permiso { get; private set; }
+
+    /// <summary>Último día en que vale su certificado de formación ADR (mercancías peligrosas). Null = no tiene.</summary>
+    public DateOnly? AdrHasta { get; private set; }
 
     public bool Activo { get; private set; }
 
-    internal void Fijar(string nombre, string? documento, string? telefono, string? permiso, bool activo)
+    internal void Fijar(string nombre, string? documento, string? telefono, string? permiso, DateOnly? adrHasta, bool activo)
     {
         Nombre = nombre;
         Documento = documento;
         Telefono = telefono;
         Permiso = permiso;
+        AdrHasta = adrHasta;
         Activo = activo;
     }
 }
@@ -507,7 +515,7 @@ public sealed class Transportista : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         foreach (var (datos, nombre, documento, telefono, permiso) in revisados)
         {
             var conductor = datos.Id is { } id && anteriores.Remove(id, out var existente) ? existente : new ConductorTransportista(Guid.NewGuid());
-            conductor.Fijar(nombre, documento, telefono, permiso, datos.Activo);
+            conductor.Fijar(nombre, documento, telefono, permiso, datos.AdrHasta, datos.Activo);
             nuevos.Add(conductor);
         }
 

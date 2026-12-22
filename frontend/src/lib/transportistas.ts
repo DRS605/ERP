@@ -33,6 +33,8 @@ export interface VehiculoTransportista {
   mmaKg: number | null;
   cargaUtilKg: number | null;
   refrigerado: boolean;
+  /** Paneles naranja, extintores y equipo de emergencia para mercancías peligrosas. */
+  equipoAdr: boolean;
   activo: boolean;
 }
 
@@ -42,6 +44,8 @@ export interface ConductorTransportista {
   documento: string | null;
   telefono: string | null;
   permiso: string | null;
+  /** Último día en que vale su certificado ADR; null si no tiene. */
+  adrHasta: string | null;
   activo: boolean;
 }
 
@@ -114,6 +118,7 @@ export interface FilaVehiculo {
   taraKg: string;
   mmaKg: string;
   refrigerado: boolean;
+  equipoAdr: boolean;
   activo: boolean;
 }
 
@@ -125,6 +130,7 @@ export interface FilaConductor {
   documento: string;
   telefono: string;
   permiso: string;
+  adrHasta: string;
   activo: boolean;
 }
 
@@ -151,10 +157,10 @@ let contador = 0;
 export const nuevaClave = () => `t${++contador}`;
 
 export const vehiculoVacio = (tipo: TipoVehiculo = "Rigido"): FilaVehiculo => ({
-  clave: nuevaClave(), id: null, matricula: "", tipo, marcaModelo: "", taraKg: "", mmaKg: "", refrigerado: false, activo: true,
+  clave: nuevaClave(), id: null, matricula: "", tipo, marcaModelo: "", taraKg: "", mmaKg: "", refrigerado: false, equipoAdr: false, activo: true,
 });
 
-export const conductorVacio = (): FilaConductor => ({ clave: nuevaClave(), id: null, nombre: "", documento: "", telefono: "", permiso: "", activo: true });
+export const conductorVacio = (): FilaConductor => ({ clave: nuevaClave(), id: null, nombre: "", documento: "", telefono: "", permiso: "", adrHasta: "", activo: true });
 
 export const formularioVacio = (): FormularioTransportista => ({
   codigo: "", nombre: "", nifFiscal: "", pais: "ES", tipo: "Carretera", telefono: "", email: "", calle: "", codigoPostal: "", poblacion: "", provincia: "",
@@ -181,10 +187,10 @@ export function formularioDe(t: Transportista): FormularioTransportista {
     observaciones: t.observaciones ?? "",
     vehiculos: (t.vehiculos ?? []).map((v) => ({
       clave: v.id, id: v.id, matricula: v.matricula, tipo: v.tipo, marcaModelo: v.marcaModelo ?? "", taraKg: kg(v.taraKg), mmaKg: kg(v.mmaKg),
-      refrigerado: v.refrigerado, activo: v.activo,
+      refrigerado: v.refrigerado, equipoAdr: v.equipoAdr, activo: v.activo,
     })),
     conductores: (t.conductores ?? []).map((c) => ({
-      clave: c.id, id: c.id, nombre: c.nombre, documento: c.documento ?? "", telefono: c.telefono ?? "", permiso: c.permiso ?? "", activo: c.activo,
+      clave: c.id, id: c.id, nombre: c.nombre, documento: c.documento ?? "", telefono: c.telefono ?? "", permiso: c.permiso ?? "", adrHasta: c.adrHasta ?? "", activo: c.activo,
     })),
   };
 }
@@ -226,11 +232,11 @@ export function cuerpoTransportista(f: FormularioTransportista) {
     const taraKg = peso(v.taraKg, `Vehículo ${matricula}, tara`);
     const mmaKg = peso(v.mmaKg, `Vehículo ${matricula}, MMA`);
     if (taraKg != null && mmaKg != null && mmaKg < taraKg) throw new ErrorTransportista(`Vehículo ${matricula}: la MMA no puede ser menor que la tara.`, "vehiculos");
-    return { id: v.id, matricula, tipo: v.tipo, marcaModelo: texto(v.marcaModelo), taraKg, mmaKg, refrigerado: v.refrigerado, activo: v.activo };
+    return { id: v.id, matricula, tipo: v.tipo, marcaModelo: texto(v.marcaModelo), taraKg, mmaKg, refrigerado: v.refrigerado, equipoAdr: v.equipoAdr, activo: v.activo };
   });
   const conductores = f.conductores.map((c, i) => {
     if (!c.nombre.trim()) throw new ErrorTransportista(`Conductor ${i + 1}: indica el nombre y apellidos.`, "conductores");
-    return { id: c.id, nombre: c.nombre.trim(), documento: texto(c.documento), telefono: texto(c.telefono), permiso: texto(c.permiso), activo: c.activo };
+    return { id: c.id, nombre: c.nombre.trim(), documento: texto(c.documento), telefono: texto(c.telefono), permiso: texto(c.permiso), adrHasta: c.adrHasta || null, activo: c.activo };
   });
   return {
     codigo: texto(f.codigo),

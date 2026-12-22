@@ -1924,6 +1924,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("boolean")
                                 .HasColumnName("activo");
 
+                            b1.Property<DateOnly?>("AdrHasta")
+                                .HasColumnType("date")
+                                .HasColumnName("adr_hasta");
+
                             b1.Property<string>("Documento")
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
@@ -1968,6 +1972,12 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                             b1.Property<bool>("Activo")
                                 .HasColumnType("boolean")
                                 .HasColumnName("activo");
+
+                            b1.Property<bool>("EquipoAdr")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("equipo_adr");
 
                             b1.Property<string>("MarcaModelo")
                                 .HasMaxLength(80)

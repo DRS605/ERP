@@ -1713,7 +1713,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   se puede. Maestro de mercancías peligrosas con la importación de la Tabla A del ADR (vista previa, bajas y aviso de las que están en uso) y
   «Artículos peligrosos» con lo que le falta a cada uno. La tabla de unidades cabe en un portátil y en el móvil lleva sus títulos. La importación
   no se ha probado con el Excel del Ministerio, solo con uno que imita sus columnas. Migración `MercanciasPeligrosas`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A7c3b carta de porte desde el albarán, con bultos, volumen y ADR · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7c3b Carta de porte desde el albarán** ✅ — la carta sale del albarán ya rellena: cliente, destino, portes, transportista con su vehículo y su
+  conductor, y la mercancía con los lotes que salieron. Los bultos, el peso, el volumen y lo que pide el ADR se calculan de las fichas de los
+  artículos y se recalculan al cambiar la cantidad. Suma los puntos de la exención 1.1.3.6 y avisa del certificado ADR del conductor y del
+  equipo del vehículo, que ahora están en la ficha del transportista. El PDF es también el documento de transporte del ADR. Las líneas del
+  albarán de venta conservan su orden. Migraciones `TransportistaAdr` y `CartaPorteDesdeAlbaran`. Ver `docs/carta-de-porte.md`.
+- Siguiente: A7c4 DeCA (documento electrónico de control del transporte) · orden de líneas del resto de documentos · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

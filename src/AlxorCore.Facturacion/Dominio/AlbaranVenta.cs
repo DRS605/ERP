@@ -12,9 +12,10 @@ public sealed class LineaAlbaranVenta
         Descripcion = null!;
     }
 
-    internal LineaAlbaranVenta(Guid id, Guid lineaPedidoId, Guid? productoId, string descripcion, decimal cantidad)
+    internal LineaAlbaranVenta(Guid id, int orden, Guid lineaPedidoId, Guid? productoId, string descripcion, decimal cantidad)
     {
         Id = id;
+        Orden = orden;
         LineaPedidoId = lineaPedidoId;
         ProductoId = productoId;
         Descripcion = descripcion;
@@ -22,6 +23,9 @@ public sealed class LineaAlbaranVenta
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto de la línea en el albarán, desde 1. Cero en los que se guardaron sin él.</summary>
+    public int Orden { get; private set; }
 
     public Guid LineaPedidoId { get; private set; }
 
@@ -215,7 +219,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
         return limpio.Length > max ? limpio[..max] : limpio;
     }
 
-    public IReadOnlyList<LineaAlbaranVenta> Lineas => _lineas;
+    public IReadOnlyList<LineaAlbaranVenta> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     public static Resultado<AlbaranVenta> Crear(Guid empresaId, Guid pedidoId, Guid clienteId, string clienteNombre, int numero, DateOnly fecha, string? referencia,
         IReadOnlyList<(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad)> lineas, IReloj reloj, string? serie = null)
@@ -230,7 +234,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
         var albaran = new AlbaranVenta(Guid.NewGuid(), empresaId, pedidoId, clienteId, clienteNombre?.Trim() ?? string.Empty, numero, fecha, referencia?.Trim(), serie, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            albaran._lineas.Add(new LineaAlbaranVenta(Guid.NewGuid(), l.LineaPedidoId, l.ProductoId, l.Descripcion?.Trim() ?? string.Empty, l.Cantidad));
+            albaran._lineas.Add(new LineaAlbaranVenta(Guid.NewGuid(), albaran._lineas.Count + 1, l.LineaPedidoId, l.ProductoId, l.Descripcion?.Trim() ?? string.Empty, l.Cantidad));
         }
 
         return Resultado.Ok(albaran);

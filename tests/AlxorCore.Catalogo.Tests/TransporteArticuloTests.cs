@@ -76,6 +76,33 @@ public class TransporteArticuloTests
     }
 
     [Fact]
+    public void Expedir_cuenta_entero_el_bulto_que_no_va_lleno_y_pesa_lo_que_lleva()
+    {
+        var p = Garrafa(volumenCaja: 31.5m, venta: "caja");
+        p.EstablecerFichaLogistica(5.2m, 5.5m, null, null, null, null, null, volumen: 7m);
+
+        p.Expedir(8m).Should().Be(new CargaArticulo(2, "caja", 44.8m, 63m), "8 garrafas de 5,5 kg y 2 cajas de 0,4 kg");
+        p.Expedir(9m).Should().Be(new CargaArticulo(3, "caja", 50.7m, 94.5m), "la tercera caja va con una garrafa, pero es una caja más y ocupa lo mismo");
+        p.Expedir(0m).Should().Be(new CargaArticulo(0, "caja", 0m, 0m));
+        p.Expedir(-1m).Bultos.Should().Be(0);
+
+        p.EstablecerBulto("garrafa");
+        p.Expedir(2.5m).Should().Be(new CargaArticulo(3, "garrafa", 13.75m, 17.5m), "sin medidas por fuera, ocupa lo que lleva");
+    }
+
+    [Fact]
+    public void Expedir_no_inventa_el_peso_ni_el_volumen_que_no_estan_en_la_ficha() =>
+        Garrafa().Expedir(4m).Should().Be(new CargaArticulo(4, "garrafa", null, null));
+
+    [Fact]
+    public void Expedir_no_cuenta_un_bulto_de_mas_por_los_decimales()
+    {
+        var p = Producto.Crear(Guid.NewGuid(), "SAL", "Sal", TipoProducto.Bien, 1m, 0.5m, "IVA10", "kg", Reloj, unidadVenta: "saco", unidades: [new("saco", 0.3m)]).Valor;
+        p.Expedir(0.9m).Bultos.Should().Be(3);
+        p.Expedir(0.91m).Bultos.Should().Be(4);
+    }
+
+    [Fact]
     public void Lo_de_mercancia_peligrosa_se_pone_y_se_quita_entero()
     {
         var p = Garrafa();

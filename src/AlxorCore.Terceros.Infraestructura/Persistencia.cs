@@ -662,6 +662,7 @@ internal sealed class ConfiguracionTransportista : IEntityTypeConfiguration<Tran
             v.Property(x => x.TaraKg).HasColumnName("tara_kg");
             v.Property(x => x.MmaKg).HasColumnName("mma_kg");
             v.Property(x => x.Refrigerado).HasColumnName("refrigerado").IsRequired();
+            v.Property(x => x.EquipoAdr).HasColumnName("equipo_adr").IsRequired().HasDefaultValue(false);
             v.Property(x => x.Activo).HasColumnName("activo").IsRequired();
             v.Ignore(x => x.CargaUtilKg);
             v.HasIndex("transportista_id", nameof(VehiculoTransportista.Matricula)).IsUnique().HasDatabaseName("ux_transportista_vehiculo_matricula");
@@ -677,6 +678,7 @@ internal sealed class ConfiguracionTransportista : IEntityTypeConfiguration<Tran
             c.Property(x => x.Documento).HasColumnName("documento").HasMaxLength(ConductorTransportista.LongitudMaximaDocumento);
             c.Property(x => x.Telefono).HasColumnName("telefono").HasMaxLength(ConductorTransportista.LongitudMaximaTelefono);
             c.Property(x => x.Permiso).HasColumnName("permiso").HasMaxLength(ConductorTransportista.LongitudMaximaPermiso);
+            c.Property(x => x.AdrHasta).HasColumnName("adr_hasta");
             c.Property(x => x.Activo).HasColumnName("activo").IsRequired();
             c.HasIndex("transportista_id").HasDatabaseName("ix_transportista_conductor_transportista");
         });

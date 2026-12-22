@@ -7,6 +7,7 @@ import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import { descargarCarta, type CartaPorte, type CartaPorteResumen } from "../lib/cartasPorte";
 import { FichaCartaPorte } from "./FichaCartaPorte";
+import { AlbaranesSinCarta } from "../components/AlbaranesSinCarta";
 
 type Filtro = "todas" | "pendientes" | "anuladas";
 
@@ -16,7 +17,9 @@ const FILTROS: { valor: Filtro; nombre: string; cumple: (c: CartaPorteResumen) =
   { valor: "anuladas", nombre: "Anuladas", cumple: (c) => c.estado === "Anulada" },
 ];
 
-const aResumen = (c: CartaPorte): CartaPorteResumen => ({ ...c, datosPendientes: c.datosPendientes.length });
+const aResumen = (c: CartaPorte): CartaPorteResumen => ({ ...c, datosPendientes: c.datosPendientes.length, llevaAdr: c.lineas.some((l) => l.adr !== null && l.adr.regimen !== "Exento") });
+
+const matriculas = (c: CartaPorteResumen) => [c.matricula, c.matriculaRemolque].filter(Boolean).join(" / ");
 
 /**
  * Cartas de porte (documento de control del transporte): número, fechas, destinatario y destino, transportista,
@@ -28,6 +31,7 @@ export function CartasPorte() {
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
+  const [eligiendo, setEligiendo] = useState(false);
 
   const cargar = useCallback(() => {
     api.get<CartaPorteResumen[]>("/cartas-porte").then((r) => setCartas(r ?? [])).catch((e: Error) => setError(e.message));
@@ -48,7 +52,7 @@ export function CartasPorte() {
     const q = busqueda.trim().toLowerCase();
     if (!q) return visibles;
     return visibles.filter((c) =>
-      [c.numeroCompleto, c.destinatarioNombre, c.lugarDestino, c.transportistaNombre, c.matricula, c.matriculaRemolque, c.conductorNombre]
+      [c.numeroCompleto, c.albaranNumero, c.destinatarioNombre, c.lugarDestino, c.transportistaNombre, c.matricula, c.matriculaRemolque, c.conductorNombre]
         .some((v) => (v ?? "").toLowerCase().includes(q)),
     );
   }, [visibles, busqueda]);
@@ -71,26 +75,34 @@ export function CartasPorte() {
         <>
           <strong className="mono">{c.numeroCompleto}</strong>
           {c.estado === "Anulada" && <span className="pill err marca-baja">Anulada</span>}
+          {c.llevaAdr && <span className="pill warn marca-baja">ADR</span>}
         </>
       ),
     },
-    { clave: "fecha", titulo: "Expedición", valor: (c) => c.fechaExpedicion, render: (c) => fecha(c.fechaExpedicion) },
-    { clave: "carga", titulo: "Carga", valor: (c) => c.fechaCarga ?? "", render: (c) => (c.fechaCarga ? fecha(c.fechaCarga) : "—") },
+    { clave: "fecha", titulo: "Fecha", valor: (c) => c.fechaExpedicion, render: (c) => fecha(c.fechaExpedicion) },
+    { clave: "carga", titulo: "Carga", soloExportar: true, valor: (c) => c.fechaCarga ?? "", render: () => null },
+    { clave: "albaran", titulo: "Albarán", valor: (c) => c.albaranNumero ?? "", render: (c) => (c.albaranNumero ? <span className="mono">{c.albaranNumero}</span> : "—") },
     { clave: "dest", titulo: "Destinatario", valor: (c) => c.destinatarioNombre, render: (c) => c.destinatarioNombre },
-    { clave: "destino", titulo: "Destino", valor: (c) => c.lugarDestino, render: (c) => c.lugarDestino || "—" },
-    { clave: "transp", titulo: "Transportista", valor: (c) => c.transportistaNombre ?? "", render: (c) => c.transportistaNombre ?? "—" },
+    { clave: "destino", titulo: "Destino", valor: (c) => c.lugarDestino, render: (c) => (c.lugarDestino ? <span className="dos-lineas" title={c.lugarDestino}>{c.lugarDestino}</span> : "—") },
     {
-      clave: "matricula",
-      titulo: "Matrícula",
-      valor: (c) => [c.matricula, c.matriculaRemolque].filter(Boolean).join(" / "),
-      render: (c) =>
-        c.matricula || c.matriculaRemolque ? <span className="mono">{[c.matricula, c.matriculaRemolque].filter(Boolean).join(" / ")}</span> : "—",
+      // La matrícula va debajo del transportista, y se busca y se filtra por los dos.
+      clave: "transp",
+      titulo: "Transportista",
+      valor: (c) => [c.transportistaNombre, matriculas(c)].filter(Boolean).join(" "),
+      exporta: (c) => c.transportistaNombre ?? "",
+      render: (c) => (
+        <>
+          {c.transportistaNombre ?? (matriculas(c) ? "" : "—")}
+          {matriculas(c) && <div className="mono segunda-linea">{matriculas(c)}</div>}
+        </>
+      ),
     },
+    { clave: "matricula", titulo: "Matrícula", soloExportar: true, valor: matriculas, render: () => null },
     { clave: "bultos", titulo: "Bultos", numerica: true, valor: (c) => c.totalBultos, suma: (t) => cantidad(t), render: (c) => cantidad(c.totalBultos) },
     { clave: "peso", titulo: "Peso (kg)", numerica: true, valor: (c) => c.totalPesoKg, suma: (t) => cantidad(t), render: (c) => cantidad(c.totalPesoKg) },
     {
       clave: "control",
-      titulo: "Documento de control",
+      titulo: "Control",
       filtro: "opciones",
       valor: (c) => (c.estado === "Anulada" ? "Anulada" : c.datosPendientes ? "Con datos pendientes" : "Completo"),
       render: (c) =>
@@ -125,6 +137,7 @@ export function CartasPorte() {
           <FichaCartaPorte
             key={ficha.apertura}
             cartaId={ficha.registro?.id ?? null}
+            albaranId={ficha.registro ? undefined : (ficha.consulta.get("albaran") ?? undefined)}
             pestana={ficha.consulta.get("pestana") ?? undefined}
             onCerrar={cerrar}
             onGuardado={(mensaje) => {
@@ -149,10 +162,20 @@ export function CartasPorte() {
               </div>
               <input className="buscador" type="search" aria-label="Buscar cartas de porte" placeholder="Buscar" value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)} />
+              <button className="btn small secondary" onClick={() => setEligiendo(true)}>Desde un albarán</button>
               <button className="btn small" onClick={() => abrir(null)}>+ Nueva carta de porte</button>
             </div>
           </div>
 
+          {eligiendo && (
+            <AlbaranesSinCarta
+              onCerrar={() => setEligiendo(false)}
+              onElegir={(a) => {
+                setEligiendo(false);
+                abrir(null, new URLSearchParams({ albaran: a.id }));
+              }}
+            />
+          )}
           {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
           {cartas === null && !error && <p className="muted">Cargando…</p>}
 

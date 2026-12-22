@@ -221,4 +221,15 @@ public class UnidadesMedidaTests
         datos.Unidades.Should().BeEquivalentTo([new DatosUnidadArticulo("caja", 6m), new DatosUnidadArticulo("pack", 3m)]);
         datos.CodigosBarras.Should().ContainSingle(c => c.Codigo == "8412345678905" && c.Principal);
     }
+
+    [Theory]
+    [InlineData("garrafa", 1, "garrafa")]
+    [InlineData("garrafa", 48, "garrafas")]
+    [InlineData("bote", 10, "botes")]
+    [InlineData("Bidón", 2.5, "bidones")]
+    [InlineData("ud", 2, "ud")]
+    [InlineData("l", 40, "l")]
+    [InlineData("jaula", 3, "jaula")]
+    public void La_unidad_se_lee_en_plural_detras_de_su_cantidad(string unidad, decimal cantidad, string esperada) =>
+        UnidadMedida.TrasCantidad(Estandar(), unidad, cantidad).Should().Be(esperada);
 }

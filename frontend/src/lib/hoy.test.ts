@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fecha, fechaHora } from "./format";
-import { anioActual, enLaEmpresa, fijarZona, finDeMes, hoyIso, inicioDeMes, masDias, zonaEmpresa } from "./hoy";
+import { anioActual, enLaEmpresa, fijarZona, finDeMes, haceUnMes, hoyIso, inicioDeMes, masDias, zonaEmpresa } from "./hoy";
 import { sesion } from "./sesion";
 
 const EMPRESA = { id: "e1", nif: "B1", razonSocial: "Uno SL" };
@@ -55,6 +55,7 @@ describe("El día de la empresa", () => {
 
 describe("Cuentas con días", () => {
   it("suma días sin que el cambio de hora ni el fin de mes lo tuerzan", () => {
+    expect(["2026-12-22", "2026-01-05", "2026-03-31", "2026-07-31"].map((d) => haceUnMes(d))).toEqual(["2026-11-22", "2025-12-05", "2026-02-28", "2026-06-30"]);
     expect(masDias("2026-03-28", 1)).toBe("2026-03-29");
     expect(masDias("2026-03-29", 1)).toBe("2026-03-30");
     expect(masDias("2026-10-25", 1)).toBe("2026-10-26");

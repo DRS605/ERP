@@ -323,6 +323,9 @@ public interface ILibroExistencias
 /// <summary>Una línea vendida que puede descontar existencias (producto + cantidad).</summary>
 public sealed record LineaVenta(Guid ProductoId, decimal Cantidad);
 
+/// <summary>Lo que salió de un lote en una venta.</summary>
+public sealed record LoteVendido(Guid ProductoId, string Lote, decimal Cantidad);
+
 /// <summary>
 /// Puerto que mueve existencias al vender. Lo usa Facturación al emitir, anular o rectificar facturas y
 /// tickets, sin conocer el módulo Inventario, que lo implementa sobre el libro único de existencias. Es
@@ -343,6 +346,9 @@ public interface IStockVentas
     /// de la venta original y, lo que no se encuentre, al <paramref name="almacenId"/> o al por defecto.
     /// </summary>
     Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default);
+
+    /// <summary>De qué lotes salió ese <paramref name="dia"/> lo vendido con esa <paramref name="referencia"/>. Hace falta el día porque un documento sin serie repite el número cada año.</summary>
+    Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, string referencia, DateOnly dia, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Catálogo.</summary>

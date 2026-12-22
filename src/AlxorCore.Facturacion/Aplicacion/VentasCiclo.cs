@@ -36,17 +36,17 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
 
 public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad);
 
-public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
+public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, Guid ClienteId, string ClienteNombre, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
     string? Matricula, string? Conductor, DateOnly? FechaSalida, DateOnly? FechaLlegada,
-    Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaAlbaranVentaDto> Lineas)
+    Guid? CentroCosteId, string? Observaciones, DateTimeOffset CreadoEn, IReadOnlyList<LineaAlbaranVentaDto> Lineas)
 {
-    public static AlbaranVentaDto Desde(AlbaranVenta a) => new(a.Id, a.PedidoId, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
+    public static AlbaranVentaDto Desde(AlbaranVenta a) => new(a.Id, a.PedidoId, a.ClienteId, a.ClienteNombre, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
         a.ComercialId, a.ComercialNombre, a.AlmacenId, a.AlmacenNombre, a.DireccionEnvio,
         a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
         a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada,
-        a.CentroCosteId, a.Observaciones,
+        a.CentroCosteId, a.Observaciones, a.CreadoEn,
         a.Lineas.Select(l => new LineaAlbaranVentaDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad)).ToList());
 }
 

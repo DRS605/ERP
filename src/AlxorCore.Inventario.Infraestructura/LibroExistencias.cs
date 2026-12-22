@@ -174,11 +174,13 @@ internal sealed class StockVentasInventario : IStockVentas
     private readonly IRepositorioProductos _productos;
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
+    private readonly IRepositorioMovimientos _movimientos;
 
-    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IUnidadDeTrabajoInventario unidad)
+    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad)
     {
         _productos = productos;
         _salidas = salidas;
+        _movimientos = movimientos;
         _unidad = unidad;
     }
 
@@ -212,6 +214,19 @@ internal sealed class StockVentasInventario : IStockVentas
         {
             await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         }
+    }
+
+    public async Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, string referencia, DateOnly dia, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var lotes = new List<LoteVendido>();
+        foreach (var productoId in productoIds.Distinct())
+        {
+            var movimientos = await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, referencia, ct).ConfigureAwait(false);
+            lotes.AddRange(movimientos.Where(m => m.Lote is not null && m.Fecha >= dia && m.Fecha <= dia.AddDays(1)).GroupBy(m => m.Lote!).Select(g => new LoteVendido(productoId, g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m));
+        }
+
+        return lotes;
     }
 
     /// <summary>Cantidades por artículo (sumando líneas repetidas) de los que llevan control de stock.</summary>
