@@ -249,6 +249,23 @@ cuándo vale y unas notas. Son del grupo: valen en todas las empresas.
 Borrar el cliente se lleva las suyas; un tipo de cliente con referencias no se puede borrar. Migraciones `ReferenciasCliente` (Catálogo),
 `ReferenciaClienteDeLinea` (Facturación) y `UsoReferenciasCliente` (Organización). Pruebas: `ReferenciaClienteTests` y `ReferenciasClienteTests`.
 
+### Impuesto de los envases de plástico (A7f)
+
+La Ley 7/2022 (arts. 67 a 83) grava con 0,45 € cada kilo de plástico **no reciclado** de los envases no reutilizables. La ficha dice qué
+plástico lleva una unidad base (`Producto.Plastico`, pestaña Logística; se hereda en las variantes y va en el CSV de artículos):
+
+| Campo | Qué es |
+|---|---|
+| `clave` | `Envase` (a), `Semielaborado` (b) o `Cierre` (c), las del modelo 592 |
+| `kg` · `kgReciclado` | Kilos por unidad y, de ellos, los reciclados. Lo reciclado solo descuenta con su certificado UNE-EN 15343 (`certificado`): sin él se guarda, pero tributa |
+| `regimen` | `Sujeto`, o el motivo por el que no tributa: art. 73.c y d, 75.a, c y g. Un `Envase` no puede ir por el 75.g |
+| `fabricado` | El envase lo fabrica la empresa: es quien repercute el impuesto al venderlo. Si no, ya lo pagó al comprarlo |
+
+Lo que cambia con quien compra está en la pestaña Fiscal del **cliente**: la exención de lo que se le vende (uso sanitario, o semielaborados y
+cierres que no usa para envases) con la fecha de su declaración previa, y si pide que la factura diga el impuesto ya pagado por los envases que
+la empresa no fabrica. Lo que se vende fuera de España no tributa: lo decide su país. Cómo sale en los documentos: [Facturación](facturacion.md#impuesto-de-los-envases-de-plástico).
+Migraciones `PlasticoArticulo` (Catálogo) e `ImpuestoPlasticoCliente` (Terceros). Pruebas: `PlasticoArticuloTests` y `ClientePlasticoTests`.
+
 ### Variantes de artículo
 
 Un artículo puede tener **variantes** (talla, color, sabor…). Cada variante es **un artículo real**

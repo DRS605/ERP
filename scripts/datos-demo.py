@@ -17,7 +17,8 @@ import json
 import sys
 import urllib.request
 import urllib.error
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3400").rstrip("/")
 
@@ -25,6 +26,12 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3400").rstrip("/
 EMAIL = "demo@coreevolution.es"
 NOMBRE = "Dueño Demo"
 PASS = "Demo1234!"
+
+# El día es el de España, como en el servidor: pasada la medianoche no es el mismo que el de una máquina en UTC.
+try:
+    HOY = datetime.now(ZoneInfo("Europe/Madrid")).date()
+except ZoneInfoNotFoundError:  # Windows sin la base de zonas horarias: el suyo
+    HOY = date.today()
 
 _token = None
 
@@ -248,6 +255,8 @@ def main():
         clientes.append(c["id"])
         sujetos.append(c.get("sujetoId"))
     paso(f"{len(clientes)} clientes")
+    # El bar pide que sus facturas digan el impuesto del plástico que ya se pagó por los envases que no fabrica la empresa.
+    llamar("PUT", f"/clientes/{clientes[3]}", {"informarPlastico": True})
     # Comisión particular del agente con Talleres Ebro (3 % en todo lo que se le facture), además de la de Formación.
     llamar("PUT", f"/comerciales/{agente}", {"comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8},
                                                             {"clienteId": clientes[2], "porcentaje": 3}]})
@@ -257,7 +266,7 @@ def main():
     llamar("PUT", f"/clientes/{clientes[2]}/limite-riesgo", {"limite": 6000, "motivo": "Alta del cliente"})
     llamar("PUT", f"/clientes/{clientes[2]}/limite-riesgo", {"limite": 9000, "motivo": "Amplía por volumen de pedidos con aval bancario"})
     llamar("PUT", f"/clientes/{clientes[2]}/avales", {"avales": [
-        {"entidad": "Banco Demo (aval bancario)", "importe": 5000, "referencia": "AV-2026-014", "fechaVencimiento": f"{date.today().year + 1}-12-31"},
+        {"entidad": "Banco Demo (aval bancario)", "importe": 5000, "referencia": "AV-2026-014", "fechaVencimiento": f"{HOY.year + 1}-12-31"},
     ]})
     llamar("PUT", f"/clientes/{clientes[3]}/limite-riesgo", {"limite": 600, "motivo": "Hostelería: límite prudente hasta tener historial de pagos"})
     paso("3 clientes con límite de riesgo, 1 con aval")
@@ -274,7 +283,7 @@ def main():
     paso("2 clientes con cuentas bancarias (entidad y BIC propuestos por el IBAN)")
     # Mandatos SEPA de esta empresa: Nébula domicilia en CORE y Talleres Ebro, como empresa, en B2B.
     # Sin referencia, cada uno toma la del NIF del deudor y un número (B12345674-001).
-    firma = f"{date.today().year - 1}-11-10"
+    firma = f"{HOY.year - 1}-11-10"
     if sujetos[0]:
         llamar("POST", f"/sujetos/{sujetos[0]}/mandatos", {"esquema": "Core", "tipo": "Recurrente", "fechaFirma": firma})
     if sujetos[2]:
@@ -299,7 +308,7 @@ def main():
             {"matricula": "7310 JHL", "tipo": "Rigido", "marcaModelo": "Iveco Eurocargo 120", "taraKg": 5600, "mmaKg": 12000, "refrigerado": True, "equipoAdr": True},
         ],
         "conductores": [
-            {"nombre": "Javier Lahoz Pina", "documento": "12345678Z", "telefono": "629 410 220", "permiso": "C+E, CAP", "adrHasta": f"{date.today().year + 2}-05-31"},
+            {"nombre": "Javier Lahoz Pina", "documento": "12345678Z", "telefono": "629 410 220", "permiso": "C+E, CAP", "adrHasta": f"{HOY.year + 2}-05-31"},
             {"nombre": "Ion Popescu", "documento": "X1234567L", "telefono": "631 220 118", "permiso": "C, CAP"},
         ]})
     tba = tba_ficha["id"]
@@ -365,7 +374,7 @@ def main():
     llamar("PUT", "/parametros/ajustes", [{"clave": "transporte.direccion_deca", "ambito": "empresa", "valor": "https://erp.demo.example"}])
     vehiculo_tba = {v["matricula"]: v["id"] for v in tba_ficha.get("vehiculos", [])}
     conductor_tba = {c["nombre"]: c["id"] for c in tba_ficha.get("conductores", [])}
-    hoy = date.today().isoformat()
+    hoy = HOY.isoformat()
     con_deca = llamar("POST", "/cartas-porte", {
         "destinatarioClienteId": clientes[2], "transportistaId": tba, "vehiculoId": vehiculo_tba.get("4521KBD"),
         "remolqueId": vehiculo_tba.get("R1837BCF"), "conductorId": conductor_tba.get("Javier Lahoz Pina"), "fechaCarga": hoy,
@@ -496,14 +505,24 @@ def main():
         llamar("POST", f"/productos/{articulo}/stock", {"tipo": "Entrada", "cantidad": cantidad, "motivo": "Existencias iniciales"})
     llamar("POST", "/productos", {"nombre": "Fungicida de cobre 5 l", "referencia": "FUNG-5L", "clase": "Mercaderia", "precioUnitario": 29, "precioCompra": 18.2, "codigoIva": "IVA10", "unidad": "garrafa",
                                   "mercanciaPeligrosaId": peligrosas["contaminante"]})
+    # Con plástico: la tarrina la fabrica la empresa, y al facturarla se añade el impuesto de los envases por lo que no es reciclado; el
+    # film se compra, así que ya lo pagó quien lo vendió.
+    productos["TARRINA"] = llamar("POST", "/productos", {
+        "nombre": "Tarrina de plástico 500 ml", "referencia": "TARRINA-500", "clase": "ProductoTerminado", "precioUnitario": 0.16, "precioCompra": 0.07, "codigoIva": "IVA21", "pesoNeto": 0.018, "controlarStock": True,
+        "plastico": {"clave": "Envase", "kg": 0.018, "kgReciclado": 0.0054, "regimen": "Sujeto", "certificado": "UNE-EN 15343, certificado 2026/0148", "fabricado": True}})["id"]
+    film = llamar("POST", "/productos", {
+        "nombre": "Film estirable 500 mm", "referencia": "FILM-500", "clase": "Envase", "precioUnitario": 9.8, "precioCompra": 6.4, "codigoIva": "IVA21", "unidad": "bobina", "pesoNeto": 2.4, "pesoBruto": 2.6,
+        "controlarStock": True, "plastico": {"clave": "Envase", "kg": 2.4, "regimen": "Sujeto", "fabricado": False}})["id"]
+    for articulo, cantidad in ((productos["TARRINA"], 20000), (film, 60)):
+        llamar("POST", f"/productos/{articulo}/stock", {"tipo": "Entrada", "cantidad": cantidad, "motivo": "Existencias iniciales"})
     # Papel que gasta la propia oficina: sale del almacén a su coste, para su centro de coste.
     for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
         llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
                                                "cantidad": 2, "centroCosteId": centros["ADM"], "motivo": "Papel para la oficina"})
-    paso("15 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto, tres que son mercancía peligrosa y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
+    paso("17 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto, tres que son mercancía peligrosa, dos con plástico y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
 
-    anio = date.today().year
-    mes_actual = date.today().month
+    anio = HOY.year
+    mes_actual = HOY.month
 
     # 6b) Tarifas de venta: la de por defecto, con el IVA incluido, una oferta este mes y la subida de enero; la de mayorista, por cajas y por
     #     cantidad, con descuento en los libros y en todo lo demás, y sus precios del año que viene ya puestos; y otra en dólares.
@@ -555,6 +574,7 @@ def main():
         (1, 12, 0, "Consultoría enero", 20, 60, "IVA21", 0, 30, "CONS-H"),
         (1, 28, 1, "Diseño de marca", 1, 900, "IVA21", 15, 15, "DIS-MARCA"),
         (2, 10, 2, "Mantenimiento Q1", 3, 150, "IVA21", 0, 30, "MANT-MES"),
+        (2, 24, 3, "Tarrina de plástico 500 ml", 4000, 0.16, "IVA21", 0, 0, "TARRINA"),
         (3, 5, 3, "Curso de formación", 1, 300, "IVA21", 0, 0, "CURSO"),
         (3, 22, 0, "Consultoría marzo", 12, 60, "IVA21", 0, 30, "CONS-H"),
         (4, 8, 4, "Servicios abril", 25, 60, "IVA21", 0, 60, "CONS-H"),
@@ -562,6 +582,7 @@ def main():
         (6, 3, 2, "Mantenimiento Q2", 3, 150, "IVA21", 0, 30, "MANT-MES"),
         (6, 27, 3, "Menús evento", 40, 13, "IVA10", 0, 15, "MENU"),
         (7, 9, 0, "Consultoría julio", 18, 60, "IVA21", 0, 30, "CONS-H"),
+        (7, 21, 3, "Tarrina de plástico 500 ml", 6000, 0.16, "IVA21", 0, 0, "TARRINA"),
         (8, 4, 4, "Formación equipo", 2, 300, "IVA21", 0, 30, "CURSO"),
         (9, 1, 1, "Rediseño web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA"),
     ]
@@ -580,7 +601,7 @@ def main():
                         "precioUnitario": None if ci == 2 else precio, "costeUnitario": round(precio * 0.55, 2), "codigoIva": iva}],
         })
         facturas.append(f)
-        fechas_cobro.append(min(date(anio, mes, dia) + timedelta(days=venc), date.today()).isoformat())
+        fechas_cobro.append(min(date(anio, mes, dia) + timedelta(days=venc), HOY).isoformat())
     paso(f"{len(facturas)} facturas emitidas")
 
     # 8) Cobros: cobramos casi todas menos las 2 últimas (para dejar cartera pendiente), cada una el día que
@@ -741,7 +762,7 @@ def main():
     llamar("POST", f"/compras/pedidos/{zumos['id']}/confirmar")
     llamar("POST", f"/compras/pedidos/{zumos['id']}/recibir", {"referencia": "ALB-21107", "almacenId": general, "lineas": [
         {"lineaPedidoId": zumos["lineas"][0]["id"], "cantidad": 120, "lotes": [
-            {"codigo": "ZN-0412", "cantidad": 24, "caducidad": (date.today() + timedelta(days=21)).isoformat(), "loteProveedor": "L-88120"},
+            {"codigo": "ZN-0412", "cantidad": 24, "caducidad": (HOY + timedelta(days=21)).isoformat(), "loteProveedor": "L-88120"},
             {"codigo": "ZN-0533", "cantidad": 96, "loteProveedor": "L-88954"}]}]})
     # Cuánto debe haber en cada sitio: el zumo de la tienda se trae del general por cajas de 6, más en verano; en el general se compra.
     llamar("PUT", f"/inventario/niveles-stock/productos/{zumo}", {"niveles": [
@@ -804,6 +825,8 @@ def main():
     presupuesto = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 30, "lineas": [
         {"productoId": papel, "cantidad": 100}, {"productoId": productos["LIBRO"], "cantidad": 6}, {"productoId": pack, "cantidad": 3}]})
     paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
+    oferta = llamar("POST", "/presupuestos", {"clienteId": clientes[3], "diasValidez": 30, "lineas": [{"productoId": productos["TARRINA"], "cantidad": 5000}, {"productoId": film, "cantidad": 2}]})
+    paso(f"presupuesto {oferta['numeroCompleto']} a Bar La Plaza: avisa del impuesto del plástico que se añadirá en la factura")
     # Y un pedido con más papel del que hay: en Reposición sale junto con lo que falta por sus niveles, en una sola compra.
     pedido = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": papel, "cantidad": 30}, {"productoId": productos["LIBRO"], "cantidad": 4}]})
     llamar("POST", f"/pedidos-venta/{pedido['id']}/confirmar")

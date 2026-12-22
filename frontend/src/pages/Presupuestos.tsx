@@ -46,6 +46,8 @@ interface Detalle {
   facturaId: string | null;
   pedidoVentaId?: string | null;
   lineas: LineaDet[];
+  /** El impuesto de los envases de plástico que se añadirá en la factura. */
+  mencionPlastico?: string | null;
 }
 
 /** Días que van de una fecha a otra. */
@@ -207,6 +209,7 @@ export function Presupuestos() {
             <TotalDocumento etiqueta={nombreImpuesto(detalle.lineas.map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
+          {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
           {pendiente && (
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>
               <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>
@@ -233,7 +236,7 @@ export function Presupuestos() {
               <input id="p_validez" type="number" value={diasValidez} onChange={(e) => setDiasValidez(e.target.value)} />
             </div>
           </div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} fecha={editando === "nuevo" ? "" : editando.fecha} ivaRegimen={ivaRegimen} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} fecha={editando === "nuevo" ? "" : editando.fecha} ivaRegimen={ivaRegimen} oferta />
         </Modal>
       )}
     </div>

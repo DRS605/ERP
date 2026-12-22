@@ -643,7 +643,8 @@ public static class EndpointsCatalogo
                 AdrNombreTecnico: fila.Campo("nombre tecnico", "nombre tecnico adr"),
                 AdrRegimen: Regimen(fila.Campo("regimen adr", "adr", "transporte adr")),
                 AdrCantidad: Medida(fila.Campo("cantidad adr", "cantidad peligrosa", "contenido adr")),
-                AdrContaminante: SiONo(fila.Campo("contaminante", "peligroso para el medio ambiente")) ?? false);
+                AdrContaminante: SiONo(fila.Campo("contaminante", "peligroso para el medio ambiente")) ?? false,
+                Plastico: Plastico(fila));
             var grupoEmbalaje = MercanciaPeligrosa.LeerGrupo(fila.Campo("grupo de embalaje", "grupo embalaje"));
             var onu = fila.Campo("numero onu", "n onu", "nº onu", "onu");
             filas.Add(new FilaImportacionProducto(fila.Numero, datos, onu is null || grupoEmbalaje is null ? onu : $"{onu} {grupoEmbalaje}"));
@@ -678,6 +679,23 @@ public static class EndpointsCatalogo
             "exento" or "exenta" or "375" => RegimenAdr.Exento,
             _ => null,
         };
+
+        // Con los kilos de plástico basta: sin decir qué es, es un envase.
+        static DatosPlastico? Plastico(LectorCsv.FilaCsv fila)
+        {
+            var clave = LectorCsv.Normalizar(fila.Campo("plastico", "tipo de plastico", "clase de plastico") ?? string.Empty) switch
+            {
+                "semielaborado" or "semielaborados" or "b" => ClavePlastico.Semielaborado,
+                "cierre" or "cierres" or "c" => ClavePlastico.Cierre,
+                "envase" or "envases" or "a" => ClavePlastico.Envase,
+                _ => (ClavePlastico?)null,
+            };
+            var kg = Medida(fila.Campo("plastico kg", "kg de plastico", "plastico (kg)", "peso del plastico"));
+            return clave is null && kg is null ? null
+                : new DatosPlastico(clave ?? ClavePlastico.Envase, kg ?? 0m, Medida(fila.Campo("plastico reciclado", "plastico reciclado kg", "kg de plastico reciclado")) ?? 0m,
+                    Certificado: fila.Campo("certificado plastico", "certificado de reciclado", "certificado del plastico"),
+                    Fabricado: SiONo(fila.Campo("plastico fabricado", "fabricamos el envase", "envase propio")) ?? false);
+        }
 
         static int? Dias(string? texto) => ImportacionCsv.TryNumero(texto, out var n) && n > 0m && n <= ReglasLote.MaximoDias ? (int)n : null;
 

@@ -103,6 +103,11 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                         totales.Item().Text($"TOTAL: {Redondeo.Formatear(presupuesto.Total)} €").Bold().FontSize(13).FontColor(color);
                     });
 
+                    if (!string.IsNullOrWhiteSpace(presupuesto.MencionPlastico))
+                    {
+                        col.Item().PaddingTop(12).Text(presupuesto.MencionPlastico).FontSize(8).Italic();
+                    }
+
                     col.Item().PaddingTop(24).Text("Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada.")
                         .FontSize(8).FontColor(Colors.Grey.Darken1);
                 });

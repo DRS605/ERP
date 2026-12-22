@@ -1226,6 +1226,35 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(12,3)")
                         .HasColumnName("peso_neto");
 
+                    b.Property<string>("PlasticoCertificado")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("plastico_certificado");
+
+                    b.Property<string>("PlasticoClave")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("plastico_clave");
+
+                    b.Property<bool>("PlasticoFabricado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("plastico_fabricado");
+
+                    b.Property<decimal?>("PlasticoKg")
+                        .HasColumnType("numeric(14,6)")
+                        .HasColumnName("plastico_kg");
+
+                    b.Property<decimal?>("PlasticoKgReciclado")
+                        .HasColumnType("numeric(14,6)")
+                        .HasColumnName("plastico_kg_reciclado");
+
+                    b.Property<string>("PlasticoRegimen")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("plastico_regimen");
+
                     b.Property<int>("PlazoEntregaDias")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")

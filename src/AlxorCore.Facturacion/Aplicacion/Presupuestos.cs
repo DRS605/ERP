@@ -19,6 +19,9 @@ public sealed record PresupuestoDto(
     string Estado, decimal BaseImponible, decimal CuotaIva, decimal Total, Guid? FacturaId, IReadOnlyList<LineaPresupuestoDto> Lineas,
     Guid? PedidoVentaId)
 {
+    /// <summary>El impuesto de los envases de plástico que se añadirá en la factura. Solo al consultar uno.</summary>
+    public string? MencionPlastico { get; init; }
+
     public static PresupuestoDto Desde(Presupuesto p) => new(
         p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(),
         p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
@@ -233,13 +236,25 @@ public sealed class ListarPresupuestos
 public sealed class ObtenerPresupuesto
 {
     private readonly IConsultaPresupuestos _consulta;
+    private readonly PlasticoEnVentas _plastico;
 
-    public ObtenerPresupuesto(IConsultaPresupuestos consulta) => _consulta = consulta;
-
-    public async Task<Resultado<PresupuestoDto>> EjecutarAsync(Guid id, CancellationToken ct = default)
+    public ObtenerPresupuesto(IConsultaPresupuestos consulta, PlasticoEnVentas plastico)
     {
-        var p = await _consulta.ObtenerAsync(id, ct).ConfigureAwait(false);
-        return p is null ? Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe.")) : Resultado.Ok(p);
+        _consulta = consulta;
+        _plastico = plastico;
+    }
+
+    public async Task<Resultado<PresupuestoDto>> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
+    {
+        if (await _consulta.ObtenerAsync(id, ct).ConfigureAwait(false) is not { } p)
+        {
+            return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe."));
+        }
+
+        return Resultado.Ok(p with
+        {
+            MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad, l.Kit)), ct).ConfigureAwait(false),
+        });
     }
 }
 

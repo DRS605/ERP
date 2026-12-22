@@ -1,6 +1,7 @@
 using System.Globalization;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
@@ -150,6 +151,12 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.AdrRegimen).HasColumnName("adr_regimen").HasMaxLength(20).HasConversion<string>();
         builder.Property(p => p.AdrCantidad).HasColumnName("adr_cantidad").HasColumnType("numeric(18,6)");
         builder.Property(p => p.AdrContaminante).HasColumnName("adr_contaminante").IsRequired().HasDefaultValue(false);
+        builder.Property(p => p.PlasticoClave).HasColumnName("plastico_clave").HasMaxLength(20).HasConversion<string>();
+        builder.Property(p => p.PlasticoKg).HasColumnName("plastico_kg").HasColumnType("numeric(14,6)");
+        builder.Property(p => p.PlasticoKgReciclado).HasColumnName("plastico_kg_reciclado").HasColumnType("numeric(14,6)");
+        builder.Property(p => p.PlasticoRegimen).HasColumnName("plastico_regimen").HasMaxLength(30).HasConversion<string>();
+        builder.Property(p => p.PlasticoCertificado).HasColumnName("plastico_certificado").HasMaxLength(Producto.LongitudMaximaCertificadoPlastico);
+        builder.Property(p => p.PlasticoFabricado).HasColumnName("plastico_fabricado").IsRequired().HasDefaultValue(false);
         builder.HasOne<MercanciaPeligrosa>().WithMany().HasForeignKey(p => p.MercanciaPeligrosaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Marca>().WithMany().HasForeignKey(p => p.MarcaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Fabricante>().WithMany().HasForeignKey(p => p.FabricanteId).OnDelete(DeleteBehavior.Restrict);
@@ -172,6 +179,7 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Ignore(p => p.VolumenEfectivo);
         builder.Ignore(p => p.UnidadBultoEfectiva);
         builder.Ignore(p => p.Adr);
+        builder.Ignore(p => p.Plastico);
         builder.OwnsMany(p => p.Componentes, c =>
         {
             c.ToTable("componente_articulo");
@@ -811,6 +819,17 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
         var arbol = await ArbolComposiciones.AbrirAsync(this, kits, soloKits: true, ct).ConfigureAwait(false);
         return kits.ToDictionary(id => id, id => arbol.Kit(id)!);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var ids = productoIds.ToList();
+        var filas = ids.Count == 0 ? [] : await _contexto.Productos.AsNoTracking().Where(p => ids.Contains(p.Id) && p.PlasticoClave != null)
+            .Select(p => new { p.Id, p.Nombre, Clave = p.PlasticoClave!.Value, p.PlasticoKg, p.PlasticoKgReciclado, p.PlasticoRegimen, p.PlasticoCertificado, p.PlasticoFabricado })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return filas.ToDictionary(f => f.Id, f => new PlasticoDeArticulo(f.Id, f.Nombre,
+            new DatosPlastico(f.Clave, f.PlasticoKg ?? 0m, f.PlasticoKgReciclado ?? 0m, f.PlasticoRegimen ?? RegimenPlastico.Sujeto, f.PlasticoCertificado, f.PlasticoFabricado)));
     }
 
     public async Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)

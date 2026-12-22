@@ -165,7 +165,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(porcentaje);
         foreach (var linea in _lineas)
         {
-            linea.FijarComision(ComercialId is null ? null : porcentaje(linea));
+            // El impuesto repercutido no es una venta del comercial.
+            linea.FijarComision(ComercialId is null || linea.EsImpuestoPlastico ? null : porcentaje(linea));
         }
 
         ComisionCongelada = true;
@@ -296,6 +297,19 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     /// <summary>Fija la mención fiscal de la factura (se establece al emitir a partir de los tipos de IVA).</summary>
     public void EstablecerMencionFiscal(string? mencion) =>
         MencionFiscal = string.IsNullOrWhiteSpace(mencion) ? null : mencion.Trim();
+
+    public const int LongitudMaximaMencionPlastico = 1000;
+
+    /// <summary>
+    /// Lo que la factura dice del impuesto sobre los envases de plástico además de su línea: lo incluido en el precio, lo exento o no sujeto
+    /// y lo ya pagado por los envases comprados. Null = nada que decir.
+    /// </summary>
+    public string? MencionPlastico { get; private set; }
+
+    public void EstablecerMencionPlastico(string? mencion) => MencionPlastico = Recortar(mencion, LongitudMaximaMencionPlastico);
+
+    /// <summary>El impuesto de los envases de plástico va en su propia línea. Si no, el que se repercuta está dentro del precio.</summary>
+    public bool ImpuestoPlasticoAparte => _lineas.Exists(l => l.EsImpuestoPlastico);
 
     // --- Importes ---
     public decimal BaseImponible { get; private set; }

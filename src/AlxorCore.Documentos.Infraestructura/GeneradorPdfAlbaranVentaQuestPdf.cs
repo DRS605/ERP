@@ -94,6 +94,11 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                         }
                     });
 
+                    if (!string.IsNullOrWhiteSpace(albaran.MencionPlastico))
+                    {
+                        col.Item().PaddingTop(12).Text(albaran.MencionPlastico).FontSize(8).Italic();
+                    }
+
                     col.Item().PaddingTop(28).Row(firma =>
                     {
                         firma.RelativeItem().Text("Recibí conforme:").FontColor(Colors.Grey.Darken1);

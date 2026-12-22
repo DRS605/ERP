@@ -39,6 +39,10 @@ public sealed class RepartoCentrosTests
             .Should().Equal(new ImporteCentro(Oficina, 90m), new ImporteCentro(Taller, -20m));
 
     [Fact]
+    public void El_impuesto_de_los_envases_de_plastico_se_reparte_con_lo_vendido() =>
+        Repartir(154.5m, Linea(Papel, 100m), Linea(Tinta, 50m), new(null, 4.5m, Impuesto: true)).Should().Equal(new ImporteCentro(Oficina, 103m), new ImporteCentro(Taller, 51.5m));
+
+    [Fact]
     public void Lo_que_se_compensa_dentro_de_un_centro_no_sale() =>
         Repartir(50m, Linea(Papel, 30m), Linea(Papel, -30m), Linea(Tinta, 50m)).Should().Equal(new ImporteCentro(Taller, 50m));
 

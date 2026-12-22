@@ -10,7 +10,8 @@ public sealed record LineaFacturaDto(
     string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva,
     decimal CosteUnitario, decimal Margen, decimal PorcentajeRecargo, decimal CuotaRecargo,
     string? UnidadPrecio = null, decimal? PrecioEnUnidadPrecio = null, decimal FactorPrecio = 1m,
-    Guid? ProductoId = null, decimal? PorcentajeComision = null, decimal ImporteComision = 0m, KitDeLinea? Kit = null, string? ReferenciaCliente = null);
+    Guid? ProductoId = null, decimal? PorcentajeComision = null, decimal ImporteComision = 0m, KitDeLinea? Kit = null, string? ReferenciaCliente = null,
+    IReadOnlyList<PlasticoDeLinea>? Plastico = null, bool EsImpuestoPlastico = false);
 
 /// <summary>
 /// Datos de una línea de venta para el cálculo de márgenes (ingreso y coste), con el cliente y el
@@ -77,7 +78,8 @@ public sealed record FacturaDto(
     IReadOnlyList<VencimientoFacturaDto>? Vencimientos = null,
     decimal ImporteComision = 0m,
     bool ComisionPorLinea = false,
-    IReadOnlyList<AlxorCore.Nucleo.Aplicacion.ImporteCentroDto>? CentrosCoste = null)
+    IReadOnlyList<AlxorCore.Nucleo.Aplicacion.ImporteCentroDto>? CentrosCoste = null,
+    string? MencionPlastico = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -88,7 +90,8 @@ public sealed record FacturaDto(
         f.Lineas.Select(l => new LineaFacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
-            l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision, l.Kit, l.ReferenciaCliente)).ToList(),
+            l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision, l.Kit, l.ReferenciaCliente,
+            l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico)).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,
@@ -98,7 +101,8 @@ public sealed record FacturaDto(
         FormaPagoId: f.FormaPagoId, FormaPagoNombre: f.FormaPagoNombre,
         Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
         ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,
-        CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible));
+        CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible),
+        MencionPlastico: f.MencionPlastico);
 
     /// <summary>
     /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número

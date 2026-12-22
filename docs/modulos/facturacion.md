@@ -63,6 +63,26 @@ La rectificativa lleva el de la original o, si la original no lo llevaba, el de 
 total en vivo. Las fichas de cliente de las dos interfaces exponen el campo; en la factura, la casilla
 queda marcada y bloqueada si el cliente está en el régimen.
 
+### Impuesto de los envases de plástico
+
+Lo repercute quien **fabrica** el envase, en su primera venta en España (`PlasticoEnVentas`). Las fichas del
+[artículo y del cliente](catalogo.md#impuesto-de-los-envases-de-plástico-a7f) dicen qué lleva y cómo tributa.
+
+- **En la factura** se añade sola una línea por cada tipo de IVA: los kilos no reciclados (tres decimales) × 0,45 €. Lleva el IVA y el
+  recargo de la mercancía, porque el impuesto forma parte de su base. No le afectan los descuentos, no da comisión ni margen y no se puede
+  escribir a mano: al copiar o rectificar una factura se quita y se vuelve a calcular.
+- **Dentro del precio**: con el ajuste `ventas.impuesto_plastico_aparte` apagado no hay línea, y la factura dice cuánto incluye el precio. El
+  ticket va siempre así.
+- **Presupuesto y pedido** avisan de lo que se añadirá en la factura (`mencionPlastico`); su total es sin él. El albarán también lo dice.
+- **Lo que no tributa** sale en la factura con sus kilos y el artículo de la ley (art. 82.9). Por los envases comprados solo se dice algo si el
+  cliente lo pide.
+- Cada línea guarda el plástico con el que se vendió (`linea.plastico`; en un kit, el de cada componente): la rectificativa usa ese, aunque la
+  ficha haya cambiado. Los documentos anteriores al 1/1/2023 no llevan impuesto.
+- **Contabilidad**: la línea va a la `4755`, no a ingresos (ver [Contabilidad](contabilidad.md#impuesto-de-los-envases-de-plástico-a7f)).
+- `POST /precios-venta` devuelve `kgPlastico`, los kilos por unidad que la factura añadirá, para enseñar el total antes de guardar.
+
+Migración `PlasticoEnVentas`. Pruebas: `PlasticoDocumentoTests` e `ImpuestoPlasticoTests`.
+
 ## Invariantes (probadas)
 
 - **F1 — Numeración correlativa sin huecos**: `IServicioNumeracion` asigna el número con un

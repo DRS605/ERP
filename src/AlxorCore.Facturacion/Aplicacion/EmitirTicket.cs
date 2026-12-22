@@ -44,6 +44,7 @@ public sealed class EmitirTicket
     private readonly IPagosAutomaticos _pagos;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly LineasDeVenta _lineasDeVenta;
+    private readonly PlasticoEnVentas _plastico;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
@@ -64,6 +65,7 @@ public sealed class EmitirTicket
         IPagosAutomaticos pagos,
         IResolverIvaEmpresa resolverIva,
         LineasDeVenta lineasDeVenta,
+        PlasticoEnVentas plastico,
         ControlBloqueosTercero bloqueos,
         IReloj reloj,
         AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
@@ -84,6 +86,7 @@ public sealed class EmitirTicket
         _pagos = pagos;
         _resolverIva = resolverIva;
         _lineasDeVenta = lineasDeVenta;
+        _plastico = plastico;
         _reloj = reloj;
     }
 
@@ -91,13 +94,15 @@ public sealed class EmitirTicket
     {
         ArgumentNullException.ThrowIfNull(comando);
 
-        if (comando.Lineas is null || comando.Lineas.Count == 0)
+        comando = comando with { Lineas = PlasticoEnVentas.SinImpuesto(comando.Lineas ?? []) };
+        if (comando.Lineas.Count == 0)
         {
             return Resultado.Fallo<FacturaDto>(Error.Validacion("ticket.sin_lineas", "El ticket debe tener al menos una línea."));
         }
 
         // Destinatario opcional: si se indica cliente se congelan sus datos; si no, "cliente de contado".
         var cliente = ClienteFacturado.Contado;
+        ClienteDto? ficha = null;
         string? tipoTercero = null;
         Guid? formaPagoDefectoId = null;
         var recargoEquivalencia = false;
@@ -126,6 +131,7 @@ public sealed class EmitirTicket
 
             cliente = new ClienteFacturado(
                 datos.Id, datos.Nombre, datos.NifFiscal, datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais, datos.ActividadNegocioId);
+            ficha = datos;
             tipoTercero = datos.Tipo;
             formaPagoDefectoId = datos.FormaPagoDefectoId;
             recargoEquivalencia = datos.RecargoEquivalencia;
@@ -164,7 +170,10 @@ public sealed class EmitirTicket
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
         }
 
-        var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, resolucion.Valor, _resolverIva, ct).ConfigureAwait(false);
+        // El precio de estantería ya lleva el impuesto de los envases de plástico: el ticket solo dice cuánto es.
+        var conPlastico = await _plastico.EnFacturaAsync(empresaId, resolucion.Valor, ficha, fecha, aparte: false, ct: ct).ConfigureAwait(false);
+        var lineas = conPlastico.Lineas;
+        var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         var serie = comando.Serie;
         if (string.IsNullOrWhiteSpace(serie))
         {
@@ -180,13 +189,14 @@ public sealed class EmitirTicket
         }
 
         var numeroFactura = new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero);
-        var ticket = Factura.EmitirSimplificada(empresaId, numeroFactura, fecha, cliente, resolucion.Valor, _reloj);
+        var ticket = Factura.EmitirSimplificada(empresaId, numeroFactura, fecha, cliente, lineas, _reloj);
         if (ticket.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(ticket.Error);
         }
 
         ticket.Valor.EstablecerMencionFiscal(mencionFiscal);
+        ticket.Valor.EstablecerMencionPlastico(conPlastico.Mencion);
         ticket.Valor.EstablecerFormaPago(formaPago?.Id, formaPago?.Nombre);
         await CentrosFactura.FijarAsync(empresaId, ticket.Valor, null, _centros, ct).ConfigureAwait(false);
         await RegistroVerifactu.AplicarAsync(empresaId, ticket.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);

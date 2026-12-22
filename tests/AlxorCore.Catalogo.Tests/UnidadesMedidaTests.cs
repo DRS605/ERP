@@ -202,6 +202,7 @@ public class UnidadesMedidaTests
             Alias = "water", Observaciones = "Nota", SeVende = false, SeCompra = false,
             CodigoIvaCompra = "IVA4", SinRecargo = true, VidaUtilDias = 90, DiasMinimosVida = 30, SalidaLotes = OrdenSalidaLote.Antiguedad, MarcaId = Guid.NewGuid(), FabricanteId = Guid.NewGuid(), FactorSuplementario = 0.75m,
             Volumen = 1.9m, UnidadBulto = "caja", MercanciaPeligrosaId = Guid.NewGuid(), AdrNombreTecnico = "etanol", AdrRegimen = RegimenAdr.CantidadLimitada, AdrCantidad = 1.5m, AdrContaminante = true,
+            Plastico = new DatosPlastico(Nucleo.Comun.ClavePlastico.Envase, 0.03m),
         };
 
         var datos = DatosProducto.Desde(dto);

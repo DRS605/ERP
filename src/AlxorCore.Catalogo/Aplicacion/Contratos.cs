@@ -81,7 +81,8 @@ public sealed record ProductoDto(
     TipoComposicion? Composicion = null,
     bool PrecioSegunComponentes = false,
     bool CosteSegunComponentes = false,
-    ReferenciaVendida? DelCliente = null)
+    ReferenciaVendida? DelCliente = null,
+    DatosPlastico? Plastico = null)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -112,7 +113,7 @@ public sealed record ProductoDto(
             p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
             p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario,
             p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante,
-            p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes);
+            p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes, Plastico: p.Plastico);
     }
 }
 
@@ -268,6 +269,9 @@ public interface IConsultaArticulosValorables
     Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default);
 }
 
+/// <summary>Un artículo que lleva plástico: lo que tiene cada unidad base.</summary>
+public sealed record PlasticoDeArticulo(Guid ProductoId, string Nombre, DatosPlastico Plastico);
+
 public interface IConsultaProductos
 {
     Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default);
@@ -281,6 +285,9 @@ public interface IConsultaProductos
 
     /// <summary>Los que son kits de esos artículos, tal como se venden ahora.</summary>
     Task<IReadOnlyDictionary<Guid, KitVendido>> KitsAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+
+    /// <summary>Los que llevan plástico de esos artículos, con sus datos para el impuesto sobre los envases.</summary>
+    Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 
     /// <summary>Artículo con alguna de esas claves de código de barras (véase <see cref="CodigosBarras.Claves"/>); null si ninguno.</summary>
     Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default);

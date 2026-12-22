@@ -121,7 +121,7 @@ export function pestanaDeError(mensaje: string, porDefecto = "datos"): string {
   if (m.includes("iban") || m.includes("mandato") || m.includes("bic") || m.startsWith("cuenta") || m.startsWith("la cuenta") || m.includes("predeterminada para")) return "bancos";
   if (m.includes("dir3") || m.includes("irpf") || m.includes("retención") || m.includes("recargo")
     || m.includes("régimen de iva") || m.includes("intracomunitario") || m.includes("exportación") || m.includes("importación") || m.includes("347")
-    || m.includes("criterio de caja") || m.includes("reagp") || m.includes("tipo de iva")) return "fiscal";
+    || m.includes("criterio de caja") || m.includes("reagp") || m.includes("tipo de iva") || m.includes("plástico")) return "fiscal";
   if (m.includes("código postal") || m.includes("provincia")) return "datos";
   if (m.includes("email") || m.includes("correo") || m.includes("teléfono") || m.includes("móvil") || m.includes("fax") || m.includes("web")) return "contacto";
   if (m.includes("observaciones")) return "notas";

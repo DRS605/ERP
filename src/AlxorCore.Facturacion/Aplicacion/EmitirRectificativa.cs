@@ -39,6 +39,7 @@ public sealed class EmitirRectificativa
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly LineasDeVenta _lineasDeVenta;
+    private readonly PlasticoEnVentas _plastico;
     private readonly IConsultaClientes _clientes;
     private readonly EncolarSalida _encolarSalida;
     private readonly DespacharSalida _despacharSalida;
@@ -59,6 +60,7 @@ public sealed class EmitirRectificativa
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IResolverIvaEmpresa resolverIva,
         LineasDeVenta lineasDeVenta,
+        PlasticoEnVentas plastico,
         IConsultaClientes clientes,
         EncolarSalida encolarSalida,
         DespacharSalida despacharSalida,
@@ -80,6 +82,7 @@ public sealed class EmitirRectificativa
         _unidadDeTrabajo = unidadDeTrabajo;
         _resolverIva = resolverIva;
         _lineasDeVenta = lineasDeVenta;
+        _plastico = plastico;
         _clientes = clientes;
         _encolarSalida = encolarSalida;
         _despacharSalida = despacharSalida;
@@ -92,7 +95,8 @@ public sealed class EmitirRectificativa
     {
         ArgumentNullException.ThrowIfNull(comando);
 
-        if (comando.Lineas is null || comando.Lineas.Count == 0)
+        comando = comando with { Lineas = PlasticoEnVentas.SinImpuesto(comando.Lineas ?? []) };
+        if (comando.Lineas.Count == 0)
         {
             return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.sin_lineas", "La rectificativa debe tener al menos una línea."));
         }
@@ -112,12 +116,8 @@ public sealed class EmitirRectificativa
 
         // La rectificativa corrige la original en sus mismos términos fiscales: lleva recargo de
         // equivalencia si lo llevaba la original o si el cliente está en el régimen según su ficha.
-        var recargoEquivalencia = original.RecargoEquivalencia;
-        if (!recargoEquivalencia && original.ClienteId is { } clienteId)
-        {
-            var ficha = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
-            recargoEquivalencia = ficha?.RecargoEquivalencia ?? false;
-        }
+        var ficha = original.ClienteId is { } clienteId ? await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) : null;
+        var recargoEquivalencia = original.RecargoEquivalencia || ficha?.RecargoEquivalencia == true;
 
         // Una línea sin precio lleva el que le tocaba al cliente el día de la original; corregir el precio es justo a lo que viene.
         var venta = _lineasDeVenta.Venta(original.ClienteId, original.FechaEmision, aMano: false);
@@ -130,7 +130,14 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
         }
 
-        var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, resolucion.Valor, _resolverIva, ct).ConfigureAwait(false);
+        // El impuesto de los envases de plástico, con lo que ahora se factura y como iba en la original: en su línea o dentro del precio.
+        var plasticoOriginal = original.Lineas.Where(l => l.ProductoId is not null && l.Plastico.Count > 0).GroupBy(l => l.ProductoId!.Value).ToDictionary(g => g.Key, g => g.First().Plastico);
+        bool? aparte = original.ImpuestoPlasticoAparte ? true
+            : original.TipoFactura == TipoFactura.Simplificada || original.Lineas.Any(l => PlasticoDocumento.KgRepercutidos(l.Plastico) > 0m) ? false
+            : null;
+        var conPlastico = await _plastico.EnFacturaAsync(empresaId, resolucion.Valor, ficha, original.FechaEmision, aparte, plasticoOriginal, ct).ConfigureAwait(false);
+        var lineasNuevas = conPlastico.Lineas;
+        var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineasNuevas, _resolverIva, ct).ConfigureAwait(false);
         var cliente = new ClienteFacturado(
             original.ClienteId, original.ClienteNombre, original.ClienteNif,
             original.ClienteCalle, original.ClienteCodigoPostal, original.ClientePoblacion, original.ClienteProvincia, original.Pais, original.ActividadNegocioId);
@@ -154,7 +161,7 @@ public sealed class EmitirRectificativa
 
         var numeroFactura = new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero);
         var rectificativa = Factura.EmitirRectificativa(
-            empresaId, numeroFactura, fecha, cliente, resolucion.Valor, porcentajeIrpf, facturaOriginalId, comando.Motivo, _reloj);
+            empresaId, numeroFactura, fecha, cliente, lineasNuevas, porcentajeIrpf, facturaOriginalId, comando.Motivo, _reloj);
         if (rectificativa.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(rectificativa.Error);
@@ -162,6 +169,7 @@ public sealed class EmitirRectificativa
 
         var r = rectificativa.Valor;
         r.EstablecerMencionFiscal(mencionFiscal);
+        r.EstablecerMencionPlastico(conPlastico.Mencion);
         r.EstablecerFormaPago(original.FormaPagoId, original.FormaPagoNombre);
 
         // Ocupa el lugar de la original también en los centros de coste: el mismo si lo tenía para toda ella; si no, el de

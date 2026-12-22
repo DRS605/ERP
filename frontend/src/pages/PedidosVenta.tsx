@@ -46,6 +46,8 @@ interface Pedido {
   facturaIds?: string[];
   /** Si hay algo por facturar: lo entregado sin facturar o, si no hay albaranes, el pedido entero. */
   hayQueFacturar?: boolean;
+  /** El impuesto de los envases de plástico que se añadirá en la factura. */
+  mencionPlastico?: string | null;
 }
 
 function estadoPill(e: string) {
@@ -182,6 +184,7 @@ export function PedidosVenta() {
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
+          {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
           {facturas.length > 0 && (
             <div style={{ marginTop: 14 }}>
               <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Facturas del pedido</div>
@@ -215,7 +218,7 @@ export function PedidosVenta() {
             <option value="">— Selecciona un cliente —</option>
             {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
           </select>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} oferta />
         </Modal>
       )}
       {riesgo.dialogo}

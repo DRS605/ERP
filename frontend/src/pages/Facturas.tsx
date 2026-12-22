@@ -10,6 +10,7 @@ import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { SelectorIva } from "../components/SelectorIva";
 import { etiquetaCorta, impuestosDeVenta, nombreImpuesto, useImpuestos, type Impuesto } from "../lib/impuestos";
+import { cuotaPlastico, kgRepercutidos, type PlasticoDeLinea } from "../lib/plastico";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useCentrosCoste, type ImporteCentro } from "../lib/centrosCoste";
 import { CentrosDocumento, SelectorCentroCoste } from "../components/CentroCoste";
@@ -24,6 +25,9 @@ interface LineaDetalle {
   porcentajeIva: number;
   base: number;
   kit?: KitDeLinea | null; referenciaCliente?: string | null;
+  plastico?: PlasticoDeLinea[] | null;
+  /** La línea del impuesto de los envases de plástico, que pone el servidor. */
+  esImpuestoPlastico?: boolean;
 }
 interface FacturaDetalle extends FacturaResumen {
   fechaOperacion: string;
@@ -36,6 +40,7 @@ interface FacturaDetalle extends FacturaResumen {
   recargoTotal: number;
   lineas: LineaDetalle[];
   mencionFiscal?: string | null;
+  mencionPlastico?: string | null;
   motivoRectificacion?: string | null;
   motivoAnulacion?: string | null;
   rectificaNumero?: string | null;
@@ -64,6 +69,8 @@ interface LineaRect {
   precioUnitario: number;
   descuento: number;
   codigoIva: string;
+  /** Kilos de plástico por los que se le añade el impuesto en cada unidad, si la factura lo lleva aparte. */
+  kgPlastico: number;
 }
 interface Rectificacion { factura: FacturaDetalle; motivo: string; lineas: LineaRect[]; }
 interface MovimientoSaldo { id: string; sentido: string; importe: number; fecha: string; metodo: string | null; }
@@ -227,16 +234,19 @@ export function Facturas() {
   // stock se mueva solo por la diferencia; la original queda rectificada.
   function abrirRectificar() {
     if (!detalle) return;
+    // La línea del impuesto del plástico la vuelve a poner el servidor con lo que quede.
+    const aparte = detalle.lineas.some((l) => l.esImpuestoPlastico);
     setRect({
       factura: detalle,
       motivo: "",
-      lineas: detalle.lineas.map((l) => ({
+      lineas: detalle.lineas.filter((l) => !l.esImpuestoPlastico).map((l) => ({
         productoId: l.productoId ?? null,
         descripcion: l.descripcion,
         cantidad: l.cantidad,
         precioUnitario: l.precioUnitario,
         descuento: l.porcentajeDescuento,
         codigoIva: l.codigoIva || general,
+        kgPlastico: aparte ? kgRepercutidos(l.plastico) : 0,
       })),
     });
     setDetalle(null);
@@ -267,14 +277,20 @@ export function Facturas() {
     cargar();
   }
 
-  const totalRect = useMemo(() => {
-    if (!rect) return 0;
+  const { total: totalRect, plastico: plasticoRect } = useMemo(() => {
     let t = 0;
-    for (const l of rect.lineas) {
-      const b = (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0) * (1 - (Number(l.descuento) || 0) / 100);
-      t += b * (1 + (ivaPorCodigo.get(l.codigoIva)?.porcentaje ?? 0) / 100);
+    const kgPorIva = new Map<string, number>();
+    const masIva = (codigo: string) => 1 + (ivaPorCodigo.get(codigo)?.porcentaje ?? 0) / 100;
+    for (const l of rect?.lineas ?? []) {
+      t += (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0) * (1 - (Number(l.descuento) || 0) / 100) * masIva(l.codigoIva);
+      if (l.kgPlastico) kgPorIva.set(l.codigoIva, (kgPorIva.get(l.codigoIva) ?? 0) + (Number(l.cantidad) || 0) * l.kgPlastico);
     }
-    return Math.round(t * 100) / 100;
+    let plastico = 0;
+    for (const [codigo, kg] of kgPorIva) {
+      plastico += cuotaPlastico(kg);
+      t += cuotaPlastico(kg) * masIva(codigo);
+    }
+    return { total: Math.round(t * 100) / 100, plastico };
   }, [rect, ivaPorCodigo]);
 
   // Se anula la factura vigente ordinaria o un ticket; la rectificativa se corrige con otra rectificativa.
@@ -375,6 +391,7 @@ export function Facturas() {
           {detalle.mencionFiscal && (
             <div className="muted" style={{ marginTop: 12, fontStyle: "italic", fontSize: 13 }}>{detalle.mencionFiscal}</div>
           )}
+          {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
 
           {saldo && (cobros.length > 0 || detalle.estado === "Emitida") && (
             <div style={{ marginTop: 16 }}>
@@ -471,6 +488,7 @@ export function Facturas() {
             </div>
           ))}
           <div style={{ textAlign: "right", marginTop: 12 }}>Base + {nombreImpuesto(rect.lineas.map((l) => l.codigoIva))} corregidos: <strong>{eur(totalRect)}</strong></div>
+          {plasticoRect > 0 && <p className="nota-totales" role="note">Con {eur(plasticoRect)} del impuesto de los envases de plástico, que se calcula con lo que queda.</p>}
         </Modal>
       )}
 

@@ -44,7 +44,10 @@ public sealed record DatosCliente(
     string? Incoterm = null,
     RegimenIvaCliente RegimenIva = RegimenIvaCliente.General,
     bool ExcluirModelo347 = false,
-    string? MotivoCambioLimite = null);
+    string? MotivoCambioLimite = null,
+    bool InformarPlastico = false,
+    RegimenPlastico? ExencionPlastico = null,
+    DateOnly? DeclaracionPlastico = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -172,7 +175,8 @@ public sealed class CrearCliente
             return dir3;
         }
 
-        return cliente.EstablecerFiscal(datos.RegimenIva, datos.ExcluirModelo347);
+        var plastico = cliente.EstablecerImpuestoPlastico(datos.InformarPlastico, datos.ExencionPlastico, datos.DeclaracionPlastico);
+        return plastico.EsFallo ? plastico : cliente.EstablecerFiscal(datos.RegimenIva, datos.ExcluirModelo347);
     }
 }
 

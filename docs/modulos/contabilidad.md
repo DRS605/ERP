@@ -151,6 +151,12 @@ el mismo para contabilizar y para la propuesta.
 - **Albaranes** de venta y de compra: también por líneas y con el tipo del cliente o del proveedor, así que
   usan las mismas cuentas que usará su factura.
 
+## Impuesto de los envases de plástico (A7f)
+
+El que se repercute al vender un envase que fabrica la empresa no es ingreso suyo: va al haber de la `4755` («H.P. acreedora por impuesto
+sobre los envases de plástico»), que se da de alta al usarla. Igual si va dentro del precio: se separa de la venta. El albarán
+contabilizado lo deja para la factura, y la rectificativa asienta la diferencia. El de los envases comprados es más coste de la compra.
+
 ## Reglas de contabilización (cuenta por familia / tipo)
 
 Para lo que no tiene cuenta en su artículo, su familia ni su proveedor. Cada regla fija una cuenta para

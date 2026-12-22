@@ -71,7 +71,7 @@ public static class EndpointsVentas
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var dto = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
+        var dto = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
         return dto is null ? Results.NotFound() : Results.Ok(dto);
     }
 

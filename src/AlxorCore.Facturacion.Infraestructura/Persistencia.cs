@@ -99,6 +99,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.ImporteCentro>(),
                 AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.ImporteCentro>());
         builder.Property(f => f.MencionFiscal).HasColumnName("mencion_fiscal").HasMaxLength(500);
+        builder.Property(f => f.MencionPlastico).HasColumnName("mencion_plastico").HasMaxLength(Factura.LongitudMaximaMencionPlastico);
+        builder.Ignore(f => f.ImpuestoPlasticoAparte);
         builder.Property(f => f.Referencia).HasColumnName("referencia").HasMaxLength(Factura.LongitudMaximaReferencia);
         builder.Property(f => f.Observaciones).HasColumnName("observaciones").HasMaxLength(Factura.LongitudMaximaObservaciones);
         builder.Property(f => f.ComercialId).HasColumnName("comercial_id");
@@ -177,6 +179,9 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.PorcentajeComision).HasColumnName("porcentaje_comision").HasColumnType("numeric(5,2)");
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
+            linea.Property(l => l.EsImpuestoPlastico).HasColumnName("es_impuesto_plastico").HasDefaultValue(false).IsRequired();
+            linea.Property(l => l.Plastico).HasColumnName("plastico").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<PlasticoDeLinea>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<PlasticoDeLinea>());
             linea.Ignore(l => l.MercanciaQueMueve);
             linea.Ignore(l => l.ImporteComision);
             linea.Ignore(l => l.CosteTotal);

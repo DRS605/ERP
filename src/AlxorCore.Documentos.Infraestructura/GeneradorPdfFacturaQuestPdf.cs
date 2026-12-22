@@ -208,7 +208,8 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         foreach (var linea in factura.Lineas)
                         {
                             PlantillaImpreso.EscribirDescripcion(tabla.Cell().PaddingVertical(2), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
-                            tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
+                            // Los kilos de plástico se declaran con tres decimales.
+                            tabla.Cell().PaddingVertical(2).AlignRight().Text(linea.EsImpuestoPlastico ? linea.Cantidad.EnEspanol() : Redondeo.Formatear(linea.Cantidad));
                             tabla.Cell().PaddingVertical(2).AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
                             if (hayDescuentos)
                             {
@@ -311,6 +312,12 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     {
                         col.Item().PaddingTop(12).BorderTop(0.75f).BorderColor(Colors.Grey.Lighten1).PaddingTop(6)
                             .Text(factura.MencionFiscal).FontSize(8).Italic();
+                    }
+
+                    // Lo que la ley del impuesto sobre los envases de plástico manda decir (art. 82.9).
+                    if (!string.IsNullOrWhiteSpace(factura.MencionPlastico))
+                    {
+                        col.Item().PaddingTop(string.IsNullOrWhiteSpace(factura.MencionFiscal) ? 12 : 4).Text(factura.MencionPlastico).FontSize(8).Italic();
                     }
 
                     var qr = GenerarQr(factura, emisor);
@@ -424,6 +431,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     if (!string.IsNullOrWhiteSpace(factura.MencionFiscal))
                     {
                         col.Item().PaddingTop(3).AlignCenter().Text(factura.MencionFiscal).FontSize(7).Italic();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(factura.MencionPlastico))
+                    {
+                        col.Item().PaddingTop(3).AlignCenter().Text(factura.MencionPlastico).FontSize(7).Italic();
                     }
 
                     // QR de cotejo (no en el SII) y, solo en VERI*FACTU, la leyenda; 30 mm, el mínimo que fija la Orden.

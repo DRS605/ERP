@@ -2,6 +2,7 @@ import type { FilaComponente, ReglasComposicion, TipoComposicion } from "./compo
 import type { CaracteristicaEfectiva } from "./caracteristicas";
 import type { ValoresFamilia } from "./familias";
 import type { RegimenAdr } from "./peligrosas";
+import type { ClavePlastico, DatosPlastico, RegimenPlastico } from "./plastico";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
@@ -128,6 +129,8 @@ export interface Articulo {
   /** Litros o kilos de mercancía peligrosa por unidad base. Null = los que se calculen. */
   adrCantidad?: number | null;
   adrContaminante?: boolean;
+  /** El plástico de una unidad base, para el impuesto de los envases. Null = no lleva. */
+  plastico?: DatosPlastico | null;
   codigoBarras: string | null;
   marca: string | null;
   fabricante: string | null;
@@ -245,6 +248,13 @@ export interface FormularioArticulo {
   adrRegimen: RegimenAdr;
   adrCantidad: string;
   adrContaminante: boolean;
+  /** Vacía = no lleva plástico que declarar. */
+  plasticoClave: ClavePlastico | "";
+  plasticoKg: string;
+  plasticoReciclado: string;
+  plasticoCertificado: string;
+  plasticoRegimen: RegimenPlastico;
+  plasticoFabricado: boolean;
   codigosBarras: FilaCodigo[];
   marca: string;
   fabricante: string;
@@ -281,6 +291,7 @@ export function formularioVacio(): FormularioArticulo {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
     seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "", factorSuplementario: "",
     volumen: "", unidadBulto: "", mercanciaPeligrosaId: "", adrNombreTecnico: "", adrRegimen: "Completo", adrCantidad: "", adrContaminante: false,
+    plasticoClave: "", plasticoKg: "", plasticoReciclado: "", plasticoCertificado: "", plasticoRegimen: "Sujeto", plasticoFabricado: false,
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
     stockInicial: "", loteInicial: "", caducidadInicial: "", stockMinimo: "", stockMaximo: "",
     stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [], reglas: SIN_REGLAS,
@@ -299,6 +310,8 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", factorSuplementario: txt(a.factorSuplementario), marca: a.marca ?? "",
     volumen: txt(a.volumen), unidadBulto: a.unidadBulto ?? "", mercanciaPeligrosaId: a.mercanciaPeligrosaId ?? "", adrNombreTecnico: a.adrNombreTecnico ?? "", adrRegimen: a.adrRegimen ?? "Completo",
     adrCantidad: txt(a.adrCantidad), adrContaminante: !!a.adrContaminante,
+    plasticoClave: a.plastico?.clave ?? "", plasticoKg: txt(a.plastico?.kg), plasticoReciclado: txtSinCero(a.plastico?.kgReciclado), plasticoCertificado: a.plastico?.certificado ?? "",
+    plasticoRegimen: a.plastico?.regimen ?? "Sujeto", plasticoFabricado: !!a.plastico?.fabricado,
     codigosBarras: (a.codigosBarras ?? []).map((c) => ({ clave: nuevaClave(), codigo: c.codigo, unidad: c.unidad ?? "", principal: c.principal, interno: c.tipo === "Interno" })),
     fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", vidaUtilDias: txt(a.vidaUtilDias), diasMinimosVida: txt(a.diasMinimosVida),
     salidaLotes: a.salidaLotes ?? "Caducidad", stockInicial: "", loteInicial: "", caducidadInicial: "",
@@ -476,6 +489,19 @@ function cuerpoAdr(f: FormularioArticulo) {
   };
 }
 
+/** El plástico que lleva; un servicio, ninguno. */
+function cuerpoPlastico(f: FormularioArticulo): DatosPlastico | null {
+  if (f.clase === "Servicio" || !f.plasticoClave) return null;
+  return {
+    clave: f.plasticoClave,
+    kg: numero(f.plasticoKg, "Kilos de plástico", "unidades", { negativo: false }) ?? 0,
+    kgReciclado: numero(f.plasticoReciclado, "Plástico reciclado", "unidades", { negativo: false }) ?? 0,
+    regimen: f.plasticoRegimen,
+    certificado: f.plasticoCertificado.trim() || null,
+    fabricado: f.plasticoFabricado,
+  };
+}
+
 /** Cuerpo de alta o modificación de la ficha (lo que va a POST/PUT /productos). */
 export function cuerpoArticulo(f: FormularioArticulo) {
   if (!f.nombre.trim()) throw new ErrorArticulo("El nombre del artículo es obligatorio.", "datos");
@@ -515,6 +541,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     factorSuplementario: f.codigoIntrastat.trim() ? numero(f.factorSuplementario, "Unidades suplementarias", "unidades") : null,
     volumen: numero(f.volumen, "Volumen", "unidades"),
     ...cuerpoAdr(f),
+    plastico: cuerpoPlastico(f),
     codigosBarras: cuerpoCodigos(f),
     marca: f.marca.trim() || null,
     fabricante: f.fabricante.trim() || null,
@@ -572,7 +599,7 @@ export function sinIva(pvp: number, porcentaje: number): number {
 export function pestanaArticulo(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/componente|composición|\bkit\b|merma/.test(m)) return "composicion";
-  if (/peligrosa|\bun \d{4}\b/.test(m)) return "unidades";
+  if (/peligrosa|plástico|exento|\bun \d{4}\b/.test(m)) return "unidades";
   if (/stock inicial|vida útil|días mínimos|lote/.test(m)) return "almacen";
   if (/tipo de iva|recargo/.test(m)) return "fiscal";
   if (/código de barras|dígito de control|unidad/.test(m)) return "unidades";

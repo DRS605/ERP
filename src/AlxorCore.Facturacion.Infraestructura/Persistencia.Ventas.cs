@@ -128,6 +128,7 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.Property(a => a.FechaLlegada).HasColumnName("fecha_llegada");
         builder.Property(a => a.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(a => a.Observaciones).HasColumnName("observaciones").HasMaxLength(AlbaranVenta.LongitudMaximaObservaciones);
+        builder.Property(a => a.MencionPlastico).HasColumnName("mencion_plastico").HasMaxLength(Factura.LongitudMaximaMencionPlastico);
 
         builder.OwnsMany(a => a.Lineas, linea =>
         {
@@ -142,6 +143,8 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
+            linea.Property(l => l.Plastico).HasColumnName("plastico").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+                .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<PlasticoDeLinea>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<PlasticoDeLinea>());
             linea.Ignore(l => l.Mercancia);
         });
 

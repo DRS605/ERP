@@ -1242,7 +1242,7 @@
           ${f.recargoTotal?`<div class="doc-tot"><span class="muted">Recargo eq.</span><span>${eur(f.recargoTotal)}</span></div>`:""}
           ${f.retencionIrpf?`<div class="doc-tot"><span class="muted">Retención IRPF (${f.porcentajeIrpf}%)</span><span>−${eur(f.retencionIrpf)}</span></div>`:""}
           <div class="doc-tot grand"><span>Total</span><span>${eur(f.total)}</span></div>
-        </div>${facCobrosHtml(f,saldo)}${vf}${await cpDetalleHtml("factura", f.id)}
+        </div>${mencionesDocHtml(f)}${facCobrosHtml(f,saldo)}${vf}${await cpDetalleHtml("factura", f.id)}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
           <button class="btn small ghost" onclick="abrirPdfFactura('${f.id}')">Ver PDF</button>
           <button class="btn small ghost" onclick="abrirXml('${f.id}')">Registro XML</button>
@@ -2338,7 +2338,7 @@
       const icono=e.logoPng?`<img src="data:image/png;base64,${e.logoPng}" style="max-height:52px;max-width:62%"/>`:EMBLEMA_CESTA;
       const lineas=(f.lineas||[]).map(l=>{ const pct=l.porcentajeIva||0; const pFinalU=l.precioUnitario*(1+pct/100); const lineaFinal=(l.base+l.cuotaIva);
         return `<div class="it"><div class="row"><span class="b">${escTk(l.descripcion)}</span><span class="b">${eur(lineaFinal)}</span></div><div class="row s"><span>${numCant(l.cantidad)} × ${eur(pFinalU)}${l.porcentajeDescuento?` · dto. ${numCant(l.porcentajeDescuento)} %`:""}</span><span>${esIgic(l.codigoIva)?"IGIC":"IVA"} ${numCant(pct)} %</span></div>${l.referenciaCliente?`<div class="s">Su ref.: ${escTk(l.referenciaCliente)}</div>`:""}${l.kit?.desglosar?lineasKit(l).map(t=>`<div class="s">${t}</div>`).join(""):""}</div>`; }).join("");
-      const mencion=f.mencionFiscal?`<div class="s" style="margin-top:6px;font-style:italic">${escTk(f.mencionFiscal)}</div>`:"";
+      const mencion=[f.mencionFiscal,f.mencionPlastico].filter(Boolean).map(m=>`<div class="s" style="margin-top:6px;font-style:italic">${escTk(m)}</div>`).join("");
       const pie=(e.textoPie&&e.textoPie.trim())?escTk(e.textoPie):"Gracias por su compra";
       const fecha=fdate(f.fechaEmision);
       const cab=[e.nif?("NIF "+escTk(e.nif)):"",dir?escTk(dir):""].filter(Boolean).join(" · ");
@@ -4194,7 +4194,7 @@
       const fac=facturas.filter(Boolean).map(f=>`<tr><td><strong>${f.numeroCompleto}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="num">${eur(f.total)}</td><td class="right">${f.estado==="Anulada"?'<span class="pill neg">Anulada</span>':''} <button class="btn small ghost" title="Descargar PDF" onclick="abrirPdfFactura('${f.id}')">PDF</button></td></tr>`).join("");
       const alb=(albaranes||[]).map(a=>`<tr><td><strong>${a.numeroCompleto}</strong></td><td class="muted">${fdate(a.fecha)}</td><td class="muted">${a.lineas.length} línea(s)</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" title="Descargar PDF" onclick="albaranVentaPdf('${a.id}')">PDF</button> <button class="btn small ghost" title="Enviar por correo" onclick="albaranVentaEmail('${a.id}')">✉</button> <button class="btn small ghost" title="Carta de porte de este albarán" onclick="cartaPorteDeAlbaran('${a.id}')">Carta de porte</button></td></tr>`).join("");
       abrir("Pedido de venta "+p.numeroCompleto,`<p class="muted" style="margin:0 0 10px">${p.clienteNombre} · ${estadoPillPV(p.estado)} · Total <strong>${eur(p.total)}</strong> <button class="btn small ghost" onclick="pedidoVentaPdf('${p.id}')">PDF del pedido</button></p>
-        <table><thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">Servido</th><th class="num">Facturado</th><th class="num">Base</th></tr></thead><tbody>${lin}</tbody></table>
+        <table><thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">Servido</th><th class="num">Facturado</th><th class="num">Base</th></tr></thead><tbody>${lin}</tbody></table>${mencionesDocHtml(p)}
         <label style="margin-top:14px">Albaranes de entrega</label>
         ${alb?`<table><thead><tr><th>Número</th><th>Fecha</th><th>Líneas</th><th></th></tr></thead><tbody>${alb}</tbody></table>`:'<p class="muted">Sin albaranes todavía.</p>'}
         <label style="margin-top:14px">Facturas</label>
@@ -7207,7 +7207,7 @@
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
       const hoy=hoyIso();
       _facLineas = (src&&src.lineas&&src.lineas.length)
-        ? src.lineas.map(facLineaDe)
+        ? sinImpuestoPlastico(src.lineas).map(facLineaDe)
         : [{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}];
       _facCargos=[]; _facObsPropuesta=""; _facFecha=null;
       abrir(src?"Nueva factura (copia)":"Nueva factura",`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_cli_resumen" class="muted" style="font-size:13px"></div><div id="f_total" style="font-weight:650;text-align:right"></div></div>`+tabs([
@@ -7266,6 +7266,13 @@
     let _facLineas=[];
     let _facProdMap={},_facProdOpts="";
     // Línea de un documento que se copia o se cambia: sus precios son los que se pusieron.
+    // Redondea a dos decimales como el servidor: la mitad hacia arriba, sin el ruido de los decimales binarios.
+    const red2=n=>Math.sign(n)*Math.round(Number((Math.abs(n)*100).toPrecision(14)))/100;
+    // Impuesto de los envases de plástico que fabrica la empresa: 0,45 € por kilo no reciclado, con los kilos a tres decimales. Su línea
+    // la pone el servidor al emitir: al copiar o rectificar una factura se quita la que traía.
+    const cuotaPlastico=kg=>red2(Math.round(Number((kg*1000).toPrecision(14)))/1000*0.45);
+    const sinImpuestoPlastico=ls=>(ls||[]).filter(l=>!l.esImpuestoPlastico);
+    const mencionesDocHtml=d=>[d.mencionFiscal,d.mencionPlastico].filter(Boolean).map(m=>`<p style="margin:12px 0 0;font-size:13px;font-style:italic">${escTk(m)}</p>`).join("");
     const facLineaDe=l=>({productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1,aMano:true});
     // Cada línea con artículo lleva el precio y el descuento que le tocan al cliente ese día por esa cantidad, salvo los que se
     // ponen a mano (si su tarifa lo permite) y los que ya tenía el documento que se cambia. Se vuelven a pedir al cambiar el
@@ -7378,22 +7385,27 @@
       // Recargo de equivalencia: solo entregas de bienes con IVA (ni servicios, ni líneas exentas, ni artículos sin recargo en su ficha).
       const conRec=!!(document.getElementById("f_recargo")||{}).checked;
       const reg=facRegimenCli(); const claveIva=k=>(reg&&ivaPct(k)>0)?"REG":k; const pctIva=k=>claveIva(k)==="REG"?0:ivaPct(k);
-      _facLineas.forEach((l,i)=>{ const ing=(l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100)); neto+=ing; base+=ing; const pIva=pctIva(l.iva); const cuota=ing*pIva/100; iva+=cuota;
-        const prod=l.productoId?_facProdMap[l.productoId]:null; if(conRec&&pIva>0&&!(prod&&(prod.tipo==="Servicio"||prod.sinRecargo))) rec+=ing*recargoPct(l.iva)/100;
-        const kb=claveIva(l.iva); buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=ing; buckets[kb].cuota+=cuota;
+      const plasticos={}, esFactura=!!document.getElementById("f_cargos");
+      _facLineas.forEach((l,i)=>{ const ing=red2((l.cantidad||0)*(l.precio||0)*(1-((l.dto||0)/100))); neto+=ing; base+=ing; const pIva=pctIva(l.iva); const cuota=red2(ing*pIva/100); iva+=cuota;
+        const prod=l.productoId?_facProdMap[l.productoId]:null, suRec=conRec&&pIva>0&&!(prod&&(prod.tipo==="Servicio"||prod.sinRecargo))?recargoPct(l.iva):0; rec+=red2(ing*suRec/100);
+        const kb=claveIva(l.iva); if(prod&&l.tarifa&&l.tarifa.kgPlastico){ const g=plasticos[kb+"|"+suRec]=plasticos[kb+"|"+suRec]||{kb,pIva,suRec,kg:0}; g.kg+=(l.cantidad||0)*l.tarifa.kgPlastico; }
+         buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=ing; buckets[kb].cuota+=cuota;
         const pc=(l.productoId&&_facProdMap[l.productoId])?(_facProdMap[l.productoId].precioCompra||0):0;
         coste+=pc*(l.cantidad||0);
         const sp=document.getElementById("fac_m_"+i);
         if(sp){ if(l.productoId&&pc>0){ const m=ing-pc*(l.cantidad||0); const pct=ing>0?Math.round(m/ing*1000)/10:null; sp.innerHTML=`<span style="color:${facColorMargen(m,pct)}">${eur(m)}${pct!=null?` · ${numCant(pct)}%`:''}</span>`; } else sp.innerHTML='<span class="muted">—</span>'; } });
-      if(document.getElementById("f_cargos")) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=c.pct?(c.valor/100*neto):c.valor; if(c.abono) imp=-imp; base+=imp; const pIva=pctIva(c.iva); const cuota=imp*pIva/100; iva+=cuota; const kb=claveIva(c.iva); buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=imp; buckets[kb].cuota+=cuota; if(conRec&&pIva>0) rec+=imp*recargoPct(c.iva)/100; });
+      // El impuesto del plástico lo añade la factura; en un presupuesto o un pedido solo se avisa.
+      let plastico=0;
+      Object.values(plasticos).forEach(g=>{ const cuota=cuotaPlastico(g.kg); plastico+=cuota; if(!esFactura) return; const ivaSuyo=red2(cuota*g.pIva/100); base+=cuota; iva+=ivaSuyo; rec+=red2(cuota*g.suRec/100); buckets[g.kb].base+=cuota; buckets[g.kb].cuota+=ivaSuyo; });
+      if(esFactura) (_facCargos||[]).forEach(c=>{ if(!(c.valor>0))return; let imp=red2(c.pct?(c.valor/100*neto):c.valor); if(c.abono) imp=-imp; base+=imp; const pIva=pctIva(c.iva); const cuota=red2(imp*pIva/100); iva+=cuota; const kb=claveIva(c.iva); buckets[kb]=buckets[kb]||{base:0,cuota:0,pct:pIva}; buckets[kb].base+=imp; buckets[kb].cuota+=cuota; if(conRec&&pIva>0) rec+=red2(imp*recargoPct(c.iva)/100); });
       const irpf=Number((document.getElementById("f_irpf")||{}).value)||0;
-      const ret=Math.round(base*irpf)/100;
-      rec=Math.round(rec*100)/100;
+      base=red2(base); iva=red2(iva); rec=red2(rec);
+      const ret=red2(base*irpf/100);
       const totalDoc=base+iva+rec-ret;
       const margen=neto-coste, mpct=neto>0?Math.round(margen/neto*1000)/10:null;
       const mTxt=coste>0?` · <span style="color:${facColorMargen(margen,mpct)}">Margen ${eur(margen)}${mpct!=null?` (${numCant(mpct)}%)`:''}</span>`:'';
       const conBase=Object.keys(buckets).filter(k=>Math.abs(buckets[k].base)>0.0001); const impuesto=nombreImpuesto(conBase);
-      el.innerHTML=`Base ${eur(base)} · ${impuesto} ${eur(iva)}${rec>0?` · Recargo ${eur(rec)}`:''}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}`;
+      el.innerHTML=`Base ${eur(base)} · ${impuesto} ${eur(iva)}${rec>0?` · Recargo ${eur(rec)}`:''}${ret>0?` · IRPF −${eur(ret)}`:''} · Total ${eur(totalDoc)}${mTxt}${plastico>0?`<div style="font-weight:400;font-size:12.5px">${esFactura?"La base incluye":"En la factura se añaden"} ${eur(plastico)} del impuesto de los envases de plástico</div>`:''}`;
       const tt=document.getElementById("f_totales");
       if(tt){ const filas=conBase.map(k=>`<tr><td>Base ${k==="REG"?REGIMEN_IVA_TXT[reg]:(buckets[k].pct?ivaCorto(impuestoDe(k)):'exenta')}</td><td class="num">${eur(buckets[k].base)}</td><td class="num muted">${esIgic(k)?"IGIC":"IVA"} ${eur(buckets[k].cuota)}</td></tr>`).join("");
         const fecha=(document.getElementById("f_fecha")||{}).value; const dias=Number((document.getElementById("f_venc")||{}).value)||0;
@@ -7417,8 +7429,9 @@
     // stock se mueva solo por la diferencia) y se corrigen cantidades, precios, descuentos o IVA.
     let _rcLineas=[];
     async function modalRectificar(id){ const [f]=await Promise.all([api("/facturas/"+id),cargarImpuestos()]);
-      _rcLineas=(f.lineas&&f.lineas.length?f.lineas:[{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:ivaGeneral()}])
-        .map(l=>({productoId:l.productoId||null,descripcion:l.descripcion||"",cantidad:l.cantidad,precio:l.precioUnitario,dto:l.porcentajeDescuento||0,iva:l.codigoIva||ivaGeneral()}));
+      const aparte=(f.lineas||[]).some(l=>l.esImpuestoPlastico), suyas=sinImpuestoPlastico(f.lineas), kgDe=l=>aparte?(l.plastico||[]).filter(p=>p.fabricado&&p.regimen==="Sujeto").reduce((s,p)=>s+p.kgNoReciclado,0):0;
+      _rcLineas=(suyas.length?suyas:[{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:ivaGeneral()}])
+        .map(l=>({productoId:l.productoId||null,descripcion:l.descripcion||"",cantidad:l.cantidad,precio:l.precioUnitario,dto:l.porcentajeDescuento||0,iva:l.codigoIva||ivaGeneral(),kgPlastico:kgDe(l)}));
       abrir(`Rectificar ${f.numeroCompleto}`,`<p style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa (R1)</strong> para ${cpEscapar(f.clienteNombre)} que sustituye a esta: su propia numeración, encadenada en VeriFactu, contabiliza solo la diferencia y hereda los plazos y los cobros. La original quedará <em>rectificada</em>.</p>
         <label>Motivo de la rectificación</label><input id="rc_motivo"/>
         <label style="margin-top:16px">Líneas corregidas</label>
@@ -7438,7 +7451,9 @@
     </div>`).join(""); }
     function rcQuitar(i){ if(_rcLineas.length<=1)return; _rcLineas.splice(i,1); document.getElementById("rc_lineas").innerHTML=rcLineasHtml(); rcTotal(); }
     function rcTotal(){ let base=0,iva=0; for(const l of _rcLineas){ const b=(Number(l.cantidad)||0)*(Number(l.precio)||0)*(1-(Number(l.dto)||0)/100); base+=b; iva+=b*ivaPct(l.iva)/100; }
-      const el=document.getElementById("rc_total"); if(el) el.textContent="Total corregido (sin recargo ni retención): "+eur(Math.round((base+iva)*100)/100); }
+      const kg={}; let plastico=0; _rcLineas.forEach(l=>{ if(l.kgPlastico) kg[l.iva]=(kg[l.iva]||0)+(Number(l.cantidad)||0)*l.kgPlastico; });
+      Object.keys(kg).forEach(k=>{ const c=cuotaPlastico(kg[k]); plastico+=c; base+=c; iva+=c*ivaPct(k)/100; });
+      const el=document.getElementById("rc_total"); if(el) el.textContent="Total corregido (sin recargo ni retención): "+eur(Math.round((base+iva)*100)/100)+(plastico>0?`, con ${eur(plastico)} del impuesto de los envases de plástico`:""); }
     function modalAnular(id,numero){
       abrir(`Anular ${numero}`,`<p style="margin:0 0 10px">La factura <strong>no se borra</strong> (ley antifraude): pasará a <em>Anulada</em> con un <strong>registro de anulación</strong> encadenado. Se revierte su asiento, la mercancía vuelve al almacén y sale de la cartera.</p>
         <p style="margin:0 0 14px">Si tiene cobros, deshazlos antes desde la ficha de la factura. Para corregir importes usa mejor una <em>rectificativa</em>.</p>

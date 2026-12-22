@@ -36,6 +36,14 @@ describe("EditorLineasVenta (cálculo)", () => {
     expect(t.iva).toBeCloseTo(3.78);
     expect(t.total).toBeCloseTo(21.78);
   });
+  it("redondea línea a línea, como el servidor al guardar", () => {
+    const linea = { productoId: "", descripcion: "x", cantidad: 1, precioUnitario: 0.16, descuento: 4, codigoIva: "IVA21" };
+    // 0,1536 son 0,15 de base y 0,03 de IVA cada una: 0,18, no 0,19.
+    expect(totalesLineas([linea], IMPUESTOS)).toMatchObject({ base: 0.15, iva: 0.03, total: 0.18 });
+    expect(totalesLineas([linea, linea, linea], IMPUESTOS)).toMatchObject({ base: 0.45, iva: 0.09, total: 0.54 });
+    // 1,005 no es exacto en binario: aun así, la mitad va hacia arriba.
+    expect(totalesLineas([{ ...linea, precioUnitario: 1.005, descuento: 0, cantidad: 1 }], IMPUESTOS).base).toBe(1.01);
+  });
   it("con régimen especial las líneas sujetas van con el IVA del régimen y las exentas se quedan", () => {
     const impuestos = [...IMPUESTOS, { codigo: "IVA0", nombre: "Exento", porcentaje: 0 }];
     const intra = { codigo: "INTRA", nombre: "Entrega intracomunitaria exenta", porcentaje: 0 };

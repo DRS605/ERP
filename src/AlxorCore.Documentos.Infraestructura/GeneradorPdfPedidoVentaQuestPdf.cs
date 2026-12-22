@@ -83,6 +83,11 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                         totales.Item().Text($"TOTAL (base): {Redondeo.Formatear(pedido.Total)} €").Bold().FontSize(13).FontColor(color);
                     });
 
+                    if (!string.IsNullOrWhiteSpace(pedido.MencionPlastico))
+                    {
+                        col.Item().PaddingTop(12).Text(pedido.MencionPlastico).FontSize(8).Italic();
+                    }
+
                     col.Item().PaddingTop(24).Text("Confirmación de pedido. Los importes son base imponible; el IVA se aplicará en la factura.")
                         .FontSize(8).FontColor(Colors.Grey.Darken1);
                 });

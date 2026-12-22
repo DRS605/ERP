@@ -234,8 +234,27 @@ public static class GeneradorXmlFacturae
 
         EscribirTotales(w, factura);
         EscribirLineas(w, factura);
+        EscribirMenciones(w, factura);
 
         w.WriteEndElement(); // Invoice
+    }
+
+    /// <summary>Las menciones de la ley: por qué no lleva IVA y las del impuesto de los envases de plástico. Cada una tiene como mucho 250 caracteres.</summary>
+    private static void EscribirMenciones(XmlWriter w, FacturaDto factura)
+    {
+        var trozos = new[] { factura.MencionFiscal, factura.MencionPlastico }.Where(m => !string.IsNullOrWhiteSpace(m)).SelectMany(m => m!.Chunk(250)).Select(c => new string(c)).ToList();
+        if (trozos.Count == 0)
+        {
+            return;
+        }
+
+        Ini(w, "LegalLiterals");
+        foreach (var trozo in trozos)
+        {
+            El(w, "LegalReference", trozo);
+        }
+
+        w.WriteEndElement();
     }
 
     private static void EscribirTotales(XmlWriter w, FacturaDto factura)
@@ -264,7 +283,7 @@ public static class GeneradorXmlFacturae
             Ini(w, "InvoiceLine");
             El(w, "ItemDescription", Recorta(l.Descripcion, 2500));
             El(w, "Quantity", Cant(l.Cantidad));
-            El(w, "UnitOfMeasure", "01"); // 01 = unidades
+            El(w, "UnitOfMeasure", l.EsImpuestoPlastico ? "03" : "01"); // 01 = unidades, 03 = kilogramos
             El(w, "UnitPriceWithoutTax", Precio(l.PrecioUnitario));
             El(w, "TotalCost", Dec(totalCoste));
 

@@ -21,6 +21,7 @@ namespace AlxorCore.Catalogo.Aplicacion;
 /// <param name="Volumen">Lo que ocupa una unidad base, en dm³. Null = lo que salga de sus medidas.</param>
 /// <param name="UnidadBulto">Unidad en la que se transporta: una de cada es un bulto. Null = la de venta.</param>
 /// <param name="MercanciaPeligrosaId">Su entrada en la lista del ADR, con lo que añade el artículo (véase <see cref="DatosAdrArticulo"/>). Null = no es mercancía peligrosa.</param>
+/// <param name="Plastico">El plástico que lleva una unidad base, para el impuesto sobre los envases. Null = ninguno que declarar.</param>
 public sealed record DatosProducto(
     string Nombre,
     decimal PrecioUnitario,
@@ -76,7 +77,8 @@ public sealed record DatosProducto(
     string? AdrNombreTecnico = null,
     RegimenAdr? AdrRegimen = null,
     decimal? AdrCantidad = null,
-    bool AdrContaminante = false)
+    bool AdrContaminante = false,
+    DatosPlastico? Plastico = null)
 {
     /// <summary>Cómo se llevan sus lotes, con el valor de siempre en lo que falte.</summary>
     internal ReglasLote ReglasLote => new(VidaUtilDias, DiasMinimosVida, SalidaLotes ?? OrdenSalidaLote.Caducidad);
@@ -98,7 +100,8 @@ public sealed record DatosProducto(
             p.CodigosBarras?.Select(c => new DatosCodigoBarras(c.Codigo, c.Unidad, c.Principal, c.Tipo)).ToList(),
             p.CodigoIvaCompra, p.SinRecargo, VidaUtilDias: p.VidaUtilDias, DiasMinimosVida: p.DiasMinimosVida, SalidaLotes: p.SalidaLotes,
             MarcaId: p.MarcaId, FabricanteId: p.FabricanteId, FactorSuplementario: p.FactorSuplementario, Volumen: p.Volumen, UnidadBulto: p.UnidadBulto,
-            MercanciaPeligrosaId: p.MercanciaPeligrosaId, AdrNombreTecnico: p.AdrNombreTecnico, AdrRegimen: p.AdrRegimen, AdrCantidad: p.AdrCantidad, AdrContaminante: p.AdrContaminante);
+            MercanciaPeligrosaId: p.MercanciaPeligrosaId, AdrNombreTecnico: p.AdrNombreTecnico, AdrRegimen: p.AdrRegimen, AdrCantidad: p.AdrCantidad, AdrContaminante: p.AdrContaminante,
+            Plastico: p.Plastico);
     }
 }
 
@@ -230,6 +233,12 @@ public sealed class CrearProducto
         if (transporte.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(transporte.Error);
+        }
+
+        var plastico = producto.Valor.EstablecerPlastico(datos.Plastico);
+        if (plastico.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(plastico.Error);
         }
 
         var codigosBarras = producto.Valor.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
@@ -364,7 +373,7 @@ public sealed class ActualizarProducto
         var tipoAnterior = producto.Tipo;
         var (familiaAnterior, marcaAnterior, fabricanteAnterior) = (producto.FamiliaId, producto.MarcaId, producto.FabricanteId);
         var exteriorAnterior = (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen);
-        var adrAnterior = producto.Adr;
+        var (adrAnterior, plasticoAnterior) = (producto.Adr, producto.Plastico);
         var unidadesAnteriores = producto.Unidades.ToDictionary(u => u.Unidad, u => u.Factor, StringComparer.OrdinalIgnoreCase);
         var tipo = datos.Tipo!.Value;
 
@@ -419,6 +428,12 @@ public sealed class ActualizarProducto
             return Resultado.Fallo<ProductoDto>(transporte.Error);
         }
 
+        var plastico = producto.EstablecerPlastico(datos.Plastico);
+        if (plastico.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(plastico.Error);
+        }
+
         var codigosBarras = producto.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
         if (codigosBarras.EsCorrecto)
         {
@@ -436,10 +451,11 @@ public sealed class ActualizarProducto
             _historico.Agregar(HistoricoPrecio.Registrar(producto.GrupoId, producto.Id, producto.PrecioUnitario, producto.PrecioCompra, _reloj.AhoraUtc));
         }
 
-        // Las variantes van con su plantilla: las que tenían su misma familia, marca, fabricante, datos de comercio exterior o de mercancía
-        // peligrosa cambian con ella.
+        // Las variantes van con su plantilla: las que tenían su misma familia, marca, fabricante, datos de comercio exterior, de mercancía
+        // peligrosa o de plástico cambian con ella.
         if (producto.EsPlantilla && ((producto.FamiliaId, producto.MarcaId, producto.FabricanteId) != (familiaAnterior, marcaAnterior, fabricanteAnterior)
-            || (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen) != exteriorAnterior || producto.Adr != adrAnterior))
+            || (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen) != exteriorAnterior
+                || producto.Adr != adrAnterior || producto.Plastico != plasticoAnterior))
         {
             foreach (var variante in await _productos.VariantesDeAsync(producto.Id, ct).ConfigureAwait(false))
             {
@@ -466,6 +482,11 @@ public sealed class ActualizarProducto
                 if (variante.Adr == adrAnterior)
                 {
                     _ = variante.EstablecerAdr(producto.Adr);
+                }
+
+                if (variante.Plastico == plasticoAnterior)
+                {
+                    _ = variante.EstablecerPlastico(producto.Plastico);
                 }
             }
         }

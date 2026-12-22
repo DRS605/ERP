@@ -326,16 +326,25 @@ public sealed class PosterDocumento
     /// </summary>
     private async Task<(List<Parte> Partes, decimal Reconocida)> RepartirAsync(DocumentoPendiente doc, CancellationToken ct)
     {
-        var lineas = doc.Lineas.Count > 0 ? doc.Lineas : [new LineaContabilizable(doc.ProductoId, doc.BaseImponible, doc.BaseReconocidaPendiente)];
-        var reconocida = lineas.Sum(Reconocida);
+        var todas = doc.Lineas.Count > 0 ? doc.Lineas : [new LineaContabilizable(doc.ProductoId, doc.BaseImponible, doc.BaseReconocidaPendiente)];
+        var reconocida = todas.Sum(Reconocida);
+
+        // El impuesto de los envases de plástico que se repercute no es ingreso: se debe a Hacienda (consulta 1 del BOICAC 133).
+        var impuesto = todas.Where(l => l.Impuesto).ToList();
+        var delImpuesto = impuesto.Sum(l => l.Base - Reconocida(l));
+        var baseImponible = doc.BaseImponible - impuesto.Sum(l => l.Base);
+        var reconocidaPropia = reconocida - impuesto.Sum(Reconocida);
+        List<Parte> partesImpuesto = delImpuesto == 0m ? []
+            : [new Parte(new CuentaResuelta(PlanBasico.CuentaImpuestoPlastico, OrigenCuenta.Generica, "Impuesto repercutido de los envases de plástico", PlanBasico.NombreImpuestoPlastico)) { Importe = delImpuesto }];
+        IReadOnlyList<LineaContabilizable> lineas = todas.Where(l => !l.Impuesto).ToList();
         if (doc.CuentaManual && doc.CuentaResultado is { } fijada)
         {
             var unica = new Parte(new CuentaResuelta(fijada, OrigenCuenta.Documento, "Fijada en este documento", doc.TerceroNombre))
             {
-                Base = doc.BaseImponible,
-                Importe = doc.BaseImponible - reconocida,
+                Base = baseImponible,
+                Importe = baseImponible - reconocidaPropia,
             };
-            return ([unica], reconocida);
+            return ([unica, .. partesImpuesto], reconocida);
         }
 
         // Un documento que solo tiene descuentos (la rectificativa que cambia el pronto pago) va a la cuenta de su artículo.
@@ -366,8 +375,8 @@ public sealed class PosterDocumento
         }
 
         RepartirDescuento(partes, lineas.Where(l => l.Descuento).Sum(l => l.Base));
-        Mayor(partes).Importe += doc.BaseImponible - reconocida - partes.Sum(p => p.Importe);
-        return (partes, reconocida);
+        Mayor(partes).Importe += baseImponible - reconocidaPropia - partes.Sum(p => p.Importe);
+        return ([.. partes, .. partesImpuesto], reconocida);
     }
 
     private static decimal Reconocida(LineaContabilizable l) => l.Base > 0m ? Math.Clamp(l.BaseReconocida, 0m, l.Base) : 0m;

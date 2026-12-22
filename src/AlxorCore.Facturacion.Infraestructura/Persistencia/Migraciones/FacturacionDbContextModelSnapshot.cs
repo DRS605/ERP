@@ -101,6 +101,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("matricula");
 
+                    b.Property<string>("MencionPlastico")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("mencion_plastico");
+
                     b.Property<int>("Numero")
                         .HasColumnType("integer")
                         .HasColumnName("numero");
@@ -669,6 +674,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("mencion_fiscal");
+
+                    b.Property<string>("MencionPlastico")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("mencion_plastico");
 
                     b.Property<string>("MotivoAnulacion")
                         .HasMaxLength(300)
@@ -1311,6 +1321,13 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
 
+                            b1.Property<string>("Plastico")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("jsonb")
+                                .HasColumnName("plastico")
+                                .HasDefaultValueSql("'[]'::jsonb");
+
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
@@ -1540,6 +1557,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("empresa_id");
 
+                            b1.Property<bool>("EsImpuestoPlastico")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("es_impuesto_plastico");
+
                             b1.Property<decimal>("FactorPrecio")
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("factor_precio");
@@ -1551,6 +1574,13 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
+
+                            b1.Property<string>("Plastico")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("jsonb")
+                                .HasColumnName("plastico")
+                                .HasDefaultValueSql("'[]'::jsonb");
 
                             b1.Property<decimal?>("PorcentajeComision")
                                 .HasColumnType("numeric(5,2)")

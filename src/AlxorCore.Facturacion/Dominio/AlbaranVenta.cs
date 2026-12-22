@@ -45,6 +45,11 @@ public sealed class LineaAlbaranVenta
 
     internal void Fijar(InstantaneaDeLinea instantanea) => (Kit, ReferenciaCliente) = instantanea;
 
+    /// <summary>El plástico que lleva cada unidad, para el impuesto sobre los envases. Vacío si no lleva.</summary>
+    public IReadOnlyList<PlasticoDeLinea> Plastico { get; private set; } = [];
+
+    internal void FijarPlastico(IReadOnlyList<PlasticoDeLinea> plastico) => Plastico = plastico;
+
     /// <summary>Lo que ha salido del almacén: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia => MercanciaDeLinea.De(ProductoId, Kit, Cantidad);
 }
@@ -220,6 +225,21 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
     /// <summary>Fija las observaciones del albarán (se recortan a su longitud máxima).</summary>
     public void EstablecerObservaciones(string? observaciones) =>
         Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
+
+    /// <summary>Lo que el albarán dice del impuesto sobre los envases de plástico. Null = nada que decir.</summary>
+    public string? MencionPlastico { get; private set; }
+
+    /// <summary>Fija el plástico de cada línea, en su orden, y lo que se dice de él.</summary>
+    public void EstablecerPlastico(IReadOnlyList<IReadOnlyList<PlasticoDeLinea>> plastico, string? mencion)
+    {
+        ArgumentNullException.ThrowIfNull(plastico);
+        foreach (var (linea, suyo) in Lineas.Zip(plastico))
+        {
+            linea.FijarPlastico(suyo);
+        }
+
+        MencionPlastico = Recortar(mencion, Factura.LongitudMaximaMencionPlastico);
+    }
 
     private static string? Recortar(string? valor, int max)
     {

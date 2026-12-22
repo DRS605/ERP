@@ -141,6 +141,8 @@ export interface PrecioResuelto {
   sobre: string | null;
   /** Cómo llama el cliente al artículo, si le da referencia. */
   delCliente?: ReferenciaVendida | null;
+  /** Kilos de plástico por los que la factura añadirá el impuesto en cada unidad. Null = no lo lleva, o va dentro del precio. */
+  kgPlastico?: number | null;
 }
 
 const PARA_QUIEN: Record<AmbitoPrecio, string> = { Articulo: "", Familia: ", por su familia", Todos: ", para todos los artículos" };

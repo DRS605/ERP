@@ -111,6 +111,9 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
         builder.Property(c => c.RegimenIva).HasColumnName("regimen_iva").HasMaxLength(25).HasConversion<string>().IsRequired();
         builder.Property(c => c.ExcluirModelo347).HasColumnName("excluir_modelo_347").IsRequired();
+        builder.Property(c => c.InformarPlastico).HasColumnName("informar_plastico").IsRequired().HasDefaultValue(false);
+        builder.Property(c => c.ExencionPlastico).HasColumnName("exencion_plastico").HasMaxLength(30).HasConversion<string>();
+        builder.Property(c => c.DeclaracionPlastico).HasColumnName("declaracion_plastico");
         builder.OwnsMany(c => c.HistorialLimiteRiesgo, h =>
         {
             h.ToTable("cliente_limite_riesgo");

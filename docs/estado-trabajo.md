@@ -1739,7 +1739,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   el cliente si no se escribe otro. Con el cliente elegido, buscar y leer códigos entienden los suyos. Se copian de otro y se importan de
   Excel. También en la lista de precios del cliente y en el portal, que ya no ofrece los artículos que no se venden. Migraciones
   `ReferenciasCliente`, `ReferenciaClienteDeLinea` y `UsoReferenciasCliente`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A7f plástico · A8 informes y procesos masivos.
+- **A7f1 Impuesto de los envases de plástico: fichas y ventas** ✅ — la ficha del artículo dice qué plástico lleva, cuánto es reciclado con su
+  certificado, cómo tributa y si el envase lo fabrica la empresa. Al facturar lo que fabrica se añade el impuesto en su línea (0,45 €/kg, con
+  el IVA de la mercancía), o va dentro del precio según el ajuste; presupuesto y pedido lo avisan. Lo exento y lo que sale de España lo dice la
+  factura con su artículo de la ley. Se contabiliza en la 4755. Migraciones `PlasticoArticulo`, `ImpuestoPlasticoCliente` y
+  `PlasticoEnVentas`. Ver `docs/modulos/catalogo.md` y `docs/modulos/facturacion.md`.
+- Siguiente: A7f2 modelo 592 · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

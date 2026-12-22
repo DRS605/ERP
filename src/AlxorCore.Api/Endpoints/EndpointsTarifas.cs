@@ -16,13 +16,13 @@ public static class EndpointsTarifas
     /// El precio de venta de un artículo y, si se vende a un cliente, cómo lo llama. <c>Precio</c> es el neto de una unidad base, sin IVA y en euros.
     /// </summary>
     public sealed record PrecioResueltoDto(Guid ProductoId, decimal Precio, string Origen, Guid? TarifaId, string? TarifaNombre, decimal PrecioSinDescuento, decimal DescuentoPorcentaje, decimal PrecioConIva,
-        AmbitoPrecio? Ambito, decimal CantidadDesde, DateOnly? Hasta, bool PermiteCambiar, string? FaltaCambio, string? Sobre, ReferenciaVendida? DelCliente = null)
+        AmbitoPrecio? Ambito, decimal CantidadDesde, DateOnly? Hasta, bool PermiteCambiar, string? FaltaCambio, string? Sobre, ReferenciaVendida? DelCliente = null, decimal? KgPlastico = null)
     {
-        public static PrecioResueltoDto Desde(PrecioVentaResuelto p, ReferenciaVendida? delCliente = null)
+        public static PrecioResueltoDto Desde(PrecioVentaResuelto p, ReferenciaVendida? delCliente = null, decimal? kgPlastico = null)
         {
             ArgumentNullException.ThrowIfNull(p);
             return new PrecioResueltoDto(p.ProductoId, p.Neto, p.Origen.ToString(), p.TarifaId, p.TarifaNombre, p.Precio, p.Descuento, p.NetoConIva, p.Ambito, p.CantidadDesde, p.Hasta, p.PermiteCambiar,
-                p.FaltaCambio, p.Sobre, delCliente);
+                p.FaltaCambio, p.Sobre, delCliente, kgPlastico);
         }
     }
 
@@ -227,7 +227,7 @@ public static class EndpointsTarifas
     private static IResult Cambiados(Resultado<int> r) => r.EsCorrecto ? Results.Ok(new ClientesCambiadosDto(r.Valor)) : ResultadosHttp.AProblema(r.Error);
 
     private static async Task<IResult> PreciosDeDocumentoAsync(PreciosDeDocumento peticion, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias,
-        CancellationToken ct)
+        Facturacion.Aplicacion.PlasticoEnVentas plastico, Nucleo.Tiempo.IReloj reloj, CancellationToken ct)
     {
         if (contexto.EmpresaId is not { } empresaId)
         {
@@ -247,7 +247,9 @@ public static class EndpointsTarifas
 
         var libro = await precios.DeClienteAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Values, ct).ConfigureAwait(false);
         var suyas = await referencias.DelDiaAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Keys, ct).ConfigureAwait(false);
-        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad), suyas.GetValueOrDefault(l.ProductoId))).ToList());
+        var kgPlastico = await plastico.KgAparteAsync(empresaId, peticion.ClienteId, peticion.Fecha ?? reloj.Hoy, articulos.Keys, ct).ConfigureAwait(false);
+        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad), suyas.GetValueOrDefault(l.ProductoId),
+            kgPlastico.TryGetValue(l.ProductoId, out var kg) ? kg : null)).ToList());
     }
 
     private static async Task<IResult> ResolverAsync(Guid productoId, Guid? tarifaId, Guid? clienteId, DateOnly? fecha, decimal? cantidad, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios,

@@ -3460,3 +3460,14 @@ input.casilla-fila {
   padding-left: 18px;
   font-size: 13px;
 }
+/* Lo que un documento dice de sus importes además de los totales: debajo de ellos y del ancho de la hoja. */
+.nota-totales {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  text-align: right;
+}
+.mencion-documento {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-style: italic;
+}

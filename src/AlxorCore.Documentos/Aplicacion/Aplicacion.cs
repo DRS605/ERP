@@ -163,11 +163,11 @@ public sealed record DocumentoPdf(string NombreArchivo, byte[] Contenido);
 /// <summary>Caso de uso: generar el PDF de un presupuesto.</summary>
 public sealed class GenerarPdfPresupuesto
 {
-    private readonly IConsultaPresupuestos _presupuestos;
+    private readonly ObtenerPresupuesto _presupuestos;
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfPresupuesto _generador;
 
-    public GenerarPdfPresupuesto(IConsultaPresupuestos presupuestos, IConsultaEmpresas empresas, IGeneradorPdfPresupuesto generador)
+    public GenerarPdfPresupuesto(ObtenerPresupuesto presupuestos, IConsultaEmpresas empresas, IGeneradorPdfPresupuesto generador)
     {
         _presupuestos = presupuestos;
         _empresas = empresas;
@@ -176,11 +176,13 @@ public sealed class GenerarPdfPresupuesto
 
     public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid presupuestoId, CancellationToken ct = default)
     {
-        var presupuesto = await _presupuestos.ObtenerAsync(presupuestoId, ct).ConfigureAwait(false);
-        if (presupuesto is null)
+        var consulta = await _presupuestos.EjecutarAsync(empresaId, presupuestoId, ct).ConfigureAwait(false);
+        if (consulta.EsFallo)
         {
-            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe."));
+            return Resultado.Fallo<DocumentoPdf>(consulta.Error);
         }
+
+        var presupuesto = consulta.Valor;
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         if (empresa is null)

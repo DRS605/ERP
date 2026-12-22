@@ -40,6 +40,8 @@ public sealed class LineaFactura : EntidadBase<Guid>
         // Solo una venta de mercancía puede venir ya entregada, y nunca más de lo que se factura.
         CantidadEntregada = EsVentaDeMercancia ? Math.Clamp(datos.CantidadEntregada, 0m, datos.Cantidad) : 0m;
         (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
+        Plastico = datos.Plastico ?? [];
+        EsImpuestoPlastico = datos.ImpuestoPlastico;
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -115,6 +117,12 @@ public sealed class LineaFactura : EntidadBase<Guid>
     public string? ReferenciaCliente { get; private set; }
 
     public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
+
+    /// <summary>El plástico que lleva cada unidad, para el impuesto sobre los envases. Vacío si no lleva.</summary>
+    public IReadOnlyList<PlasticoDeLinea> Plastico { get; private set; } = [];
+
+    /// <summary>Es la línea del impuesto de los envases de plástico que repercute la factura: los kilos y su tipo.</summary>
+    public bool EsImpuestoPlastico { get; private set; }
 
     /// <summary>Lo que esta línea saca del almacén: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> MercanciaQueMueve => MercanciaDeLinea.De(ProductoId, Kit, CantidadQueMueveStock);

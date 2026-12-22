@@ -76,7 +76,9 @@ public sealed record NuevaLinea(
     decimal FactorPrecio = 1m,
     bool PermiteImporteNegativo = false,
     decimal CantidadEntregada = 0m,
-    InstantaneaDeLinea? Instantanea = null);
+    InstantaneaDeLinea? Instantanea = null,
+    IReadOnlyList<PlasticoDeLinea>? Plastico = null,
+    bool ImpuestoPlastico = false);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

@@ -316,6 +316,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<DateOnly?>("DeclaracionPlastico")
+                        .HasColumnType("date")
+                        .HasColumnName("declaracion_plastico");
+
                     b.Property<decimal>("DescuentoProntoPago")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("descuento_pronto_pago");
@@ -352,6 +356,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("excluir_modelo_347");
 
+                    b.Property<string>("ExencionPlastico")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("exencion_plastico");
+
                     b.Property<DateTimeOffset?>("FechaBaja")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_baja");
@@ -368,6 +377,12 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
                         .HasColumnName("incoterm");
+
+                    b.Property<bool>("InformarPlastico")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("informar_plastico");
 
                     b.Property<decimal?>("LimiteRiesgo")
                         .HasColumnType("numeric(14,2)")

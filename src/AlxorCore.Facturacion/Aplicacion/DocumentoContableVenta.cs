@@ -51,11 +51,13 @@ internal static class DocumentoContableVenta
     /// El albarán, valorado línea a línea con los precios del pedido; null si lo entregado no tiene importe. Cada línea se
     /// redondea como lo hará la factura, para que esta regularice el mismo importe.
     /// </summary>
-    public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, PedidoVenta pedido, IEnumerable<(Guid LineaPedidoId, decimal Cantidad)> entregas, string? tipoCliente)
+    /// <param name="impuestoIncluido">El precio lleva dentro el impuesto de los envases de plástico: esa parte no es ingreso.</param>
+    public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, PedidoVenta pedido, bool impuestoIncluido, string? tipoCliente)
     {
-        var lineas = entregas
-            .Select(e => (Linea: pedido.Lineas.Single(l => l.Id == e.LineaPedidoId), e.Cantidad))
-            .Select(x => (x.Linea, Importe: Redondeo.Dos(x.Cantidad * x.Linea.PrecioUnitario * (1m - (x.Linea.PorcentajeDescuento / 100m)))))
+        var lineas = albaran.Lineas
+            .Select(e => (Linea: pedido.Lineas.Single(l => l.Id == e.LineaPedidoId), e.Cantidad, e.Plastico))
+            .Select(x => (x.Linea, Importe: Redondeo.Dos(x.Cantidad * x.Linea.PrecioUnitario * (1m - (x.Linea.PorcentajeDescuento / 100m))),
+                Impuesto: impuestoIncluido ? PlasticoDocumento.CuotaRepercutida(x.Plastico, x.Cantidad) : 0m))
             .ToList();
         var total = lineas.Sum(l => l.Importe);
         return total <= 0m
@@ -63,7 +65,7 @@ internal static class DocumentoContableVenta
             : new DocumentoContabilizable(
                 SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.Id, albaran.NumeroCompleto,
                 pedido.ClienteId, pedido.ClienteNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
-                Lineas: RepartoContable.Agrupar(lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, l.Importe))));
+                Lineas: RepartoContable.Agrupar(lineas.SelectMany(l => SinImpuesto(l.Linea.ProductoId, l.Importe, 0m, l.Impuesto, 0m))));
     }
 
     /// <summary>La base de la factura línea a línea, con su artículo.</summary>
@@ -74,9 +76,36 @@ internal static class DocumentoContableVenta
     private static decimal CuotaIgic(Factura f) => f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
 
     // Un abono, un descuento de documento o el pronto pago son líneas sin artículo y en negativo.
-    private static IEnumerable<LineaContabilizable> Reparto(Factura f, IReadOnlyList<NuevaLinea>? datos = null) =>
-        f.Lineas.Select((l, i) => new LineaContabilizable(l.ProductoId, l.Base, Reconocida(l, datos is not null && i < datos.Count ? datos[i].CantidadEntregada : 0m),
-            Descuento: l.ProductoId is null && l.Base < 0m));
+    // Si el impuesto de los envases de plástico no va en su línea, lo que se repercute está dentro del precio de cada artículo.
+    private static IEnumerable<LineaContabilizable> Reparto(Factura f, IReadOnlyList<NuevaLinea>? datos = null)
+    {
+        var aparte = f.ImpuestoPlasticoAparte;
+        return f.Lineas.SelectMany((l, i) =>
+        {
+            if (l.EsImpuestoPlastico)
+            {
+                return [new LineaContabilizable(null, l.Base, Impuesto: true)];
+            }
+
+            var entregada = datos is not null && i < datos.Count ? datos[i].CantidadEntregada : 0m;
+            return aparte || l.ProductoId is null
+                ? [new LineaContabilizable(l.ProductoId, l.Base, Reconocida(l, entregada), Descuento: l.ProductoId is null && l.Base < 0m)]
+                : SinImpuesto(l.ProductoId, l.Base, Reconocida(l, entregada), PlasticoDocumento.CuotaRepercutida(l.Plastico, l.Cantidad), PlasticoDocumento.CuotaRepercutida(l.Plastico, entregada));
+        });
+    }
+
+    /// <summary>La base de una línea y, si lleva dentro el impuesto de los envases, la parte que es impuesto.</summary>
+    private static IEnumerable<LineaContabilizable> SinImpuesto(Guid? productoId, decimal importe, decimal reconocida, decimal impuesto, decimal impuestoReconocido)
+    {
+        var suyo = Math.Clamp(impuesto, 0m, Math.Max(0m, importe));
+        if (suyo == 0m)
+        {
+            return [new LineaContabilizable(productoId, importe, reconocida)];
+        }
+
+        var yaReconocido = Math.Min(suyo, Math.Min(impuestoReconocido, reconocida));
+        return [new LineaContabilizable(productoId, importe - suyo, reconocida - yaReconocido), new LineaContabilizable(null, suyo, yaReconocido, Impuesto: true)];
+    }
 
     private static decimal Reconocida(LineaFactura l, decimal entregada) =>
         entregada <= 0m || l.Base <= 0m ? 0m : Math.Min(l.Base, Redondeo.Dos(entregada * l.PrecioUnitario * (1m - (l.PorcentajeDescuento / 100m))));

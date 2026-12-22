@@ -124,6 +124,13 @@ public sealed class ImportarProductos
                 continue;
             }
 
+            var plastico = producto.Valor.EstablecerPlastico(d.Plastico);
+            if (plastico.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, plastico.Error.Mensaje));
+                continue;
+            }
+
             ResolverFamilia.Aplicar(producto.Valor, familia, null);
             var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, d, _reloj, nuevo: true);
             if (identificacion.EsFallo)

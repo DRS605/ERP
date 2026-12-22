@@ -20,11 +20,11 @@ public interface IGeneradorPdfAlbaranVenta
 /// <summary>Caso de uso: generar el PDF de un pedido de venta.</summary>
 public sealed class GenerarPdfPedidoVenta
 {
-    private readonly IConsultaPedidosVenta _pedidos;
+    private readonly ObtenerPedidoVenta _pedidos;
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfPedidoVenta _generador;
 
-    public GenerarPdfPedidoVenta(IConsultaPedidosVenta pedidos, IConsultaEmpresas empresas, IGeneradorPdfPedidoVenta generador)
+    public GenerarPdfPedidoVenta(ObtenerPedidoVenta pedidos, IConsultaEmpresas empresas, IGeneradorPdfPedidoVenta generador)
     {
         _pedidos = pedidos;
         _empresas = empresas;
@@ -33,7 +33,7 @@ public sealed class GenerarPdfPedidoVenta
 
     public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
     {
-        var pedido = await _pedidos.ObtenerAsync(pedidoId, ct).ConfigureAwait(false);
+        var pedido = await _pedidos.EjecutarAsync(empresaId, pedidoId, ct).ConfigureAwait(false);
         if (pedido is null)
         {
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("pedidoventa.no_encontrado", "El pedido de venta no existe."));

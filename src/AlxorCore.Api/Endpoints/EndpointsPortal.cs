@@ -188,7 +188,7 @@ public static class EndpointsPortal
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId)) return NoAutorizado();
         if (!await docs.PedidoEsDelClienteAsync(empresaId, id, clienteId, ct).ConfigureAwait(false)) return NoEncontrado();
 
-        var pedido = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
+        var pedido = await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false);
         if (pedido is null) return NoEncontrado();
 
         var lineas = pedido.Lineas.Select(l => new LineaPedidoDetallePortalDto(l.ProductoId, l.Descripcion, l.Cantidad)).ToList();

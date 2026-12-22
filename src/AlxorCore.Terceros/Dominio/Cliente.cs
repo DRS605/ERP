@@ -493,6 +493,39 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>Pide que la factura diga el impuesto ya pagado por los envases de plástico que no fabrica la empresa (art. 82.9.b de la Ley 7/2022).</summary>
+    public bool InformarPlastico { get; private set; }
+
+    /// <summary>
+    /// Por lo que destina a esos envases, lo que le vende el fabricante no lleva el impuesto: usos sanitarios (art. 75.a) o semielaborados y
+    /// cierres que no acaban en un envase (art. 75.g). Null = tributa.
+    /// </summary>
+    public RegimenPlastico? ExencionPlastico { get; private set; }
+
+    /// <summary>Fecha de la declaración con la que acredita ese destino: exime las ventas desde ese día.</summary>
+    public DateOnly? DeclaracionPlastico { get; private set; }
+
+    /// <summary>Fija cómo se le trata en el impuesto sobre los envases de plástico no reutilizables.</summary>
+    public Resultado EstablecerImpuestoPlastico(bool informar, RegimenPlastico? exencion, DateOnly? declaracion)
+    {
+        if (exencion is { } e && !ImpuestoPlastico.ValeParaCliente(e))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.exencion_plastico",
+                "La exención del impuesto del plástico de un cliente es por usos sanitarios (art. 75.a) o por destinarlo a algo que no es un envase (art. 75.g)."));
+        }
+
+        if (exencion is not null && declaracion is null)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.declaracion_plastico",
+                "Para no repercutirle el impuesto del plástico hace falta su declaración previa: indica la fecha."));
+        }
+
+        InformarPlastico = informar;
+        ExencionPlastico = exencion;
+        DeclaracionPlastico = exencion is null ? null : declaracion;
+        return Resultado.Ok();
+    }
+
     public static Resultado<Cliente> Crear(
         Guid grupoId,
         string? nombre,

@@ -32,13 +32,13 @@ public static class RepartoCentros
 {
     /// <summary>
     /// Suma lo de cada centro. Un descuento de todo el documento rebaja a cada centro en proporción a lo suyo; lo que no es
-    /// de un artículo (un concepto escrito, un porte) queda sin centro. Si ningún artículo tiene centro no hay reparto.
+    /// de un artículo (un concepto escrito, un porte) queda sin centro. El impuesto de los envases va con la mercancía. Si ningún artículo tiene centro no hay reparto.
     /// </summary>
     public static IReadOnlyList<ImporteCentro> Calcular(IReadOnlyList<LineaContabilizable> lineas, IReadOnlyDictionary<Guid, Guid> centros, decimal baseImponible)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         ArgumentNullException.ThrowIfNull(centros);
-        var partes = lineas.Where(l => !l.Descuento && l.Base != 0m)
+        var partes = lineas.Where(l => !l.Descuento && !l.Impuesto && l.Base != 0m)
             .GroupBy(l => l.ProductoId is { } p && centros.TryGetValue(p, out var c) ? c : (Guid?)null)
             .Select(g => new Parte(g.Key, g.Sum(l => l.Base)))
             .ToList();
@@ -47,7 +47,7 @@ public static class RepartoCentros
             return [];
         }
 
-        // Lo que falta hasta la base (el descuento y, si acaso, un céntimo de redondeo) se reparte entre lo que rebaja: un
+        // Lo que falta hasta la base (el descuento, el impuesto y, si acaso, un céntimo de redondeo) se reparte entre lo que rebaja: un
         // descuento no aumenta una devolución. El pico va al mayor.
         var falta = baseImponible - partes.Sum(p => p.Base);
         var rebajables = partes.Where(p => p.Base != 0m && Math.Sign(p.Base) == -Math.Sign(falta)).ToList();

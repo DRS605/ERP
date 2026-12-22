@@ -101,6 +101,7 @@ public sealed class EmitirFactura
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
     private readonly LineasDeVenta _lineasDeVenta;
+    private readonly PlasticoEnVentas _plastico;
     private readonly IRepositorioComerciales _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
     private readonly IRepositorioTransportistas _transportistas;
@@ -136,6 +137,7 @@ public sealed class EmitirFactura
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros condicionesTerceros,
         LineasDeVenta lineasDeVenta,
+        PlasticoEnVentas plastico,
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
         PropuestaTransportista propuestaTransportista,
@@ -161,6 +163,7 @@ public sealed class EmitirFactura
         _resolverIva = resolverIva;
         _condicionesTerceros = condicionesTerceros;
         _lineasDeVenta = lineasDeVenta;
+        _plastico = plastico;
         _comerciales = comerciales;
         _transportistas = transportistas;
         _propuestaTransportista = propuestaTransportista;
@@ -217,8 +220,8 @@ public sealed class EmitirFactura
     public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-
-        if (comando.Lineas is null || comando.Lineas.Count == 0)
+        comando = comando with { Lineas = PlasticoEnVentas.SinImpuesto(comando.Lineas ?? []) };
+        if (comando.Lineas.Count == 0)
         {
             return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.sin_lineas", "La factura debe tener al menos una línea."));
         }
@@ -373,6 +376,10 @@ public sealed class EmitirFactura
             }
         }
 
+        // El impuesto de los envases de plástico, tras los cargos y descuentos: no se rebaja con ellos.
+        var conPlastico = await _plastico.EnFacturaAsync(empresaId, lineas, cliente, fechaEmision, ct: ct).ConfigureAwait(false);
+        lineas = conPlastico.Lineas;
+
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         var fechaOperacion = comando.FechaOperacion ?? fechaEmision;
 
@@ -511,6 +518,7 @@ public sealed class EmitirFactura
         }
 
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
+        factura.Valor.EstablecerMencionPlastico(conPlastico.Mencion);
         await CentrosFactura.FijarAsync(empresaId, factura.Valor, comando.CentroCosteId, _centros, ct).ConfigureAwait(false);
         factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones ?? cliente.ObservacionesDocumentos);
 
@@ -733,7 +741,7 @@ internal static class ResolucionLineasFactura
             new(anterior?.Kit ?? (kits.TryGetValue(id, out var kit) ? DeCatalogo(kit) : null), anterior?.ReferenciaCliente ?? referencias.GetValueOrDefault(id)?.Codigo);
     }
 
-    private static KitDeLinea DeCatalogo(KitVendido kit) =>
+    internal static KitDeLinea DeCatalogo(KitVendido kit) =>
         new(kit.Desglosar, kit.Componentes.Select(c => new ComponenteDeLinea(c.ProductoId, c.Referencia, c.Nombre, c.Cantidad, c.Unidad)).ToList());
 
     /// <summary>

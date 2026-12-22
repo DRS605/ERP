@@ -63,6 +63,7 @@ sobreescribirlo, sin duplicar configuración.
 | `general.unidad_medida` | Texto | UD | General |
 | `ventas.precios_iva_incluido` | Booleano | false | Ventas |
 | `ventas.iva_defecto` | Texto | IVA21 | Ventas |
+| `ventas.impuesto_plastico_aparte` | Booleano | true | Ventas |
 | `correo.remitente_nombre` | Texto | — | Correo |
 | `correo.responder_a` | Texto | — | Correo |
 | `correo.firma` | Texto | — | Correo |

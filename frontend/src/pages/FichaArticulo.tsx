@@ -19,6 +19,7 @@ import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { MarcaArticulo } from "../components/MarcaArticulo";
 import { MercanciaArticulo } from "../components/CampoMercancia";
 import { AdrArticulo } from "../components/AdrArticulo";
+import { PlasticoArticulo } from "../components/PlasticoArticulo";
 import { SelectorPais } from "../components/IdentidadFiscal";
 import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
@@ -507,6 +508,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 </Campo>
                 <MercanciaArticulo form={form} onForm={setForm} />
                 <AdrArticulo form={form} onForm={setForm} />
+                <PlasticoArticulo form={form} onForm={setForm} />
               </>
             )}
           </div>

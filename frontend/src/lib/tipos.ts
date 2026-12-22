@@ -1,4 +1,5 @@
 /** Tipos de datos que devuelve la API de Core Evolution (los usados por la SPA). */
+import type { RegimenPlastico } from "./plastico";
 
 export interface Usuario {
   id: string;
@@ -81,6 +82,11 @@ export interface Cliente {
   regimenIva?: RegimenIvaCliente;
   /** Sus facturas no entran en el modelo 347. */
   excluirModelo347?: boolean;
+  /** Pide que la factura diga el impuesto del plástico ya pagado por los envases comprados. */
+  informarPlastico?: boolean;
+  /** Por lo que hace con los envases, los que fabrica la empresa no llevan el impuesto; con la fecha de su declaración. */
+  exencionPlastico?: RegimenPlastico | null;
+  declaracionPlastico?: string | null;
 }
 
 /** Régimen de IVA del cliente (mismos valores que RegimenIvaCliente del servidor). */

@@ -271,8 +271,8 @@ describe("Ficha de cliente con pestañas", () => {
     // El límite de riesgo no va con la ficha: se cambia en su pestaña, con su motivo.
     expect(cuerpo).not.toHaveProperty("limiteRiesgo");
     expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
-    expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false });
-    expect(Object.keys(cuerpo)).toHaveLength(32);
+    expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: null, declaracionPlastico: null });
+    expect(Object.keys(cuerpo)).toHaveLength(35);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {

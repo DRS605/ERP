@@ -17,6 +17,7 @@ import { ReferenciasDelCliente } from "../components/ReferenciasCliente";
 import { sesion } from "../lib/sesion";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
+import { EXENCIONES_CLIENTE, type RegimenPlastico } from "../lib/plastico";
 import { REGIMENES_IVA } from "../lib/regimenIva";
 import { fecha } from "../lib/format";
 import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
@@ -55,6 +56,9 @@ interface Formulario {
   observacionesDocumentos: string;
   regimenIva: RegimenIvaCliente;
   excluirModelo347: boolean;
+  informarPlastico: boolean;
+  exencionPlastico: RegimenPlastico | "";
+  declaracionPlastico: string;
 }
 
 const vacio: Formulario = {
@@ -64,7 +68,7 @@ const vacio: Formulario = {
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", observaciones: "", observacionesDocumentos: "",
-  regimenIva: "General", excluirModelo347: false,
+  regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "",
 };
 
 function desde(c: Cliente): Formulario {
@@ -101,6 +105,9 @@ function desde(c: Cliente): Formulario {
     observacionesDocumentos: c.observacionesDocumentos ?? "",
     regimenIva: c.regimenIva ?? "General",
     excluirModelo347: !!c.excluirModelo347,
+    informarPlastico: !!c.informarPlastico,
+    exencionPlastico: c.exencionPlastico ?? "",
+    declaracionPlastico: c.declaracionPlastico ?? "",
   };
 }
 
@@ -147,6 +154,9 @@ function cuerpo(f: Formulario) {
     observacionesDocumentos: notas(f.observacionesDocumentos),
     regimenIva: f.regimenIva,
     excluirModelo347: f.excluirModelo347,
+    informarPlastico: f.informarPlastico,
+    exencionPlastico: f.exencionPlastico || null,
+    declaracionPlastico: f.exencionPlastico ? ref(f.declaracionPlastico) : null,
   };
 }
 
@@ -535,6 +545,24 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
                 </Campo>
               </>
             )}
+            <h3 className="seccion-ficha">Impuesto de los envases de plástico</h3>
+            <Campo etiqueta="Exención de lo que nos compra" id="c_plastico" ancho={4}>
+              <select id="c_plastico" value={form.exencionPlastico} onChange={(e) => set("exencionPlastico", e.target.value as RegimenPlastico | "")}>
+                <option value="">Ninguna: se le repercute</option>
+                {EXENCIONES_CLIENTE.map((x) => <option key={x.valor} value={x.valor}>{x.nombre}</option>)}
+              </select>
+            </Campo>
+            {form.exencionPlastico && (
+              <Campo etiqueta="Fecha de su declaración previa" id="c_plastico_decl" obligatorio>
+                <input id="c_plastico_decl" type="date" value={form.declaracionPlastico} onChange={(e) => set("declaracionPlastico", e.target.value)} />
+              </Campo>
+            )}
+            <div className="campo ancho-6">
+              <label className="casilla" htmlFor="c_plastico_info">
+                <input id="c_plastico_info" type="checkbox" checked={form.informarPlastico} onChange={(e) => set("informarPlastico", e.target.checked)} />
+                Pide que la factura diga el impuesto ya pagado por los envases que no fabricamos
+              </label>
+            </div>
           </div>
           {subcuenta.disponible && (
             <>

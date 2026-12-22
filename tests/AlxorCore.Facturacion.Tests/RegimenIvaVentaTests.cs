@@ -28,6 +28,9 @@ public class RegimenIvaVentaTests
         public Task<PaginaResultado<ProductoDto>> BuscarAsync(Guid empresaId, FiltroProductos filtro, Paginacion paginacion, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, PlasticoDeArticulo>>(new Dictionary<Guid, PlasticoDeArticulo>());
+
         public Task<IReadOnlyDictionary<Guid, KitVendido>> KitsAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, KitVendido>>(new Dictionary<Guid, KitVendido>());
 

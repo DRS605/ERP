@@ -285,6 +285,7 @@ public sealed class CrearVariante
         variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat, padre.FactorSuplementario, padre.Volumen);
         _ = variante.Valor.EstablecerBulto(padre.UnidadBulto);
         _ = variante.Valor.EstablecerAdr(padre.Adr);
+        _ = variante.Valor.EstablecerPlastico(padre.Plastico);
         variante.Valor.EstablecerMarca(padre.MarcaId, padre.Marca);
         variante.Valor.EstablecerFabricante(padre.FabricanteId, padre.Fabricante);
         variante.Valor.EstablecerFiscalidadAdicional(padre.CodigoIvaCompra, padre.SinRecargo);

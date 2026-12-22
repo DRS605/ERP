@@ -219,6 +219,8 @@ foreach ($c in $clientesDef) {
     $sujetos += $r.sujetoId
 }
 Paso "$($clientes.Count) clientes"
+# El bar pide que sus facturas digan el impuesto del plastico que ya se pago por los envases que no fabrica la empresa.
+$null = Call PUT "/clientes/$($clientes[3])" @{ informarPlastico = $true }
 # Comision particular del agente con Talleres Ebro (3 % en todo lo que se le facture), ademas de la de Formacion.
 $null = Call PUT "/comerciales/$agente" @{ comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }, @{ clienteId = $clientes[2]; porcentaje = 3 }) }
 Paso "comisiones particulares: Diseno 6 % (vendedor), Formacion 8 % y Talleres Ebro 3 % (agente)"
@@ -437,10 +439,18 @@ $null = Call POST "/productos/$esmalte/stock" @{ tipo = "Entrada"; cantidad = 40
 $null = Call POST "/productos/$fungicida/stock" @{ tipo = "Entrada"; cantidad = 64; motivo = "Existencias iniciales" }
 $null = Call POST "/productos" @{ nombre = "Fungicida de cobre 5 l"; referencia = "FUNG-5L"; clase = "Mercaderia"; precioUnitario = 29; precioCompra = 18.2; codigoIva = "IVA10"; unidad = "garrafa"
     mercanciaPeligrosaId = $peligrosas.contaminante }
+# Con plastico: la tarrina la fabrica la empresa, y al facturarla se anade el impuesto de los envases por lo que no es reciclado; el
+# film se compra, asi que ya lo pago quien lo vendio.
+$productos["TARRINA"] = (Call POST "/productos" @{ nombre = "Tarrina de plastico 500 ml"; referencia = "TARRINA-500"; clase = "ProductoTerminado"; precioUnitario = 0.16; precioCompra = 0.07; codigoIva = "IVA21"; pesoNeto = 0.018; controlarStock = $true
+    plastico = @{ clave = "Envase"; kg = 0.018; kgReciclado = 0.0054; regimen = "Sujeto"; certificado = "UNE-EN 15343, certificado 2026/0148"; fabricado = $true } }).id
+$film = (Call POST "/productos" @{ nombre = "Film estirable 500 mm"; referencia = "FILM-500"; clase = "Envase"; precioUnitario = 9.8; precioCompra = 6.4; codigoIva = "IVA21"; unidad = "bobina"; pesoNeto = 2.4; pesoBruto = 2.6
+    controlarStock = $true; plastico = @{ clave = "Envase"; kg = 2.4; regimen = "Sujeto"; fabricado = $false } }).id
+$null = Call POST "/productos/$($productos["TARRINA"])/stock" @{ tipo = "Entrada"; cantidad = 20000; motivo = "Existencias iniciales" }
+$null = Call POST "/productos/$film/stock" @{ tipo = "Entrada"; cantidad = 60; motivo = "Existencias iniciales" }
 # Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
 $sitio = (Call GET "/inventario/stock/producto/$papel")[0]
 $null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $centros["ADM"]; motivo = "Papel para la oficina" }
-Paso "15 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto, tres que son mercancia peligrosa y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
+Paso "17 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto, tres que son mercancia peligrosa, dos con plastico y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
@@ -490,6 +500,7 @@ $plan = @(
     @(1, 12, 0, "Consultoria enero", 20, 60, "IVA21", 0, 30, "CONS-H"),
     @(1, 28, 1, "Diseno de marca", 1, 900, "IVA21", 15, 15, "DIS-MARCA"),
     @(2, 10, 2, "Mantenimiento Q1", 3, 150, "IVA21", 0, 30, "MANT-MES"),
+    @(2, 24, 3, "Tarrina de plastico 500 ml", 4000, 0.16, "IVA21", 0, 0, "TARRINA"),
     @(3, 5, 3, "Curso de formacion", 1, 300, "IVA21", 0, 0, "CURSO"),
     @(3, 22, 0, "Consultoria marzo", 12, 60, "IVA21", 0, 30, "CONS-H"),
     @(4, 8, 4, "Servicios abril", 25, 60, "IVA21", 0, 60, "CONS-H"),
@@ -497,6 +508,7 @@ $plan = @(
     @(6, 3, 2, "Mantenimiento Q2", 3, 150, "IVA21", 0, 30, "MANT-MES"),
     @(6, 27, 3, "Menus evento", 40, 13, "IVA10", 0, 15, "MENU"),
     @(7, 9, 0, "Consultoria julio", 18, 60, "IVA21", 0, 30, "CONS-H"),
+    @(7, 21, 3, "Tarrina de plastico 500 ml", 6000, 0.16, "IVA21", 0, 0, "TARRINA"),
     @(8, 4, 4, "Formacion equipo", 2, 300, "IVA21", 0, 30, "CURSO"),
     @(9, 1, 1, "Rediseno web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA")
 )
@@ -702,6 +714,8 @@ Write-Host "Presupuestos"
 $presupuesto = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 30; lineas = @(
     @{ productoId = $papel; cantidad = 100 }, @{ productoId = $productos["LIBRO"]; cantidad = 6 }, @{ productoId = $pack; cantidad = 3 }) }
 Paso "presupuesto $($presupuesto.numeroCompleto) a Talleres Ebro, con sus precios"
+$oferta = Call POST "/presupuestos" @{ clienteId = $clientes[3]; diasValidez = 30; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 5000 }, @{ productoId = $film; cantidad = 2 }) }
+Paso "presupuesto $($oferta.numeroCompleto) a Bar La Plaza: avisa del impuesto del plastico que se anadira en la factura"
 # Y un pedido con mas papel del que hay: en Reposicion sale junto con lo que falta por sus niveles, en una sola compra.
 $pedidoVenta = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = @(
     @{ productoId = $papel; cantidad = 30 }, @{ productoId = $productos["LIBRO"]; cantidad = 4 }) }

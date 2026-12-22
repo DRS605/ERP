@@ -150,8 +150,10 @@ public static class EndpointsFacturacion
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ObtenerPresupuestoAsync(Guid id, ObtenerPresupuesto caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ObtenerPresupuestoAsync(Guid id, IContextoEmpresa contexto, ObtenerPresupuesto caso, CancellationToken ct) =>
+        contexto.EmpresaId is { } empresaId
+            ? (await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false)).AOk()
+            : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     private static async Task<IResult> CrearPresupuestoAsync(DatosPresupuesto datos, IContextoEmpresa contexto, CrearPresupuesto caso, CancellationToken ct)
     {

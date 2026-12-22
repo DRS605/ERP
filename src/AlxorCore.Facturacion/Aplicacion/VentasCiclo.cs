@@ -22,6 +22,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<LineaCargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas,
     IReadOnlyList<Guid> FacturaIds, bool HayQueFacturar, string? AvisoRiesgo = null)
 {
+    /// <summary>El impuesto de los envases de plástico que se añadirá en la factura. Solo al consultar uno.</summary>
+    public string? MencionPlastico { get; init; }
+
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
@@ -34,20 +37,23 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0);
 }
 
-public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad, KitDeLinea? Kit = null, string? ReferenciaCliente = null);
+public sealed record LineaAlbaranVentaDto(Guid LineaPedidoId, Guid? ProductoId, string Descripcion, decimal Cantidad, KitDeLinea? Kit = null, string? ReferenciaCliente = null,
+    IReadOnlyList<PlasticoDeLinea>? Plastico = null);
 
 public sealed record AlbaranVentaDto(Guid Id, Guid PedidoId, Guid ClienteId, string ClienteNombre, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
     string? Matricula, string? Conductor, DateOnly? FechaSalida, DateOnly? FechaLlegada,
-    Guid? CentroCosteId, string? Observaciones, DateTimeOffset CreadoEn, IReadOnlyList<LineaAlbaranVentaDto> Lineas)
+    Guid? CentroCosteId, string? Observaciones, DateTimeOffset CreadoEn, IReadOnlyList<LineaAlbaranVentaDto> Lineas,
+    string? MencionPlastico = null)
 {
     public static AlbaranVentaDto Desde(AlbaranVenta a) => new(a.Id, a.PedidoId, a.ClienteId, a.ClienteNombre, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
         a.ComercialId, a.ComercialNombre, a.AlmacenId, a.AlmacenNombre, a.DireccionEnvio,
         a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
         a.Matricula, a.Conductor, a.FechaSalida, a.FechaLlegada,
         a.CentroCosteId, a.Observaciones, a.CreadoEn,
-        a.Lineas.Select(l => new LineaAlbaranVentaDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad, l.Kit, l.ReferenciaCliente)).ToList());
+        a.Lineas.Select(l => new LineaAlbaranVentaDto(l.LineaPedidoId, l.ProductoId, l.Descripcion, l.Cantidad, l.Kit, l.ReferenciaCliente,
+            l.Plastico.Count == 0 ? null : l.Plastico)).ToList(), a.MencionPlastico);
 }
 
 // ----------------------------------------------------------------------------- Puertos
@@ -536,8 +542,19 @@ public sealed class ListarPedidosVenta
 public sealed class ObtenerPedidoVenta
 {
     private readonly IRepositorioPedidosVenta _repo;
-    public ObtenerPedidoVenta(IRepositorioPedidosVenta repo) => _repo = repo;
-    public Task<PedidoVentaDto?> EjecutarAsync(Guid id, CancellationToken ct = default) => _repo.ObtenerDtoAsync(id, ct);
+    private readonly PlasticoEnVentas _plastico;
+
+    public ObtenerPedidoVenta(IRepositorioPedidosVenta repo, PlasticoEnVentas plastico)
+    {
+        _repo = repo;
+        _plastico = plastico;
+    }
+
+    public async Task<PedidoVentaDto?> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        await _repo.ObtenerDtoAsync(id, ct).ConfigureAwait(false) is not { } p ? null : p with
+        {
+            MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad, l.Kit)), ct).ConfigureAwait(false),
+        };
 }
 
 // ----------------------------------------------------------------------------- Entrega (albarán de venta)
@@ -554,17 +571,19 @@ public sealed class EntregarPedido
     private readonly IReloj _reloj;
     private readonly IRepositorioTransportistas? _transportistas;
     private readonly IConsultaClientes _clientes;
+    private readonly PlasticoEnVentas _plastico;
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
 
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
         IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida,
-        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, IRepositorioTransportistas? transportistas = null,
+        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, PlasticoEnVentas plastico, IRepositorioTransportistas? transportistas = null,
         AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
         _centros = centros;
         _transportistas = transportistas;
         _clientes = clientes;
+        _plastico = plastico;
         _bloqueos = bloqueos;
         _pedidos = pedidos;
         _albaranes = albaranes;
@@ -633,6 +652,8 @@ public sealed class EntregarPedido
         }
 
         albaran.Valor.TomarInstantaneas(pedido);
+        var cliente = pedido.ClienteId is { } clienteId ? await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) : null;
+        var plasticoIncluido = await _plastico.FijarEnAlbaranAsync(albaran.Valor, cliente, ct).ConfigureAwait(false);
 
         // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
         // El albarán HEREDA del pedido cada campo que la entrega no indique expresamente.
@@ -650,8 +671,7 @@ public sealed class EntregarPedido
         // Contabilización del albarán (devengo anticipado). Se encola SIEMPRE en la misma transacción
         // que el albarán; Contabilidad decide si lo contabiliza según el ajuste de la empresa
         // (ContabilizarAlbaranes). La base se valora con los precios del pedido de lo entregado.
-        var tipoCliente = pedido.ClienteId is { } clienteId ? (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false))?.Tipo : null;
-        if (DocumentoContableVenta.DeAlbaran(albaran.Valor, pedido, entregas, tipoCliente) is { } contable)
+        if (DocumentoContableVenta.DeAlbaran(albaran.Valor, pedido, plasticoIncluido, cliente?.Tipo) is { } contable)
         {
             _encolarSalida.Contabilizacion(empresaId, contable);
         }

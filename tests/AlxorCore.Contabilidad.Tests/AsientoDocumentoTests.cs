@@ -151,6 +151,30 @@ public sealed class AsientoDocumentoTests
     }
 
     [Fact]
+    public async Task El_impuesto_de_los_envases_de_plastico_se_debe_a_Hacienda_y_ningun_descuento_lo_rebaja()
+    {
+        var doc = Venta(94.5m, 0m, new(Vino, 60m), new(Caja, 40m), new(null, -10m, Descuento: true), new(null, 4.5m, Impuesto: true));
+        var asiento = await AsientoAsync(doc);
+
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["70100001"] = 54m, ["704"] = 36m, ["4755"] = 4.5m });
+        _plan.Nombre("4755").Should().Contain("envases de plástico");
+
+        // Fijar la cuenta de ingresos a mano no se lleva el impuesto.
+        var aMano = DocumentoPendiente.Crear(Empresa, doc, DateTimeOffset.UnixEpoch);
+        aMano.CambiarCuentaResultado("759").EsCorrecto.Should().BeTrue();
+        Haber(await AsientoAsync(aMano)).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["759"] = 90m, ["4755"] = 4.5m });
+    }
+
+    [Fact]
+    public async Task El_impuesto_que_ya_se_reconocio_con_el_albaran_no_se_debe_dos_veces()
+    {
+        // El precio lleva el impuesto dentro: el albarán reconoció la venta y el impuesto, y la factura solo salda la 4309.
+        Haber(await AsientoAsync(Venta(100m, 0m, new(Vino, 95.5m, 95.5m), new(null, 4.5m, 4.5m, Impuesto: true)))).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["4309"] = 100m });
+        Haber(await AsientoAsync(Venta(100m, 0m, new(Vino, 95.5m, 19.1m), new(null, 4.5m, 0.9m, Impuesto: true))))
+            .Should().BeEquivalentTo(new Dictionary<string, decimal> { ["4309"] = 20m, ["70100001"] = 76.4m, ["4755"] = 3.6m });
+    }
+
+    [Fact]
     public async Task Un_consumo_interno_lleva_su_coste_a_la_cuenta_de_consumo_contra_la_variacion_de_existencias()
     {
         _articulos.Niveles[Caja] =
