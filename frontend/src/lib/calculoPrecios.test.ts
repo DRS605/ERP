@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cuerpoCalculo, modosDe, type FormularioCalculo } from "./calculoPrecios";
 
-const base: FormularioCalculo = { alcance: "conPrecio", familiaId: "", partida: "Suyo", tarifaBaseId: "", modo: "Porcentaje", valor: "", redondeo: 0, haciaArriba: false, desde: "2026-12-22", hasta: "" };
+const base: FormularioCalculo = { alcance: "conPrecio", familiaId: "", marcaId: "", partida: "Suyo", tarifaBaseId: "", modo: "Porcentaje", valor: "", redondeo: 0, haciaArriba: false, desde: "2026-12-22", hasta: "" };
 const cuerpo = (c: Partial<FormularioCalculo>) => cuerpoCalculo({ ...base, ...c }, ["l1", "l2"]);
 
 describe("cálculo de precios en bloque", () => {

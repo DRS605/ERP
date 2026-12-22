@@ -54,6 +54,8 @@ public static class RegistroServicios
         servicios.AddScoped<ResolverTipoImpositivo>();
         servicios.AddScoped<IRepositorioUnidadesMedida, RepositorioUnidadesMedida>();
         servicios.AddScoped<MaestroUnidades>();
+        servicios.AddScoped<IRepositorioMarcas, RepositorioMarcas>();
+        servicios.AddScoped<MaestroMarcas>();
         servicios.AddScoped<LeerCodigoArticulo>();
         servicios.AddScoped<IRepositorioCaracteristicas, RepositorioCaracteristicas>();
         servicios.AddScoped<ListarCaracteristicas>();

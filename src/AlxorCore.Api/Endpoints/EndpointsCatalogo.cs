@@ -452,7 +452,7 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
-        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, int? pagina, int? tamanoPagina, CancellationToken ct)
+        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, Guid? marcaId, Guid? fabricanteId, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -467,7 +467,7 @@ public static class EndpointsCatalogo
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase, soloEsaFamilia ?? false, sinFamilia ?? false,
-            caracteristicas.Valor);
+            caracteristicas.Valor, marcaId, fabricanteId);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
     }
 
@@ -611,12 +611,23 @@ public static class EndpointsCatalogo
                 Seguimiento: trazabilidad,
                 VidaUtilDias: Dias(fila.Campo("vida util", "dias de vida util", "dias vida util", "caducidad en dias")),
                 DiasMinimosVida: Dias(fila.Campo("dias minimos", "dias minimos de vida", "dias minimos al servir")),
-                SalidaLotes: Salida(fila.Campo("salida de lotes", "salida lotes", "orden de salida")));
+                SalidaLotes: Salida(fila.Campo("salida de lotes", "salida lotes", "orden de salida")),
+                Marca: fila.Campo("marca"),
+                Fabricante: fila.Campo("fabricante"),
+                PesoNeto: Medida(fila.Campo("peso neto", "peso", "peso neto (kg)", "peso (kg)")),
+                PesoBruto: Medida(fila.Campo("peso bruto", "peso bruto (kg)")),
+                Alto: Medida(fila.Campo("alto", "alto (cm)")),
+                Ancho: Medida(fila.Campo("ancho", "ancho (cm)")),
+                Fondo: Medida(fila.Campo("fondo", "largo", "fondo (cm)", "largo (cm)")),
+                PaisOrigen: fila.Campo("pais de origen", "pais origen", "origen"),
+                CodigoIntrastat: fila.Campo("codigo intrastat", "intrastat", "codigo nc", "nomenclatura combinada"));
             filas.Add(new FilaImportacionProducto(fila.Numero, datos));
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);
         return Results.Ok(resultado);
+
+        static decimal? Medida(string? texto) => ImportacionCsv.TryNumero(texto, out var n) && n > 0m ? n : null;
 
         static decimal Factor(string? texto) => string.IsNullOrWhiteSpace(texto) ? 1m : ImportacionCsv.Numero(texto);
 

@@ -66,7 +66,9 @@ public sealed record ProductoDto(
     IReadOnlyList<AtributoVarianteDto>? Atributos = null,
     int? VidaUtilDias = null,
     int? DiasMinimosVida = null,
-    OrdenSalidaLote SalidaLotes = OrdenSalidaLote.Caducidad)
+    OrdenSalidaLote SalidaLotes = OrdenSalidaLote.Caducidad,
+    Guid? MarcaId = null,
+    Guid? FabricanteId = null)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -94,7 +96,7 @@ public sealed record ProductoDto(
                 .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList(),
             p.CodigoIvaCompra, p.SinRecargo,
             p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
-            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes);
+            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId);
     }
 }
 
@@ -185,7 +187,7 @@ public sealed record CodigoBarrasOcupado(string Codigo, string Articulo);
 
 /// <summary>
 /// Filtros de búsqueda de productos en servidor (todos opcionales). <paramref name="Texto"/> busca en
-/// nombre, código, alias, descripción corta y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo, con
+/// nombre, código, alias, descripción corta, marca y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo, con
 /// sus subfamilias salvo que <paramref name="SoloEsaFamilia"/>; <paramref name="SinFamilia"/>, los que no tienen ninguna.
 /// </summary>
 public sealed record FiltroProductos(
@@ -197,7 +199,9 @@ public sealed record FiltroProductos(
     ClaseArticulo? Clase = null,
     bool SoloEsaFamilia = false,
     bool SinFamilia = false,
-    IReadOnlyList<FiltroCaracteristica>? Caracteristicas = null);
+    IReadOnlyList<FiltroCaracteristica>? Caracteristicas = null,
+    Guid? MarcaId = null,
+    Guid? FabricanteId = null);
 
 /// <summary>Un atributo de una variante, en su orden.</summary>
 public sealed record AtributoVarianteDto(Guid? CaracteristicaId, string Nombre, string Valor);

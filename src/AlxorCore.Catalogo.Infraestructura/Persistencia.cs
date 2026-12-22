@@ -48,6 +48,10 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<UnidadMedida> UnidadesMedida => Set<UnidadMedida>();
 
+    public DbSet<Marca> Marcas => Set<Marca>();
+
+    public DbSet<Fabricante> Fabricantes => Set<Fabricante>();
+
     public DbSet<CuentaArticulo> CuentasArticulo => Set<CuentaArticulo>();
 
     public DbSet<CentroCosteArticulo> CentrosCosteArticulo => Set<CentroCosteArticulo>();
@@ -122,8 +126,12 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Fondo).HasColumnName("fondo").HasColumnType("numeric(10,2)");
         builder.Property(p => p.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
         builder.Property(p => p.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(20);
-        builder.Property(p => p.Marca).HasColumnName("marca").HasMaxLength(80);
-        builder.Property(p => p.Fabricante).HasColumnName("fabricante").HasMaxLength(120);
+        builder.Property(p => p.MarcaId).HasColumnName("marca_id");
+        builder.Property(p => p.Marca).HasColumnName("marca").HasMaxLength(Marca.LongitudMaximaNombre);
+        builder.Property(p => p.FabricanteId).HasColumnName("fabricante_id");
+        builder.Property(p => p.Fabricante).HasColumnName("fabricante").HasMaxLength(Fabricante.LongitudMaximaNombre);
+        builder.HasOne<Marca>().WithMany().HasForeignKey(p => p.MarcaId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Fabricante>().WithMany().HasForeignKey(p => p.FabricanteId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
@@ -820,13 +828,14 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
-            // Nombre, código, alias, descripción corta o cualquiera de sus códigos de barras.
+            // Nombre, código, alias, descripción corta, marca o cualquiera de sus códigos de barras.
             var patron = $"%{filtro.Texto.Trim()}%";
             consulta = consulta.Where(p =>
                 EF.Functions.ILike(p.Nombre, patron) ||
                 (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron)) ||
                 (p.Alias != null && EF.Functions.ILike(p.Alias, patron)) ||
                 (p.DescripcionCorta != null && EF.Functions.ILike(p.DescripcionCorta, patron)) ||
+                (p.Marca != null && EF.Functions.ILike(p.Marca, patron)) ||
                 p.CodigosBarras.Any(c => EF.Functions.ILike(c.Codigo, patron)));
         }
 
@@ -840,6 +849,16 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         if (filtro.Clase is { } clase)
         {
             consulta = consulta.Where(p => p.Clase == clase);
+        }
+
+        if (filtro.MarcaId is { } marcaId)
+        {
+            consulta = consulta.Where(p => p.MarcaId == marcaId);
+        }
+
+        if (filtro.FabricanteId is { } fabricanteId)
+        {
+            consulta = consulta.Where(p => p.FabricanteId == fabricanteId);
         }
 
         if (filtro.SinFamilia)

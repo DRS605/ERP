@@ -14,6 +14,8 @@ import {
 import type { Opcion } from "../lib/tipos";
 import { useUnidades } from "../lib/unidades";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
+import { MarcaArticulo } from "../components/MarcaArticulo";
+import { SelectorPais } from "../components/IdentidadFiscal";
 import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
 import { CuentasContables } from "../components/CuentasContables";
@@ -465,12 +467,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           <UnidadesArticulo form={form} onForm={setForm} unidades={unidades} baseGuardada={editando?.unidad} />
           <div className="rejilla">
             <h3 className="seccion-ficha">Identificación comercial</h3>
-            <Campo etiqueta="Marca" id="ar_marca">
-              <input id="ar_marca" maxLength={80} value={form.marca} onChange={(e) => set("marca", e.target.value)} />
-            </Campo>
-            <Campo etiqueta="Fabricante" id="ar_fabricante">
-              <input id="ar_fabricante" maxLength={120} value={form.fabricante} onChange={(e) => set("fabricante", e.target.value)} />
-            </Campo>
+            <MarcaArticulo form={form} onForm={setForm} guardadas={editando} />
             {!esServicio && (
               <>
                 <h3 className="seccion-ficha">Pesos y medidas</h3>
@@ -490,8 +487,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                   <input id="ar_fondo" className="num" inputMode="decimal" value={form.fondo} onChange={(e) => set("fondo", e.target.value)} />
                 </Campo>
                 <h3 className="seccion-ficha">Comercio exterior</h3>
-                <Campo etiqueta="País de origen" id="ar_pais" ancho={1}>
-                  <input id="ar_pais" className="mono" maxLength={2} value={form.paisOrigen} onChange={(e) => set("paisOrigen", e.target.value.toUpperCase())} />
+                <Campo etiqueta="País de origen" id="ar_pais">
+                  <SelectorPais id="ar_pais" sinPais valor={form.paisOrigen} onCambio={(v) => set("paisOrigen", v)} />
                 </Campo>
                 <Campo etiqueta="Código Intrastat (NC)" id="ar_nc">
                   <input id="ar_nc" className="mono" maxLength={20} value={form.codigoIntrastat} onChange={(e) => set("codigoIntrastat", e.target.value)} />

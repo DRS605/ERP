@@ -105,7 +105,7 @@ public class FamiliaValoresDefectoTests
     private static Producto Articulo(TipoProducto tipo = TipoProducto.Bien, bool stock = false, string? intrastat = null, Guid? proveedor = null)
     {
         var p = Producto.Crear(Grupo, "A1", "Naranja", tipo, 1m, 0.5m, "IVA21", "kg", Reloj, proveedor, stock).Valor;
-        p.EstablecerFichaLogistica(null, null, null, null, null, null, intrastat, null, null);
+        p.EstablecerFichaLogistica(null, null, null, null, null, null, intrastat);
         return p;
     }
 

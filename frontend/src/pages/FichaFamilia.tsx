@@ -7,6 +7,7 @@ import { Confirmacion, SeccionRegistro } from "../components/BajaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
 import { CuentasContables } from "../components/CuentasContables";
 import { SelectorIva } from "../components/SelectorIva";
+import { SelectorPais } from "../components/IdentidadFiscal";
 import { ArticulosFamilia } from "../components/ArticulosFamilia";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
 import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
@@ -337,7 +338,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
                 {notaHeredado("codigoIntrastat", form.codigoIntrastat, (f) => f.codigoIntrastat ?? "")}
               </Campo>
               <Campo etiqueta="País de origen" id="fa_pais">
-                <input id="fa_pais" className="mono" maxLength={2} value={form.paisOrigen} onChange={(e) => set("paisOrigen", e.target.value.toUpperCase())} />
+                <SelectorPais id="fa_pais" sinPais valor={form.paisOrigen} onCambio={(v) => set("paisOrigen", v)} />
                 {notaHeredado("paisOrigen", form.paisOrigen, (f) => f.paisOrigen ?? "")}
               </Campo>
             </>

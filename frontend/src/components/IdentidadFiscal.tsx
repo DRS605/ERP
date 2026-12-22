@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { PAISES } from "../lib/paises";
 
 export type RolTercero = "cliente" | "proveedor" | "acreedor" | "agricultor" | "comercial" | "transportista";
 
@@ -25,61 +26,13 @@ export interface Identificacion {
   roles: RolSujeto[];
 }
 
-/** Países de uso habitual (código ISO del domicilio). El de la ficha se añade si no está. */
-export const PAISES: { codigo: string; nombre: string }[] = [
-  { codigo: "ES", nombre: "España" },
-  { codigo: "PT", nombre: "Portugal" },
-  { codigo: "FR", nombre: "Francia" },
-  { codigo: "DE", nombre: "Alemania" },
-  { codigo: "IT", nombre: "Italia" },
-  { codigo: "NL", nombre: "Países Bajos" },
-  { codigo: "BE", nombre: "Bélgica" },
-  { codigo: "LU", nombre: "Luxemburgo" },
-  { codigo: "IE", nombre: "Irlanda" },
-  { codigo: "AT", nombre: "Austria" },
-  { codigo: "DK", nombre: "Dinamarca" },
-  { codigo: "SE", nombre: "Suecia" },
-  { codigo: "FI", nombre: "Finlandia" },
-  { codigo: "PL", nombre: "Polonia" },
-  { codigo: "CZ", nombre: "Chequia" },
-  { codigo: "SK", nombre: "Eslovaquia" },
-  { codigo: "HU", nombre: "Hungría" },
-  { codigo: "RO", nombre: "Rumanía" },
-  { codigo: "BG", nombre: "Bulgaria" },
-  { codigo: "GR", nombre: "Grecia" },
-  { codigo: "HR", nombre: "Croacia" },
-  { codigo: "SI", nombre: "Eslovenia" },
-  { codigo: "LT", nombre: "Lituania" },
-  { codigo: "LV", nombre: "Letonia" },
-  { codigo: "EE", nombre: "Estonia" },
-  { codigo: "CY", nombre: "Chipre" },
-  { codigo: "MT", nombre: "Malta" },
-  { codigo: "GB", nombre: "Reino Unido" },
-  { codigo: "XI", nombre: "Irlanda del Norte" },
-  { codigo: "CH", nombre: "Suiza" },
-  { codigo: "NO", nombre: "Noruega" },
-  { codigo: "AD", nombre: "Andorra" },
-  { codigo: "MA", nombre: "Marruecos" },
-  { codigo: "US", nombre: "Estados Unidos" },
-  { codigo: "CA", nombre: "Canadá" },
-  { codigo: "MX", nombre: "México" },
-  { codigo: "BR", nombre: "Brasil" },
-  { codigo: "AR", nombre: "Argentina" },
-  { codigo: "CL", nombre: "Chile" },
-  { codigo: "CO", nombre: "Colombia" },
-  { codigo: "PE", nombre: "Perú" },
-  { codigo: "ZA", nombre: "Sudáfrica" },
-  { codigo: "CN", nombre: "China" },
-  { codigo: "JP", nombre: "Japón" },
-  { codigo: "AE", nombre: "Emiratos Árabes Unidos" },
-];
-
-/** Selector de país del domicilio. */
-export function SelectorPais({ id, valor, onCambio }: { id: string; valor: string; onCambio: (codigo: string) => void }) {
-  const codigo = valor.trim().toUpperCase() || "ES";
-  const opciones = PAISES.some((p) => p.codigo === codigo) ? PAISES : [...PAISES, { codigo, nombre: codigo }];
+/** Selector de país del domicilio. Con `sinPais` se puede dejar sin elegir; sin él, el vacío es España. */
+export function SelectorPais({ id, valor, onCambio, sinPais = false }: { id: string; valor: string; onCambio: (codigo: string) => void; sinPais?: boolean }) {
+  const codigo = valor.trim().toUpperCase() || (sinPais ? "" : "ES");
+  const opciones = !codigo || PAISES.some((p) => p.codigo === codigo) ? PAISES : [...PAISES, { codigo, nombre: codigo }];
   return (
     <select id={id} value={codigo} onChange={(e) => onCambio(e.target.value)}>
+      {sinPais && <option value="">Sin indicar</option>}
       {opciones.map((p) => (
         <option key={p.codigo} value={p.codigo}>{p.nombre} ({p.codigo})</option>
       ))}

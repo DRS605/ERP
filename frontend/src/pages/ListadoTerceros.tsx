@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/cliente";
 import { fecha } from "../lib/format";
-import { PAISES } from "../components/IdentidadFiscal";
+import { nombreDePais, PAISES } from "../lib/paises";
 import { provinciasOrdenadas } from "../lib/provincias";
 import type { Comercial } from "../lib/comerciales";
 import type { Zona } from "../lib/zonas";
@@ -434,7 +434,7 @@ function localidad(l: LineaListadoTerceros): string {
   const base = [l.codigoPostal, l.poblacion].filter(Boolean).join(" ");
   const provincia = l.provincia && !esLaPoblacion(l.provincia, l.poblacion) ? l.provincia : null;
   const conProvincia = provincia ? (base ? `${base} (${provincia})` : provincia) : base;
-  const pais = l.pais && l.pais !== "ES" ? PAISES.find((p) => p.codigo === l.pais)?.nombre ?? l.pais : null;
+  const pais = l.pais && l.pais !== "ES" ? nombreDePais(l.pais) : null;
   return [conProvincia, pais].filter(Boolean).join(" · ");
 }
 

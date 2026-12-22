@@ -68,11 +68,12 @@ public enum SituacionPrecioVenta
 /// <param name="Dia">Null = hoy o, si la tarifa empieza más tarde, el primer día en que vale.</param>
 /// <param name="Comparar">Otro día con cuyos precios se comparan. Null = no se comparan.</param>
 /// <param name="FamiliaId">Con sus subfamilias. <see cref="Guid.Empty"/> = los que no tienen familia.</param>
+/// <param name="MarcaId">Solo los de esa marca.</param>
 /// <param name="ConIva">Null = como estén puestos los de la tarifa; los de un cliente, sin IVA.</param>
 /// <param name="Variantes">Cada variante en su línea aunque todas cuesten lo mismo.</param>
 public sealed record FiltroPreciosVenta(Guid? TarifaId = null, Guid? ClienteId = null, Guid? TipoClienteId = null, DateOnly? Dia = null, DateOnly? Comparar = null, Guid? FamiliaId = null,
     string? Texto = null, SituacionPrecioVenta Situacion = SituacionPrecioVenta.Todas, bool? ConIva = null, bool Variantes = false,
-    AgrupacionPreciosVenta Agrupar = AgrupacionPreciosVenta.Familia, OrdenPreciosVenta Orden = OrdenPreciosVenta.Articulo);
+    AgrupacionPreciosVenta Agrupar = AgrupacionPreciosVenta.Familia, OrdenPreciosVenta Orden = OrdenPreciosVenta.Articulo, Guid? MarcaId = null);
 
 /// <summary>Lo que cuesta un artículo desde una cantidad, y de dónde sale.</summary>
 /// <param name="CantidadDesde">En la unidad del precio. 0 = desde la primera.</param>
@@ -138,7 +139,7 @@ public sealed class ConsultarPreciosVenta
         }
 
         var lista = abierta.Valor;
-        var articulos = (await _productos.ListarAsync(grupoId, false, actividadesArticulos, ct).ConfigureAwait(false)).Where(a => a.SeVende).ToList();
+        var articulos = (await _productos.ListarAsync(grupoId, false, actividadesArticulos, ct).ConfigureAwait(false)).Where(a => a.SeVende && (f.MarcaId is null || a.MarcaId == f.MarcaId)).ToList();
         var familias = await _familias.ListarAsync(ct).ConfigureAwait(false);
         var rutas = familias.ToDictionary(x => x.Id, x => x.RutaCompleta);
         var subfamilias = f.FamiliaId is { } fam && fam != Guid.Empty ? ConSubfamilias(fam, familias) : null;
@@ -179,7 +180,7 @@ public sealed class ConsultarPreciosVenta
         int Cuantos(SituacionPrecioVenta s) => elegidos.Count(p => Es(p, s));
         var resumen = new ResumenPreciosVentaDto(elegidos.Count, Cuantos(SituacionPrecioVenta.Propios), Cuantos(SituacionPrecioVenta.DeFicha), Cuantos(SituacionPrecioVenta.Ofertas),
             Cuantos(SituacionPrecioVenta.SinPrecio), Cuantos(SituacionPrecioVenta.Suben), Cuantos(SituacionPrecioVenta.Bajan));
-        return Resultado.Ok(new PreciosVentaDto(lista.Dia, lista.De, lista.DeId, lista.Nombre, lista.Divisa, lista.ConIva, lista.ValeHasta, f.Comparar, f.Agrupar, f.Orden, Filtros(f, rutas),
+        return Resultado.Ok(new PreciosVentaDto(lista.Dia, lista.De, lista.DeId, lista.Nombre, lista.Divisa, lista.ConIva, lista.ValeHasta, f.Comparar, f.Agrupar, f.Orden, Filtros(f, rutas, articulos.FirstOrDefault()?.Marca),
             Agrupar(elegidos.Where(p => Es(p, f.Situacion)), f), resumen));
     }
 
@@ -318,12 +319,17 @@ public sealed class ConsultarPreciosVenta
     }
 
     // Lo que se dice en el impreso: de dónde sale cada precio es cosa de la casa.
-    private static List<string> Filtros(FiltroPreciosVenta f, Dictionary<Guid, string> rutas)
+    private static List<string> Filtros(FiltroPreciosVenta f, Dictionary<Guid, string> rutas, string? marca)
     {
         var filtros = new List<string>();
         if (f.FamiliaId is { } fam)
         {
             filtros.Add(fam == Guid.Empty ? SinFamilia : $"Familia: {rutas.GetValueOrDefault(fam) ?? "?"}");
+        }
+
+        if (f.MarcaId is not null)
+        {
+            filtros.Add($"Marca: {marca ?? "?"}");
         }
 
         if (!string.IsNullOrWhiteSpace(f.Texto))

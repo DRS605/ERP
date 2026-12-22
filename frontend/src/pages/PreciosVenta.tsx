@@ -4,6 +4,7 @@ import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { fecha } from "../lib/format";
 import type { Familia } from "../lib/familias";
+import { useMarcas } from "../lib/marcas";
 import { descargarListado, SIN_ASIGNAR } from "../lib/listadoTerceros";
 import { cuantosPrecios, porcentaje, porUnidad } from "../lib/preciosCompra";
 import {
@@ -34,6 +35,7 @@ export function PreciosVenta() {
   const [tarifas, setTarifas] = useState<Tarifa[]>([]);
   const [tipos, setTipos] = useState<TipoTercero[]>([]);
   const [familias, setFamilias] = useState<Familia[]>([]);
+  const marcas = (useMarcas() ?? []).filter((m) => m.articulos > 0);
   const [impreso, setImpreso] = useState({ codigoBarras: false, soloNeto: false });
   const [ocupado, setOcupado] = useState<"pdf" | "csv" | null>(null);
   const [emails, setEmails] = useState<string[] | null>(null);
@@ -184,6 +186,15 @@ export function PreciosVenta() {
               {familias.map((x) => <option key={x.id} value={x.id}>{x.rutaCompleta || x.nombre}</option>)}
             </select>
           </div>
+          {marcas.length > 0 && (
+            <div className="campo">
+              <label htmlFor="pv_marca">Marca</label>
+              <select id="pv_marca" value={f.marca} onChange={(e) => cambiar("marca", e.target.value)}>
+                <option value="">Todas</option>
+                {marcas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select>
+            </div>
+          )}
           <div className="campo">
             <label htmlFor="pv_agrupar">Agrupar por</label>
             <select id="pv_agrupar" value={f.agrupar} onChange={(e) => cambiar("agrupar", e.target.value as FiltrosVenta["agrupar"])}>

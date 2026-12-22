@@ -4,6 +4,7 @@ import {
   cuerpoCalculo, GRUPOS_LINEAS, modosDe, nombreValor, PARTIDAS, REDONDEOS_VENTA, type FormularioCalculo, type GrupoLineas, type LineaCalculada, type PartidaCalculo, type PrecioCalculado, type PreciosCalculados,
 } from "../lib/calculoPrecios";
 import type { Familia } from "../lib/familias";
+import { useMarcas } from "../lib/marcas";
 import { fecha } from "../lib/format";
 import { cuantosPrecios } from "../lib/preciosCompra";
 import { enDivisa } from "../lib/proveedoresArticulo";
@@ -33,10 +34,11 @@ interface Props {
 /** Pone precio a muchos artículos a la vez: desde el que tienen, la ficha, otra tarifa o el coste, con un porcentaje, un importe o un margen. Enseña cómo quedan antes de guardarlos. */
 export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarifaBase, partida = "Ficha", calcular, onCerrar, onAplicados }: Props) {
   const [f, setF] = useState<FormularioCalculo>(() => ({
-    alcance: visibles ? "visibles" : lineas.length > 0 ? "conPrecio" : "todos", familiaId: "", partida: lineas.length > 0 ? "Suyo" : "Coste", tarifaBaseId: tarifaBase ?? "",
+    alcance: visibles ? "visibles" : lineas.length > 0 ? "conPrecio" : "todos", familiaId: "", marcaId: "", partida: lineas.length > 0 ? "Suyo" : "Coste", tarifaBaseId: tarifaBase ?? "",
     modo: lineas.length > 0 ? "Porcentaje" : "Margen", valor: "", redondeo: 0, haciaArriba: false, desde: hoyIso(), hasta: "",
   }));
   const [tarifas, setTarifas] = useState<Tarifa[]>([]);
+  const marcas = (useMarcas() ?? []).filter((m) => m.articulos > 0);
   const [previo, setPrevio] = useState<PreciosCalculados | null>(null);
   const [error, setError] = useState("");
   const poner = (cambio: Partial<FormularioCalculo>) => setF((antes) => ({ ...antes, ...cambio }));
@@ -97,6 +99,15 @@ export function CalcularPreciosVenta({ tarifa, lineas, visibles, familias, tarif
             <option value="todos">Todos los que se venden, tengan precio o no</option>
           </select>
         </div>
+        {f.alcance !== "visibles" && marcas.length > 0 && (
+          <div className="ancha">
+            <label htmlFor="cv_marca">Marca</label>
+            <select id="cv_marca" value={f.marcaId} onChange={(e) => poner({ marcaId: e.target.value })}>
+              <option value="">Todas</option>
+              {marcas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+            </select>
+          </div>
+        )}
         {f.alcance !== "visibles" && (
           <div className="ancha">
             <label htmlFor="cv_familia">Familia</label>

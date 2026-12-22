@@ -624,15 +624,25 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Código de la nomenclatura combinada (TARIC/Intrastat) de la mercancía.</summary>
     public string? CodigoIntrastat { get; private set; }
 
-    /// <summary>Marca comercial del artículo.</summary>
+    /// <summary>Su marca (<see cref="Dominio.Marca"/>). Null = sin marca.</summary>
+    public Guid? MarcaId { get; private set; }
+
+    /// <summary>Nombre de su marca, como está en el maestro.</summary>
     public string? Marca { get; private set; }
 
-    /// <summary>Fabricante del artículo.</summary>
+    /// <summary>Su fabricante (<see cref="Dominio.Fabricante"/>). Null = no se sabe.</summary>
+    public Guid? FabricanteId { get; private set; }
+
+    /// <summary>Nombre de su fabricante, como está en el maestro.</summary>
     public string? Fabricante { get; private set; }
+
+    public void EstablecerMarca(Guid? marcaId, string? nombre) => (MarcaId, Marca) = (marcaId, marcaId is null ? null : nombre);
+
+    public void EstablecerFabricante(Guid? fabricanteId, string? nombre) => (FabricanteId, Fabricante) = (fabricanteId, fabricanteId is null ? null : nombre);
 
     /// <summary>Establece la ficha logística y de comercio exterior (todos los campos opcionales).</summary>
     public void EstablecerFichaLogistica(decimal? pesoNeto, decimal? pesoBruto, decimal? alto, decimal? ancho, decimal? fondo,
-        string? paisOrigen, string? codigoIntrastat, string? marca, string? fabricante)
+        string? paisOrigen, string? codigoIntrastat)
     {
         PesoNeto = Positivo(pesoNeto);
         PesoBruto = Positivo(pesoBruto);
@@ -641,8 +651,6 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         Fondo = Positivo(fondo);
         PaisOrigen = NormalizarPais(paisOrigen);
         CodigoIntrastat = TextoCorto(codigoIntrastat, 20);
-        Marca = TextoCorto(marca, 80);
-        Fabricante = TextoCorto(fabricante, 120);
     }
 
     private static decimal? Positivo(decimal? v) => v is > 0m ? v : null;

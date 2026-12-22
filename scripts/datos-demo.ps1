@@ -328,7 +328,21 @@ $null = Call PUT "/clientes/$($clientes[4])" @{ esAdministracionPublica = $true;
 $null = Call POST "/clientes" @{ nombre = "Ortofrutta Milano SRL"; nifFiscal = "X1234567L"; nifIva = "IT12345678901"; calle = "Via Roma 1"; codigoPostal = "20121"; poblacion = "Milano"; pais = "IT"; email = "acquisti@ortofrutta.example"; regimenIva = "Intracomunitario"; incoterm = "FCA" }
 Paso "1 cliente intracomunitario y 1 Administracion publica"
 
-# 6) Articulos, con su familia (la que decide la comision de cada linea).
+# Fabricantes y marcas de los articulos. Uno de fuera de la UE, sin su responsable en ella: la ficha avisa de que falta.
+Write-Host "Marcas y fabricantes"
+$fabricantes = @{}
+foreach ($f in @(
+    @{ nombre = "Graficas Levante"; nif = "B03115508"; direccion = "Calle de la Imprenta 14"; codigoPostal = "03008"; poblacion = "Alicante"; pais = "ES"; telefono = "965 100 200"; email = "produccion@graficaslevante.example"; web = "www.graficaslevante.example" },
+    @{ nombre = "Papelera del Ebro"; direccion = "Poligono Malpica, calle F 12"; codigoPostal = "50016"; poblacion = "Zaragoza"; pais = "ES"; email = "calidad@papeleraebro.example" },
+    @{ nombre = "Anatolia Textil"; direccion = "Sanayi Caddesi 12"; codigoPostal = "16140"; poblacion = "Bursa"; pais = "TR"; email = "export@anatoliatextil.example"; observaciones = "Pedir el certificado de composicion con cada partida." }
+)) { $fabricantes[$f.nombre] = (Call POST "/fabricantes" $f).id }
+foreach ($m in @(
+    @{ nombre = "Ediciones Levante"; fabricanteId = $fabricantes["Graficas Levante"]; propia = $true; web = "www.edicioneslevante.example" },
+    @{ nombre = "Folia"; sinonimos = "Folia Papel, Papeles Folia"; fabricanteId = $fabricantes["Papelera del Ebro"] },
+    @{ nombre = "Basica"; fabricanteId = $fabricantes["Anatolia Textil"] }
+)) { $null = Call POST "/marcas" $m }
+
+# 6) Articulos, con su familia (la que decide la comision de cada linea). El fabricante lo toman de su marca.
 Write-Host "Articulos"
 $articulos = @(
     @{ n = "Hora de consultoria"; ref = "CONS-H"; p = 60; iva = "IVA21"; fam = "consultoria" },
@@ -353,7 +367,7 @@ $null = Call PUT "/productos/$($productos['LIBRO'])/niveles-stock" @{ minimo = 2
 # Uno con sus envases: se vende por paquetes, se compra por cajas de 5 y llega en pales de 40 cajas. El paquete lleva su
 # EAN-13 y la caja su DUN-14. Esta por debajo del minimo: la reposicion propone pedirlo en cajas a la papeleria.
 $papel = (Call POST "/productos" @{ nombre = "Papel A4 80 g"; referencia = "PAPEL-A4"; clase = "Mercaderia"; precioUnitario = 5.2; precioCompra = 3.1; codigoIva = "IVA21"
-    descripcionCorta = "Papel A4 500 h"; alias = "folios, resma"; unidad = "paquete"; unidadCompra = "caja"; pesoNeto = 2.5; pesoBruto = 2.53
+    descripcionCorta = "Papel A4 500 h"; alias = "folios, resma"; unidad = "paquete"; unidadCompra = "caja"; pesoNeto = 2.5; pesoBruto = 2.53; marca = "Folia"
     unidades = @(@{ unidad = "caja"; cantidad = 5; tara = 0.35 }, @{ unidad = "palet"; cantidad = 40; enUnidad = "caja"; tara = 22 })
     codigosBarras = @(@{ codigo = "8412345671012"; principal = $true }, @{ codigo = "18412345671019"; unidad = "caja" })
     controlarStock = $true }).id
@@ -361,7 +375,7 @@ $null = Call POST "/productos/$papel/stock" @{ tipo = "Entrada"; cantidad = 12; 
 $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100; plazoEntregaDias = 2; stockSeguridad = 15 }
 # Con solo el nombre y los precios: el codigo (LIB-0001), el IVA, la clase, el control de stock, el codigo Intrastat y el
 # pais salen de su familia. Su margen queda por debajo del objetivo de la familia.
-$cuaderno = (Call POST "/productos" @{ nombre = "Cuaderno de ejercicios"; precioUnitario = 9; precioCompra = 6.5; familiaId = $familias["libros"] }).id
+$cuaderno = (Call POST "/productos" @{ nombre = "Cuaderno de ejercicios"; precioUnitario = 9; precioCompra = 6.5; familiaId = $familias["libros"]; marca = "Ediciones Levante" }).id
 # Valores de las caracteristicas, con su fecha: el libro paso de rustica a tapa dura y queda en su historico.
 function PonerValores($articulo, $desde, $v) {
     $null = Call PUT "/productos/$articulo/caracteristicas" @{ desde = $desde; valores = @($v.GetEnumerator() | ForEach-Object { @{ caracteristicaId = $caracteristicas[$_.Key]; valor = $_.Value } }) }
@@ -371,7 +385,7 @@ PonerValores $productos["LIBRO"] "2026-01-12" @{ encuadernacion = "Tapa dura"; p
 PonerValores $cuaderno "2025-09-01" @{ idioma = "Espanol"; encuadernacion = "Grapado"; paginas = "64"; fsc = "No" }
 PonerValores $papel "2025-01-01" @{ papel = "80"; fsc = "Si" }
 # Un articulo con variantes: una por cada combinacion de talla y color, con su codigo (CAMISETA-0001...).
-$camiseta = (Call POST "/productos" @{ nombre = "Camiseta de formacion"; referencia = "CAMISETA"; clase = "Mercaderia"; precioUnitario = 12; precioCompra = 5.4; codigoIva = "IVA21"; controlarStock = $true }).id
+$camiseta = (Call POST "/productos" @{ nombre = "Camiseta de formacion"; referencia = "CAMISETA"; clase = "Mercaderia"; precioUnitario = 12; precioCompra = 5.4; codigoIva = "IVA21"; controlarStock = $true; marca = "Basica" }).id
 $variantes = @((Call POST "/productos/$camiseta/variantes/combinar" @{ ejes = @(
     @{ caracteristicaId = $caracteristicas["talla"]; valores = @("S", "M", "L") }, @{ caracteristicaId = $caracteristicas["color"]; valores = @("Azul marino", "Blanco") }) }).creadas)
 for ($i = 0; $i -lt $variantes.Count; $i++) { $null = Call POST "/productos/$($variantes[$i].id)/stock" @{ tipo = "Entrada"; cantidad = (10 + 5 * ($i % 3)); motivo = "Existencias iniciales" } }

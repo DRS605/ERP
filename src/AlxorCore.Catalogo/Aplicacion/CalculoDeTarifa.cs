@@ -14,11 +14,12 @@ namespace AlxorCore.Catalogo.Aplicacion;
 /// <param name="TarifaBaseId">La tarifa de la que se parte con <see cref="PartidaPrecio.OtraTarifa"/>.</param>
 /// <param name="LineaIds">Solo estas líneas de la tarifa. Null = las de sus artículos.</param>
 /// <param name="FamiliaId">Solo los artículos de esa familia y de sus subfamilias.</param>
+/// <param name="MarcaId">Solo los artículos de esa marca.</param>
 /// <param name="AnadirNuevos">También los artículos que se venden y no tienen precio en la tarifa.</param>
 /// <param name="Multiplo">A múltiplos de cuánto se redondea (0,05…). 0 = cuatro decimales.</param>
 /// <param name="Menos">Lo que se quita al múltiplo: 1 menos 0,01 termina en ,99.</param>
 public sealed record CalcularPreciosComando(PartidaPrecio Partida, ModoCalculoPrecio Modo, decimal Valor, DateOnly Desde, DateOnly? Hasta = null, Guid? TarifaBaseId = null,
-    IReadOnlyList<Guid>? LineaIds = null, Guid? FamiliaId = null, bool AnadirNuevos = false, decimal Multiplo = 0m, decimal Menos = 0m, bool HaciaArriba = false, bool Previsualizar = true);
+    IReadOnlyList<Guid>? LineaIds = null, Guid? FamiliaId = null, bool AnadirNuevos = false, decimal Multiplo = 0m, decimal Menos = 0m, bool HaciaArriba = false, bool Previsualizar = true, Guid? MarcaId = null);
 
 /// <summary>Un precio antes o después del cálculo.</summary>
 /// <param name="Precio">Null = el de la ficha del artículo, con la variación y el descuento.</param>
@@ -165,14 +166,15 @@ public sealed class CalculoDeTarifa
             return (todas.Where(l => ids.Contains(l.Id)).ToList(), []);
         }
 
-        // Un descuento se puede cambiar también en los precios de una familia o de todos. Lo demás se calcula artículo por artículo.
-        bool Entra(LineaPrecioVenta l) => l.ProductoId is { } p ? articulos.TryGetValue(p, out var a) && a.Activo && EnFamilia(a.FamiliaId, c.FamiliaId, familias)
-            : c.Modo == ModoCalculoPrecio.Descuento && (c.FamiliaId is null || (l.FamiliaId is not null && EnFamilia(l.FamiliaId, c.FamiliaId, familias)));
+        // Un descuento se puede cambiar también en los precios de una familia o de todos, si no se pide una marca. Lo demás se calcula artículo por artículo.
+        bool Suyo(ProductoDto a) => (c.MarcaId is null || a.MarcaId == c.MarcaId) && EnFamilia(a.FamiliaId, c.FamiliaId, familias);
+        bool Entra(LineaPrecioVenta l) => l.ProductoId is { } p ? articulos.TryGetValue(p, out var a) && a.Activo && Suyo(a)
+            : c.Modo == ModoCalculoPrecio.Descuento && c.MarcaId is null && (c.FamiliaId is null || (l.FamiliaId is not null && EnFamilia(l.FamiliaId, c.FamiliaId, familias)));
         var conPrecio = todas.Select(l => l.ProductoId).OfType<Guid>().ToHashSet();
         var nuevas = !c.AnadirNuevos ? [] : JuntarVariantes(articulos.Values
             // Las variantes toman el precio de su artículo si lo tiene; el artículo con variantes no se vende él mismo.
             .Where(a => a is { Activo: true, SeVende: true, EsPlantilla: false } && !conPrecio.Contains(a.Id) && !(a.ProductoPadreId is { } padre && conPrecio.Contains(padre))
-                && EnFamilia(a.FamiliaId, c.FamiliaId, familias)), articulos, deLaOtra, c.Partida)
+                && Suyo(a)), articulos, deLaOtra, c.Partida)
             .Select(a => LineaPrecioVenta.DeArticulo(tarifa, a.Id, a.Unidad, 1m, _reloj)).ToList();
         return (todas.Where(Entra).ToList(), nuevas);
     }

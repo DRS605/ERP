@@ -194,7 +194,7 @@ describe("ficha de tarifa", () => {
     fireEvent.click(d.getByRole("button", { name: "Poner 2 precios" }));
     expect(await screen.findByText("Puestos 2 precios. 1 no se ha podido calcular y se queda como estaba.")).toBeTruthy();
     expect(post).toHaveBeenLastCalledWith("/tarifas/t1/calcular", {
-      partida: "CosteMedio", modo: "Margen", valor: 40, desde: "2027-01-01", hasta: null, tarifaBaseId: null, lineaIds: null, familiaId: null, anadirNuevos: true, multiplo: 1, menos: 0.01, haciaArriba: true, previsualizar: false,
+      partida: "CosteMedio", modo: "Margen", valor: 40, desde: "2027-01-01", hasta: null, tarifaBaseId: null, lineaIds: null, familiaId: null, marcaId: null, anadirNuevos: true, multiplo: 1, menos: 0.01, haciaArriba: true, previsualizar: false,
     });
   });
 

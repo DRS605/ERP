@@ -1698,7 +1698,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   entrega, los traspasos y las órdenes de fabricación. El informe «Niveles de stock» dice qué está bajo mínimo, por reponer o sobre máximo, y se exporta e
   imprime. De paso: un servicio propio ya no sale como compra pendiente. Se retiran `/productos/reposicion` y `/compras/necesidades-venta`. Ver
   `docs/modulos/compras.md`.
-- Siguiente: A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7c1 Marcas y fabricantes** ✅ — eran texto libre y ahora son dos maestros con su ficha: la marca con su fabricante, y el fabricante con su
+  domicilio, su contacto y, si es de fuera de la UE, su responsable en ella, y con aviso de lo que falta para vender a distancia. En el artículo se
+  siguen escribiendo: se reconocen sin distinguir mayúsculas ni acentos, y la que no existe se crea. Cambiar el nombre lo cambia en los
+  artículos y dos repetidas se unifican. Filtran artículos, precios de venta y cálculo de tarifas. La importación de artículos lee además marca,
+  fabricante, pesos, medidas, país y código Intrastat, y los países se eligen de la lista ISO completa. Migración `MarcasYFabricantes`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A7c2 códigos de mercancía y unidad suplementaria · A7c3 volumen, mercancía peligrosa y envase · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

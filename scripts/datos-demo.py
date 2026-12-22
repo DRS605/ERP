@@ -368,7 +368,22 @@ def main():
     llamar("POST", f"/cartas-porte/{anulada['id']}/anular", {"motivo": "El cliente recoge el material en nuestras oficinas."})
     paso("4 cartas de porte: completa con tractora, semirremolque y conductor de TBA; por agencia; con datos pendientes; anulada")
 
-    # 6) Artículos, con su familia (la que decide la comisión de cada línea).
+    # Fabricantes y marcas de los artículos. Uno de fuera de la UE, sin su responsable en ella: la ficha avisa de que falta.
+    print("Marcas y fabricantes")
+    fabricantes = {f["nombre"]: llamar("POST", "/fabricantes", f)["id"] for f in [
+        {"nombre": "Gráficas Levante", "nif": "B03115508", "direccion": "Calle de la Imprenta 14", "codigoPostal": "03008", "poblacion": "Alicante", "pais": "ES",
+         "telefono": "965 100 200", "email": "produccion@graficaslevante.example", "web": "www.graficaslevante.example"},
+        {"nombre": "Papelera del Ebro", "direccion": "Polígono Malpica, calle F 12", "codigoPostal": "50016", "poblacion": "Zaragoza", "pais": "ES",
+         "email": "calidad@papeleraebro.example"},
+        {"nombre": "Anatolia Textil", "direccion": "Sanayi Caddesi 12", "codigoPostal": "16140", "poblacion": "Bursa", "pais": "TR", "email": "export@anatoliatextil.example",
+         "observaciones": "Pedir el certificado de composición con cada partida."},
+    ]}
+    for m in [{"nombre": "Ediciones Levante", "fabricanteId": fabricantes["Gráficas Levante"], "propia": True, "web": "www.edicioneslevante.example"},
+              {"nombre": "Folia", "sinonimos": "Folia Papel, Papeles Folia", "fabricanteId": fabricantes["Papelera del Ebro"]},
+              {"nombre": "Básica", "fabricanteId": fabricantes["Anatolia Textil"]}]:
+        llamar("POST", "/marcas", m)
+
+    # 6) Artículos, con su familia (la que decide la comisión de cada línea). El fabricante lo toman de su marca.
     print("Artículos")
     productos = {}
     for nombre, ref, precio, iva, familia in [
@@ -399,6 +414,7 @@ def main():
     papel = llamar("POST", "/productos", {
         "nombre": "Papel A4 80 g", "referencia": "PAPEL-A4", "clase": "Mercaderia", "precioUnitario": 5.2, "precioCompra": 3.1, "codigoIva": "IVA21",
         "descripcionCorta": "Papel A4 500 h", "alias": "folios, resma", "unidad": "paquete", "unidadCompra": "caja", "pesoNeto": 2.5, "pesoBruto": 2.53,
+        "marca": "Folia",
         "unidades": [{"unidad": "caja", "cantidad": 5, "tara": 0.35}, {"unidad": "palé", "cantidad": 40, "enUnidad": "caja", "tara": 22}],
         "codigosBarras": [{"codigo": "8412345671012", "principal": True}, {"codigo": "18412345671019", "unidad": "caja"}],
         "controlarStock": True})["id"]
@@ -406,7 +422,8 @@ def main():
     llamar("PUT", f"/productos/{papel}/niveles-stock", {"minimo": 25, "maximo": 100, "plazoEntregaDias": 2, "stockSeguridad": 15})
     # Con solo el nombre y los precios: el código (LIB-0001), el IVA, la clase, el control de stock, el código Intrastat y el
     # país salen de su familia. Su margen queda por debajo del objetivo de la familia.
-    cuaderno = llamar("POST", "/productos", {"nombre": "Cuaderno de ejercicios", "precioUnitario": 9, "precioCompra": 6.5, "familiaId": familias["libros"]})["id"]
+    cuaderno = llamar("POST", "/productos", {"nombre": "Cuaderno de ejercicios", "precioUnitario": 9, "precioCompra": 6.5, "familiaId": familias["libros"],
+                                             "marca": "Ediciones Levante"})["id"]
     # Valores de las características, con su fecha: el libro pasó de rústica a tapa dura y queda en su histórico.
     def valores(articulo, desde, **v):
         llamar("PUT", f"/productos/{articulo}/caracteristicas", {"desde": desde, "valores": [{"caracteristicaId": caracteristicas[c], "valor": x} for c, x in v.items()]})
@@ -416,7 +433,7 @@ def main():
     valores(papel, "2025-01-01", papel="80", fsc="Sí")
     # Un artículo con variantes: una por cada combinación de talla y color, con su código (CAMISETA-0001…).
     camiseta = llamar("POST", "/productos", {"nombre": "Camiseta de formación", "referencia": "CAMISETA", "clase": "Mercaderia", "precioUnitario": 12, "precioCompra": 5.4,
-                                             "codigoIva": "IVA21", "controlarStock": True})["id"]
+                                             "codigoIva": "IVA21", "controlarStock": True, "marca": "Básica"})["id"]
     variantes = llamar("POST", f"/productos/{camiseta}/variantes/combinar", {"ejes": [
         {"caracteristicaId": caracteristicas["talla"], "valores": ["S", "M", "L"]}, {"caracteristicaId": caracteristicas["color"], "valores": ["Azul marino", "Blanco"]}]})["creadas"]
     for i, v in enumerate(variantes):

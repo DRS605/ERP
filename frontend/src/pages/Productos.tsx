@@ -9,6 +9,7 @@ import { RutaFicha, useFichaDeLista } from "../lib/ruta";
 import { CLASES_ARTICULO, margen, nombreClase, type Articulo, type ClaseArticulo, type FamiliaArticulo, type PaginaArticulos } from "../lib/articulos";
 import { conUnidad, type ArticuloConCaracteristica, type Caracteristica } from "../lib/caracteristicas";
 import { FiltroCaracteristicas, type FiltroCaracteristica } from "../components/FiltroCaracteristicas";
+import { useFabricantes, useMarcas } from "../lib/marcas";
 import { FichaArticulo } from "./FichaArticulo";
 
 type Uso = "" | "Venta" | "Compra";
@@ -28,8 +29,8 @@ function vistas(): FiltroCaracteristica[] {
 const usoDe = (a: Articulo) => (a.seVende && a.seCompra ? "Compra y venta" : a.seVende ? "Solo venta" : a.seCompra ? "Solo compra" : "Ninguno");
 
 /**
- * Artículos del grupo: busca en servidor por código, nombre, alias, descripción corta o código de barras, con filtros de
- * familia (con sus subfamilias), clase, uso (se vende / se compra), bajas y características, que se ven también como columnas. La ficha se abre a página completa (/productos/{id}, /productos/nuevo).
+ * Artículos del grupo: busca en servidor por código, nombre, alias, descripción corta, marca o código de barras, con filtros de
+ * familia (con sus subfamilias), clase, marca, fabricante, uso (se vende / se compra), bajas y características, que se ven también como columnas. La ficha se abre a página completa (/productos/{id}, /productos/nuevo).
  */
 export function Productos() {
   const toast = useToast();
@@ -41,6 +42,10 @@ export function Productos() {
   const [familia, setFamilia] = useState("");
   const [clase, setClase] = useState<ClaseArticulo | "">("");
   const [uso, setUso] = useState<Uso>("");
+  const [marca, setMarca] = useState("");
+  const [fabricante, setFabricante] = useState("");
+  const marcas = (useMarcas() ?? []).filter((m) => m.articulos > 0);
+  const fabricantes = (useFabricantes() ?? []).filter((x) => x.articulos > 0);
   const [verBajas, setVerBajas] = useState(false);
   const [caracteristicas, setCaracteristicas] = useState<Caracteristica[]>([]);
   const [vista, setVista] = useState<FiltroCaracteristica[]>(vistas);
@@ -54,6 +59,8 @@ export function Productos() {
     else if (familia) p.set("familiaId", familia);
     if (clase) p.set("clase", clase);
     if (uso) p.set("uso", uso);
+    if (marca) p.set("marcaId", marca);
+    if (fabricante) p.set("fabricanteId", fabricante);
     if (verBajas) p.set("incluirInactivos", "true");
     for (const f of vista) if (f.valor.trim()) p.append("caracteristica", `${f.id}:${f.valor.trim()}`);
     p.set("tamanoPagina", "200");
@@ -65,7 +72,7 @@ export function Productos() {
         setVersion((v) => v + 1);
       })
       .catch((e: Error) => setError(e.message));
-  }, [texto, familia, clase, uso, verBajas, vista]);
+  }, [texto, familia, clase, uso, marca, fabricante, verBajas, vista]);
 
   // Rebusca al cambiar los filtros, con un pequeño retardo mientras se escribe.
   const primera = useRef(true);
@@ -115,6 +122,7 @@ export function Productos() {
     api.get<Articulo>(`/productos/${id}`).then((a) => abrir(a)).catch((e: Error) => toast(e.message || "No se pudo abrir el artículo.", "err"));
   };
 
+  const conMarcas = marcas.length > 0;
   const columnas: Columna<Articulo>[] = useMemo(
     () => [
       { clave: "codigo", titulo: "Código", valor: (a) => a.referencia, render: (a) => <span className="mono">{a.referencia}</span> },
@@ -131,6 +139,7 @@ export function Productos() {
       },
       { clave: "clase", titulo: "Clase", filtro: "opciones", valor: (a) => nombreClase(a.clase), render: (a) => nombreClase(a.clase) },
       { clave: "familia", titulo: "Familia", filtro: "opciones", valor: (a) => a.familia ?? "", render: (a) => a.familia ?? "—" },
+      ...(conMarcas ? [{ clave: "marca", titulo: "Marca", filtro: "opciones" as const, valor: (a: Articulo) => a.marca ?? "", render: (a: Articulo) => a.marca ?? "—" }] : []),
       { clave: "uso", titulo: "Uso", filtro: "opciones", valor: usoDe, render: usoDe },
       ...vista.flatMap((f): Columna<Articulo>[] => {
         const c = caracteristicas.find((x) => x.id === f.id);
@@ -153,10 +162,10 @@ export function Productos() {
       },
       { clave: "stock", titulo: "Stock", numerica: true, valor: (a) => (a.controlarStock ? a.stock : 0), render: (a) => (a.controlarStock ? cantidad(a.stock) : "—") },
     ],
-    [vista, caracteristicas, valores],
+    [vista, caracteristicas, valores, conMarcas],
   );
   const tabla = useTabla(columnas, articulos ?? []);
-  const hayFiltro = !!(texto || familia || clase || uso || vista.some((f) => f.valor.trim()));
+  const hayFiltro = !!(texto || familia || clase || uso || marca || fabricante || vista.some((f) => f.valor.trim()));
 
   return (
     <>
@@ -216,6 +225,18 @@ export function Productos() {
                 <option key={c.valor} value={c.valor}>{c.nombre}</option>
               ))}
             </select>
+            {conMarcas && (
+              <select aria-label="Marca" value={marca} onChange={(e) => setMarca(e.target.value)}>
+                <option value="">Todas las marcas</option>
+                {marcas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+              </select>
+            )}
+            {fabricantes.length > 0 && (
+              <select aria-label="Fabricante" value={fabricante} onChange={(e) => setFabricante(e.target.value)}>
+                <option value="">Todos los fabricantes</option>
+                {fabricantes.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select>
+            )}
             <FiltroCaracteristicas caracteristicas={caracteristicas} filtros={vista} onCambio={setVista} />
           </div>
 

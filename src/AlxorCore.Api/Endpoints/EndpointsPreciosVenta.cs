@@ -47,7 +47,7 @@ public static class EndpointsPreciosVenta
 
     /// <summary>Filtros tal como llegan en la consulta; «sin» en familia pide los artículos que no la tienen.</summary>
     internal sealed record FiltroPreciosVentaConsulta(Guid? Tarifa, Guid? Cliente, Guid? TipoCliente, DateOnly? Dia, DateOnly? Comparar, string? Familia, string? Texto, SituacionPrecioVenta? Situacion,
-        bool? ConIva, bool? Variantes, AgrupacionPreciosVenta? Agrupar, OrdenPreciosVenta? Orden);
+        bool? ConIva, bool? Variantes, AgrupacionPreciosVenta? Agrupar, OrdenPreciosVenta? Orden, Guid? Marca);
 
     /// <summary>Qué se enseña en el impreso.</summary>
     internal sealed record OpcionesConsulta(bool? CodigoBarras, bool? SoloNeto);
@@ -82,7 +82,7 @@ public static class EndpointsPreciosVenta
             var articulos = usuarioId is null ? null : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, AreaVisibilidad.Articulos, ct).ConfigureAwait(false);
             var clientes = usuarioId is null || q.Cliente is null ? null : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, AreaVisibilidad.Ventas, ct).ConfigureAwait(false);
             var filtro = new FiltroPreciosVenta(q.Tarifa, q.Cliente, q.TipoCliente, q.Dia, q.Comparar, familia.Valor, q.Texto, q.Situacion ?? SituacionPrecioVenta.Todas, q.ConIva, q.Variantes ?? false,
-                q.Agrupar ?? AgrupacionPreciosVenta.Familia, q.Orden ?? OrdenPreciosVenta.Articulo);
+                q.Agrupar ?? AgrupacionPreciosVenta.Familia, q.Orden ?? OrdenPreciosVenta.Articulo, q.Marca);
             return await caso.EjecutarAsync(empresaId, grupoId, filtro, articulos, clientes, ct).ConfigureAwait(false);
         }
     }

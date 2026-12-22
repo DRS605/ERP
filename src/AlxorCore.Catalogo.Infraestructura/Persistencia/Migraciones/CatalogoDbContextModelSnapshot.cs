@@ -396,6 +396,119 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("existencia_simple", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Fabricante", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("clave");
+
+                    b.Property<string>("CodigoPostal")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("codigo_postal");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Direccion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("direccion");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Nif")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("nif");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<string>("Pais")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("pais");
+
+                    b.Property<string>("Poblacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("poblacion");
+
+                    b.Property<string>("Provincia")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provincia");
+
+                    b.Property<string>("ResponsableDireccion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("responsable_direccion");
+
+                    b.Property<string>("ResponsableEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("responsable_email");
+
+                    b.Property<string>("ResponsableNombre")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("responsable_nombre");
+
+                    b.Property<string>("Sinonimos")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("sinonimos");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
+
+                    b.Property<string>("Web")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("web");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_fabricante_grupo_clave");
+
+                    b.ToTable("fabricante", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Familia", b =>
                 {
                     b.Property<Guid>("Id")
@@ -638,6 +751,74 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("linea_precio_venta", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Marca", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Clave")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("clave");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("FabricanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fabricante_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<bool>("Propia")
+                        .HasColumnType("boolean")
+                        .HasColumnName("propia");
+
+                    b.Property<string>("Sinonimos")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("sinonimos");
+
+                    b.Property<string>("Web")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("web");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FabricanteId");
+
+                    b.HasIndex("GrupoId", "Clave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marca_grupo_clave");
+
+                    b.ToTable("marca", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.MovimientoStock", b =>
                 {
                     b.Property<Guid>("Id")
@@ -773,6 +954,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("fabricante");
 
+                    b.Property<Guid?>("FabricanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fabricante_id");
+
                     b.Property<decimal>("FactorCompra")
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("factor_compra");
@@ -802,6 +987,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("marca");
+
+                    b.Property<Guid?>("MarcaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("marca_id");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -935,8 +1124,12 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FabricanteId");
+
                     b.HasIndex("FamiliaId")
                         .HasDatabaseName("ix_producto_familia");
+
+                    b.HasIndex("MarcaId");
 
                     b.HasIndex("GrupoId", "Nombre")
                         .HasDatabaseName("ix_producto_grupo_nombre");
@@ -1549,8 +1742,26 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Navigation("Precios");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Marca", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Fabricante", null)
+                        .WithMany()
+                        .HasForeignKey("FabricanteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Producto", b =>
                 {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Fabricante", null)
+                        .WithMany()
+                        .HasForeignKey("FabricanteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Marca", null)
+                        .WithMany()
+                        .HasForeignKey("MarcaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.OwnsMany("AlxorCore.Catalogo.Dominio.AtributoVariante", "Atributos", b1 =>
                         {
                             b1.Property<Guid>("Id")

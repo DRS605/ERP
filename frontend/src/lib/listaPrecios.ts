@@ -75,6 +75,7 @@ export interface FiltrosVenta {
   /** Vacío: como estén puestos los de la tarifa. */
   iva: "" | "con" | "sin";
   familia: string;
+  marca: string;
   texto: string;
   situacion: SituacionVenta;
   variantes: boolean;
@@ -83,7 +84,7 @@ export interface FiltrosVenta {
 }
 
 export const filtrosVentaIniciales = (de: DeQuien = "Tarifa", id = ""): FiltrosVenta => ({
-  de, id, dia: "", comparar: "", iva: "", familia: "", texto: "", situacion: "Todas", variantes: false, agrupar: "Familia", orden: "Articulo",
+  de, id, dia: "", comparar: "", iva: "", familia: "", marca: "", texto: "", situacion: "Todas", variantes: false, agrupar: "Familia", orden: "Articulo",
 });
 
 /** De quién es la lista que pide la dirección: «?cliente=…», «?tipoCliente=…» o «?tarifa=…». */
@@ -98,7 +99,7 @@ export const PARAMETRO: Record<DeQuien, string> = { Tarifa: "tarifa", Cliente: "
 /** Falta elegir el cliente o el tipo. Sin tarifa, vale la que haya por defecto. */
 export const faltaElegir = (f: FiltrosVenta) => f.de !== "Tarifa" && !f.id;
 
-export const hayFiltrosVenta = (f: FiltrosVenta) => !!(f.familia || f.texto.trim() || f.situacion !== "Todas" || f.comparar || f.iva || (f.dia && f.dia !== hoyIso()));
+export const hayFiltrosVenta = (f: FiltrosVenta) => !!(f.familia || f.marca || f.texto.trim() || f.situacion !== "Todas" || f.comparar || f.iva || (f.dia && f.dia !== hoyIso()));
 
 export function consultaVenta(f: FiltrosVenta, impreso?: { codigoBarras: boolean; soloNeto: boolean }): string {
   const p = new URLSearchParams();
@@ -107,6 +108,7 @@ export function consultaVenta(f: FiltrosVenta, impreso?: { codigoBarras: boolean
   if (f.comparar) p.set("comparar", f.comparar);
   if (f.iva) p.set("conIva", f.iva === "con" ? "true" : "false");
   if (f.familia) p.set("familia", f.familia);
+  if (f.marca) p.set("marca", f.marca);
   if (f.texto.trim()) p.set("texto", f.texto.trim());
   if (f.situacion !== "Todas") p.set("situacion", f.situacion);
   if (f.variantes) p.set("variantes", "true");

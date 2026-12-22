@@ -43,6 +43,7 @@ export interface FormularioCalculo {
   /** Los que se ven en la lista, los que ya tienen precio o también los que no. */
   alcance: "visibles" | "conPrecio" | "todos";
   familiaId: string;
+  marcaId: string;
   partida: PartidaCalculo;
   tarifaBaseId: string;
   modo: ModoCalculo;
@@ -68,7 +69,8 @@ export function cuerpoCalculo(f: FormularioCalculo, visibles: string[]): { cuerp
   return {
     cuerpo: {
       partida: f.partida, modo: f.modo, valor: conValor ? numero ?? 0 : 0, desde: f.desde, hasta: f.hasta || null, tarifaBaseId: f.partida === "OtraTarifa" ? f.tarifaBaseId : null,
-      lineaIds: f.alcance === "visibles" ? visibles : null, familiaId: f.alcance !== "visibles" && f.familiaId ? f.familiaId : null, anadirNuevos: f.alcance === "todos" && f.partida !== "Suyo",
+      lineaIds: f.alcance === "visibles" ? visibles : null, familiaId: f.alcance !== "visibles" && f.familiaId ? f.familiaId : null,
+      marcaId: f.alcance !== "visibles" && f.marcaId ? f.marcaId : null, anadirNuevos: f.alcance === "todos" && f.partida !== "Suyo",
       multiplo, menos, haciaArriba: multiplo > 0 && f.haciaArriba,
     },
   };

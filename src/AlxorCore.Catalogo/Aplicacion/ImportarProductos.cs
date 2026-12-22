@@ -19,15 +19,17 @@ public sealed class ImportarProductos
     private readonly IRepositorioHistoricoPrecios _historico;
     private readonly IConsultaFamilias _familias;
     private readonly MaestroUnidades _unidades;
+    private readonly MaestroMarcas _marcas;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
+        _marcas = marcas;
         _productos = productos;
         _historico = historico;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -93,7 +95,14 @@ public sealed class ImportarProductos
             }
 
             producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
-            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.Marca, d.Fabricante);
+            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat);
+            var marca = await _marcas.AplicarAsync(producto.Valor, d, ct).ConfigureAwait(false);
+            if (marca.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, marca.Error.Mensaje));
+                continue;
+            }
+
             ResolverFamilia.Aplicar(producto.Valor, familia, null);
             var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, d, _reloj, nuevo: true);
             if (identificacion.EsFallo)
@@ -134,6 +143,7 @@ public sealed class ImportarProductos
         if (!previsualizar && validos.Count > 0)
         {
             await _unidades.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
+            await _marcas.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
             foreach (var producto in validos)
             {
                 _productos.Agregar(producto);
