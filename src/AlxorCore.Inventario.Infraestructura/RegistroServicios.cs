@@ -31,6 +31,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioReservas, RepositorioReservas>();
         servicios.AddScoped<IRepositorioMovimientos, RepositorioMovimientos>();
         servicios.AddScoped<IRepositorioUbicacionesDefecto, RepositorioUbicacionesDefecto>();
+        servicios.AddScoped<IRepositorioNivelesStock, RepositorioNivelesStock>();
         servicios.AddScoped<IRepositorioLotes, RepositorioLotes>();
         servicios.AddScoped<IRepositorioFincas, RepositorioFincas>();
         servicios.AddScoped<IRepositorioPartidas, RepositorioPartidas>();
@@ -66,6 +67,7 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IExistenciasConsulta, ConsultaExistencias>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes, ConsultaAlmacenes>();
         servicios.AddScoped<UbicacionesPorDefecto>();
+        servicios.AddScoped<NivelesDeStock>();
         servicios.AddScoped<TrazabilidadLote>();
         servicios.AddScoped<GestionLotes>();
         servicios.AddScoped<GestionFincas>();

@@ -578,11 +578,16 @@ $zumos = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.distribuidor
 $null = Call POST "/compras/pedidos/$($zumos.id)/confirmar"
 $null = Call POST "/compras/pedidos/$($zumos.id)/recibir" @{ referencia = "ALB-21107"; almacenId = $general; lineas = @(@{ lineaPedidoId = $zumos.lineas[0].id; cantidad = 120; lotes = @(
     @{ codigo = "ZN-0412"; cantidad = 24; caducidad = (Get-Date).AddDays(21).ToString("yyyy-MM-dd"); loteProveedor = "L-88120" }, @{ codigo = "ZN-0533"; cantidad = 96; loteProveedor = "L-88954" }) }) }
+# Cuanto debe haber en cada sitio: el zumo de la tienda se trae del general por cajas de 6, mas en verano; en el general se compra.
+$null = Call PUT "/inventario/niveles-stock/productos/$zumo" @{ niveles = @(
+    @{ almacenId = $general; minimo = 60; maximo = 240; multiplo = 6; plazoEntregaDias = 3 },
+    @{ almacenId = $tienda; minimo = 18; maximo = 48; multiplo = 6; reponer = "Traspaso"; almacenOrigenId = $general },
+    @{ almacenId = $tienda; desdeMes = 6; hastaMes = 9; minimo = 48; maximo = 120; multiplo = 6; reponer = "Traspaso"; almacenOrigenId = $general }) }
 # La tienda se surte del almacen general: del zumo sale el lote que antes caduca y va a la nevera; los libros, al mostrador.
 foreach ($t in @(@($zumo, 30), @($productos['LIBRO'], 8))) {
     $null = Call POST "/inventario/traspaso" @{ productoId = $t[0]; almacenOrigenId = $general; almacenDestinoId = $tienda; cantidad = $t[1]; repartir = $true; motivo = "Reponer la tienda" }
 }
-Paso "Zumo por lotes, con vida util y dias minimos al servir, un pedido recibido en dos lotes y la tienda surtida del almacen general"
+Paso "Zumo por lotes, con vida util y dias minimos al servir, un pedido recibido en dos lotes, la tienda surtida del almacen general y sus niveles de stock por almacen y temporada"
 
 # 10) Gastos repartidos por el anio. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 #     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de

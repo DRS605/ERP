@@ -66,6 +66,22 @@ Lo caducado o con poca vida no sale solo: para darlo de baja se elige su lote.
 
 `GET /inventario/disponibilidad/{productoId}` da ese desglose en `huecos` (`estado`: `Servible`, `PocaVida` o `Caducado`).
 
+## Niveles de stock por almacén y temporada
+
+La ficha del artículo dice cuánto debe haber en toda la empresa (mínimo, máximo, seguridad y plazo; ver `catalogo.md`). Debajo, en la misma
+pestaña **Almacén**, se afina **por almacén o temporada** (`NivelStock`), en la empresa activa:
+
+- **Dónde**: un almacén, o toda la empresa si se quiere otra cosa que la de la ficha (que es la misma para todas las del grupo).
+- **Cuándo**: todo el año o de un mes a otro (de noviembre a enero pasa por fin de año). En temporada manda el suyo. Dos niveles del mismo
+  almacén no pueden valer en el mismo mes.
+- **Cuánto**: mínimo, máximo, seguridad y **punto de pedido**; sin este se calcula con el consumo medio, el plazo y la seguridad. Lo que se repone
+  puede ir **en múltiplos** (de 6 en 6, un palé).
+- **Cómo**: **comprando**, al proveedor que se diga o al habitual, o **con un traspaso** desde otro almacén. Dos almacenes no pueden reponerse
+  el uno del otro.
+
+`GET` y `PUT /inventario/niveles-stock/productos/{id}` con `{ niveles: [...] }`: se guarda la lista entera. Se van con el artículo si se elimina, y
+un proveedor que esté en alguno no se puede eliminar.
+
 ## Reservas de stock (disponible vs físico)
 
 Las reservas evitan comprometer dos veces el mismo stock. Se modelan como un **libro mayor**

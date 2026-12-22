@@ -1,5 +1,6 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
@@ -71,6 +72,13 @@ public static class EndpointsInventario
         g.MapGet("/ubicacion-defecto/producto/{productoId:guid}", ListarUbiDefAsync).WithSummary("Ubicaciones por defecto de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/ubicacion-defecto", FijarUbiDefAsync).WithSummary("Fija la ubicación por defecto (por almacén o por proveedor+almacén).").RequierePermiso(Permisos.InventarioGestionar);
 
+        g.MapGet("/niveles-stock/productos/{id:guid}", async (Guid id, IContextoEmpresa c, NivelesDeStock caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? Results.Ok(await caso.DeArticuloAsync(e, id, ct).ConfigureAwait(false)) : SinEmpresa())
+            .WithSummary("Los niveles de stock de un artículo por almacén y temporada, y cómo se repone cada uno.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapPut("/niveles-stock/productos/{id:guid}", async (Guid id, PeticionNivelesStock p, IContextoEmpresa c, NivelesDeStock caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await caso.GuardarAsync(e, id, p.Niveles ?? [], ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Deja como niveles de stock del artículo exactamente los indicados.").RequierePermiso(Permisos.InventarioGestionar);
+
         var porDefecto = g.MapGroup("/ubicaciones-defecto");
         porDefecto.MapGet("/productos/{id:guid}", async (Guid id, IContextoEmpresa c, UbicacionesPorDefecto caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? Results.Ok(await caso.DeArticuloAsync(e, id, ct).ConfigureAwait(false)) : SinEmpresa())
@@ -87,6 +95,8 @@ public static class EndpointsInventario
 
         return rutas;
     }
+
+    public sealed record PeticionNivelesStock(IReadOnlyList<DatosNivelStock>? Niveles);
 
     public sealed record PeticionUbicaciones(IReadOnlyList<ReglaUbicacion>? Reglas);
 

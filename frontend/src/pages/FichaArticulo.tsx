@@ -28,6 +28,8 @@ import { TarifasArticulo } from "../components/TarifasArticulo";
 import { ExistenciasArticulo } from "../components/ExistenciasArticulo";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
 import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
+import { NivelesStock } from "../components/NivelesStock";
+import { useNivelesStock } from "../lib/nivelesStock";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 import { conFamilia, diferenciasConFamilia, precioConMargen } from "../lib/familias";
 
@@ -149,6 +151,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const contables = useCuentasContables({ recurso: "productos", id, copiaDe: copiaDe?.id, familia, familiaGuardada: editando?.familiaId });
   const caracteristicas = useCaracteristicasArticulo({ id, copiaDe: copiaDe?.id, deFamilia: familia?.caracteristicasEfectivas });
   const condiciones = useProveedoresArticulo({ id, copiaDe: copiaDe?.id });
+  const nivelesPorAlmacen = useNivelesStock(id, copiaDe?.id);
   const guardadoEn = useUbicacionesDefecto({ recurso: "productos", id, copiaDe: copiaDe?.id, familiaId: form.familiaId, familiaGuardada: editando?.familiaId });
   const deFamilia = familia?.efectivos;
   const ivaVenta = form.codigoIva || deFamilia?.codigoIva || general;
@@ -226,7 +229,10 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
     if (idGuardado) {
       const base = editando ?? guardado;
       if (!base || cambianNiveles(base, form)) pasos.push([() => api.put(`/productos/${idGuardado}/niveles-stock`, niveles), "almacen", "su reposición"]);
-      if (!esServicio) pasos.push([() => guardadoEn.guardar(idGuardado), "almacen", "dónde se guarda"]);
+      if (!esServicio) {
+        pasos.push([() => nivelesPorAlmacen.guardar(idGuardado), "almacen", "sus niveles por almacén"]);
+        pasos.push([() => guardadoEn.guardar(idGuardado), "almacen", "dónde se guarda"]);
+      }
       pasos.push([() => condiciones.guardar(idGuardado, form), "proveedores", "sus proveedores"]);
       if ((!deQuien || composicionLeida) && cambiaComposicion(composicion, form)) {
         pasos.push([
@@ -586,6 +592,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                     <input id="ar_plazo" className="num" inputMode="numeric" value={form.plazoEntregaDias} onChange={(e) => set("plazoEntregaDias", e.target.value)} />
                   </Campo>
                 </div>
+                {form.controlarStock && <NivelesStock estado={nivelesPorAlmacen} proveedores={proveedores} unidad={form.unidad} />}
               </>
             ),
           },

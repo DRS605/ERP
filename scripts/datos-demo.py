@@ -671,10 +671,15 @@ def main():
         {"lineaPedidoId": zumos["lineas"][0]["id"], "cantidad": 120, "lotes": [
             {"codigo": "ZN-0412", "cantidad": 24, "caducidad": (date.today() + timedelta(days=21)).isoformat(), "loteProveedor": "L-88120"},
             {"codigo": "ZN-0533", "cantidad": 96, "loteProveedor": "L-88954"}]}]})
+    # Cuánto debe haber en cada sitio: el zumo de la tienda se trae del general por cajas de 6, más en verano; en el general se compra.
+    llamar("PUT", f"/inventario/niveles-stock/productos/{zumo}", {"niveles": [
+        {"almacenId": general, "minimo": 60, "maximo": 240, "multiplo": 6, "plazoEntregaDias": 3},
+        {"almacenId": tienda, "minimo": 18, "maximo": 48, "multiplo": 6, "reponer": "Traspaso", "almacenOrigenId": general},
+        {"almacenId": tienda, "desdeMes": 6, "hastaMes": 9, "minimo": 48, "maximo": 120, "multiplo": 6, "reponer": "Traspaso", "almacenOrigenId": general}]})
     # La tienda se surte del almacén general: del zumo sale el lote que antes caduca y va a la nevera; los libros, al mostrador.
     for articulo, cantidad in [(zumo, 30), (productos["LIBRO"], 8)]:
         llamar("POST", "/inventario/traspaso", {"productoId": articulo, "almacenOrigenId": general, "almacenDestinoId": tienda, "cantidad": cantidad, "repartir": True, "motivo": "Reponer la tienda"})
-    paso("Zumo por lotes, con vida útil y días mínimos al servir, un pedido recibido en dos lotes y la tienda surtida del almacén general")
+    paso("Zumo por lotes, con vida útil y días mínimos al servir, un pedido recibido en dos lotes, la tienda surtida del almacén general y sus niveles de stock por almacén y temporada")
 
     # 10) Gastos repartidos por el año. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

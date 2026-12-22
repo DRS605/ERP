@@ -1689,7 +1689,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   guardan, para lo que sirva cualquiera o un proveedor concreto, y ahí va todo lo que entra sin decir dónde. Un traspaso conserva los lotes, lleva
   motivo y referencia, y también mueve dentro del mismo almacén. De paso: la ubicación por defecto solo la usaban las recepciones y se podía repetir;
   y una regla suya impedía eliminar un artículo sin usar. Migraciones `UbicacionDefectoFamilia` y `SoltarArticulo`. Ver `docs/modulos/inventario.md`.
-- Siguiente: A7b2 niveles por almacén y reposición · A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7b2a Niveles de stock por almacén y temporada** ✅ — además de los niveles de la ficha, cada almacén puede tener los suyos, todo el año o en
+  una temporada, con su punto de pedido, sus múltiplos y cómo se repone: comprando a un proveedor o trayéndolo de otro almacén. Migraciones
+  `NivelesStock` (Inventario) y `SoltarNivelesArticulo`. Ver `docs/modulos/inventario.md`.
+- Siguiente: A7b2b una sola reposición con esos niveles · A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

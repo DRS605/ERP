@@ -416,6 +416,86 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.ToTable("movimiento_inventario", "inventario");
                 });
 
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.NivelStock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<Guid?>("AlmacenOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_origen_id");
+
+                    b.Property<int?>("DesdeMes")
+                        .HasColumnType("integer")
+                        .HasColumnName("desde_mes");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<int?>("HastaMes")
+                        .HasColumnType("integer")
+                        .HasColumnName("hasta_mes");
+
+                    b.Property<decimal>("Maximo")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("maximo");
+
+                    b.Property<decimal>("Minimo")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("minimo");
+
+                    b.Property<decimal>("Multiplo")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("multiplo");
+
+                    b.Property<int?>("PlazoEntregaDias")
+                        .HasColumnType("integer")
+                        .HasColumnName("plazo_entrega_dias");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
+                    b.Property<decimal?>("PuntoPedido")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("punto_pedido");
+
+                    b.Property<string>("Reponer")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("reponer");
+
+                    b.Property<decimal>("StockSeguridad")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("stock_seguridad");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "ProductoId", "AlmacenId", "DesdeMes")
+                        .IsUnique()
+                        .HasDatabaseName("ux_nivel_stock_clave");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("EmpresaId", "ProductoId", "AlmacenId", "DesdeMes"), false);
+
+                    b.ToTable("nivel_stock", "inventario");
+                });
+
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Partida", b =>
                 {
                     b.Property<Guid>("Id")

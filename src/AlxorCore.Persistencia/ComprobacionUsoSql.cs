@@ -85,8 +85,8 @@ public static class ComprobacionUsoSql
         """;
 
     /// <summary>
-    /// <c>alxor_soltar_articulo(id)</c>: tras eliminar un artículo o una familia sin uso, quita sus ubicaciones por defecto en
-    /// todas las empresas del grupo.
+    /// <c>alxor_soltar_articulo(id)</c>: tras eliminar un artículo o una familia sin uso, quita sus ubicaciones por defecto y
+    /// sus niveles de stock en todas las empresas del grupo.
     /// </summary>
     public const string FuncionSoltarArticulo = """
         DROP FUNCTION IF EXISTS public.alxor_soltar_articulo(uuid);
@@ -103,6 +103,9 @@ public static class ComprobacionUsoSql
             FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
                 PERFORM set_config('app.empresa_actual', emp::text, true);
                 DELETE FROM inventario.ubicacion_defecto u WHERE u.empresa_id = emp AND (u.producto_id = p_id OR u.familia_id = p_id);
+                IF to_regclass('inventario.nivel_stock') IS NOT NULL THEN
+                    DELETE FROM inventario.nivel_stock n WHERE n.empresa_id = emp AND n.producto_id = p_id;
+                END IF;
             END LOOP;
             PERFORM set_config('app.empresa_actual', original, true);
         END $f$;

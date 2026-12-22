@@ -44,6 +44,7 @@ public static class ReferenciasRegistros
                 ("catalogo.familia.proveedor_habitual_id", "familias de las que es proveedor habitual"),
                 ("catalogo.proveedor_articulo.proveedor_id", "artículos que sirve (proveedores del artículo)"),
                 ("inventario.ubicacion_defecto.proveedor_id", "ubicaciones por defecto"),
+                ("inventario.nivel_stock.proveedor_id", "niveles de stock"),
                 ("inventario.lote.proveedor_id", "lotes que ha servido (trazabilidad)"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
@@ -145,6 +146,7 @@ public static class ReferenciasRegistros
         "catalogo.cuenta_articulo.producto_id",
         "catalogo.centro_coste_articulo.producto_id",
         // Dónde se guarda en cada almacén también va con él (o con la familia): lo quita alxor_soltar_articulo.
+        "inventario.nivel_stock.producto_id",
         "inventario.ubicacion_defecto.producto_id",
         "inventario.ubicacion_defecto.familia_id",
         // Y las de una familia, con ella.

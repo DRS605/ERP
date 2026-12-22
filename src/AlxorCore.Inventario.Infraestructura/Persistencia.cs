@@ -25,6 +25,7 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<Existencia> Existencias => Set<Existencia>();
     public DbSet<MovimientoInventario> Movimientos => Set<MovimientoInventario>();
     public DbSet<UbicacionDefecto> UbicacionesDefecto => Set<UbicacionDefecto>();
+    public DbSet<NivelStock> NivelesStock => Set<NivelStock>();
     public DbSet<Lote> Lotes => Set<Lote>();
     public DbSet<Finca> Fincas => Set<Finca>();
     public DbSet<Partida> Partidas => Set<Partida>();
@@ -307,6 +308,33 @@ internal sealed class ConfiguracionUbicacionDefecto : IEntityTypeConfiguration<U
     }
 }
 
+internal sealed class ConfiguracionNivelStock : IEntityTypeConfiguration<NivelStock>
+{
+    public void Configure(EntityTypeBuilder<NivelStock> b)
+    {
+        b.ToTable("nivel_stock");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        b.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
+        b.Property(x => x.AlmacenId).HasColumnName("almacen_id");
+        b.Property(x => x.DesdeMes).HasColumnName("desde_mes");
+        b.Property(x => x.HastaMes).HasColumnName("hasta_mes");
+        b.Property(x => x.Minimo).HasColumnName("minimo").HasPrecision(18, 3).IsRequired();
+        b.Property(x => x.Maximo).HasColumnName("maximo").HasPrecision(18, 3).IsRequired();
+        b.Property(x => x.StockSeguridad).HasColumnName("stock_seguridad").HasPrecision(18, 3).IsRequired();
+        b.Property(x => x.PuntoPedido).HasColumnName("punto_pedido").HasPrecision(18, 3);
+        b.Property(x => x.PlazoEntregaDias).HasColumnName("plazo_entrega_dias");
+        b.Property(x => x.Multiplo).HasColumnName("multiplo").HasPrecision(18, 3).IsRequired();
+        b.Property(x => x.Reponer).HasColumnName("reponer").HasConversion<string>().HasMaxLength(12).IsRequired();
+        b.Property(x => x.AlmacenOrigenId).HasColumnName("almacen_origen_id");
+        b.Property(x => x.ProveedorId).HasColumnName("proveedor_id");
+        b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.AlmacenId, x.DesdeMes }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_nivel_stock_clave");
+        b.Ignore(x => x.DeTemporada);
+        b.Ignore(x => x.EventosDominio);
+    }
+}
+
 internal sealed class RepositorioAlmacenes : IRepositorioAlmacenes
 {
     private readonly InventarioDbContext _ctx;
@@ -579,6 +607,22 @@ internal sealed class RepositorioConsumos : IRepositorioConsumos
     private IQueryable<MovimientoInventario> EntreFechas(Guid empresaId, DateOnly? desde, DateOnly? hasta) =>
         _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.Tipo == TipoMovimientoInventario.Consumo
             && (desde == null || m.Fecha >= desde) && (hasta == null || m.Fecha <= hasta));
+}
+
+internal sealed class RepositorioNivelesStock : IRepositorioNivelesStock
+{
+    private readonly InventarioDbContext _ctx;
+    public RepositorioNivelesStock(InventarioDbContext ctx) => _ctx = ctx;
+
+    public void Agregar(NivelStock nivel) => _ctx.NivelesStock.Add(nivel);
+
+    public void Quitar(NivelStock nivel) => _ctx.NivelesStock.Remove(nivel);
+
+    public async Task<IReadOnlyList<NivelStock>> CargarAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
+        await _ctx.NivelesStock.Where(n => n.EmpresaId == empresaId && n.ProductoId == productoId).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<NivelStock>> ListarAsync(Guid empresaId, Guid? productoId = null, CancellationToken ct = default) =>
+        await _ctx.NivelesStock.AsNoTracking().Where(n => n.EmpresaId == empresaId && (productoId == null || n.ProductoId == productoId)).ToListAsync(ct).ConfigureAwait(false);
 }
 
 internal sealed class RepositorioUbicacionesDefecto : IRepositorioUbicacionesDefecto
