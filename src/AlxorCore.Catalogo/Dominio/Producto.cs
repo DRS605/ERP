@@ -141,21 +141,32 @@ public sealed class AtributoVariante
 {
     private AtributoVariante() { Nombre = null!; Valor = null!; }
 
-    internal AtributoVariante(Guid id, string nombre, string valor)
+    internal AtributoVariante(Guid id, AtributoArticulo atributo, int orden)
     {
         Id = id;
-        Nombre = nombre;
-        Valor = valor;
+        Nombre = atributo.Nombre.Trim();
+        Valor = atributo.Valor.Trim();
+        CaracteristicaId = atributo.CaracteristicaId;
+        Orden = orden;
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>La característica del catálogo que es este eje; su nombre y su valor siguen a los de ella.</summary>
+    public Guid? CaracteristicaId { get; private set; }
+
+    /// <summary>Lugar que ocupa entre los atributos de la variante, desde 0 («M · Rojo», no «Rojo · M»).</summary>
+    public int Orden { get; private set; }
 
     /// <summary>Nombre del eje (p. ej. «Talla»).</summary>
     public string Nombre { get; private set; }
 
     /// <summary>Valor del eje (p. ej. «M»).</summary>
-    public string Valor { get; private set; }
+    public string Valor { get; internal set; }
 }
+
+/// <summary>Un atributo con el que se distingue una variante.</summary>
+public sealed record AtributoArticulo(string Nombre, string Valor, Guid? CaracteristicaId = null);
 
 /// <summary>
 /// Producto o servicio del catálogo. Pertenece al <b>grupo</b> (holding): un artículo creado una vez
@@ -581,17 +592,61 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     public IReadOnlyList<AtributoVariante> Atributos => _atributos;
 
     /// <summary>Resumen legible de los atributos («M · Rojo»); vacío si no es variante.</summary>
-    public string ResumenVariante => string.Join(" · ", _atributos.Select(a => a.Valor));
+    public string ResumenVariante => string.Join(" · ", AtributosEnOrden.Select(a => a.Valor));
+
+    /// <summary>Los atributos en el orden en que se dieron.</summary>
+    public IEnumerable<AtributoVariante> AtributosEnOrden => _atributos.OrderBy(a => a.Orden);
 
     /// <summary>Convierte este artículo en variante de <paramref name="padreId"/> con sus atributos.</summary>
-    public void AsignarComoVariante(Guid padreId, IReadOnlyList<(string Nombre, string Valor)> atributos)
+    public void AsignarComoVariante(Guid padreId, IReadOnlyList<AtributoArticulo> atributos)
     {
         ProductoPadreId = padreId;
         _atributos.Clear();
-        foreach (var (nombre, valor) in atributos)
+        foreach (var atributo in atributos)
         {
-            _atributos.Add(new AtributoVariante(Guid.NewGuid(), nombre.Trim(), valor.Trim()));
+            _atributos.Add(new AtributoVariante(Guid.NewGuid(), atributo, _atributos.Count));
         }
+    }
+
+    /// <summary>El nombre que toma una variante: el de su plantilla y sus valores («Camiseta M / Rojo»).</summary>
+    public static string NombreVariante(string plantilla, IEnumerable<string> valores) => $"{plantilla} {string.Join(" / ", valores)}";
+
+    /// <summary>
+    /// La variante es la misma combinación: las mismas características con los mismos valores, en cualquier orden.
+    /// </summary>
+    public bool EsLaVariante(IReadOnlyCollection<AtributoArticulo> atributos)
+    {
+        ArgumentNullException.ThrowIfNull(atributos);
+        return _atributos.Count == atributos.Count && atributos.All(a => _atributos.Exists(x =>
+            (x.CaracteristicaId is { } id && a.CaracteristicaId is { } otra ? id == otra : Caracteristica.Igual(x.Nombre, a.Nombre)) && Caracteristica.Igual(x.Valor, a.Valor)));
+    }
+
+    /// <summary>
+    /// Cambia el valor de una característica en la variante. Si su nombre es el que tomó al crearla, también cambia; si alguien
+    /// lo ha escrito, se respeta.
+    /// </summary>
+    public void CambiarValorVariante(Guid caracteristicaId, string de, string a, string? plantilla, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var automatico = plantilla is not null && Nombre == NombreVariante(plantilla, AtributosEnOrden.Select(x => x.Valor));
+        var cambia = false;
+        foreach (var atributo in _atributos.Where(x => x.CaracteristicaId == caracteristicaId && x.Valor == de))
+        {
+            atributo.Valor = a;
+            cambia = true;
+        }
+
+        if (!cambia)
+        {
+            return;
+        }
+
+        if (automatico && NombreVariante(plantilla!, AtributosEnOrden.Select(x => x.Valor)) is { Length: <= LongitudMaximaNombre } nombre)
+        {
+            Nombre = nombre;
+        }
+
+        ActualizadoEn = reloj.AhoraUtc;
     }
 
     /// <summary>Marca (o desmarca) el artículo como plantilla de variantes.</summary>

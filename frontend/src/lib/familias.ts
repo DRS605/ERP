@@ -1,5 +1,6 @@
 // Familias de artículos: tipos de la API, el formulario de su ficha y lo que reciben de ella los artículos nuevos.
 import { nombreClase, SEGUIMIENTOS, type ClaseArticulo, type FormularioArticulo, type SeguimientoArticulo } from "./articulos";
+import type { CaracteristicaDeFamilia, CaracteristicaEfectiva } from "./caracteristicas";
 import { numeroDeTexto } from "./tabla";
 
 /** Lo que una familia da a sus artículos. Null = no lo fija nadie en su rama. */
@@ -43,6 +44,10 @@ export interface Familia {
   seCompra: boolean | null;
   codigoIntrastat: string | null;
   paisOrigen: string | null;
+  /** Las que añade ella, en su orden; una heredada solo está si cambia si es obligatoria. */
+  caracteristicas?: CaracteristicaDeFamilia[];
+  /** Las que llevan sus artículos, con las que hereda. */
+  caracteristicasEfectivas?: CaracteristicaEfectiva[];
   /** Artículos de la propia familia, sin los de sus subfamilias. */
   articulos: number;
   creadoEn?: string;
@@ -68,6 +73,7 @@ export interface FormularioFamilia {
   seCompra: SiNo;
   codigoIntrastat: string;
   paisOrigen: string;
+  caracteristicas: CaracteristicaDeFamilia[];
 }
 export type SiNo = "" | "si" | "no";
 
@@ -77,14 +83,14 @@ const porcentaje = (n: number | null | undefined) => (n === null || n === undefi
 
 export const formularioFamiliaVacio = (padreId = ""): FormularioFamilia => ({
   nombre: "", codigo: "", padreId, observaciones: "", codigoIvaDefecto: "", codigoIvaCompraDefecto: "", proveedorHabitualId: "", margenObjetivo: "",
-  prefijoArticulos: "", clase: "", unidad: "", controlarStock: "", seguimiento: "", seVende: "", seCompra: "", codigoIntrastat: "", paisOrigen: "",
+  prefijoArticulos: "", clase: "", unidad: "", controlarStock: "", seguimiento: "", seVende: "", seCompra: "", codigoIntrastat: "", paisOrigen: "", caracteristicas: [],
 });
 
 export const formularioFamiliaDe = (f: Familia): FormularioFamilia => ({
   nombre: f.nombre, codigo: f.codigo ?? "", padreId: f.padreId ?? "", observaciones: f.observaciones ?? "", codigoIvaDefecto: f.codigoIvaDefecto ?? "",
   codigoIvaCompraDefecto: f.codigoIvaCompraDefecto ?? "", proveedorHabitualId: f.proveedorHabitualId ?? "", margenObjetivo: porcentaje(f.margenObjetivo),
   prefijoArticulos: f.prefijoArticulos ?? "", clase: f.clase ?? "", unidad: f.unidad ?? "", controlarStock: siNo(f.controlarStock), seguimiento: f.seguimiento ?? "",
-  seVende: siNo(f.seVende), seCompra: siNo(f.seCompra), codigoIntrastat: f.codigoIntrastat ?? "", paisOrigen: f.paisOrigen ?? "",
+  seVende: siNo(f.seVende), seCompra: siNo(f.seCompra), codigoIntrastat: f.codigoIntrastat ?? "", paisOrigen: f.paisOrigen ?? "", caracteristicas: f.caracteristicas ?? [],
 });
 
 /** Error del formulario que indica la pestaña del campo a corregir. */
@@ -121,12 +127,14 @@ export function cuerpoFamilia(f: FormularioFamilia) {
     seCompra: deSiNo(f.seCompra),
     codigoIntrastat: servicio ? null : f.codigoIntrastat.trim() || null,
     paisOrigen: servicio ? null : f.paisOrigen.trim().toUpperCase() || null,
+    caracteristicas: f.caracteristicas,
   };
 }
 
 /** Pestaña en la que está el error que devuelve la API, por su texto. */
 export function pestanaFamilia(mensaje: string): string {
   const m = mensaje.toLowerCase();
+  if (/característica/.test(m)) return "caracteristicas";
   if (/\biva\b|igic|impuesto/.test(m)) return "fiscal";
   if (/margen|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|lote|serie|intrastat|país|servicio/.test(m)) return "articulos-nuevos";
   return "datos";

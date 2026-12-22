@@ -18,6 +18,7 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
     public const int LongitudMaximaNombre = 80;
     public const int LongitudMaximaCodigo = 20;
     public const int LongitudMaximaObservaciones = 1000;
+    public const int MaximoCaracteristicas = 60;
 
     // Constructor sin parámetros para EF Core.
     private Familia(Guid id)
@@ -93,9 +94,34 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
     public ValoresFamilia Valores => new(CodigoIvaDefecto, CodigoIvaCompraDefecto, ProveedorHabitualId, MargenObjetivo, PrefijoArticulos, Clase, Unidad,
         ControlarStock, Seguimiento, SeVende, SeCompra, CodigoIntrastat, PaisOrigen);
 
+    /// <summary>
+    /// Características que añade la familia a las de las familias de las que cuelga, en su orden. Las llevan sus artículos y los
+    /// de sus subfamilias.
+    /// </summary>
+    public IReadOnlyList<CaracteristicaDeFamilia> Caracteristicas { get; private set; } = [];
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
+
+    /// <summary>Fija las características que añade la familia. Una repetida cuenta una vez.</summary>
+    public Resultado EstablecerCaracteristicas(IReadOnlyList<CaracteristicaDeFamilia>? caracteristicas, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var lista = (caracteristicas ?? []).DistinctBy(c => c.CaracteristicaId).ToList();
+        if (lista.Count > MaximoCaracteristicas)
+        {
+            return Resultado.Fallo(Error.Validacion("familia.demasiadas_caracteristicas", $"Una familia admite {MaximoCaracteristicas} características."));
+        }
+
+        if (!lista.SequenceEqual(Caracteristicas))
+        {
+            Caracteristicas = lista;
+            ActualizadoEn = reloj.AhoraUtc;
+        }
+
+        return Resultado.Ok();
+    }
 
     /// <summary>Fija lo que propone la familia a sus artículos nuevos (todo opcional). Si algo no vale, no cambia nada.</summary>
     public Resultado EstablecerValores(ValoresFamilia valores, IReloj reloj)

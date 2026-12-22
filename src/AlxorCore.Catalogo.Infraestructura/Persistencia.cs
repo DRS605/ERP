@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
@@ -47,6 +48,10 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
     public DbSet<CuentaArticulo> CuentasArticulo => Set<CuentaArticulo>();
 
     public DbSet<CentroCosteArticulo> CentrosCosteArticulo => Set<CentroCosteArticulo>();
+
+    public DbSet<Caracteristica> Caracteristicas => Set<Caracteristica>();
+
+    public DbSet<CaracteristicaArticulo> CaracteristicasArticulo => Set<CaracteristicaArticulo>();
 
     /// <summary>Imagen de cada artículo, aparte de la ficha para no cargarla al listar.</summary>
     internal DbSet<FilaImagenArticulo> ImagenesArticulo => Set<FilaImagenArticulo>();
@@ -165,6 +170,7 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             c.Property(x => x.Principal).HasColumnName("principal").IsRequired();
             c.HasIndex(x => new { x.GrupoId, x.Clave }).IsUnique().HasDatabaseName("ux_codigo_barras_grupo_clave");
         });
+        builder.Ignore(p => p.AtributosEnOrden);
         builder.OwnsMany(p => p.Atributos, a =>
         {
             a.ToTable("atributo_variante");
@@ -173,6 +179,9 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             a.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
             a.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(60).IsRequired();
             a.Property(x => x.Valor).HasColumnName("valor").HasMaxLength(80).IsRequired();
+            a.Property(x => x.CaracteristicaId).HasColumnName("caracteristica_id");
+            a.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            a.HasOne<Caracteristica>().WithMany().HasForeignKey(x => x.CaracteristicaId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.OwnsMany(p => p.Proveedores, pr =>
         {
@@ -273,6 +282,9 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(10);
         builder.Property(f => f.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
         builder.Ignore(f => f.Valores);
+        // En una columna jsonb: son pocas, van en orden y se leen siempre con la familia.
+        builder.Property(f => f.Caracteristicas).HasColumnName("caracteristicas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<CaracteristicaDeFamilia>(), ConversionJson.ComparadorLista<CaracteristicaDeFamilia>());
         builder.Property(f => f.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(f => f.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -781,6 +793,11 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             }
         }
 
+        foreach (var caracteristica in filtro.Caracteristicas ?? [])
+        {
+            consulta = consulta.ConCaracteristica(_contexto, caracteristica);
+        }
+
         consulta = FiltrarPorActividad(consulta, filtro.ActividadesPermitidas);
 
         var total = await consulta.CountAsync(ct).ConfigureAwait(false);
@@ -796,7 +813,18 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     {
         var variantes = await _contexto.Productos.Where(p => p.ProductoPadreId == padreId)
             .OrderBy(p => p.Nombre).ThenBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
-        return await ConDtoAsync(variantes, ct).ConfigureAwait(false);
+
+        // En el orden de los valores de cada característica (S, M, L) y no en el alfabético.
+        var usadas = variantes.SelectMany(v => v.Atributos).Select(a => a.CaracteristicaId).OfType<Guid>().Distinct().ToList();
+        var valores = await _contexto.Caracteristicas.AsNoTracking().Where(x => usadas.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Valores, ct).ConfigureAwait(false);
+        string Puesto(AtributoVariante a)
+        {
+            var i = a.CaracteristicaId is { } id && valores.TryGetValue(id, out var lista) ? lista.ToList().FindIndex(v => Caracteristica.Igual(v, a.Valor)) : -1;
+            return i < 0 ? "9999" : i.ToString("D4", CultureInfo.InvariantCulture);
+        }
+
+        var enOrden = variantes.OrderBy(v => string.Join('·', v.AtributosEnOrden.Select(Puesto)), StringComparer.Ordinal).ToList();
+        return await ConDtoAsync(enOrden, ct).ConfigureAwait(false);
     }
 
     // Visibilidad por actividad (área Artículos): null => sin restricción; con conjunto => solo esas
@@ -946,41 +974,6 @@ internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamil
 }
 
 /// <summary>Factoría en tiempo de diseño para migraciones.</summary>
-internal sealed class ConfiguracionCaracteristica : IEntityTypeConfiguration<Caracteristica>
-{
-    public void Configure(EntityTypeBuilder<Caracteristica> builder)
-    {
-        builder.ToTable("caracteristica");
-        builder.HasKey(c => c.Id);
-        builder.Property(c => c.Id).HasColumnName("id");
-        builder.Property(c => c.GrupoId).HasColumnName("grupo_id").IsRequired();
-        builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(Caracteristica.LongitudMaximaNombre).IsRequired();
-        builder.PrimitiveCollection(c => c.Valores).HasColumnName("valores");
-        builder.Property(c => c.Activa).HasColumnName("activa").IsRequired();
-        builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
-        builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
-        builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_caracteristica_grupo_nombre");
-        builder.Ignore(c => c.EventosDominio);
-    }
-}
-
-internal sealed class RepositorioCaracteristicas : IRepositorioCaracteristicas
-{
-    private readonly CatalogoDbContext _contexto;
-
-    public RepositorioCaracteristicas(CatalogoDbContext contexto) => _contexto = contexto;
-
-    public Task<Caracteristica?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
-        _contexto.Set<Caracteristica>().SingleOrDefaultAsync(c => c.Id == id, ct);
-
-    public async Task<IReadOnlyList<Caracteristica>> ListarAsync(Guid grupoId, CancellationToken ct = default) =>
-        await _contexto.Set<Caracteristica>().OrderBy(c => c.Nombre).ToListAsync(ct).ConfigureAwait(false);
-
-    public void Agregar(Caracteristica c) => _contexto.Set<Caracteristica>().Add(c);
-
-    public void Eliminar(Caracteristica c) => _contexto.Set<Caracteristica>().Remove(c);
-}
-
 internal sealed class ConfiguracionTarifa : IEntityTypeConfiguration<Tarifa>
 {
     public void Configure(EntityTypeBuilder<Tarifa> builder)

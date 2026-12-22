@@ -63,7 +63,8 @@ public sealed record ProductoDto(
     IReadOnlyList<UnidadArticuloDto>? Unidades = null,
     IReadOnlyList<CodigoBarrasDto>? CodigosBarras = null,
     string? CodigoIvaCompra = null,
-    bool SinRecargo = false)
+    bool SinRecargo = false,
+    IReadOnlyList<AtributoVarianteDto>? Atributos = null)
 {
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
@@ -86,7 +87,8 @@ public sealed record ProductoDto(
                 .Select(u => new UnidadArticuloDto(u.Unidad, u.Cantidad, u.EnUnidad, u.Factor, u.Tara, p.PesoBrutoDe(u.Unidad))).ToList(),
             p.CodigosBarras.Select(c => new CodigoBarrasDto(c.Codigo, c.Tipo, c.Unidad, c.Principal, p.FactorDe(c.Unidad) ?? 1m))
                 .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList(),
-            p.CodigoIvaCompra, p.SinRecargo);
+            p.CodigoIvaCompra, p.SinRecargo,
+            p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList());
     }
 }
 
@@ -188,7 +190,22 @@ public sealed record FiltroProductos(
     UsoArticulo? Uso = null,
     ClaseArticulo? Clase = null,
     bool SoloEsaFamilia = false,
-    bool SinFamilia = false);
+    bool SinFamilia = false,
+    IReadOnlyList<FiltroCaracteristica>? Caracteristicas = null);
+
+/// <summary>Un atributo de una variante, en su orden.</summary>
+public sealed record AtributoVarianteDto(Guid? CaracteristicaId, string Nombre, string Valor);
+
+/// <summary>
+/// Solo los artículos que tienen un valor de una característica ese día; las variantes, también por lo que las distingue. Sin
+/// valor ni límites, los que tienen cualquiera.
+/// </summary>
+/// <param name="Valor">Exactamente ese, como se guarda.</param>
+/// <param name="Contiene">Que lo contenga, sin distinguir mayúsculas (textos).</param>
+/// <param name="ValorMinimo">Desde esa fecha (AAAA-MM-DD).</param>
+/// <param name="ValorMaximo">Hasta esa fecha.</param>
+public sealed record FiltroCaracteristica(Guid CaracteristicaId, DateOnly Dia, string? Valor = null, string? Contiene = null, decimal? Minimo = null, decimal? Maximo = null,
+    string? ValorMinimo = null, string? ValorMaximo = null);
 
 /// <summary>En qué documentos se ofrece un artículo: los de venta solo ven lo que se vende; los de compra, lo que se compra.</summary>
 public enum UsoArticulo

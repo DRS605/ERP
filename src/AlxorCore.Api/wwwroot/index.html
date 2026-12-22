@@ -5773,35 +5773,16 @@
       return panel("Actividades de negocio",intro+cuerpo);
     }
     async function panelCaracteristicasHtml(){
-      const lista=await api("/caracteristicas").catch(()=>[]);
-      window._caract=lista;
-      const filas=(lista||[]).map(c=>{
-        const vals=(c.valores||[]).map(v=>`<span class="pill" style="margin:0 4px 4px 0;background:#eef2f7;color:#334155">${v}</span>`).join("")||'<span class="muted">—</span>';
-        const estado=c.activa?'<span class="pill ok">Activa</span>':'<span class="pill wait">Inactiva</span>';
-        return `<tr><td><strong>${c.nombre}</strong></td><td>${vals}</td><td>${estado}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalCaracteristica('${c.id}')">Editar</button> <button class="btn small ghost" onclick="eliminarCaracteristica('${c.id}')">✕</button></td></tr>`;}).join("");
-      const cuerpo=(lista&&lista.length)?`<table><thead><tr><th>Característica</th><th>Valores</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
-        :vacio("articulos","Sin características","Define ejes de variante reutilizables (p. ej. «Color» = Rojo/Verde/Azul, «Talla» = S/M/L) para crear variantes eligiendo de la lista en vez de texto libre.",`<button class="btn small" onclick="modalCaracteristica()">+ Nueva característica</button>`);
-      const intro=``;
-      return panel("Características",intro+cuerpo,`<button class="btn small" onclick="modalCaracteristica()">+ Nueva característica</button>`);
+      const lista=await api("/caracteristicas").catch(()=>[])||[];
+      const tipos={Lista:"Lista de valores",Texto:"Texto",Numero:"Número",SiNo:"Sí o no",Fecha:"Fecha"};
+      const filas=lista.map(c=>`<tr style="cursor:pointer" onclick="modalCaracteristica('${c.id}')"><td><strong>${cpEscapar(c.nombre)}</strong>${c.activa?'':' <span class="pill wait">De baja</span>'}</td><td>${tipos[c.tipo]||c.tipo}</td><td class="muted">${cpEscapar(c.tipo==="Lista"?(c.valores||[]).join(" · "):(c.unidad||""))}</td><td class="num">${c.familias||"—"}</td><td class="num">${c.articulos||"—"}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalCaracteristica('${c.id}')">Abrir</button></td></tr>`).join("");
+      const nueva=`<button class="btn small" onclick="modalCaracteristica()">+ Nueva característica</button>`;
+      const cuerpo=lista.length?`<table class="lista-limpia"><thead><tr><th>Característica</th><th>Tipo</th><th>Valores</th><th class="num">Familias</th><th class="num">Artículos</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+        :vacio("articulos","Sin características","Color, talla, calibre, certificado…: lo que se anota de los artículos y lo que distingue a sus variantes.",nueva);
+      return panel("Características",cuerpo,nueva);
     }
-    function modalCaracteristica(id){
-      const c=id?(window._caract||[]).find(x=>x.id===id):null;
-      abrir(id?"Editar característica":"Nueva característica",`
-        <label>Nombre</label><input id="car_nombre"/>
-        <label>Valores permitidos, uno por línea</label>
-        <textarea id="car_valores" rows="6" style="width:100%"></textarea>
-        ${id?`<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500;cursor:pointer"><input id="car_activa" type="checkbox" style="width:auto" checked/> Activa</label>`:''}`,
-        async()=>{
-          const valores=(val("car_valores")||"").split("\n").map(s=>s.trim()).filter(Boolean);
-          const body=JSON.stringify({nombre:val("car_nombre")||null,valores,activa:id?document.getElementById("car_activa").checked:true});
-          try{ await api(id?("/caracteristicas/"+id):"/caracteristicas",{method:id?"PUT":"POST",body}); toast("Característica guardada.","ok"); ir("cfg_caracteristicas"); }catch(e){ toast(e.message,"err"); }
-        });
-      if(c){ rellenar({car_nombre:c.nombre}); document.getElementById("car_valores").value=(c.valores||[]).join("\n"); const a=document.getElementById("car_activa"); if(a) a.checked=!!c.activa; }
-    }
-    async function eliminarCaracteristica(id){
-      if(!confirm("¿Eliminar esta característica?"))return;
-      try{ await api("/caracteristicas/"+id,{method:"DELETE"}); toast("Característica eliminada.","ok"); ir("cfg_caracteristicas"); }catch(e){ toast(e.message,"err"); }
-    }
+    function modalCaracteristica(id){ abrirFichaReact("caracteristica", id||null); }
     // Registro de secciones de configuración/maestros: cada una renderiza su panel por separado (menú en árbol).
     const CFG = {
       cfg_datos:{t:"Datos de empresa",f:()=>panelDatosHtml()},
@@ -6899,7 +6880,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="familia"?"Ficha de la familia":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="familia"?"Ficha de la familia":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6923,7 +6904,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

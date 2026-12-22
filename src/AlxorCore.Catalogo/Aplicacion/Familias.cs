@@ -11,6 +11,8 @@ namespace AlxorCore.Catalogo.Aplicacion;
 /// <see cref="Efectivos"/>, los que reciben sus artículos nuevos: los suyos o los de la familia más cercana de la que cuelga.
 /// </summary>
 /// <param name="Articulos">Artículos de la propia familia, sin los de sus subfamilias (solo en las consultas de la pantalla de familias).</param>
+/// <param name="Caracteristicas">Las que añade ella.</param>
+/// <param name="CaracteristicasEfectivas">Las que llevan sus artículos: las de las familias de las que cuelga, de arriba abajo, y las suyas.</param>
 public sealed record FamiliaDto(
     Guid Id,
     string Nombre,
@@ -36,7 +38,9 @@ public sealed record FamiliaDto(
     string? PaisOrigen = null,
     int Articulos = 0,
     DateTimeOffset CreadoEn = default,
-    DateTimeOffset ActualizadoEn = default)
+    DateTimeOffset ActualizadoEn = default,
+    IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null,
+    IReadOnlyList<CaracteristicaHeredadaDto>? CaracteristicasEfectivas = null)
 {
     public static FamiliaDto Desde(Familia familia, IReadOnlyDictionary<Guid, Familia> porId, int articulos = 0)
     {
@@ -46,9 +50,13 @@ public sealed record FamiliaDto(
             ValoresFamilia.Heredar(ArbolFamilias.Rama(familia, porId).Select(f => f.Valores)),
             familia.Observaciones, familia.CodigoIvaDefecto, familia.CodigoIvaCompraDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
             familia.PrefijoArticulos, familia.Clase, familia.Unidad, familia.ControlarStock, familia.Seguimiento, familia.SeVende, familia.SeCompra,
-            familia.CodigoIntrastat, familia.PaisOrigen, articulos, familia.CreadoEn, familia.ActualizadoEn);
+            familia.CodigoIntrastat, familia.PaisOrigen, articulos, familia.CreadoEn, familia.ActualizadoEn,
+            familia.Caracteristicas, ArbolFamilias.Caracteristicas(familia, porId));
     }
 }
+
+/// <summary>Una característica que llevan los artículos de una familia y la familia que la pone.</summary>
+public sealed record CaracteristicaHeredadaDto(Guid CaracteristicaId, bool Obligatoria, Guid FamiliaId);
 
 /// <summary>Nodo del árbol de familias (una familia con sus subfamilias anidadas).</summary>
 public sealed record FamiliaArbolDto(
@@ -59,7 +67,9 @@ public sealed record FamiliaArbolDto(
     IReadOnlyList<FamiliaArbolDto> Hijos);
 
 /// <summary>Datos para crear o actualizar una familia. Sin código, toma el siguiente libre al crearla y conserva el suyo al actualizarla.</summary>
-public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, string? Observaciones = null, ValoresFamilia? Valores = null);
+/// <param name="Caracteristicas">Las que añade a las heredadas, en su orden. Null = ninguna.</param>
+public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, string? Observaciones = null, ValoresFamilia? Valores = null,
+    IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null);
 
 /// <summary>Repositorio de familias (escritura y carga completa del árbol).</summary>
 public interface IRepositorioFamilias
@@ -111,6 +121,32 @@ public static class ArbolFamilias
             yield return actual;
             actual = actual.PadreId is { } p && porId.TryGetValue(p, out var padre) ? padre : null;
         }
+    }
+
+    /// <summary>
+    /// Las características que llevan los artículos de una familia: las de la raíz primero, bajando hasta las suyas. Si una se
+    /// repite más abajo, sigue en su sitio y manda lo que diga la de más abajo sobre si es obligatoria.
+    /// </summary>
+    public static IReadOnlyList<CaracteristicaHeredadaDto> Caracteristicas(Familia? familia, IReadOnlyDictionary<Guid, Familia> porId)
+    {
+        var lista = new List<CaracteristicaHeredadaDto>();
+        foreach (var f in Rama(familia, porId).Reverse())
+        {
+            foreach (var c in f.Caracteristicas)
+            {
+                var sitio = lista.FindIndex(x => x.CaracteristicaId == c.CaracteristicaId);
+                if (sitio < 0)
+                {
+                    lista.Add(new CaracteristicaHeredadaDto(c.CaracteristicaId, c.Obligatoria, f.Id));
+                }
+                else
+                {
+                    lista[sitio] = lista[sitio] with { Obligatoria = c.Obligatoria };
+                }
+            }
+        }
+
+        return lista;
     }
 
     /// <summary>Construye la ruta completa de una familia («Padre &gt; Hija &gt; Nieta») y su nivel.</summary>
@@ -230,6 +266,34 @@ internal static class ReglasFamilia
             : null;
     }
 
+    /// <summary>Las características que añade existen en el catálogo y no están de baja, salvo las que ya tenía.</summary>
+    public static async Task<Error?> CaracteristicasAsync(IRepositorioCaracteristicas repositorio, Guid grupoId, IReadOnlyList<CaracteristicaDeFamilia>? pedidas,
+        Familia? actual, CancellationToken ct)
+    {
+        var tenia = actual?.Caracteristicas.Select(c => c.CaracteristicaId).ToHashSet() ?? [];
+        var nuevas = (pedidas ?? []).Where(c => !tenia.Contains(c.CaracteristicaId)).ToList();
+        if (nuevas.Count == 0)
+        {
+            return null;
+        }
+
+        var porId = (await repositorio.ListarAsync(grupoId, ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
+        foreach (var nueva in nuevas)
+        {
+            if (!porId.TryGetValue(nueva.CaracteristicaId, out var c))
+            {
+                return Error.Validacion("familia.caracteristica_desconocida", "Una de las características no existe: vuelve a elegirla.");
+            }
+
+            if (!c.Activa)
+            {
+                return Error.Validacion("familia.caracteristica_de_baja", $"La característica «{c.Nombre}» está de baja: reactívala para usarla.");
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Los IVA de la familia existen en el catálogo de la empresa y su unidad, en el maestro. Lo que ya tenía se conserva
     /// aunque en esta empresa no exista o esté de baja: la familia es de todo el grupo.
@@ -269,11 +333,14 @@ public sealed class CrearFamilia
     private readonly IRepositorioFamilias _familias;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly MaestroUnidades _unidades;
+    private readonly IRepositorioCaracteristicas _caracteristicas;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IRepositorioCaracteristicas caracteristicas,
+        IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _caracteristicas = caracteristicas;
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
@@ -286,7 +353,8 @@ public sealed class CrearFamilia
         ArgumentNullException.ThrowIfNull(datos);
         var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
-        if ((ReglasFamilia.Padre(datos.PadreId, true, porId) ?? ReglasFamilia.Unica(todas, null, datos.Codigo, datos.Nombre, datos.PadreId, true)) is { } error)
+        if ((ReglasFamilia.Padre(datos.PadreId, true, porId) ?? ReglasFamilia.Unica(todas, null, datos.Codigo, datos.Nombre, datos.PadreId, true)
+            ?? await ReglasFamilia.CaracteristicasAsync(_caracteristicas, grupoId, datos.Caracteristicas, null, ct).ConfigureAwait(false)) is { } error)
         {
             return Resultado.Fallo<FamiliaDto>(error);
         }
@@ -303,6 +371,11 @@ public sealed class CrearFamilia
         if (resto.EsCorrecto)
         {
             resto = familia.Valor.EstablecerValores(valores.Valor, _reloj);
+        }
+
+        if (resto.EsCorrecto)
+        {
+            resto = familia.Valor.EstablecerCaracteristicas(datos.Caracteristicas, _reloj);
         }
 
         if (resto.EsFallo)
@@ -326,11 +399,14 @@ public sealed class ActualizarFamilia
     private readonly IRepositorioFamilias _familias;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly MaestroUnidades _unidades;
+    private readonly IRepositorioCaracteristicas _caracteristicas;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IRepositorioCaracteristicas caracteristicas,
+        IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
+        _caracteristicas = caracteristicas;
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
@@ -362,6 +438,7 @@ public sealed class ActualizarFamilia
         var error = cambiaDeSitio || (activo && !familia.Activo) ? ReglasFamilia.Padre(datos.PadreId, activo, porId) : null;
         error ??= ReglasFamilia.Unica(todas, familiaId, datos.Codigo, datos.Nombre!, datos.PadreId,
             cambiaDeSitio || !string.Equals(anterior, datos.Nombre?.Trim(), StringComparison.OrdinalIgnoreCase));
+        error ??= await ReglasFamilia.CaracteristicasAsync(_caracteristicas, familia.GrupoId, datos.Caracteristicas, familia, ct).ConfigureAwait(false);
         if (error is not null)
         {
             return Resultado.Fallo<FamiliaDto>(error);
@@ -377,6 +454,11 @@ public sealed class ActualizarFamilia
         if (r.EsCorrecto)
         {
             r = familia.EstablecerValores(valores.Valor, _reloj);
+        }
+
+        if (r.EsCorrecto)
+        {
+            r = familia.EstablecerCaracteristicas(datos.Caracteristicas, _reloj);
         }
 
         if (r.EsCorrecto && cambiaDeSitio)

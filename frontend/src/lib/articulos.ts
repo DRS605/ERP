@@ -1,3 +1,4 @@
+import type { CaracteristicaEfectiva } from "./caracteristicas";
 import type { ValoresFamilia } from "./familias";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
@@ -87,6 +88,8 @@ export interface Articulo {
   productoPadreId: string | null;
   esPlantilla: boolean;
   variante: string;
+  /** Lo que distingue a la variante, en su orden. */
+  atributos?: { caracteristicaId: string | null; nombre: string; valor: string }[];
   familia: string | null;
   familiaId: string | null;
   actividadNegocioId: string | null;
@@ -131,6 +134,8 @@ export interface FamiliaArticulo {
   rutaCompleta: string;
   /** Lo que recibe un artículo nuevo: lo suyo o lo de la familia de la que cuelga. */
   efectivos?: ValoresFamilia;
+  /** Las características que llevan sus artículos, con las que hereda, en su orden. */
+  caracteristicasEfectivas?: CaracteristicaEfectiva[];
   activo?: boolean;
 }
 

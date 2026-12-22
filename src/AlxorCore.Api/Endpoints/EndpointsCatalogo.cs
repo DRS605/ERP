@@ -31,7 +31,7 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/buscar", BuscarAsync)
-            .WithSummary("Busca artículos por nombre, código, alias, descripción corta o código de barras, con filtros (familia con sus subfamilias, clase, uso venta/compra, incluir de baja) y paginación.")
+            .WithSummary("Busca artículos por nombre, código, alias, descripción corta o código de barras, con filtros (familia con sus subfamilias, clase, uso venta/compra, incluir de baja, características) y paginación. Cada característica es id, id:valor o id:mínimo..máximo.")
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/por-codigo", PorCodigoAsync)
@@ -151,7 +151,7 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPost("/{id:guid}/variantes", CrearVarianteAsync)
-            .WithSummary("Crea una variante (talla/color/…) de un artículo.")
+            .WithSummary("Crea una variante de un artículo. Cada atributo es una característica de tipo lista, por su id o por su nombre, y uno de sus valores.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         rutas.MapGet("/impuestos", async (ListarImpuestos caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(ct).ConfigureAwait(false)))
@@ -237,28 +237,6 @@ public static class EndpointsCatalogo
             .Produces<ArticulosPasadosDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
-        var caract = rutas.MapGroup("/caracteristicas").WithTags("Características");
-        caract.MapGet("", async (IContextoEmpresa contexto, ListarCaracteristicas caso, CancellationToken ct) =>
-            contexto.GrupoId is null
-                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-                : Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false)))
-            .WithSummary("Lista las características (ejes de variante con sus valores: Color, Talla…).")
-            .RequierePermiso(Permisos.ProductoLeer);
-        caract.MapPost("", async (DatosCaracteristica datos, IContextoEmpresa contexto, CrearCaracteristica caso, CancellationToken ct) =>
-            contexto.GrupoId is null
-                ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-                : (await caso.EjecutarAsync(contexto.GrupoId.Value, datos, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Crea una característica con sus valores permitidos.")
-            .RequierePermiso(Permisos.ProductoGestionar);
-        caract.MapPut("/{id:guid}", async (Guid id, DatosCaracteristica datos, ActualizarCaracteristica caso, CancellationToken ct) =>
-            (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Actualiza una característica.")
-            .RequierePermiso(Permisos.ProductoGestionar);
-        caract.MapDelete("/{id:guid}", async (Guid id, EliminarCaracteristica caso, CancellationToken ct) =>
-            (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
-            .WithSummary("Elimina una característica.")
-            .RequierePermiso(Permisos.ProductoGestionar);
-
         var tarifas = rutas.MapGroup("/tarifas").WithTags("Tarifas");
         tarifas.MapGet("", async (bool? soloActivas, IContextoEmpresa contexto, ListarTarifas caso, CancellationToken ct) =>
             contexto.GrupoId is null
@@ -306,11 +284,12 @@ public static class EndpointsCatalogo
     public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true, string? Observaciones = null,
         string? CodigoIvaDefecto = null, string? CodigoIvaCompraDefecto = null, Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null,
         string? PrefijoArticulos = null, ClaseArticulo? Clase = null, string? Unidad = null, bool? ControlarStock = null, SeguimientoArticulo? Seguimiento = null,
-        bool? SeVende = null, bool? SeCompra = null, string? CodigoIntrastat = null, string? PaisOrigen = null);
+        bool? SeVende = null, bool? SeCompra = null, string? CodigoIntrastat = null, string? PaisOrigen = null,
+        IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null);
 
     private static DatosFamilia ADatos(PeticionFamilia p) => new(p.Nombre, p.Codigo, p.PadreId, p.Observaciones,
         new ValoresFamilia(p.CodigoIvaDefecto, p.CodigoIvaCompraDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.PrefijoArticulos, p.Clase, p.Unidad,
-            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen));
+            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen), p.Caracteristicas);
 
     // El proveedor de la familia tiene que existir y estar activo, salvo que sea el que ya tenía.
     private static async Task<Error?> ProveedorDeFamiliaAsync(AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedores, Guid? nuevo, Guid? actual, CancellationToken ct)
@@ -551,15 +530,22 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
-        string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, int? pagina, int? tamanoPagina, CancellationToken ct)
+        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var caracteristicas = await filtros.EjecutarAsync(caracteristica, ct).ConfigureAwait(false);
+        if (caracteristicas.EsFallo)
+        {
+            return ResultadosHttp.AProblema(caracteristicas.Error);
+        }
+
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
-        var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase, soloEsaFamilia ?? false, sinFamilia ?? false);
+        var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase, soloEsaFamilia ?? false, sinFamilia ?? false,
+            caracteristicas.Valor);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
     }
 

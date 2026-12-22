@@ -126,11 +126,12 @@ public static class ReferenciasRegistros
         // Los vehículos y conductores del transportista van con él.
         "terceros.transportista_vehiculo.transportista_id",
         "terceros.transportista_conductor.transportista_id",
-        // Su composición, atributos de variante, proveedores, histórico de precios, imagen, unidades, códigos de barras y cuentas contables van con el artículo.
+        // Su composición, atributos de variante, características, proveedores, histórico de precios, imagen, unidades, códigos de barras y cuentas contables van con el artículo.
         "catalogo.unidad_articulo.producto_id",
         "catalogo.codigo_barras_articulo.producto_id",
         "catalogo.componente_articulo.producto_id",
         "catalogo.atributo_variante.producto_id",
+        "catalogo.caracteristica_articulo.producto_id",
         "catalogo.proveedor_articulo.producto_id",
         "catalogo.historico_precio.producto_id",
         "catalogo.imagen_articulo.producto_id",

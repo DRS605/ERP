@@ -41,6 +41,11 @@ function esActiva(a: string, pathname: string, search: string) {
   return consulta ? search.includes(consulta) : !search.includes("categoria=");
 }
 
+/** Pantallas cuya ficha es la de alguien; las demás fichas llevan el icono de documento y los artículos, el suyo. */
+const DE_PERSONAS = ["/clientes", "/proveedores", "/acreedores", "/comerciales", "/agricultores", "/transportistas"];
+const iconoPestana = (p: { clave: string; ficha: boolean }) =>
+  !p.ficha ? "doc" : p.clave === "/productos" ? "compras" : DE_PERSONAS.includes(p.clave) ? "ficha" : "doc";
+
 export function Shell({ rutas }: { rutas: RouteObject[] }) {
   return (
     <ProveedorPestanas rutas={rutas}>
@@ -246,7 +251,7 @@ function PestanasDeTrabajo() {
         return (
           <div key={p.clave} className={`pestana-trabajo${activa ? " activa" : ""}`}>
             <button type="button" role="tab" aria-selected={activa} onClick={() => navegar(p.destino)} title={p.ficha ? `${pantalla} · ${p.titulo}` : p.titulo}>
-              <Icono nombre={!p.ficha ? "doc" : p.clave === "/productos" ? "compras" : "ficha"} tam={14} />
+              <Icono nombre={iconoPestana(p)} tam={14} />
               <span>{p.titulo}</span>
             </button>
             <button type="button" className="cerrar-pestana" aria-label={`Cerrar ${p.titulo}`} onClick={() => ctx.cerrar(p.clave)}>

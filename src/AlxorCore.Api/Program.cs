@@ -270,6 +270,7 @@ app.MapearActividades();
 app.MapearParametros();
 app.MapearCargosDefecto();
 app.MapearCatalogo();
+app.MapearCaracteristicas();
 app.MapearUnidadesMedida();
 app.MapearTiposIva();
 app.MapearFacturacion();

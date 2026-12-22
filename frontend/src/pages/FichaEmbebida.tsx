@@ -35,12 +35,14 @@ import { FichaUnidadMedida } from "./FichaUnidadMedida";
 import type { UnidadMedida } from "../lib/unidades";
 import { FichaFamilia } from "./FichaFamilia";
 import type { Familia } from "../lib/familias";
+import { FichaCaracteristica } from "./FichaCaracteristica";
+import type { Caracteristica } from "../lib/caracteristicas";
 
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
-  "unidad-medida": "/unidades-medida", familia: "/familias",
+  "unidad-medida": "/unidades-medida", familia: "/familias", caracteristica: "/caracteristicas",
 };
 
 export function FichaEmbebida() {
@@ -55,7 +57,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | Caracteristica | null | undefined>(alta ? null : undefined);
   // Alta de un artículo copiado de otro: undefined mientras se lee el original.
   const idCopia = entidad === "articulo" && alta ? consulta.get("copia") : null;
   const [copia, setCopia] = useState<Articulo | null | undefined>(idCopia ? undefined : null);
@@ -80,7 +82,7 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | Caracteristica>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
@@ -170,6 +172,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "unidad-medida") {
     return <FichaUnidadMedida {...comun} unidad={tercero as UnidadMedida | null} onGuardado={(u, mensaje) => terminar("guardada", mensaje, u?.id)} />;
+  }
+  if (entidad === "caracteristica") {
+    return <FichaCaracteristica {...comun} caracteristica={tercero as Caracteristica | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;
   }
   if (entidad === "familia") {
     return (

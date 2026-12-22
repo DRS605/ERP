@@ -19,6 +19,9 @@ import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
 import { CuentasContables } from "../components/CuentasContables";
 import { useCuentasContables } from "../lib/cuentasContables";
+import { CaracteristicasArticulo } from "../components/CaracteristicasArticulo";
+import { VariantesArticulo } from "../components/VariantesArticulo";
+import { useCaracteristicasArticulo } from "../lib/caracteristicasArticulo";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 import { conFamilia, diferenciasConFamilia, precioConMargen } from "../lib/familias";
 
@@ -44,7 +47,7 @@ const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => (Array.isArra
 
 /**
  * Ficha del artículo: identificación (código único, clase, descripciones, alias, usos e imagen), precios con margen y PVP,
- * fiscal (IVA de venta y de compra, recargo), cuentas contables en la empresa, unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
+ * fiscal (IVA de venta y de compra, recargo), características con su histórico, cuentas contables en la empresa, unidades y logística, almacén (stock, reposición, lote o serie), proveedores, composición, variantes, datos adicionales
  * y notas. Es la misma en la interfaz React y en el marco de la clásica.
  */
 export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, onCambio, onAbrirArticulo, onDuplicar, pestana }: Props) {
@@ -139,6 +142,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   // Un artículo nuevo sin IVA elegido toma el de su familia o, sin él, el general de la empresa.
   const familia = familias.find((f) => f.id === form.familiaId);
   const contables = useCuentasContables({ recurso: "productos", id, copiaDe: copiaDe?.id, familia, familiaGuardada: editando?.familiaId });
+  const caracteristicas = useCaracteristicasArticulo({ id, copiaDe: copiaDe?.id, deFamilia: familia?.caracteristicasEfectivas });
   const deFamilia = familia?.efectivos;
   const ivaVenta = form.codigoIva || deFamilia?.codigoIva || general;
   const ivaPropuesto = editando ? undefined : deFamilia?.codigoIva ? `El de la familia (${deFamilia.codigoIva})` : `El general de la empresa (${general})`;
@@ -185,6 +189,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       { referencia: "datos", familia: "datos", proveedor: "proveedores", codigo_barras: "unidades" },
     );
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
+    const falloCaracteristicas = caracteristicas.revisar();
+    if (falloCaracteristicas) throw new ErrorFicha(falloCaracteristicas, "caracteristicas");
     const falloCuentas = contables.revisar();
     if (falloCuentas) throw new ErrorFicha(falloCuentas, "contabilidad");
     const falloAdicionales = adicionales.revisar();
@@ -204,7 +210,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       throw new ErrorFicha(mensaje, pestanaArticulo(mensaje));
     }
 
-    // Reposición, proveedores, composición, cuentas y datos adicionales van aparte: si falla uno, la ficha queda guardada y abierta para corregirlo.
+    // Reposición, proveedores, composición, características, cuentas y datos adicionales van aparte: si falla uno, la ficha queda guardada y abierta para corregirlo.
     const idGuardado = guardado?.id ?? editando?.id;
     const pasos: [() => Promise<unknown>, string, string][] = [];
     if (idGuardado) {
@@ -218,6 +224,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           "su composición",
         ]);
       }
+      pasos.push([() => caracteristicas.guardar(idGuardado), "caracteristicas", "sus características"]);
       pasos.push([() => contables.guardar(idGuardado), "contabilidad", "sus cuentas contables"]);
       pasos.push([() => adicionales.guardar(idGuardado), "adicionales", "sus datos adicionales"]);
     }
@@ -539,6 +546,11 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           },
         ]),
     {
+      id: "caracteristicas",
+      titulo: "Características",
+      contenido: <CaracteristicasArticulo estado={caracteristicas} articuloId={editando?.id} soloLectura={!puedeEditar} />,
+    },
+    {
       id: "proveedores",
       titulo: "Proveedores",
       contenido: (
@@ -561,9 +573,10 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           id: "variantes",
           titulo: "Variantes",
           contenido: (
-            <PestanaVariantes articulo={editando} padre={padre} variantes={variantes} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo}
-              onCreada={(v) => {
-                setVariantes((l) => [...(l ?? []), v]);
+            <VariantesArticulo articulo={editando} padre={padre} variantes={variantes} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo}
+              onCreadas={(nuevas) => {
+                setVariantes((l) => [...(l ?? []), ...nuevas]);
+                caracteristicas.recargar();
                 setEditando((e) => (e ? { ...e, esPlantilla: true } : e));
                 onCambio();
               }} />
@@ -855,109 +868,6 @@ function PestanaComposicion({ articuloId, filas, leida, cargando, fallo, precioV
           <button type="button" className="btn small secondary" onClick={() => onFilas([...filas, { clave: nuevaClave(), componenteId: "", cantidad: "1" }])}>+ Añadir componente</button>
           {total > 0 && <button type="button" className="btn small ghost" onClick={() => onUsarCoste(total)}>Usar como precio de compra</button>}
         </div>
-      )}
-    </>
-  );
-}
-
-/** Variantes (talla, color…) de un artículo plantilla, o la plantilla de la que sale una variante; se crean desde aquí. */
-function PestanaVariantes({ articulo, padre, variantes, puedeEditar, onAbrirArticulo, onCreada }: {
-  articulo: Articulo;
-  padre: Articulo | null;
-  variantes: Articulo[] | null;
-  puedeEditar: boolean;
-  onAbrirArticulo?: (id: string) => void;
-  onCreada: (v: Articulo) => void;
-}) {
-  const [atributos, setAtributos] = useState<{ clave: string; nombre: string; valor: string }[]>([{ clave: nuevaClave(), nombre: "", valor: "" }]);
-  const [codigo, setCodigo] = useState("");
-  const [error, setError] = useState("");
-  const [ocupado, setOcupado] = useState(false);
-
-  if (articulo.productoPadreId) {
-    return (
-      <p className="vacio-ficha">
-        Es la variante «{articulo.variante}» de{" "}
-        {padre ? (onAbrirArticulo ? <button type="button" className="enlace" onClick={() => onAbrirArticulo(padre.id)}>{padre.referencia} {padre.nombre}</button> : `${padre.referencia} ${padre.nombre}`) : "otro artículo"}.
-      </p>
-    );
-  }
-
-  async function crear() {
-    const validos = atributos.filter((a) => a.nombre.trim() && a.valor.trim()).map((a) => ({ nombre: a.nombre.trim(), valor: a.valor.trim() }));
-    if (validos.length === 0) return setError("Indica al menos un atributo con su valor (p. ej. Talla: M).");
-    setOcupado(true);
-    setError("");
-    try {
-      const v = await api.post<Articulo>(`/productos/${articulo.id}/variantes`, { atributos: validos, referencia: codigo.trim() || null });
-      onCreada(v);
-      setAtributos(atributos.map((a) => ({ ...a, valor: "" })));
-      setCodigo("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo crear la variante.");
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  return (
-    <>
-      {variantes === null ? (
-        <p className="vacio-ficha">Cargando…</p>
-      ) : variantes.length === 0 ? (
-        <p className="vacio-ficha">Sin variantes. Crea una por cada combinación que vendas (talla, color, calibre…): heredan precio, IVA, unidades y clase.</p>
-      ) : (
-        <table className="tabla-ficha" aria-label="Variantes">
-          <thead>
-            <tr><th>Código</th><th>Variante</th><th className="num">Venta</th><th className="num">Stock</th><th>Estado</th></tr>
-          </thead>
-          <tbody>
-            {variantes.map((v) => (
-              <tr key={v.id}>
-                <td className="mono">{onAbrirArticulo ? <button type="button" className="enlace" onClick={() => onAbrirArticulo(v.id)}>{v.referencia}</button> : v.referencia}</td>
-                <td>{v.variante}</td>
-                <td className="num">{eurPrecio(v.precioUnitario)}</td>
-                <td className="num">{v.controlarStock ? cantidad(v.stock) : "—"}</td>
-                <td>{v.activo ? "" : <span className="pill err">De baja</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {puedeEditar && articulo.activo && (
-        <>
-          <h3 className="seccion-ficha">Nueva variante</h3>
-          <table className="tabla-ficha tabla-atributos" aria-label="Atributos de la nueva variante">
-            <thead>
-              <tr><th>Atributo (talla, color, calibre…)</th><th>Valor</th></tr>
-            </thead>
-            <tbody>
-              {atributos.map((a, i) => (
-                <tr key={a.clave}>
-                  <td>
-                    <input aria-label={`Atributo ${i + 1}`} maxLength={60} value={a.nombre}
-                      onChange={(e) => setAtributos(atributos.map((x) => (x.clave === a.clave ? { ...x, nombre: e.target.value } : x)))} />
-                  </td>
-                  <td>
-                    <input aria-label={`Valor del atributo ${i + 1}`} maxLength={80} value={a.valor}
-                      onChange={(e) => setAtributos(atributos.map((x) => (x.clave === a.clave ? { ...x, valor: e.target.value } : x)))} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="rejilla">
-            <Campo etiqueta="Código de la variante" id="ar_var_codigo">
-              <input id="ar_var_codigo" className="mono" maxLength={40} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-            </Campo>
-            <p className="nota-campo nota-lado">Sin código, toma el del artículo con un número: {articulo.referencia}-0001, {articulo.referencia}-0002…</p>
-          </div>
-          {error && <p className="ayuda-error" role="alert">{error}</p>}
-          <div className="pie-lista">
-            <button type="button" className="btn small ghost" onClick={() => setAtributos([...atributos, { clave: nuevaClave(), nombre: "", valor: "" }])}>+ Otro atributo</button>
-            <button type="button" className="btn small secondary" disabled={ocupado} onClick={crear}>{ocupado ? "Creando…" : "Crear variante"}</button>
-          </div>
-        </>
       )}
     </>
   );

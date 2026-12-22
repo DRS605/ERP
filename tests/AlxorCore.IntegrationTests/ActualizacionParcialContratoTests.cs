@@ -31,6 +31,7 @@ public sealed class ActualizacionParcialContratoTests
         // StockInicial y HeredarDeFamilia solo se usan al crear el artículo; al actualizar se ignoran.
         { typeof(ProductoDto), typeof(DatosProducto), ["StockInicial", "HeredarDeFamilia"] },
         { typeof(FamiliaDto), typeof(EndpointsCatalogo.PeticionFamilia), [] },
+        { typeof(CaracteristicaDto), typeof(DatosCaracteristica), [] },
         { typeof(FormaPagoDto), typeof(DatosFormaPago), [] },
         { typeof(TipoIvaDto), typeof(EndpointsTiposIva.PeticionTipoIva), [] },
         { typeof(TipoImpositivoDto), typeof(DatosTipoImpositivo), [] },

@@ -192,7 +192,7 @@ public class ProductoTests
     {
         var padre = Producto.Crear(Empresa, null, "Camiseta", TipoProducto.Bien, 15m, 6m, "IVA21", "ud", Reloj).Valor;
         var v = Producto.Crear(Empresa, "CAM-M-ROJO", "Camiseta M / Rojo", padre.Tipo, 15m, 6m, padre.CodigoIva, padre.Unidad, Reloj).Valor;
-        v.AsignarComoVariante(padre.Id, new[] { ("Talla", "M"), ("Color", "Rojo") });
+        v.AsignarComoVariante(padre.Id, [new AtributoArticulo("Talla", "M"), new AtributoArticulo("Color", "Rojo")]);
 
         v.EsVariante.Should().BeTrue();
         v.ProductoPadreId.Should().Be(padre.Id);

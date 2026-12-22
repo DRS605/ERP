@@ -140,6 +140,17 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
 
   const actual = pestanas.find((p) => p.id === activa) ?? pestanas[0];
 
+  // En una pantalla estrecha las pestañas se desplazan: la que se ve no se queda fuera.
+  const idActual = actual?.id;
+  useEffect(() => {
+    const boton = idActual ? botones.current[idActual] : null;
+    const tira = boton?.parentElement;
+    if (!boton || !tira || tira.scrollWidth <= tira.clientWidth) return;
+    const b = boton.getBoundingClientRect();
+    const t = tira.getBoundingClientRect();
+    if (b.left < t.left || b.right > t.right) tira.scrollLeft += b.left - t.left - (t.width - b.width) / 2;
+  }, [idActual]);
+
   const lista = (
     <div
       className={pagina ? "pestanas pestanas-columna" : "pestanas"}

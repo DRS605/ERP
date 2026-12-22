@@ -1603,7 +1603,15 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   en los artículos y en las reglas de contabilización; se podía eliminar una familia con comisiones o reglas; un margen fuera
   de rango se perdía sin avisar; la importación CSV no tenía familia. Migraciones `FamiliaCompleta` y `FuncionesFamilia`. Ver
   `docs/modulos/catalogo.md`.
-- Siguiente: A4b características · A5 proveedores · A6 tarifas ·
+- **A4b Características** — tipos de dato (lista, número con unidad y límites, texto, sí o no, fecha), las que lleva cada familia
+  con herencia, orden y obligatoriedad, valor de cada artículo desde una fecha con su histórico, variantes elegidas del catálogo y
+  creadas por combinación, y columnas y filtros en la lista de artículos. De paso: podía haber dos características con el mismo
+  nombre y dos variantes iguales; los atributos de las variantes eran texto libre, sin relación con el catálogo; se podía eliminar una
+  característica en uso; la tabla no tenía aislamiento por grupo en la base de datos. Migración `CaracteristicasCompletas`. Ver
+  `docs/modulos/catalogo.md`.
+- Observado: 35 tablas con `grupo_id` o `empresa_id` (terceros, tarifas, vencimientos, lotes, ajustes…) filtran por empresa solo en la
+  aplicación, sin RLS en la base de datos. Pendiente de decidir cuándo se cierra.
+- Siguiente: A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

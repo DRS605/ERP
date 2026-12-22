@@ -146,6 +146,21 @@ def main():
         padre = datos.pop("padre", None)
         familias[clave] = llamar("POST", "/familias", {**datos, "padreId": familias[padre] if padre else None})["id"]
     llamar("POST", f"/familias/{familias['merchandising']}/baja")
+    # Características: las que llevan los libros, en su orden (el idioma no puede faltar), y las que distinguen a una camiseta.
+    caracteristicas = {}
+    for clave, datos in [
+        ("idioma", {"nombre": "Idioma", "valores": ["Español", "Inglés", "Valenciano"]}),
+        ("encuadernacion", {"nombre": "Encuadernación", "valores": ["Rústica", "Tapa dura", "Grapado"], "admiteValoresNuevos": True}),
+        ("paginas", {"nombre": "Páginas", "tipo": "Numero", "decimales": 0, "minimo": 1}),
+        ("papel", {"nombre": "Gramaje del papel", "tipo": "Numero", "unidad": "g/m²", "decimales": 0, "minimo": 40, "maximo": 400}),
+        ("fsc", {"nombre": "Papel certificado FSC", "tipo": "SiNo"}),
+        ("edicion", {"nombre": "Fecha de edición", "tipo": "Fecha"}),
+        ("talla", {"nombre": "Talla", "valores": ["S", "M", "L", "XL"]}),
+        ("color", {"nombre": "Color", "valores": ["Azul marino", "Blanco"], "admiteValoresNuevos": True}),
+    ]:
+        caracteristicas[clave] = llamar("POST", "/caracteristicas", datos)["id"]
+    llamar("PUT", f"/familias/{familias['libros']}", {"caracteristicas": [
+        {"caracteristicaId": caracteristicas[c], "obligatoria": c == "idioma"} for c in ("idioma", "encuadernacion", "paginas", "fsc", "edicion")]})
     # Cuentas contables de la empresa: las subfamilias y los artículos heredan las de su familia, y los libros tienen una
     # cuenta propia para lo que se vende a la Administración. Las que no están en el plan se dan de alta al contabilizar.
     def cuentas(*filas):
@@ -391,7 +406,21 @@ def main():
     llamar("PUT", f"/productos/{papel}/niveles-stock", {"minimo": 25, "maximo": 100, "plazoEntregaDias": 2, "stockSeguridad": 15})
     # Con solo el nombre y los precios: el código (LIB-0001), el IVA, la clase, el control de stock, el código Intrastat y el
     # país salen de su familia. Su margen queda por debajo del objetivo de la familia.
-    llamar("POST", "/productos", {"nombre": "Cuaderno de ejercicios", "precioUnitario": 9, "precioCompra": 6.5, "familiaId": familias["libros"]})
+    cuaderno = llamar("POST", "/productos", {"nombre": "Cuaderno de ejercicios", "precioUnitario": 9, "precioCompra": 6.5, "familiaId": familias["libros"]})["id"]
+    # Valores de las características, con su fecha: el libro pasó de rústica a tapa dura y queda en su histórico.
+    def valores(articulo, desde, **v):
+        llamar("PUT", f"/productos/{articulo}/caracteristicas", {"desde": desde, "valores": [{"caracteristicaId": caracteristicas[c], "valor": x} for c, x in v.items()]})
+    valores(productos["LIBRO"], "2025-02-03", idioma="Español", encuadernacion="Rústica", paginas="312", fsc="Sí", edicion="2025-01-20")
+    valores(productos["LIBRO"], "2026-01-12", encuadernacion="Tapa dura", paginas="328", edicion="2026-01-08")
+    valores(cuaderno, "2025-09-01", idioma="Español", encuadernacion="Grapado", paginas="64", fsc="No")
+    valores(papel, "2025-01-01", papel="80", fsc="Sí")
+    # Un artículo con variantes: una por cada combinación de talla y color, con su código (CAMISETA-0001…).
+    camiseta = llamar("POST", "/productos", {"nombre": "Camiseta de formación", "referencia": "CAMISETA", "clase": "Mercaderia", "precioUnitario": 12, "precioCompra": 5.4,
+                                             "codigoIva": "IVA21", "controlarStock": True})["id"]
+    variantes = llamar("POST", f"/productos/{camiseta}/variantes/combinar", {"ejes": [
+        {"caracteristicaId": caracteristicas["talla"], "valores": ["S", "M", "L"]}, {"caracteristicaId": caracteristicas["color"], "valores": ["Azul marino", "Blanco"]}]})["creadas"]
+    for i, v in enumerate(variantes):
+        llamar("POST", f"/productos/{v['id']}/stock", {"tipo": "Entrada", "cantidad": 10 + 5 * (i % 3), "motivo": "Existencias iniciales"})
     # Un envase que solo se compra, un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
     caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
                                          "codigoIva": "IVA21", "seVende": False})["id"]
@@ -408,7 +437,7 @@ def main():
     for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
         llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
                                                "cantidad": 2, "centroCosteId": centros["ADM"], "motivo": "Papel para la oficina"})
-    paso("11 artículos: servicios, mercadería con stock, uno con todo lo de su familia, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno")
+    paso("12 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
 
     anio = date.today().year
     mes_actual = date.today().month

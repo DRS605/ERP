@@ -126,6 +126,17 @@ $familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones
     controlarStock = $true; margenObjetivo = 40; codigoIntrastat = "49019900"; paisOrigen = "ES"; observaciones = "Los precios los fija la editorial: el margen se negocia en la compra." }).id
 $familias["merchandising"] = (Call POST "/familias" @{ nombre = "Merchandising"; codigo = "MERCH"; clase = "Mercaderia"; observaciones = "Se dejo de vender." }).id
 $null = Call POST "/familias/$($familias['merchandising'])/baja"
+# Caracteristicas: las que llevan los libros, en su orden (el idioma no puede faltar), y las que distinguen a una camiseta.
+$caracteristicas = @{}
+$caracteristicas["idioma"] = (Call POST "/caracteristicas" @{ nombre = "Idioma"; valores = @("Espanol", "Ingles", "Valenciano") }).id
+$caracteristicas["encuadernacion"] = (Call POST "/caracteristicas" @{ nombre = "Encuadernacion"; valores = @("Rustica", "Tapa dura", "Grapado"); admiteValoresNuevos = $true }).id
+$caracteristicas["paginas"] = (Call POST "/caracteristicas" @{ nombre = "Paginas"; tipo = "Numero"; decimales = 0; minimo = 1 }).id
+$caracteristicas["papel"] = (Call POST "/caracteristicas" @{ nombre = "Gramaje del papel"; tipo = "Numero"; unidad = "g/m2"; decimales = 0; minimo = 40; maximo = 400 }).id
+$caracteristicas["fsc"] = (Call POST "/caracteristicas" @{ nombre = "Papel certificado FSC"; tipo = "SiNo" }).id
+$caracteristicas["edicion"] = (Call POST "/caracteristicas" @{ nombre = "Fecha de edicion"; tipo = "Fecha" }).id
+$caracteristicas["talla"] = (Call POST "/caracteristicas" @{ nombre = "Talla"; valores = @("S", "M", "L", "XL") }).id
+$caracteristicas["color"] = (Call POST "/caracteristicas" @{ nombre = "Color"; valores = @("Azul marino", "Blanco"); admiteValoresNuevos = $true }).id
+$null = Call PUT "/familias/$($familias['libros'])" @{ caracteristicas = @("idioma", "encuadernacion", "paginas", "fsc", "edicion" | ForEach-Object { @{ caracteristicaId = $caracteristicas[$_]; obligatoria = ($_ -eq "idioma") } }) }
 # Cuentas contables de la empresa: las subfamilias y los articulos heredan las de su familia, y los libros tienen una
 # cuenta propia para lo que se vende a la Administracion. Las que no estan en el plan se dan de alta al contabilizar.
 function Cuenta($uso, $cuenta, $tipo = $null) { @{ uso = $uso; tipoTercero = $tipo; cuenta = $cuenta } }
@@ -350,7 +361,20 @@ $null = Call POST "/productos/$papel/stock" @{ tipo = "Entrada"; cantidad = 12; 
 $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100; plazoEntregaDias = 2; stockSeguridad = 15 }
 # Con solo el nombre y los precios: el codigo (LIB-0001), el IVA, la clase, el control de stock, el codigo Intrastat y el
 # pais salen de su familia. Su margen queda por debajo del objetivo de la familia.
-$null = Call POST "/productos" @{ nombre = "Cuaderno de ejercicios"; precioUnitario = 9; precioCompra = 6.5; familiaId = $familias["libros"] }
+$cuaderno = (Call POST "/productos" @{ nombre = "Cuaderno de ejercicios"; precioUnitario = 9; precioCompra = 6.5; familiaId = $familias["libros"] }).id
+# Valores de las caracteristicas, con su fecha: el libro paso de rustica a tapa dura y queda en su historico.
+function PonerValores($articulo, $desde, $v) {
+    $null = Call PUT "/productos/$articulo/caracteristicas" @{ desde = $desde; valores = @($v.GetEnumerator() | ForEach-Object { @{ caracteristicaId = $caracteristicas[$_.Key]; valor = $_.Value } }) }
+}
+PonerValores $productos["LIBRO"] "2025-02-03" @{ idioma = "Espanol"; encuadernacion = "Rustica"; paginas = "312"; fsc = "Si"; edicion = "2025-01-20" }
+PonerValores $productos["LIBRO"] "2026-01-12" @{ encuadernacion = "Tapa dura"; paginas = "328"; edicion = "2026-01-08" }
+PonerValores $cuaderno "2025-09-01" @{ idioma = "Espanol"; encuadernacion = "Grapado"; paginas = "64"; fsc = "No" }
+PonerValores $papel "2025-01-01" @{ papel = "80"; fsc = "Si" }
+# Un articulo con variantes: una por cada combinacion de talla y color, con su codigo (CAMISETA-0001...).
+$camiseta = (Call POST "/productos" @{ nombre = "Camiseta de formacion"; referencia = "CAMISETA"; clase = "Mercaderia"; precioUnitario = 12; precioCompra = 5.4; codigoIva = "IVA21"; controlarStock = $true }).id
+$variantes = @((Call POST "/productos/$camiseta/variantes/combinar" @{ ejes = @(
+    @{ caracteristicaId = $caracteristicas["talla"]; valores = @("S", "M", "L") }, @{ caracteristicaId = $caracteristicas["color"]; valores = @("Azul marino", "Blanco") }) }).creadas)
+for ($i = 0; $i -lt $variantes.Count; $i++) { $null = Call POST "/productos/$($variantes[$i].id)/stock" @{ tipo = "Entrada"; cantidad = (10 + 5 * ($i % 3)); motivo = "Existencias iniciales" } }
 # Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
@@ -362,7 +386,7 @@ $null = Call POST "/productos/$antiguo/baja"
 # Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
 $sitio = (Call GET "/inventario/stock/producto/$papel")[0]
 $null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $centros["ADM"]; motivo = "Papel para la oficina" }
-Paso "11 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno"
+Paso "12 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month

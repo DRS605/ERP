@@ -2439,3 +2439,90 @@ button.enlace {
   padding-left: 18px;
   font-size: 13px;
 }
+
+/* ----------------------------------------------------------- Características */
+.tabla-valores {
+  max-width: 720px;
+}
+.texto-largo {
+  display: inline-block;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.sin-marco {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+/* Los valores que se combinan para crear variantes. */
+.eje-variantes {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.seccion-ficha + .eje-variantes {
+  margin-top: 10px;
+}
+.eje-cabecera {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.eje-cabecera strong {
+  margin-right: auto;
+}
+.opciones-eje {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+}
+.opciones-eje .casilla {
+  margin: 0;
+}
+.valor-nuevo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.valor-nuevo input {
+  width: 130px;
+}
+/* Una característica que se ve en la lista de artículos, con el valor que se busca. */
+.filtro-caracteristica {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+.filtro-caracteristica label {
+  margin: 0;
+  white-space: nowrap;
+}
+.filtro-caracteristica select,
+.filtro-caracteristica input {
+  width: auto;
+  max-width: 150px;
+  border-color: transparent;
+}
+.filtro-caracteristica input {
+  width: 120px;
+}
+.filtro-caracteristica button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 6px 10px 6px 2px;
+  cursor: pointer;
+}

@@ -210,14 +210,21 @@ consume los componentes del almacén y da entrada del artículo compuesto de for
 ### Variantes de artículo
 
 Un artículo puede tener **variantes** (talla, color, sabor…). Cada variante es **un artículo real**
-(su propio SKU): hereda del padre el tipo, IVA, unidad, factores y seguimiento, y tiene su propia
-**referencia**, **precio** y **stock**. El padre queda marcado como **plantilla** (`EsPlantilla`) y
-la variante guarda `ProductoPadreId` + sus **atributos** (`Atributos`: eje → valor, p. ej.
-Talla=M, Color=Rojo); `ResumenVariante` los muestra («M · Rojo»). No se permiten variantes de una
-variante. `POST /productos/{id}/variantes` crea una variante y `GET /productos/{id}/variantes` las
-lista. Como cada variante es un artículo normal, funcionan sobre ella —sin nada extra— el stock, los
-lotes/series, la composición y las unidades; producción podrá fabricar variantes igual que cualquier
-artículo.
+(su propio SKU): hereda del padre el tipo, la familia, el IVA, la unidad, los factores, la logística y el seguimiento, y tiene su
+propio **código** (`CAM-0001`…), **precio** y **stock**. El padre queda marcado como **plantilla** (`EsPlantilla`) y la variante
+guarda `ProductoPadreId` y sus **atributos**: una [característica](#características-a4b) de tipo lista y uno de sus valores, en
+su orden (`ResumenVariante`: «M · Rojo»). No hay variantes de una variante, ni dos iguales de la misma plantilla
+(`variante.repetida`).
+
+- `POST /productos/{id}/variantes` crea una, con su código si se quiere. Cada atributo va por el id de la característica o por su
+  nombre; si no hay ninguna que se llame así, se da de alta (de lista y abierta a valores nuevos).
+- `POST /productos/{id}/variantes/combinar` crea todas las que faltan de las combinaciones de varios valores (tallas × colores),
+  hasta 200 de una vez, y dice cuáles ya existían.
+- `GET /productos/{id}/variantes` las lista.
+
+Como cada variante es un artículo normal, funcionan sobre ella —sin nada extra— el stock, los lotes/series, la composición y
+las unidades. La pestaña «Variantes» de la ficha las enseña con una columna por característica y crea las que faltan marcando
+valores.
 
 ## Histórico de precios
 
@@ -385,18 +392,48 @@ positivos → nulos). Migración `ArticuloLogistica`. API: viajan en `DatosProdu
 (mismo `POST`/`PUT /productos`). UI: pestaña **«Unidades y logística»** de la
 ficha del artículo. Tests: unitarios de normalización e integración de alta y relectura.
 
-## Catálogo de características (ejes de variante)
+## Características (A4b)
 
-Las **variantes** de artículo (plantilla/variante con atributos como Talla=M, Color=Rojo) ya existían.
-El **catálogo de características** las eleva: define cada eje una sola vez con sus **valores
-permitidos** —«Color» = Rojo/Verde/Azul, «Talla» = S/M/L— para elegir de la lista en vez de escribir
-texto libre, evitando erratas y permitiendo agrupar y filtrar de forma consistente.
+Lo que se anota de un artículo y no tiene un campo propio: color, calibre, variedad, certificado, gramaje, fecha de edición. Son un
+maestro del grupo (`caracteristica`), con nombre único sin distinguir mayúsculas ni acentos.
 
-`Caracteristica` (maestro del grupo): nombre + lista de valores (se normalizan: recorte y sin
-duplicados ignorando mayúsculas) + activa. API `GET/POST/PUT/DELETE /caracteristicas`. Persistencia:
-esquema `catalogo`, tabla `caracteristica` (columna `valores` como `text[]`), migración
-`CatalogoCaracteristicas`. UI: panel **«Características»** en Datos maestros → Catálogo. Tests:
-unitarios de normalización e integración del CRUD y aislamiento por grupo.
+| Tipo | Qué guarda | Qué se define |
+|---|---|---|
+| Lista | Uno de sus valores, escrito como en la lista | Los valores, en su orden, y si admite otros nuevos al escribirlos en un artículo |
+| Número | Un número, con coma o punto al escribirlo | Unidad, decimales, mínimo y máximo |
+| Texto | Hasta 200 caracteres | — |
+| Sí o no | Sí / No | — |
+| Fecha | Un día | — |
+
+**Por familia.** Cada familia añade las suyas, en su orden, y dice cuáles son obligatorias. Las subfamilias llevan primero las de
+arriba y después las propias, y pueden cambiar si una heredada es obligatoria. `FamiliaDto` trae las propias (`caracteristicas`) y
+las que llevan sus artículos (`caracteristicasEfectivas`).
+
+**Por artículo, con fecha.** `caracteristica_articulo` guarda el valor **desde** un día; vale hoy el último que ya ha empezado.
+Cambiarlo no borra el anterior: queda en el histórico, que se puede corregir entero. Un artículo puede tener también
+características que su familia no lleva.
+
+- `GET /productos/{id}/caracteristicas`: las de su familia, las suyas y las que distinguen a sus variantes, con su histórico.
+- `PUT /productos/{id}/caracteristicas` `{ desde?, valores: [{ caracteristicaId, valor }] }`: cambia las que se envían; un valor
+  vacío lo quita. Si falta una obligatoria responde `caracteristica.obligatoria`.
+- `PUT /productos/{id}/caracteristicas/{caracteristicaId}` `{ valores: [{ desde, valor }] }`: sustituye el histórico.
+- Una variante no cambia aquí lo que la distingue (`caracteristica.de_variante`) y su plantilla no lo tiene
+  (`caracteristica.de_variantes`). Al crearla, copia los demás valores que tiene hoy la plantilla.
+
+**El maestro.** `GET/POST/PUT/DELETE /caracteristicas`, `/{id}/uso` (familias y artículos por valor) y `/{id}/articulos` (quién
+tiene valor hoy). Con valores en artículos no cambia de tipo (`caracteristica.tipo_en_uso`) ni se quita un valor que tengan
+(`caracteristica.valor_en_uso`): `POST /{id}/valores/cambiar` `{ de, a }` lo cambia en los artículos, su histórico y las variantes
+(también en su nombre, si es el automático); si el nuevo ya está en la lista, los dos quedan en uno. En uso no se elimina
+(`caracteristica.en_uso`): se da de baja, no se ofrece ni se exige, y quien la tiene la conserva.
+
+**Buscar.** `GET /productos/buscar?caracteristica=…`, repetido para pedir varias: `id` (tiene valor), `id:Rojo` (en un texto, que lo
+contenga) o `id:10..20` (número o fecha; un extremo puede faltar). Mira el valor de hoy y lo que distingue a las variantes. En la
+lista de artículos, la característica elegida se ve como columna, se filtra por su valor y se recuerda en el navegador.
+
+Pantallas: «Características» (Artículos), pestaña «Características» de la familia y del artículo. La interfaz clásica abre la misma
+ficha. Migración `CaracteristicasCompletas`: los atributos de las variantes que ya había, que eran texto libre, quedan enlazados con
+la característica que se llama igual (se da de alta si no la hay) y sus valores entran en la lista; dos características con el mismo
+nombre se distinguen con «(2)». Tests: `CaracteristicaTests`, `CaracteristicasCompletasTests`, `caracteristicas.test.tsx`.
 
 ## Cuentas contables por empresa (A3b)
 

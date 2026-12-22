@@ -39,19 +39,51 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<bool>("AdmiteValoresNuevos")
+                        .HasColumnType("boolean")
+                        .HasColumnName("admite_valores_nuevos");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<int>("Decimales")
+                        .HasColumnType("integer")
+                        .HasColumnName("decimales");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<decimal?>("Maximo")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("maximo");
+
+                    b.Property<decimal?>("Minimo")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("minimo");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("Unidad")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("unidad");
 
                     b.Property<List<string>>("Valores")
                         .IsRequired()
@@ -60,10 +92,54 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GrupoId", "Nombre")
-                        .HasDatabaseName("ix_caracteristica_grupo_nombre");
-
                     b.ToTable("caracteristica", "catalogo");
+                });
+
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CaracteristicaArticulo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaracteristicaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("caracteristica_id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<DateOnly>("Desde")
+                        .HasColumnType("date")
+                        .HasColumnName("desde");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<decimal?>("Numero")
+                        .HasColumnType("numeric(20,6)")
+                        .HasColumnName("numero");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<string>("Valor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("valor");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaracteristicaId", "Valor")
+                        .HasDatabaseName("ix_caracteristica_articulo_valor");
+
+                    b.HasIndex("ProductoId", "CaracteristicaId", "Desde")
+                        .IsUnique()
+                        .HasDatabaseName("ux_caracteristica_articulo_desde");
+
+                    b.ToTable("caracteristica_articulo", "catalogo");
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CentroCosteArticulo", b =>
@@ -216,6 +292,13 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("ActualizadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Caracteristicas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("caracteristicas")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("Clase")
                         .HasMaxLength(20)
@@ -998,6 +1081,21 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("imagen_articulo", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CaracteristicaArticulo", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Caracteristica", null)
+                        .WithMany()
+                        .HasForeignKey("CaracteristicaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CentroCosteArticulo", b =>
                 {
                     b.HasOne("AlxorCore.Catalogo.Dominio.Familia", null)
@@ -1032,11 +1130,19 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("CaracteristicaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("caracteristica_id");
+
                             b1.Property<string>("Nombre")
                                 .IsRequired()
                                 .HasMaxLength(60)
                                 .HasColumnType("character varying(60)")
                                 .HasColumnName("nombre");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<string>("Valor")
                                 .IsRequired()
@@ -1049,9 +1155,16 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
                             b1.HasKey("Id");
 
+                            b1.HasIndex("CaracteristicaId");
+
                             b1.HasIndex("producto_id");
 
                             b1.ToTable("atributo_variante", "catalogo");
+
+                            b1.HasOne("AlxorCore.Catalogo.Dominio.Caracteristica", null)
+                                .WithMany()
+                                .HasForeignKey("CaracteristicaId")
+                                .OnDelete(DeleteBehavior.Restrict);
 
                             b1.WithOwner()
                                 .HasForeignKey("producto_id");

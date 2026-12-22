@@ -8,6 +8,7 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { CuentasContables } from "../components/CuentasContables";
 import { SelectorIva } from "../components/SelectorIva";
 import { ArticulosFamilia } from "../components/ArticulosFamilia";
+import { CaracteristicasFamilia } from "../components/CaracteristicasFamilia";
 import { CLASES_ARTICULO, nombreClase, SEGUIMIENTOS, type ClaseArticulo, type SeguimientoArticulo } from "../lib/articulos";
 import { useCuentasContables } from "../lib/cuentasContables";
 import {
@@ -41,7 +42,7 @@ type Dialogo = "baja" | "reactivar" | "eliminar" | { enUso: string } | null;
 
 /**
  * Ficha de una familia de artículos: de quién cuelga, lo que reciben sus artículos nuevos (y de quién lo hereda si no lo
- * fija ella), su IVA, sus cuentas contables en la empresa y los artículos que tiene, con su margen frente al objetivo.
+ * fija ella), su IVA, las características que llevan, sus cuentas contables en la empresa y los artículos que tiene, con su margen frente al objetivo.
  */
 export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio, onAbrirFamilia, onNuevaSubfamilia, onAbrirArticulo, pestana }: Props) {
   const [editando, setEditando] = useState<Familia | null>(familia);
@@ -335,6 +336,13 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
               vacio={heredado("codigoIvaCompraDefecto", (f) => f.codigoIvaCompraDefecto ?? "", "El de", "El mismo que el de venta")} onCambio={(v) => set("codigoIvaCompraDefecto", v)} />
           </Campo>
         </div>
+      ),
+    },
+    {
+      id: "caracteristicas",
+      titulo: "Características",
+      contenido: (
+        <CaracteristicasFamilia padreId={form.padreId} familias={familias} propias={form.caracteristicas} onPropias={(l) => set("caracteristicas", l)} puedeEditar={puedeEditar} />
       ),
     },
     { id: "contabilidad", titulo: "Contabilidad", contenido: <CuentasContables estado={contables} clase={claseEfectiva} /> },

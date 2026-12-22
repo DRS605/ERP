@@ -59,7 +59,9 @@ public static class RegistroServicios
         servicios.AddScoped<ListarCaracteristicas>();
         servicios.AddScoped<CrearCaracteristica>();
         servicios.AddScoped<ActualizarCaracteristica>();
-        servicios.AddScoped<EliminarCaracteristica>();
+        servicios.AddScoped<BajasCaracteristicas>();
+        servicios.AddScoped<CaracteristicasDeArticulo>();
+        servicios.AddScoped<LeerFiltrosCaracteristicas>();
         servicios.AddScoped<RepositorioFamilias>();
         servicios.AddScoped<IRepositorioFamilias>(sp => sp.GetRequiredService<RepositorioFamilias>());
         servicios.AddScoped<IConsultaFamilias>(sp => sp.GetRequiredService<RepositorioFamilias>());
