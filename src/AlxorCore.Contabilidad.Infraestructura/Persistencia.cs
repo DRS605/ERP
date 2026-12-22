@@ -84,6 +84,7 @@ internal sealed class ConfiguracionAsiento : IEntityTypeConfiguration<Asiento>
             apunte.WithOwner().HasForeignKey("asiento_id");
             apunte.HasKey(p => p.Id);
             apunte.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+            apunte.Property(p => p.Orden).HasColumnName("orden").IsRequired();
             apunte.Property(p => p.CuentaCodigo).HasColumnName("cuenta_codigo").HasMaxLength(Cuenta.LongitudMaximaCodigo).IsRequired();
             apunte.Property(p => p.Concepto).HasColumnName("concepto").HasMaxLength(Asiento.LongitudMaximaConcepto);
             apunte.Property(p => p.Debe).HasColumnName("debe").HasColumnType("numeric(14,2)").IsRequired();

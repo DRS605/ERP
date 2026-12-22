@@ -16,10 +16,11 @@ public sealed class LineaFactura : EntidadBase<Guid>
         CodigoIva = null!;
     }
 
-    internal LineaFactura(Guid empresaId, NuevaLinea datos)
+    internal LineaFactura(Guid empresaId, int orden, NuevaLinea datos)
         : base(Guid.NewGuid())
     {
         EmpresaId = empresaId;
+        Orden = orden;
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
@@ -61,6 +62,9 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Empresa (para el aislamiento multiempresa de la tabla de líneas).</summary>
     public Guid EmpresaId { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 

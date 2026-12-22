@@ -341,6 +341,10 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("lotes")
                                 .HasDefaultValueSql("'[]'::jsonb");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
@@ -439,6 +443,10 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasDefaultValue(1m)
                                 .HasColumnName("factor_unidad");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<decimal>("PrecioUnitario")
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
@@ -492,6 +500,10 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("descripcion");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<Guid>("solicitud_id")
                                 .HasColumnType("uuid");

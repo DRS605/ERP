@@ -28,10 +28,11 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
         CodigoIva = null!;
     }
 
-    internal LineaPresupuesto(Guid empresaId, NuevaLinea datos)
+    internal LineaPresupuesto(Guid empresaId, int orden, NuevaLinea datos)
         : base(Guid.NewGuid())
     {
         EmpresaId = empresaId;
+        Orden = orden;
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
@@ -44,6 +45,9 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
     }
 
     public Guid EmpresaId { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 
@@ -119,7 +123,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public IReadOnlyList<LineaPresupuesto> Lineas => _lineas.AsReadOnly();
+    public IReadOnlyList<LineaPresupuesto> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     public static Resultado<Presupuesto> Crear(
         Guid empresaId, string numeroCompleto, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReloj reloj)
@@ -219,7 +223,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
         _lineas.Clear();
         foreach (var datos in lineas)
         {
-            _lineas.Add(new LineaPresupuesto(EmpresaId, datos));
+            _lineas.Add(new LineaPresupuesto(EmpresaId, _lineas.Count + 1, datos));
         }
 
         BaseImponible = Redondeo.Dos(_lineas.Sum(l => l.Base));

@@ -942,9 +942,15 @@ public sealed class GestionRecuentos
             return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("almacen.no_encontrado", "El almacén no existe."));
         }
 
+        // La hoja va por ubicación (sin ubicar, al final) para contar recorriendo el almacén, con los lotes de un artículo seguidos.
+        var codigos = (await _almacenes.ListarUbicacionesAsync(c.AlmacenId, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => u.Codigo);
         var existencias = await _existencias.ListarPorAlmacenAsync(empresaId, c.AlmacenId, ct).ConfigureAwait(false);
         var fotos = existencias
             .Where(e => c.IncluirSinStock || e.Cantidad != 0m)
+            .Select(e => (Existencia: e, Ubicacion: e.UbicacionId is { } u ? codigos.GetValueOrDefault(u) : null))
+            .OrderBy(x => x.Ubicacion is null).ThenBy(x => x.Ubicacion, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Existencia.ProductoId).ThenBy(x => x.Existencia.Lote, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Existencia)
             .Select(e => new Recuento.ExistenciaTeorica(e.ProductoId, e.UbicacionId, e.Lote, e.Cantidad))
             .ToList();
 

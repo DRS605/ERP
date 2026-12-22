@@ -87,7 +87,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public IReadOnlyList<LineaRecurrente> Lineas => _lineas.AsReadOnly();
+    public IReadOnlyList<LineaRecurrente> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     /// <summary>Crea una factura recurrente con su plantilla de líneas.</summary>
     public static Resultado<FacturaRecurrente> Crear(
@@ -114,7 +114,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
             Guid.NewGuid(), empresaId, nombre!.Trim(), clienteId, periodicidad, primeraEmision, fechaFin, porcentajeIrpf, reloj.AhoraUtc);
         foreach (var linea in lineas)
         {
-            recurrente._lineas.Add(new LineaRecurrente(empresaId, linea));
+            recurrente._lineas.Add(new LineaRecurrente(empresaId, recurrente._lineas.Count + 1, linea));
         }
 
         recurrente.RegistrarEvento(new FacturaRecurrenteCreada(recurrente.Id, empresaId, recurrente.Nombre, reloj.AhoraUtc));
@@ -147,7 +147,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
         _lineas.Clear();
         foreach (var linea in lineas)
         {
-            _lineas.Add(new LineaRecurrente(EmpresaId, linea));
+            _lineas.Add(new LineaRecurrente(EmpresaId, _lineas.Count + 1, linea));
         }
 
         return Resultado.Ok();
@@ -157,11 +157,11 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
     public void PonerPrecios(IReadOnlyList<(decimal Precio, decimal Descuento)> emitidos)
     {
         ArgumentNullException.ThrowIfNull(emitidos);
-        for (var i = 0; i < _lineas.Count && i < emitidos.Count; i++)
+        foreach (var (linea, emitido) in Lineas.Zip(emitidos))
         {
-            if (_lineas[i].SegunTarifa)
+            if (linea.SegunTarifa)
             {
-                _lineas[i].PonerPrecio(emitidos[i].Precio, emitidos[i].Descuento);
+                linea.PonerPrecio(emitido.Precio, emitido.Descuento);
             }
         }
     }
@@ -278,10 +278,11 @@ public sealed class LineaRecurrente : EntidadBase<Guid>
         CodigoIva = null!;
     }
 
-    internal LineaRecurrente(Guid empresaId, LineaPlantilla datos)
+    internal LineaRecurrente(Guid empresaId, int orden, LineaPlantilla datos)
         : base(Guid.NewGuid())
     {
         EmpresaId = empresaId;
+        Orden = orden;
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
@@ -292,6 +293,9 @@ public sealed class LineaRecurrente : EntidadBase<Guid>
     }
 
     public Guid EmpresaId { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 

@@ -44,6 +44,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             linea.WithOwner().HasForeignKey("pedido_venta_id");
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
+            linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
@@ -60,6 +61,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             cargo.WithOwner().HasForeignKey("pedido_venta_id");
             cargo.HasKey(c => c.Id);
             cargo.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+            cargo.Property(c => c.Orden).HasColumnName("orden").IsRequired();
             cargo.Property(c => c.Concepto).HasColumnName("concepto").HasMaxLength(200).IsRequired();
             cargo.Property(c => c.Valor).HasColumnName("valor").HasColumnType("numeric(14,4)").IsRequired();
             cargo.Property(c => c.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();

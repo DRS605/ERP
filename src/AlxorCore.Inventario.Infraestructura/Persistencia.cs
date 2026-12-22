@@ -247,6 +247,7 @@ internal sealed class ConfiguracionClasificacion : IEntityTypeConfiguration<Clas
             l.HasKey(x => x.Id);
             l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
             l.Property(x => x.ClasificacionId).HasColumnName("clasificacion_id").IsRequired();
+            l.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             l.Property(x => x.ProductoDestinoId).HasColumnName("producto_destino_id").IsRequired();
             l.Property(x => x.Categoria).HasColumnName("categoria").HasMaxLength(80);
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
@@ -279,6 +280,7 @@ internal sealed class ConfiguracionRecuento : IEntityTypeConfiguration<Recuento>
             l.HasKey(x => x.Id);
             l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
             l.Property(x => x.RecuentoId).HasColumnName("recuento_id").IsRequired();
+            l.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             l.Property(x => x.ProductoId).HasColumnName("producto_id").IsRequired();
             l.Property(x => x.UbicacionId).HasColumnName("ubicacion_id");
             l.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);

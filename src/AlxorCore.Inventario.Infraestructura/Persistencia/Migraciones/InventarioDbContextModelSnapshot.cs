@@ -780,6 +780,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(80)")
                                 .HasColumnName("lote_destino");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<Guid>("ProductoDestinoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_destino_id");
@@ -813,6 +817,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(80)
                                 .HasColumnType("character varying(80)")
                                 .HasColumnName("lote");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<Guid>("ProductoId")
                                 .HasColumnType("uuid")

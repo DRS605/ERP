@@ -25,10 +25,11 @@ public sealed class LineaRecuento : EntidadBase<Guid>
 {
     private LineaRecuento(Guid id) : base(id) { }
 
-    internal LineaRecuento(Guid recuentoId, Guid productoId, Guid? ubicacionId, string? lote, decimal stockTeorico)
+    internal LineaRecuento(Guid recuentoId, int orden, Guid productoId, Guid? ubicacionId, string? lote, decimal stockTeorico)
         : base(Guid.NewGuid())
     {
         RecuentoId = recuentoId;
+        Orden = orden;
         ProductoId = productoId;
         UbicacionId = ubicacionId;
         Lote = string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
@@ -36,6 +37,9 @@ public sealed class LineaRecuento : EntidadBase<Guid>
     }
 
     public Guid RecuentoId { get; private set; }
+
+    /// <summary>Puesto de la línea en la hoja de recuento (1, 2, 3…).</summary>
+    public int Orden { get; private set; }
 
     public Guid ProductoId { get; private set; }
 
@@ -94,7 +98,7 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset? AplicadoEn { get; private set; }
 
-    public IReadOnlyList<LineaRecuento> Lineas => _lineas.AsReadOnly();
+    public IReadOnlyList<LineaRecuento> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     /// <summary>Foto del stock de una existencia para abrir el recuento.</summary>
     public readonly record struct ExistenciaTeorica(Guid ProductoId, Guid? UbicacionId, string? Lote, decimal StockTeorico);
@@ -118,7 +122,7 @@ public sealed class Recuento : RaizAgregadoEmpresa<Guid>
         var recuento = new Recuento(Guid.NewGuid(), empresaId, almacenId, descripcion, fecha, reloj.AhoraUtc);
         foreach (var e in existencias)
         {
-            recuento._lineas.Add(new LineaRecuento(recuento.Id, e.ProductoId, e.UbicacionId, e.Lote, e.StockTeorico));
+            recuento._lineas.Add(new LineaRecuento(recuento.Id, recuento._lineas.Count + 1, e.ProductoId, e.UbicacionId, e.Lote, e.StockTeorico));
         }
 
         return Resultado.Ok(recuento);

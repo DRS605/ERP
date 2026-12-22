@@ -1535,6 +1535,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("factor_precio");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<decimal?>("PorcentajeComision")
                                 .HasColumnType("numeric(5,2)")
                                 .HasColumnName("porcentaje_comision");
@@ -1658,6 +1662,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid>("EmpresaId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("empresa_id");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<decimal>("PorcentajeDescuento")
                                 .HasColumnType("numeric(5,2)")
@@ -1842,6 +1850,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("boolean")
                                 .HasColumnName("es_abono");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<bool>("Porcentaje")
                                 .HasColumnType("boolean")
                                 .HasColumnName("porcentaje");
@@ -1892,6 +1904,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(300)
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("descripcion");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<decimal>("PorcentajeDescuento")
                                 .HasColumnType("numeric(5,2)")
@@ -1960,6 +1976,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid>("EmpresaId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("empresa_id");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
 
                             b1.Property<decimal>("PorcentajeDescuento")
                                 .HasColumnType("numeric(5,2)")

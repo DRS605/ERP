@@ -1724,7 +1724,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   también lo anula. Se envía por correo o por WhatsApp. **Pide que el ERP se vea desde internet por https** en la dirección puesta en Parámetros ›
   Ajustes › Transporte (basta publicar `/deca/`). Queda para Ventas un DeCA para varios envíos; no usa plataformas eFTI. Migración `Deca`. Ver
   `docs/carta-de-porte.md`.
-- Siguiente: orden de líneas del resto de documentos · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **Orden de las líneas de los documentos** ✅ — facturas, pedidos (y sus cargos), presupuestos, periódicas, solicitudes,
+  pedidos y albaranes de compra, asientos, recuentos, clasificaciones y órdenes de fabricación guardan el puesto de cada línea
+  (`orden`) y salen siempre como se escribieron; antes salían en el orden de su identificador, que es aleatorio. Lo que ya
+  existía recibe uno fijo en la migración (`OrdenLineasSql.Numerar`): el albarán sigue el de su pedido y el asiento pone
+  primero el debe. La hoja de recuento va por ubicación. Pruebas: `OrdenDeLineasTests`.
+- Siguiente: A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

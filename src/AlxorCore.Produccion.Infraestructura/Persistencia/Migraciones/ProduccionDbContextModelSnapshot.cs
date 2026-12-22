@@ -119,6 +119,10 @@ namespace AlxorCore.Produccion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("nombre");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<Guid>("orden_id")
                                 .HasColumnType("uuid");
 

@@ -13,9 +13,10 @@ public sealed class Apunte
         CuentaCodigo = null!;
     }
 
-    internal Apunte(Guid id, string cuentaCodigo, string? concepto, decimal debe, decimal haber)
+    internal Apunte(Guid id, int orden, string cuentaCodigo, string? concepto, decimal debe, decimal haber)
     {
         Id = id;
+        Orden = orden;
         CuentaCodigo = cuentaCodigo;
         Concepto = concepto;
         Debe = debe;
@@ -23,6 +24,9 @@ public sealed class Apunte
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto del apunte en el asiento (1, 2, 3…).</summary>
+    public int Orden { get; private set; }
 
     public string CuentaCodigo { get; private set; }
 
@@ -108,7 +112,7 @@ public sealed class Asiento : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public IReadOnlyList<Apunte> Apuntes => _apuntes;
+    public IReadOnlyList<Apunte> Apuntes => _apuntes.OrderBy(a => a.Orden).ToList();
 
     public decimal TotalDebe => Redondeo.Dos(_apuntes.Sum(a => a.Debe));
 
@@ -166,7 +170,7 @@ public sealed class Asiento : RaizAgregadoEmpresa<Guid>
             string.IsNullOrWhiteSpace(origen) ? "Manual" : origen.Trim(), reloj.AhoraUtc);
         foreach (var linea in lineas)
         {
-            asiento._apuntes.Add(new Apunte(Guid.NewGuid(), linea.CuentaCodigo.Trim(), string.IsNullOrWhiteSpace(linea.Concepto) ? null : linea.Concepto.Trim(),
+            asiento._apuntes.Add(new Apunte(Guid.NewGuid(), asiento._apuntes.Count + 1, linea.CuentaCodigo.Trim(), string.IsNullOrWhiteSpace(linea.Concepto) ? null : linea.Concepto.Trim(),
                 Redondeo.Dos(linea.Debe), Redondeo.Dos(linea.Haber)));
         }
 

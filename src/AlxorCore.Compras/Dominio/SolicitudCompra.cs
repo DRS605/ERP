@@ -20,14 +20,18 @@ public sealed class LineaSolicitud
 {
     private LineaSolicitud() { Descripcion = null!; }
 
-    internal LineaSolicitud(Guid id, string descripcion, decimal cantidad)
+    internal LineaSolicitud(Guid id, int orden, string descripcion, decimal cantidad)
     {
         Id = id;
+        Orden = orden;
         Descripcion = descripcion;
         Cantidad = cantidad;
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public string Descripcion { get; private set; }
 
@@ -62,7 +66,7 @@ public sealed class SolicitudCompra : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public IReadOnlyList<LineaSolicitud> Lineas => _lineas;
+    public IReadOnlyList<LineaSolicitud> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     public static Resultado<SolicitudCompra> Crear(Guid empresaId, string? proveedorSugerido, string? notas,
         IReadOnlyList<(string Descripcion, decimal Cantidad)> lineas, IReloj reloj)
@@ -90,7 +94,7 @@ public sealed class SolicitudCompra : RaizAgregadoEmpresa<Guid>
         var solicitud = new SolicitudCompra(Guid.NewGuid(), empresaId, proveedorSugerido?.Trim(), notas?.Trim(), reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            solicitud._lineas.Add(new LineaSolicitud(Guid.NewGuid(), l.Descripcion.Trim(), l.Cantidad));
+            solicitud._lineas.Add(new LineaSolicitud(Guid.NewGuid(), solicitud._lineas.Count + 1, l.Descripcion.Trim(), l.Cantidad));
         }
 
         return Resultado.Ok(solicitud);

@@ -378,7 +378,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         EstadoEnvioAeat = "Registrado";
     }
 
-    public IReadOnlyList<LineaFactura> Lineas => _lineas.AsReadOnly();
+    public IReadOnlyList<LineaFactura> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     /// <summary>Vencimientos (plazos de cobro) de la factura. Su suma es el total. Un único vencimiento = pago en un plazo.</summary>
     public IReadOnlyList<VencimientoFactura> Vencimientos => _vencimientos.AsReadOnly();
@@ -487,7 +487,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc);
         foreach (var datos in lineas)
         {
-            factura._lineas.Add(new LineaFactura(empresaId, datos));
+            factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));
         }
 
         factura.BaseImponible = Redondeo.Dos(factura._lineas.Sum(l => l.Base));
@@ -539,7 +539,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         };
         foreach (var datos in lineas)
         {
-            factura._lineas.Add(new LineaFactura(empresaId, datos));
+            factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));
         }
 
         factura.BaseImponible = Redondeo.Dos(factura._lineas.Sum(l => l.Base));
@@ -613,7 +613,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         };
         foreach (var datos in lineas)
         {
-            factura._lineas.Add(new LineaFactura(empresaId, datos));
+            factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));
         }
 
         factura.BaseImponible = Redondeo.Dos(factura._lineas.Sum(l => l.Base));

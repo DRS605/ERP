@@ -60,6 +60,7 @@ internal sealed class ConfiguracionOrden : IEntityTypeConfiguration<OrdenFabrica
             c.WithOwner().HasForeignKey("orden_id");
             c.HasKey(x => x.Id);
             c.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            c.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             c.Property(x => x.ComponenteId).HasColumnName("componente_id").IsRequired();
             c.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(OrdenFabricacion.LongitudMaximaTexto).IsRequired();
             c.Property(x => x.CantidadUnitaria).HasColumnName("cantidad_unitaria").HasColumnType("numeric(14,3)").IsRequired();

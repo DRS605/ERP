@@ -600,6 +600,10 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("haber");
 
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
                             b1.Property<bool>("Punteado")
                                 .ValueGeneratedOnAdd()
                                 .HasColumnType("boolean")

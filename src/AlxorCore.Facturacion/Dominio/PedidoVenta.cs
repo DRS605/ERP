@@ -31,9 +31,10 @@ public sealed class LineaPedidoVenta
         CodigoIva = null!;
     }
 
-    internal LineaPedidoVenta(Guid id, Guid? productoId, string descripcion, decimal cantidad, decimal precioUnitario, decimal porcentajeDescuento, string codigoIva)
+    internal LineaPedidoVenta(Guid id, int orden, Guid? productoId, string descripcion, decimal cantidad, decimal precioUnitario, decimal porcentajeDescuento, string codigoIva)
     {
         Id = id;
+        Orden = orden;
         ProductoId = productoId;
         Descripcion = descripcion;
         Cantidad = cantidad;
@@ -43,6 +44,9 @@ public sealed class LineaPedidoVenta
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 
@@ -147,9 +151,10 @@ public sealed class LineaCargoVenta
         CodigoIva = null!;
     }
 
-    internal LineaCargoVenta(Guid id, string concepto, decimal valor, string codigoIva, bool porcentaje, bool esAbono)
+    internal LineaCargoVenta(Guid id, int orden, string concepto, decimal valor, string codigoIva, bool porcentaje, bool esAbono)
     {
         Id = id;
+        Orden = orden;
         Concepto = concepto;
         Valor = valor;
         CodigoIva = codigoIva;
@@ -158,6 +163,9 @@ public sealed class LineaCargoVenta
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto del cargo en el pedido (1, 2, 3…).</summary>
+    public int Orden { get; private set; }
 
     /// <summary>Descripción del cargo/abono (p. ej. «Portes», «Descuento campaña»).</summary>
     public string Concepto { get; private set; }
@@ -348,7 +356,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         return limpio.Length > max ? limpio[..max] : limpio;
     }
 
-    public IReadOnlyList<LineaPedidoVenta> Lineas => _lineas;
+    public IReadOnlyList<LineaPedidoVenta> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     /// <summary>Lo que cada factura del pedido facturó de cada línea (un pedido puede facturarse en varias veces).</summary>
     public IReadOnlyList<FacturacionPedidoVenta> Facturaciones => _facturaciones;
@@ -363,7 +371,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     public IReadOnlyList<Guid> FacturaIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.FacturaId).Distinct().ToList();
 
     /// <summary>Cargos y abonos de documento del pedido (portes, suplidos, descuentos globales…).</summary>
-    public IReadOnlyList<LineaCargoVenta> Cargos => _cargos;
+    public IReadOnlyList<LineaCargoVenta> Cargos => _cargos.OrderBy(c => c.Orden).ToList();
 
     /// <summary>Neto de las líneas de producto (base de los cargos porcentuales).</summary>
     public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Base));
@@ -407,7 +415,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
             }
 
             var codigoIva = string.IsNullOrWhiteSpace(c.CodigoIva) ? "IVA21" : c.CodigoIva.Trim();
-            nuevos.Add(new LineaCargoVenta(Guid.NewGuid(), c.Concepto.Trim(), c.Valor, codigoIva, c.Porcentaje, c.EsAbono));
+            nuevos.Add(new LineaCargoVenta(Guid.NewGuid(), nuevos.Count + 1, c.Concepto.Trim(), c.Valor, codigoIva, c.Porcentaje, c.EsAbono));
         }
 
         _cargos.Clear();
@@ -448,7 +456,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         var pedido = new PedidoVenta(Guid.NewGuid(), empresaId, clienteId, clienteNombre.Trim(), fecha, fecha.Year, numero, serie, presupuestoOrigenId, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            pedido._lineas.Add(new LineaPedidoVenta(Guid.NewGuid(), l.ProductoId, l.Descripcion.Trim(), l.Cantidad,
+            pedido._lineas.Add(new LineaPedidoVenta(Guid.NewGuid(), pedido._lineas.Count + 1, l.ProductoId, l.Descripcion.Trim(), l.Cantidad,
                 Redondeo.PrecioLinea(l.Precio), l.Descuento, string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim()));
         }
 
@@ -533,7 +541,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         }
 
         var hayPendiente = netoServido != 0m || netoSinServir != 0m;
-        foreach (var c in _cargos)
+        foreach (var c in Cargos)
         {
             if (c.Porcentaje)
             {
@@ -626,7 +634,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     public IReadOnlyList<LineaAFacturarPedido> PendienteDeFacturar()
     {
         var conAlbaranes = _lineas.Any(l => l.CantidadServida > 0m);
-        return _lineas
+        return Lineas
             .Select(l => conAlbaranes
                 ? new LineaAFacturarPedido(l, Math.Max(0m, l.CantidadServida - l.CantidadFacturada), Math.Max(0m, l.CantidadServida - l.CantidadFacturada))
                 : new LineaAFacturarPedido(l, l.PendienteFacturar, 0m))

@@ -40,9 +40,10 @@ public sealed class LineaPedido
 {
     private LineaPedido() { Descripcion = null!; }
 
-    internal LineaPedido(DatosLineaPedidoCompra datos)
+    internal LineaPedido(int orden, DatosLineaPedidoCompra datos)
     {
         Id = Guid.NewGuid();
+        Orden = orden;
         ProductoId = datos.ProductoId;
         ReferenciaProveedor = string.IsNullOrWhiteSpace(datos.ReferenciaProveedor) ? null : datos.ReferenciaProveedor.Trim();
         Descripcion = datos.Descripcion.Trim();
@@ -55,6 +56,9 @@ public sealed class LineaPedido
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     /// <summary>Artículo del catálogo (opcional; permite la entrada automática en inventario).</summary>
     public Guid? ProductoId { get; private set; }
@@ -301,7 +305,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         return limpio.Length > max ? limpio[..max] : limpio;
     }
 
-    public IReadOnlyList<LineaPedido> Lineas => _lineas;
+    public IReadOnlyList<LineaPedido> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     /// <summary>Lo que cada factura de compra (gasto) facturó de cada línea: un pedido puede facturarse en varias veces.</summary>
     public IReadOnlyList<FacturacionPedidoCompra> Facturaciones => _facturaciones;
@@ -430,7 +434,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         }
 
         var pedido = new PedidoCompra(Guid.NewGuid(), empresaId, proveedorId, proveedorTexto.Trim(), fecha, fecha.Year, numero, serie, solicitudOrigenId, reloj.AhoraUtc);
-        pedido._lineas.AddRange(lineas.Select(l => new LineaPedido(l)));
+        pedido._lineas.AddRange(lineas.Select((l, i) => new LineaPedido(i + 1, l)));
 
         return Resultado.Ok(pedido);
     }
@@ -532,7 +536,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     public IReadOnlyList<LineaAFacturarCompra> PendienteDeFacturar()
     {
         var conRecepciones = _lineas.Any(l => l.CantidadRecibida > 0m);
-        return _lineas
+        return Lineas
             .Select(l => conRecepciones
                 ? new LineaAFacturarCompra(l, Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada), Math.Max(0m, l.CantidadRecibida - l.CantidadFacturada))
                 : new LineaAFacturarCompra(l, l.PendienteFacturar, 0m))

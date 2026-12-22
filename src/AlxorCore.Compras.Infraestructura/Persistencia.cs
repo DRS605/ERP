@@ -54,6 +54,7 @@ internal sealed class ConfiguracionSolicitud : IEntityTypeConfiguration<Solicitu
             l.WithOwner().HasForeignKey("solicitud_id");
             l.HasKey(x => x.Id);
             l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(SolicitudCompra.LongitudMaximaTexto).IsRequired();
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
         });
@@ -97,6 +98,7 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.WithOwner().HasForeignKey("pedido_id");
             l.HasKey(x => x.Id);
             l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             l.Property(x => x.ProductoId).HasColumnName("producto_id");
             l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(PedidoCompra.LongitudMaximaTexto).IsRequired();
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
@@ -168,6 +170,7 @@ internal sealed class ConfiguracionAlbaran : IEntityTypeConfiguration<AlbaranCom
             l.WithOwner().HasForeignKey("albaran_id");
             l.HasKey(x => x.Id);
             l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.Orden).HasColumnName("orden").IsRequired();
             l.Property(x => x.LineaPedidoId).HasColumnName("linea_pedido_id").IsRequired();
             l.Property(x => x.ProductoId).HasColumnName("producto_id");
             l.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(PedidoCompra.LongitudMaximaTexto).IsRequired();

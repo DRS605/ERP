@@ -32,9 +32,10 @@ public sealed class ComponentePlan
 {
     private ComponentePlan() { Nombre = null!; }
 
-    internal ComponentePlan(Guid id, Guid componenteId, string nombre, decimal cantidadUnitaria, decimal cantidadTotal)
+    internal ComponentePlan(Guid id, int orden, Guid componenteId, string nombre, decimal cantidadUnitaria, decimal cantidadTotal)
     {
         Id = id;
+        Orden = orden;
         ComponenteId = componenteId;
         Nombre = nombre;
         CantidadUnitaria = cantidadUnitaria;
@@ -42,6 +43,9 @@ public sealed class ComponentePlan
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto del componente en la lista de materiales (1, 2, 3…).</summary>
+    public int Orden { get; private set; }
 
     public Guid ComponenteId { get; private set; }
 
@@ -107,7 +111,7 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
     /// <summary>Con qué lotes o números de serie entró lo fabricado. Vacío si no va por lote o aún no se ha terminado.</summary>
     public IReadOnlyList<LoteFabricado> Lotes { get; private set; } = [];
 
-    public IReadOnlyList<ComponentePlan> Componentes => _componentes;
+    public IReadOnlyList<ComponentePlan> Componentes => _componentes.OrderBy(c => c.Orden).ToList();
 
     public static Resultado<OrdenFabricacion> Crear(Guid empresaId, int numero, Guid productoId, string? productoNombre,
         decimal cantidad, Guid almacenId, DateOnly fecha,
@@ -135,7 +139,7 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
         foreach (var c in componentes)
         {
             var total = Math.Round(c.CantidadUnitaria * cantidad, 3, MidpointRounding.AwayFromZero);
-            orden._componentes.Add(new ComponentePlan(Guid.NewGuid(), c.ComponenteId, c.Nombre?.Trim() ?? string.Empty, c.CantidadUnitaria, total));
+            orden._componentes.Add(new ComponentePlan(Guid.NewGuid(), orden._componentes.Count + 1, c.ComponenteId, c.Nombre?.Trim() ?? string.Empty, c.CantidadUnitaria, total));
         }
 
         return Resultado.Ok(orden);

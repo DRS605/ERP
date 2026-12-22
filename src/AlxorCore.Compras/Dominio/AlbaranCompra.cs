@@ -31,9 +31,10 @@ public sealed class LineaAlbaran
 {
     private LineaAlbaran() { Descripcion = null!; }
 
-    internal LineaAlbaran(Guid id, LineaRecibida datos)
+    internal LineaAlbaran(Guid id, int orden, LineaRecibida datos)
     {
         Id = id;
+        Orden = orden;
         LineaPedidoId = datos.LineaPedidoId;
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion?.Trim() ?? string.Empty;
@@ -42,6 +43,9 @@ public sealed class LineaAlbaran
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public Guid LineaPedidoId { get; private set; }
 
@@ -202,7 +206,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>
         return limpio.Length > max ? limpio[..max] : limpio;
     }
 
-    public IReadOnlyList<LineaAlbaran> Lineas => _lineas;
+    public IReadOnlyList<LineaAlbaran> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     public static Resultado<AlbaranCompra> Crear(Guid empresaId, Guid pedidoId, int numero, DateOnly fecha, string? referencia,
         IReadOnlyList<LineaRecibida> lineas, IReloj reloj, string? serie = null)
@@ -217,7 +221,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>
         var albaran = new AlbaranCompra(Guid.NewGuid(), empresaId, pedidoId, numero, fecha, referencia?.Trim(), serie, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            albaran._lineas.Add(new LineaAlbaran(Guid.NewGuid(), l));
+            albaran._lineas.Add(new LineaAlbaran(Guid.NewGuid(), albaran._lineas.Count + 1, l));
         }
 
         return Resultado.Ok(albaran);

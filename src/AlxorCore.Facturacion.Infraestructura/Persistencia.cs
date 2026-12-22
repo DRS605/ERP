@@ -157,6 +157,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id");
             linea.Property(l => l.EmpresaId).HasColumnName("empresa_id").IsRequired();
+            linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
@@ -227,6 +228,7 @@ internal sealed class ConfiguracionFacturaRecurrente : IEntityTypeConfiguration<
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
             linea.Property(l => l.EmpresaId).HasColumnName("empresa_id").IsRequired();
+            linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
@@ -556,6 +558,7 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
             linea.Property(l => l.EmpresaId).HasColumnName("empresa_id").IsRequired();
+            linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();

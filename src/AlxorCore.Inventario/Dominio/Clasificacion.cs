@@ -9,10 +9,11 @@ public sealed class LineaClasificacion : EntidadBase<Guid>
 {
     private LineaClasificacion(Guid id) : base(id) { }
 
-    internal LineaClasificacion(Guid clasificacionId, Guid productoDestinoId, string? categoria, decimal cantidad, string? loteDestino)
+    internal LineaClasificacion(Guid clasificacionId, int orden, Guid productoDestinoId, string? categoria, decimal cantidad, string? loteDestino)
         : base(Guid.NewGuid())
     {
         ClasificacionId = clasificacionId;
+        Orden = orden;
         ProductoDestinoId = productoDestinoId;
         Categoria = string.IsNullOrWhiteSpace(categoria) ? null : categoria.Trim();
         Cantidad = cantidad;
@@ -20,6 +21,9 @@ public sealed class LineaClasificacion : EntidadBase<Guid>
     }
 
     public Guid ClasificacionId { get; private set; }
+
+    /// <summary>Puesto de la línea en el documento (1, 2, 3…): el orden en que se escribió.</summary>
+    public int Orden { get; private set; }
 
     public Guid ProductoDestinoId { get; private set; }
 
@@ -74,7 +78,7 @@ public sealed class Clasificacion : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public IReadOnlyList<LineaClasificacion> Lineas => _lineas.AsReadOnly();
+    public IReadOnlyList<LineaClasificacion> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
     public static Resultado<Clasificacion> Crear(Guid empresaId, Guid partidaId, Guid productoOrigenId, Guid almacenId, decimal cantidadOrigen, DateOnly fecha, IReadOnlyList<SalidaClasificacion> salidas, IReloj reloj)
     {
@@ -106,7 +110,7 @@ public sealed class Clasificacion : RaizAgregadoEmpresa<Guid>
         var clasificacion = new Clasificacion(Guid.NewGuid(), empresaId, partidaId, productoOrigenId, almacenId, cantidadOrigen, merma, fecha, reloj.AhoraUtc);
         foreach (var s in salidas)
         {
-            clasificacion._lineas.Add(new LineaClasificacion(clasificacion.Id, s.ProductoDestinoId, s.Categoria, s.Cantidad, s.LoteDestino));
+            clasificacion._lineas.Add(new LineaClasificacion(clasificacion.Id, clasificacion._lineas.Count + 1, s.ProductoDestinoId, s.Categoria, s.Cantidad, s.LoteDestino));
         }
 
         return Resultado.Ok(clasificacion);
