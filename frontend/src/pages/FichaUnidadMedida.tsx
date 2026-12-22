@@ -93,6 +93,7 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
   }
 
   const total = uso?.total ?? editando?.articulos ?? 0;
+  const familiasConElla = uso?.familias ?? [];
   const enArticulos = total === 1 ? "1 artículo" : `${total} artículos`;
   const estandar = !!editando?.estandar;
   const referencia = referenciaMagnitud(form.magnitud);
@@ -207,9 +208,9 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
         </Confirmacion>
       )}
       {dialogo === "eliminar" && editando && (
-        total > 0 ? (
+        total > 0 || familiasConElla.length > 0 ? (
           <Confirmacion titulo={`No se puede eliminar «${editando.codigo}»`} onCancelar={() => setDialogo(null)}>
-            La {total === 1 ? "usa" : "usan"} {enArticulos}. Unifícala con otra o dala de baja para que no se ofrezca.
+            {total > 0 ? `La ${total === 1 ? "usa" : "usan"} ${enArticulos}` : `La toman los artículos nuevos de ${familiasConElla.join(", ")}`}. Unifícala con otra o dala de baja para que no se ofrezca.
           </Confirmacion>
         ) : (
           <Confirmacion titulo={`Eliminar «${editando.codigo}»`} textoAceptar="Eliminar" peligro onAceptar={eliminar} onCancelar={() => setDialogo(null)}>
@@ -225,7 +226,10 @@ export function FichaUnidadMedida({ unidad, onCerrar, onGuardado, onCambio, pest
 function PestanaArticulos({ uso, error }: { uso: UsoUnidad | null; error: string }) {
   if (error) return <p className="ayuda-error" role="alert">{error}</p>;
   if (!uso) return <p className="vacio-ficha">Cargando…</p>;
-  if (uso.total === 0) return <p className="vacio-ficha">Ningún artículo la usa.</p>;
+  const deFamilias = uso.familias?.length ? (
+    <p className="nota-campo">La toman los artículos nuevos de {uso.familias.length === 1 ? "la familia" : "las familias"} {uso.familias.join(", ")}.</p>
+  ) : null;
+  if (uso.total === 0) return <><p className="vacio-ficha">Ningún artículo la usa.</p>{deFamilias}</>;
   return (
     <>
       <table className="tabla-ficha" aria-label="Artículos que usan la unidad">
@@ -244,6 +248,7 @@ function PestanaArticulos({ uso, error }: { uso: UsoUnidad | null; error: string
         </tbody>
       </table>
       {uso.total > uso.articulos.length && <p className="nota-campo">Se muestran los {uso.articulos.length} primeros de {uso.total}.</p>}
+      {deFamilias}
     </>
   );
 }

@@ -36,8 +36,8 @@ public sealed record UnidadMedidaDto(
 /// <summary>Un artículo que usa una unidad y para qué la usa.</summary>
 public sealed record ArticuloConUnidadDto(Guid Id, string? Codigo, string Nombre, bool EsBase, bool EsCompra, bool EsVenta, decimal Factor, string UnidadBase);
 
-/// <summary>Artículos que usan una unidad: el total y los primeros.</summary>
-public sealed record UsoUnidadDto(int Total, IReadOnlyList<ArticuloConUnidadDto> Articulos);
+/// <summary>Artículos que usan una unidad (el total y los primeros) y las familias que la proponen a sus artículos nuevos.</summary>
+public sealed record UsoUnidadDto(int Total, IReadOnlyList<ArticuloConUnidadDto> Articulos, IReadOnlyList<string> Familias);
 
 /// <summary>Persistencia del maestro de unidades de medida del grupo.</summary>
 public interface IRepositorioUnidadesMedida
@@ -61,6 +61,9 @@ public interface IRepositorioUnidadesMedida
 
     /// <summary>Artículos del grupo (también de baja) que usan la unidad en su ficha, para cambiársela.</summary>
     Task<IReadOnlyList<Producto>> ArticulosConAsync(string codigo, CancellationToken ct = default);
+
+    /// <summary>Familias que proponen la unidad a sus artículos nuevos, para cambiársela.</summary>
+    Task<IReadOnlyList<Familia>> FamiliasConAsync(string codigo, CancellationToken ct = default);
 }
 
 /// <summary>Una unidad tal como está escrita en los artículos, en cuántos aparece y si en alguno es la base.</summary>
@@ -175,6 +178,12 @@ public sealed class MaestroUnidades
                 $"«{u.Codigo}» es la unidad de los artículos nuevos: elige otra en Ajustes antes de darla de baja."));
         }
 
+        if (!activa && await _repositorio.FamiliasConAsync(u.Codigo, ct).ConfigureAwait(false) is { Count: > 0 } familias)
+        {
+            return Resultado.Fallo<UnidadMedidaDto>(Error.Conflicto("unidad.de_familias",
+                $"«{u.Codigo}» es la unidad de los artículos nuevos de {EnFamilias(familias)}: ponles otra antes de darla de baja."));
+        }
+
         u.CambiarEstado(activa, _reloj);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(await VistaAsync(u, ct).ConfigureAwait(false));
@@ -200,6 +209,11 @@ public sealed class MaestroUnidades
                 $"«{u.Codigo}» la {(uso == 1 ? "usa 1 artículo" : $"usan {uso} artículos")}: unifícala con otra o dala de baja para que no se ofrezca."));
         }
 
+        if (await _repositorio.FamiliasConAsync(u.Codigo, ct).ConfigureAwait(false) is { Count: > 0 } familias)
+        {
+            return Resultado.Fallo(Error.Conflicto("unidad.en_uso", $"«{u.Codigo}» es la unidad de los artículos nuevos de {EnFamilias(familias)}: unifícala con otra o cámbiala allí."));
+        }
+
         _repositorio.Eliminar(u);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
@@ -215,11 +229,12 @@ public sealed class MaestroUnidades
 
         bool Igual(string? texto) => string.Equals(texto, u.Codigo, StringComparison.OrdinalIgnoreCase);
         var articulos = await _repositorio.ArticulosConAsync(u.Codigo, ct).ConfigureAwait(false);
+        var familias = await _repositorio.FamiliasConAsync(u.Codigo, ct).ConfigureAwait(false);
         return Resultado.Ok(new UsoUnidadDto(articulos.Count, articulos
             .OrderBy(p => p.Nombre, StringComparer.OrdinalIgnoreCase)
             .Take(200)
             .Select(p => new ArticuloConUnidadDto(p.Id, p.Referencia, p.Nombre, Igual(p.Unidad), Igual(p.UnidadCompraEfectiva), Igual(p.UnidadVentaEfectiva), p.FactorDe(u.Codigo) ?? 1m, p.Unidad))
-            .ToList()));
+            .ToList(), familias.Select(f => f.Nombre).ToList()));
     }
 
     /// <summary>
@@ -408,8 +423,34 @@ public sealed class MaestroUnidades
     {
         var articulos = await _repositorio.ArticulosConAsync(de, ct).ConfigureAwait(false);
         var conLasDos = articulos.Where(p => !p.SustituirUnidad(de, a, _reloj)).Select(p => $"{p.Referencia} {p.Nombre}").ToList();
+        foreach (var familia in conLasDos.Count > 0 ? [] : await _repositorio.FamiliasConAsync(de, ct).ConfigureAwait(false))
+        {
+            familia.CambiarUnidad(a, _reloj);
+        }
+
         return conLasDos.Count == 0 ? null : Error.Conflicto("unidad.articulos_con_las_dos",
             $"{(conLasDos.Count == 1 ? "Este artículo usa" : $"{conLasDos.Count} artículos usan")} «{de}» y «{a}» como unidades distintas: {string.Join("; ", conLasDos.Take(5))}{(conLasDos.Count > 5 ? "…" : "")}. Quítales una antes.");
+    }
+
+    private static string EnFamilias(IReadOnlyList<Familia> familias) => familias.Count == 1
+        ? $"la familia «{familias[0].Nombre}»"
+        : $"{familias.Count} familias ({string.Join(", ", familias.Take(3).Select(f => f.Nombre))}{(familias.Count > 3 ? "…" : "")})";
+
+    /// <summary>
+    /// La unidad que propone una familia, tal como está en el maestro («Uds» → «ud»). Tiene que existir y estar activa, salvo
+    /// que sea la que ya tenía. Null = no propone ninguna.
+    /// </summary>
+    public async Task<Resultado<string?>> DeFamiliaAsync(Guid grupoId, string? texto, string? actual, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(texto) || string.Equals(texto.Trim(), actual, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resultado.Ok(string.IsNullOrWhiteSpace(texto) ? null : actual);
+        }
+
+        var u = UnidadMedida.Buscar(await UnidadesAsync(grupoId, ct).ConfigureAwait(false), texto);
+        return u is null ? Resultado.Fallo<string?>(Error.Validacion("familia.unidad_no_valida", $"La unidad «{texto.Trim()}» no está en Unidades de medida."))
+            : u.Activa ? Resultado.Ok<string?>(u.Codigo)
+            : Resultado.Fallo<string?>(Error.Validacion("unidad.de_baja", $"La unidad «{u.Codigo}» está de baja: reactívala en Unidades de medida o elige otra."));
     }
 
     // Dos unidades no pueden escribirse igual: al leer «cj» no se sabría cuál es. El código EDI sí se comparte.

@@ -169,4 +169,110 @@ public static class ComprobacionUsoSql
             RETURN total;
         END $f$;
         """;
+
+    /// <summary>
+    /// <c>alxor_reglas_de_familia(nombre)</c>: cuántas reglas de contabilización, en todas las empresas del grupo, son para
+    /// una familia de artículos con ese nombre (se guardan por el nombre, sin distinguir mayúsculas).
+    /// </summary>
+    public const string FuncionReglasDeFamilia = """
+        DROP FUNCTION IF EXISTS public.alxor_reglas_de_familia(text);
+        CREATE FUNCTION public.alxor_reglas_de_familia(p_nombre text) RETURNS integer
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp uuid;
+            n integer;
+            total integer := 0;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_reglas_de_familia necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
+                PERFORM set_config('app.empresa_actual', emp::text, true);
+                SELECT count(*) INTO n FROM contabilidad.regla_contabilizacion r WHERE r.empresa_id = emp AND lower(r.familia) = lower(p_nombre);
+                total := total + n;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+            RETURN total;
+        END $f$;
+        """;
+
+    /// <summary>
+    /// <c>alxor_renombrar_familia(anterior, nuevo, queda_otra)</c>: lleva el nombre nuevo de una familia de artículos a las
+    /// reglas de contabilización y a los documentos pendientes de contabilizar de todas las empresas del grupo. Si otra
+    /// familia se sigue llamando como antes, sus reglas y sus documentos se quedan y la renombrada recibe una copia de las
+    /// reglas. Una regla que ya exista con el nombre nuevo (mismo sentido y tipo de tercero) no se duplica. Va en la misma
+    /// transacción que el cambio de la familia.
+    /// </summary>
+    public const string FuncionRenombrarFamilia = """
+        DROP FUNCTION IF EXISTS public.alxor_renombrar_familia(text, text, boolean);
+        CREATE FUNCTION public.alxor_renombrar_familia(p_anterior text, p_nuevo text, p_queda_otra boolean) RETURNS integer
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp uuid;
+            n integer;
+            total integer := 0;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_renombrar_familia necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            IF coalesce(btrim(p_nuevo), '') = '' THEN
+                RAISE EXCEPTION 'alxor_renombrar_familia necesita el nombre nuevo.';
+            END IF;
+            FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
+                PERFORM set_config('app.empresa_actual', emp::text, true);
+                IF p_queda_otra THEN
+                    INSERT INTO contabilidad.regla_contabilizacion (id, empresa_id, sentido, familia, tipo_tercero, cuenta_codigo)
+                    SELECT gen_random_uuid(), r.empresa_id, r.sentido, p_nuevo, r.tipo_tercero, r.cuenta_codigo
+                    FROM contabilidad.regla_contabilizacion r
+                    WHERE r.empresa_id = emp AND lower(r.familia) = lower(p_anterior) AND lower(p_anterior) <> lower(p_nuevo)
+                      AND NOT EXISTS (SELECT 1 FROM contabilidad.regla_contabilizacion x
+                                      WHERE x.empresa_id = emp AND x.sentido = r.sentido AND lower(x.familia) = lower(p_nuevo)
+                                        AND lower(coalesce(x.tipo_tercero, '')) = lower(coalesce(r.tipo_tercero, '')));
+                    GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                ELSE
+                    UPDATE contabilidad.regla_contabilizacion r SET familia = p_nuevo
+                    WHERE r.empresa_id = emp AND lower(r.familia) = lower(p_anterior)
+                      AND NOT EXISTS (SELECT 1 FROM contabilidad.regla_contabilizacion x
+                                      WHERE x.empresa_id = emp AND x.id <> r.id AND x.sentido = r.sentido
+                                        AND lower(p_anterior) <> lower(p_nuevo) AND lower(x.familia) = lower(p_nuevo)
+                                        AND lower(coalesce(x.tipo_tercero, '')) = lower(coalesce(r.tipo_tercero, '')));
+                    GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                    UPDATE contabilidad.documento_pendiente SET familia = p_nuevo
+                    WHERE empresa_id = emp AND estado = 'Pendiente' AND lower(familia) = lower(p_anterior);
+                    GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
+                END IF;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+            RETURN total;
+        END $f$;
+        """;
+
+    /// <summary>
+    /// <c>alxor_articulos_con_existencias(ids)</c>: cuáles de esos artículos tienen existencias (también negativas) en alguna
+    /// empresa del grupo: en ellos no se cambia si llevan stock ni el lote.
+    /// </summary>
+    public const string FuncionArticulosConExistencias = """
+        DROP FUNCTION IF EXISTS public.alxor_articulos_con_existencias(uuid[]);
+        CREATE FUNCTION public.alxor_articulos_con_existencias(p_ids uuid[]) RETURNS SETOF uuid
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp uuid;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_articulos_con_existencias necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
+                PERFORM set_config('app.empresa_actual', emp::text, true);
+                RETURN QUERY SELECT DISTINCT x.producto_id FROM inventario.existencia x
+                    WHERE x.empresa_id = emp AND x.producto_id = ANY (p_ids) AND x.cantidad <> 0;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+        END $f$;
+        """;
 }

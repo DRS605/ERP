@@ -1068,9 +1068,9 @@ html.embebida body {
 .tabla-existencias .fila-detalle > td {
   padding: 0 10px 12px 28px;
 }
-/* En el móvil cada cuenta es un bloque: el título de la columna acompaña a su importe. */
+/* En el móvil cada fila es un bloque: el título de la columna acompaña a su dato en las celdas con data-titulo. */
 @media (max-width: 720px) {
-  .tabla-existencias td[data-titulo] {
+  .tabla-ficha td[data-titulo] {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1078,7 +1078,7 @@ html.embebida body {
     padding-left: 16px;
     padding-right: 16px;
   }
-  .tabla-existencias td[data-titulo]::before {
+  .tabla-ficha td[data-titulo]::before {
     content: attr(data-titulo);
     font-family: var(--font);
     font-weight: 400;
@@ -2416,4 +2416,26 @@ button.enlace {
 }
 .tabla-atributos {
   max-width: 520px;
+}
+/* Familias: lo que hereda un campo vacío, y los valores que se ponen en sus artículos. */
+.campo > .nota-heredada {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.acciones-pestana {
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+.opciones-aplicar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  column-gap: 18px;
+}
+.opciones-aplicar .casilla {
+  margin: 4px 0;
+}
+.lista-omitidos {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
 }

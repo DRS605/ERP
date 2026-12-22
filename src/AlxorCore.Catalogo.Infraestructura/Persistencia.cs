@@ -254,13 +254,25 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.Id).HasColumnName("id");
         builder.Property(f => f.GrupoId).HasColumnName("grupo_id").IsRequired();
         builder.Property(f => f.Nombre).HasColumnName("nombre").HasMaxLength(Familia.LongitudMaximaNombre).IsRequired();
-        builder.Property(f => f.Codigo).HasColumnName("codigo").HasMaxLength(Familia.LongitudMaximaCodigo);
+        // Único en el grupo sin distinguir mayúsculas: índice ux_familia_grupo_codigo sobre lower(codigo), creado en la migración.
+        builder.Property(f => f.Codigo).HasColumnName("codigo").HasMaxLength(Familia.LongitudMaximaCodigo).IsRequired();
+        builder.Property(f => f.Observaciones).HasColumnName("observaciones").HasMaxLength(Familia.LongitudMaximaObservaciones);
         builder.Property(f => f.PadreId).HasColumnName("padre_id");
         builder.Property(f => f.Activo).HasColumnName("activo").IsRequired();
         builder.Property(f => f.CodigoIvaDefecto).HasColumnName("codigo_iva_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
         builder.Property(f => f.CodigoIvaCompraDefecto).HasColumnName("codigo_iva_compra_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
         builder.Property(f => f.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");
         builder.Property(f => f.MargenObjetivo).HasColumnName("margen_objetivo").HasColumnType("numeric(5,2)");
+        builder.Property(f => f.PrefijoArticulos).HasColumnName("prefijo_articulos").HasMaxLength(ValoresFamilia.LongitudMaximaPrefijo);
+        builder.Property(f => f.Clase).HasColumnName("clase").HasConversion<string>().HasMaxLength(20);
+        builder.Property(f => f.Unidad).HasColumnName("unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
+        builder.Property(f => f.ControlarStock).HasColumnName("controlar_stock");
+        builder.Property(f => f.Seguimiento).HasColumnName("seguimiento").HasConversion<string>().HasMaxLength(20);
+        builder.Property(f => f.SeVende).HasColumnName("se_vende");
+        builder.Property(f => f.SeCompra).HasColumnName("se_compra");
+        builder.Property(f => f.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(10);
+        builder.Property(f => f.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
+        builder.Ignore(f => f.Valores);
         builder.Property(f => f.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(f => f.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -610,6 +622,36 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     public Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default) =>
         _contexto.Productos.AnyAsync(p => p.ProductoPadreId == productoId, ct);
 
+    public async Task<IReadOnlyList<Producto>> VariantesDeAsync(Guid plantillaId, CancellationToken ct = default) =>
+        await _contexto.Productos.Where(p => p.ProductoPadreId == plantillaId).OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Producto>> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(familias);
+        var ids = familias.Select(f => (Guid?)f).ToList();
+        return await _contexto.Productos.Where(p => ids.Contains(p.FamiliaId)).OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Producto>> PorVariosIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var pedidos = ids.Distinct().ToList();
+        return await _contexto.Productos.Where(p => pedidos.Contains(p.Id)).OrderBy(p => p.Id).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var pedidos = ids.ToArray();
+        return (await _contexto.Database.SqlQuery<Guid>($"SELECT producto_id AS \"Value\" FROM public.alxor_articulos_con_existencias({pedidos}) AS producto_id")
+            .ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+    }
+
     public async Task<ImagenArticulo?> ImagenAsync(Guid productoId, CancellationToken ct = default)
     {
         var fila = await _contexto.ImagenesArticulo.AsNoTracking().SingleOrDefaultAsync(i => i.ProductoId == productoId, ct).ConfigureAwait(false);
@@ -721,9 +763,22 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             consulta = consulta.Where(p => p.Clase == clase);
         }
 
-        if (filtro.FamiliaId is Guid familiaId)
+        if (filtro.SinFamilia)
         {
-            consulta = consulta.Where(p => p.FamiliaId == familiaId);
+            consulta = consulta.Where(p => p.FamiliaId == null);
+        }
+        else if (filtro.FamiliaId is Guid familiaId)
+        {
+            if (filtro.SoloEsaFamilia)
+            {
+                consulta = consulta.Where(p => p.FamiliaId == familiaId);
+            }
+            else
+            {
+                var familias = ArbolFamilias.ConSubfamilias(familiaId, await _contexto.Familias.AsNoTracking().ToListAsync(ct).ConfigureAwait(false))
+                    .Select(f => (Guid?)f.Id).ToList();
+                consulta = consulta.Where(p => familias.Contains(p.FamiliaId));
+            }
         }
 
         consulta = FiltrarPorActividad(consulta, filtro.ActividadesPermitidas);
@@ -833,6 +888,10 @@ internal sealed class RepositorioUnidadesMedida : IRepositorioUnidadesMedida
             .AsSplitQuery()
             .ToListAsync(ct).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<Familia>> FamiliasConAsync(string codigo, CancellationToken ct = default) =>
+        (await _contexto.Familias.Where(f => f.Unidad != null).OrderBy(f => f.Nombre).ToListAsync(ct).ConfigureAwait(false))
+            .Where(f => string.Equals(f.Unidad, codigo, StringComparison.OrdinalIgnoreCase)).ToList();
 }
 
 internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamilias
@@ -851,8 +910,27 @@ internal sealed class RepositorioFamilias : IRepositorioFamilias, IConsultaFamil
 
     public void Eliminar(Familia familia) => _contexto.Familias.Remove(familia);
 
-    public Task<bool> TieneArticulosAsync(Guid familiaId, CancellationToken ct = default) =>
-        _contexto.Productos.AnyAsync(p => p.FamiliaId == familiaId, ct);
+    public async Task<IReadOnlyDictionary<Guid, int>> ArticulosPorFamiliaAsync(CancellationToken ct = default) =>
+        await _contexto.Productos.Where(p => p.FamiliaId != null).GroupBy(p => p.FamiliaId!.Value)
+            .Select(g => new { g.Key, Articulos = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Articulos, ct).ConfigureAwait(false);
+
+    public async Task RenombrarAsync(Guid familiaId, string anterior, string nuevo, bool quedaOtra, CancellationToken ct = default)
+    {
+        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
+        await _contexto.Productos.Where(p => p.FamiliaId == familiaId)
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.Familia, nuevo), ct).ConfigureAwait(false);
+        await _contexto.Database.SqlQuery<int>($"SELECT public.alxor_renombrar_familia({anterior}, {nuevo}, {quedaOtra}) AS \"Value\"")
+            .SingleAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<int> ReglasConNombreAsync(string nombre, CancellationToken ct = default) =>
+        _contexto.Database.SqlQuery<int>($"SELECT public.alxor_reglas_de_familia({nombre}) AS \"Value\"").SingleAsync(ct);
+
+    public async Task<IReadOnlyList<FamiliaDto>> ListarAsync(CancellationToken ct = default)
+    {
+        var porId = (await _contexto.Familias.AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).ToDictionary(f => f.Id);
+        return porId.Values.Select(f => FamiliaDto.Desde(f, porId)).ToList();
+    }
 
     public async Task<FamiliaDto?> ObtenerAsync(Guid familiaId, CancellationToken ct = default)
     {

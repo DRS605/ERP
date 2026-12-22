@@ -17,14 +17,16 @@ public sealed class ImportarProductos
 {
     private readonly IRepositorioProductos _productos;
     private readonly IRepositorioHistoricoPrecios _historico;
+    private readonly IConsultaFamilias _familias;
     private readonly MaestroUnidades _unidades;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, MaestroUnidades unidades, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
+        _familias = familias;
         _unidades = unidades;
         _productos = productos;
         _historico = historico;
@@ -43,16 +45,30 @@ public sealed class ImportarProductos
         var reservados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var clavesBarras = new HashSet<string>(StringComparer.Ordinal);
 
+        IReadOnlyList<FamiliaDto> familias = filas.Any(f => !string.IsNullOrWhiteSpace(f.Datos.Familia)) ? await _familias.ListarAsync(ct).ConfigureAwait(false) : [];
+
         foreach (var fila in filas)
         {
-            var conUnidades = await _unidades.ResolverAsync(grupoId, fila.Datos, null, ct).ConfigureAwait(false);
+            // La familia escrita en el fichero tiene que existir: una errata crearía otra o dejaría el artículo sin sus valores.
+            var familia = ArbolFamilias.Buscar(familias, fila.Datos.Familia);
+            if (familia is null or { Activo: false } && !string.IsNullOrWhiteSpace(fila.Datos.Familia))
+            {
+                errores.Add(new ErrorFila(fila.Fila, familia is null
+                    ? $"La familia «{fila.Datos.Familia.Trim()}» no existe o hay varias con ese nombre: indica su código o dala de alta."
+                    : $"La familia «{familia.Nombre}» está de baja."));
+                continue;
+            }
+
+            // Sin columna «tipo» ni clase en la familia, el artículo es un bien.
+            var datos = ResolverFamilia.Completar(fila.Datos, familia?.Efectivos, TipoProducto.Bien);
+            var conUnidades = await _unidades.ResolverAsync(grupoId, datos, null, ct).ConfigureAwait(false);
             if (conUnidades.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, conUnidades.Error.Mensaje));
                 continue;
             }
 
-            var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, null, conUnidades.Valor, null, ct).ConfigureAwait(false);
+            var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, familia?.Efectivos, conUnidades.Valor, null, ct).ConfigureAwait(false);
             if (fiscal.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, fiscal.Error.Mensaje));
@@ -60,7 +76,8 @@ public sealed class ImportarProductos
             }
 
             var d = fiscal.Valor;
-            var producto = Producto.Crear(grupoId, d.Referencia, d.Nombre, d.Tipo, d.PrecioUnitario, d.PrecioCompra, d.CodigoIva, d.Unidad, _reloj,
+            var producto = Producto.Crear(grupoId, d.Referencia, d.Nombre, d.Tipo!.Value, d.PrecioUnitario, d.PrecioCompra, d.CodigoIva, d.Unidad, _reloj,
+                proveedorHabitualId: d.ProveedorHabitualId, controlarStock: d.ControlarStock!.Value, seguimiento: d.Seguimiento!.Value,
                 unidadCompra: d.UnidadCompra, factorCompra: d.FactorCompra, unidadVenta: d.UnidadVenta, factorVenta: d.FactorVenta, unidades: d.Unidades);
             if (producto.EsFallo)
             {
@@ -69,6 +86,8 @@ public sealed class ImportarProductos
             }
 
             producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
+            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.Marca, d.Fabricante);
+            ResolverFamilia.Aplicar(producto.Valor, familia, null);
             var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, d, _reloj, nuevo: true);
             if (identificacion.EsFallo)
             {
@@ -93,7 +112,7 @@ public sealed class ImportarProductos
                 continue;
             }
 
-            var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, d.Referencia, null, reservados, ct: ct).ConfigureAwait(false);
+            var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, d.Referencia, null, reservados, familia?.Efectivos.PrefijoArticulos, ct).ConfigureAwait(false);
             if (codigo.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, codigo.Error.Mensaje));

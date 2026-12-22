@@ -103,14 +103,15 @@ internal static class IdentificacionArticulo
 {
     public static Resultado Aplicar(Producto producto, DatosProducto datos, IReloj reloj, bool nuevo)
     {
-        var clase = datos.Clase ?? (nuevo ? Producto.ClasePorTipo(datos.Tipo) : producto.Clase);
+        var clase = datos.Clase ?? (nuevo ? Producto.ClasePorTipo(datos.Tipo ?? producto.Tipo) : producto.Clase);
         var r = producto.EstablecerClase(clase, reloj);
         if (r.EsFallo)
         {
             return r;
         }
 
-        return producto.EstablecerIdentificacion(datos.DescripcionCorta, datos.Descripcion, datos.Alias, datos.Observaciones, datos.SeVende, datos.SeCompra, reloj);
+        return producto.EstablecerIdentificacion(datos.DescripcionCorta, datos.Descripcion, datos.Alias, datos.Observaciones,
+            datos.SeVende ?? producto.SeVende, datos.SeCompra ?? producto.SeCompra, reloj);
     }
 }
 

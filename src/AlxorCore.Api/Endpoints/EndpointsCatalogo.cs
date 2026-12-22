@@ -31,18 +31,25 @@ public static class EndpointsCatalogo
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/buscar", BuscarAsync)
-            .WithSummary("Busca artículos por nombre, código, alias, descripción corta o código de barras, con filtros (familia, clase, uso venta/compra, incluir de baja) y paginación.")
+            .WithSummary("Busca artículos por nombre, código, alias, descripción corta o código de barras, con filtros (familia con sus subfamilias, clase, uso venta/compra, incluir de baja) y paginación.")
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapGet("/por-codigo", PorCodigoAsync)
             .WithSummary("Artículo de un código leído: de barras (EAN, DUN-14 de la caja o propio), de una etiqueta GS1 (con su lote y caducidad) o el código exacto del artículo. Devuelve también la unidad leída y cuántas unidades base son.")
             .RequierePermiso(Permisos.ProductoLeer);
 
-        productos.MapGet("/siguiente-codigo", async (string? prefijo, IContextoEmpresa contexto, IRepositorioProductos repositorio, CancellationToken ct) =>
-                contexto.GrupoId is { } grupoId
-                    ? Results.Ok(new SiguienteCodigoDto(await repositorio.SiguienteCodigoAsync(grupoId, prefijo?.Trim() ?? "", ct).ConfigureAwait(false)))
-                    : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")))
-            .WithSummary("Código que tomará el siguiente artículo que se dé de alta sin código (con el prefijo indicado, si lo hay).")
+        productos.MapGet("/siguiente-codigo", async (string? prefijo, Guid? familiaId, IContextoEmpresa contexto, IRepositorioProductos repositorio, IConsultaFamilias familias, CancellationToken ct) =>
+            {
+                if (contexto.GrupoId is not { } grupoId)
+                {
+                    return SinEmpresa();
+                }
+
+                var inicio = prefijo?.Trim()
+                    ?? (familiaId is { } id ? (await familias.ObtenerAsync(id, ct).ConfigureAwait(false))?.Efectivos.PrefijoArticulos : null) ?? "";
+                return Results.Ok(new SiguienteCodigoDto(await repositorio.SiguienteCodigoAsync(grupoId, inicio, ct).ConfigureAwait(false)));
+            })
+            .WithSummary("Código que tomará el siguiente artículo que se dé de alta sin código: con el prefijo indicado o con el de su familia.")
             .RequierePermiso(Permisos.ProductoLeer);
 
         productos.MapPost("/{id:guid}/baja", async (Guid id, BajasArticulos caso, CancellationToken ct) =>
@@ -169,8 +176,14 @@ public static class EndpointsCatalogo
             .WithSummary("Devuelve el árbol de familias (raíces con sus subfamilias anidadas).")
             .RequierePermiso(Permisos.ProductoLeer);
 
+        familias.MapGet("/{id:guid}", async (Guid id, IContextoEmpresa contexto, ListarFamilias caso, CancellationToken ct) =>
+                contexto.GrupoId is { } grupoId ? (await caso.UnaAsync(grupoId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Una familia: lo que fija ella, lo que reciben sus artículos nuevos (también lo heredado) y cuántos tiene.")
+            .Produces<FamiliaDto>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
         familias.MapPost("", CrearFamiliaAsync)
-            .WithSummary("Crea una familia (o subfamilia si se indica padre).")
+            .WithSummary("Crea una familia (o subfamilia si se indica padre). Sin código, toma el siguiente libre.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
         familias.MapPut("/{id:guid}", ActualizarFamiliaAsync)
@@ -197,8 +210,31 @@ public static class EndpointsCatalogo
             .Produces<CuentasArticuloDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
-        familias.MapDelete("/{id:guid}", EliminarFamiliaAsync)
-            .WithSummary("Elimina una familia (solo si no tiene subfamilias ni artículos).")
+        familias.MapDelete("/{id:guid}", async (Guid id, BajasFamilias caso, CancellationToken ct) =>
+                (await caso.EliminarAsync(id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Elimina una familia que no se usa. Con subfamilias, artículos, comisiones de comerciales o reglas de contabilización responde 409 familia.en_uso: se da de baja.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        familias.MapPost("/{id:guid}/baja", async (Guid id, BajasFamilias caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoAsync(id, false, ct: ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Da de baja la familia y las que cuelgan de ella: no se ofrecen a los artículos nuevos y los que las tienen las conservan.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        familias.MapPost("/{id:guid}/reactivar", async (Guid id, bool? subfamilias, BajasFamilias caso, CancellationToken ct) =>
+                (await caso.CambiarEstadoAsync(id, true, subfamilias ?? false, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Reactiva la familia y, con subfamilias=true, también las que cuelgan de ella.")
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        familias.MapPost("/{id:guid}/aplicar", async (Guid id, DatosAplicarFamilia datos, IContextoEmpresa contexto, ArticulosDeFamilia caso, CancellationToken ct) =>
+                contexto.GrupoId is { } grupoId ? (await caso.AplicarAsync(grupoId, id, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Pone en los artículos que ya tiene la familia los valores que ella fija (IVA, proveedor, clase, stock, lote…). Con previsualizar=true (lo normal) solo dice qué cambiaría.")
+            .Produces<AplicacionFamiliaDto>()
+            .RequierePermiso(Permisos.ProductoGestionar);
+
+        familias.MapPost("/{id:guid}/articulos", async (Guid id, DatosPasarArticulos datos, IContextoEmpresa contexto, ArticulosDeFamilia caso, CancellationToken ct) =>
+                contexto.GrupoId is { } grupoId ? (await caso.PasarAsync(grupoId, id, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Pasa artículos a esta familia: los indicados o todos los de otra.")
+            .Produces<ArticulosPasadosDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
         var caract = rutas.MapGroup("/caracteristicas").WithTags("Características");
@@ -267,12 +303,28 @@ public static class EndpointsCatalogo
     }
 
     /// <summary>Cuerpo de la petición para crear o actualizar una familia.</summary>
-    public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true,
-        string? CodigoIvaDefecto = null,
-        Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null, string? CodigoIvaCompraDefecto = null);
+    public sealed record PeticionFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, bool Activo = true, string? Observaciones = null,
+        string? CodigoIvaDefecto = null, string? CodigoIvaCompraDefecto = null, Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null,
+        string? PrefijoArticulos = null, ClaseArticulo? Clase = null, string? Unidad = null, bool? ControlarStock = null, SeguimientoArticulo? Seguimiento = null,
+        bool? SeVende = null, bool? SeCompra = null, string? CodigoIntrastat = null, string? PaisOrigen = null);
 
-    private static DatosFamilia ADatos(PeticionFamilia p) =>
-        new(p.Nombre, p.Codigo, p.PadreId, p.CodigoIvaDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.CodigoIvaCompraDefecto);
+    private static DatosFamilia ADatos(PeticionFamilia p) => new(p.Nombre, p.Codigo, p.PadreId, p.Observaciones,
+        new ValoresFamilia(p.CodigoIvaDefecto, p.CodigoIvaCompraDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.PrefijoArticulos, p.Clase, p.Unidad,
+            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen));
+
+    // El proveedor de la familia tiene que existir y estar activo, salvo que sea el que ya tenía.
+    private static async Task<Error?> ProveedorDeFamiliaAsync(AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedores, Guid? nuevo, Guid? actual, CancellationToken ct)
+    {
+        if (nuevo is not { } id || id == Guid.Empty || id == actual)
+        {
+            return null;
+        }
+
+        var proveedor = await proveedores.ObtenerAsync(id, ct).ConfigureAwait(false);
+        return proveedor is null ? Error.Validacion("familia.proveedor_no_valido", "El proveedor indicado no existe.")
+            : proveedor.Activo ? null
+            : Error.Validacion("familia.proveedor_no_valido", $"El proveedor «{proveedor.Nombre}» está de baja.");
+    }
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
@@ -284,6 +336,9 @@ public static class EndpointsCatalogo
     {
         ["codigo"] = p.Codigo,
         ["iva_defecto"] = p.CodigoIvaDefecto,
+        ["proveedor"] = p.ProveedorHabitualId?.ToString(),
+        ["margen"] = p.MargenObjetivo?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["prefijo"] = p.PrefijoArticulos,
     };
 
     private static Dictionary<string, string?> CamposEstandarArticulo(DatosProducto d) => new()
@@ -314,7 +369,7 @@ public static class EndpointsCatalogo
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> CrearFamiliaAsync(PeticionFamilia peticion, IContextoEmpresa contexto, CrearFamilia caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> CrearFamiliaAsync(PeticionFamilia peticion, IContextoEmpresa contexto, CrearFamilia caso, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedores, ValidarCamposEstandar validar, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -327,14 +382,21 @@ public static class EndpointsCatalogo
             return ResultadosHttp.AProblema(estandar.Error);
         }
 
+        if (await ProveedorDeFamiliaAsync(proveedores, peticion.ProveedorHabitualId, null, ct).ConfigureAwait(false) is { } error)
+        {
+            return ResultadosHttp.AProblema(error);
+        }
+
         var r = await caso.EjecutarAsync(contexto.GrupoId.Value, ADatos(peticion), ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/familias/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ActualizarFamiliaAsync(Guid id, [FromBody] JsonElement cuerpo, IConsultaFamilias consulta, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarFamilia caso, ValidarCamposEstandar validar, CancellationToken ct)
+    private static async Task<IResult> ActualizarFamiliaAsync(Guid id, [FromBody] JsonElement cuerpo, IConsultaFamilias consulta, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarFamilia caso,
+        AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedores, ValidarCamposEstandar validar, CancellationToken ct)
     {
+        var actual = await consulta.ObtenerAsync(id, ct).ConfigureAwait(false);
         var fusion = await ActualizacionParcial.FusionarAsync<FamiliaDto, PeticionFamilia>(
-            consulta.ObtenerAsync(id, ct), Error.NoEncontrado("familia.no_encontrada", "La familia no existe."), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+            Task.FromResult(actual), Error.NoEncontrado("familia.no_encontrada", "La familia no existe."), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
         if (fusion.EsFallo)
         {
             return ResultadosHttp.AProblema(fusion.Error);
@@ -347,13 +409,12 @@ public static class EndpointsCatalogo
             return ResultadosHttp.AProblema(estandar.Error);
         }
 
-        return (await caso.EjecutarAsync(id, ADatos(peticion), peticion.Activo, ct).ConfigureAwait(false)).AOk();
-    }
+        if (await ProveedorDeFamiliaAsync(proveedores, peticion.ProveedorHabitualId, actual?.ProveedorHabitualId, ct).ConfigureAwait(false) is { } error)
+        {
+            return ResultadosHttp.AProblema(error);
+        }
 
-    private static async Task<IResult> EliminarFamiliaAsync(Guid id, EliminarFamilia caso, CancellationToken ct)
-    {
-        var r = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? Results.NoContent() : ResultadosHttp.AProblema(r.Error);
+        return (await caso.EjecutarAsync(id, ADatos(peticion), peticion.Activo, ct).ConfigureAwait(false)).AOk();
     }
 
     // Resuelve las actividades que el usuario puede ver en Artículos (null = todas / sin restricción).
@@ -490,7 +551,7 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
-        string? texto, Guid? familiaId, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, int? pagina, int? tamanoPagina, CancellationToken ct)
+        string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -498,7 +559,7 @@ public static class EndpointsCatalogo
         }
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
-        var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase);
+        var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase, soloEsaFamilia ?? false, sinFamilia ?? false);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), ct).ConfigureAwait(false));
     }
 
@@ -615,9 +676,9 @@ public static class EndpointsCatalogo
         foreach (var fila in LectorCsv.Parsear(peticion.Contenido ?? string.Empty))
         {
             var tipoTexto = LectorCsv.Normalizar(fila.Campo("tipo") ?? string.Empty);
-            // Sin columna «tipo», el artículo es un bien (mercancía): solo «servicio» lo marca como servicio,
-            // que no lleva recargo de equivalencia ni existencias.
-            var tipo = tipoTexto is "servicio" or "servicios" ? TipoProducto.Servicio : TipoProducto.Bien;
+            // Sin columna «tipo», el artículo es lo que diga su familia y, si no dice nada, un bien (mercancía): un servicio
+            // no lleva recargo de equivalencia ni existencias.
+            TipoProducto? tipo = tipoTexto is "servicio" or "servicios" ? TipoProducto.Servicio : tipoTexto.Length > 0 ? TipoProducto.Bien : null;
             // Un fichero que solo trae el EAN lo usa también como código del artículo; si no es un EAN válido, solo como código.
             var referencia = fila.Campo("referencia", "codigo", "sku");
             var barras = fila.Campo("codigo de barras", "codigo barras", "codigo_barras", "ean", "ean13", "gtin");
@@ -626,6 +687,7 @@ public static class EndpointsCatalogo
                 PrecioUnitario: ImportacionCsv.Numero(fila.Campo("precio", "precio unitario", "importe", "pvp")),
                 Referencia: referencia ?? barras,
                 Tipo: tipo,
+                Familia: fila.Campo("familia", "codigo familia", "categoria"),
                 CodigoIva: ImportacionCsv.CodigoIva(fila.Campo("iva", "codigo iva", "tipo iva"), iva),
                 CodigoIvaCompra: ImportacionCsv.CodigoIva(fila.Campo("iva compra", "iva de compra", "codigo iva compra"), iva),
                 Unidad: fila.Campo("unidad"),

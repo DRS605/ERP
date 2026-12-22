@@ -9,10 +9,14 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => permiso.gestiona
 
 import { Productos } from "./Productos";
 import { ARTICULO } from "../lib/articulos.fixture";
+import { familiaDePrueba } from "../lib/familias.fixture";
 
 const FAMILIAS = [
-  { id: "f1", nombre: "Bebidas", rutaCompleta: "Bebidas", codigoIvaDefecto: "IVA10", codigoIvaEfectivo: "IVA10", codigoIvaCompraEfectivo: "IVA4", activo: true },
-  { id: "f2", nombre: "Sanidad", rutaCompleta: "Sanidad", codigoIvaDefecto: null, activo: true },
+  familiaDePrueba({ id: "f1", nombre: "Bebidas", codigoIvaDefecto: "IVA10", codigoIvaCompraDefecto: "IVA4" }),
+  familiaDePrueba({ id: "f2", nombre: "Sanidad" }),
+  familiaDePrueba({
+    id: "f3", nombre: "Fruta", prefijoArticulos: "FR-", clase: "MateriaPrima", unidad: "kg", controlarStock: true, seguimiento: "Lote", proveedorHabitualId: "v2", margenObjetivo: 30, paisOrigen: "ES",
+  }),
 ];
 const IMPUESTOS = [
   { codigo: "IVA21", nombre: "IVA general", porcentaje: 21 },
@@ -32,6 +36,7 @@ const CUENTAS_LIBRO = { cuentas: [{ uso: "Compras", tipoTercero: null, cuenta: "
 function respuesta(ruta: string): Promise<unknown> {
   const camino = ruta.split("?")[0];
   if (camino === "/productos/buscar") return Promise.resolve({ elementos: ARTICULOS, total: 3, pagina: 1, tamanoPagina: 200 });
+  if (ruta === "/productos/siguiente-codigo?familiaId=f3") return Promise.resolve({ codigo: "FR-0001" });
   if (camino === "/productos/siguiente-codigo") return Promise.resolve({ codigo: "002" });
   if (camino === "/productos") return Promise.resolve(ARTICULOS);
   if (camino === "/familias") return Promise.resolve(FAMILIAS);
@@ -104,6 +109,56 @@ describe("Ficha del artículo", () => {
     // Nada que guardar aparte: ni reposición, ni proveedores, ni composición.
     expect(put).not.toHaveBeenCalled();
     expect(await screen.findByText("Artículo 002 dado de alta.")).toBeInTheDocument();
+  });
+
+  it("un artículo nuevo toma de su familia lo que no se ha tocado, el prefijo y el precio con su margen", async () => {
+    montar();
+    await screen.findByText("Libro técnico");
+    fireEvent.click(screen.getByText("+ Nuevo artículo"));
+    await screen.findByRole("option", { name: "Fruta" });
+    fireEvent.change(document.getElementById("ar_nombre")!, { target: { value: "Naranja" } });
+    fireEvent.click(screen.getByLabelText("Se vende"));
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f3" } });
+    await waitFor(() => expect(screen.getByLabelText("Código")).toHaveAttribute("placeholder", "FR-0001"));
+    expect(document.getElementById("ar_clase")).toHaveValue("MateriaPrima");
+    pestana("Almacén");
+    expect(screen.getByLabelText("Controlar stock")).toBeChecked();
+    expect(screen.getByLabelText("Trazabilidad")).toHaveValue("Lote");
+    fireEvent.change(screen.getByLabelText("Trazabilidad"), { target: { value: "Serie" } });
+    pestana("Precios");
+    escribir("Precio de compra", "0,7");
+    expect(screen.getByText("Margen objetivo de Fruta")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Vender a 1,00/ }));
+    expect(document.getElementById("ar_venta")).toHaveValue("1");
+    guardar();
+    // Lo tocado a mano se conserva y lo de la familia va puesto: la API no tiene que volver a completarlo.
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/productos", expect.objectContaining({
+      familiaId: "f3", clase: "MateriaPrima", unidad: "kg", controlarStock: true, seguimiento: "Serie", proveedorHabitualId: "v2", paisOrigen: "ES", seVende: false, precioUnitario: 1, heredarDeFamilia: false,
+    })));
+  });
+
+  it("al volver a dejarlo sin familia, un artículo nuevo pierde lo que tomó de ella", async () => {
+    montar();
+    await screen.findByText("Libro técnico");
+    fireEvent.click(screen.getByText("+ Nuevo artículo"));
+    await screen.findByRole("option", { name: "Fruta" });
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f3" } });
+    expect(document.getElementById("ar_clase")).toHaveValue("MateriaPrima");
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "" } });
+    expect(document.getElementById("ar_clase")).toHaveValue("Mercaderia");
+    pestana("Almacén");
+    expect(screen.getByLabelText("Controlar stock")).not.toBeChecked();
+  });
+
+  it("a un artículo que ya existe se le propone lo de su nueva familia", async () => {
+    await abrirFicha("Libro técnico");
+    await screen.findByRole("option", { name: "Fruta" });
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f3" } });
+    expect(screen.getByRole("note")).toHaveTextContent("Fruta lleva clase: Materia prima");
+    expect(document.getElementById("ar_clase")).not.toHaveValue("MateriaPrima");
+    fireEvent.click(screen.getByRole("button", { name: "Poner lo de la familia" }));
+    expect(document.getElementById("ar_clase")).toHaveValue("MateriaPrima");
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("el PVP con IVA calcula el precio sin IVA y el margen", async () => {

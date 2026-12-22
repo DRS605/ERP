@@ -153,6 +153,18 @@ public interface IRepositorioProductos
 
     Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default);
 
+    /// <summary>Las variantes de una plantilla, para cambiarlas con ella.</summary>
+    Task<IReadOnlyList<Producto>> VariantesDeAsync(Guid plantillaId, CancellationToken ct = default);
+
+    /// <summary>Los artículos (también de baja) de esas familias, sin los de sus subfamilias.</summary>
+    Task<IReadOnlyList<Producto>> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default);
+
+    /// <summary>Los artículos con esos ids, para cambiarlos; los que no existen no salen.</summary>
+    Task<IReadOnlyList<Producto>> PorVariosIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>Cuáles de esos artículos tienen existencias en alguna empresa del grupo.</summary>
+    Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
     Task<ImagenArticulo?> ImagenAsync(Guid productoId, CancellationToken ct = default);
 
     Task GuardarImagenAsync(Guid productoId, ImagenArticulo imagen, CancellationToken ct = default);
@@ -165,7 +177,8 @@ public sealed record CodigoBarrasOcupado(string Codigo, string Articulo);
 
 /// <summary>
 /// Filtros de búsqueda de productos en servidor (todos opcionales). <paramref name="Texto"/> busca en
-/// nombre, código, alias, descripción corta y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo.
+/// nombre, código, alias, descripción corta y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo, con
+/// sus subfamilias salvo que <paramref name="SoloEsaFamilia"/>; <paramref name="SinFamilia"/>, los que no tienen ninguna.
 /// </summary>
 public sealed record FiltroProductos(
     string? Texto = null,
@@ -173,7 +186,9 @@ public sealed record FiltroProductos(
     bool IncluirInactivos = false,
     IReadOnlyCollection<Guid>? ActividadesPermitidas = null,
     UsoArticulo? Uso = null,
-    ClaseArticulo? Clase = null);
+    ClaseArticulo? Clase = null,
+    bool SoloEsaFamilia = false,
+    bool SinFamilia = false);
 
 /// <summary>En qué documentos se ofrece un artículo: los de venta solo ven lo que se vende; los de compra, lo que se compra.</summary>
 public enum UsoArticulo

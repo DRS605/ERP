@@ -130,17 +130,22 @@ def main():
     #    (una regla de la familia vale para sus subfamilias) o por cliente; cada línea de factura guarda el %
     #    que le tocó al emitirla, así que cambiar una regla no altera lo ya facturado.
     print("Familias y comerciales")
+    #    Los artículos nuevos toman de su familia lo que no traen (prefijo del código, clase, unidad, IVA, control de
+    #    stock, margen objetivo…), y las subfamilias heredan lo que no fijan. «Merchandising» está de baja.
     familias = {}
     for clave, datos in [
-        ("servicios", {"nombre": "Servicios profesionales", "codigo": "SERV"}),
-        ("consultoria", {"nombre": "Consultoría", "codigo": "CONS", "padre": "servicios"}),
-        ("diseno", {"nombre": "Diseño", "codigo": "DIS", "padre": "servicios"}),
-        ("formacion", {"nombre": "Formación", "codigo": "FORM"}),
-        # Los artículos nuevos de esta familia toman el IVA del 4 % sin escribirlo.
-        ("libros", {"nombre": "Libros y publicaciones", "codigo": "LIB", "codigoIvaDefecto": "IVA4"}),
+        ("servicios", {"nombre": "Servicios profesionales", "codigo": "SERV", "clase": "Servicio", "controlarStock": False, "margenObjetivo": 40}),
+        ("consultoria", {"nombre": "Consultoría", "codigo": "CONS", "padre": "servicios", "prefijoArticulos": "CONS-", "unidad": "h", "margenObjetivo": 45}),
+        ("diseno", {"nombre": "Diseño", "codigo": "DIS", "padre": "servicios", "prefijoArticulos": "DIS-"}),
+        ("formacion", {"nombre": "Formación", "codigo": "FORM", "clase": "Servicio", "controlarStock": False, "margenObjetivo": 40}),
+        ("libros", {"nombre": "Libros y publicaciones", "codigo": "LIB", "codigoIvaDefecto": "IVA4", "prefijoArticulos": "LIB-", "clase": "Mercaderia",
+                    "controlarStock": True, "margenObjetivo": 40, "codigoIntrastat": "49019900", "paisOrigen": "ES",
+                    "observaciones": "Los precios los fija la editorial: el margen se negocia en la compra."}),
+        ("merchandising", {"nombre": "Merchandising", "codigo": "MERCH", "clase": "Mercaderia", "observaciones": "Se dejó de vender."}),
     ]:
         padre = datos.pop("padre", None)
         familias[clave] = llamar("POST", "/familias", {**datos, "padreId": familias[padre] if padre else None})["id"]
+    llamar("POST", f"/familias/{familias['merchandising']}/baja")
     # Cuentas contables de la empresa: las subfamilias y los artículos heredan las de su familia, y los libros tienen una
     # cuenta propia para lo que se vende a la Administración. Las que no están en el plan se dan de alta al contabilizar.
     def cuentas(*filas):
@@ -168,7 +173,7 @@ def main():
                                               "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente, "devengo": "AlCobrar",
                                               "calle": "Calle de Colón 12", "codigoPostal": "46004", "poblacion": "Valencia",
                                               "comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8}]})["id"]
-    paso("5 familias (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %) y 3 comerciales: "
+    paso("6 familias con lo que toman sus artículos nuevos (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: "
          "jefa de ventas, vendedor que depende de ella y agente (comisión al cobrar) con su ficha de acreedor comisionista")
 
     # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilización, los cargos por
@@ -384,6 +389,9 @@ def main():
         "controlarStock": True})["id"]
     llamar("POST", f"/productos/{papel}/stock", {"tipo": "Entrada", "cantidad": 12, "motivo": "Existencias iniciales"})
     llamar("PUT", f"/productos/{papel}/niveles-stock", {"minimo": 25, "maximo": 100, "plazoEntregaDias": 2, "stockSeguridad": 15})
+    # Con solo el nombre y los precios: el código (LIB-0001), el IVA, la clase, el control de stock, el código Intrastat y el
+    # país salen de su familia. Su margen queda por debajo del objetivo de la familia.
+    llamar("POST", "/productos", {"nombre": "Cuaderno de ejercicios", "precioUnitario": 9, "precioCompra": 6.5, "familiaId": familias["libros"]})
     # Un envase que solo se compra, un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
     caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
                                          "codigoIva": "IVA21", "seVende": False})["id"]
@@ -400,7 +408,7 @@ def main():
     for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
         llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
                                                "cantidad": 2, "centroCosteId": centros["ADM"], "motivo": "Papel para la oficina"})
-    paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno")
+    paso("11 artículos: servicios, mercadería con stock, uno con todo lo de su familia, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno")
 
     anio = date.today().year
     mes_actual = date.today().month

@@ -20,6 +20,7 @@ import { SelectorIva } from "../components/SelectorIva";
 import { CuentasContables } from "../components/CuentasContables";
 import { useCuentasContables } from "../lib/cuentasContables";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
+import { conFamilia, diferenciasConFamilia, precioConMargen } from "../lib/familias";
 
 interface Props {
   /** El artículo a editar; null para darlo de alta. */
@@ -73,8 +74,15 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const id = editando?.id;
   useEffect(() => {
     if (articulo) return;
-    api.get<{ codigo: string }>("/productos/siguiente-codigo").then((r) => setSiguienteCodigo(r?.codigo ?? "")).catch(() => setSiguienteCodigo(""));
-  }, [articulo]);
+    // El código lleva el prefijo de su familia.
+    let vigente = true;
+    api.get<{ codigo: string }>(`/productos/siguiente-codigo${form.familiaId ? `?familiaId=${form.familiaId}` : ""}`)
+      .then((r) => vigente && setSiguienteCodigo(r?.codigo ?? ""))
+      .catch(() => vigente && setSiguienteCodigo(""));
+    return () => {
+      vigente = false;
+    };
+  }, [articulo, form.familiaId]);
   useEffect(() => {
     lista<FamiliaArticulo>("/familias").then(setFamilias);
     lista<Opcion>("/proveedores?incluirInactivos=true").then(setProveedores);
@@ -131,14 +139,24 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   // Un artículo nuevo sin IVA elegido toma el de su familia o, sin él, el general de la empresa.
   const familia = familias.find((f) => f.id === form.familiaId);
   const contables = useCuentasContables({ recurso: "productos", id, copiaDe: copiaDe?.id, familia, familiaGuardada: editando?.familiaId });
-  const ivaVenta = form.codigoIva || familia?.codigoIvaEfectivo || general;
-  const ivaPropuesto = editando ? undefined : familia?.codigoIvaEfectivo ? `El de la familia (${familia.codigoIvaEfectivo})` : `El general de la empresa (${general})`;
+  const deFamilia = familia?.efectivos;
+  const ivaVenta = form.codigoIva || deFamilia?.codigoIva || general;
+  const ivaPropuesto = editando ? undefined : deFamilia?.codigoIva ? `El de la familia (${deFamilia.codigoIva})` : `El general de la empresa (${general})`;
   const porcentajeIva = impuestos.find((i) => i.codigo === ivaVenta)?.porcentaje ?? editando?.porcentajeIva ?? 21;
   const venta = numeroDeTexto(form.precioUnitario);
   const coste = numeroDeTexto(form.precioCompra) ?? 0;
   const pvp = conIva(venta, porcentajeIva);
   const margenVenta = margen(venta, coste);
   const esServicio = form.clase === "Servicio";
+
+  /** Un artículo nuevo toma lo que fija su familia; a uno que ya existe se le propone. */
+  function elegirFamilia(familiaId: string) {
+    const nueva = familias.find((f) => f.id === familiaId)?.efectivos;
+    const unidad = maestroUnidades?.find((u) => u.porDefecto)?.codigo ?? "";
+    setForm((f) => (editando ? { ...f, familiaId } : conFamilia(f, familiaId, deFamilia, nueva, unidad)));
+  }
+  const diferencias = editando && form.familiaId && form.familiaId !== (editando.familiaId ?? "") ? diferenciasConFamilia(form, deFamilia, proveedores) : [];
+  const precioObjetivo = deFamilia?.margenObjetivo && coste > 0 ? precioConMargen(coste, deFamilia.margenObjetivo) : null;
 
   /** Escribir el PVP con IVA calcula el precio sin IVA. */
   function setPvp(texto: string) {
@@ -178,7 +196,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
         const { stockInicial: _, ...cambios } = datos;
         guardado = await api.put<Articulo>(`/productos/${editando.id}`, cambios);
       } else {
-        guardado = await api.post<Articulo>("/productos", datos);
+        // Lo de la familia ya está puesto en la ficha: lo que se ha quitado no tiene que volver.
+        guardado = await api.post<Articulo>("/productos", { ...datos, heredarDeFamilia: false });
       }
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
@@ -264,8 +283,16 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               </select>
             </Campo>
             <Campo etiqueta="Familia" id="ar_familia" ancho={3}>
-              <SelectorMaestro id="ar_familia" valor={form.familiaId} opciones={opcionesFamilia} onCambio={(v) => set("familiaId", v)} vacioTexto="Sin familia" />
+              <SelectorMaestro id="ar_familia" valor={form.familiaId} opciones={opcionesFamilia} onCambio={elegirFamilia} vacioTexto="Sin familia" />
             </Campo>
+            {diferencias.length > 0 && (
+              <p className="aviso nota-fila" role="note">
+                <span>{familia?.nombre} lleva {diferencias.map((d) => `${d.nombre.toLowerCase()}: ${d.texto}`).join("; ")}.</span>
+                <button type="button" className="btn small secondary" onClick={() => setForm((f) => diferencias.reduce((x, d) => ({ ...x, ...d.cambio }), f))}>
+                  Poner lo de la familia
+                </button>
+              </p>
+            )}
             {(actividades.length > 0 || form.actividadNegocioId) && (
               <Campo etiqueta="Actividad de negocio" id="ar_actividad" ancho={6}>
                 <SelectorMaestro id="ar_actividad" valor={form.actividadNegocioId} opciones={actividades} onCambio={(v) => set("actividadNegocioId", v)}
@@ -338,6 +365,19 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               <span className={`cifra-valor${margenVenta !== null && margenVenta < 0 ? " neg" : ""}`}>{margenVenta === null ? "—" : `${margenVenta.toLocaleString("es-ES")} %`}</span>
               <span className="cifra-detalle">{venta ? `${eurPrecio((venta ?? 0) - coste)} por ${form.unidad || "ud"}` : "Sin precio de venta"}</span>
             </div>
+            {!!deFamilia?.margenObjetivo && (
+              <div className="cifra-riesgo">
+                <span className="cifra-titulo">Margen objetivo de {familia?.nombre}</span>
+                <span className="cifra-valor">{deFamilia.margenObjetivo.toLocaleString("es-ES")} %</span>
+                <span className="cifra-detalle">
+                  {precioObjetivo === null ? "Pon el precio de compra para calcular el de venta" : precioObjetivo === venta ? "Es el precio que tiene" : (
+                    <button type="button" className="btn small secondary" onClick={() => set("precioUnitario", String(precioObjetivo).replace(".", ","))}>
+                      Vender a {eurPrecio(precioObjetivo)}
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
             {(form.unidadVenta || form.unidadCompra) && (
               <div className="cifra-riesgo">
                 <span className="cifra-titulo">Por envase</span>

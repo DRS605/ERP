@@ -2564,91 +2564,23 @@
         vacio:["articulos","Sin artículos todavía","Crea productos o servicios con su código para reutilizarlos al facturar.",`<button class="btn small" onclick="modalProducto()">+ Nuevo artículo</button>`],
       });
     }
-    let _cacheFamilias=[];
+    // Familias en árbol, con lo que fija cada una para sus artículos nuevos. Su ficha es la de React.
     async function vFamilias() {
       view('<div class="muted">Cargando…</div>');
-      const fams=await api("/familias"); _cacheFamilias=fams;
+      const fams=await api("/familias");
       // Filas jerárquicas: la ruta ya viene calculada; sangramos por nivel para que se lea el árbol.
       const filas=fams.map(f=>{
         const sangria=f.nivel>0?`<span class="muted">${'&nbsp;&nbsp;&nbsp;&nbsp;'.repeat(f.nivel)}└ </span>`:'';
-        const estado=f.activo?'':' <span class="pill neg" style="font-size:10px">inactiva</span>';
-        return `<tr data-b="${(f.rutaCompleta||f.nombre).toLowerCase()}"><td>${sangria}<strong>${f.nombre}</strong>${estado}</td><td class="muted mono">${f.codigo||"—"}</td><td class="muted">${f.rutaCompleta}</td><td class="right" style="white-space:nowrap"><button class="btn small secondary" onclick="modalFamilia('${f.id}')">Editar</button> <button class="btn small ghost" onclick="borrarFamilia('${f.id}')" title="Eliminar">Eliminar</button></td></tr>`;
+        const e=f.efectivos||{};
+        return `<tr style="cursor:pointer" onclick="modalFamilia('${f.id}')"><td>${sangria}<strong>${cpEscapar(f.nombre)}</strong>${f.activo?'':' <span class="pill neg">De baja</span>'}</td><td class="muted mono">${cpEscapar(f.codigo||"—")}</td><td class="mono muted">${cpEscapar(e.prefijoArticulos||"—")}</td><td class="muted">${cpEscapar(e.codigoIva||"—")}</td><td class="muted">${cpEscapar(e.unidad||"—")}</td><td class="num">${e.margenObjetivo==null?"—":Number(e.margenObjetivo).toLocaleString("es-ES")+" %"}</td><td class="num">${f.articulos||"—"}</td><td class="right" style="white-space:nowrap">${f.activo?`<button class="btn small secondary" onclick="event.stopPropagation();modalFamilia(null,'${f.id}')">+ Subfamilia</button> `:""}<button class="btn small ghost" onclick="event.stopPropagation();modalFamilia('${f.id}')">Abrir</button></td></tr>`;
       }).join("");
-      const acciones=`<div style="display:flex;gap:10px;align-items:center"><input id="famBuscar" placeholder="Buscar" style="max-width:220px;padding:8px 12px" oninput="filtrarFamilias()"/><button class="btn small" onclick="modalFamilia()">+ Nueva familia</button></div>`;
+      const acciones=`<button class="btn small" onclick="modalFamilia()">+ Nueva familia</button>`;
       const cuerpo=fams.length
-        ? `<table><thead><tr><th>Familia</th><th>Código</th><th>Ruta completa</th><th></th></tr></thead><tbody id="famBody">${filas}</tbody></table>`
+        ? `<table><thead><tr><th>Familia</th><th>Código</th><th>Prefijo</th><th>IVA</th><th>Unidad</th><th class="num">Margen objetivo</th><th class="num">Artículos</th><th></th></tr></thead><tbody id="famBody">${filas}</tbody></table>`
         : vacio("productos","Sin familias todavía","Crea familias y subfamilias para clasificar tus artículos (p. ej. Alimentación → Bebidas → Refrescos).",`<button class="btn small" onclick="modalFamilia()">+ Nueva familia</button>`);
       view(panel("",cuerpo,acciones));
     }
-    function filtrarFamilias(){ const q=document.getElementById("famBuscar").value.toLowerCase().trim();
-      document.querySelectorAll("#famBody tr").forEach(tr=>{ tr.style.display=tr.dataset.b.includes(q)?"":"none"; }); }
-    // Lo que recibe la familia si no fija su IVA: el de la familia de la que cuelga o, sin ella, el general de la empresa.
-    function faIvaHeredado(){ const p=_cacheFamilias.find(x=>x.id===val("fa_padre")); const nom=c=>`El de ${p.nombre} (${c})`;
-      document.getElementById("fa_iva").options[0].textContent=p&&p.codigoIvaEfectivo?nom(p.codigoIvaEfectivo):`El general de la empresa (${ivaGeneral()})`;
-      document.getElementById("fa_ivac").options[0].textContent=p&&p.codigoIvaCompraEfectivo?nom(p.codigoIvaCompraEfectivo):"El mismo que el de venta"; }
-    // Cuentas contables de la familia en esta empresa: la general de cada operación. Las que van por tipo de cliente o
-    // proveedor se conservan y se cambian en la ficha de la familia de la nueva interfaz.
-    const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"],["Existencias","Cuenta de existencias","3"],["VariacionExistencias","Cuenta de variación de existencias","61"],["Consumo","Cuenta de consumo interno","6"]];
-    const FAM_LISTAS={"7":["7"],"632":["6","3","2"],"3":["30","31","32","33","34","35","36"],"61":["61","71"],"6":["60","62","64","65","67"]};
-    let _famCuentas=null, _famCentro="";
-    async function famCuentasCargar(id){ _famCuentas=null; _famCentro=""; const el=document.getElementById("fa_cuentas"); if(!el) return;
-      let r={cuentas:[],heredadas:[]}, plan=[];
-      try{ if(id) r=await api("/familias/"+id+"/cuentas"); plan=await api("/contabilidad/cuentas-articulo").catch(()=>[])||[]; await cargarCentros(); }
-      catch(e){ el.innerHTML=`<p style="color:var(--neg);margin:0 0 8px">No se han podido leer las cuentas: ${cpEscapar(e.message)}</p>`; return; }
-      if(!Array.isArray(r&&r.cuentas)||document.getElementById("fa_cuentas")!==el) return;
-      _famCuentas=r.cuentas; _famCentro=r.centroCosteId||"";
-      const campos=FAM_USOS.map(([uso,label,grupos])=>{ const c=r.cuentas.find(x=>x.uso===uso&&!x.tipoTercero), h=(r.heredadas||[]).find(x=>x.uso===uso&&!x.tipoTercero);
-        return `<div><label for="fa_cta_${uso}">${label}</label><input id="fa_cta_${uso}" class="mono" inputmode="numeric" maxlength="12" list="fa_ctas_${grupos}" value="${cpEscapar(c?c.cuenta:"")}"/>${h?`<div style="font-size:12px;margin-top:3px">Vacía: la ${cpEscapar(h.cuenta)} de ${cpEscapar(h.origen)}</div>`:""}</div>`; });
-      const listas=Object.entries(FAM_LISTAS).map(([g,ini])=>`<datalist id="fa_ctas_${g}">${plan.filter(c=>ini.some(i=>c.codigo.startsWith(i))).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre)}</option>`).join("")}</datalist>`).join("");
-      const porTipo=r.cuentas.filter(c=>c.tipoTercero).map(c=>`${cpEscapar(FAM_USOS.find(u=>u[0]===c.uso)[1].replace("Cuenta de ",""))} a ${cpEscapar(c.tipoTercero)}: ${cpEscapar(c.cuenta)}`);
-      // Su centro de coste por defecto: a él va la parte de sus artículos en las facturas y gastos que no indican otro.
-      const propio=r.centroCoste, heredado=r.centroHeredado, falta=propio&&!_cacheCentros.some(c=>c.id===propio.id);
-      const centro=(_cacheCentros.length||propio||heredado)?`<label for="fa_centro">Centro de coste por defecto</label><select id="fa_centro" data-nocombo><option value="">${heredado?`El de ${cpEscapar(heredado.origen)} (${cpEscapar(heredado.texto)})`:"Ninguno"}</option>${falta?`<option value="${propio.id}">${cpEscapar(propio.texto)}${propio.activo?"":" (inactivo)"}</option>`:""}${_cacheCentros.map(c=>`<option value="${c.id}">${cpEscapar(c.codigo+" · "+c.nombre)}</option>`).join("")}</select>`:"";
-      el.innerHTML=`${listas}${[0,2,4,6].map(i=>`<div class="grid2">${campos.slice(i,i+2).join("")}</div>`).join("")}${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}${centro}`;
-      if(centro) document.getElementById("fa_centro").value=_famCentro; }
-    async function famCuentasGuardar(id){ if(!id||!_famCuentas||!document.getElementById("fa_cta_Ventas")) return;
-      const cuentas=[...FAM_USOS.filter(([uso])=>val("fa_cta_"+uso).trim()).map(([uso])=>({uso,tipoTercero:null,cuenta:val("fa_cta_"+uso).trim()})), ..._famCuentas.filter(c=>c.tipoTercero)];
-      const firma=l=>JSON.stringify(l.map(c=>c.uso+"|"+(c.tipoTercero||"")+"|"+c.cuenta).sort());
-      const sel=document.getElementById("fa_centro"), cuerpo={};
-      if(firma(cuentas)!==firma(_famCuentas)) cuerpo.cuentas=cuentas;
-      if(sel&&sel.value!==_famCentro) cuerpo.centroCosteId=sel.value||null;
-      if(Object.keys(cuerpo).length) await api("/familias/"+id+"/cuentas",{method:"PUT",body:JSON.stringify(cuerpo)}); }
-    async function modalFamilia(id){
-      await cargarImpuestos();
-      const f=id?_cacheFamilias.find(x=>x.id===id):null;
-      // Opciones de padre: todas menos la propia familia (evitar el ciclo directo en la UI).
-      const padreOpts=`<option value="">— Ninguna (familia raíz) —</option>`+_cacheFamilias.filter(x=>!f||x.id!==f.id).map(x=>`<option value="${x.id}">${'  '.repeat(x.nivel)}${x.nombre}</option>`).join("");
-      abrir(f?"Editar familia":"Nueva familia",
-        `<label>Nombre</label><input id="fa_nombre"/>
-         <div class="grid2"><div><label>Código</label><input id="fa_codigo"/></div><div><label>Familia padre</label><select id="fa_padre" onchange="faIvaHeredado()">${padreOpts}</select></div></div>
-         ${f?`<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="fa_activo" type="checkbox" style="width:auto" checked/> Familia activa</label>`:''}
-         <details style="margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:10px 12px">
-           <summary style="cursor:pointer;font-weight:600;font-size:13px">Contabilización e IVA por defecto</summary>
-           <div style="margin-top:10px">
-             <div id="fa_cuentas"></div>
-             <div class="grid2"><div><label>IVA de venta</label><select id="fa_iva" data-nocombo><option value=""></option>${ivaOpts(f&&f.codigoIvaDefecto,"venta")}</select></div><div><label>IVA de compra</label><select id="fa_ivac" data-nocombo><option value=""></option>${ivaOpts(f&&f.codigoIvaCompraDefecto,"compra")}</select></div></div>
-             <div class="grid2"><div><label>Margen objetivo (%)</label><input id="fa_margen" type="number" step="0.01"/></div><div></div></div>
-           </div>
-         </details>
-         <p class="muted" style="font-size:12px;margin:10px 0 0">Elige una familia padre para crear una <strong>subfamilia</strong>. Una familia no puede colgar de una de sus propias subfamilias.</p><div id="fa_cp"></div>`,
-        async()=>{
-          const b=JSON.stringify({nombre:val("fa_nombre"),codigo:val("fa_codigo")||null,padreId:val("fa_padre")||null,activo:f?document.getElementById("fa_activo").checked:true,codigoIvaDefecto:val("fa_iva")||null,codigoIvaCompraDefecto:val("fa_ivac")||null,margenObjetivo:Number(val("fa_margen"))||null});
-          const g=await api("/familias"+(f?"/"+f.id:""),{method:f?"PUT":"POST",body:b});
-          await famCuentasGuardar(f?f.id:(g&&g.id));
-          await cpGuardar("familia", f?f.id:(g&&g.id), "cpfam");
-          toast(f?"Familia actualizada.":"Familia creada.","ok"); vFamilias();
-        });
-      if(f){ rellenar({fa_nombre:f.nombre,fa_codigo:f.codigo,fa_padre:f.padreId,fa_iva:f.codigoIvaDefecto||"",fa_ivac:f.codigoIvaCompraDefecto||"",fa_margen:f.margenObjetivo??""}); if(document.getElementById("fa_activo")) document.getElementById("fa_activo").checked=f.activo; }
-      faIvaHeredado();
-      famCuentasCargar(f?f.id:null);
-      cpCargar("familia", f?f.id:null, "fa_cp", "cpfam"); cpEstandarMarcar("familia");
-    }
-    async function borrarFamilia(id){
-      const f=_cacheFamilias.find(x=>x.id===id);
-      if(!confirm(`¿Eliminar la familia «${f?f.nombre:''}»?\n\nSolo se puede si no tiene subfamilias ni artículos.`)) return;
-      try{ await api(`/familias/${id}`,{method:"DELETE"}); toast("Familia eliminada.","ok"); vFamilias(); }
-      catch(e){ toast(e.message||"No se pudo eliminar.","err"); }
-    }
+    function modalFamilia(id,padre){ abrirFichaReact("familia", id||null, {padre}); }
 
     const _pillPago = e => ({Pagado:"ok",Parcial:"part",Pendiente:"wait",Anulado:"neg","Pendiente aprob.":"wait"}[e]||"");
     /** Plazos de un gasto (los guardados o, si no tiene, uno por el total en su vencimiento). */
@@ -6707,7 +6639,7 @@
     async function cpEstandarToggle(entidad,clave,obligatorio){ try{ await api("/personalizacion/estandar",{method:"PUT",body:JSON.stringify({entidad,clave,obligatorio})}); toast(obligatorio?"Campo marcado como obligatorio.":"Campo ya no es obligatorio.","ok"); }catch(e){ toast(e.message,"err"); } }
     // Mapa clave de campo de serie → id del input en cada ficha clásica (para marcar el obligatorio con *).
     // Cliente y proveedor no están: su ficha es la React, que marca sus obligatorios ella misma.
-    const CP_ESTANDAR_MAP={sujeto:{identificador:"su_ident"},articulo:{referencia:"p_ref",familia:"p_familiaId",proveedor:"p_prov",codigo_barras:"p_ean"},familia:{codigo:"fa_codigo",iva_defecto:"fa_iva"}};
+    const CP_ESTANDAR_MAP={sujeto:{identificador:"su_ident"},articulo:{referencia:"p_ref",familia:"p_familiaId",proveedor:"p_prov",codigo_barras:"p_ean"}};
     async function cpEstandarMarcar(entidad){
       const map=CP_ESTANDAR_MAP[entidad]; if(!map) return;
       let campos=[]; try{ campos=await api(`/personalizacion/estandar?entidad=${entidad}`); }catch(e){ return; }
@@ -6967,8 +6899,8 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":"Ficha del proveedor";
-      const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"",
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="familia"?"Ficha de la familia":"Ficha del proveedor";
+      const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
       const f={fr, previa, cambio:false, entidad};
@@ -6991,7 +6923,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

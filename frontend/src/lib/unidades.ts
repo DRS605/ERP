@@ -44,6 +44,8 @@ export interface ArticuloConUnidad {
 export interface UsoUnidad {
   total: number;
   articulos: ArticuloConUnidad[];
+  /** Familias que la proponen a sus artículos nuevos. */
+  familias?: string[];
 }
 
 /** Magnitudes, con la unidad en la que se da la equivalencia (vacía si no tiene sentido darla). */

@@ -49,6 +49,9 @@ public static class CamposEstandarCatalogo
             [
                 new("codigo", "Código"),
                 new("iva_defecto", "IVA por defecto"),
+                new("proveedor", "Proveedor habitual"),
+                new("margen", "Margen objetivo"),
+                new("prefijo", "Prefijo de los artículos"),
             ],
         };
 

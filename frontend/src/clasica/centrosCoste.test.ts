@@ -1,4 +1,4 @@
-// A3c2b en la interfaz clásica: el centro de coste por defecto de la familia, el que propone un consumo, a qué centros va una
+// A3c2b en la interfaz clásica: el centro de coste que propone un consumo, a qué centros va una
 // factura y los consumos en los informes por centro.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cargarInterfazClasica, type InterfazClasica } from "../test/interfazClasica";
@@ -17,20 +17,6 @@ describe("Interfaz clásica: centros de coste", () => {
     ui.responder("/centros-coste", { cuerpo: CENTROS });
   });
   afterEach(() => ui.cerrar());
-
-  it("la familia enseña el que hereda y guarda el suyo sin mandar las cuentas", async () => {
-    ui.responder("/contabilidad/cuentas-articulo", { cuerpo: [] });
-    ui.responder("/familias/f1/cuentas", { cuerpo: { cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "700" }], heredadas: [], centroCosteId: null, centroCoste: null, centroHeredado: { id: "c1", texto: "CC01 · Taller", activo: true, origen: "Bebidas" } } });
-    ui.doc.body.insertAdjacentHTML("beforeend", '<div id="fa_cuentas"></div>');
-    await ui.win.famCuentasCargar("f1");
-    expect(campo("fa_centro").selectedOptions[0].text).toBe("El de Bebidas (CC01 · Taller)");
-    await ui.win.famCuentasGuardar("f1");
-    expect(enviadas("PUT", "/familias/f1/cuentas")).toEqual([]);
-    campo("fa_centro").value = "c2";
-    await ui.win.famCuentasGuardar("f1");
-    expect(enviadas("PUT", "/familias/f1/cuentas")).toEqual([{ centroCosteId: "c2" }]);
-    expect(ui.errores).toEqual([]);
-  });
 
   it("el consumo propone el centro del artículo, y elegir «Sin centro» lo dice al registrar", async () => {
     ui.responder("/inventario/almacenes", { cuerpo: [{ id: "a1", codigo: "GEN", nombre: "General" }] });

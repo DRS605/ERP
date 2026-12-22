@@ -90,8 +90,8 @@ se guardan las desviaciones (un campo marcado obligatorio); lo que no tiene regl
 - **Catálogo** (en código, `CamposEstandarCatalogo`): los campos de serie que cada entidad permite
   exigir. No incluye los que ya son obligatorios de fábrica (el nombre, el IVA del artículo…). De
   serie: cliente/proveedor (NIF, email, tipo, forma de pago, IBAN), sujeto (identificador), artículo
-  (código/EAN, familia, proveedor habitual, código de barras) y familia (código, cuenta de ventas,
-  cuenta de compras, IVA por defecto).
+  (código/EAN, familia, proveedor habitual, código de barras) y familia (código, IVA por
+  defecto, proveedor habitual, margen objetivo y prefijo del código).
 - **Validación en servidor**: los endpoints de alta/edición de cada maestra consultan
   `ValidarCamposEstandar` antes de guardar; si falta un obligatorio, devuelven `400` con
   `campo_estandar.obligatorio` y **no** se persiste nada. La obligatoriedad de los campos *nuevos* se

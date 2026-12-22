@@ -1,3 +1,4 @@
+import type { ValoresFamilia } from "./familias";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
@@ -128,10 +129,8 @@ export interface FamiliaArticulo {
   id: string;
   nombre: string;
   rutaCompleta: string;
-  codigoIvaDefecto: string | null;
-  /** Los que recibe un artículo nuevo: los suyos o los de la familia de la que cuelga. */
-  codigoIvaEfectivo?: string | null;
-  codigoIvaCompraEfectivo?: string | null;
+  /** Lo que recibe un artículo nuevo: lo suyo o lo de la familia de la que cuelga. */
+  efectivos?: ValoresFamilia;
   activo?: boolean;
 }
 

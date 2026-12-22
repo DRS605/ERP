@@ -3,13 +3,21 @@
 // (y queda en el historial), y al cambiar la dirección (atrás/adelante, un enlace, una pestaña de trabajo, Ctrl K)
 // abre o cierra la ficha. Las pantallas siguen funcionando sueltas, sin router (pruebas): allí no hace nada.
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { UNSAFE_LocationContext, useInRouterContext, useLocation, useNavigate, useParams } from "react-router-dom";
+import { UNSAFE_LocationContext, UNSAFE_NavigationContext, useInRouterContext, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { FichaComoPagina } from "../components/Ficha";
 
 /** Parámetros de la consulta de la dirección actual; vacíos fuera de un router. */
 export function useConsulta(): URLSearchParams {
   const contexto = useContext(UNSAFE_LocationContext) as { location?: { search?: string } } | null;
   return new URLSearchParams(contexto?.location?.search ?? "");
+}
+
+/** Lleva a otra pantalla («/productos/{id}»); undefined fuera de un router (pruebas), donde no hay a dónde ir. */
+export function useIr(): ((ruta: string) => void) | undefined {
+  const contexto = useContext(UNSAFE_NavigationContext) as { basename: string; navigator: { push: (ruta: string) => void } } | null;
+  if (!contexto) return undefined;
+  const base = contexto.basename.replace(/\/$/, "");
+  return (ruta) => contexto.navigator.push(base + ruta);
 }
 
 interface Props {

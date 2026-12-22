@@ -58,47 +58,23 @@ describe("Interfaz clásica: tipos de IVA de la empresa", () => {
     expect(texto("f_total")).toContain("Recargo 5,20");
   });
 
-  it("la familia elige IVA de venta y de compra del catálogo y dice qué hereda", async () => {
-    ui.responder("/familias", (p) => (p.metodo === "POST" ? { estado: 201, cuerpo: { id: "f9" } } : {
-      cuerpo: [{ id: "f1", nombre: "Fruta", codigo: "FRU", nivel: 0, rutaCompleta: "Fruta", activo: true, padreId: null, codigoIvaDefecto: "IGIC3", codigoIvaEfectivo: "IGIC3", codigoIvaCompraEfectivo: null }],
-    }));
+  it("las familias enseñan lo que reciben sus artículos y se abren, o se crea una subfamilia, en la ficha React", async () => {
+    const nada = { codigoIva: null, prefijoArticulos: null, unidad: null, margenObjetivo: null };
+    ui.responder("/familias", { cuerpo: [
+      { id: "f1", nombre: "Fruta <fresca>", codigo: "FRU", nivel: 0, rutaCompleta: "Fruta", activo: true, padreId: null, articulos: 3, efectivos: { ...nada, codigoIva: "IGIC3", prefijoArticulos: "FR-", unidad: "kg", margenObjetivo: 27.5 } },
+      { id: "f2", nombre: "Cítricos", codigo: "CIT", nivel: 1, rutaCompleta: "Fruta > Cítricos", activo: false, padreId: "f1", articulos: 0, efectivos: { ...nada, codigoIva: "IGIC3" } },
+    ] });
     await ui.win.vFamilias();
-    await ui.win.modalFamilia();
-    await ui.esperar();
-    expect(campo("fa_iva").options[0].text).toBe("El general de la empresa (IGIC7)");
-    expect(codigos(campo("fa_ivac"))).toEqual(["", "IGIC7", "IGIC3", "IVA21", "IMPORT21"]);
-    campo("fa_padre").value = "f1";
-    campo("fa_padre").dispatchEvent(new ui.win.Event("change", { bubbles: true }));
-    expect(campo("fa_iva").options[0].text).toBe("El de Fruta (IGIC3)");
-    expect(campo("fa_ivac").options[0].text).toBe("El mismo que el de venta");
-    campo("fa_nombre").value = "Plátano";
-    campo("fa_ivac").value = "IGIC7";
-    (ui.doc.getElementById("modalOk") as HTMLButtonElement).click();
-    await ui.esperar();
-    expect(ui.peticiones.find((p) => p.metodo === "POST" && p.url === "/familias")?.cuerpo).toMatchObject({ nombre: "Plátano", padreId: "f1", codigoIvaDefecto: null, codigoIvaCompraDefecto: "IGIC7" });
-  });
-
-  it("la familia cambia sus cuentas en la empresa y conserva las que van por tipo de cliente", async () => {
-    ui.responder("/familias", { cuerpo: [{ id: "f2", nombre: "Miel", codigo: "MIE", nivel: 0, rutaCompleta: "Miel", activo: true, padreId: null }] });
-    ui.responder("/familias/f2", { cuerpo: { id: "f2" } });
-    ui.responder("/contabilidad/cuentas-articulo", { cuerpo: [{ codigo: "700", nombre: "Ventas de mercaderías", enPlan: true }, { codigo: "600", nombre: "Compras de mercaderías", enPlan: true }] });
-    const exportacion = { uso: "Ventas", tipoTercero: "Exportación", cuenta: "70020" };
-    ui.responder("/familias/f2/cuentas", (p) => ({ cuerpo: { cuentas: p.metodo === "PUT" ? [] : [{ uso: "Ventas", tipoTercero: null, cuenta: "70010" }, exportacion], heredadas: [{ uso: "Compras", tipoTercero: null, cuenta: "60010", origen: "Alimentación" }] } }));
-    await ui.win.vFamilias();
-    await ui.win.modalFamilia("f2");
-    await ui.esperar();
-    const cuentas = ui.doc.getElementById("fa_cuentas") as HTMLElement;
-    const cuenta = (uso: string) => ui.doc.getElementById(`fa_cta_${uso}`) as HTMLInputElement;
-    expect(cuenta("Ventas").value).toBe("70010");
-    expect(cuentas.textContent).toContain("Vacía: la 60010 de Alimentación");
-    expect(cuentas.textContent).toContain("Por tipo de tercero: ventas a Exportación: 70020.");
-    expect([...ui.doc.querySelectorAll("#fa_ctas_632 option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["600"]);
-    cuenta("DevolucionVentas").value = "708";
-    (ui.doc.getElementById("modalOk") as HTMLButtonElement).click();
-    await ui.esperar();
-    expect(ui.peticiones.find((p) => p.metodo === "PUT" && p.url === "/familias/f2/cuentas")?.cuerpo).toEqual({
-      cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "70010" }, { uso: "DevolucionVentas", tipoTercero: null, cuenta: "708" }, exportacion],
-    });
+    const filas = [...ui.doc.querySelectorAll("#famBody tr")].map((f) => [...f.querySelectorAll("td")].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim()));
+    expect(filas[0]).toEqual(["Fruta <fresca>", "FRU", "FR-", "IGIC3", "kg", "27,5 %", "3", "+ Subfamilia Abrir"]);
+    expect(filas[1]).toEqual(["└ Cítricos De baja", "CIT", "—", "IGIC3", "—", "—", "—", "Abrir"]);
+    const marco = () => { const m = ui.doc.querySelector("iframe.ficha-react") as HTMLIFrameElement; return [m.getAttribute("src"), m.title]; };
+    (ui.doc.querySelector("#famBody tr") as HTMLElement).click();
+    expect(marco()).toEqual(["/app/ficha/familia/f1", "Ficha de la familia"]);
+    ui.win.cerrarFichaReact();
+    (ui.doc.querySelector("#famBody button") as HTMLElement).click();
+    expect(marco()).toEqual(["/app/ficha/familia/nuevo?padre=f1", "Ficha de la familia"]);
+    expect(ui.errores).toEqual([]);
   });
 
   it("el resumen trimestral enseña el IGIC aparte del 303", () => {

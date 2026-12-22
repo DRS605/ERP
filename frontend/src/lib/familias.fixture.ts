@@ -1,0 +1,18 @@
+import type { Familia, ValoresFamilia } from "./familias";
+
+export const SIN_VALORES: ValoresFamilia = {
+  codigoIva: null, codigoIvaCompra: null, proveedorHabitualId: null, margenObjetivo: null, prefijoArticulos: null, clase: null, unidad: null, controlarStock: null,
+  seguimiento: null, seVende: null, seCompra: null, codigoIntrastat: null, paisOrigen: null,
+};
+
+/** Una familia como la da la API, con lo que se indique; `efectivos` se completa con lo suyo. */
+export function familiaDePrueba(datos: Partial<Familia> & { id: string; nombre: string }): Familia {
+  const f: Familia = {
+    codigo: null, padreId: null, activo: true, rutaCompleta: datos.nombre, nivel: 0, efectivos: SIN_VALORES, observaciones: null, codigoIvaDefecto: null, codigoIvaCompraDefecto: null,
+    proveedorHabitualId: null, margenObjetivo: null, prefijoArticulos: null, clase: null, unidad: null, controlarStock: null, seguimiento: null, seVende: null, seCompra: null,
+    codigoIntrastat: null, paisOrigen: null, articulos: 0, ...datos,
+  };
+  const { codigoIvaDefecto: codigoIva, codigoIvaCompraDefecto: codigoIvaCompra, proveedorHabitualId, margenObjetivo, prefijoArticulos, clase, unidad, controlarStock, seguimiento, seVende, seCompra, codigoIntrastat, paisOrigen } = f;
+  const suyos = { codigoIva, codigoIvaCompra, proveedorHabitualId, margenObjetivo, prefijoArticulos, clase, unidad, controlarStock, seguimiento, seVende, seCompra, codigoIntrastat, paisOrigen };
+  return { ...f, efectivos: datos.efectivos ?? suyos };
+}

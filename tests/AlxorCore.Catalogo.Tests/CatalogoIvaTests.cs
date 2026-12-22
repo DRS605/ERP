@@ -106,23 +106,16 @@ public sealed class CatalogoIvaTests
         public Task<string> GeneralAsync(CancellationToken ct = default) => Task.FromResult(general);
     }
 
-    private sealed class FamiliasFalsas(FamiliaDto familia) : IConsultaFamilias
-    {
-        public Task<FamiliaDto?> ObtenerAsync(Guid familiaId, CancellationToken ct = default) => Task.FromResult(familiaId == familia.Id ? familia : null);
-    }
+    private static ValoresFamilia Familia(string? venta, string? compra) => new(venta, compra);
 
-    private static FamiliaDto Familia(string? venta, string? compra) =>
-        new(Guid.NewGuid(), "Fruta", "FRU", null, true, "Fruta", 0, CodigoIvaEfectivo: venta, CodigoIvaCompraEfectivo: compra);
-
-    private static DatosProducto Datos(FamiliaDto familia, string? venta = null, string? compra = null) =>
-        new("Pera", 1m, CodigoIva: venta, FamiliaId: familia.Id, CodigoIvaCompra: compra);
+    private static DatosProducto Datos(string? venta = null, string? compra = null) => new("Pera", 1m, CodigoIva: venta, CodigoIvaCompra: compra);
 
     [Fact]
     public async Task Un_articulo_nuevo_sin_iva_toma_el_de_su_familia()
     {
         var familia = Familia("IVA4", "IVA10");
 
-        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(CatalogoIva.Estandar, "IVA21"), new FamiliasFalsas(familia), Datos(familia), null, default);
+        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(CatalogoIva.Estandar, "IVA21"), familia, Datos(), null, default);
 
         r.Valor.CodigoIva.Should().Be("IVA4");
         r.Valor.CodigoIvaCompra.Should().Be("IVA10");
@@ -133,7 +126,7 @@ public sealed class CatalogoIvaTests
     {
         var familia = Familia("IVA4", "IVA10");
 
-        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(CatalogoIva.Estandar, "IVA21"), new FamiliasFalsas(familia), Datos(familia, venta: "iva21"), null, default);
+        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(CatalogoIva.Estandar, "IVA21"), familia, Datos(venta: "iva21"), null, default);
 
         r.Valor.CodigoIva.Should().Be("IVA21");
         r.Valor.CodigoIvaCompra.Should().BeNull();
@@ -145,7 +138,7 @@ public sealed class CatalogoIvaTests
         // La familia es del grupo: la rellenó una empresa peninsular y el artículo lo crea la canaria.
         var familia = Familia("IVA4", null);
 
-        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(Canaria(), "IGIC7"), new FamiliasFalsas(familia), Datos(familia), null, default);
+        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(Canaria(), "IGIC7"), familia, Datos(), null, default);
 
         r.Valor.CodigoIva.Should().Be("IGIC7");
     }
@@ -156,7 +149,7 @@ public sealed class CatalogoIvaTests
         var familia = Familia("IVA4", "IVA10");
         var actual = Producto.Crear(Guid.NewGuid(), null, "Pera", TipoProducto.Bien, 1m, 0.5m, "IVA10", "kg", Reloj).Valor;
 
-        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(CatalogoIva.Estandar, "IVA21"), new FamiliasFalsas(familia), Datos(familia), actual, default);
+        var r = await FiscalidadArticulo.ResolverAsync(new CatalogoFalso(CatalogoIva.Estandar, "IVA21"), familia, Datos(), actual, default);
 
         r.Valor.CodigoIva.Should().Be("IVA10");
         r.Valor.CodigoIvaCompra.Should().BeNull();

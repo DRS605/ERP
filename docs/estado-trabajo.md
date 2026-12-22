@@ -1594,7 +1594,16 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   un pedido de compra ni al rectificar; en «Análisis por centro» de React, gastar de menos salía en rojo. Migraciones
   `CentroCosteArticulo`, `RepartoCentros` (Facturación y Gastos) y `CentroOrigenEnConsumo`. Ver `docs/modulos/centros-coste.md`.
 - Observado para Ventas y Compras: los pedidos y albaranes admiten centro de coste en la API, pero ninguna pantalla lo pide.
-- Siguiente: A4 familias · A5 proveedores · A6 tarifas ·
+- **A4a Familias completas** — código único con numeración, prefijo para el código de sus artículos, y clase, unidad, IVA,
+  proveedor, margen objetivo, usos, control de stock, trazabilidad, Intrastat y país para los nuevos, heredados de la familia de
+  la que cuelga. Ficha React con pestañas en las dos interfaces (retirado el modal clásico), baja con sus subfamilias, y dos
+  procesos sobre los artículos que ya tiene: ponerles los valores de la familia (viendo antes qué cambia) y pasarlos a otra. De
+  paso: las variantes no llevaban la familia ni la logística de su plantilla; filtrar por una familia no enseñaba los artículos
+  de sus subfamilias; un artículo de una familia de baja no se podía guardar; cambiar el nombre de una familia dejaba el antiguo
+  en los artículos y en las reglas de contabilización; se podía eliminar una familia con comisiones o reglas; un margen fuera
+  de rango se perdía sin avisar; la importación CSV no tenía familia. Migraciones `FamiliaCompleta` y `FuncionesFamilia`. Ver
+  `docs/modulos/catalogo.md`.
+- Siguiente: A4b características · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

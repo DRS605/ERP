@@ -23,7 +23,7 @@ export function FiscalArticulo({ form, onForm, impuestos, familia, nuevo, ivaVen
   const nombre = (codigo: string) => { const i = buscar(codigo); return i ? etiquetaImpuesto(i) : codigo; };
 
   // Sin IVA de compra: un artículo nuevo que toma el IVA de su familia toma también el de compra; si no, el de venta.
-  const compraFamilia = nuevo && !form.codigoIva ? familia?.codigoIvaCompraEfectivo : null;
+  const compraFamilia = nuevo && !form.codigoIva ? familia?.efectivos?.codigoIvaCompra : null;
   const compraDeducida = impuestoDeCompra(ivaVenta, impuestos)?.codigo;
   const ivaCompra = form.codigoIvaCompra || compraFamilia || compraDeducida;
   const vacioCompra = compraFamilia ? `El de la familia (${compraFamilia})` : compraDeducida ? `El de venta (${compraDeducida})` : "El del proveedor o el general";
@@ -32,8 +32,8 @@ export function FiscalArticulo({ form, onForm, impuestos, familia, nuevo, ivaVen
   const puedeRecargo = form.clase !== "Servicio" && !esIgic(ivaVenta);
   const recargo = puedeRecargo && !form.sinRecargo ? venta?.recargoEquivalencia ?? 0 : 0;
 
-  const otraVenta = !nuevo && familia?.codigoIvaEfectivo && familia.codigoIvaEfectivo !== form.codigoIva ? familia.codigoIvaEfectivo : null;
-  const otraCompra = !nuevo && familia?.codigoIvaCompraEfectivo && familia.codigoIvaCompraEfectivo !== (form.codigoIvaCompra || ivaCompra) ? familia.codigoIvaCompraEfectivo : null;
+  const otraVenta = !nuevo && familia?.efectivos?.codigoIva && familia.efectivos.codigoIva !== form.codigoIva ? familia.efectivos.codigoIva : null;
+  const otraCompra = !nuevo && familia?.efectivos?.codigoIvaCompra && familia.efectivos.codigoIvaCompra !== (form.codigoIvaCompra || ivaCompra) ? familia.efectivos.codigoIvaCompra : null;
 
   return (
     <>
@@ -57,7 +57,7 @@ export function FiscalArticulo({ form, onForm, impuestos, familia, nuevo, ivaVen
         <p className="aviso" role="note">
           La familia {familia?.nombre} lleva {[otraVenta && `${nombre(otraVenta)} en ventas`, otraCompra && `${nombre(otraCompra)} en compras`].filter(Boolean).join(" y ")}.{" "}
           <button className="btn small secondary" type="button"
-            onClick={() => set({ codigoIva: familia?.codigoIvaEfectivo || form.codigoIva, codigoIvaCompra: familia?.codigoIvaCompraEfectivo ?? form.codigoIvaCompra })}>
+            onClick={() => set({ codigoIva: familia?.efectivos?.codigoIva || form.codigoIva, codigoIvaCompra: familia?.efectivos?.codigoIvaCompra ?? form.codigoIvaCompra })}>
             Usar el IVA de la familia
           </button>
         </p>

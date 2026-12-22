@@ -83,23 +83,62 @@ familia padre (`PadreId`), lo que permite crear **subfamilias** con la profundid
 normalizado** que sustituye al antiguo texto libre del artículo: evita erratas («Servicios» vs
 «servicios») y da un vocabulario reutilizable.
 
-`Familia` { Nombre, **Codigo** (corto, opcional), **PadreId** (null = raíz), Activo }. Multiempresa
-(RLS por empresa). Invariantes: nombre obligatorio; una familia **no puede ser su propio padre** ni
-colgar de una de sus **descendientes** (se detecta el ciclo comparando ascendencias); no se puede
-**eliminar** una familia con subfamilias o con artículos (se protege el borrado; en su lugar se puede
-**desactivar**). El árbol se recorre en memoria para calcular la **ruta completa** («A › B › C») y el
-**nivel** de cada familia, y para servir el árbol anidado.
+Es del **grupo**: todas sus empresas comparten las familias. El **código** es obligatorio y único sin distinguir mayúsculas; si
+no se escribe, toma el siguiente número (`001`, `002`…). Una familia no puede colgar de sí misma ni de una de las suyas. El
+árbol se recorre en memoria para calcular la **ruta completa** («A > B > C») y el **nivel** de cada familia.
 
-El artículo se enlaza a una familia por `FamiliaId`. Para no romper las **reglas de contabilización**
-(que casan por *nombre* de familia), el texto `Producto.Familia` se mantiene **sincronizado** con el
-nombre de la familia enlazada; si el artículo no tiene familia enlazada, ese texto queda como valor
-libre (compatibilidad con importaciones antiguas). Al asignar una familia se valida que exista y esté
-activa.
+El artículo se enlaza a una familia por `FamiliaId`. El texto `Producto.Familia` y las **reglas de contabilización** llevan el
+nombre: al **cambiar el nombre** de la familia cambian también los dos, en todas las empresas del grupo (función
+`catalogo.renombrar_familia`). Un artículo de una familia de baja se sigue pudiendo guardar; uno nuevo no la admite.
 
-Endpoints: `GET /familias` (lista plana con ruta y nivel), `GET /familias/arbol` (árbol anidado),
-`POST /familias`, `PUT /familias/{id}` (renombrar, recolocar bajo otro padre, activar/desactivar) y
-`DELETE /familias/{id}` (solo hojas sin artículos). La gestión se hace desde **Artículos → Familias**;
-el formulario de artículo ofrece la familia en un desplegable jerárquico.
+#### Lo que reciben los artículos nuevos (A4a)
+
+Una familia fija lo que quiera de esto (`ValoresFamilia`); lo que deja vacío lo **hereda** de la familia más cercana de la que
+cuelga que lo tenga (`Efectivos`):
+
+| Valor | Efecto en un artículo nuevo |
+|---|---|
+| Prefijo del código | Sin código, toma el siguiente con ese prefijo: `LIB-0001`, `LIB-0002`… |
+| Clase, unidad, se vende, se compra | Los de la ficha |
+| Control de stock y trazabilidad | No se aplican a un servicio |
+| IVA de venta y de compra | Los del catálogo de la empresa que da el alta; si no tiene ese código, su general |
+| Proveedor habitual | Ha de ser un proveedor del grupo |
+| Margen objetivo (0 a menos de 100 %) | La ficha del artículo propone el precio de venta que lo da y avisa si no se llega |
+| Código Intrastat y país de origen | No se aplican a un servicio |
+
+Se aplican a lo que el alta **no trae**, venga de la ficha, de la API o de un fichero CSV (columna `familia`, por código, nombre
+o ruta). `heredarDeFamilia: false` en `POST /productos` guarda el artículo tal cual: la ficha React lo usa porque ya ha puesto
+los valores a la vista. Las **variantes** toman la familia, la logística y el IVA de su plantilla.
+
+Cambiar la familia **no cambia los artículos que ya tiene**. Para eso hay dos procesos, en la pestaña Artículos:
+
+- **Poner los valores de la familia** (`POST /familias/{id}/aplicar`): se eligen los valores y se ve qué cambia antes de
+  hacerlo. El IVA de compra, el proveedor, el código Intrastat y el país solo rellenan lo vacío, salvo con `sobrescribir`. Un
+  artículo con existencias en alguna empresa conserva su clase, su control de stock y su trazabilidad, y sale en la lista de
+  omitidos. La unidad no se cambia así: hay existencias, precios y documentos en ella.
+- **Pasar a otra familia** (`POST /familias/{id}/articulos`): los elegidos o todos los de una familia. Conservan sus datos.
+
+#### Baja y eliminación
+
+Dar de **baja** una familia da de baja también las que cuelgan de ella; al **reactivar** se elige si vuelven con ella, y hace
+falta que esté activa la de arriba. **Eliminar** solo es posible si nada la usa: subfamilias, artículos, comisiones de
+comerciales y reglas de contabilización (`familia.en_uso`, con el motivo).
+
+| Endpoint | Uso |
+|---|---|
+| `GET /familias` · `/familias/{id}` · `/familias/arbol` | Lista con ruta, nivel, valores propios, `efectivos` y nº de artículos; una; árbol anidado |
+| `POST /familias` · `PUT /familias/{id}` | Alta y cambio (solo se cambia lo que se manda) |
+| `POST /familias/{id}/baja` · `/reactivar?subfamilias=true` · `DELETE /familias/{id}` | Baja, vuelta y eliminación |
+| `POST /familias/{id}/aplicar` · `/familias/{id}/articulos` | Los dos procesos sobre sus artículos |
+| `GET /productos/siguiente-codigo?familiaId=` | El código que tomará un artículo nuevo de la familia |
+| `GET /productos/buscar?familiaId=&soloEsaFamilia=&sinFamilia=` | Incluye las subfamilias salvo `soloEsaFamilia`; `sinFamilia`, los que no tienen |
+
+La ficha React (`FichaFamilia`) es la única, también en la interfaz clásica (`/app/ficha/familia/{id|nuevo}[?padre={id}]`).
+Pestañas: Datos (con sus subfamilias), Artículos nuevos, Fiscal, Contabilidad, Artículos (margen de cada uno frente al objetivo)
+y Datos adicionales. Cada campo vacío dice qué hereda y de quién. Código, IVA, proveedor, margen y prefijo se pueden marcar como
+obligatorios en Personalización. Migraciones `FamiliaCompleta` (Catálogo) y `FuncionesFamilia` (Organización): la primera
+numera las familias sin código, separa los códigos repetidos, enlaza los artículos que solo tenían el nombre de una familia y
+quita los márgenes de 100 % o más. Tests: `FamiliaValoresDefectoTests` y `FamiliasCompletasTests`.
 
 ### Unidades de medida
 
@@ -358,18 +397,6 @@ duplicados ignorando mayúsculas) + activa. API `GET/POST/PUT/DELETE /caracteris
 esquema `catalogo`, tabla `caracteristica` (columna `valores` como `text[]`), migración
 `CatalogoCaracteristicas`. UI: panel **«Características»** en Datos maestros → Catálogo. Tests:
 unitarios de normalización e integración del CRUD y aislamiento por grupo.
-
-## IVA y margen por familia
-
-La familia gana valores por defecto **heredables** por sus artículos (todos opcionales):
-
-- **IVA de venta** e **IVA de compra** (del catálogo de la empresa). `CodigoIvaEfectivo` y `CodigoIvaCompraEfectivo` dan los
-  que toman sus artículos nuevos: los suyos o los de la familia más cercana de la que cuelga; las pantallas dicen de cuál.
-- **Margen objetivo** (%) informativo.
-
-Campos aditivos de `Familia` (se normalizan: IVA en mayúsculas, margen 0-100). Migración
-`FamiliaContabilizacion`. API: `PeticionFamilia`/`DatosFamilia`/`FamiliaDto` (mismo `POST`/`PUT`
-`/familias`). Tests: `FamiliaValoresDefectoTests` y `FamiliaValoresDefectoEndpointsTests`.
 
 ## Cuentas contables por empresa (A3b)
 

@@ -5,23 +5,30 @@ using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Catalogo.Aplicacion;
 
-/// <summary>Datos de un producto para crear o actualizar.</summary>
+/// <summary>
+/// Datos de un producto para crear o actualizar. Lo que se omite (null) al crear sale de su familia y, sin ella, del valor de
+/// siempre: servicio, sin control de stock ni lote, se vende y se compra; al actualizar, se queda como estaba.
+/// </summary>
+/// <param name="HeredarDeFamilia">
+/// False en un alta que ya trae resuelto lo de la familia (la ficha, que lo enseña y deja quitarlo): lo vacío se queda vacío.
+/// El IVA y el código se siguen proponiendo si faltan.
+/// </param>
 public sealed record DatosProducto(
     string Nombre,
     decimal PrecioUnitario,
     string? Referencia = null,
-    TipoProducto Tipo = TipoProducto.Servicio,
+    TipoProducto? Tipo = null,
     string? CodigoIva = null,
     string? Unidad = null,
     decimal PrecioCompra = 0m,
     Guid? ProveedorHabitualId = null,
-    bool ControlarStock = false,
+    bool? ControlarStock = null,
     decimal StockInicial = 0m,
     string? UnidadCompra = null,
     decimal FactorCompra = 1m,
     string? UnidadVenta = null,
     decimal FactorVenta = 1m,
-    SeguimientoArticulo Seguimiento = SeguimientoArticulo.Ninguno,
+    SeguimientoArticulo? Seguimiento = null,
     string? Familia = null,
     Guid? FamiliaId = null,
     Guid? ActividadNegocioId = null,
@@ -40,12 +47,13 @@ public sealed record DatosProducto(
     string? Descripcion = null,
     string? Alias = null,
     string? Observaciones = null,
-    bool SeVende = true,
-    bool SeCompra = true,
+    bool? SeVende = null,
+    bool? SeCompra = null,
     IReadOnlyList<DatosUnidadArticulo>? Unidades = null,
     IReadOnlyList<DatosCodigoBarras>? CodigosBarras = null,
     string? CodigoIvaCompra = null,
-    bool SinRecargo = false)
+    bool SinRecargo = false,
+    bool HeredarDeFamilia = true)
 {
     /// <summary>
     /// Todos los datos de una ficha tal como están, para cambiar solo alguno (<c>with { … }</c>) sin borrar los demás. El
@@ -117,26 +125,33 @@ public sealed class CrearProducto
     {
         ArgumentNullException.ThrowIfNull(datos);
 
-        var conUnidades = await _unidades.ResolverAsync(grupoId, datos, null, ct).ConfigureAwait(false);
+        var familia = await ResolverFamilia.BuscarAsync(_familias, datos, null, ct).ConfigureAwait(false);
+        if (familia.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(familia.Error);
+        }
+
+        var efectivos = familia.Valor?.Efectivos;
+        var conUnidades = await _unidades.ResolverAsync(grupoId, ResolverFamilia.Completar(datos, efectivos), null, ct).ConfigureAwait(false);
         if (conUnidades.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(conUnidades.Error);
         }
 
-        var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, _familias, conUnidades.Valor, null, ct).ConfigureAwait(false);
+        var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, efectivos, conUnidades.Valor, null, ct).ConfigureAwait(false);
         if (fiscal.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(fiscal.Error);
         }
 
         datos = fiscal.Valor;
-        var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, datos.Referencia, null, ct: ct).ConfigureAwait(false);
+        var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, datos.Referencia, null, prefijo: efectivos?.PrefijoArticulos, ct: ct).ConfigureAwait(false);
         if (codigo.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(codigo.Error);
         }
 
-        var producto = Producto.Crear(grupoId, codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento, datos.Unidades);
+        var producto = Producto.Crear(grupoId, codigo.Valor, datos.Nombre, datos.Tipo!.Value, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock!.Value, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento!.Value, datos.Unidades);
         if (producto.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(producto.Error);
@@ -148,12 +163,7 @@ public sealed class CrearProducto
             return Resultado.Fallo<ProductoDto>(identificacion.Error);
         }
 
-        var familia = await ResolverFamilia.AplicarAsync(_familias, producto.Valor, datos, ct).ConfigureAwait(false);
-        if (familia.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(familia.Error);
-        }
-
+        ResolverFamilia.Aplicar(producto.Valor, familia.Valor, datos.Familia);
         producto.Valor.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
         producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
         producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.Marca, datos.Fabricante);
@@ -176,7 +186,7 @@ public sealed class CrearProducto
 
         // El stock inicial entra en el libro de existencias una vez guardado el artículo.
         var stock = 0m;
-        if (datos.ControlarStock && datos.StockInicial > 0m)
+        if (producto.Valor.ControlarStock && datos.StockInicial > 0m)
         {
             var entrada = await _existencias.RegistrarAsync(empresaId, producto.Valor.Id, TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial", ct).ConfigureAwait(false);
             if (entrada.EsCorrecto)
@@ -221,13 +231,19 @@ public sealed class ActualizarProducto
             return Resultado.Fallo<ProductoDto>(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
         }
 
-        var conUnidades = await _unidades.ResolverAsync(producto.GrupoId, datos, producto, ct).ConfigureAwait(false);
+        var familia = await ResolverFamilia.BuscarAsync(_familias, datos, producto, ct).ConfigureAwait(false);
+        if (familia.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(familia.Error);
+        }
+
+        var conUnidades = await _unidades.ResolverAsync(producto.GrupoId, ResolverFamilia.Completar(datos, producto), producto, ct).ConfigureAwait(false);
         if (conUnidades.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(conUnidades.Error);
         }
 
-        var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, _familias, conUnidades.Valor, producto, ct).ConfigureAwait(false);
+        var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, null, conUnidades.Valor, producto, ct).ConfigureAwait(false);
         if (fiscal.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(fiscal.Error);
@@ -238,6 +254,8 @@ public sealed class ActualizarProducto
         var precioCompraAnterior = producto.PrecioCompra;
         var claseAnterior = producto.Clase;
         var tipoAnterior = producto.Tipo;
+        var familiaAnterior = producto.FamiliaId;
+        var tipo = datos.Tipo!.Value;
 
         var codigo = await CodigosArticulo.ResolverAsync(_productos, producto.GrupoId, datos.Referencia ?? producto.Referencia, producto.Id, ct: ct).ConfigureAwait(false);
         if (codigo.EsFallo)
@@ -245,21 +263,17 @@ public sealed class ActualizarProducto
             return Resultado.Fallo<ProductoDto>(codigo.Error);
         }
 
-        var r = producto.Actualizar(codigo.Valor, datos.Nombre, datos.Tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento, datos.Unidades);
+        var r = producto.Actualizar(codigo.Valor, datos.Nombre, tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock!.Value, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento!.Value, datos.Unidades);
         if (r.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(r.Error);
         }
 
-        var familia = await ResolverFamilia.AplicarAsync(_familias, producto, datos, ct).ConfigureAwait(false);
-        if (familia.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(familia.Error);
-        }
+        ResolverFamilia.Aplicar(producto, familia.Valor, datos.Familia);
 
         // La clase manda sobre la naturaleza fiscal; si solo cambia el tipo (clientes antiguos), la clase lo sigue.
         var clase = datos.Clase is { } c && c != claseAnterior ? c
-            : datos.Tipo != tipoAnterior && Producto.TipoPorClase(claseAnterior) != datos.Tipo ? Producto.ClasePorTipo(datos.Tipo)
+            : tipo != tipoAnterior && Producto.TipoPorClase(claseAnterior) != tipo ? Producto.ClasePorTipo(tipo)
             : claseAnterior;
         var identificacion = IdentificacionArticulo.Aplicar(producto, datos with { Clase = clase }, _reloj, nuevo: false);
         if (identificacion.EsFallo)
@@ -285,6 +299,18 @@ public sealed class ActualizarProducto
         if (producto.PrecioUnitario != precioVentaAnterior || producto.PrecioCompra != precioCompraAnterior)
         {
             _historico.Agregar(HistoricoPrecio.Registrar(producto.GrupoId, producto.Id, producto.PrecioUnitario, producto.PrecioCompra, _reloj.AhoraUtc));
+        }
+
+        // Las variantes van con su plantilla: las que estaban en su misma familia pasan con ella a la nueva.
+        if (producto.EsPlantilla && producto.FamiliaId != familiaAnterior)
+        {
+            foreach (var variante in await _productos.VariantesDeAsync(producto.Id, ct).ConfigureAwait(false))
+            {
+                if (variante.FamiliaId == familiaAnterior)
+                {
+                    ResolverFamilia.Aplicar(variante, familia.Valor, null);
+                }
+            }
         }
 
         await _unidades.GuardarNuevasAsync([producto], ct).ConfigureAwait(false);
@@ -543,7 +569,16 @@ public sealed class CrearVariante
             return Resultado.Fallo<ProductoDto>(variante.Error);
         }
 
-        // Hereda la clase, los usos, el IVA y las unidades del padre; los códigos de barras son de cada variante.
+        // Hereda la clase, los usos, el IVA, las unidades, la familia, la actividad y la logística del padre; los códigos de
+        // barras son de cada variante.
+        variante.Valor.EstablecerFamiliaId(padre.FamiliaId, padre.Familia);
+        if (padre.FamiliaId is null)
+        {
+            variante.Valor.EstablecerFamilia(padre.Familia);
+        }
+
+        variante.Valor.EstablecerActividad(padre.ActividadNegocioId);
+        variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat, padre.Marca, padre.Fabricante);
         variante.Valor.EstablecerFiscalidadAdicional(padre.CodigoIvaCompra, padre.SinRecargo);
         var identificacion = variante.Valor.EstablecerClase(padre.Clase, _reloj);
         if (identificacion.EsCorrecto)

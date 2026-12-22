@@ -207,7 +207,7 @@ public sealed class BajasTercerosTests : IClassFixture<FabricaApiPruebas>
         using var ambito = _fabrica.Services.CreateScope();
         var db = ambito.ServiceProvider.GetRequiredService<AlxorCore.Organizacion.Infraestructura.Persistencia.OrganizacionDbContext>();
         var patrones = new[] { @"(^|_)cliente(_destino)?_id$", @"(^|_)proveedor(_habitual)?_id$", @"^tercero_id$", @"(^|_)comercial_id$", @"(^|_)transportista(_habitual)?_id$",
-            @"(^|_)producto(_padre|_origen|_destino)?_id$", @"^componente_id$", @"(^|_)articulo_id$" };
+            @"(^|_)producto(_padre|_origen|_destino)?_id$", @"^componente_id$", @"(^|_)articulo_id$", @"(^|_)familia_id$" };
         var columnas = await db.Database.SqlQueryRaw<string>("""
             SELECT table_schema || '.' || table_name || '.' || column_name AS "Value"
             FROM information_schema.columns

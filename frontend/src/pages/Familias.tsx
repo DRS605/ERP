@@ -1,38 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
+import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { Modal } from "../components/Modal";
-import { SelectorIva } from "../components/SelectorIva";
-import { CuentasContables } from "../components/CuentasContables";
-import { USOS_CUENTA, useCuentasContables, type CuentaContable } from "../lib/cuentasContables";
-import { impuestosDeCompra, impuestosDeVenta, useImpuestos, type Impuesto } from "../lib/impuestos";
+import { FichaEnPagina } from "../components/Ficha";
+import { RutaFicha, useFichaDeLista, useIr } from "../lib/ruta";
+import { USOS_CUENTA, type CuentaContable } from "../lib/cuentasContables";
+import { SEGUIMIENTOS, nombreClase } from "../lib/articulos";
+import type { Familia } from "../lib/familias";
+import { FichaFamilia } from "./FichaFamilia";
 
-// Maestro de familias de artículos como ÁRBOL visual (familia → subfamilia) con su IVA y sus cuentas en la empresa a la
-// vista, y las reglas de contabilización por familia y tipo de tercero para lo que no tiene cuenta propia.
+// Maestro de familias de artículos como ÁRBOL visual (familia → subfamilia) con lo que fija cada una y sus cuentas en la
+// empresa a la vista, y las reglas de contabilización por familia y tipo de tercero para lo que no tiene cuenta propia.
+// La ficha se abre a página completa (/familias/{id}, /familias/nuevo).
 
-interface Familia {
-  id: string;
-  nombre: string;
-  codigo: string | null;
-  padreId: string | null;
-  activo: boolean;
-  rutaCompleta: string;
-  nivel: number;
-  codigoIvaDefecto: string | null;
-  codigoIvaCompraDefecto?: string | null;
-  /** Los que reciben sus artículos nuevos: los suyos o los de la familia de la que cuelga. */
-  codigoIvaEfectivo?: string | null;
-  codigoIvaCompraEfectivo?: string | null;
-  margenObjetivo: number | null;
-}
 interface TipoTercero { id: string; nombre: string; ambito: string; }
 interface Regla { id: string; sentido: string; familia: string | null; tipoTercero: string | null; cuentaCodigo: string; especificidad: number; }
-
-interface Form {
-  nombre: string; codigo: string; padreId: string;
-  codigoIvaDefecto: string; codigoIvaCompraDefecto: string; margenObjetivo: string; activo: boolean;
-}
-const vacio: Form = { nombre: "", codigo: "", padreId: "", codigoIvaDefecto: "", codigoIvaCompraDefecto: "", margenObjetivo: "", activo: true };
 
 interface ReglaForm { sentido: string; familia: string; tipoTercero: string; cuentaCodigo: string; }
 const reglaVacia: ReglaForm = { sentido: "Venta", familia: "", tipoTercero: "", cuentaCodigo: "" };
@@ -40,15 +23,20 @@ const reglaVacia: ReglaForm = { sentido: "Venta", familia: "", tipoTercero: "", 
 export function Familias() {
   const toast = useToast();
   const [familias, setFamilias] = useState<Familia[] | null>(null);
-  const { impuestos, general } = useImpuestos();
   const [tipos, setTipos] = useState<TipoTercero[]>([]);
   const [reglas, setReglas] = useState<Regla[] | null>(null);
   const [cuentas, setCuentas] = useState<(CuentaContable & { familiaId: string })[]>([]);
   const [error, setError] = useState("");
   const [verInactivas, setVerInactivas] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
   const [colapsadas, setColapsadas] = useState<Set<string>>(new Set());
 
-  const [ficha, setFicha] = useState<{ familia: Familia | null; padreId: string } | null>(null);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(familias, {
+    cargar: (id) => api.get<Familia>(`/familias/${id}`),
+    alFallar: (m) => toast(m, "err"),
+  });
+  const ir = useIr();
+  const puedeEditar = sesion.tienePermiso("producto.gestionar");
 
   const [reglaAbierta, setReglaAbierta] = useState(false);
   const [reglaEditando, setReglaEditando] = useState<Regla | null>(null);
@@ -67,24 +55,45 @@ export function Familias() {
     api.get<TipoTercero[]>("/tipos-tercero").then(setTipos).catch(() => setTipos([]));
   }, []);
 
+  // Las que coinciden con la búsqueda, con las familias de las que cuelgan para situarlas.
+  const encontradas = useMemo(() => {
+    const llano = (t: string | null) => (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = llano(busqueda.trim());
+    if (!q) return null;
+    const ids = new Set<string>();
+    for (const f of familias ?? []) {
+      if (![f.codigo, f.nombre, f.prefijoArticulos].some((t) => llano(t).includes(q))) continue;
+      for (let x: Familia | undefined = f; x && !ids.has(x.id); x = (familias ?? []).find((y) => y.id === x?.padreId)) ids.add(x.id);
+    }
+    return ids;
+  }, [familias, busqueda]);
+
   // Árbol a partir de la lista plana (cada familia trae padreId y nivel).
   const porPadre = useMemo(() => {
     const m = new Map<string | null, Familia[]>();
     for (const f of familias ?? []) {
       if (!verInactivas && !f.activo) continue;
+      if (encontradas && !encontradas.has(f.id)) continue;
       const k = f.padreId;
       (m.get(k) ?? m.set(k, []).get(k)!).push(f);
     }
     for (const arr of m.values()) arr.sort((a, b) => (a.codigo ?? a.nombre).localeCompare(b.codigo ?? b.nombre, "es"));
     return m;
-  }, [familias, verInactivas]);
+  }, [familias, verInactivas, encontradas]);
+  const inactivas = (familias ?? []).filter((f) => !f.activo).length;
+  // En el orden del árbol, para pasar de una ficha a la siguiente.
+  const enOrden = useMemo(() => {
+    const filas: Familia[] = [];
+    const recorrer = (padre: string | null) => (porPadre.get(padre) ?? []).forEach((f) => { filas.push(f); recorrer(f.id); });
+    recorrer(null);
+    return filas;
+  }, [porPadre]);
 
   function alternar(id: string) {
     setColapsadas((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   }
 
-  const abrirNuevo = (padreId = "") => setFicha({ familia: null, padreId });
-  const abrirEdicion = (f: Familia) => setFicha({ familia: f, padreId: f.padreId ?? "" });
+  const abrirNuevo = (padreId = "") => abrir(null, padreId ? new URLSearchParams({ padre: padreId }) : undefined);
 
   function abrirReglaNueva() { setReglaForm(reglaVacia); setReglaEditando(null); setReglaAbierta(true); }
   function abrirReglaEdicion(r: Regla) {
@@ -121,10 +130,10 @@ export function Familias() {
   function Nodo({ f }: { f: Familia }) {
     const hijos = porPadre.get(f.id) ?? [];
     const tieneHijos = hijos.length > 0;
-    const colapsado = colapsadas.has(f.id);
+    const colapsado = !encontradas && colapsadas.has(f.id);
     return (
       <>
-        <div className="fam-fila" style={{ paddingLeft: 12 + f.nivel * 22 }} onClick={() => abrirEdicion(f)}>
+        <div className="fam-fila" style={{ paddingLeft: 12 + f.nivel * 22 }} onClick={() => abrir(f)}>
           <button
             className="fam-chevron"
             aria-label={tieneHijos ? (colapsado ? "Expandir" : "Contraer") : undefined}
@@ -133,16 +142,20 @@ export function Familias() {
           >{colapsado ? "▸" : "▾"}</button>
           {f.codigo && <span className="mono fam-cod">{f.codigo}</span>}
           <span className="fam-nom" style={{ fontWeight: f.nivel === 0 ? 650 : 500 }}>{f.nombre}</span>
-          {!f.activo && <span className="pill" style={{ fontSize: 11 }}>Inactiva</span>}
+          {!f.activo && <span className="pill err">De baja</span>}
+          {f.articulos > 0 && <span className="fam-cuantos">{f.articulos === 1 ? "1 artículo" : `${f.articulos} artículos`}</span>}
           <span className="fam-chips">
             {f.codigoIvaDefecto && <span className="fam-chip" title="IVA de venta">{f.codigoIvaDefecto}</span>}
             {f.codigoIvaCompraDefecto && <span className="fam-chip" title="IVA de compra">Compra {f.codigoIvaCompraDefecto}</span>}
+            {f.clase && <span className="fam-chip" title="Clase de sus artículos">{nombreClase(f.clase)}</span>}
+            {f.seguimiento && f.seguimiento !== "Ninguno" && <span className="fam-chip" title="Trazabilidad">{SEGUIMIENTOS.find((s) => s.valor === f.seguimiento)?.nombre}</span>}
+            {f.margenObjetivo !== null && f.margenObjetivo !== undefined && <span className="fam-chip" title="Margen objetivo">{f.margenObjetivo.toLocaleString("es-ES")} %</span>}
             {USOS_CUENTA.filter((u) => !u.siNo).map((u) => {
               const suya = cuentas.find((c) => c.familiaId === f.id && c.uso === u.valor && !c.tipoTercero);
               return suya && <span key={u.valor} className="fam-chip" title={`Cuenta de ${u.nombre.toLowerCase()}`}>{u.nombre} <span className="mono">{suya.cuenta}</span></span>;
             })}
           </span>
-          <button className="btn ghost small fam-add" title="Añadir subfamilia" onClick={(e) => { e.stopPropagation(); abrirNuevo(f.id); }}>+ sub</button>
+          {puedeEditar && f.activo && <button className="btn ghost small fam-add" title="Añadir subfamilia" onClick={(e) => { e.stopPropagation(); abrirNuevo(f.id); }}>+ sub</button>}
         </div>
         {tieneHijos && !colapsado && hijos.map((h) => <Nodo key={h.id} f={h} />)}
       </>
@@ -150,6 +163,29 @@ export function Familias() {
   }
 
   return (
+    <>
+    <RutaFicha base="/familias" {...ruta} />
+    {ficha ? (
+      <FichaEnPagina {...navegacion(enOrden)}>
+        <FichaFamilia
+          key={ficha.apertura}
+          familia={ficha.registro}
+          padreId={ficha.consulta.get("padre") ?? undefined}
+          pestana={ficha.consulta.get("pestana") ?? undefined}
+          onCerrar={cerrar}
+          onGuardado={(_, mensaje) => {
+            cerrar();
+            toast(mensaje, "ok");
+            cargar();
+            cargarReglas();
+          }}
+          onCambio={cargar}
+          onAbrirFamilia={(f) => abrir(f)}
+          onNuevaSubfamilia={abrirNuevo}
+          onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))}
+        />
+      </FichaEnPagina>
+    ) : (
     <div>
       <style>{`
         .fam-fila{display:flex;align-items:center;gap:10px;padding-top:9px;padding-bottom:9px;padding-right:12px;border-top:1px solid var(--line);cursor:pointer}
@@ -158,18 +194,24 @@ export function Familias() {
         .fam-chevron{border:0;background:transparent;color:var(--muted);cursor:pointer;width:18px;padding:0;font-size:12px;line-height:1}
         .fam-cod{font-size:12px;color:var(--muted);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
         .fam-nom{color:var(--ink)}
+        .fam-cuantos{font-size:12px;color:var(--muted);white-space:nowrap}
         .fam-chips{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
         .fam-chip{font-size:11.5px;color:var(--ink);background:var(--accent-soft);border-radius:3px;padding:1px 7px;white-space:nowrap}
-        .fam-add{opacity:0;transition:opacity .12s}
+        .fam-add{opacity:0;transition:opacity .12s;white-space:nowrap}
         .fam-fila:hover .fam-add{opacity:1}
         @media(max-width:860px){.fam-chips{display:none}.fam-add{opacity:1}}
       `}</style>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>Familias</h1>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button className="btn small secondary" onClick={() => setVerInactivas((v) => !v)}>{verInactivas ? "Ocultar inactivas" : "Ver inactivas"}</button>
-          <button className="btn small" onClick={() => abrirNuevo()}>+ Nueva familia</button>
+      <div className="cabecera-lista">
+        <h1>Familias</h1>
+        <div className="acciones-lista">
+          <input className="buscador" type="search" aria-label="Buscar familias" placeholder="Buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          {(inactivas > 0 || verInactivas) && (
+            <button type="button" className={verInactivas ? "btn small ghost" : "btn small secondary"} aria-pressed={verInactivas} onClick={() => setVerInactivas((v) => !v)}>
+              {verInactivas ? "Mostrando las de baja" : "Incluir las de baja"} <span className="cuenta">{inactivas}</span>
+            </button>
+          )}
+          {puedeEditar && <button className="btn small" onClick={() => abrirNuevo()}>+ Nueva familia</button>}
         </div>
       </div>
 
@@ -178,7 +220,7 @@ export function Familias() {
 
       {familias && (
         <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", overflow: "hidden" }}>
-          {raices.length === 0 ? <p className="muted" style={{ padding: 16, margin: 0 }}>Sin familias.</p> : raices.map((f) => <Nodo key={f.id} f={f} />)}
+          {raices.length === 0 ? <p className="muted" style={{ padding: 16, margin: 0 }}>{encontradas ? "Ninguna coincide con la búsqueda." : "Sin familias."}</p> : raices.map((f) => <Nodo key={f.id} f={f} />)}
         </div>
       )}
 
@@ -216,11 +258,6 @@ export function Familias() {
         )}
       </div>
 
-      {ficha && (
-        <FormularioFamilia key={ficha.familia?.id ?? `nueva-${ficha.padreId}`} familia={ficha.familia} padreId={ficha.padreId} familias={familias ?? []}
-          impuestos={impuestos} general={general} onCerrar={() => setFicha(null)} onCambio={cargar} />
-      )}
-
       {reglaAbierta && (
         <Modal titulo={reglaEditando ? "Editar regla" : "Nueva regla de contabilización"} onGuardar={guardarRegla} onCerrar={() => setReglaAbierta(false)}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -255,107 +292,7 @@ export function Familias() {
         </Modal>
       )}
     </div>
-  );
-}
-
-interface PropsFamilia {
-  /** La familia a editar; null para darla de alta. */
-  familia: Familia | null;
-  padreId: string;
-  familias: Familia[];
-  impuestos: Impuesto[];
-  general: string;
-  onCerrar: () => void;
-  onCambio: () => void;
-}
-
-/** Alta y edición de una familia: sus datos, el IVA de sus artículos nuevos y sus cuentas en la empresa. */
-function FormularioFamilia({ familia, padreId, familias, impuestos, general, onCerrar, onCambio }: PropsFamilia) {
-  const toast = useToast();
-  const [editando, setEditando] = useState(familia);
-  const [form, setForm] = useState<Form>(() => (familia ? {
-    nombre: familia.nombre, codigo: familia.codigo ?? "", padreId: familia.padreId ?? "",
-    codigoIvaDefecto: familia.codigoIvaDefecto ?? "", codigoIvaCompraDefecto: familia.codigoIvaCompraDefecto ?? "",
-    margenObjetivo: familia.margenObjetivo != null ? String(familia.margenObjetivo) : "", activo: familia.activo,
-  } : { ...vacio, padreId }));
-
-  const padres = familias.filter((f) => f.id !== editando?.id);
-  // Lo que recibe la familia si no fija lo suyo: lo de la familia de la que cuelga, o lo de la empresa.
-  const padre = familias.find((f) => f.id === form.padreId);
-  const contables = useCuentasContables({ recurso: "familias", id: editando?.id, familia: padre, familiaGuardada: editando?.padreId });
-  const ivaHeredado = padre?.codigoIvaEfectivo ? `El de ${padre.nombre} (${padre.codigoIvaEfectivo})` : `El general de la empresa (${general})`;
-  const ivaCompraHeredado = padre?.codigoIvaCompraEfectivo ? `El de ${padre.nombre} (${padre.codigoIvaCompraEfectivo})` : "El mismo que el de venta";
-
-  async function guardar() {
-    const cuerpo = {
-      nombre: form.nombre.trim(), codigo: form.codigo.trim() || null, padreId: form.padreId || null,
-      codigoIvaDefecto: form.codigoIvaDefecto || null, codigoIvaCompraDefecto: form.codigoIvaCompraDefecto || null,
-      margenObjetivo: form.margenObjetivo.trim() === "" ? null : Number(form.margenObjetivo), activo: form.activo,
-    };
-    const falloCuentas = contables.revisar();
-    if (falloCuentas) throw new Error(falloCuentas);
-    const guardada = editando ? await api.put<Familia>(`/familias/${editando.id}`, cuerpo) : await api.post<Familia>("/familias", cuerpo);
-    const id = guardada?.id ?? editando?.id;
-    if (id) {
-      try {
-        await contables.guardar(id);
-      } catch (e) {
-        // La familia ya está guardada: se sigue sobre ella para corregir solo las cuentas.
-        if (!editando && guardada) setEditando(guardada);
-        onCambio();
-        throw e;
-      }
-    }
-    toast("Familia guardada.", "ok"); onCambio(); onCerrar();
-  }
-  async function eliminar() {
-    if (!editando || !window.confirm(`¿Eliminar la familia «${editando.nombre}»?`)) return;
-    try { await api.del(`/familias/${editando.id}`); toast("Familia eliminada.", "ok"); onCambio(); onCerrar(); }
-    catch (e) { toast(e instanceof Error ? e.message : "No se pudo eliminar.", "err"); }
-  }
-
-  return (
-    <Modal titulo={editando ? `Editar ${editando.nombre}` : form.padreId ? "Nueva subfamilia" : "Nueva familia"} onGuardar={guardar} onCerrar={onCerrar} ancho={860}>
-      <label htmlFor="f_nombre">Nombre</label>
-      <input id="f_nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <div>
-          <label htmlFor="f_codigo">Código</label>
-          <input id="f_codigo" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} />
-        </div>
-        <div>
-          <label htmlFor="f_padre">Familia padre</label>
-          <select id="f_padre" value={form.padreId} onChange={(e) => setForm({ ...form, padreId: e.target.value })}>
-            <option value="">— Raíz —</option>
-            {padres.map((p) => <option key={p.id} value={p.id}>{p.rutaCompleta}</option>)}
-          </select>
-        </div>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <div>
-          <label htmlFor="f_iva">IVA de venta</label>
-          <SelectorIva id="f_iva" valor={form.codigoIvaDefecto} opciones={impuestosDeVenta(impuestos)} vacio={ivaHeredado} onCambio={(codigoIvaDefecto) => setForm({ ...form, codigoIvaDefecto })} />
-        </div>
-        <div>
-          <label htmlFor="f_ivac">IVA de compra</label>
-          <SelectorIva id="f_ivac" valor={form.codigoIvaCompraDefecto} opciones={impuestosDeCompra(impuestos)} vacio={ivaCompraHeredado} onCambio={(codigoIvaCompraDefecto) => setForm({ ...form, codigoIvaCompraDefecto })} />
-        </div>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <div>
-          <label htmlFor="f_margen">Margen objetivo (%)</label>
-          <input id="f_margen" type="number" value={form.margenObjetivo} onChange={(e) => setForm({ ...form, margenObjetivo: e.target.value })} />
-        </div>
-      </div>
-      <CuentasContables estado={contables} />
-      {editando && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
-            <input type="checkbox" style={{ width: "auto" }} checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} /> Activa
-          </label>
-          <button type="button" className="btn small secondary" onClick={eliminar} style={{ color: "var(--neg)" }}>Eliminar</button>
-        </div>
-      )}
-    </Modal>
+    )}
+    </>
   );
 }

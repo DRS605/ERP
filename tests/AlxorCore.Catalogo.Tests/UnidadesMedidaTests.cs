@@ -204,7 +204,7 @@ public class UnidadesMedidaTests
         };
 
         var datos = DatosProducto.Desde(dto);
-        foreach (var campo in typeof(DatosProducto).GetProperties().Where(c => c.Name != nameof(DatosProducto.StockInicial)))
+        foreach (var campo in typeof(DatosProducto).GetProperties().Where(c => c.Name is not (nameof(DatosProducto.StockInicial) or nameof(DatosProducto.HeredarDeFamilia))))
         {
             var origen = typeof(ProductoDto).GetProperty(campo.Name);
             origen.Should().NotBeNull($"«{campo.Name}» tiene que llamarse igual en ProductoDto");

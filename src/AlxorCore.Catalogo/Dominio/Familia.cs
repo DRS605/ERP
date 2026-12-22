@@ -17,6 +17,7 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
 {
     public const int LongitudMaximaNombre = 80;
     public const int LongitudMaximaCodigo = 20;
+    public const int LongitudMaximaObservaciones = 1000;
 
     // Constructor sin parámetros para EF Core.
     private Familia(Guid id)
@@ -39,7 +40,10 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
     /// <summary>Nombre visible de la familia.</summary>
     public string Nombre { get; private set; }
 
-    /// <summary>Código corto opcional de la familia (para clasificaciones internas). Null = sin código.</summary>
+    /// <summary>
+    /// Código de la familia: único en el grupo sin distinguir mayúsculas. Si no se indica al darla de alta, el caso de uso
+    /// le asigna el siguiente libre.
+    /// </summary>
     public string? Codigo { get; private set; }
 
     /// <summary>Familia padre de la que cuelga esta. Null = familia raíz (primer nivel).</summary>
@@ -47,7 +51,10 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
 
     public bool Activo { get; private set; }
 
-    // --- Valores por defecto de la familia (heredables por sus artículos). Sus cuentas contables son de cada empresa: ver CuentaArticulo ---
+    /// <summary>Notas internas de la familia. Null = sin notas.</summary>
+    public string? Observaciones { get; private set; }
+
+    // --- Lo que propone a sus artículos nuevos (null = lo hereda). Sus cuentas contables son de cada empresa: ver CuentaArticulo ---
 
     /// <summary>
     /// IVA de venta que toman los artículos nuevos de la familia (p. ej. <c>IVA21</c>). Null = el de la familia de la que
@@ -58,30 +65,74 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
     /// <summary>IVA de compra que toman los artículos nuevos de la familia. Null = el de la familia de la que cuelga o el de venta.</summary>
     public string? CodigoIvaCompraDefecto { get; private set; }
 
-    /// <summary>Proveedor habitual por defecto de la familia. Null = sin proveedor.</summary>
     public Guid? ProveedorHabitualId { get; private set; }
 
-    /// <summary>Margen objetivo (%) de la familia, informativo/heredable. Null = sin objetivo.</summary>
+    /// <summary>Margen que se quiere sobre el precio de venta (%). Con el coste del artículo da el PVP que se propone en su ficha.</summary>
     public decimal? MargenObjetivo { get; private set; }
+
+    /// <summary>Comienzo de los códigos de sus artículos: el alta sin código toma el siguiente libre con él.</summary>
+    public string? PrefijoArticulos { get; private set; }
+
+    public ClaseArticulo? Clase { get; private set; }
+
+    public string? Unidad { get; private set; }
+
+    public bool? ControlarStock { get; private set; }
+
+    public SeguimientoArticulo? Seguimiento { get; private set; }
+
+    public bool? SeVende { get; private set; }
+
+    public bool? SeCompra { get; private set; }
+
+    public string? CodigoIntrastat { get; private set; }
+
+    public string? PaisOrigen { get; private set; }
+
+    /// <summary>Lo que fija la propia familia (sin lo heredado).</summary>
+    public ValoresFamilia Valores => new(CodigoIvaDefecto, CodigoIvaCompraDefecto, ProveedorHabitualId, MargenObjetivo, PrefijoArticulos, Clase, Unidad,
+        ControlarStock, Seguimiento, SeVende, SeCompra, CodigoIntrastat, PaisOrigen);
 
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
-    /// <summary>Fija los valores que toman por defecto los artículos de la familia (todos opcionales).</summary>
-    public void EstablecerValoresDefecto(string? codigoIvaDefecto, Guid? proveedorHabitualId, decimal? margenObjetivo, IReloj reloj,
-        string? codigoIvaCompraDefecto = null)
+    /// <summary>Fija lo que propone la familia a sus artículos nuevos (todo opcional). Si algo no vale, no cambia nada.</summary>
+    public Resultado EstablecerValores(ValoresFamilia valores, IReloj reloj)
     {
+        ArgumentNullException.ThrowIfNull(valores);
         ArgumentNullException.ThrowIfNull(reloj);
-        CodigoIvaDefecto = NormalizarIva(codigoIvaDefecto);
-        CodigoIvaCompraDefecto = NormalizarIva(codigoIvaCompraDefecto);
-        ProveedorHabitualId = proveedorHabitualId is { } g && g != Guid.Empty ? g : null;
-        MargenObjetivo = margenObjetivo is >= 0m and <= 100m ? margenObjetivo : null;
+        var r = valores.Normalizar();
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo(r.Error);
+        }
+
+        var v = r.Valor;
+        CodigoIvaDefecto = v.CodigoIva;
+        CodigoIvaCompraDefecto = v.CodigoIvaCompra;
+        ProveedorHabitualId = v.ProveedorHabitualId;
+        MargenObjetivo = v.MargenObjetivo;
+        PrefijoArticulos = v.PrefijoArticulos;
+        Clase = v.Clase;
+        Unidad = v.Unidad;
+        ControlarStock = v.ControlarStock;
+        Seguimiento = v.Seguimiento;
+        SeVende = v.SeVende;
+        SeCompra = v.SeCompra;
+        CodigoIntrastat = v.CodigoIntrastat;
+        PaisOrigen = v.PaisOrigen;
         ActualizadoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
     }
 
-    private static string? NormalizarIva(string? codigo) =>
-        string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim().ToUpperInvariant();
+    /// <summary>Cambia la unidad que propone por otra del maestro (si se renombra o se unifica).</summary>
+    public void CambiarUnidad(string? unidad, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        Unidad = string.IsNullOrWhiteSpace(unidad) ? null : unidad.Trim();
+        ActualizadoEn = reloj.AhoraUtc;
+    }
 
     public static Resultado<Familia> Crear(Guid grupoId, string? nombre, Guid? padreId, string? codigo, IReloj reloj)
     {
@@ -96,8 +147,8 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
         return Resultado.Ok(new Familia(Guid.NewGuid(), grupoId, nombre!, padreId, codigo, reloj.AhoraUtc));
     }
 
-    /// <summary>Renombra la familia y/o cambia su código.</summary>
-    public Resultado Actualizar(string? nombre, string? codigo, IReloj reloj)
+    /// <summary>Cambia el nombre, el código (sin código conserva el que tiene) y las notas.</summary>
+    public Resultado Actualizar(string? nombre, string? codigo, string? observaciones, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -107,8 +158,15 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo(error);
         }
 
+        var notas = string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim();
+        if (notas is { Length: > LongitudMaximaObservaciones })
+        {
+            return Resultado.Fallo(Error.Validacion("familia.observaciones_largas", $"Las notas tienen como mucho {LongitudMaximaObservaciones} caracteres."));
+        }
+
         Nombre = nombre!;
-        Codigo = codigo;
+        Codigo = codigo ?? Codigo;
+        Observaciones = notas;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
@@ -163,6 +221,11 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
         if (codigo is not null && codigo.Length > LongitudMaximaCodigo)
         {
             return Error.Validacion("familia.codigo_largo", $"El código no puede superar {LongitudMaximaCodigo} caracteres.");
+        }
+
+        if (codigo is not null && codigo.Any(char.IsControl))
+        {
+            return Error.Validacion("familia.codigo_no_valido", "El código no puede tener saltos de línea ni tabuladores.");
         }
 
         return null;

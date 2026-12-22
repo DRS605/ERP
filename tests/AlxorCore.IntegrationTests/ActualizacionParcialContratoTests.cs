@@ -28,8 +28,8 @@ public sealed class ActualizacionParcialContratoTests
         { typeof(ClienteDto), typeof(DatosCliente), ["MotivoCambioLimite"] },
         { typeof(ProveedorDto), typeof(DatosProveedor), [] },
         { typeof(AgricultorDto), typeof(DatosAgricultor), [] },
-        // StockInicial solo se usa al crear el artículo; al actualizar se ignora.
-        { typeof(ProductoDto), typeof(DatosProducto), ["StockInicial"] },
+        // StockInicial y HeredarDeFamilia solo se usan al crear el artículo; al actualizar se ignoran.
+        { typeof(ProductoDto), typeof(DatosProducto), ["StockInicial", "HeredarDeFamilia"] },
         { typeof(FamiliaDto), typeof(EndpointsCatalogo.PeticionFamilia), [] },
         { typeof(FormaPagoDto), typeof(DatosFormaPago), [] },
         { typeof(TipoIvaDto), typeof(EndpointsTiposIva.PeticionTipoIva), [] },

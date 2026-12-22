@@ -16,14 +16,15 @@ import { Facturas } from "./Facturas";
 import { Familias } from "./Familias";
 import { Gastos } from "./Gastos";
 import { centroHeredadoDe } from "../lib/cuentasContables";
+import { familiaDePrueba } from "../lib/familias.fixture";
 
 const CENTROS = [{ id: "c1", codigo: "CC01", nombre: "Taller", activo: true }, { id: "c2", codigo: "CC02", nombre: "Campo", activo: true }];
 const TALLER = { id: "c1", texto: "CC01 · Taller", activo: true };
 const VIEJO = { id: "c9", texto: "CC09 · Vivero", activo: false };
 const FAMILIAS = [
-  { id: "1", nombre: "Bebidas", rutaCompleta: "Bebidas", nivel: 0, padreId: null, activo: true, numeroProductos: 0 },
-  { id: "2", nombre: "Refrescos", rutaCompleta: "Bebidas › Refrescos", nivel: 1, padreId: "1", activo: true, numeroProductos: 0 },
-  { id: "3", nombre: "Limpieza", rutaCompleta: "Limpieza", nivel: 0, padreId: null, activo: true, numeroProductos: 0 },
+  familiaDePrueba({ id: "1", nombre: "Bebidas" }),
+  familiaDePrueba({ id: "2", nombre: "Refrescos", rutaCompleta: "Bebidas > Refrescos", nivel: 1, padreId: "1" }),
+  familiaDePrueba({ id: "3", nombre: "Limpieza" }),
 ];
 const FACTURA = {
   id: "f1", numeroCompleto: "FA2026/000001", clienteNombre: "ACME SL", clienteNif: "B1", clienteCalle: "", clienteCodigoPostal: "", clientePoblacion: "", clienteProvincia: "", clientePais: "ES",
@@ -62,14 +63,19 @@ beforeEach(() => {
   post.mockResolvedValue({});
 });
 
+async function abrirContabilidad(familia: string) {
+  montar(Familias);
+  fireEvent.click(await screen.findByText(familia));
+  fireEvent.click(await screen.findByRole("tab", { name: "Contabilidad" }));
+}
+
 describe("Centro de coste por defecto de una familia", () => {
   beforeEach(() => {
     put.mockImplementation((ruta: string, cuerpo: Record<string, unknown>) => Promise.resolve(ruta.endsWith("/cuentas") ? { cuentas: [], heredadas: [], ...cuerpo } : { ...FAMILIAS[0], ...cuerpo }));
   });
 
   it("se cambia sin mandar las cuentas, que no se han tocado", async () => {
-    montar(Familias);
-    fireEvent.click(await screen.findByText("Bebidas"));
+    await abrirContabilidad("Bebidas");
     const centro = await screen.findByLabelText("Centro por defecto");
     expect(elegida(centro)).toBe("CC01 · Taller");
     fireEvent.change(centro, { target: { value: "c2" } });
@@ -78,11 +84,12 @@ describe("Centro de coste por defecto de una familia", () => {
   });
 
   it("una subfamilia dice cuál hereda y, al cambiar de familia padre, el de la nueva", async () => {
-    montar(Familias);
-    fireEvent.click(await screen.findByText("Refrescos"));
+    await abrirContabilidad("Refrescos");
     const centro = await screen.findByLabelText("Centro por defecto");
     expect(elegida(centro)).toBe("El de Bebidas (CC01 · Taller)");
-    fireEvent.change(screen.getByLabelText("Familia padre"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Datos" }));
+    fireEvent.change(screen.getByLabelText("Cuelga de"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Contabilidad" }));
     await waitFor(() => expect(elegida(screen.getByLabelText("Centro por defecto"))).toBe("Ninguno"));
     fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(put).toHaveBeenCalled());
@@ -90,8 +97,7 @@ describe("Centro de coste por defecto de una familia", () => {
   });
 
   it("enseña el que tiene aunque ya no esté activo, y uno inactivo no se hereda", async () => {
-    montar(Familias);
-    fireEvent.click(await screen.findByText("Limpieza"));
+    await abrirContabilidad("Limpieza");
     expect(elegida(await screen.findByLabelText("Centro por defecto"))).toBe("CC09 · Vivero (inactivo)");
     expect(centroHeredadoDe("Limpieza", { cuentas: [], heredadas: [], centroCosteId: "c9", centroCoste: VIEJO, centroHeredado: null })).toBeNull();
     expect(centroHeredadoDe("Bebidas", { cuentas: [], heredadas: [], centroCosteId: "c1", centroCoste: TALLER })).toEqual({ ...TALLER, origen: "Bebidas" });
@@ -99,8 +105,7 @@ describe("Centro de coste por defecto de una familia", () => {
 
   it("no sale si la empresa no tiene centros", async () => {
     get.mockImplementation((ruta: string) => Promise.resolve(ruta === "/familias" ? FAMILIAS : ruta.endsWith("/cuentas") ? { cuentas: [], heredadas: [] } : []));
-    montar(Familias);
-    fireEvent.click(await screen.findByText("Bebidas"));
+    await abrirContabilidad("Bebidas");
     expect(await screen.findByRole("table", { name: "Cuentas en Huerta del Sur" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Centro por defecto")).toBeNull();
   });

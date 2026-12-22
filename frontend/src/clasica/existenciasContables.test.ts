@@ -86,19 +86,4 @@ describe("Interfaz clásica: existencias en la contabilidad", () => {
     expect(campo("va_fecha").value).toBe("2026-06-30");
     expect(ui.errores).toEqual([]);
   });
-
-  it("la familia lleva sus cuentas de existencias y las guarda con las demás", async () => {
-    ui.responder("/familias/f1/cuentas", { cuerpo: { cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "700" }, { uso: "Existencias", tipoTercero: null, cuenta: "350" }], heredadas: [] } });
-    ui.responder("/contabilidad/cuentas-articulo", { cuerpo: ["300", "350", "390", "610", "712", "700", "600"].map((codigo) => ({ codigo, nombre: "Cuenta " + codigo, enPlan: true })) });
-    ui.doc.body.insertAdjacentHTML("beforeend", '<div id="fa_cuentas"></div>');
-    await ui.win.famCuentasCargar("f1");
-    expect(campo("fa_cta_Existencias").value).toBe("350");
-    expect([...ui.doc.querySelectorAll<HTMLOptionElement>("#fa_ctas_3 option")].map((o) => o.value)).toEqual(["300", "350"]);
-    expect([...ui.doc.querySelectorAll<HTMLOptionElement>("#fa_ctas_61 option")].map((o) => o.value)).toEqual(["610", "712"]);
-    campo("fa_cta_VariacionExistencias").value = "712";
-    await ui.win.famCuentasGuardar("f1");
-    expect(enviadas("PUT", "/familias/f1/cuentas")[0].cuerpo).toEqual({
-      cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "700" }, { uso: "Existencias", tipoTercero: null, cuenta: "350" }, { uso: "VariacionExistencias", tipoTercero: null, cuenta: "712" }],
-    });
-  });
 });

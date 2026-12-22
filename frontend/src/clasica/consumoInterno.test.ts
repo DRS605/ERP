@@ -57,16 +57,4 @@ describe("Interfaz clásica: consumo interno", () => {
     expect(ui.win.vInventario).toHaveBeenCalled();
     expect(ui.errores).toEqual([]);
   });
-
-  it("la familia guarda su cuenta de consumo", async () => {
-    ui.responder("/familias/f1/cuentas", { cuerpo: { cuentas: [], heredadas: [] } });
-    ui.responder("/contabilidad/cuentas-articulo", { cuerpo: [{ codigo: "602", nombre: "Compras de otros aprovisionamientos", enPlan: true }, { codigo: "610", nombre: "Variación", enPlan: true }] });
-    ui.doc.body.insertAdjacentHTML("beforeend", '<div id="fa_cuentas"></div>');
-    await ui.win.famCuentasCargar("f1");
-    expect([...ui.doc.querySelectorAll("#fa_ctas_6 option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["602"]);
-    campo("fa_cta_Consumo").value = "602";
-    await ui.win.famCuentasGuardar("f1");
-    expect(enviadas("PUT", "/familias/f1/cuentas")[0].cuerpo).toEqual({ cuentas: [{ uso: "Consumo", tipoTercero: null, cuenta: "602" }] });
-    expect(ui.errores).toEqual([]);
-  });
 });

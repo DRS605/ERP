@@ -116,12 +116,16 @@ Paso "$($formas.Count) formas de pago (efectivo y tarjeta al contado, transferen
 #    que le toco al emitirla, asi que cambiar una regla no altera lo ya facturado.
 Write-Host "Familias y comerciales"
 $familias = @{}
-$familias["servicios"] = (Call POST "/familias" @{ nombre = "Servicios profesionales"; codigo = "SERV" }).id
-$familias["consultoria"] = (Call POST "/familias" @{ nombre = "Consultoria"; codigo = "CONS"; padreId = $familias["servicios"] }).id
-$familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS"; padreId = $familias["servicios"] }).id
-$familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM" }).id
-# Los articulos nuevos de esta familia toman el IVA del 4 % sin escribirlo.
-$familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones"; codigo = "LIB"; codigoIvaDefecto = "IVA4" }).id
+# Los articulos nuevos toman de su familia lo que no traen (prefijo del codigo, clase, unidad, IVA, control de stock,
+# margen objetivo...), y las subfamilias heredan lo que no fijan. "Merchandising" esta de baja.
+$familias["servicios"] = (Call POST "/familias" @{ nombre = "Servicios profesionales"; codigo = "SERV"; clase = "Servicio"; controlarStock = $false; margenObjetivo = 40 }).id
+$familias["consultoria"] = (Call POST "/familias" @{ nombre = "Consultoria"; codigo = "CONS"; padreId = $familias["servicios"]; prefijoArticulos = "CONS-"; unidad = "h"; margenObjetivo = 45 }).id
+$familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS"; padreId = $familias["servicios"]; prefijoArticulos = "DIS-" }).id
+$familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM"; clase = "Servicio"; controlarStock = $false; margenObjetivo = 40 }).id
+$familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones"; codigo = "LIB"; codigoIvaDefecto = "IVA4"; prefijoArticulos = "LIB-"; clase = "Mercaderia"
+    controlarStock = $true; margenObjetivo = 40; codigoIntrastat = "49019900"; paisOrigen = "ES"; observaciones = "Los precios los fija la editorial: el margen se negocia en la compra." }).id
+$familias["merchandising"] = (Call POST "/familias" @{ nombre = "Merchandising"; codigo = "MERCH"; clase = "Mercaderia"; observaciones = "Se dejo de vender." }).id
+$null = Call POST "/familias/$($familias['merchandising'])/baja"
 # Cuentas contables de la empresa: las subfamilias y los articulos heredan las de su familia, y los libros tienen una
 # cuenta propia para lo que se vende a la Administracion. Las que no estan en el plan se dan de alta al contabilizar.
 function Cuenta($uso, $cuenta, $tipo = $null) { @{ uso = $uso; tipoTercero = $tipo; cuenta = $cuenta } }
@@ -146,7 +150,7 @@ $acreedorAgente = (Call POST "/proveedores" @{ nombre = "Agentes Comerciales Med
 $agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; tipo = "Agente"; email = "pedidos@acmediterraneo.example";
     comisionPorcentaje = 5; proveedorId = $acreedorAgente; devengo = "AlCobrar"; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
     comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
-Paso "5 familias (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
+Paso "6 familias con lo que toman sus articulos nuevos (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
 
 # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilizacion, los cargos por
 # defecto y los informes. "Profesional" vale para clientes y proveedores; Minorista queda desactivado (ya no
@@ -344,6 +348,9 @@ $papel = (Call POST "/productos" @{ nombre = "Papel A4 80 g"; referencia = "PAPE
     controlarStock = $true }).id
 $null = Call POST "/productos/$papel/stock" @{ tipo = "Entrada"; cantidad = 12; motivo = "Existencias iniciales" }
 $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100; plazoEntregaDias = 2; stockSeguridad = 15 }
+# Con solo el nombre y los precios: el codigo (LIB-0001), el IVA, la clase, el control de stock, el codigo Intrastat y el
+# pais salen de su familia. Su margen queda por debajo del objetivo de la familia.
+$null = Call POST "/productos" @{ nombre = "Cuaderno de ejercicios"; precioUnitario = 9; precioCompra = 6.5; familiaId = $familias["libros"] }
 # Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
@@ -355,7 +362,7 @@ $null = Call POST "/productos/$antiguo/baja"
 # Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
 $sitio = (Call GET "/inventario/stock/producto/$papel")[0]
 $null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $centros["ADM"]; motivo = "Papel para la oficina" }
-Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno"
+Paso "11 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month

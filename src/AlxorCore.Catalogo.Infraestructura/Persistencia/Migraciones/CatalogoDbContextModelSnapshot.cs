@@ -217,10 +217,21 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("Clase")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("clase");
+
                     b.Property<string>("Codigo")
+                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("codigo");
+
+                    b.Property<string>("CodigoIntrastat")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("codigo_intrastat");
 
                     b.Property<string>("CodigoIvaCompraDefecto")
                         .HasMaxLength(15)
@@ -231,6 +242,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva_defecto");
+
+                    b.Property<bool?>("ControlarStock")
+                        .HasColumnType("boolean")
+                        .HasColumnName("controlar_stock");
 
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -250,13 +265,46 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(80)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
                     b.Property<Guid?>("PadreId")
                         .HasColumnType("uuid")
                         .HasColumnName("padre_id");
 
+                    b.Property<string>("PaisOrigen")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("pais_origen");
+
+                    b.Property<string>("PrefijoArticulos")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("prefijo_articulos");
+
                     b.Property<Guid?>("ProveedorHabitualId")
                         .HasColumnType("uuid")
                         .HasColumnName("proveedor_habitual_id");
+
+                    b.Property<bool?>("SeCompra")
+                        .HasColumnType("boolean")
+                        .HasColumnName("se_compra");
+
+                    b.Property<bool?>("SeVende")
+                        .HasColumnType("boolean")
+                        .HasColumnName("se_vende");
+
+                    b.Property<string>("Seguimiento")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("seguimiento");
+
+                    b.Property<string>("Unidad")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unidad");
 
                     b.HasKey("Id");
 

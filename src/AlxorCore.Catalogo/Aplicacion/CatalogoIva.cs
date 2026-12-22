@@ -133,7 +133,8 @@ public static class FiscalidadArticulo
     /// Un artículo nuevo sin IVA toma los de su familia (o los de la familia de la que cuelga) y, sin ellos, el general de la
     /// empresa. Los códigos que cambian tienen que existir en el catálogo de la empresa.
     /// </summary>
-    public static async Task<Resultado<DatosProducto>> ResolverAsync(ICatalogoIvaEmpresa catalogo, IConsultaFamilias? familias, DatosProducto datos,
+    /// <param name="familia">Lo que reciben los artículos de su familia; null = no tiene.</param>
+    public static async Task<Resultado<DatosProducto>> ResolverAsync(ICatalogoIvaEmpresa catalogo, ValoresFamilia? familia, DatosProducto datos,
         Producto? actual, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(catalogo);
@@ -148,11 +149,10 @@ public static class FiscalidadArticulo
 
         if (venta is null)
         {
-            var familia = datos.FamiliaId is { } id && familias is not null ? await familias.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
-            venta = familia?.CodigoIvaEfectivo is { } deFamilia && iva.ParaVenta(deFamilia).EsCorrecto
+            venta = familia?.CodigoIva is { } deFamilia && iva.ParaVenta(deFamilia).EsCorrecto
                 ? deFamilia
                 : await catalogo.GeneralAsync(ct).ConfigureAwait(false);
-            compra ??= familia?.CodigoIvaCompraEfectivo is { } compraFamilia && iva.ParaCompra(compraFamilia).EsCorrecto ? compraFamilia : null;
+            compra ??= familia?.CodigoIvaCompra is { } compraFamilia && iva.ParaCompra(compraFamilia).EsCorrecto ? compraFamilia : null;
         }
 
         var ventaValida = iva.ParaVenta(venta, actual?.CodigoIva);

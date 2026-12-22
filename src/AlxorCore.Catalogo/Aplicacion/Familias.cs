@@ -1,14 +1,16 @@
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Catalogo.Aplicacion;
 
 /// <summary>
-/// Vista plana de una familia, con su ruta completa y nivel calculados. Los IVA «efectivos» son los que toman sus artículos
-/// nuevos: los suyos o los de la familia más cercana de la que cuelga que los tenga (null = el general de la empresa).
+/// Vista de una familia, con su ruta completa y su nivel. Los valores sueltos son los que fija ella (null = los hereda) y
+/// <see cref="Efectivos"/>, los que reciben sus artículos nuevos: los suyos o los de la familia más cercana de la que cuelga.
 /// </summary>
+/// <param name="Articulos">Artículos de la propia familia, sin los de sus subfamilias (solo en las consultas de la pantalla de familias).</param>
 public sealed record FamiliaDto(
     Guid Id,
     string Nombre,
@@ -17,23 +19,34 @@ public sealed record FamiliaDto(
     bool Activo,
     string RutaCompleta,
     int Nivel,
+    ValoresFamilia Efectivos,
+    string? Observaciones = null,
     string? CodigoIvaDefecto = null,
+    string? CodigoIvaCompraDefecto = null,
     Guid? ProveedorHabitualId = null,
     decimal? MargenObjetivo = null,
-    string? CodigoIvaCompraDefecto = null,
-    string? CodigoIvaEfectivo = null,
-    string? CodigoIvaCompraEfectivo = null)
+    string? PrefijoArticulos = null,
+    ClaseArticulo? Clase = null,
+    string? Unidad = null,
+    bool? ControlarStock = null,
+    SeguimientoArticulo? Seguimiento = null,
+    bool? SeVende = null,
+    bool? SeCompra = null,
+    string? CodigoIntrastat = null,
+    string? PaisOrigen = null,
+    int Articulos = 0,
+    DateTimeOffset CreadoEn = default,
+    DateTimeOffset ActualizadoEn = default)
 {
-    public static FamiliaDto Desde(Familia familia, IReadOnlyDictionary<Guid, Familia> porId)
+    public static FamiliaDto Desde(Familia familia, IReadOnlyDictionary<Guid, Familia> porId, int articulos = 0)
     {
         ArgumentNullException.ThrowIfNull(familia);
         var (ruta, nivel) = ArbolFamilias.RutaYNivel(familia, porId);
-        var rama = ArbolFamilias.Rama(familia, porId).ToList();
         return new FamiliaDto(familia.Id, familia.Nombre, familia.Codigo, familia.PadreId, familia.Activo, ruta, nivel,
-            familia.CodigoIvaDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
-            familia.CodigoIvaCompraDefecto,
-            rama.Select(f => f.CodigoIvaDefecto).FirstOrDefault(c => c is not null),
-            rama.Select(f => f.CodigoIvaCompraDefecto).FirstOrDefault(c => c is not null));
+            ValoresFamilia.Heredar(ArbolFamilias.Rama(familia, porId).Select(f => f.Valores)),
+            familia.Observaciones, familia.CodigoIvaDefecto, familia.CodigoIvaCompraDefecto, familia.ProveedorHabitualId, familia.MargenObjetivo,
+            familia.PrefijoArticulos, familia.Clase, familia.Unidad, familia.ControlarStock, familia.Seguimiento, familia.SeVende, familia.SeCompra,
+            familia.CodigoIntrastat, familia.PaisOrigen, articulos, familia.CreadoEn, familia.ActualizadoEn);
     }
 }
 
@@ -45,87 +58,49 @@ public sealed record FamiliaArbolDto(
     bool Activo,
     IReadOnlyList<FamiliaArbolDto> Hijos);
 
-/// <summary>Datos para crear o actualizar una familia.</summary>
-public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null,
-    string? CodigoIvaDefecto = null,
-    Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null, string? CodigoIvaCompraDefecto = null);
+/// <summary>Datos para crear o actualizar una familia. Sin código, toma el siguiente libre al crearla y conserva el suyo al actualizarla.</summary>
+public sealed record DatosFamilia(string Nombre, string? Codigo = null, Guid? PadreId = null, string? Observaciones = null, ValoresFamilia? Valores = null);
 
 /// <summary>Repositorio de familias (escritura y carga completa del árbol).</summary>
 public interface IRepositorioFamilias
 {
     Task<Familia?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>Carga todas las familias de la empresa (para construir el árbol y detectar ciclos).</summary>
+    /// <summary>Carga todas las familias del grupo (para construir el árbol y detectar ciclos).</summary>
     Task<IReadOnlyList<Familia>> ListarTodasAsync(Guid grupoId, CancellationToken ct = default);
 
     void Agregar(Familia familia);
 
     void Eliminar(Familia familia);
 
-    /// <summary>¿Hay artículos enlazados a esta familia? (para proteger el borrado).</summary>
-    Task<bool> TieneArticulosAsync(Guid familiaId, CancellationToken ct = default);
+    /// <summary>Cuántos artículos (también de baja) tiene cada familia, sin contar los de sus subfamilias.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> ArticulosPorFamiliaAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Lleva el nombre nuevo de una familia a donde se guarda escrito: sus artículos y, en todas las empresas del grupo, las
+    /// reglas de contabilización y los documentos pendientes de contabilizar. Si <paramref name="quedaOtra"/> (otra familia
+    /// se sigue llamando como antes), las reglas se copian en vez de cambiarse. Se confirma con el siguiente guardado.
+    /// </summary>
+    Task RenombrarAsync(Guid familiaId, string anterior, string nuevo, bool quedaOtra, CancellationToken ct = default);
+
+    /// <summary>Cuántas reglas de contabilización, en todas las empresas del grupo, son para una familia con ese nombre.</summary>
+    Task<int> ReglasConNombreAsync(string nombre, CancellationToken ct = default);
 }
 
 /// <summary>Consulta de lectura de familias (la usan la API y otros casos de uso).</summary>
 public interface IConsultaFamilias
 {
     Task<FamiliaDto?> ObtenerAsync(Guid familiaId, CancellationToken ct = default);
-}
 
-/// <summary>
-/// Aplica a un producto la familia indicada en <see cref="DatosProducto"/>: si trae
-/// <c>FamiliaId</c>, la valida y sincroniza el texto de familia con su nombre; si no, usa el texto
-/// libre <c>Familia</c> (compatibilidad con importaciones).
-/// </summary>
-internal static class ResolverFamilia
-{
-    public static async Task<Resultado> AplicarAsync(IConsultaFamilias familias, Producto producto, DatosProducto datos, CancellationToken ct)
-    {
-        if (datos.FamiliaId is Guid familiaId)
-        {
-            var familia = await familias.ObtenerAsync(familiaId, ct).ConfigureAwait(false);
-            if (familia is null || !familia.Activo)
-            {
-                return Resultado.Fallo(Error.Validacion("producto.familia_no_valida", "La familia indicada no existe o está desactivada."));
-            }
-
-            producto.EstablecerFamiliaId(familiaId, familia.Nombre);
-        }
-        else
-        {
-            producto.EstablecerFamiliaId(null, null);
-            producto.EstablecerFamilia(datos.Familia);
-        }
-
-        return Resultado.Ok();
-    }
-}
-
-/// <summary>Comprueba los IVA por defecto de una familia contra el catálogo de la empresa (los que ya tenía se conservan).</summary>
-internal static class IvaDeFamilia
-{
-    public static async Task<Resultado> ComprobarAsync(ICatalogoIvaEmpresa catalogo, DatosFamilia datos, Familia? actual, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(datos.CodigoIvaDefecto) && string.IsNullOrWhiteSpace(datos.CodigoIvaCompraDefecto))
-        {
-            return Resultado.Ok();
-        }
-
-        var iva = await catalogo.ObtenerAsync(ct).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(datos.CodigoIvaDefecto) && iva.ParaVenta(datos.CodigoIvaDefecto, actual?.CodigoIvaDefecto) is { EsFallo: true } venta)
-        {
-            return Resultado.Fallo(venta.Error);
-        }
-
-        return !string.IsNullOrWhiteSpace(datos.CodigoIvaCompraDefecto) && iva.ParaCompra(datos.CodigoIvaCompraDefecto, actual?.CodigoIvaCompraDefecto) is { EsFallo: true } compra
-            ? Resultado.Fallo(compra.Error)
-            : Resultado.Ok();
-    }
+    /// <summary>Todas las familias del grupo, también las de baja.</summary>
+    Task<IReadOnlyList<FamiliaDto>> ListarAsync(CancellationToken ct = default);
 }
 
 /// <summary>Utilidades para trabajar con el árbol de familias en memoria.</summary>
 public static class ArbolFamilias
 {
+    private static readonly char[] SeparadoresRuta = ['>', '/', '›', '\\'];
+
     /// <summary>La familia y sus antecesoras, de abajo arriba: el orden en que se busca un valor heredado.</summary>
     public static IEnumerable<Familia> Rama(Familia? familia, IReadOnlyDictionary<Guid, Familia> porId)
     {
@@ -170,6 +145,122 @@ public static class ArbolFamilias
 
         return false;
     }
+
+    /// <summary>La familia y todas las que cuelgan de ella, a cualquier nivel.</summary>
+    public static IReadOnlyList<Familia> ConSubfamilias(Guid familiaId, IEnumerable<Familia> todas)
+    {
+        ArgumentNullException.ThrowIfNull(todas);
+        var lista = todas as IReadOnlyCollection<Familia> ?? todas.ToList();
+        var porPadre = lista.Where(f => f.PadreId is not null).ToLookup(f => f.PadreId!.Value);
+        var resultado = lista.Where(f => f.Id == familiaId).ToList();
+        var vistas = resultado.Select(f => f.Id).ToHashSet();
+        for (var i = 0; i < resultado.Count; i++)
+        {
+            resultado.AddRange(porPadre[resultado[i].Id].Where(f => vistas.Add(f.Id)));
+        }
+
+        return resultado;
+    }
+
+    /// <summary>
+    /// La familia que alguien ha escrito en un fichero: por su código, por su ruta («Fruta &gt; Cítricos», también con «/» o «›»)
+    /// o por su nombre si solo la tiene una. Null si no hay ninguna o si el nombre es de varias.
+    /// </summary>
+    public static FamiliaDto? Buscar(IReadOnlyCollection<FamiliaDto> familias, string? texto)
+    {
+        ArgumentNullException.ThrowIfNull(familias);
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return null;
+        }
+
+        var limpio = texto.Trim();
+        bool Igual(string? a, string b) => string.Equals(TextoPlano.SinAcentos(a ?? ""), TextoPlano.SinAcentos(b), StringComparison.OrdinalIgnoreCase);
+        if (familias.FirstOrDefault(f => Igual(f.Codigo, limpio)) is { } porCodigo)
+        {
+            return porCodigo;
+        }
+
+        var ruta = string.Join(" > ", limpio.Split(SeparadoresRuta, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+        if (familias.FirstOrDefault(f => Igual(f.RutaCompleta, ruta)) is { } porRuta)
+        {
+            return porRuta;
+        }
+
+        var porNombre = familias.Where(f => Igual(f.Nombre, limpio)).ToList();
+        return porNombre.Count == 1 ? porNombre[0] : null;
+    }
+}
+
+/// <summary>Lo que se comprueba al dar de alta o cambiar una familia.</summary>
+internal static class ReglasFamilia
+{
+    public static readonly Error NoEncontrada = Error.NoEncontrado("familia.no_encontrada", "La familia no existe.");
+
+    /// <summary>El siguiente código libre: el mayor de los numéricos más uno, con tres cifras como poco («001»).</summary>
+    public static string SiguienteCodigo(IEnumerable<string?> existentes) =>
+        CodigosArticulo.Siguiente(existentes.OfType<string>(), "").PadLeft(3, '0');
+
+    /// <summary>El código no lo tiene otra familia del grupo, ni el nombre otra de las que cuelgan del mismo sitio.</summary>
+    public static Error? Unica(IReadOnlyList<Familia> todas, Guid? actual, string? codigo, string nombre, Guid? padreId, bool mirarNombre)
+    {
+        var otras = todas.Where(f => f.Id != actual).ToList();
+        if (!string.IsNullOrWhiteSpace(codigo) && otras.Find(f => string.Equals(f.Codigo, codigo.Trim(), StringComparison.OrdinalIgnoreCase)) is { } conCodigo)
+        {
+            return Error.Conflicto("familia.codigo_duplicado", $"El código «{codigo.Trim()}» ya lo tiene la familia «{conCodigo.Nombre}».");
+        }
+
+        return mirarNombre && otras.Exists(f => f.PadreId == padreId && string.Equals(f.Nombre, nombre?.Trim(), StringComparison.OrdinalIgnoreCase))
+            ? Error.Conflicto("familia.nombre_duplicado", padreId is { } p && todas.FirstOrDefault(f => f.Id == p) is { } padre
+                ? $"«{padre.Nombre}» ya tiene una subfamilia «{nombre!.Trim()}»."
+                : $"Ya hay una familia «{nombre!.Trim()}».")
+            : null;
+    }
+
+    /// <summary>La familia de la que se cuelga existe y, si la que cuelga está activa, también lo está.</summary>
+    public static Error? Padre(Guid? padreId, bool activa, IReadOnlyDictionary<Guid, Familia> porId)
+    {
+        if (padreId is not { } id)
+        {
+            return null;
+        }
+
+        return !porId.TryGetValue(id, out var padre) ? Error.Validacion("familia.padre_no_encontrado", "La familia de la que cuelga no existe.")
+            : activa && !padre.Activo ? Error.Validacion("familia.padre_de_baja", $"«{padre.Nombre}» está de baja: reactívala antes o cuelga la familia de otra.")
+            : null;
+    }
+
+    /// <summary>
+    /// Los IVA de la familia existen en el catálogo de la empresa y su unidad, en el maestro. Lo que ya tenía se conserva
+    /// aunque en esta empresa no exista o esté de baja: la familia es de todo el grupo.
+    /// </summary>
+    public static async Task<Resultado<ValoresFamilia>> ValoresAsync(ICatalogoIvaEmpresa catalogo, MaestroUnidades unidades, Guid grupoId, ValoresFamilia? valores,
+        Familia? actual, CancellationToken ct)
+    {
+        var normales = (valores ?? new ValoresFamilia()).Normalizar();
+        if (normales.EsFallo)
+        {
+            return normales;
+        }
+
+        var v = normales.Valor;
+        if (v.CodigoIva is not null || v.CodigoIvaCompra is not null)
+        {
+            var iva = await catalogo.ObtenerAsync(ct).ConfigureAwait(false);
+            if (v.CodigoIva is not null && iva.ParaVenta(v.CodigoIva, actual?.CodigoIvaDefecto) is { EsFallo: true } venta)
+            {
+                return Resultado.Fallo<ValoresFamilia>(venta.Error);
+            }
+
+            if (v.CodigoIvaCompra is not null && iva.ParaCompra(v.CodigoIvaCompra, actual?.CodigoIvaCompraDefecto) is { EsFallo: true } compra)
+            {
+                return Resultado.Fallo<ValoresFamilia>(compra.Error);
+            }
+        }
+
+        var unidad = await unidades.DeFamiliaAsync(grupoId, v.Unidad, actual?.Unidad, ct).ConfigureAwait(false);
+        return unidad.EsFallo ? Resultado.Fallo<ValoresFamilia>(unidad.Error) : Resultado.Ok(v with { Unidad = unidad.Valor });
+    }
 }
 
 /// <summary>Caso de uso: crear una familia (o subfamilia si se indica padre).</summary>
@@ -177,13 +268,15 @@ public sealed class CrearFamilia
 {
     private readonly IRepositorioFamilias _familias;
     private readonly ICatalogoIvaEmpresa _iva;
+    private readonly MaestroUnidades _unidades;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
         _familias = familias;
+        _unidades = unidades;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -191,53 +284,56 @@ public sealed class CrearFamilia
     public async Task<Resultado<FamiliaDto>> EjecutarAsync(Guid grupoId, DatosFamilia datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
-
-        if (datos.PadreId is Guid padreId)
+        var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
+        var porId = todas.ToDictionary(f => f.Id);
+        if ((ReglasFamilia.Padre(datos.PadreId, true, porId) ?? ReglasFamilia.Unica(todas, null, datos.Codigo, datos.Nombre, datos.PadreId, true)) is { } error)
         {
-            var padre = await _familias.ObtenerPorIdAsync(padreId, ct).ConfigureAwait(false);
-            if (padre is null)
-            {
-                return Resultado.Fallo<FamiliaDto>(Error.Validacion("familia.padre_no_encontrado", "La familia padre no existe."));
-            }
+            return Resultado.Fallo<FamiliaDto>(error);
         }
 
-        var iva = await IvaDeFamilia.ComprobarAsync(_iva, datos, null, ct).ConfigureAwait(false);
-        if (iva.EsFallo)
+        var valores = await ReglasFamilia.ValoresAsync(_iva, _unidades, grupoId, datos.Valores, null, ct).ConfigureAwait(false);
+        if (valores.EsFallo)
         {
-            return Resultado.Fallo<FamiliaDto>(iva.Error);
+            return Resultado.Fallo<FamiliaDto>(valores.Error);
         }
 
-        var familia = Familia.Crear(grupoId, datos.Nombre, datos.PadreId, datos.Codigo, _reloj);
-        if (familia.EsFallo)
+        var codigo = string.IsNullOrWhiteSpace(datos.Codigo) ? ReglasFamilia.SiguienteCodigo(todas.Select(f => f.Codigo)) : datos.Codigo;
+        var familia = Familia.Crear(grupoId, datos.Nombre, datos.PadreId, codigo, _reloj);
+        var resto = familia.EsFallo ? familia : familia.Valor.Actualizar(datos.Nombre, codigo, datos.Observaciones, _reloj);
+        if (resto.EsCorrecto)
         {
-            return Resultado.Fallo<FamiliaDto>(familia.Error);
+            resto = familia.Valor.EstablecerValores(valores.Valor, _reloj);
         }
 
-        familia.Valor.EstablecerValoresDefecto(datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
+        if (resto.EsFallo)
+        {
+            return Resultado.Fallo<FamiliaDto>(resto.Error);
+        }
+
         _familias.Agregar(familia.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(await ComponerDtoAsync(grupoId, familia.Valor, ct).ConfigureAwait(false));
-    }
-
-    private async Task<FamiliaDto> ComponerDtoAsync(Guid grupoId, Familia familia, CancellationToken ct)
-    {
-        var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
-        return FamiliaDto.Desde(familia, todas.ToDictionary(f => f.Id));
+        porId[familia.Valor.Id] = familia.Valor;
+        return Resultado.Ok(FamiliaDto.Desde(familia.Valor, porId));
     }
 }
 
-/// <summary>Caso de uso: actualizar una familia (nombre, código, padre y estado activo).</summary>
+/// <summary>
+/// Caso de uso: actualizar una familia. Si cambia su nombre, cambia también donde está escrito (artículos, reglas de
+/// contabilización y documentos pendientes de contabilizar de todas las empresas).
+/// </summary>
 public sealed class ActualizarFamilia
 {
     private readonly IRepositorioFamilias _familias;
     private readonly ICatalogoIvaEmpresa _iva;
+    private readonly MaestroUnidades _unidades;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
         _familias = familias;
+        _unidades = unidades;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -249,103 +345,159 @@ public sealed class ActualizarFamilia
         var familia = await _familias.ObtenerPorIdAsync(familiaId, ct).ConfigureAwait(false);
         if (familia is null)
         {
-            return Resultado.Fallo<FamiliaDto>(Error.NoEncontrado("familia.no_encontrada", "La familia no existe."));
-        }
-
-        var iva = await IvaDeFamilia.ComprobarAsync(_iva, datos, familia, ct).ConfigureAwait(false);
-        if (iva.EsFallo)
-        {
-            return Resultado.Fallo<FamiliaDto>(iva.Error);
+            return Resultado.Fallo<FamiliaDto>(ReglasFamilia.NoEncontrada);
         }
 
         var todas = await _familias.ListarTodasAsync(familia.GrupoId, ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
-
-        // Reubicar bajo un nuevo padre: no puede colgar de sí misma ni de un descendiente (ciclo).
-        if (datos.PadreId != familia.PadreId)
+        var anterior = familia.Nombre;
+        var cambiaNombre = !string.Equals(anterior, datos.Nombre?.Trim(), StringComparison.Ordinal);
+        var cambiaDeSitio = datos.PadreId != familia.PadreId;
+        if (cambiaDeSitio && datos.PadreId is { } nuevoPadre && ArbolFamilias.EsAncestro(familiaId, nuevoPadre, porId))
         {
-            if (datos.PadreId is Guid nuevoPadre)
-            {
-                if (!porId.TryGetValue(nuevoPadre, out _))
-                {
-                    return Resultado.Fallo<FamiliaDto>(Error.Validacion("familia.padre_no_encontrado", "La familia padre no existe."));
-                }
-
-                if (ArbolFamilias.EsAncestro(familiaId, nuevoPadre, porId))
-                {
-                    return Resultado.Fallo<FamiliaDto>(Error.Validacion("familia.ciclo", "No se puede mover una familia dentro de una de sus subfamilias."));
-                }
-            }
-
-            var reubicar = familia.Reubicar(datos.PadreId, _reloj);
-            if (reubicar.EsFallo)
-            {
-                return Resultado.Fallo<FamiliaDto>(reubicar.Error);
-            }
+            return Resultado.Fallo<FamiliaDto>(Error.Validacion("familia.ciclo", "No se puede mover una familia dentro de una de sus subfamilias."));
         }
 
-        var actualizar = familia.Actualizar(datos.Nombre, datos.Codigo, _reloj);
-        if (actualizar.EsFallo)
+        // Lo que ya estaba así (dos hermanas con el mismo nombre, activa bajo una de baja) no impide guardar el resto.
+        var error = cambiaDeSitio || (activo && !familia.Activo) ? ReglasFamilia.Padre(datos.PadreId, activo, porId) : null;
+        error ??= ReglasFamilia.Unica(todas, familiaId, datos.Codigo, datos.Nombre!, datos.PadreId,
+            cambiaDeSitio || !string.Equals(anterior, datos.Nombre?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (error is not null)
         {
-            return Resultado.Fallo<FamiliaDto>(actualizar.Error);
+            return Resultado.Fallo<FamiliaDto>(error);
         }
 
-        familia.EstablecerValoresDefecto(datos.CodigoIvaDefecto, datos.ProveedorHabitualId, datos.MargenObjetivo, _reloj, datos.CodigoIvaCompraDefecto);
+        var valores = await ReglasFamilia.ValoresAsync(_iva, _unidades, familia.GrupoId, datos.Valores, familia, ct).ConfigureAwait(false);
+        if (valores.EsFallo)
+        {
+            return Resultado.Fallo<FamiliaDto>(valores.Error);
+        }
+
+        var r = familia.Actualizar(datos.Nombre, datos.Codigo, datos.Observaciones, _reloj);
+        if (r.EsCorrecto)
+        {
+            r = familia.EstablecerValores(valores.Valor, _reloj);
+        }
+
+        if (r.EsCorrecto && cambiaDeSitio)
+        {
+            r = familia.Reubicar(datos.PadreId, _reloj);
+        }
+
+        if (r.EsFallo)
+        {
+            return Resultado.Fallo<FamiliaDto>(r.Error);
+        }
 
         if (activo)
         {
             familia.Activar(_reloj);
         }
-        else
+        else if (familia.Activo)
         {
-            familia.Desactivar(_reloj);
+            BajasFamilias.DarDeBaja(familiaId, todas, _reloj);
+        }
+
+        if (cambiaNombre)
+        {
+            var quedaOtra = todas.Any(f => f.Id != familiaId && string.Equals(f.Nombre, anterior, StringComparison.OrdinalIgnoreCase));
+            await _familias.RenombrarAsync(familiaId, anterior, familia.Nombre, quedaOtra, ct).ConfigureAwait(false);
         }
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-
-        porId[familia.Id] = familia;
         return Resultado.Ok(FamiliaDto.Desde(familia, porId));
     }
 }
 
-/// <summary>Caso de uso: eliminar una familia (solo si no tiene subfamilias ni artículos).</summary>
-public sealed class EliminarFamilia
+/// <summary>
+/// Dar de baja, reactivar o eliminar familias. De baja, no se ofrece a los artículos nuevos y los que la tienen la
+/// conservan; sus subfamilias van con ella. Solo se elimina la que no se usa.
+/// </summary>
+public sealed class BajasFamilias
 {
     private readonly IRepositorioFamilias _familias;
-    private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
+    private readonly IComprobadorUso _uso;
+    private readonly IUnidadDeTrabajoCatalogo _unidad;
+    private readonly IReloj _reloj;
 
-    public EliminarFamilia(IRepositorioFamilias familias, IUnidadDeTrabajoCatalogo unidadDeTrabajo)
+    public BajasFamilias(IRepositorioFamilias familias, IComprobadorUso uso, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
     {
         _familias = familias;
-        _unidadDeTrabajo = unidadDeTrabajo;
+        _uso = uso;
+        _unidad = unidad;
+        _reloj = reloj;
     }
 
-    public async Task<Resultado> EjecutarAsync(Guid familiaId, CancellationToken ct = default)
+    /// <param name="activo">False = de baja, con todas sus subfamilias; true = reactivar.</param>
+    /// <param name="conSubfamilias">Al reactivar, reactivar también las que cuelgan de ella.</param>
+    public async Task<Resultado<BajaDto>> CambiarEstadoAsync(Guid id, bool activo, bool conSubfamilias = false, CancellationToken ct = default)
     {
-        var familia = await _familias.ObtenerPorIdAsync(familiaId, ct).ConfigureAwait(false);
+        var familia = await _familias.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
         if (familia is null)
         {
-            return Resultado.Fallo(Error.NoEncontrado("familia.no_encontrada", "La familia no existe."));
+            return Resultado.Fallo<BajaDto>(ReglasFamilia.NoEncontrada);
         }
 
         var todas = await _familias.ListarTodasAsync(familia.GrupoId, ct).ConfigureAwait(false);
-        if (todas.Any(f => f.PadreId == familiaId))
+        if (!activo)
         {
-            return Resultado.Fallo(Error.Conflicto("familia.con_subfamilias", "No se puede eliminar: la familia tiene subfamilias. Muévelas o elimínalas primero."));
+            DarDeBaja(id, todas, _reloj);
+        }
+        else
+        {
+            if (ReglasFamilia.Padre(familia.PadreId, true, todas.ToDictionary(f => f.Id)) is { } error)
+            {
+                return Resultado.Fallo<BajaDto>(error);
+            }
+
+            foreach (var f in conSubfamilias ? ArbolFamilias.ConSubfamilias(id, todas) : [familia])
+            {
+                f.Activar(_reloj);
+            }
         }
 
-        if (await _familias.TieneArticulosAsync(familiaId, ct).ConfigureAwait(false))
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(new BajaDto(id, false, familia.Activo));
+    }
+
+    public async Task<Resultado<BajaDto>> EliminarAsync(Guid id, CancellationToken ct = default)
+    {
+        var familia = await _familias.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+        if (familia is null)
         {
-            return Resultado.Fallo(Error.Conflicto("familia.con_articulos", "No se puede eliminar: hay artículos en esta familia. Reasígnalos o desactiva la familia."));
+            return Resultado.Fallo<BajaDto>(ReglasFamilia.NoEncontrada);
         }
 
+        var uso = await _uso.BuscarUsoAsync(TiposRegistro.Familia, id, ct).ConfigureAwait(false);
+        if (uso is null && await _familias.ReglasConNombreAsync(familia.Nombre, ct).ConfigureAwait(false) > 0)
+        {
+            // Las reglas van por el nombre: si otra familia se llama igual, siguen siendo suyas.
+            var todas = await _familias.ListarTodasAsync(familia.GrupoId, ct).ConfigureAwait(false);
+            uso = todas.Any(f => f.Id != id && string.Equals(f.Nombre, familia.Nombre, StringComparison.OrdinalIgnoreCase)) ? null : "reglas de contabilización";
+        }
+
+        if (uso is not null)
+        {
+            return Resultado.Fallo<BajaDto>(Error.Conflicto("familia" + Bajas.SufijoEnUso,
+                $"No se puede eliminar la familia porque tiene {uso}. Puedes darla de baja: deja de ofrecerse a los artículos nuevos y los que la tienen la conservan."));
+        }
+
+        // Sus cuentas contables y su centro de coste en cada empresa van con ella.
         _familias.Eliminar(familia);
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok();
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(new BajaDto(id, true, false));
+    }
+
+    internal static void DarDeBaja(Guid id, IReadOnlyList<Familia> todas, IReloj reloj)
+    {
+        foreach (var f in ArbolFamilias.ConSubfamilias(id, todas).Where(f => f.Activo))
+        {
+            f.Desactivar(reloj);
+        }
     }
 }
 
-/// <summary>Caso de uso: listar todas las familias en plano, ordenadas por su ruta.</summary>
+/// <summary>Caso de uso: leer familias con sus artículos contados (todas, en plano y ordenadas por su ruta, o una).</summary>
 public sealed class ListarFamilias
 {
     private readonly IRepositorioFamilias _familias;
@@ -354,13 +506,18 @@ public sealed class ListarFamilias
 
     public async Task<IReadOnlyList<FamiliaDto>> EjecutarAsync(Guid grupoId, CancellationToken ct = default)
     {
-        var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
-        var porId = todas.ToDictionary(f => f.Id);
-        return todas
-            .Select(f => FamiliaDto.Desde(f, porId))
+        var porId = (await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false)).ToDictionary(f => f.Id);
+        var articulos = await _familias.ArticulosPorFamiliaAsync(ct).ConfigureAwait(false);
+        return porId.Values
+            .Select(f => FamiliaDto.Desde(f, porId, articulos.GetValueOrDefault(f.Id)))
             .OrderBy(f => f.RutaCompleta, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    public async Task<Resultado<FamiliaDto>> UnaAsync(Guid grupoId, Guid id, CancellationToken ct = default) =>
+        (await EjecutarAsync(grupoId, ct).ConfigureAwait(false)).FirstOrDefault(f => f.Id == id) is { } familia
+            ? Resultado.Ok(familia)
+            : Resultado.Fallo<FamiliaDto>(ReglasFamilia.NoEncontrada);
 }
 
 /// <summary>Caso de uso: obtener el árbol de familias (raíces con sus subfamilias anidadas).</summary>

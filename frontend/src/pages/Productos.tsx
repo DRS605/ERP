@@ -10,12 +10,13 @@ import { CLASES_ARTICULO, margen, nombreClase, type Articulo, type ClaseArticulo
 import { FichaArticulo } from "./FichaArticulo";
 
 type Uso = "" | "Venta" | "Compra";
+const SIN_FAMILIA = "ninguna";
 
 const usoDe = (a: Articulo) => (a.seVende && a.seCompra ? "Compra y venta" : a.seVende ? "Solo venta" : a.seCompra ? "Solo compra" : "Ninguno");
 
 /**
  * Artículos del grupo: busca en servidor por código, nombre, alias, descripción corta o código de barras, con filtros de
- * familia, clase, uso (se vende / se compra) y bajas. La ficha se abre a página completa (/productos/{id}, /productos/nuevo).
+ * familia (con sus subfamilias), clase, uso (se vende / se compra) y bajas. La ficha se abre a página completa (/productos/{id}, /productos/nuevo).
  */
 export function Productos() {
   const toast = useToast();
@@ -31,7 +32,8 @@ export function Productos() {
   const cargar = useCallback(() => {
     const p = new URLSearchParams();
     if (texto.trim()) p.set("texto", texto.trim());
-    if (familia) p.set("familiaId", familia);
+    if (familia === SIN_FAMILIA) p.set("sinFamilia", "true");
+    else if (familia) p.set("familiaId", familia);
     if (clase) p.set("clase", clase);
     if (uso) p.set("uso", uso);
     if (verBajas) p.set("incluirInactivos", "true");
@@ -151,6 +153,7 @@ export function Productos() {
             <input className="buscador" type="search" aria-label="Buscar artículos" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
             <select aria-label="Familia" value={familia} onChange={(e) => setFamilia(e.target.value)}>
               <option value="">Todas las familias</option>
+              <option value={SIN_FAMILIA}>Sin familia</option>
               {familias.map((f) => (
                 <option key={f.id} value={f.id}>{f.rutaCompleta || f.nombre}</option>
               ))}

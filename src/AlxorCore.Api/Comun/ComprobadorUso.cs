@@ -104,6 +104,12 @@ public static class ReferenciasRegistros
                 ("catalogo.movimiento_stock.producto_id", "movimientos de stock anteriores"),
                 ("catalogo.existencia_simple.producto_id", "movimientos de stock anteriores"),
             ],
+            [TiposRegistro.Familia] =
+            [
+                ("catalogo.familia.padre_id", "subfamilias (muévelas o elimínalas antes)"),
+                ("catalogo.producto.familia_id", "artículos (pásalos antes a otra)"),
+                ("terceros.comercial_comision.familia_id", "comisiones de comerciales"),
+            ],
         };
 
     /// <summary>
@@ -130,6 +136,9 @@ public static class ReferenciasRegistros
         "catalogo.imagen_articulo.producto_id",
         "catalogo.cuenta_articulo.producto_id",
         "catalogo.centro_coste_articulo.producto_id",
+        // Y las de una familia, con ella.
+        "catalogo.cuenta_articulo.familia_id",
+        "catalogo.centro_coste_articulo.familia_id",
     ];
 }
 

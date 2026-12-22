@@ -18,7 +18,8 @@ public sealed class FiscalidadArticuloEndpointsTests : IClassFixture<FabricaApiP
     private sealed record IdResp(Guid Id);
     private sealed record ProblemaResp(string? Title, string? Codigo);
     private sealed record ArticuloResp(Guid Id, string Nombre, string CodigoIva, string? CodigoIvaCompra, bool SinRecargo, decimal PorcentajeIva);
-    private sealed record FamiliaResp(Guid Id, string Nombre, string? CodigoIvaDefecto, string? CodigoIvaCompraDefecto, string? CodigoIvaEfectivo, string? CodigoIvaCompraEfectivo);
+    private sealed record FamiliaResp(Guid Id, string Nombre, string? CodigoIvaDefecto, string? CodigoIvaCompraDefecto, EfectivosResp Efectivos);
+    private sealed record EfectivosResp(string? CodigoIva, string? CodigoIvaCompra);
     private sealed record ImpuestoResp(string Codigo, string Nombre, string Tipo, decimal Porcentaje, string Clase);
     private sealed record TipoIvaResp(Guid Id, string Codigo, string Nombre, decimal Porcentaje, decimal RecargoEquivalencia, string Clase, string? MencionFactura, bool Activo);
     private sealed record LineaFacResp(string Descripcion, string CodigoIva, decimal PorcentajeIva, decimal CuotaIva, decimal CuotaRecargo);
@@ -58,7 +59,7 @@ public sealed class FiscalidadArticuloEndpointsTests : IClassFixture<FabricaApiP
         var fruta = await CrearAsync<FamiliaResp>(c, "/familias", new { Nombre = "Fruta", CodigoIvaDefecto = "iva4", CodigoIvaCompraDefecto = "IVA10" });
         fruta.CodigoIvaDefecto.Should().Be("IVA4");
         var citricos = await CrearAsync<FamiliaResp>(c, "/familias", new { Nombre = "Cítricos", PadreId = fruta.Id });
-        (citricos.CodigoIvaDefecto, citricos.CodigoIvaEfectivo, citricos.CodigoIvaCompraEfectivo).Should().Be((null, "IVA4", "IVA10"));
+        (citricos.CodigoIvaDefecto, citricos.Efectivos.CodigoIva, citricos.Efectivos.CodigoIvaCompra).Should().Be((null, "IVA4", "IVA10"));
 
         var limon = await ArticuloAsync(c, "Limón", familiaId: citricos.Id);
         (limon.CodigoIva, limon.CodigoIvaCompra, limon.PorcentajeIva).Should().Be(("IVA4", "IVA10", 4m));

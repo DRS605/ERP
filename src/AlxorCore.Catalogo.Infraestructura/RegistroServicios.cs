@@ -83,7 +83,8 @@ public static class RegistroServicios
         servicios.AddScoped<ListarMovimientosStock>();
         servicios.AddScoped<CrearFamilia>();
         servicios.AddScoped<ActualizarFamilia>();
-        servicios.AddScoped<EliminarFamilia>();
+        servicios.AddScoped<BajasFamilias>();
+        servicios.AddScoped<ArticulosDeFamilia>();
         servicios.AddScoped<ListarFamilias>();
         servicios.AddScoped<ListarArbolFamilias>();
 
