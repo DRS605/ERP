@@ -7,7 +7,7 @@ using QuestPDF.Infrastructure;
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>
-/// Genera el PDF de un <b>informe tabular genérico</b> con QuestPDF (A4 apaisado), reutilizando la
+/// Genera el PDF de un <b>informe tabular genérico</b> con QuestPDF (A4 apaisado o vertical), reutilizando la
 /// plantilla de la empresa (logotipo, color, dirección y pie). Las columnas numéricas se alinean a la
 /// derecha; se pinta una fila de totales si viene, y cada página numerada al pie.
 /// </summary>
@@ -25,7 +25,7 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
         {
             contenedor.Page(pagina =>
             {
-                pagina.Size(PageSizes.A4.Landscape());
+                pagina.Size(datos.Vertical ? PageSizes.A4 : PageSizes.A4.Landscape());
                 pagina.Margin(32);
                 pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(8.5f));
 

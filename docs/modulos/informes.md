@@ -360,6 +360,16 @@ importación de tarifas: se le puede mandar al proveedor, que cambie los precios
 En pantalla es **Compras → Precios de compra** (también desde la ficha del proveedor). Desde ahí se
 [modifican en bloque y se importa la tarifa](catalogo.md#cambiar-muchos-precios-de-compra-a-la-vez-a5c).
 
+## Precios de venta (A6c2)
+
+`ConsultarPreciosVenta` da la lista de precios de una tarifa, de un cliente o de un tipo de cliente un día, con el mismo `LibroPrecios` que
+pone el precio en los documentos: lo que sale en la lista es lo que se cobra. Cada precio va en la unidad, la divisa y el IVA en los que
+está puesto. Lo que la tarifa no tiene sale al precio de la ficha, pasado a la divisa de la lista con el cambio de ese día; si falta el
+cambio, lo dice en vez de inventarlo. Con otro día para comparar, cuánto sube o baja cada uno.
+
+`ImpresoPreciosVenta` lo imprime en vertical, sin decir de dónde sale cada precio porque es para el cliente, y lo exporta a CSV con las
+columnas que lee la importación. Lo que se ve en pantalla está en [tarifas](tarifas.md#la-lista-de-precios).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -400,6 +410,8 @@ En pantalla es **Compras → Precios de compra** (también desde la ficha del pr
 | `GET` | `/informes/riesgo-clientes/csv` | permiso `datos.exportar` | El mismo informe en CSV (T7e2b). |
 | `GET` | `/informes/precios-compra` · `/precios-compra/pdf` | `informe.leer`, `producto.leer` y `compra.leer` | Precios de compra y su impreso (A5c). Parámetros: `dia`, `proveedor`, `familia` (id o `sin`), `texto`, `situacion` (`Todas`, `Suben`, `Bajan`, `HayMasBarato`, `Terminan`, `Antiguos`, `SinPrecio`, `ConPrecioFuturo`), `soloHabituales`, `incluirBajas`, `agrupar` (`Proveedor`, `Articulo`, `Familia`, `Ninguna`) y `orden` (`Articulo`, `Codigo`, `Precio`, `Variacion`, `Antiguedad`). |
 | `GET` | `/informes/precios-compra/csv` | `datos.exportar`, `producto.leer` y `compra.leer` | Los mismos precios en CSV con BOM, un tramo por fila (A5c). |
+| `GET` | `/informes/precios-venta` · `/precios-venta/pdf` | `informe.leer` y `producto.leer`; la de un cliente, también `cliente.leer` | Lista de precios de venta y su impreso (A6c2). Parámetros: `tarifa`, `cliente` o `tipoCliente` (ninguno: la tarifa por defecto), `dia`, `comparar`, `conIva`, `familia` (id o `sin`), `texto`, `situacion` (`Todas`, `Propios`, `DeFicha`, `Ofertas`, `Suben`, `Bajan`, `SinPrecio`), `variantes`, `agrupar` (`Familia`, `Ninguna`) y `orden`. En el PDF, `codigoBarras` y `soloNeto`. |
+| `GET` `POST` | `/informes/precios-venta/csv` · `/precios-venta/correo` | `datos.exportar` y lo anterior | La misma lista en CSV, un tramo por fila, y su envío en PDF por correo (A6c2). |
 | `GET` | `/informes/terceros` · `/terceros/pdf` | `informe.leer` y `cliente.leer` (clientes) o `compra.leer` (proveedores y acreedores) | Listado de terceros y su impreso (T7e3a). Parámetros: `clase` (`Clientes`, `Proveedores`, `Acreedores`, `ProveedoresYAcreedores`), `texto`, `comercial` y `zona` (id o `sin`), `tipo` (nombre o `sin`), `provincia`, `pais`, `cpDesde`, `cpHasta`, `altaDesde`, `altaHasta`, `estado` (`Alta`, `Baja`, `Todos`), `potenciales` (`Incluir`, `Solo`, `Excluir`), `tipoAcreedor`, `soloBloqueados`, `conEmail`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Provincia`, `Pais`) y `orden` (`Nombre`, `Codigo`, `CodigoPostal`, `Poblacion`). |
 | `GET` | `/informes/terceros/detalle/pdf` | los mismos | Detalle de datos: la ficha completa de cada tercero del listado (`unaPorPagina=true` para una por hoja; hasta 2.000). |
 | `GET` | `/informes/terceros/csv` | `datos.exportar` y el de ver esos terceros | El listado en CSV con BOM. Filtro `comunicaciones` (`Acepta`, `SinIndicar`, `Rechaza`, `NoRechaza`) en todas las rutas del listado (T7e3b). |
@@ -427,6 +439,9 @@ En pantalla es **Compras → Precios de compra** (también desde la ficha del pr
 - **Precios de compra (A5c)**: unitarios `ImpresoPreciosCompraTests` y, en Catálogo, `ListasDePreciosProveedorTests`; integración
   `PreciosCompraEndpointsTests` (comparación entre proveedores, cambio en bloque con redondeo y oferta en curso, tarifa en Excel y
   en CSV, columnas indicadas a mano y exportar para volver a importar); React `precios-compra.test.tsx`.
+- **Precios de venta (A6c2)**: unitarios `ImpresoPreciosVentaTests` y, en Catálogo, `LibroPreciosTests`; integración
+  `PreciosVentaEndpointsTests` (tarifa, cliente y tipo, comparación con otro día, variantes, divisa sin cambio, otra empresa, PDF,
+  correo y CSV que se vuelve a importar); React `precios-venta.test.tsx`.
 - **Actividad de terceros** (`ActividadTercerosTests`, `ActividadTercerosEndpointsTests`): ejercicio frente
   al anterior hasta el mismo día y completo, ejercicio pasado, 29 de febrero, pendiente de cualquier
   ejercicio, orden de las últimas facturas, anuladas sin pendiente, compras desde gastos y ejercicio fuera

@@ -71,6 +71,27 @@ public class LibroPreciosTests
     }
 
     [Fact]
+    public void El_precio_vuelve_exacto_a_la_unidad_y_al_IVA_en_los_que_esta_puesto()
+    {
+        var t = Nueva(new FichaTarifa("PVP", PreciosConIva: true));
+        var suya = LineaPrecioVenta.DeArticulo(t, _producto, Reloj);
+        suya.EstablecerUnidad(_producto, "caja", 1000m, Reloj);
+        var hoja = Hoja(t, Con(suya, new DatosPrecioVenta(1234.95m, 5m)));
+
+        var p = Libro(hoja).Precio(Vino, 1m);
+        (p.Unidad, p.PrecioPor).Should().Be(("caja", 1000m));
+        p.Por(6000m, 21m).Should().Be((1234.95m, 1173.2025m));
+        p.Por(6000m, 21m, 0.5m).Precio.Should().Be(2469.9m);
+
+        // «Tarifa menos 10 %» va en la unidad de la tarifa.
+        var especial = Nueva(new FichaTarifa("Especial"));
+        var deTodos = Con(LineaPrecioVenta.DeFamilia(especial, null, Reloj), new DatosPrecioVenta(Descuento: 10m));
+        var suyo = new LibroPrecios([hoja], Arbol, Hoy, [Hoja(especial, deTodos)]).Precio(Vino, 1m);
+        (suyo.Unidad, suyo.PrecioPor, suyo.Por(6000m, 21m).Precio).Should().Be(("caja", 1000m, 1234.95m));
+        Libro().Precio(Vino, 1m).Unidad.Should().BeNull();
+    }
+
+    [Fact]
     public void La_variante_toma_el_precio_de_su_articulo_plantilla()
     {
         var t = Nueva(new FichaTarifa("T"));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AlxorCore.Documentos.Aplicacion;
+using static AlxorCore.Informes.Aplicacion.FormatoPrecios;
 
 namespace AlxorCore.Informes.Aplicacion;
 
@@ -55,9 +56,10 @@ public static class ImpresoPreciosCompra
                 }
 
                 var tramos = p.Tramos;
+                var desde = tramos.Select(t => t.CantidadDesde).ToList();
                 fila.AddRange([p.ReferenciaProveedor ?? "",
-                    tramos.Count == 0 ? "Sin precio" : string.Join('\n', tramos.Select((t, i) => Tramo(tramos, i) + Precio(t.Precio))),
-                    string.Join('\n', tramos.Select(t => Descuentos(t))), string.Join('\n', tramos.Select(t => Precio(t.Neto))), tramos.Count == 0 ? "" : PorUnidad(p),
+                    tramos.Count == 0 ? "Sin precio" : string.Join('\n', tramos.Select((t, i) => Tramo(desde, i) + Precio(t.Precio))),
+                    string.Join('\n', tramos.Select(t => Descuentos(t))), string.Join('\n', tramos.Select(t => Precio(t.Neto))), tramos.Count == 0 ? "" : PorUnidad(p.Divisa, p.PrecioPor, p.UnidadPrecio),
                     p.PrecioBase is { } b ? $"{Precio(b)} / {p.UnidadBase}" : p.FaltaCambio ? $"Sin cambio {p.Divisa}" : "",
                     p.Variacion is { } v ? Porcentaje(v) : "", Fecha(p.Desde), Fecha(p.Hasta),
                     p.UltimaCompra is { } u ? $"{Precio(u.Precio)}\n{Fecha(u.Fecha)}" : ""]);
@@ -78,12 +80,12 @@ public static class ImpresoPreciosCompra
         {
             foreach (var t in p.Tramos.Count == 0 ? [null] : p.Tramos.Cast<TramoPrecioCompraDto?>())
             {
-                sb.AppendJoin(';', new[]
+                sb.Append(Fila(new[]
                 {
                     p.Proveedor, p.ReferenciaProveedor, p.Referencia, p.CodigoBarras, p.Articulo, p.Familia, Num(t?.Precio), Num(t?.Descuento), Num(t?.Descuento2), p.Divisa, p.UnidadPrecio, Num(p.PrecioPor),
                     Num(t?.CantidadDesde), Num(p.CantidadMinima), Num(p.Multiplo), p.PlazoEntregaDias.ToString(Inv), Num(t?.Neto), Num(p.PrecioBase), p.UnidadBase, Num(p.AnteriorBase), Num(p.Variacion),
                     Fecha(p.Desde), Fecha(p.Hasta), p.Habitual ? "Sí" : "No", p.MasBarato, Fecha(p.UltimaCompra?.Fecha), Num(p.UltimaCompra?.Precio),
-                }.Select(v => Escapar(v ?? ""))).Append('\n');
+                })).Append('\n');
             }
         }
 
@@ -101,28 +103,6 @@ public static class ImpresoPreciosCompra
 
     private static string Contar(int n) => n == 1 ? "1 precio" : $"{n} precios";
 
-    private static string PorUnidad(PrecioCompraDto p) =>
-        (p.Divisa == "EUR" ? "" : $"{p.Divisa} / ") + (p.PrecioPor == 1m ? p.UnidadPrecio : $"{Cantidad(p.PrecioPor)} × {p.UnidadPrecio}");
-
-    // Un solo precio para cualquier cantidad no necesita decirlo.
-    private static string Tramo(IReadOnlyList<TramoPrecioCompraDto> tramos, int i) =>
-        tramos[i].CantidadDesde > 0m ? $"{Cantidad(tramos[i].CantidadDesde)} o más: " : tramos.Count > 1 ? $"Menos de {Cantidad(tramos[1].CantidadDesde)}: " : "";
-
     private static string Descuentos(TramoPrecioCompraDto t) =>
         t.Descuento2 != 0m ? $"{Cantidad(t.Descuento)}+{Cantidad(t.Descuento2)}" : t.Descuento != 0m ? Cantidad(t.Descuento) : "";
-
-    private static string Precio(decimal n) => n.ToString("0.00##", Inv).Replace('.', ',');
-
-    private static string Cantidad(decimal n) => n.ToString("0.####", Inv).Replace('.', ',');
-
-    private static string Num(decimal? n) => n is { } v ? Cantidad(v) : "";
-
-    private static string Porcentaje(decimal n) => (n > 0m ? "+" : "") + n.ToString("0.0", Inv).Replace('.', ',') + " %";
-
-    private static string Fecha(DateOnly? f) => f?.ToString("dd/MM/yyyy", Inv) ?? "";
-
-    private static string Escapar(string valor) =>
-        valor.Contains(';', StringComparison.Ordinal) || valor.Contains('"', StringComparison.Ordinal) || valor.Contains('\n', StringComparison.Ordinal)
-            ? "\"" + valor.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
-            : valor;
 }

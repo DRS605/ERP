@@ -35,8 +35,25 @@ public enum OrigenPrecioVenta
 /// <param name="PermiteCambiar">La tarifa deja poner otro precio en el documento.</param>
 /// <param name="FaltaCambio">Divisa de una tarifa que tiene precio para él pero no se ha podido aplicar: ese día no hay tipo de cambio.</param>
 /// <param name="Sobre">En un precio especial que sale de aplicar un descuento o un importe: la tarifa sobre la que se aplica. Null = no es así o es sobre la ficha.</param>
+/// <param name="Unidad">La unidad en la que está puesto. Null = la base del artículo.</param>
+/// <param name="PrecioPor">Cuántas de esas unidades cuestan el precio que está puesto.</param>
 public sealed record PrecioVentaResuelto(Guid ProductoId, decimal Precio, decimal Descuento, decimal Neto, decimal NetoConIva, OrigenPrecioVenta Origen, Guid? TarifaId = null,
-    string? TarifaNombre = null, AmbitoPrecio? Ambito = null, decimal CantidadDesde = 0m, DateOnly? Hasta = null, bool PermiteCambiar = true, string? FaltaCambio = null, string? Sobre = null);
+    string? TarifaNombre = null, AmbitoPrecio? Ambito = null, decimal CantidadDesde = 0m, DateOnly? Hasta = null, bool PermiteCambiar = true, string? FaltaCambio = null, string? Sobre = null,
+    string? Unidad = null, decimal PrecioPor = 1m)
+{
+    // Sin redondear: el de una unidad base sale de repartir el que está puesto, y al volver a su unidad tiene que dar el mismo.
+    internal decimal Exacto { get; init; }
+
+    /// <summary>Lo que cuestan esas unidades base, sin el descuento y con él.</summary>
+    /// <param name="unidades">Unidades base.</param>
+    /// <param name="iva">El IVA que se añade, en %.</param>
+    /// <param name="tasa">Lo que vale en euros la divisa en la que se quiere.</param>
+    public (decimal Precio, decimal Neto) Por(decimal unidades, decimal iva = 0m, decimal tasa = 1m)
+    {
+        var precio = Exacto * unidades * (1m + (iva / 100m)) / tasa;
+        return (Redondeo.Precio(precio), Redondeo.Precio(precio * (1m - (Descuento / 100m))));
+    }
+}
 
 /// <summary>
 /// Los precios de venta de un día: primero los especiales del cliente y los de su tipo, y después las tarifas que se aplican, por
@@ -137,10 +154,15 @@ public sealed class LibroPrecios
 
             var partida = DeTarifas(articulo, cantidad);
             var importe = precio.Variacion == 0m ? 0m : precio.Variacion / (linea.PrecioPor * factor) / ConIva(tarifa, articulo) * hoja.Tasa!.Value;
-            var sinDescuento = Math.Max(0m, partida.Precio + importe) * (precio.Descuento < 0m ? 1m - (precio.Descuento / 100m) : 1m);
+            var sinDescuento = Math.Max(0m, partida.Exacto + importe) * (precio.Descuento < 0m ? 1m - (precio.Descuento / 100m) : 1m);
             var suyo = Math.Max(0m, precio.Descuento);
             var descuento = tarifa.SumaDescuentos ? Redondeo.Dos(100m - ((100m - partida.Descuento) * (100m - suyo) / 100m)) : suyo;
             resuelto = Resuelto(articulo, sinDescuento, descuento, hoja.Origen) with { Sobre = partida.TarifaNombre, FaltaCambio = partida.FaltaCambio };
+            if (precio.Variacion == 0m)
+            {
+                // «Tarifa menos 5 %» no tiene unidad propia: la de la tarifa.
+                return ConLinea(resuelto, hoja, linea, precio, factor) with { Unidad = partida.Unidad, PrecioPor = partida.PrecioPor };
+            }
         }
 
         return ConLinea(resuelto, hoja, linea, precio, factor);
@@ -205,6 +227,8 @@ public sealed class LibroPrecios
         CantidadDesde = precio.CantidadDesde * factor,
         Hasta = precio.Hasta,
         PermiteCambiar = hoja.Tarifa.PermiteCambiarPrecio,
+        Unidad = linea.Unidad.Length == 0 ? null : linea.Unidad,
+        PrecioPor = linea.PrecioPor,
     };
 
     /// <summary>
@@ -233,7 +257,7 @@ public sealed class LibroPrecios
     {
         var redondo = Redondear(precio);
         var neto = Redondear(redondo * (1m - (descuento / 100m)));
-        return new PrecioVentaResuelto(articulo.Id, redondo, descuento, neto, Redondeo.Precio(precio * (1m - (descuento / 100m)) * (1m + (articulo.PorcentajeIva / 100m))), origen);
+        return new PrecioVentaResuelto(articulo.Id, redondo, descuento, neto, Redondeo.Precio(precio * (1m - (descuento / 100m)) * (1m + (articulo.PorcentajeIva / 100m))), origen) { Exacto = precio };
     }
 
     private static decimal Redondear(decimal precio) => Math.Round(precio, Decimales, MidpointRounding.AwayFromZero);
@@ -325,11 +349,23 @@ public sealed class PreciosDeVenta
             return await AbrirAsync(empresaId, (Guid?)null, fecha, articulos, ct).ConfigureAwait(false);
         }
 
-        var especiales = (await _tarifas.EspecialesAsync(id, cliente.TipoId, ct).ConfigureAwait(false)).Where(t => t.LaUsa(empresaId) && t.EstaVigente(fecha))
+        return await AbrirAsync(empresaId, await OrdenAsync(empresaId, cliente.TarifaId, fecha, ct).ConfigureAwait(false), fecha, articulos, ct,
+            await EspecialesAsync(empresaId, id, cliente.TipoId, fecha, ct).ConfigureAwait(false)).ConfigureAwait(false);
+    }
+
+    /// <summary>Los precios un día (hoy) de los clientes de un tipo sin tarifa ni precios propios: los especiales del tipo y los de la tarifa por defecto.</summary>
+    public async Task<LibroPrecios> DeTipoClienteAsync(Guid empresaId, Guid tipoClienteId, DateOnly? dia, IReadOnlyCollection<ProductoDto>? articulos, CancellationToken ct = default)
+    {
+        var fecha = dia ?? Hoy;
+        return await AbrirAsync(empresaId, await OrdenAsync(empresaId, null, fecha, ct).ConfigureAwait(false), fecha, articulos, ct,
+            await EspecialesAsync(empresaId, null, tipoClienteId, fecha, ct).ConfigureAwait(false)).ConfigureAwait(false);
+    }
+
+    // Antes los del cliente que los de su tipo, y los de la empresa que los del grupo.
+    private async Task<List<(Tarifa Tarifa, OrigenPrecioVenta Origen)>> EspecialesAsync(Guid empresaId, Guid? clienteId, Guid? tipoClienteId, DateOnly fecha, CancellationToken ct) =>
+        (await _tarifas.EspecialesAsync(clienteId, tipoClienteId, ct).ConfigureAwait(false)).Where(t => t.LaUsa(empresaId) && t.EstaVigente(fecha))
             .OrderByDescending(t => t.ClienteId is not null).ThenByDescending(t => t.EmpresaId is not null)
             .Select(t => (t, t.ClienteId is not null ? OrigenPrecioVenta.Cliente : OrigenPrecioVenta.TipoCliente)).ToList();
-        return await AbrirAsync(empresaId, await OrdenAsync(empresaId, cliente.TarifaId, fecha, ct).ConfigureAwait(false), fecha, articulos, ct, especiales).ConfigureAwait(false);
-    }
 
     /// <summary>
     /// Los precios de una tarifa un día (hoy) y, para lo que no tenga, los de la tarifa por defecto de la empresa y los de la del

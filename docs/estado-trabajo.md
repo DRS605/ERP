@@ -1660,7 +1660,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   importe, un descuento, un margen o el objetivo de cada familia, y con redondeo comercial (,95 y ,99). Lectura de los precios de un Excel o
   CSV. Las dos enseñan antes cómo quedan, y el histórico dice cómo se calculó cada uno. Las variantes que parten de lo mismo llevan un solo
   precio. De paso: los botones de un diálogo largo están siempre a la vista. Migración `DetalleCambioPrecio`. Ver `docs/modulos/tarifas.md`.
-- Siguiente: A6c2 tarifa impresa, general y por cliente, e informe de cambios de precio · A7 logística, lotes y almacén · A8 informes y procesos masivos.
+- **A6c2a Lista de precios de venta** ✅ — pantalla Ventas → Precios de venta, también desde la ficha de la tarifa, del cliente y del tipo: lo que cuesta
+  cada artículo un día, con sus cantidades, su descuento, sus ofertas y de dónde sale, con IVA o sin él, y comparado con otro día. PDF para el
+  cliente (con sus descuentos o solo con el precio final), envío por correo y CSV que se vuelve a leer. Los informes de precios de compra y
+  de venta comparten formato. Ver `docs/modulos/tarifas.md`.
+- Siguiente: A6c2b informe de cambios de precio · A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

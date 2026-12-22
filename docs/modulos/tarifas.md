@@ -73,6 +73,23 @@ su código de barras, y el precio; puede traer descuento, unidad, «precio por»
 En los dos casos se ve antes cómo queda cada precio, y no se guarda nada hasta confirmarlo. Valen también para los precios especiales de un
 cliente o de un tipo de cliente, aunque todavía no tenga ninguno.
 
+## La lista de precios
+
+*Ventas → Precios de venta* enseña, un día, lo que cuesta cada artículo que se vende: en una tarifa, a un cliente (con su tarifa y sus precios
+especiales) o a un tipo de cliente. Se abre también con «Lista de precios» desde la ficha de cada uno. De cada precio dice sus
+cantidades, su descuento, lo que queda, hasta cuándo dura la oferta y de dónde sale. Lo que la tarifa no tiene sale al precio de su
+ficha, igual que al vender.
+
+- **Comparar con otro día** dice cuánto sube o baja cada uno: sirve para ver una tarifa nueva antes de que empiece.
+- Se ve con IVA o sin él. De entrada, como esté puesta la tarifa; la de un cliente, sin IVA.
+- Las variantes que cuestan lo mismo van en una sola línea, la de su artículo, salvo que se pida cada una en la suya.
+- Se filtra por familia, por texto y por situación: con precio propio, al de la ficha, ofertas, los que suben o bajan y los que no tienen.
+- **Imprimir** saca el PDF para el cliente; «Imprimir solo el precio final» quita los descuentos y deja lo que paga. **Enviar por correo** se lo
+  manda; propone el correo de compras de su ficha.
+- **Exportar CSV** lleva una fila por cantidad con las columnas que lee «Importar de Excel»: se cambian los precios en Excel y se vuelve a leer.
+
+Una tarifa que todavía no ha empezado se abre en su primer día; si se pide un día en el que no vale, lo dice.
+
 ## La tarifa de cada cliente
 
 El cliente tiene la suya en su ficha, para todas las empresas del grupo. En la pestaña *Empresa* se le puede poner **otra solo en esa
@@ -179,6 +196,8 @@ estas mismas fichas.
 | `POST` | `/tarifas/{id}/clientes/quitar` | La quita a varios. |
 | `GET` | `/tarifas/resolver-precio?productoId=&clienteId=&tarifaId=&fecha=&cantidad=` | El precio que toca y de dónde sale. Con `clienteId`, los suyos. |
 | `POST` | `/precios-venta` | Lo mismo para varias líneas: `clienteId`, `fecha` y `lineas` (`productoId`, `cantidad`). |
+| `GET` | `/informes/precios-venta` · `/pdf` · `/csv` | La lista de precios, su impreso y su CSV. Parámetros en [informes](informes.md#precios-de-venta-a6c2). |
+| `POST` | `/informes/precios-venta/correo` | Manda el PDF: `email`, `asunto` y `cuerpo`. |
 | `GET` | `/productos/{id}/tarifas` | Un artículo en todas las tarifas. |
 | `GET` | `/productos/{id}/precios-especiales` | Quién tiene un precio especial para él, suyo, por su familia o para todos. |
 | `GET` `PUT` | `/precios-especiales?clienteId=` o `?tipoClienteId=` | Los del grupo y los de la empresa. El `PUT` cambia sus reglas. |

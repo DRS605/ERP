@@ -15,13 +15,15 @@ public sealed record InformePdfColumna(string Titulo, bool Numerica, float? Peso
 /// filas (celdas ya formateadas como texto) y una fila opcional de totales. La interfaz lo compone a partir
 /// de la tabla que el usuario está viendo (columnas visibles, filas filtradas y agregados).
 /// </summary>
+/// <param name="Vertical">En hoja vertical, para lo que tiene pocas columnas.</param>
 public sealed record InformePdf(
     string Titulo,
     string? Subtitulo,
     IReadOnlyList<InformePdfColumna> Columnas,
     IReadOnlyList<IReadOnlyList<string>> Filas,
     IReadOnlyList<string>? Totales,
-    IReadOnlyList<string>? Estilos = null);
+    IReadOnlyList<string>? Estilos = null,
+    bool Vertical = false);
 
 /// <summary>Estilo de una fila del informe: cabecera de grupo, subtotal o fila normal.</summary>
 public static class EstiloFilaInforme
@@ -91,7 +93,8 @@ public sealed class GenerarPdfInforme
 }
 
 /// <summary>Orden de envío de un informe por correo: destinatario, datos del informe y asunto/cuerpo opcionales.</summary>
-public sealed record EnviarInformeComando(string Email, InformePdf Datos, string? Asunto = null, string? Cuerpo = null);
+/// <param name="NombreArchivo">El del adjunto. Null = el del informe con la fecha.</param>
+public sealed record EnviarInformeComando(string Email, InformePdf Datos, string? Asunto = null, string? Cuerpo = null, string? NombreArchivo = null);
 
 /// <summary>
 /// Caso de uso: generar el PDF de un informe y <b>enviarlo por correo</b> como adjunto, aplicando la
@@ -130,7 +133,7 @@ public sealed class EnviarInformePorEmail
             : comando.Cuerpo.Trim();
 
         await _compositor.EnviarAsync(empresaId, comando.Email.Trim(), asunto, cuerpo,
-            pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
+            pdf.Valor.Contenido, comando.NombreArchivo ?? pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
 }

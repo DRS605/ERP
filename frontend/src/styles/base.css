@@ -2680,6 +2680,31 @@ button.enlace {
 .precios-compra > .aviso {
   margin: 0 0 12px;
 }
+.clase-listado.segunda-fila {
+  margin: 12px 0 0;
+}
+.elegido {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabla-riesgo td.origen-precio {
+  min-width: 160px;
+  font-size: 12.5px;
+  white-space: normal;
+}
 .tabla-precios .marca-precio {
   width: 28px;
 }

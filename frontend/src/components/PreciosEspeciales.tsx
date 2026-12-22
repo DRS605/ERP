@@ -89,6 +89,7 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
         importar={(fichero) => api.post("/precios-especiales/importar", { ...dueno, soloEmpresa, fichero })} onGuardado={cargar} onAbrirArticulo={ir && ((id) => ir(`/productos/${id}`))}>
         {puedeEditar && <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("copiar"); }}>Copiar de otro</button>}
         {esCliente && <button type="button" className="btn small secondary" onClick={() => setDialogo("consultar")}>Consultar un precio</button>}
+        {ir && <button type="button" className="btn small secondary" onClick={() => ir(`/precios-venta?${esCliente ? `cliente=${dueno.clienteId}` : `tipoCliente=${dueno.tipoClienteId}`}`)}>Lista de precios</button>}
         {hoja && <button type="button" className="btn small secondary" onClick={() => setDialogo("historico")}>Histórico</button>}
       </TablaPrecios>
       {dialogo === "reglas" && (

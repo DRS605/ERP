@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Aplicacion;
+using static AlxorCore.Informes.Aplicacion.FormatoPrecios;
 
 namespace AlxorCore.Informes.Aplicacion;
 
@@ -101,8 +102,6 @@ public sealed record PreciosCompraDto(DateOnly Dia, AgrupacionPreciosCompra Agru
 /// <summary>Consulta los precios de compra de los artículos.</summary>
 public sealed class ConsultarPreciosCompra
 {
-    private const string SinFamilia = "Sin familia";
-
     private readonly IConsultaProductos _productos;
     private readonly IConsultaFamilias _familias;
     private readonly IRepositorioProveedoresArticulo _condiciones;
@@ -214,14 +213,11 @@ public sealed class ConsultarPreciosCompra
             c.ProveedorId, l.Proveedor.Codigo, l.Proveedor.Nombre, l.Habitual, l.Vigente, c.Referencia, c.UnidadPedido, c.CantidadMinima, c.Multiplo,
             c.PlazoEntregaDias > 0 ? c.PlazoEntregaDias : l.Proveedor.PlazoEntregaDias ?? 0, c.UnidadPrecio, c.PrecioPor, c.Divisa,
             l.Lista.ConvertAll(t => new TramoPrecioCompraDto(t.CantidadDesde, t.Precio, t.Descuento, t.Descuento2, Redondeo.Precio(t.Neto))), primero?.Desde, primero?.Hasta,
-            primero?.Origen, primero?.Documento, precio, l.AnteriorBase is { } ant ? Redondeo.Precio(ant) : null, Porcentaje(l.PrecioBase, l.AnteriorBase), l.FaltaCambio,
-            ReferenceEquals(barata, l) || (barata is not null && precio == mejor && l.Vigente), hayMejor ? barata!.Proveedor.Nombre : null, hayMejor ? Porcentaje(precio, mejor) : null,
+            primero?.Origen, primero?.Documento, precio, l.AnteriorBase is { } ant ? Redondeo.Precio(ant) : null, Variacion(l.PrecioBase, l.AnteriorBase), l.FaltaCambio,
+            ReferenceEquals(barata, l) || (barata is not null && precio == mejor && l.Vigente), hayMejor ? barata!.Proveedor.Nombre : null, hayMejor ? Variacion(precio, mejor) : null,
             l.ProximoDesde, l.ProximoNeto,
             c.UltimaCompraFecha is { } fecha ? new UltimaCompraDto(fecha, c.UltimaCompraCantidad ?? 0m, c.UltimaCompraPrecio ?? 0m, c.UltimaCompraDocumento) : null);
     }
-
-    private static decimal? Porcentaje(decimal? nuevo, decimal? viejo) =>
-        nuevo is null || viejo is null or 0m ? null : Math.Round((nuevo.Value / viejo.Value - 1m) * 100m, 2, MidpointRounding.AwayFromZero);
 
     private static List<GrupoPreciosCompraDto> Agrupar(IEnumerable<PrecioCompraDto> precios, FiltroPreciosCompra f)
     {
@@ -297,25 +293,4 @@ public sealed class ConsultarPreciosCompra
         SituacionPrecioCompra.SinPrecio => "Sin precio",
         _ => "Con otro precio ya puesto",
     };
-
-    private static HashSet<Guid> ConSubfamilias(Guid raiz, IReadOnlyList<FamiliaDto> familias)
-    {
-        var hijas = familias.ToLookup(x => x.PadreId);
-        var todas = new HashSet<Guid>();
-        var pendientes = new Queue<Guid>([raiz]);
-        while (pendientes.TryDequeue(out var id))
-        {
-            if (todas.Add(id))
-            {
-                foreach (var hija in hijas[id])
-                {
-                    pendientes.Enqueue(hija.Id);
-                }
-            }
-        }
-
-        return todas;
-    }
-
-    private static string Plano(string texto) => TextoPlano.SinAcentos(texto.Trim().ToLowerInvariant());
 }

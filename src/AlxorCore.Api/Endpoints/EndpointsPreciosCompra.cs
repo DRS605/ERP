@@ -80,22 +80,16 @@ public static class EndpointsPreciosCompra
             return Resultado.Fallo<PreciosCompraDto>(Error.Prohibido("informe.precios_sin_permiso", "No tienes permiso para ver los artículos y las compras."));
         }
 
-        Guid? familia = null;
-        if (!string.IsNullOrWhiteSpace(q.Familia))
+        var familia = Familia(q.Familia);
+        if (familia.EsFallo)
         {
-            var sin = q.Familia.Trim().Equals(FiltroListadoTerceros.SinAsignar, StringComparison.OrdinalIgnoreCase);
-            if (!sin && !Guid.TryParse(q.Familia, out _))
-            {
-                return Resultado.Fallo<PreciosCompraDto>(Error.Validacion("informe.familia_no_valida", "La familia no es válida."));
-            }
-
-            familia = sin ? Guid.Empty : Guid.Parse(q.Familia);
+            return Resultado.Fallo<PreciosCompraDto>(familia.Error);
         }
 
         var usuarioId = usuario.ObtenerUsuarioId();
         var articulos = usuarioId is null ? null : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, AreaVisibilidad.Articulos, ct).ConfigureAwait(false);
         var proveedores = usuarioId is null ? null : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, AreaVisibilidad.Compras, ct).ConfigureAwait(false);
-        var filtro = new FiltroPreciosCompra(q.Dia, q.Proveedor, familia, q.Texto, q.Situacion ?? SituacionPrecioCompra.Todas, q.SoloHabituales ?? false, q.IncluirBajas ?? false,
+        var filtro = new FiltroPreciosCompra(q.Dia, q.Proveedor, familia.Valor, q.Texto, q.Situacion ?? SituacionPrecioCompra.Todas, q.SoloHabituales ?? false, q.IncluirBajas ?? false,
             q.Agrupar ?? AgrupacionPreciosCompra.Proveedor, q.Orden ?? OrdenPreciosCompra.Articulo);
         return await caso.EjecutarAsync(empresaId, grupoId, filtro, articulos, proveedores, ct).ConfigureAwait(false);
     }
@@ -123,10 +117,28 @@ public static class EndpointsPreciosCompra
     {
         var datos = await LeerAsync(q, contexto, usuario, visibilidad, caso, ct).ConfigureAwait(false);
         return datos.EsCorrecto
-            // Con BOM, para que Excel abra el UTF-8 con sus tildes al hacer doble clic.
-            ? Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(ImpresoPreciosCompra.Csv(datos.Valor))], "text/csv", ImpresoPreciosCompra.NombreArchivo(datos.Valor, "csv"))
+            ? Csv(ImpresoPreciosCompra.Csv(datos.Valor), ImpresoPreciosCompra.NombreArchivo(datos.Valor, "csv"))
             : ResultadosHttp.AProblema(datos.Error);
     }
+
+    /// <summary>La familia de un filtro. <see cref="Guid.Empty"/> = los artículos que no la tienen; null = todas.</summary>
+    internal static Resultado<Guid?> Familia(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return Resultado.Ok<Guid?>(null);
+        }
+
+        if (texto.Trim().Equals(FiltroListadoTerceros.SinAsignar, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resultado.Ok<Guid?>(Guid.Empty);
+        }
+
+        return Guid.TryParse(texto, out var familia) ? Resultado.Ok<Guid?>(familia) : Resultado.Fallo<Guid?>(Error.Validacion("informe.familia_no_valida", "La familia no es válida."));
+    }
+
+    /// <summary>Con BOM, para que Excel abra el UTF-8 con sus tildes al hacer doble clic.</summary>
+    internal static IResult Csv(string contenido, string nombre) => Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(contenido)], "text/csv", nombre);
 
     /// <summary>El fichero de precios que llega en Base64, abierto para leerlo.</summary>
     internal static Resultado<LectorTarifa> Abrir(string? contenidoBase64, bool deVenta)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { Confirmacion, SeccionRegistro } from "../components/BajaTercero";
@@ -40,6 +41,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
   const [copia, setCopia] = useState({ nombre: "", codigo: "" });
   const puedeEditar = sesion.tienePermiso("producto.gestionar");
   const empresa = sesion.empresa;
+  const ir = useIr();
 
   const id = editando?.id;
   const cargarLineas = useCallback(() => {
@@ -206,7 +208,9 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
               <TablaPrecios tarifa={editando} lineas={lineas} puedeEditar={puedeEditar} onAbrirArticulo={onAbrirArticulo} donde="la tarifa"
                 poner={(datos) => api.put<LineaPrecios>(`/tarifas/${editando.id}/precios`, datos)} calcular={(c) => api.post(`/tarifas/${editando.id}/calcular`, c)}
                 importar={(fichero) => api.post(`/tarifas/${editando.id}/importar`, fichero)} exportarComo={`tarifa-${editando.codigo ?? editando.nombre}`}
-                vacio="No tiene precios: se vende al de la ficha de cada artículo." onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }} />
+                vacio="No tiene precios: se vende al de la ficha de cada artículo." onGuardado={() => { cargarLineas(); setVersiones((v) => v + 1); onCambio(); }}>
+                {ir && editando.activa && <button type="button" className="btn small secondary" onClick={() => ir(`/precios-venta?tarifa=${editando.id}`)}>Lista de precios</button>}
+              </TablaPrecios>
             ),
           },
           { id: "clientes", titulo: `Clientes${cuantos(clientes?.length)}`, contenido: <ClientesDeTarifa tarifa={editando} clientes={clientes} error={errorClientes} onAbrir={onAbrirCliente} onCambio={() => { cargarClientes(); onCambio(); }} /> },
