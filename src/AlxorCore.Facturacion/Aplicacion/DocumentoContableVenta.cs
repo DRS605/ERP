@@ -4,6 +4,16 @@ using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
+/// <summary>Imputa una factura, un ticket o una rectificativa a sus centros de coste.</summary>
+internal static class CentrosFactura
+{
+    /// <summary>La lleva al centro indicado (ya comprobado) o, sin él, la reparte entre los de sus artículos.</summary>
+    public static async Task FijarAsync(Guid empresaId, Factura factura, Guid? indicado, ImputacionCentros? centros, CancellationToken ct) =>
+        factura.EstablecerCentros(centros is null
+            ? new CentrosDeDocumento(indicado, [])
+            : await centros.ResolverAsync(empresaId, indicado, DocumentoContableVenta.Lineas(factura), factura.BaseImponible, ct).ConfigureAwait(false));
+}
+
 /// <summary>Lo que Contabilidad necesita de una factura, un ticket, una rectificativa o un albarán de venta.</summary>
 internal static class DocumentoContableVenta
 {
@@ -55,6 +65,9 @@ internal static class DocumentoContableVenta
                 pedido.ClienteId, pedido.ClienteNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
                 Lineas: RepartoContable.Agrupar(lineas.Select(l => new LineaContabilizable(l.Linea.ProductoId, l.Importe))));
     }
+
+    /// <summary>La base de la factura línea a línea, con su artículo.</summary>
+    public static IReadOnlyList<LineaContabilizable> Lineas(Factura f) => Reparto(f).ToList();
 
     private static string CodigoIva(Factura f) => f.Lineas.Count > 0 ? f.Lineas[0].CodigoIva : Impuesto.IvaGeneral.Codigo;
 

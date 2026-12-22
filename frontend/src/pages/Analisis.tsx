@@ -4,14 +4,16 @@ import { useToast } from "../lib/toast";
 import { eur } from "../lib/format";
 import { Modal } from "../components/Modal";
 
-interface FilaResultado { centroCosteId: string | null; codigo: string; nombre: string; ingresos: number; gastos: number; resultado: number; }
+interface FilaResultado { centroCosteId: string | null; codigo: string; nombre: string; ingresos: number; gastos: number; resultado: number; consumos?: number; }
 interface ResultadoCentro { desde: string | null; hasta: string | null; totalIngresos: number; totalGastos: number; totalResultado: number; filas: FilaResultado[]; }
-interface FilaPvR { centroCosteId: string | null; codigo: string; nombre: string; presupuesto: number; real: number; desviacion: number; desviacionPct: number | null; }
+interface FilaPvR { centroCosteId: string | null; codigo: string; nombre: string; presupuesto: number; real: number; desviacion: number; desviacionPct: number | null; consumos?: number; }
 interface PvR { ejercicio: number; totalPresupuesto: number; totalReal: number; totalDesviacion: number; filas: FilaPvR[]; }
 interface Centro { id: string; codigo: string; nombre: string; activo: boolean; }
 
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 const anioActual = new Date().getFullYear();
+const conConsumos = (filas: { consumos?: number }[]) => filas.some((f) => !!f.consumos);
+const NOTA_CONSUMOS = "Consumos: el coste de lo consumido del almacén pasa del centro por defecto del artículo, que lo cargó al comprarse, al centro que lo consume. No cambia el total de la empresa.";
 
 export function Analisis() {
   const toast = useToast();
@@ -63,9 +65,10 @@ export function Analisis() {
             <Kpi titulo="Gastos" valor={eur(resultado.totalGastos)} />
             <Kpi titulo="Resultado" valor={eur(resultado.totalResultado)} tono={resultado.totalResultado < 0 ? "neg" : "ok"} />
           </div>
-          <Tabla cabeceras={["Centro", "Ingresos", "Gastos", "Resultado"]}
-            filas={resultado.filas.map((f) => [f.codigo ? `${f.codigo} · ${f.nombre}` : f.nombre, eur(f.ingresos), eur(f.gastos), eur(f.resultado)])}
+          <Tabla cabeceras={["Centro", "Ingresos", "Gastos", ...(conConsumos(resultado.filas) ? ["Consumos"] : []), "Resultado"]}
+            filas={resultado.filas.map((f) => [f.centroCosteId ? `${f.codigo} · ${f.nombre}` : f.nombre, eur(f.ingresos), eur(f.gastos), ...(conConsumos(resultado.filas) ? [eur(f.consumos ?? 0)] : []), eur(f.resultado)])}
             vacio="Sin movimientos por centro de coste." />
+          {conConsumos(resultado.filas) && <p className="nota-campo" style={{ marginTop: 10 }}>{NOTA_CONSUMOS}</p>}
         </>
       )}
 
@@ -82,11 +85,12 @@ export function Analisis() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 16 }}>
                 <Kpi titulo="Presupuesto" valor={eur(pvr.totalPresupuesto)} />
                 <Kpi titulo="Real" valor={eur(pvr.totalReal)} />
-                <Kpi titulo="Desviación" valor={eur(pvr.totalDesviacion)} tono={pvr.totalDesviacion < 0 ? "neg" : "ok"} />
+                <Kpi titulo="Desviación" valor={eur(pvr.totalDesviacion)} tono={pvr.totalDesviacion > 0 ? "neg" : "ok"} />
               </div>
-              <Tabla cabeceras={["Centro", "Presupuesto", "Real", "Desviación", "%"]}
-                filas={pvr.filas.map((f) => [f.codigo ? `${f.codigo} · ${f.nombre}` : f.nombre, eur(f.presupuesto), eur(f.real), eur(f.desviacion), f.desviacionPct != null ? `${f.desviacionPct.toFixed(1)} %` : "—"])}
+              <Tabla cabeceras={["Centro", "Presupuesto", ...(conConsumos(pvr.filas) ? ["Consumos"] : []), "Real", "Desviación", "%"]}
+                filas={pvr.filas.map((f) => [f.centroCosteId ? `${f.codigo} · ${f.nombre}` : f.nombre, eur(f.presupuesto), ...(conConsumos(pvr.filas) ? [eur(f.consumos ?? 0)] : []), eur(f.real), eur(f.desviacion), f.desviacionPct != null ? `${f.desviacionPct.toFixed(1)} %` : "—"])}
                 vacio="No hay presupuesto fijado para este ejercicio." />
+              {conConsumos(pvr.filas) && <p className="nota-campo" style={{ marginTop: 10 }}>Real: gastos más consumos. {NOTA_CONSUMOS}</p>}
             </>
           )}
         </>

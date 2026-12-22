@@ -1196,14 +1196,12 @@
         const estPill=`<span class="pill ${f.estado==="Rectificada"||f.estado==="Anulada"?"wait":"ok"}">${f.estado}</span>`;
         const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario)}</td><td class="num">${l.porcentajeDescuento?l.porcentajeDescuento+"%":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
         const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${new Date(f.fechaHoraGenRegistro).toLocaleString("es-ES")}`:""}${f.huellaAnulacion?`<br><strong>Registro de anulación</strong><br>Huella: ${f.huellaAnulacion}${f.huellaAnteriorAnulacion?`<br>Encadena: ${f.huellaAnteriorAnulacion}`:""}${f.fechaHoraAnulacion?`<br>Generado: ${new Date(f.fechaHoraAnulacion).toLocaleString("es-ES")}`:""}`:""}</div>`:"";
-        let centroTxt="";
-        if(f.centroCosteId){ try{ await cargarCentros(); const cc=_cacheCentros.find(x=>x.id===f.centroCosteId); if(cc) centroTxt=cc.codigo+" · "+cc.nombre; }catch(e){} }
         const body=`<div class="doc-grid">
           <div class="f"><small>Cliente</small><b>${f.clienteNombre}</b>${f.clienteNif?`<div class="muted mono">${f.clienteNif}</div>`:""}</div>
           <div class="f"><small>Fecha emisión</small><b>${fdate(f.fechaEmision)}</b></div>
           <div class="f"><small>Vencimiento</small><b>${fdate(f.fechaVencimiento)}</b></div>
           <div class="f"><small>Estado</small><b>${estPill} ${tipoPill}</b></div>
-          ${centroTxt?`<div class="f"><small>Centro de coste</small><b>${cpEscapar(centroTxt)}</b></div>`:""}
+          ${(f.centrosCoste||[]).length?`<div class="f"><small>${f.centrosCoste.length>1?"Centros de coste":"Centro de coste"}</small>${centrosDocHtml(f.centrosCoste)}</div>`:""}
           ${f.comercialNombre?`<div class="f"><small>Comercial</small><b>${cpEscapar(f.comercialNombre)}</b></div>`:""}
           ${f.almacenNombre?`<div class="f"><small>Almacén de salida</small><b>${cpEscapar(f.almacenNombre)}</b></div>`:""}
           ${f.incoterm?`<div class="f"><small>Entrega (Incoterm)</small><b>${f.incoterm}</b></div>`:""}
@@ -2592,23 +2590,29 @@
     // proveedor se conservan y se cambian en la ficha de la familia de la nueva interfaz.
     const FAM_USOS=[["Ventas","Cuenta de ventas","7"],["Compras","Cuenta de compras","632"],["DevolucionVentas","Cuenta de devoluciones de ventas","7"],["DevolucionCompras","Cuenta de devoluciones de compras","632"],["Existencias","Cuenta de existencias","3"],["VariacionExistencias","Cuenta de variación de existencias","61"],["Consumo","Cuenta de consumo interno","6"]];
     const FAM_LISTAS={"7":["7"],"632":["6","3","2"],"3":["30","31","32","33","34","35","36"],"61":["61","71"],"6":["60","62","64","65","67"]};
-    let _famCuentas=null;
-    async function famCuentasCargar(id){ _famCuentas=null; const el=document.getElementById("fa_cuentas"); if(!el) return;
+    let _famCuentas=null, _famCentro="";
+    async function famCuentasCargar(id){ _famCuentas=null; _famCentro=""; const el=document.getElementById("fa_cuentas"); if(!el) return;
       let r={cuentas:[],heredadas:[]}, plan=[];
-      try{ if(id) r=await api("/familias/"+id+"/cuentas"); plan=await api("/contabilidad/cuentas-articulo").catch(()=>[])||[]; }
+      try{ if(id) r=await api("/familias/"+id+"/cuentas"); plan=await api("/contabilidad/cuentas-articulo").catch(()=>[])||[]; await cargarCentros(); }
       catch(e){ el.innerHTML=`<p style="color:var(--neg);margin:0 0 8px">No se han podido leer las cuentas: ${cpEscapar(e.message)}</p>`; return; }
       if(!Array.isArray(r&&r.cuentas)||document.getElementById("fa_cuentas")!==el) return;
-      _famCuentas=r.cuentas;
+      _famCuentas=r.cuentas; _famCentro=r.centroCosteId||"";
       const campos=FAM_USOS.map(([uso,label,grupos])=>{ const c=r.cuentas.find(x=>x.uso===uso&&!x.tipoTercero), h=(r.heredadas||[]).find(x=>x.uso===uso&&!x.tipoTercero);
         return `<div><label for="fa_cta_${uso}">${label}</label><input id="fa_cta_${uso}" class="mono" inputmode="numeric" maxlength="12" list="fa_ctas_${grupos}" value="${cpEscapar(c?c.cuenta:"")}"/>${h?`<div style="font-size:12px;margin-top:3px">Vacía: la ${cpEscapar(h.cuenta)} de ${cpEscapar(h.origen)}</div>`:""}</div>`; });
       const listas=Object.entries(FAM_LISTAS).map(([g,ini])=>`<datalist id="fa_ctas_${g}">${plan.filter(c=>ini.some(i=>c.codigo.startsWith(i))).map(c=>`<option value="${cpEscapar(c.codigo)}">${cpEscapar(c.nombre)}</option>`).join("")}</datalist>`).join("");
       const porTipo=r.cuentas.filter(c=>c.tipoTercero).map(c=>`${cpEscapar(FAM_USOS.find(u=>u[0]===c.uso)[1].replace("Cuenta de ",""))} a ${cpEscapar(c.tipoTercero)}: ${cpEscapar(c.cuenta)}`);
-      el.innerHTML=`${listas}${[0,2,4,6].map(i=>`<div class="grid2">${campos.slice(i,i+2).join("")}</div>`).join("")}${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}`; }
+      // Su centro de coste por defecto: a él va la parte de sus artículos en las facturas y gastos que no indican otro.
+      const propio=r.centroCoste, heredado=r.centroHeredado, falta=propio&&!_cacheCentros.some(c=>c.id===propio.id);
+      const centro=(_cacheCentros.length||propio||heredado)?`<label for="fa_centro">Centro de coste por defecto</label><select id="fa_centro" data-nocombo><option value="">${heredado?`El de ${cpEscapar(heredado.origen)} (${cpEscapar(heredado.texto)})`:"Ninguno"}</option>${falta?`<option value="${propio.id}">${cpEscapar(propio.texto)}${propio.activo?"":" (inactivo)"}</option>`:""}${_cacheCentros.map(c=>`<option value="${c.id}">${cpEscapar(c.codigo+" · "+c.nombre)}</option>`).join("")}</select>`:"";
+      el.innerHTML=`${listas}${[0,2,4,6].map(i=>`<div class="grid2">${campos.slice(i,i+2).join("")}</div>`).join("")}${porTipo.length?`<p style="font-size:12.5px;margin:6px 0 0">Por tipo de tercero: ${porTipo.join("; ")}.</p>`:""}${centro}`;
+      if(centro) document.getElementById("fa_centro").value=_famCentro; }
     async function famCuentasGuardar(id){ if(!id||!_famCuentas||!document.getElementById("fa_cta_Ventas")) return;
       const cuentas=[...FAM_USOS.filter(([uso])=>val("fa_cta_"+uso).trim()).map(([uso])=>({uso,tipoTercero:null,cuenta:val("fa_cta_"+uso).trim()})), ..._famCuentas.filter(c=>c.tipoTercero)];
       const firma=l=>JSON.stringify(l.map(c=>c.uso+"|"+(c.tipoTercero||"")+"|"+c.cuenta).sort());
-      if(firma(cuentas)===firma(_famCuentas)) return;
-      await api("/familias/"+id+"/cuentas",{method:"PUT",body:JSON.stringify({cuentas})}); }
+      const sel=document.getElementById("fa_centro"), cuerpo={};
+      if(firma(cuentas)!==firma(_famCuentas)) cuerpo.cuentas=cuentas;
+      if(sel&&sel.value!==_famCentro) cuerpo.centroCosteId=sel.value||null;
+      if(Object.keys(cuerpo).length) await api("/familias/"+id+"/cuentas",{method:"PUT",body:JSON.stringify(cuerpo)}); }
     async function modalFamilia(id){
       await cargarImpuestos();
       const f=id?_cacheFamilias.find(x=>x.id===id):null;
@@ -2771,6 +2775,7 @@
            <div><label>NIF del proveedor</label><input id="eg_nif" maxlength="20" value="${cpEscapar(g.proveedorNif||'')}"/></div></div>
          ${g.porcentajeIrpf>0?`<label>Clave de retención (retención del ${g.porcentajeIrpf}%)</label><select id="eg_clave">${claveRetOpts(claves,g.claveRetencion||"G01")}</select>`:''}
          <label>Forma de pago</label>${formaPagoSel("eg_forma",g.formaPagoId||"")}
+         ${(g.centrosCoste||[]).length?`<div style="font-size:13px;margin-top:10px">${g.centrosCoste.length>1?"Centros de coste":"Centro de coste"}: ${centrosDocHtml(g.centrosCoste)}</div>`:""}
          <div class="sub" style="font-size:12px;margin-top:4px">Vence: ${plazosGastoTexto(g)}. Al cambiar la fecha, el proveedor o la forma de pago se recalculan los plazos.</div>
          <p class="muted" style="font-size:12px;margin-top:10px">Los importes (base, IVA, IRPF) no se editan aquí: para cambiarlos, anula el gasto y vuelve a registrarlo.</p>`,
         async()=>{ const provId=val("eg_provid")||null;
@@ -3206,26 +3211,30 @@
       abrir("Movimiento de stock",`
         <label>Tipo</label><select id="mv_tipo" onchange="movTipo()">
           <option value="entrada">Entrada</option><option value="salida">Salida</option><option value="consumo">Consumo interno</option><option value="ajuste">Ajuste (recuento)</option><option value="traspaso">Traspaso</option></select>
-        <label>Artículo</label><select id="mv_prod" onchange="movSeguimiento()">${prodOpts}</select>
+        <label>Artículo</label><select id="mv_prod" onchange="movSeguimiento();movCentro()">${prodOpts}</select>
         <div id="mv_lote_box" style="display:none;margin-top:6px"><label id="mv_lote_lbl">Lote</label><input id="mv_lote"/></div>
         <label>Cantidad</label><input id="mv_cant" type="number" step="0.001"/>
         <div id="mv_simple"><label>Almacén</label><select id="mv_alm">${almOpts}</select></div>
         <div id="mv_traspaso" style="display:none"><div class="grid2"><div><label>Almacén origen</label><select id="mv_almo">${almOpts}</select></div><div><label>Almacén destino</label><select id="mv_almd">${almOpts}</select></div></div></div>
-        <div id="mv_consumo" style="display:none"><div class="grid2"><div><label>Centro de coste</label><select id="mv_centro">${destOpts(destinos.centros,"Sin centro")}</select></div><div><label>Proyecto</label><select id="mv_proyecto">${destOpts(destinos.proyectos,"Sin proyecto")}</select></div></div></div>
+        <div id="mv_consumo" style="display:none"><div class="grid2"><div><label>Centro de coste</label><select id="mv_centro" data-nocombo onchange="this.dataset.elegido=1">${destOpts(destinos.centros,"Sin centro")}</select></div><div><label>Proyecto</label><select id="mv_proyecto">${destOpts(destinos.proyectos,"Sin proyecto")}</select></div></div></div>
         <div id="mv_motivo_box"><label>Motivo</label><input id="mv_motivo" maxlength="200"/></div>`,
         async()=>{ const tipo=val("mv_tipo"), prod=val("mv_prod"), cant=Number(val("mv_cant")||0);
           const seg=(_cacheProdInv.find(x=>x.id===prod)||{}).seguimiento||"Ninguno";
           const lote=seg!=="Ninguno"?(val("mv_lote")||"").trim():null;
           if(seg!=="Ninguno"&&!lote) throw new Error(seg==="Serie"?"Indica el número de serie.":"Indica el lote.");
           if(tipo==="traspaso"){ await api("/inventario/traspaso",{method:"POST",body:JSON.stringify({productoId:prod,cantidad:cant,almacenOrigenId:val("mv_almo"),almacenDestinoId:val("mv_almd"),lote})}); }
-          else { const motivo=val("mv_motivo").trim()||null, consumo=tipo==="consumo"?{centroCosteId:val("mv_centro")||null,proyectoId:val("mv_proyecto")||null}:{};
+          else { const motivo=val("mv_motivo").trim()||null, consumo=tipo==="consumo"?{centroCosteId:val("mv_centro")||null,sinCentro:!val("mv_centro")&&!!document.getElementById("mv_centro").dataset.elegido,proyectoId:val("mv_proyecto")||null}:{};
             const r=await api("/inventario/"+tipo,{method:"POST",body:JSON.stringify({productoId:prod,almacenId:val("mv_alm"),cantidad:cant,lote,motivo,...consumo})});
             if(tipo==="consumo"){ toast(`Consumo registrado por ${eur(r.importe)}.`,"ok"); vInventario(); return; } }
           toast("Movimiento registrado.","ok"); vInventario(); });
       movSeguimiento();
     }
     function movTipo(){ const t=val("mv_tipo"), ver=(id,si)=>{ document.getElementById(id).style.display=si?"block":"none"; };
-      ver("mv_traspaso",t==="traspaso"); ver("mv_simple",t!=="traspaso"); ver("mv_consumo",t==="consumo"); ver("mv_motivo_box",t!=="traspaso"); }
+      ver("mv_traspaso",t==="traspaso"); ver("mv_simple",t!=="traspaso"); ver("mv_consumo",t==="consumo"); ver("mv_motivo_box",t!=="traspaso"); if(t==="consumo") movCentro(); }
+    // El consumo propone el centro por defecto del artículo; elegir «Sin centro» es que no vaya a ninguno.
+    async function movCentro(){ const sel=document.getElementById("mv_centro"), prod=val("mv_prod"); if(!sel||!prod||val("mv_tipo")!=="consumo") return;
+      delete sel.dataset.elegido; const c=await api(`/inventario/coste/${prod}?cantidad=1`).catch(()=>null);
+      if(document.getElementById("mv_centro")===sel&&val("mv_prod")===prod&&!sel.dataset.elegido) sel.value=(c&&c.centroCosteId)||""; }
     // Consumos internos: lo que la empresa gasta de su almacén, valorado con su método, con su centro de coste y su proyecto.
     async function invConsumos(){
       const l=await api("/inventario/consumos");
@@ -5074,18 +5083,21 @@
       return panel("Rentabilidad de proyectos",
         `${kpis}<table><thead><tr><th>Proyecto</th><th class="right">Estado</th><th class="num">Coste</th><th class="num">Facturado</th><th class="num">Margen</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
+    const NOTA_CONSUMOS='<p style="font-size:12.5px;margin:10px 0 0">Consumos: el coste de lo consumido del almacén pasa del centro por defecto del artículo, que lo cargó al comprarse, al centro que lo consume. No cambia el total de la empresa.</p>';
     function panelResultadoCentro(rc){
-      const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td><td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");
-      const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(rc.totalIngresos)}</strong></td><td class="num"><strong>${eur(rc.totalGastos)}</strong></td><td class="num"><strong style="${rc.totalResultado<0?'color:var(--neg)':''}">${eur(rc.totalResultado)}</strong></td></tr>`;
-      return panel("Resultado por centro de coste",`<table><thead><tr><th>Centro</th><th class="num">Ingresos</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead><tbody>${filas}${tot}</tbody></table>`);
+      const con=rc.filas.some(f=>f.consumos), col=t=>con?`<td class="num">${t}</td>`:"";
+      const filas=rc.filas.map(f=>`<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre)}</td><td class="num">${eur(f.ingresos)}</td><td class="num">${eur(f.gastos)}</td>${col(eur(f.consumos||0))}<td class="num"><strong style="${f.resultado<0?'color:var(--neg)':''}">${eur(f.resultado)}</strong></td></tr>`).join("");
+      const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(rc.totalIngresos)}</strong></td><td class="num"><strong>${eur(rc.totalGastos)}</strong></td>${col("")}<td class="num"><strong style="${rc.totalResultado<0?'color:var(--neg)':''}">${eur(rc.totalResultado)}</strong></td></tr>`;
+      return panel("Resultado por centro de coste",`<table><thead><tr><th>Centro</th><th class="num">Ingresos</th><th class="num">Gastos</th>${con?'<th class="num">Consumos</th>':""}<th class="num">Resultado</th></tr></thead><tbody>${filas}${tot}</tbody></table>${con?NOTA_CONSUMOS:""}`);
     }
     function panelPresupuestoCentro(pvr){
+      const con=pvr.filas.some(f=>f.consumos), col=t=>con?`<td class="num">${t}</td>`:"";
       const filas=pvr.filas.map(f=>{
         const over=f.desviacion>0; // real > presupuesto = por encima (malo)
         const pct=f.desviacionPct==null?'<span class="muted">—</span>':`<span class="pill ${over?'neg':'ok'}">${f.desviacionPct>0?'+':''}${numCant(f.desviacionPct)}%</span>`;
-        return `<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre||'')}</td><td class="num muted">${eur(f.presupuesto)}</td><td class="num">${eur(f.real)}</td><td class="num"><strong style="color:${over?'var(--neg)':'var(--pos)'}">${over?'+':''}${eur(f.desviacion)}</strong></td><td class="num">${pct}</td></tr>`;}).join("");
-      const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(pvr.totalPresupuesto)}</strong></td><td class="num"><strong>${eur(pvr.totalReal)}</strong></td><td class="num"><strong style="color:${pvr.totalDesviacion>0?'var(--neg)':'var(--pos)'}">${pvr.totalDesviacion>0?'+':''}${eur(pvr.totalDesviacion)}</strong></td><td></td></tr>`;
-      const cuerpo=pvr.filas.length?`<table><thead><tr><th>Centro</th><th class="num">Presupuesto</th><th class="num">Real</th><th class="num">Desviación</th><th class="num">%</th></tr></thead><tbody>${filas}${tot}</tbody></table>`:vacio("productos","Sin presupuestos","Define un presupuesto por centro para controlar la desviación del gasto.");
+        return `<tr><td><strong class="mono">${cpEscapar(f.codigo)}</strong> ${cpEscapar(f.nombre||'')}</td><td class="num muted">${eur(f.presupuesto)}</td>${col(eur(f.consumos||0))}<td class="num">${eur(f.real)}</td><td class="num"><strong style="color:${over?'var(--neg)':'var(--pos)'}">${over?'+':''}${eur(f.desviacion)}</strong></td><td class="num">${pct}</td></tr>`;}).join("");
+      const tot=`<tr><td><strong>Total</strong></td><td class="num"><strong>${eur(pvr.totalPresupuesto)}</strong></td>${col("")}<td class="num"><strong>${eur(pvr.totalReal)}</strong></td><td class="num"><strong style="color:${pvr.totalDesviacion>0?'var(--neg)':'var(--pos)'}">${pvr.totalDesviacion>0?'+':''}${eur(pvr.totalDesviacion)}</strong></td><td></td></tr>`;
+      const cuerpo=pvr.filas.length?`<table><thead><tr><th>Centro</th><th class="num">Presupuesto</th>${con?'<th class="num">Consumos</th>':""}<th class="num">Real</th><th class="num">Desviación</th><th class="num">%</th></tr></thead><tbody>${filas}${tot}</tbody></table>${con?NOTA_CONSUMOS:""}`:vacio("productos","Sin presupuestos","Define un presupuesto por centro para controlar la desviación del gasto.");
       return panel(`Presupuesto vs real por centro · ${pvr.ejercicio}`,cuerpo,`<button class="btn small" onclick="modalPresupuestoCentro()">Editar presupuestos</button>`);
     }
     async function modalPresupuestoCentro(){
@@ -6142,9 +6154,12 @@
     // ---- Centros de coste (dimensión analítica) ----
     let _cacheCentros=[];
     async function cargarCentros(){ try{ _cacheCentros=await api("/centros-coste?soloActivos=true"); }catch(e){ _cacheCentros=[]; } return _cacheCentros; }
-    function centroCosteSel(idSel,selected){
+    // A qué centros va un documento: el suyo, o cuánto de su base a cada uno si se repartió por sus artículos.
+    function centrosDocHtml(partes){ const nombre=p=>cpEscapar(p.centroCoste||"Sin centro");
+      return partes.length===1?`<b>${nombre(partes[0])}</b>`:partes.map(p=>`<div style="display:flex;justify-content:space-between;gap:10px"><b style="font-size:13px">${nombre(p)}</b> <span style="white-space:nowrap">${eur(p.base)}</span></div>`).join(""); }
+    function centroCosteSel(idSel,selected,vacio){
       if(!_cacheCentros.length) return "";
-      const opts=[`<option value="">— Sin centro de coste —</option>`].concat(_cacheCentros.map(c=>`<option value="${c.id}"${c.id===selected?" selected":""}>${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`)).join("");
+      const opts=[`<option value="">${vacio||"Sin centro de coste"}</option>`].concat(_cacheCentros.map(c=>`<option value="${c.id}"${c.id===selected?" selected":""}>${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`)).join("");
       return `<label style="margin-top:14px">Centro de coste</label><select id="${idSel}">${opts}</select>`;
     }
     /* ---------- Plantilla de implantación: exportar/importar configuración de una empresa ---------- */
@@ -7190,7 +7205,7 @@
           <div class="grid2">${serieBox}<div><label>Forma de pago</label>${formaPagoSel("f_forma")}</div></div>
           <div class="grid2"><div><label>Referencia <span class="tip" data-tip="Referencia del cliente para esta factura: su nº de pedido, contrato o albarán. Sale en el PDF.">i</span></label><input id="f_ref" maxlength="60"/></div><div><label>Comercial <span class="tip" data-tip="Agente al que se atribuye la venta para liquidar comisiones. Por defecto, el comercial del cliente; queda congelado en la factura.">i</span></label><select id="f_comercial">${comOpts}</select></div></div>
           <div class="grid2"><div><label>Actividad de negocio <span class="tip" data-tip="Actividad/epígrafe al que se imputa la factura (análisis por actividad y libros de IVA por actividad).">i</span></label><select id="f_actividad">${actOpts}</select></div><div><label>Retención IRPF (%) <span class="tip" data-tip="Retención de IRPF a practicar (p. ej. 15% en servicios profesionales). Se descuenta del total a cobrar.">i</span></label><input id="f_irpf" type="number" min="0" max="100" step="0.01" value="0" onchange="facTotal()"/></div></div>
-          ${centroCosteSel("f_centro")}
+          ${centroCosteSel("f_centro",null,"Según los artículos")}
           <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="f_recargo" type="checkbox" style="width:auto" onchange="facTotal()"/> Aplicar recargo de equivalencia (cliente minorista)</label>`},
         {id:'lin',label:'Líneas',html:`<div id="f_sug" style="margin-bottom:8px"></div>
           <div id="f_lineas">${facLineasHtml()}</div>

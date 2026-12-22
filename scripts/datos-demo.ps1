@@ -127,6 +127,14 @@ $familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones
 function Cuenta($uso, $cuenta, $tipo = $null) { @{ uso = $uso; tipoTercero = $tipo; cuenta = $cuenta } }
 $null = Call PUT "/familias/$($familias['servicios'])/cuentas" @{ cuentas = @((Cuenta "Ventas" "705")) }
 $null = Call PUT "/familias/$($familias['formacion'])/cuentas" @{ cuentas = @((Cuenta "Ventas" "70501")) }
+# Centros de coste: lo de cada familia va al suyo en las facturas y gastos que no indican otro (las subfamilias lo heredan).
+$centros = @{}
+$centros["ADM"] = (Call POST "/centros-coste" @{ codigo = "ADM"; nombre = "Administracion" }).id
+$centros["PRY"] = (Call POST "/centros-coste" @{ codigo = "PRY"; nombre = "Proyectos y servicios" }).id
+$centros["PUB"] = (Call POST "/centros-coste" @{ codigo = "PUB"; nombre = "Publicaciones" }).id
+$null = Call PUT "/familias/$($familias['servicios'])/cuentas" @{ centroCosteId = $centros["PRY"] }
+$null = Call PUT "/familias/$($familias['formacion'])/cuentas" @{ centroCosteId = $centros["PRY"] }
+$null = Call PUT "/familias/$($familias['libros'])/cuentas" @{ centroCosteId = $centros["PUB"] }
 # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
 # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibira sus facturas de comisiones. El agente
 # gana la comision cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
@@ -161,7 +169,7 @@ Paso "$($tipos.Count) tipos (uno para clientes y proveedores, uno desactivado)"
 $null = Call PUT "/familias/$($familias['libros'])/cuentas" @{ cuentas = @(
     (Cuenta "Ventas" "700"), (Cuenta "Ventas" "70001" "Administracion publica"), (Cuenta "DevolucionVentas" "708"),
     (Cuenta "Compras" "600"), (Cuenta "DevolucionCompras" "608"), (Cuenta "Existencias" "300")) }
-Paso "Cuentas contables de 3 familias: servicios (705), formacion (70501) y libros (700/600/300, sus devoluciones y otra para la Administracion)"
+Paso "Cuentas contables de 3 familias: servicios (705), formacion (70501) y libros (700/600/300, sus devoluciones y otra para la Administracion), y 3 centros de coste: Administracion, y los de servicios y formacion, y de libros, por defecto"
 
 # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
 Write-Host "Clientes"
@@ -345,9 +353,8 @@ $null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componente
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
 $null = Call POST "/productos/$antiguo/baja"
 # Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
-$oficina = (Call POST "/centros-coste" @{ codigo = "ADM"; nombre = "Administracion" }).id
 $sitio = (Call GET "/inventario/stock/producto/$papel")[0]
-$null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $oficina; motivo = "Papel para la oficina" }
+$null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $centros["ADM"]; motivo = "Papel para la oficina" }
 Paso "10 articulos: servicios, mercaderia con stock, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno"
 
 $anio = (Get-Date).Year
@@ -465,7 +472,7 @@ $null = Call PUT "/productos/$papel" @{ proveedorHabitualId = $proveedores.papel
 $null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4; unidad = "caja"; precioUnitario = 15.5 }, @{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 10; precioUnitario = 13.2 }) }
 Paso "1 pedido de compra de papel en cajas y libros, con dos tipos de IVA"
 
-# 10) Gastos repartidos por el anio. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
+# 10) Gastos repartidos por el anio. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 #     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de
 #     autofacturacion, su factura (serie AF): ni uno ni otro llevan n. de factura del proveedor.
 Write-Host "Gastos"
@@ -489,6 +496,7 @@ foreach ($g in $gastos) {
     $fecha = "{0:D4}-{1:D2}-05" -f $anio, $g[0]
     $cuerpo = @{ concepto = $g[1]; baseImponible = $g[2]; fecha = $fecha }
     if ($g[3]) { $cuerpo.codigoIva = $g[3] }
+    if ($g[4] -in "arrendador", "electrica", "papeleria", "asesora") { $cuerpo.centroCosteId = $centros["ADM"] }
     if ($g[4]) {
         $cuerpo.proveedorId = $proveedores[$g[4]]
         if ($g[4] -eq "agricultor") { $cuerpo.lugarOperacion = "Almacen de la cooperativa, Catarroja" }

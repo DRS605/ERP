@@ -32,7 +32,7 @@ public sealed class PedidoCompraCabeceraTests : IClassFixture<FabricaApiPruebas>
         var prov = (await (await c.PostAsJsonAsync("/proveedores", new { Nombre = "Suministros Pedido SL" })).Content.ReadFromJsonAsync<IdResp>())!;
         var almacen = Guid.NewGuid();
         var transportista = Guid.NewGuid();
-        var centro = Guid.NewGuid();
+        var centro = await Ayudas.CrearCentroAsync(c);
 
         // Línea de texto libre (sin artículo): no activa la entrada automática de inventario al recibir.
         var pedido = (await (await c.PostAsJsonAsync("/compras/pedidos", new

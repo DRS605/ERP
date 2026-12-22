@@ -133,12 +133,15 @@ public sealed class CrearPedidoVenta
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
 
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
         AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva,
-        AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null)
+        AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _productos = productos;
         _propuestaTransportista = propuestaTransportista;
         _ivaPorClase = ivaPorClase;
@@ -259,6 +262,11 @@ public sealed class CrearPedidoVenta
             && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (comando.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
         {
             return Resultado.Fallo<PedidoVentaDto>(articulo);
+        }
+
+        if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(centroNoValido);
         }
 
         if (cliente.EsPotencial)
@@ -534,10 +542,14 @@ public sealed class EntregarPedido
     private readonly IRepositorioTransportistas? _transportistas;
     private readonly IConsultaClientes _clientes;
 
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
         IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida,
-        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, IRepositorioTransportistas? transportistas = null)
+        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, IRepositorioTransportistas? transportistas = null,
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _transportistas = transportistas;
         _clientes = clientes;
         _bloqueos = bloqueos;
@@ -578,6 +590,11 @@ public sealed class EntregarPedido
         {
             return Resultado.Fallo<AlbaranVentaDto>(Error.Validacion("albaranventa.transportista_de_baja",
                 $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el del pedido."));
+        }
+
+        if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, pedido.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo<AlbaranVentaDto>(centroNoValido);
         }
 
         var registro = pedido.RegistrarEntrega(entregas);

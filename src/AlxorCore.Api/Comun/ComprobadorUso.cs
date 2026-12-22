@@ -129,6 +129,7 @@ public static class ReferenciasRegistros
         "catalogo.historico_precio.producto_id",
         "catalogo.imagen_articulo.producto_id",
         "catalogo.cuenta_articulo.producto_id",
+        "catalogo.centro_coste_articulo.producto_id",
     ];
 }
 

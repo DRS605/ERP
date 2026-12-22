@@ -30,7 +30,8 @@ public sealed record GastoDto(
     Guid? ActividadNegocioId = null, Guid? CentroCosteId = null,
     string? NumeroFacturaProveedor = null, string? ProveedorNif = null, string? ClaveRetencion = null,
     Guid? FormaPagoId = null, DateOnly? FechaVencimiento = null, IReadOnlyList<VencimientoGastoDto>? Vencimientos = null,
-    string? DocumentoExpedido = null, string? LugarOperacion = null, DateOnly? FirmadoEn = null)
+    string? DocumentoExpedido = null, string? LugarOperacion = null, DateOnly? FirmadoEn = null,
+    IReadOnlyList<ImporteCentroDto>? CentrosCoste = null)
 {
     public static GastoDto Desde(Gasto g) => new(
         g.Id, g.ProveedorId, g.ProveedorTexto, g.Concepto, g.Fecha, g.BaseImponible, g.CodigoIva, g.PorcentajeIva, g.CuotaIva,
@@ -38,7 +39,8 @@ public sealed record GastoDto(
         NumeroFacturaProveedor: g.NumeroFacturaProveedor, ProveedorNif: g.ProveedorNif, ClaveRetencion: g.ClaveRetencion,
         FormaPagoId: g.FormaPagoId, FechaVencimiento: g.FechaVencimiento,
         Vencimientos: g.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoGastoDto(v.Numero, v.Fecha, v.Importe)).ToList(),
-        DocumentoExpedido: g.DocumentoExpedido?.ToString(), LugarOperacion: g.LugarOperacion, FirmadoEn: g.FirmadoEn);
+        DocumentoExpedido: g.DocumentoExpedido?.ToString(), LugarOperacion: g.LugarOperacion, FirmadoEn: g.FirmadoEn,
+        CentrosCoste: RepartoCentros.Partes(g.CentroCosteId, g.RepartoCentros, g.BaseImponible));
 
     /// <summary>
     /// Plazos del gasto con lo que queda por pagar de cada uno: lo ya <paramref name="pagado"/> salda primero
@@ -240,6 +242,8 @@ public sealed class RegistrarGasto
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de gastos.</summary>
     public const string TipoDocumentoAprobacion = "Gasto";
 
+    private readonly ImputacionCentros? _centros;
+
     public RegistrarGasto(
         IRepositorioGastos gastos,
         IConsultaProveedores proveedores,
@@ -258,8 +262,10 @@ public sealed class RegistrarGasto
         IResolverIvaEmpresa? ivaEmpresa = null,
         ICondicionesTerceros? condiciones = null,
         IServicioNumeracion? numeracion = null,
-        IResolverSerie? resolverSerie = null)
+        IResolverSerie? resolverSerie = null,
+        ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _bloqueos = bloqueos;
         _condiciones = condiciones;
         _numeracion = numeracion;
@@ -293,6 +299,13 @@ public sealed class RegistrarGasto
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid empresaId, RegistrarGastoComando comando, Guid solicitanteUsuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+
+        // El centro que elige quien registra el gasto ha de existir y estar activo; el del pedido que se factura ya se comprobó.
+        if (_centros is not null && solicitanteUsuarioId != Guid.Empty
+            && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo<GastoDto>(centroNoValido);
+        }
 
         var proveedorTexto = comando.ProveedorTexto;
         string? tipoTercero = null;
@@ -426,12 +439,16 @@ public sealed class RegistrarGasto
         // La actividad se hereda del proveedor, salvo que se indique una en el comando (el acceso del
         // usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         gasto.Valor.EstablecerActividad(comando.ActividadNegocioId ?? actividadNegocioId);
-        gasto.Valor.EstablecerCentroCoste(comando.CentroCosteId);
         var reparto = gasto.Valor.EstablecerReparto(comando.Lineas);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(reparto.Error);
         }
+
+        // Todo al centro indicado o, sin él, cada artículo al suyo.
+        gasto.Valor.EstablecerCentros(_centros is null
+            ? new CentrosDeDocumento(comando.CentroCosteId, [])
+            : await _centros.ResolverAsync(empresaId, comando.CentroCosteId, gasto.Valor.RepartoContable, gasto.Valor.BaseImponible, ct).ConfigureAwait(false));
 
         gasto.Valor.GenerarVencimientos(formaPago?.Id, plazos.GeneraVencimiento, plazos.DiasPrimerPlazo, plazos.NumeroPlazos, plazos.DiasEntrePlazos, plazos.DiasPago, plazos.FinDeMes, plazos.Tramos);
 
@@ -602,15 +619,27 @@ public sealed class BuscarGastos
 public sealed class ObtenerGasto
 {
     private readonly IConsultaGastos _consulta;
+    private readonly ImputacionCentros? _centros;
+    private readonly AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? _contexto;
 
-    public ObtenerGasto(IConsultaGastos consulta) => _consulta = consulta;
+    public ObtenerGasto(IConsultaGastos consulta, ImputacionCentros? centros = null, AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? contexto = null)
+    {
+        _consulta = consulta;
+        _centros = centros;
+        _contexto = contexto;
+    }
 
     public async Task<Resultado<GastoDto>> EjecutarAsync(Guid gastoId, CancellationToken ct = default)
     {
         var gasto = await _consulta.ObtenerAsync(gastoId, ct).ConfigureAwait(false);
-        return gasto is null
-            ? Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."))
-            : Resultado.Ok(gasto);
+        if (gasto is null)
+        {
+            return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
+        }
+
+        return Resultado.Ok(_centros is not null && _contexto?.EmpresaId is { } empresaId
+            ? gasto with { CentrosCoste = await _centros.ConNombresAsync(empresaId, gasto.CentrosCoste, ct).ConfigureAwait(false) }
+            : gasto);
     }
 }
 

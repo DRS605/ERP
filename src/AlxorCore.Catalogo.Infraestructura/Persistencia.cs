@@ -46,6 +46,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<CuentaArticulo> CuentasArticulo => Set<CuentaArticulo>();
 
+    public DbSet<CentroCosteArticulo> CentrosCosteArticulo => Set<CentroCosteArticulo>();
+
     /// <summary>Imagen de cada artículo, aparte de la ficha para no cargarla al listar.</summary>
     internal DbSet<FilaImagenArticulo> ImagenesArticulo => Set<FilaImagenArticulo>();
 

@@ -391,13 +391,15 @@ es la del gasto de lo que la propia empresa consume, y sin ella (ni la de la fam
   `cuenta_articulo.cuenta_invalida`, `.grupo_no_valido`, `.cuenta_inexistente`, `.repetida`, `.tipo_desconocido` y `.sin_tipo`.
 - Los **tipos** se controlan como en el resto: renombrar uno lo cambia aquí, y no se elimina ni cambia de lado si alguna
   cuenta lo usa.
+- Con las cuentas va el **centro de coste por defecto** (A3c2b), que se hereda igual y reparte las facturas y gastos que no
+  indican centro. Ver [Centros de coste](centros-coste.md#reparto-por-artículos-a3c2b).
 - El orden completo frente a la cuenta del proveedor y las reglas está en
   [Contabilidad · Qué cuenta lleva cada línea](contabilidad.md#qué-cuenta-lleva-cada-línea-a3b).
 
 | Método | Ruta | Permiso | Descripción |
 |---|---|---|---|
-| `GET` | `/productos/{id}/cuentas`, `/familias/{id}/cuentas` | `producto.leer` | `cuentas` propias y `heredadas`, con su `origen` |
-| `PUT` | `/productos/{id}/cuentas`, `/familias/{id}/cuentas` | `producto.gestionar` | Sustituye el juego completo: `{ cuentas: [{ uso, tipoTercero, cuenta }] }` |
+| `GET` | `/productos/{id}/cuentas`, `/familias/{id}/cuentas` | `producto.leer` | `cuentas` propias y `heredadas`, con su `origen`, y `centroCoste` propio y `centroHeredado` |
+| `PUT` | `/productos/{id}/cuentas`, `/familias/{id}/cuentas` | `producto.gestionar` | `{ cuentas: [{ uso, tipoTercero, cuenta }], centroCosteId }`. Lo que no se manda no cambia; `cuentas` sustituye el juego completo |
 | `GET` | `/familias/cuentas` | `producto.leer` | Las propias de todas las familias, para el árbol |
 
 **Pantallas.** Pestaña **«Contabilidad»** de la ficha del artículo y las mismas cuentas en la ficha de la familia (React),

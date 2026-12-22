@@ -37,7 +37,7 @@ describe("Interfaz clásica: consumo interno", () => {
     campo("mv_motivo").value = "Reparación";
     await ui.win.guardarModal();
     await ui.esperar();
-    expect(enviadas("POST", "/inventario/consumo")[0].cuerpo).toEqual({ productoId: "p1", almacenId: "a1", cantidad: 4, lote: null, motivo: "Reparación", centroCosteId: "c1", proyectoId: null });
+    expect(enviadas("POST", "/inventario/consumo")[0].cuerpo).toEqual({ productoId: "p1", almacenId: "a1", cantidad: 4, lote: null, motivo: "Reparación", centroCosteId: "c1", sinCentro: false, proyectoId: null });
     expect(ui.textoToast()).toContain("Consumo registrado por 11,00");
     expect(ui.errores).toEqual([]);
   });

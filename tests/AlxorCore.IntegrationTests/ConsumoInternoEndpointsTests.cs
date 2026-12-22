@@ -185,8 +185,8 @@ public sealed class ConsumoInternoEndpointsTests : IClassFixture<FabricaApiPrueb
         const HttpStatusCode Mal = HttpStatusCode.BadRequest;
         (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 0m), Mal)).Should().Be("inventario.cantidad_invalida");
         (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 1m, coste: -1m), Mal)).Should().Be("consumo.coste_invalido");
-        (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 1m, Guid.NewGuid()), Mal)).Should().Be("consumo.centro_no_valido");
-        (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 1m, cerrado), Mal)).Should().Be("consumo.centro_no_valido");
+        (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 1m, Guid.NewGuid()), Mal)).Should().Be("centro_coste.no_valido");
+        (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 1m, cerrado), Mal)).Should().Be("centro_coste.no_valido");
         (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 1m, motivo: new string('x', 201)), Mal)).Should().Be("consumo.texto_largo");
         (await ErrorAsync(await ConsumirAsync(c, articulo, almacen, 99m), Mal)).Should().Be("existencia.insuficiente");
         (await ErrorAsync(await AnularAsync(c, enObra.MovimientoId), HttpStatusCode.Conflict)).Should().Be("consumo.proyecto_cerrado");

@@ -1,5 +1,7 @@
 import { Fragment, useId } from "react";
 import { sesion } from "../lib/sesion";
+import { Campo } from "./Ficha";
+import { SelectorCentroCoste } from "./CentroCoste";
 import {
   describirCuenta, elegiblesPara, excepcionesHeredadas, existenciasPorClase, filaExcepcion, USOS_CUENTA, variacionDe,
   type EstadoCuentasContables, type FilaCuentaContable, type UsoContable,
@@ -14,7 +16,7 @@ const SIN_CUENTA: Record<string, string> = {
 
 /**
  * Cuentas contables de un artículo o familia: una por operación, sus excepciones por tipo de tercero y las que hereda. Con la
- * clase del artículo dice qué cuenta de existencias le toca si nadie le pone una.
+ * clase del artículo dice qué cuenta de existencias le toca si nadie le pone una. Debajo, su centro de coste por defecto.
  */
 export function CuentasContables({ estado, clase }: { estado: EstadoCuentasContables; clase?: string }) {
   const { filas, setFilas, heredadas, plan, tipos, puede } = estado;
@@ -57,6 +59,9 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
     if (!d) return plan.length > 0 && cuenta.length >= 3 ? "No está en el plan ni cuelga de ninguna de sus cuentas" : "";
     return d.nombre + (d.nueva ? ", se da de alta al contabilizar" : "");
   }
+
+  const guardado = estado.centroGuardado;
+  const hayCentros = estado.centros.length > 0 || !!estado.centro || !!estado.centroHeredado;
 
   if (estado.fallo) return <p className="vacio-ficha">No se han podido leer las cuentas de {empresa}. Cierra la ficha y vuelve a abrirla.</p>;
   if (estado.cargando) return <p className="vacio-ficha">Cargando…</p>;
@@ -126,6 +131,19 @@ export function CuentasContables({ estado, clase }: { estado: EstadoCuentasConta
           })}
         </tbody>
       </table>
+      {hayCentros && (
+        <>
+          <div className="rejilla">
+            <h3 className="seccion-ficha">Centro de coste</h3>
+            <Campo etiqueta="Centro por defecto" id={`${lista}-centro`} ancho={3}>
+              <SelectorCentroCoste id={`${lista}-centro`} centros={estado.centros} valor={estado.centro} disabled={!puede} onCambio={estado.setCentro}
+                actual={guardado && `${guardado.texto}${guardado.activo ? "" : " (inactivo)"}`}
+                vacio={estado.centroHeredado ? `El de ${estado.centroHeredado.origen} (${estado.centroHeredado.texto})` : "Ninguno"} />
+            </Campo>
+          </div>
+          <p className="nota-campo">Su parte de cada factura o gasto que no indique otro centro va a este, y también su consumo interno.</p>
+        </>
+      )}
     </>
   );
 }

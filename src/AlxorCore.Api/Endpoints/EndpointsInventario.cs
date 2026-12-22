@@ -52,7 +52,7 @@ public static class EndpointsInventario
         g.MapGet("/consumos", ConsumosAsync).WithSummary("Consumos internos con su coste y su destino (filtros: desde, hasta, centroCosteId, sinCentro, proyectoId, productoId, almacenId).").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/consumos/{id:guid}/anular", AnularConsumoAsync).WithSummary("Anula un consumo: la mercancía vuelve al almacén, se quita del proyecto y se deshace su contabilización.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapGet("/consumos/destinos", DestinosConsumoAsync).WithSummary("Centros de coste activos y proyectos abiertos a los que se puede imputar un consumo.").RequierePermiso(Permisos.InventarioLeer);
-        g.MapGet("/coste/{productoId:guid}", CosteAsync).WithSummary("Coste de sacar una cantidad (?cantidad=) de un artículo con el método de valoración de la empresa.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/coste/{productoId:guid}", CosteAsync).WithSummary("Coste de sacar una cantidad (?cantidad=) de un artículo con el método de valoración de la empresa, y el centro de coste al que iría su consumo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/montaje", MontajeAsync).WithSummary("Monta un artículo compuesto: consume componentes y produce el compuesto.").RequierePermiso(Permisos.InventarioGestionar);
 
         g.MapGet("/recuentos", ListarRecuentosAsync).WithSummary("Lista los recuentos de inventario (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);

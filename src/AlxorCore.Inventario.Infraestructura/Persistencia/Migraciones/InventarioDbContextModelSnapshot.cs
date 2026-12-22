@@ -325,6 +325,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("centro_coste_id");
 
+                    b.Property<Guid?>("CentroOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_origen_id");
+
                     b.Property<decimal?>("CosteUnitario")
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("coste_unitario");

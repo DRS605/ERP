@@ -11,6 +11,8 @@ import { LectorCodigos } from "../components/LectorCodigos";
 import { SelectorIva } from "../components/SelectorIva";
 import { etiquetaCorta, impuestosDeVenta, nombreImpuesto, useImpuestos, type Impuesto } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useCentrosCoste, type ImporteCentro } from "../lib/centrosCoste";
+import { CentrosDocumento, SelectorCentroCoste } from "../components/CentroCoste";
 
 interface LineaForm {
   productoId: string;
@@ -46,6 +48,7 @@ interface FacturaDetalle extends FacturaResumen {
   motivoAnulacion?: string | null;
   rectificaNumero?: string | null;
   rectificaFecha?: string | null;
+  centrosCoste?: ImporteCentro[] | null;
 }
 
 /** Domicilio del destinatario en líneas (calle; CP población (provincia); país si no es España). */
@@ -114,6 +117,8 @@ export function Facturas() {
   const [actividadId, setActividadId] = useState("");
   const [comercialId, setComercialId] = useState("");
   const [formaPagoId, setFormaPagoId] = useState("");
+  const centros = useCentrosCoste(creando);
+  const [centroCosteId, setCentroCosteId] = useState("");
   const [recargo, setRecargo] = useState(false);
   const [lineas, setLineas] = useState<LineaForm[]>([lineaNueva(general)]);
   useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
@@ -165,6 +170,7 @@ export function Facturas() {
     setActividadId("");
     setComercialId("");
     setFormaPagoId("");
+    setCentroCosteId("");
     setRecargo(false);
     setLineas([lineaNueva(general)]);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
@@ -203,6 +209,7 @@ export function Facturas() {
       actividadNegocioId: actividadId || null,
       comercialId: comercialId || null,
       formaPagoId: formaPagoId || null,
+      centroCosteId: centroCosteId || null,
       recargoEquivalencia: conRecargo,
       lineas: utiles.map((l) => ({
         productoId: l.productoId || null,
@@ -423,6 +430,8 @@ export function Facturas() {
             <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
 
+          <CentrosDocumento partes={detalle.centrosCoste} />
+
           {detalle.mencionFiscal && (
             <div className="muted" style={{ marginTop: 12, fontStyle: "italic", fontSize: 13 }}>{detalle.mencionFiscal}</div>
           )}
@@ -558,6 +567,12 @@ export function Facturas() {
                   <option value="">Según el cliente</option>
                   {actividades.map((a) => (<option key={a.id} value={a.id}>{a.nombre}</option>))}
                 </select>
+              </div>
+            )}
+            {centros.length > 0 && (
+              <div>
+                <label htmlFor="f_centro">Centro de coste</label>
+                <SelectorCentroCoste id="f_centro" centros={centros} valor={centroCosteId} onCambio={setCentroCosteId} vacio="Según los artículos" />
               </div>
             )}
           </div>

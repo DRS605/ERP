@@ -47,6 +47,8 @@ public sealed class EmitirRectificativa
     private readonly IRepositorioComerciales? _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
 
+    private readonly ImputacionCentros? _centros;
+
     public EmitirRectificativa(
         IConsultaProductos productos,
         IServicioNumeracion numeracion,
@@ -62,8 +64,10 @@ public sealed class EmitirRectificativa
         IReasignacionCobros cobros,
         IReloj reloj,
         IRepositorioComerciales? comerciales = null,
-        AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null)
+        AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
+        ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _comerciales = comerciales;
         _familias = familias;
         _productos = productos;
@@ -151,6 +155,10 @@ public sealed class EmitirRectificativa
         var r = rectificativa.Valor;
         r.EstablecerMencionFiscal(mencionFiscal);
         r.EstablecerFormaPago(original.FormaPagoId, original.FormaPagoNombre);
+
+        // Ocupa el lugar de la original también en los centros de coste: el mismo si lo tenía para toda ella; si no, el de
+        // cada artículo.
+        await CentrosFactura.FijarAsync(empresaId, r, original.CentroCosteId, _centros, ct).ConfigureAwait(false);
 
         // La rectificativa es de la misma venta: lleva el comercial de la original y sus comisiones por artículo.
         r.EstablecerComercial(original.ComercialId, original.ComercialNombre);

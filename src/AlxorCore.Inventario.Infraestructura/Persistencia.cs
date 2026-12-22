@@ -141,6 +141,7 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         b.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);
         b.Property(x => x.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)");
         b.Property(x => x.CentroCosteId).HasColumnName("centro_coste_id");
+        b.Property(x => x.CentroOrigenId).HasColumnName("centro_origen_id");
         b.Property(x => x.ProyectoId).HasColumnName("proyecto_id");
         b.Property(x => x.ImputacionId).HasColumnName("imputacion_id");
         b.Property(x => x.AnulaMovimientoId).HasColumnName("anula_movimiento_id");
@@ -556,13 +557,19 @@ internal sealed class RepositorioConsumos : IRepositorioConsumos
         return filas.Select(f => new FilaConsumo(f.Movimiento, f.Almacen ?? "(almacén)", f.AnuladoEl)).ToList();
     }
 
-    public async Task<IReadOnlyList<TotalCentroConsumo>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
-        (await EntreFechas(empresaId, desde, hasta)
-            .GroupBy(m => m.CentroCosteId)
+    public async Task<IReadOnlyList<TotalCentroConsumo>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        // Lo que consume un centro con artículos cuya compra ya cargó él no cambia nada.
+        var traspasos = await EntreFechas(empresaId, desde, hasta).Where(m => m.CentroCosteId != m.CentroOrigenId)
+            .GroupBy(m => new { m.CentroCosteId, m.CentroOrigenId })
             // Cada consumo se redondea a céntimos, como en el listado y en el asiento.
-            .Select(g => new { g.Key, Importe = g.Sum(m => -Math.Round(m.Cantidad * (m.CosteUnitario ?? 0m), 2)) })
-            .ToListAsync(ct).ConfigureAwait(false))
-        .Where(t => t.Importe != 0m).Select(t => new TotalCentroConsumo(t.Key, t.Importe)).ToList();
+            .Select(g => new { g.Key.CentroCosteId, g.Key.CentroOrigenId, Importe = g.Sum(m => -Math.Round(m.Cantidad * (m.CosteUnitario ?? 0m), 2)) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return traspasos.SelectMany(t => new[] { (Centro: t.CentroCosteId, t.Importe), (Centro: t.CentroOrigenId, Importe: -t.Importe) })
+            .GroupBy(x => x.Centro)
+            .Select(g => new TotalCentroConsumo(g.Key, g.Sum(x => x.Importe)))
+            .Where(t => t.Importe != 0m).ToList();
+    }
 
     private IQueryable<MovimientoInventario> EntreFechas(Guid empresaId, DateOnly? desde, DateOnly? hasta) =>
         _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.Tipo == TipoMovimientoInventario.Consumo

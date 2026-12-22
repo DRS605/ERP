@@ -42,7 +42,7 @@ public sealed class PedidoVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
         var comercial = (await (await c.PostAsJsonAsync("/comerciales", new { Nombre = "Ana Vega" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var almacen = Guid.NewGuid();
         var transportista = Guid.NewGuid();
-        var centro = Guid.NewGuid();
+        var centro = await Ayudas.CrearCentroAsync(c);
 
         var pedido = (await (await c.PostAsJsonAsync("/pedidos-venta", new
         {
@@ -98,7 +98,7 @@ public sealed class PedidoVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await CrearClienteAsync(c);
-        var centro = Guid.NewGuid();
+        var centro = await Ayudas.CrearCentroAsync(c);
 
         // Solo campos que no requieren maestro (dirección/incoterm/portes/centro/observaciones), para
         // comprobar la herencia en la factura sin depender de comerciales/almacenes dados de alta.

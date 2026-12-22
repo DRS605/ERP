@@ -240,11 +240,14 @@ public sealed class CrearPedido
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
     private readonly AlxorCore.Catalogo.Aplicacion.MaestroUnidades? _unidades;
     private readonly AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? _contexto;
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
 
     public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
         IRepositorioTransportistas? transportistas = null, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null,
-        AlxorCore.Catalogo.Aplicacion.MaestroUnidades? unidades = null, AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? contexto = null)
+        AlxorCore.Catalogo.Aplicacion.MaestroUnidades? unidades = null, AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? contexto = null,
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
         _transportistas = transportistas;
         _productos = productos;
@@ -261,6 +264,12 @@ public sealed class CrearPedido
         {
             return Resultado.Fallo<PedidoDto>(articulo);
         }
+
+        if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo<PedidoDto>(centroNoValido);
+        }
+
         var proveedorTexto = comando.ProveedorTexto;
         ProveedorDto? ficha = null;
         if (comando.ProveedorId is { } provId)
@@ -562,11 +571,14 @@ public sealed class RecibirMercancia
     private readonly IRepositorioTransportistas? _transportistas;
     private readonly IConsultaProveedores _proveedores;
 
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
         EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos, IConsultaProveedores proveedores,
         IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
-        IRepositorioTransportistas? transportistas = null)
+        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _transportistas = transportistas;
         _proveedores = proveedores;
         _bloqueos = bloqueos;
@@ -604,6 +616,11 @@ public sealed class RecibirMercancia
         {
             return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.transportista_de_baja",
                 $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el del pedido."));
+        }
+
+        if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, pedido.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo<AlbaranDto>(centroNoValido);
         }
 
         var registro = pedido.RegistrarRecepcion(recepciones);
@@ -761,7 +778,7 @@ public sealed class FacturarPedido
             // importe ya se reconoció contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto
             // (si no, se ignora).
             var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto, fecha, grupo.Base,
-                grupo.CodigoIva, comando.PorcentajeIrpf, NumeroFactura: comando.NumeroFacturaProveedor, Lineas: grupo.Reparto);
+                grupo.CodigoIva, comando.PorcentajeIrpf, NumeroFactura: comando.NumeroFacturaProveedor, Lineas: grupo.Reparto, CentroCosteId: pedido.CentroCosteId);
             var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
             if (contabilizado.EsFallo)
             {

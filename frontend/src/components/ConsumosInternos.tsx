@@ -100,8 +100,11 @@ interface PropsAlta {
 export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCerrar }: PropsAlta) {
   const conStock = useMemo(() => articulos.filter((a) => a.controlarStock !== false), [articulos]);
   const [form, setForm] = useState({
-    productoId: inicial?.productoId ?? "", lote: inicial?.lote ?? "", cantidad: "", fecha: hoy(), coste: "", centroCosteId: "", proyectoId: "", motivo: "", referencia: "",
+    productoId: inicial?.productoId ?? "", lote: inicial?.lote ?? "", cantidad: "", fecha: hoy(), coste: "", proyectoId: "", motivo: "", referencia: "",
   });
+  // El centro por defecto y el elegido, cada uno del artículo con el que se vio; elegir "" es que no vaya a ninguno.
+  const [centroArticulo, setCentroArticulo] = useState({ productoId: "", centro: "" });
+  const [centroElegido, setCentroElegido] = useState<{ productoId: string; centro: string } | null>(null);
   const [origen, setOrigen] = useState(inicial ? claveExistencia(inicial) : "");
   const [existencias, setExistencias] = useState<Existencia[] | null>(null);
   const [destinos, setDestinos] = useState<DestinosConsumo>({ centros: [], proyectos: [] });
@@ -130,7 +133,11 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
     setSalida(null);
     if (!productoId) return;
     let vigente = true;
-    api.get<CosteSalida>(`/inventario/coste/${productoId}?cantidad=${cuantos > 0 ? cuantos : 1}`).then((c) => vigente && setSalida(c)).catch(() => undefined);
+    api.get<CosteSalida>(`/inventario/coste/${productoId}?cantidad=${cuantos > 0 ? cuantos : 1}`).then((c) => {
+      if (!vigente) return;
+      setSalida(c);
+      setCentroArticulo({ productoId, centro: c?.centroCosteId ?? "" });
+    }).catch(() => undefined);
     return () => {
       vigente = false;
     };
@@ -141,13 +148,16 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
     ?? existencias?.find((e) => (!lote || e.lote === lote) && e.almacenId === almacenId)
     ?? existencias?.find((e) => !lote || e.lote === lote);
 
+  const elegido = centroElegido?.productoId === productoId ? centroElegido.centro : null;
+  const centroCosteId = elegido ?? (centroArticulo.productoId === productoId ? centroArticulo.centro : "");
+
   async function registrar() {
     if (!productoId) throw new Error("Elige un artículo.");
     if (!elegida) throw new Error(lote ? `No hay existencias del lote ${lote}.` : "Este artículo no tiene existencias.");
     if (!(cuantos > 0)) throw new Error("Indica una cantidad mayor que cero.");
     const r = await api.post<{ importe: number }>("/inventario/consumo", {
       productoId, almacenId: elegida.almacenId, ubicacionId: elegida.ubicacionId, lote: elegida.lote, cantidad: cuantos, fecha: form.fecha || null,
-      costeUnitario: form.coste.trim() ? Number(form.coste) : null, centroCosteId: form.centroCosteId || null, proyectoId: form.proyectoId || null,
+      costeUnitario: form.coste.trim() ? Number(form.coste) : null, centroCosteId: centroCosteId || null, sinCentro: elegido === "", proyectoId: form.proyectoId || null,
       motivo: form.motivo.trim() || null, referencia: form.referencia.trim() || null,
     });
     onRegistrado(`Consumo registrado: ${cantidadCon(cuantos, articulo?.unidad)} de ${articulo?.nombre ?? "artículo"} por ${eur(r.importe)}.`);
@@ -176,7 +186,7 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
           <input id="cs_cant" type="number" step="0.001" min="0" value={form.cantidad} onChange={poner("cantidad")} />
         </Campo>
         <Campo etiqueta="Centro de coste" id="cs_centro" ancho={3}>
-          <select id="cs_centro" value={form.centroCosteId} onChange={poner("centroCosteId")}>
+          <select id="cs_centro" value={centroCosteId} onChange={(e) => setCentroElegido({ productoId, centro: e.target.value })}>
             <option value="">Sin centro</option>
             {destinos.centros.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>

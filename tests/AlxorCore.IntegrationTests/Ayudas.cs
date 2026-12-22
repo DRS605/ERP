@@ -26,6 +26,14 @@ internal static class Ayudas
         return $"{numero:D8}{letras[numero % 23]}";
     }
 
+    /// <summary>Crea un centro de coste activo en la empresa del cliente.</summary>
+    public static async Task<Guid> CrearCentroAsync(HttpClient cliente, string codigo = "CC01", string nombre = "Taller")
+    {
+        var r = await cliente.PostAsJsonAsync("/centros-coste", new { Codigo = codigo, Nombre = nombre, Activo = true });
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<EmpresaResp>())!.Id;
+    }
+
     /// <summary>Registra e inicia sesión; devuelve un cliente autenticado sin empresa activa.</summary>
     public static async Task<HttpClient> AutenticadoAsync(WebApplicationFactory<Program> fabrica)
     {

@@ -46,6 +46,8 @@ public sealed class EmitirTicket
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+
     public EmitirTicket(
         IConsultaClientes clientes,
         IConsultaProductos productos,
@@ -61,8 +63,10 @@ public sealed class EmitirTicket
         IPagosAutomaticos pagos,
         IResolverIvaEmpresa resolverIva,
         ControlBloqueosTercero bloqueos,
-        IReloj reloj)
+        IReloj reloj,
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _bloqueos = bloqueos;
         _clientes = clientes;
         _productos = productos;
@@ -180,6 +184,7 @@ public sealed class EmitirTicket
 
         ticket.Valor.EstablecerMencionFiscal(mencionFiscal);
         ticket.Valor.EstablecerFormaPago(formaPago?.Id, formaPago?.Nombre);
+        await CentrosFactura.FijarAsync(empresaId, ticket.Valor, null, _centros, ct).ConfigureAwait(false);
         await RegistroVerifactu.AplicarAsync(empresaId, ticket.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(ticket.Valor);
 

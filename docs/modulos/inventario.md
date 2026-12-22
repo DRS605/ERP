@@ -215,7 +215,9 @@ con su coste y su destino. En la clásica es un tipo más de «Registrar movimie
   manda, aunque sea cero. Antes, si no se mandaba, el consumo se quedaba a 0 €.
 - **Destino**: centro de coste (ha de existir y estar activo) y proyecto (ha de estar abierto). La imputación al proyecto va
   antes de descontar el stock: si no la admite, no se consume nada. Con el permiso de almacén basta para elegirlos
-  (`GET /inventario/consumos/destinos`).
+  (`GET /inventario/consumos/destinos`). Sin centro indicado va al que tenga el artículo por defecto, que la pantalla propone;
+  `sinCentro` es que no vaya a ninguno. En los informes por centro el consumo es un traspaso: ver
+  [Centros de coste](centros-coste.md#informe).
 - **Contabilidad**: si el artículo o su familia tienen [cuenta de consumo](catalogo.md#cuentas-contables-por-empresa-a3b), se
   encola su asiento ([Contabilidad · Consumo interno](contabilidad.md#consumo-interno-a3c2a)). El encargo va a la bandeja de
   salida `inventario.mensaje_salida` en la misma transacción que el movimiento.

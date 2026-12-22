@@ -1,9 +1,10 @@
 // Cuentas contables de un artículo o una familia en la empresa activa: de cada uso (ventas, compras, sus devoluciones, las
 // existencias y el consumo interno), una general y, en ventas y compras, las excepciones para un tipo de cliente o proveedor. Lo que falta se
-// hereda de la familia más cercana.
+// hereda de la familia más cercana. Con ellas va su centro de coste por defecto, que se hereda igual.
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { api } from "./cliente";
 import { sesion } from "./sesion";
+import { useCentrosCoste } from "./centrosCoste";
 
 export type UsoCuenta = "Ventas" | "DevolucionVentas" | "Compras" | "DevolucionCompras" | "Existencias" | "VariacionExistencias" | "Consumo";
 
@@ -17,9 +18,14 @@ export interface CuentaHeredada extends CuentaContable {
   /** Quién la pone: una familia, o la plantilla de la variante. */
   origen: string;
 }
+/** Un centro de coste por defecto y, si se hereda, de quién. */
+export interface CentroDeNivel { id: string; texto: string; activo: boolean; origen?: string | null }
 export interface CuentasContables {
   cuentas: CuentaContable[];
   heredadas: CuentaHeredada[];
+  centroCosteId?: string | null;
+  centroCoste?: CentroDeNivel | null;
+  centroHeredado?: CentroDeNivel | null;
 }
 /** Cuenta para elegir: del plan de la empresa o del PGC (esas se dan de alta al contabilizar). */
 export interface CuentaElegible {
@@ -119,6 +125,10 @@ export function heredadasDe(origen: string, c: CuentasContables): CuentaHeredada
   ];
 }
 
+/** El centro que hereda quien cuelga de esta familia: el de ella, si está activo, o el que ella hereda. */
+export const centroHeredadoDe = (origen: string, c: CuentasContables): CentroDeNivel | null =>
+  c.centroCoste?.activo ? { ...c.centroCoste, origen } : c.centroHeredado ?? null;
+
 /**
  * Las excepciones que llegan de la familia y se aplican aquí: una cuenta general propia va por delante de todas las de la
  * familia, y una excepción propia, por delante de la de su mismo tipo.
@@ -158,7 +168,9 @@ export function useCuentasContables({ recurso, id, copiaDe, familia, familiaGuar
   const [filas, setFilasLeidas] = useState<FilaCuentaContable[]>(() => filasCuentas([]));
   // Lo escrito se conserva aunque lleguen las cuentas después (un alta cuyo guardado falló a medias, una lectura lenta).
   const editado = useRef(false);
-  const [deFamilia, setDeFamilia] = useState<CuentaHeredada[]>([]);
+  const [centro, setCentroLeido] = useState("");
+  const [deFamilia, setDeFamilia] = useState<{ cuentas: CuentaHeredada[]; centro: CentroDeNivel | null }>({ cuentas: [], centro: null });
+  const centros = useCentrosCoste();
   const [plan, setPlan] = useState<CuentaElegible[]>([]);
   const [tipos, setTipos] = useState<TipoTercero[]>([]);
 
@@ -177,7 +189,9 @@ export function useCuentasContables({ recurso, id, copiaDe, familia, familiaGuar
       .then((c) => {
         if (!vigente || !Array.isArray(c?.cuentas)) return;
         setLeidas(c);
-        if (!editado.current) setFilasLeidas(filasCuentas(c.cuentas));
+        if (editado.current) return;
+        setFilasLeidas(filasCuentas(c.cuentas));
+        setCentroLeido(c.centroCosteId ?? "");
       })
       .catch(() => vigente && setFallo(true));
     return () => {
@@ -190,9 +204,10 @@ export function useCuentasContables({ recurso, id, copiaDe, familia, familiaGuar
     let vigente = true;
     api.get<CuentasContables>(`/${recurso}/${copiaDe}/cuentas`)
       .then((c) => {
-        if (!vigente || editado.current || !c?.cuentas?.length) return;
+        if (!vigente || editado.current || !(c?.cuentas?.length || c?.centroCosteId)) return;
         editado.current = true;
-        setFilasLeidas(filasCuentas(c.cuentas));
+        setFilasLeidas(filasCuentas(c.cuentas ?? []));
+        setCentroLeido(c.centroCoste?.activo ? c.centroCoste.id : "");
       })
       .catch(() => undefined);
     return () => {
@@ -205,18 +220,19 @@ export function useCuentasContables({ recurso, id, copiaDe, familia, familiaGuar
   const familiaId = familia?.id;
   const familiaNombre = familia?.nombre ?? "";
   useEffect(() => {
-    setDeFamilia([]);
+    setDeFamilia({ cuentas: [], centro: null });
     if (!otraFamilia || !familiaId) return;
     let vigente = true;
     api.get<CuentasContables>(`/familias/${familiaId}/cuentas`)
-      .then((c) => vigente && Array.isArray(c?.cuentas) && setDeFamilia(heredadasDe(familiaNombre, c)))
+      .then((c) => vigente && Array.isArray(c?.cuentas) && setDeFamilia({ cuentas: heredadasDe(familiaNombre, c), centro: centroHeredadoDe(familiaNombre, c) }))
       .catch(() => undefined);
     return () => {
       vigente = false;
     };
   }, [otraFamilia, familiaId, familiaNombre]);
 
-  const cambia = JSON.stringify(cuerpoCuentas(filas)) !== JSON.stringify(cuerpoCuentas(filasCuentas(leidas?.cuentas ?? [])));
+  const cambianCuentas = JSON.stringify(cuerpoCuentas(filas)) !== JSON.stringify(cuerpoCuentas(filasCuentas(leidas?.cuentas ?? [])));
+  const cambiaCentro = centro !== (leidas?.centroCosteId ?? "");
 
   return {
     filas,
@@ -224,23 +240,35 @@ export function useCuentasContables({ recurso, id, copiaDe, familia, familiaGuar
       editado.current = true;
       setFilasLeidas(filas);
     },
-    heredadas: otraFamilia ? deFamilia : leidas?.heredadas ?? [],
+    heredadas: otraFamilia ? deFamilia.cuentas : leidas?.heredadas ?? [],
+    centro,
+    setCentro(id: string) {
+      editado.current = true;
+      setCentroLeido(id);
+    },
+    centros,
+    /** El centro guardado, con su nombre aunque ya no esté activo. */
+    centroGuardado: leidas?.centroCoste ?? null,
+    centroHeredado: otraFamilia ? deFamilia.centro : leidas?.centroHeredado ?? null,
     plan,
     tipos,
     fallo,
     /** Aún no se sabe qué cuentas tiene: no se enseñan ni se pueden cambiar. */
     cargando: !!id && !leidas && !fallo,
     puede: sesion.tienePermiso(permiso),
-    cambia,
-    revisar: () => (cambia ? revisarCuentas(filas) : null),
-    /** Guarda las cuentas del artículo o familia ya guardado, si algo cambió. */
+    cambia: cambianCuentas || cambiaCentro,
+    revisar: () => (cambianCuentas ? revisarCuentas(filas) : null),
+    /** Guarda las cuentas y el centro del artículo o familia ya guardado, si algo cambió (solo lo que cambió). */
     async guardar(idGuardado: string) {
-      if (!cambia) return;
-      const c = await api.put<CuentasContables>(`/${recurso}/${idGuardado}/cuentas`, { cuentas: cuerpoCuentas(filas) });
+      if (!cambianCuentas && !cambiaCentro) return;
+      const c = await api.put<CuentasContables>(`/${recurso}/${idGuardado}/cuentas`, {
+        ...(cambianCuentas ? { cuentas: cuerpoCuentas(filas) } : {}), ...(cambiaCentro ? { centroCosteId: centro || null } : {}),
+      });
       if (Array.isArray(c?.cuentas)) {
         editado.current = false;
         setLeidas(c);
         setFilasLeidas(filasCuentas(c.cuentas));
+        setCentroLeido(c.centroCosteId ?? "");
       }
     },
   };

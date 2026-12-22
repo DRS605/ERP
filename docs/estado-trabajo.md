@@ -1587,7 +1587,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   entradas de stock piden coste, caducidad y ubicación, que la API ya admitía; el centro de coste del consumo ha de existir y
   estar activo; un centro dado de alta como inactivo se guardaba activo. Migración `ConsumoInterno`. Ver
   `docs/modulos/inventario.md`.
-- Siguiente: A3c2b centro de coste por defecto de artículo y familia · A4 familias · A5 proveedores · A6 tarifas ·
+- **A3c2b Centro de coste por defecto** — de cada artículo y familia en cada empresa, heredado como sus cuentas. Reparte entre
+  centros las facturas, tickets y gastos que no indican uno, y lo propone el consumo interno. En los informes por centro, lo
+  consumido pasa del centro del artículo al que consume, sin cambiar el total. React no enseñaba ni pedía el centro en facturas y
+  gastos. De paso: un centro que no existe ya no se admite (se guardaba y no salía en ningún informe), y no se pierde al facturar
+  un pedido de compra ni al rectificar; en «Análisis por centro» de React, gastar de menos salía en rojo. Migraciones
+  `CentroCosteArticulo`, `RepartoCentros` (Facturación y Gastos) y `CentroOrigenEnConsumo`. Ver `docs/modulos/centros-coste.md`.
+- Observado para Ventas y Compras: los pedidos y albaranes admiten centro de coste en la API, pero ninguna pantalla lo pide.
+- Siguiente: A4 familias · A5 proveedores · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

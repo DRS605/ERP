@@ -66,6 +66,50 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("caracteristica", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CentroCosteArticulo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CentroCosteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_coste_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamiliaId");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("EmpresaId", "FamiliaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_centro_coste_articulo_familia")
+                        .HasFilter("familia_id IS NOT NULL");
+
+                    b.HasIndex("EmpresaId", "ProductoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_centro_coste_articulo_producto")
+                        .HasFilter("producto_id IS NOT NULL");
+
+                    b.ToTable("centro_coste_articulo", "catalogo", t =>
+                        {
+                            t.HasCheckConstraint("ck_centro_coste_articulo_dueno", "(producto_id IS NULL) <> (familia_id IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CuentaArticulo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -904,6 +948,19 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.HasKey("ProductoId");
 
                     b.ToTable("imagen_articulo", "catalogo");
+                });
+
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CentroCosteArticulo", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Familia", null)
+                        .WithMany()
+                        .HasForeignKey("FamiliaId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CuentaArticulo", b =>

@@ -147,6 +147,11 @@ def main():
         return {"cuentas": [{"uso": uso, "tipoTercero": tipo, "cuenta": cuenta} for uso, tipo, cuenta in filas]}
     llamar("PUT", f"/familias/{familias['servicios']}/cuentas", cuentas(("Ventas", None, "705")))
     llamar("PUT", f"/familias/{familias['formacion']}/cuentas", cuentas(("Ventas", None, "70501")))
+    # Centros de coste: lo de cada familia va al suyo en las facturas y gastos que no indican otro (las subfamilias lo heredan).
+    centros = {codigo: llamar("POST", "/centros-coste", {"codigo": codigo, "nombre": nombre})["id"]
+               for codigo, nombre in [("ADM", "Administración"), ("PRY", "Proyectos y servicios"), ("PUB", "Publicaciones")]}
+    for clave, centro in [("servicios", "PRY"), ("formacion", "PRY"), ("libros", "PUB")]:
+        llamar("PUT", f"/familias/{familias[clave]}/cuentas", {"centroCosteId": centros[centro]})
     # Jefa de ventas, un vendedor que depende de ella y un agente externo que cobra por factura: su ficha de
     # acreedor (comisionista, mismo NIF y mismo sujeto) es la que recibirá sus facturas de comisiones. El agente
     # gana la comisión cuando el cliente paga (devengo al cobrar); los vendedores, al facturar.
@@ -187,7 +192,8 @@ def main():
     llamar("PUT", f"/familias/{familias['libros']}/cuentas", cuentas(
         ("Ventas", None, "700"), ("Ventas", "Administración pública", "70001"), ("DevolucionVentas", None, "708"),
         ("Compras", None, "600"), ("DevolucionCompras", None, "608"), ("Existencias", None, "300")))
-    paso("Cuentas contables de 3 familias: servicios (705), formación (70501) y libros (700/600/300, sus devoluciones y otra para la Administración)")
+    paso("Cuentas contables de 3 familias: servicios (705), formación (70501) y libros (700/600/300, sus devoluciones y otra para la Administración), "
+         "y 3 centros de coste: Administración, y los de servicios y formación, y de libros, por defecto")
 
     # 5) Clientes, cada uno con su comercial habitual y su tipo (Bar La Plaza no tiene comercial).
     print("Clientes")
@@ -391,10 +397,9 @@ def main():
                                             "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
     llamar("POST", f"/productos/{antiguo}/baja")
     # Papel que gasta la propia oficina: sale del almacén a su coste, para su centro de coste.
-    oficina = llamar("POST", "/centros-coste", {"codigo": "ADM", "nombre": "Administración"})["id"]
     for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
         llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
-                                               "cantidad": 2, "centroCosteId": oficina, "motivo": "Papel para la oficina"})
+                                               "cantidad": 2, "centroCosteId": centros["ADM"], "motivo": "Papel para la oficina"})
     paso("10 artículos: servicios, mercadería con stock, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), y un consumo interno")
 
     anio = date.today().year
@@ -544,7 +549,7 @@ def main():
         {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 10, "precioUnitario": 13.2}]})
     paso("1 pedido de compra de papel en cajas y libros, con dos tipos de IVA")
 
-    # 10) Gastos repartidos por el año. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
+    # 10) Gastos repartidos por el año. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de
     #     autofacturación, su factura (serie AF): ni uno ni otro llevan nº de factura del proveedor.
     print("Gastos")
@@ -569,6 +574,8 @@ def main():
         cuerpo = {"concepto": concepto, "baseImponible": base, "fecha": f"{anio}-{mes:02d}-05"}
         if iva:
             cuerpo["codigoIva"] = iva
+        if proveedor in ("arrendador", "electrica", "papeleria", "asesora"):
+            cuerpo["centroCosteId"] = centros["ADM"]
         if proveedor:
             cuerpo["proveedorId"] = proveedores[proveedor]
             if proveedor == "agricultor":

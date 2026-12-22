@@ -17,8 +17,9 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    indica (Incoterm, portes `NoAplica`, transportista, observaciones) se toma de la **ficha del
    proveedor** (T5a, ver [Terceros](terceros.md#proveedor-condiciones-de-compra-y-parte-fiscal-t5a)); el
    transportista lleva su nombre del maestro. La pantalla avisa si el pedido no llega al **pedido
-   mínimo** del proveedor y muestra la entrega prevista según su **plazo de entrega**. (La factura de compra es un gasto vía
-   `IContabilizador`; heredar el centro de coste al gasto queda como mejora de la vía de contabilización.)
+   mínimo** del proveedor y muestra la entrega prevista según su **plazo de entrega**. La factura de compra es un gasto vía
+   `IContabilizador`, que lleva el centro de coste del pedido o, sin él, el
+   [reparto por artículos](centros-coste.md#reparto-por-artículos-a3c2b).
 
 2. **Pedido de compra** (`PedidoCompra`) — pedido a un proveedor (con precios). Se puede crear
    desde una solicitud aprobada (que queda `Convertida`). Estados: `Borrador → Confirmado →

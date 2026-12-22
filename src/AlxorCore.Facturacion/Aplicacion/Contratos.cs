@@ -76,7 +76,8 @@ public sealed record FacturaDto(
     string? FormaPagoNombre = null,
     IReadOnlyList<VencimientoFacturaDto>? Vencimientos = null,
     decimal ImporteComision = 0m,
-    bool ComisionPorLinea = false)
+    bool ComisionPorLinea = false,
+    IReadOnlyList<AlxorCore.Nucleo.Aplicacion.ImporteCentroDto>? CentrosCoste = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -96,7 +97,8 @@ public sealed record FacturaDto(
         HuellaAnulacion: f.HuellaAnulacion, HuellaAnteriorAnulacion: f.HuellaAnteriorAnulacion, FechaHoraAnulacion: f.FechaHoraAnulacion,
         FormaPagoId: f.FormaPagoId, FormaPagoNombre: f.FormaPagoNombre,
         Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
-        ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada);
+        ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,
+        CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible));
 
     /// <summary>
     /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número

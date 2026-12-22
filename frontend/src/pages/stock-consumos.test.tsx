@@ -32,11 +32,12 @@ function responder(ruta: string): Promise<unknown> {
   if (ruta === "/inventario/consumos/destinos") return Promise.resolve({ centros: [{ id: "c1", nombre: "CC01 · Taller" }], proyectos: [{ id: "o1", nombre: "2026/1 · Nave 2" }] });
   if (ruta.startsWith("/inventario/coste/p1")) {
     const n = Number(ruta.split("cantidad=")[1]);
-    return Promise.resolve({ metodo: "Pmp", cantidad: n, costeUnitario: 2.75, importe: n * 2.75 });
+    return Promise.resolve({ metodo: "Pmp", cantidad: n, costeUnitario: 2.75, importe: n * 2.75, centroCosteId: centroDelArticulo });
   }
   if (ruta.startsWith("/inventario/consumos?")) return Promise.resolve([consumo("m1", 11, null), consumo("m2", 8, "2026-12-12")]);
   return Promise.resolve([]);
 }
+let centroDelArticulo: string | null = null;
 const montar = () => render(<ProveedorToast><Stock /></ProveedorToast>);
 const limpio = (e: HTMLElement) => (e.textContent ?? "").replace(/\u00a0/g, " ");
 
@@ -46,6 +47,22 @@ describe("Stock: consumos internos", () => {
     post.mockReset();
     get.mockImplementation(responder);
     permiso.gestionar = true;
+    centroDelArticulo = null;
+  });
+
+  it("propone el centro por defecto del artículo, y «Sin centro» es que no vaya a ninguno", async () => {
+    centroDelArticulo = "c1";
+    post.mockResolvedValue({ importe: 2.75 });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Consumir Guantes" }));
+    const en = within(await screen.findByRole("dialog", { name: "Consumo interno" }));
+    await waitFor(() => expect(en.getByLabelText("Centro de coste")).toHaveValue("c1"));
+    fireEvent.change(en.getByLabelText("Cantidad (par)"), { target: { value: "1" } });
+    fireEvent.change(en.getByLabelText("Centro de coste"), { target: { value: "" } });
+    await waitFor(() => expect(en.getByLabelText("Sale de")).toHaveDisplayValue("General · lote L2: 5 pares"));
+    expect(en.getByLabelText("Centro de coste")).toHaveValue("");
+    fireEvent.click(en.getByRole("button", { name: "Registrar" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/consumo", expect.objectContaining({ centroCosteId: null, sinCentro: true })));
   });
 
   it("registra un consumo desde su línea de existencias, enseñando antes a qué coste sale", async () => {
@@ -69,7 +86,7 @@ describe("Stock: consumos internos", () => {
 
     fireEvent.click(en.getByRole("button", { name: "Registrar" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/consumo", expect.objectContaining({
-      productoId: "p1", almacenId: "a1", ubicacionId: null, lote: "L2", cantidad: 4, costeUnitario: null, centroCosteId: "c1", proyectoId: null, motivo: "Reparación", referencia: null,
+      productoId: "p1", almacenId: "a1", ubicacionId: null, lote: "L2", cantidad: 4, costeUnitario: null, centroCosteId: "c1", sinCentro: false, proyectoId: null, motivo: "Reparación", referencia: null,
     })));
     expect(limpio(await screen.findByText(/Consumo registrado/))).toBe("Consumo registrado: 4 pares de Guantes por 11,00 €.");
     expect(screen.queryByRole("dialog")).toBeNull();

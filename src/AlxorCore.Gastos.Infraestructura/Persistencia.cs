@@ -45,6 +45,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.ProveedorTexto).HasColumnName("proveedor_texto").HasMaxLength(200);
         builder.Property(g => g.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(g => g.CentroCosteId).HasColumnName("centro_coste_id");
+        builder.Property(g => g.RepartoCentros).HasColumnName("reparto_centros").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.ImporteCentro>(),
+                AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.ImporteCentro>());
         builder.Property(g => g.RepartoContable).HasColumnName("reparto_contable").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>(),
                 AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>());
@@ -119,23 +122,21 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
 
     public async Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
     {
-        // Mismo criterio que EstadosGasto.Computa: solo los registrados.
-        var consulta = _contexto.Gastos.Where(g => g.EmpresaId == empresaId && g.Estado == EstadoGasto.Registrado);
-        if (desde is { } d)
-        {
-            consulta = consulta.Where(g => g.Fecha >= d);
-        }
-
-        if (hasta is { } h)
-        {
-            consulta = consulta.Where(g => g.Fecha <= h);
-        }
-
-        var grupos = await consulta
-            .GroupBy(g => g.CentroCosteId)
-            .Select(x => new TotalCentroGasto(x.Key, x.Sum(g => g.BaseImponible)))
-            .ToListAsync(ct).ConfigureAwait(false);
-        return grupos;
+        // Mismo criterio que EstadosGasto.Computa: solo los registrados. Un gasto va entero a su centro o, si está repartido
+        // por artículos, cada parte al suyo.
+        var registrado = nameof(EstadoGasto.Registrado);
+        return await _contexto.Database.SqlQuery<TotalCentroGasto>($"""
+            WITH g AS (
+                SELECT centro_coste_id, base_imponible, reparto_centros FROM gastos.gasto
+                WHERE empresa_id = {empresaId} AND estado = {registrado}
+                  AND ({desde}::date IS NULL OR fecha >= {desde}) AND ({hasta}::date IS NULL OR fecha <= {hasta})
+            )
+            SELECT x.centro AS "CentroCosteId", SUM(x.importe) AS "Base" FROM (
+                SELECT centro_coste_id AS centro, base_imponible AS importe FROM g WHERE reparto_centros = '[]'::jsonb
+                UNION ALL
+                SELECT (p ->> 'centroCosteId')::uuid, (p ->> 'base')::numeric FROM g CROSS JOIN LATERAL jsonb_array_elements(g.reparto_centros) p
+            ) x GROUP BY x.centro
+            """).ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<PaginaResultado<GastoDto>> BuscarAsync(Guid empresaId, FiltroGastos filtro, Paginacion paginacion, CancellationToken ct = default)

@@ -9,15 +9,16 @@ namespace AlxorCore.Inventario.Aplicacion;
 
 /// <summary>
 /// Consumo interno de material: sale del almacén y su coste va a un centro de coste y/o a un proyecto. Sin
-/// <paramref name="CosteUnitario"/> se valora con el método de la empresa (PMP, FIFO, última compra o estándar).
+/// <paramref name="CosteUnitario"/> se valora con el método de la empresa (PMP, FIFO, última compra o estándar). Sin
+/// <paramref name="CentroCosteId"/> va al centro por defecto del artículo, salvo que se pida <paramref name="SinCentro"/>.
 /// </summary>
 public sealed record ConsumoComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, Guid? UbicacionId = null, string? Lote = null,
     DateOnly? Fecha = null, decimal? CosteUnitario = null, Guid? CentroCosteId = null, Guid? ProyectoId = null,
-    string? Motivo = null, string? Referencia = null);
+    string? Motivo = null, string? Referencia = null, bool SinCentro = false);
 
-/// <summary>El consumo registrado: a qué coste salió y cuánto queda en ese sitio y lote (<paramref name="Cantidad"/>).</summary>
+/// <summary>El consumo registrado: a qué coste salió, a qué centro fue y cuánto queda en ese sitio y lote (<paramref name="Cantidad"/>).</summary>
 public sealed record ConsumoRegistradoDto(
-    Guid MovimientoId, Guid ProductoId, Guid AlmacenId, Guid? UbicacionId, string? Lote, decimal Cantidad, decimal CosteUnitario, decimal Importe);
+    Guid MovimientoId, Guid ProductoId, Guid AlmacenId, Guid? UbicacionId, string? Lote, decimal Cantidad, decimal CosteUnitario, decimal Importe, Guid? CentroCosteId = null);
 
 /// <summary>Qué consumos se listan. <paramref name="SinCentro"/>: solo los que no tienen centro de coste.</summary>
 public sealed record FiltroConsumos(
@@ -29,10 +30,16 @@ public sealed record ConsumoDto(
     decimal Cantidad, decimal CosteUnitario, decimal Importe, Guid? CentroCosteId, string? CentroCoste, Guid? ProyectoId, string? Proyecto,
     string? Motivo, string? Referencia, DateOnly? AnuladoEl);
 
-/// <summary>Coste de sacar una cantidad de un artículo con el método de valoración de la empresa.</summary>
-public sealed record CosteSalidaDto(Guid ProductoId, string Metodo, decimal Cantidad, decimal CosteUnitario, decimal Importe);
+/// <summary>
+/// Coste de sacar una cantidad de un artículo con el método de valoración de la empresa, y el centro de coste al que iría su
+/// consumo si no se indica otro.
+/// </summary>
+public sealed record CosteSalidaDto(Guid ProductoId, string Metodo, decimal Cantidad, decimal CosteUnitario, decimal Importe, Guid? CentroCosteId = null);
 
-/// <summary>Lo consumido en un centro de coste (null = sin centro) en un periodo, menos lo anulado.</summary>
+/// <summary>
+/// Lo que los consumos de un periodo suman a un centro de coste (null = sin centro): lo que consume menos lo que otros
+/// consumen de lo que él cargó al comprarse. Las anulaciones restan. Todos los centros juntos suman cero.
+/// </summary>
 public sealed record TotalCentroConsumo(Guid? CentroCosteId, decimal Importe);
 
 /// <summary>Un consumo tal como está guardado, con el día en que se anuló si se anuló.</summary>
@@ -58,7 +65,7 @@ public interface IRepositorioConsumos
     /// <summary>Los consumos (sin sus anulaciones, que van en cada uno), del más reciente al más antiguo.</summary>
     Task<IReadOnlyList<FilaConsumo>> ListarAsync(Guid empresaId, FiltroConsumos filtro, CancellationToken ct = default);
 
-    /// <summary>Lo consumido por centro entre dos fechas. Lo que se anula resta en la fecha en que vuelve.</summary>
+    /// <summary>Lo que los consumos entre dos fechas suman o quitan a cada centro. Lo que se anula resta en la fecha en que vuelve.</summary>
     Task<IReadOnlyList<TotalCentroConsumo>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
 }
 
@@ -75,6 +82,7 @@ public sealed class ConsumoInterno
     private readonly IValoracionArticulos _valoracion;
     private readonly IConfiguracionEmpresa _configuracion;
     private readonly IConsultaCentrosCoste _centros;
+    private readonly ImputacionCentros _imputacion;
     private readonly IImputacionesProyecto _proyectos;
     private readonly EncolarSalidaInventario _salida;
     private readonly DespacharSalidaInventario _despachar;
@@ -82,7 +90,7 @@ public sealed class ConsumoInterno
     private readonly IReloj _reloj;
 
     public ConsumoInterno(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioConsumos consumos, IConsultaArticulosInventario articulos,
-        IValoracionArticulos valoracion, IConfiguracionEmpresa configuracion, IConsultaCentrosCoste centros, IImputacionesProyecto proyectos,
+        IValoracionArticulos valoracion, IConfiguracionEmpresa configuracion, IConsultaCentrosCoste centros, ImputacionCentros imputacion, IImputacionesProyecto proyectos,
         EncolarSalidaInventario salida, DespacharSalidaInventario despachar, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _existencias = existencias;
@@ -92,6 +100,7 @@ public sealed class ConsumoInterno
         _valoracion = valoracion;
         _configuracion = configuracion;
         _centros = centros;
+        _imputacion = imputacion;
         _proyectos = proyectos;
         _salida = salida;
         _despachar = despachar;
@@ -119,7 +128,7 @@ public sealed class ConsumoInterno
                 $"El motivo no puede superar {MovimientoInventario.LongitudMaximaMotivo} caracteres y la referencia, {MovimientoInventario.LongitudMaximaReferencia}."));
         }
 
-        if (await ComprobarCentroAsync(empresaId, c.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
+        if (await _imputacion.ComprobarAsync(empresaId, c.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
         {
             return Fallo(centroNoValido);
         }
@@ -131,6 +140,8 @@ public sealed class ConsumoInterno
         }
 
         var articulo = await ArticuloAsync(c.ProductoId, ct).ConfigureAwait(false);
+        var delArticulo = await _imputacion.DeArticuloAsync(empresaId, c.ProductoId, ct).ConfigureAwait(false);
+        var centro = c.CentroCosteId is { } indicado && indicado != Guid.Empty ? indicado : c.SinCentro ? null : delArticulo;
         var coste = Redondeo.Precio(c.CosteUnitario ?? await _valoracion.CosteDeSalidaAsync(empresaId, c.ProductoId, cantidad, ct).ConfigureAwait(false));
         var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
 
@@ -155,7 +166,7 @@ public sealed class ConsumoInterno
         }
 
         var movimiento = MovimientoInventario.Registrar(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, TipoMovimientoInventario.Consumo, -cantidad, fecha,
-            string.IsNullOrWhiteSpace(c.Motivo) ? "Consumo" : c.Motivo, c.Referencia, _reloj, Limpio(c.Lote), coste, c.CentroCosteId, c.ProyectoId, imputacion);
+            string.IsNullOrWhiteSpace(c.Motivo) ? "Consumo" : c.Motivo, c.Referencia, _reloj, Limpio(c.Lote), coste, centro, c.ProyectoId, imputacion, delArticulo);
         _movimientos.Agregar(movimiento);
         if (movimiento.Importe != 0m)
         {
@@ -241,26 +252,11 @@ public sealed class ConsumoInterno
     {
         var metodo = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
         var coste = Redondeo.Precio(await _valoracion.CosteDeSalidaAsync(empresaId, productoId, cantidad, ct).ConfigureAwait(false));
-        return new CosteSalidaDto(productoId, metodo.ToString(), cantidad, coste, Redondeo.Dos(Math.Max(cantidad, 0m) * coste));
+        return new CosteSalidaDto(productoId, metodo.ToString(), cantidad, coste, Redondeo.Dos(Math.Max(cantidad, 0m) * coste),
+            await _imputacion.DeArticuloAsync(empresaId, productoId, ct).ConfigureAwait(false));
     }
 
     // ------------------------------------------------------------------------------ Apoyo
-
-    private async Task<Error?> ComprobarCentroAsync(Guid empresaId, Guid? centroId, CancellationToken ct)
-    {
-        if (centroId is not { } id || id == Guid.Empty)
-        {
-            return null;
-        }
-
-        var centro = await _centros.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
-        return centro switch
-        {
-            null => Error.Validacion("consumo.centro_no_valido", "El centro de coste no existe."),
-            { Activo: false } => Error.Validacion("consumo.centro_no_valido", $"El centro de coste «{centro.Texto}» está inactivo."),
-            _ => null,
-        };
-    }
 
     private async Task<ArticuloInventario> ArticuloAsync(Guid productoId, CancellationToken ct) =>
         (await _articulos.PorIdsAsync([productoId], ct).ConfigureAwait(false)).GetValueOrDefault(productoId) ?? new ArticuloInventario(productoId, null, "Artículo", null);
@@ -270,7 +266,7 @@ public sealed class ConsumoInterno
         m.Fecha, m.Importe, string.Empty, 0m, 0m, 0m, m.Importe, Lineas: [new LineaContabilizable(m.ProductoId, m.Importe)]);
 
     private static ConsumoRegistradoDto Registrado(MovimientoInventario m, Existencia e) =>
-        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Lote, e.Cantidad, m.CosteUnitario ?? 0m, m.Importe);
+        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Lote, e.Cantidad, m.CosteUnitario ?? 0m, m.Importe, m.CentroCosteId);
 
     private static string? Nombre(IReadOnlyDictionary<Guid, string> nombres, Guid? id) => id is { } x ? nombres.GetValueOrDefault(x) : null;
 

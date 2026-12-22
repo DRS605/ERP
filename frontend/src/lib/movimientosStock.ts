@@ -40,7 +40,8 @@ export interface Consumo {
 }
 export interface DestinosConsumo { centros: { id: string; nombre: string }[]; proyectos: { id: string; nombre: string }[] }
 /** Lo que cuesta sacar una cantidad con el método de valoración de la empresa. */
-export interface CosteSalida { metodo: string; cantidad: number; costeUnitario: number; importe: number }
+/** A qué coste sale una cantidad y, si el artículo tiene centro de coste por defecto, cuál. */
+export interface CosteSalida { metodo: string; cantidad: number; costeUnitario: number; importe: number; centroCosteId?: string | null }
 
 export const hoy = () => new Date().toISOString().slice(0, 10);
 export const inicioDeMes = () => `${hoy().slice(0, 8)}01`;

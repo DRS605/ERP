@@ -124,9 +124,10 @@ public static class EndpointsCatalogo
             .Produces<CuentasArticuloDto>()
             .RequierePermiso(Permisos.ProductoLeer);
 
-        productos.MapPut("/{id:guid}/cuentas", async (Guid id, DatosCuentasArticulo datos, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
-                contexto.EmpresaId is { } empresaId ? (await caso.GuardarDeArticuloAsync(empresaId, id, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
-            .WithSummary("Sustituye las cuentas contables del artículo en la empresa activa. Valen las del plan, las subcuentas de las suyas y las del PGC (se dan de alta al contabilizar).")
+        productos.MapPut("/{id:guid}/cuentas", (Guid id, [FromBody] JsonElement cuerpo, IOptions<JsonOptions> json, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                GuardarCuentasAsync(contexto, cuerpo, json, e => caso.DeArticuloAsync(e, id, ct), (e, datos) => caso.GuardarDeArticuloAsync(e, id, datos, ct)))
+            .Accepts<DatosCuentasArticulo>("application/json")
+            .WithSummary("Fija las cuentas contables del artículo en la empresa activa (el juego completo) y su centro de coste. Lo que no se envía no cambia. Valen las cuentas del plan, las subcuentas de las suyas y las del PGC (se dan de alta al contabilizar).")
             .Produces<CuentasArticuloDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
@@ -189,9 +190,10 @@ public static class EndpointsCatalogo
             .Produces<CuentasArticuloDto>()
             .RequierePermiso(Permisos.ProductoLeer);
 
-        familias.MapPut("/{id:guid}/cuentas", async (Guid id, DatosCuentasArticulo datos, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
-                contexto.EmpresaId is { } empresaId ? (await caso.GuardarDeFamiliaAsync(empresaId, id, datos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
-            .WithSummary("Sustituye las cuentas contables de la familia en la empresa activa. Valen las del plan, las subcuentas de las suyas y las del PGC (se dan de alta al contabilizar).")
+        familias.MapPut("/{id:guid}/cuentas", (Guid id, [FromBody] JsonElement cuerpo, IOptions<JsonOptions> json, IContextoEmpresa contexto, CuentasDeArticulo caso, CancellationToken ct) =>
+                GuardarCuentasAsync(contexto, cuerpo, json, e => caso.DeFamiliaAsync(e, id, ct), (e, datos) => caso.GuardarDeFamiliaAsync(e, id, datos, ct)))
+            .Accepts<DatosCuentasArticulo>("application/json")
+            .WithSummary("Fija las cuentas contables de la familia en la empresa activa (el juego completo) y su centro de coste. Lo que no se envía no cambia. Valen las cuentas del plan, las subcuentas de las suyas y las del PGC (se dan de alta al contabilizar).")
             .Produces<CuentasArticuloDto>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
@@ -553,6 +555,19 @@ public static class EndpointsCatalogo
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/productos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
+    }
+
+    /// <summary>Guarda las cuentas y el centro de coste de un artículo o de una familia: lo que el cuerpo no trae se queda como está.</summary>
+    private static async Task<IResult> GuardarCuentasAsync(IContextoEmpresa contexto, JsonElement cuerpo, IOptions<JsonOptions> json,
+        Func<Guid, Task<Resultado<CuentasArticuloDto>>> leer, Func<Guid, DatosCuentasArticulo, Task<Resultado<CuentasArticuloDto>>> guardar)
+    {
+        if (contexto.EmpresaId is not { } empresaId)
+        {
+            return SinEmpresa();
+        }
+
+        var datos = await ActualizacionParcial.FusionarAsync<CuentasArticuloDto, DatosCuentasArticulo>(leer(empresaId), cuerpo, json.Value.SerializerOptions).ConfigureAwait(false);
+        return datos.EsFallo ? ResultadosHttp.AProblema(datos.Error) : (await guardar(empresaId, datos.Valor).ConfigureAwait(false)).AOk();
     }
 
     private static async Task<IResult> ActualizarAsync(Guid id, [FromBody] JsonElement cuerpo, ObtenerProducto obtener, IOptions<JsonOptions> json, IContextoEmpresa contexto, ActualizarProducto caso, ValidarCamposEstandar validar, CancellationToken ct)

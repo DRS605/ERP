@@ -99,9 +99,22 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public Guid? CentroCosteId { get; private set; }
 
+    /// <summary>
+    /// Sin un centro para toda la factura, lo que va a cada uno según sus artículos; suma la base imponible. Vacío si va
+    /// entera a <see cref="CentroCosteId"/> o si ningún artículo tenía centro al emitirla.
+    /// </summary>
+    public IReadOnlyList<AlxorCore.Nucleo.Aplicacion.ImporteCentro> RepartoCentros { get; private set; } = [];
+
     /// <summary>Imputa la factura a un centro de coste. Null/vacío = sin centro.</summary>
-    public void EstablecerCentroCoste(Guid? centroCosteId) =>
-        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+    public void EstablecerCentroCoste(Guid? centroCosteId) => EstablecerCentros(new(centroCosteId, []));
+
+    /// <summary>Imputa la factura a un centro de coste o la reparte entre los de sus artículos.</summary>
+    public void EstablecerCentros(AlxorCore.Nucleo.Aplicacion.CentrosDeDocumento centros)
+    {
+        ArgumentNullException.ThrowIfNull(centros);
+        CentroCosteId = centros.CentroCosteId is { } c && c != Guid.Empty ? c : null;
+        RepartoCentros = CentroCosteId is null ? centros.Reparto : [];
+    }
 
     public const int LongitudMaximaReferencia = 60;
     public const int LongitudMaximaObservaciones = 1000;

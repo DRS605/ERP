@@ -93,6 +93,9 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.Pais).HasColumnName("pais").HasMaxLength(2).IsRequired();
         builder.Property(f => f.ActividadNegocioId).HasColumnName("actividad_negocio_id");
         builder.Property(f => f.CentroCosteId).HasColumnName("centro_coste_id");
+        builder.Property(f => f.RepartoCentros).HasColumnName("reparto_centros").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.ImporteCentro>(),
+                AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.ImporteCentro>());
         builder.Property(f => f.MencionFiscal).HasColumnName("mencion_fiscal").HasMaxLength(500);
         builder.Property(f => f.Referencia).HasColumnName("referencia").HasMaxLength(Factura.LongitudMaximaReferencia);
         builder.Property(f => f.Observaciones).HasColumnName("observaciones").HasMaxLength(Factura.LongitudMaximaObservaciones);
@@ -480,21 +483,20 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
 
     public async Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
     {
-        var consulta = _contexto.Facturas.Where(f => f.EmpresaId == empresaId && f.Estado == EstadoFactura.Emitida);
-        if (desde is { } d)
-        {
-            consulta = consulta.Where(f => f.FechaEmision >= d);
-        }
-
-        if (hasta is { } h)
-        {
-            consulta = consulta.Where(f => f.FechaEmision <= h);
-        }
-
-        return await consulta
-            .GroupBy(f => f.CentroCosteId)
-            .Select(x => new TotalCentroFactura(x.Key, x.Sum(f => f.BaseImponible)))
-            .ToListAsync(ct).ConfigureAwait(false);
+        // Una factura va entera a su centro o, si está repartida por artículos, cada parte al suyo.
+        var emitida = nameof(EstadoFactura.Emitida);
+        return await _contexto.Database.SqlQuery<TotalCentroFactura>($"""
+            WITH f AS (
+                SELECT centro_coste_id, base_imponible, reparto_centros FROM facturacion.factura
+                WHERE empresa_id = {empresaId} AND estado = {emitida}
+                  AND ({desde}::date IS NULL OR fecha_emision >= {desde}) AND ({hasta}::date IS NULL OR fecha_emision <= {hasta})
+            )
+            SELECT x.centro AS "CentroCosteId", SUM(x.importe) AS "Base" FROM (
+                SELECT centro_coste_id AS centro, base_imponible AS importe FROM f WHERE reparto_centros = '[]'::jsonb
+                UNION ALL
+                SELECT (p ->> 'centroCosteId')::uuid, (p ->> 'base')::numeric FROM f CROSS JOIN LATERAL jsonb_array_elements(f.reparto_centros) p
+            ) x GROUP BY x.centro
+            """).ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>> VencimientosPorFacturaAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default)

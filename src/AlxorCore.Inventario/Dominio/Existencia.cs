@@ -147,6 +147,12 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     /// <summary>Centro de coste al que se imputa el movimiento (dimensión analítica). Null = sin centro.</summary>
     public Guid? CentroCosteId { get; private set; }
 
+    /// <summary>
+    /// En un consumo, el centro por defecto del artículo en ese momento: el que cargó con su compra. El consumo pasa el coste
+    /// de ese centro al que consume. Null = la compra quedó sin centro.
+    /// </summary>
+    public Guid? CentroOrigenId { get; private set; }
+
     /// <summary>Proyecto al que se imputa el movimiento (dimensión analítica). Null = sin proyecto.</summary>
     public Guid? ProyectoId { get; private set; }
 
@@ -163,7 +169,8 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
 
     public static MovimientoInventario Registrar(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
         TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string? motivo, string? referencia, IReloj reloj,
-        string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null, Guid? imputacionId = null)
+        string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null, Guid? imputacionId = null,
+        Guid? centroOrigenId = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         return new MovimientoInventario(Guid.NewGuid(), empresaId, productoId, almacenId, ubicacionId, tipo,
@@ -173,7 +180,10 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
             centroCosteId is { } c && c != Guid.Empty ? c : null,
             proyectoId is { } p && p != Guid.Empty ? p : null,
             imputacionId, null,
-            reloj.AhoraUtc);
+            reloj.AhoraUtc)
+        {
+            CentroOrigenId = centroOrigenId,
+        };
     }
 
     /// <summary>
@@ -190,7 +200,10 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
 
         var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
         return Resultado.Ok(new MovimientoInventario(Guid.NewGuid(), EmpresaId, ProductoId, AlmacenId, UbicacionId, Tipo, -Cantidad,
-            hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? "Consumo"}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc));
+            hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? "Consumo"}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc)
+        {
+            CentroOrigenId = CentroOrigenId,
+        });
     }
 
     private static string Recortar(string texto) => texto.Length > LongitudMaximaMotivo ? texto[..LongitudMaximaMotivo] : texto;

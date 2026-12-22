@@ -98,6 +98,12 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     public Guid? CentroCosteId { get; private set; }
 
     /// <summary>
+    /// Sin un centro para todo el gasto, lo que va a cada uno según los artículos comprados; suma la base imponible. Vacío
+    /// si va entero a <see cref="CentroCosteId"/> o si ningún artículo tenía centro al registrarlo.
+    /// </summary>
+    public IReadOnlyList<ImporteCentro> RepartoCentros { get; private set; } = [];
+
+    /// <summary>
     /// La base repartida por artículos (la factura de un pedido de compra), para contabilizar cada línea en su cuenta y
     /// regularizar lo ya reconocido con los albaranes. Se guarda con el gasto porque, si espera una aprobación, se
     /// contabiliza después. Vacía en los gastos corrientes.
@@ -414,8 +420,15 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
 
     /// <summary>Imputa el gasto a un centro de coste (dimensión analítica). Null/vacío = sin centro.</summary>
-    public void EstablecerCentroCoste(Guid? centroCosteId) =>
-        CentroCosteId = centroCosteId is { } c && c != Guid.Empty ? c : null;
+    public void EstablecerCentroCoste(Guid? centroCosteId) => EstablecerCentros(new(centroCosteId, []));
+
+    /// <summary>Imputa el gasto a un centro de coste o lo reparte entre los de sus artículos.</summary>
+    public void EstablecerCentros(CentrosDeDocumento centros)
+    {
+        ArgumentNullException.ThrowIfNull(centros);
+        CentroCosteId = centros.CentroCosteId is { } c && c != Guid.Empty ? c : null;
+        RepartoCentros = CentroCosteId is null ? centros.Reparto : [];
+    }
 
     /// <summary>
     /// Fija el reparto de la base por artículos; sus bases han de sumar la del gasto. Sin líneas, el gasto va entero a una

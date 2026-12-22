@@ -669,6 +669,13 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(60)")
                         .HasColumnName("referencia");
 
+                    b.Property<string>("RepartoCentros")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reparto_centros")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<decimal>("RetencionIrpf")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("retencion_irpf");

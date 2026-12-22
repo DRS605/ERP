@@ -2,6 +2,7 @@ using AlxorCore.Analitica.Aplicacion;
 using AlxorCore.Api.Comun;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Inventario.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
@@ -185,15 +186,18 @@ public static class EndpointsAnalitica
     /// <summary>Cuerpo para fijar un presupuesto de centro para un mes.</summary>
     public sealed record PeticionPresupuesto(Guid CentroCosteId, int Ejercicio, int Mes, decimal Importe);
 
-    /// <summary>Fila del informe presupuesto vs real por centro de coste.</summary>
-    public sealed record FilaPresupuestoCentro(Guid? CentroCosteId, string Codigo, string Nombre, decimal Presupuesto, decimal Real, decimal Desviacion, decimal? DesviacionPct);
+    /// <summary>
+    /// Fila del informe presupuesto vs real por centro de coste. <paramref name="Real"/> son sus gastos y lo que los consumos de
+    /// almacén le suman o le quitan (<paramref name="Consumos"/>).
+    /// </summary>
+    public sealed record FilaPresupuestoCentro(Guid? CentroCosteId, string Codigo, string Nombre, decimal Presupuesto, decimal Real, decimal Desviacion, decimal? DesviacionPct, decimal Consumos = 0m);
 
     /// <summary>Informe presupuesto anual vs gasto real por centro de coste.</summary>
     public sealed record PresupuestoVsRealDto(int Ejercicio, decimal TotalPresupuesto, decimal TotalReal, decimal TotalDesviacion, IReadOnlyList<FilaPresupuestoCentro> Filas);
 
     private static async Task<IResult> PresupuestoVsRealAsync(
         int? ejercicio, IContextoEmpresa ctx,
-        ListarCentrosCoste listarCentros, ListarPresupuestosCentro listarPresupuestos, IConsultaGastos consultaGastos, CancellationToken ct)
+        ListarCentrosCoste listarCentros, ListarPresupuestosCentro listarPresupuestos, IConsultaGastos consultaGastos, IRepositorioConsumos consultaConsumos, CancellationToken ct)
     {
         if (ctx.EmpresaId is null)
         {
@@ -210,28 +214,31 @@ public static class EndpointsAnalitica
         var gastos = await consultaGastos.TotalesPorCentroAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
 
         var presMap = presupuestos.GroupBy(p => p.CentroCosteId).ToDictionary(g => g.Key, g => g.Sum(p => p.Importe));
-        var realMap = gastos.GroupBy(x => x.CentroCosteId ?? Guid.Empty).ToDictionary(g => g.Key, g => g.Sum(x => x.Base));
+        var gasMap = gastos.GroupBy(x => x.CentroCosteId ?? Guid.Empty).ToDictionary(g => g.Key, g => g.Sum(x => x.Base));
+        var conMap = await ConsumosPorCentroAsync(consultaConsumos, empresaId, desde, hasta, ct).ConfigureAwait(false);
 
         var filas = new List<FilaPresupuestoCentro>();
         foreach (var c in centros)
         {
             var pres = presMap.GetValueOrDefault(c.Id);
-            var real = realMap.GetValueOrDefault(c.Id);
-            if (pres == 0m && real == 0m)
+            var consumos = conMap.GetValueOrDefault(c.Id);
+            var real = gasMap.GetValueOrDefault(c.Id) + consumos;
+            if (pres == 0m && real == 0m && consumos == 0m)
             {
                 continue;
             }
 
             var desv = Math.Round(real - pres, 2, MidpointRounding.AwayFromZero);
             var pct = pres > 0m ? Math.Round(desv / pres * 100m, 1, MidpointRounding.AwayFromZero) : (decimal?)null;
-            filas.Add(new FilaPresupuestoCentro(c.Id, c.Codigo, c.Nombre, pres, real, desv, pct));
+            filas.Add(new FilaPresupuestoCentro(c.Id, c.Codigo, c.Nombre, pres, real, desv, pct, consumos));
         }
 
         // Gasto real imputado a ningún centro (sin presupuesto posible).
-        var realSin = realMap.GetValueOrDefault(Guid.Empty);
-        if (realSin != 0m)
+        var consumosSin = conMap.GetValueOrDefault(Guid.Empty);
+        var realSin = gasMap.GetValueOrDefault(Guid.Empty) + consumosSin;
+        if (realSin != 0m || consumosSin != 0m)
         {
-            filas.Add(new FilaPresupuestoCentro(null, "—", "Sin centro de coste", 0m, realSin, Math.Round(realSin, 2, MidpointRounding.AwayFromZero), null));
+            filas.Add(new FilaPresupuestoCentro(null, "—", "Sin centro de coste", 0m, realSin, Math.Round(realSin, 2, MidpointRounding.AwayFromZero), null, consumosSin));
         }
 
         var totalPres = filas.Sum(f => f.Presupuesto);
@@ -240,15 +247,18 @@ public static class EndpointsAnalitica
             filas.OrderByDescending(f => f.Desviacion).ToList()));
     }
 
-    /// <summary>Fila del informe de resultado por centro de coste.</summary>
-    public sealed record FilaResultadoCentro(Guid? CentroCosteId, string Codigo, string Nombre, decimal Ingresos, decimal Gastos, decimal Resultado);
+    /// <summary>
+    /// Fila del informe de resultado por centro de coste. <paramref name="Consumos"/> es lo que ha consumido de almacén menos lo
+    /// que otros han consumido de lo que él cargó al comprarse: un consumo cambia el coste de centro, no lo aumenta.
+    /// </summary>
+    public sealed record FilaResultadoCentro(Guid? CentroCosteId, string Codigo, string Nombre, decimal Ingresos, decimal Gastos, decimal Resultado, decimal Consumos = 0m);
 
     /// <summary>Informe de resultado por centro de coste en un periodo.</summary>
     public sealed record ResultadoPorCentroDto(DateOnly? Desde, DateOnly? Hasta, decimal TotalIngresos, decimal TotalGastos, decimal TotalResultado, IReadOnlyList<FilaResultadoCentro> Filas);
 
     private static async Task<IResult> ResultadoPorCentroAsync(
         DateOnly? desde, DateOnly? hasta, IContextoEmpresa ctx,
-        ListarCentrosCoste listarCentros, IConsultaFacturas consultaFacturas, IConsultaGastos consultaGastos, CancellationToken ct)
+        ListarCentrosCoste listarCentros, IConsultaFacturas consultaFacturas, IConsultaGastos consultaGastos, IRepositorioConsumos consultaConsumos, CancellationToken ct)
     {
         if (ctx.EmpresaId is null)
         {
@@ -262,26 +272,29 @@ public static class EndpointsAnalitica
 
         var ingMap = ingresos.GroupBy(x => x.CentroCosteId ?? Guid.Empty).ToDictionary(g => g.Key, g => g.Sum(x => x.Base));
         var gasMap = gastos.GroupBy(x => x.CentroCosteId ?? Guid.Empty).ToDictionary(g => g.Key, g => g.Sum(x => x.Base));
+        var conMap = await ConsumosPorCentroAsync(consultaConsumos, empresaId, desde, hasta, ct).ConfigureAwait(false);
 
         var filas = new List<FilaResultadoCentro>();
         foreach (var c in centros)
         {
             var ing = ingMap.GetValueOrDefault(c.Id);
             var gas = gasMap.GetValueOrDefault(c.Id);
-            if (ing == 0m && gas == 0m)
+            var con = conMap.GetValueOrDefault(c.Id);
+            if (ing == 0m && gas == 0m && con == 0m)
             {
                 continue; // no mostramos centros sin movimiento en el periodo
             }
 
-            filas.Add(new FilaResultadoCentro(c.Id, c.Codigo, c.Nombre, ing, gas, ing - gas));
+            filas.Add(new FilaResultadoCentro(c.Id, c.Codigo, c.Nombre, ing, gas, ing - gas - con, con));
         }
 
         // Importes no imputados a ningún centro.
         var ingSin = ingMap.GetValueOrDefault(Guid.Empty);
         var gasSin = gasMap.GetValueOrDefault(Guid.Empty);
-        if (ingSin != 0m || gasSin != 0m)
+        var conSin = conMap.GetValueOrDefault(Guid.Empty);
+        if (ingSin != 0m || gasSin != 0m || conSin != 0m)
         {
-            filas.Add(new FilaResultadoCentro(null, "—", "Sin centro de coste", ingSin, gasSin, ingSin - gasSin));
+            filas.Add(new FilaResultadoCentro(null, "—", "Sin centro de coste", ingSin, gasSin, ingSin - gasSin - conSin, conSin));
         }
 
         var totalIng = filas.Sum(f => f.Ingresos);
@@ -289,6 +302,9 @@ public static class EndpointsAnalitica
         return Results.Ok(new ResultadoPorCentroDto(desde, hasta, totalIng, totalGas, totalIng - totalGas,
             filas.OrderByDescending(f => f.Resultado).ToList()));
     }
+
+    private static async Task<Dictionary<Guid, decimal>> ConsumosPorCentroAsync(IRepositorioConsumos consumos, Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct) =>
+        (await consumos.TotalesPorCentroAsync(empresaId, desde, hasta, ct).ConfigureAwait(false)).ToDictionary(x => x.CentroCosteId ?? Guid.Empty, x => x.Importe);
 
     private static IResult SinEmpresa() =>
         ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));

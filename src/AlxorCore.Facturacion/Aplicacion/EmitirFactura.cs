@@ -111,6 +111,8 @@ public sealed class EmitirFactura
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de facturas de venta.</summary>
     public const string TipoDocumentoAprobacion = "Factura";
 
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+
     public EmitirFactura(
         IConsultaClientes clientes,
         IConsultaProductos productos,
@@ -140,8 +142,10 @@ public sealed class EmitirFactura
         IIvaPorClase ivaPorClase,
         ControlBloqueosTercero bloqueos,
         IReloj reloj,
-        AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null)
+        AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _centros = centros;
         _familias = familias;
         _ivaPorClase = ivaPorClase;
         _bloqueos = bloqueos;
@@ -237,6 +241,14 @@ public sealed class EmitirFactura
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+        }
+
+        // El centro que elige quien factura ha de existir y estar activo. El de un pedido o el de una factura que ya se
+        // aprobó se comprobó en su momento.
+        if (_centros is not null && solicitanteUsuarioId != Guid.Empty
+            && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo<FacturaDto>(centroNoValido);
         }
 
         // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
@@ -488,7 +500,7 @@ public sealed class EmitirFactura
         }
 
         factura.Valor.EstablecerMencionFiscal(mencionFiscal);
-        factura.Valor.EstablecerCentroCoste(comando.CentroCosteId);
+        await CentrosFactura.FijarAsync(empresaId, factura.Valor, comando.CentroCosteId, _centros, ct).ConfigureAwait(false);
         factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones ?? cliente.ObservacionesDocumentos);
 
         // Comercial de la venta (resuelto arriba): se congela su nombre.
@@ -747,15 +759,27 @@ public sealed class BuscarFacturas
 public sealed class ObtenerFactura
 {
     private readonly IConsultaFacturas _consulta;
+    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+    private readonly AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? _contexto;
 
-    public ObtenerFactura(IConsultaFacturas consulta) => _consulta = consulta;
+    public ObtenerFactura(IConsultaFacturas consulta, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? contexto = null)
+    {
+        _consulta = consulta;
+        _centros = centros;
+        _contexto = contexto;
+    }
 
     public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid facturaId, CancellationToken ct = default)
     {
         var factura = await _consulta.ObtenerAsync(facturaId, ct).ConfigureAwait(false);
-        return factura is null
-            ? Resultado.Fallo<FacturaDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."))
-            : Resultado.Ok(factura);
+        if (factura is null)
+        {
+            return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
+        }
+
+        return Resultado.Ok(_centros is not null && _contexto?.EmpresaId is { } empresaId
+            ? factura with { CentrosCoste = await _centros.ConNombresAsync(empresaId, factura.CentrosCoste, ct).ConfigureAwait(false) }
+            : factura);
     }
 }
 

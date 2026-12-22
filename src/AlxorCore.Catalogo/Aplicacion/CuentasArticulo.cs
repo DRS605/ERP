@@ -12,15 +12,23 @@ public sealed record CuentaHeredadaDto(UsoCuentaArticulo Uso, string? TipoTercer
 
 /// <summary>
 /// Las cuentas de un artículo o familia en la empresa activa: las suyas y las que heredaría si no tuviera (de cada uso y
-/// tipo, la del nivel más cercano).
+/// tipo, la del nivel más cercano). Con ellas, su centro de coste por defecto y el que heredaría.
 /// </summary>
-public sealed record CuentasArticuloDto(IReadOnlyList<CuentaArticuloDto> Cuentas, IReadOnlyList<CuentaHeredadaDto> Heredadas);
+public sealed record CuentasArticuloDto(
+    IReadOnlyList<CuentaArticuloDto> Cuentas, IReadOnlyList<CuentaHeredadaDto> Heredadas,
+    Guid? CentroCosteId = null, CentroDeNivelDto? CentroCoste = null, CentroDeNivelDto? CentroHeredado = null);
+
+/// <summary>Un centro de coste con su nombre. <paramref name="Origen"/>: la plantilla o la familia que lo pone; null si es el propio.</summary>
+public sealed record CentroDeNivelDto(Guid Id, string Texto, bool Activo, string? Origen = null);
 
 /// <summary>Una cuenta de una familia, para verlas todas en el árbol de familias.</summary>
 public sealed record CuentaDeFamiliaDto(Guid FamiliaId, UsoCuentaArticulo Uso, string? TipoTercero, string Cuenta);
 
-/// <summary>El juego completo de cuentas de un artículo o familia en la empresa activa (sustituye al anterior).</summary>
-public sealed record DatosCuentasArticulo(IReadOnlyList<CuentaArticuloDto>? Cuentas);
+/// <summary>El juego completo de cuentas de un artículo o familia en la empresa activa (sustituye al anterior) y su centro de coste.</summary>
+public sealed record DatosCuentasArticulo(IReadOnlyList<CuentaArticuloDto>? Cuentas, Guid? CentroCosteId = null);
+
+/// <summary>Un nivel del que se hereda el centro de coste, del más cercano al más lejano: el artículo, su plantilla y sus familias.</summary>
+public sealed record NivelCentroArticulo(string Nombre, Guid? ProductoId, Guid? FamiliaId, Guid? CentroCosteId);
 
 /// <summary>Repositorio de cuentas contables de artículos y familias.</summary>
 public interface IRepositorioCuentasArticulo
@@ -35,9 +43,19 @@ public interface IRepositorioCuentasArticulo
     void Agregar(CuentaArticulo cuenta);
 
     void Eliminar(CuentaArticulo cuenta);
+
+    /// <summary>El centro de coste propio de un artículo o de una familia (uno de los dos), o null.</summary>
+    Task<CentroCosteArticulo?> CentroAsync(Guid empresaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default);
+
+    /// <summary>Los niveles de un artículo o de una familia, con el centro de cada uno.</summary>
+    Task<IReadOnlyList<NivelCentroArticulo>> NivelesCentroAsync(Guid empresaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default);
+
+    void Agregar(CentroCosteArticulo centro);
+
+    void Eliminar(CentroCosteArticulo centro);
 }
 
-/// <summary>Consulta y fija las cuentas contables de un artículo o de una familia en la empresa activa.</summary>
+/// <summary>Consulta y fija las cuentas contables y el centro de coste de un artículo o de una familia en la empresa activa.</summary>
 public sealed class CuentasDeArticulo
 {
     private readonly IRepositorioCuentasArticulo _repositorio;
@@ -46,11 +64,16 @@ public sealed class CuentasDeArticulo
     private readonly ICuentasArticulo _niveles;
     private readonly IConsultaPlanContable _plan;
     private readonly IConsultaTiposTercero _tipos;
+    private readonly IConsultaCentrosCoste _centros;
+    private readonly ImputacionCentros _imputacion;
     private readonly IUnidadDeTrabajoCatalogo _unidad;
 
     public CuentasDeArticulo(IRepositorioCuentasArticulo repositorio, IRepositorioProductos productos, IRepositorioFamilias familias,
-        ICuentasArticulo niveles, IConsultaPlanContable plan, IConsultaTiposTercero tipos, IUnidadDeTrabajoCatalogo unidad)
+        ICuentasArticulo niveles, IConsultaPlanContable plan, IConsultaTiposTercero tipos, IConsultaCentrosCoste centros, ImputacionCentros imputacion,
+        IUnidadDeTrabajoCatalogo unidad)
     {
+        _centros = centros;
+        _imputacion = imputacion;
         _repositorio = repositorio;
         _productos = productos;
         _familias = familias;
@@ -69,7 +92,8 @@ public sealed class CuentasDeArticulo
 
         var propias = await _repositorio.DeArticuloAsync(empresaId, productoId, ct).ConfigureAwait(false);
         var niveles = await _niveles.NivelesAsync(empresaId, [productoId], ct).ConfigureAwait(false);
-        return Resultado.Ok(Componer(propias, niveles.TryGetValue(productoId, out var n) ? n.Skip(1) : []));
+        var cuentas = Componer(propias, niveles.TryGetValue(productoId, out var n) ? n.Skip(1) : []);
+        return Resultado.Ok(await ConCentroAsync(cuentas, empresaId, productoId, null, ct).ConfigureAwait(false));
     }
 
     public async Task<Resultado<CuentasArticuloDto>> DeFamiliaAsync(Guid empresaId, Guid familiaId, CancellationToken ct = default)
@@ -81,7 +105,8 @@ public sealed class CuentasDeArticulo
         }
 
         var propias = await _repositorio.DeFamiliaAsync(empresaId, familiaId, ct).ConfigureAwait(false);
-        return Resultado.Ok(Componer(propias, await AntecesorasAsync(empresaId, familia, ct).ConfigureAwait(false)));
+        var cuentas = Componer(propias, await AntecesorasAsync(empresaId, familia, ct).ConfigureAwait(false));
+        return Resultado.Ok(await ConCentroAsync(cuentas, empresaId, null, familiaId, ct).ConfigureAwait(false));
     }
 
     public async Task<IReadOnlyList<CuentaDeFamiliaDto>> DeFamiliasAsync(Guid empresaId, CancellationToken ct = default) =>
@@ -97,7 +122,7 @@ public sealed class CuentasDeArticulo
         }
 
         var actuales = await _repositorio.DeArticuloAsync(empresaId, productoId, ct).ConfigureAwait(false);
-        var guardado = await GuardarAsync(empresaId, actuales, datos, c => CuentaArticulo.DeArticulo(empresaId, productoId, c.Uso, c.TipoTercero, c.Cuenta), ct).ConfigureAwait(false);
+        var guardado = await GuardarAsync(empresaId, productoId, null, actuales, datos, c => CuentaArticulo.DeArticulo(empresaId, productoId, c.Uso, c.TipoTercero, c.Cuenta), ct).ConfigureAwait(false);
         return guardado.EsFallo ? Resultado.Fallo<CuentasArticuloDto>(guardado.Error) : await DeArticuloAsync(empresaId, productoId, ct).ConfigureAwait(false);
     }
 
@@ -109,7 +134,7 @@ public sealed class CuentasDeArticulo
         }
 
         var actuales = await _repositorio.DeFamiliaAsync(empresaId, familiaId, ct).ConfigureAwait(false);
-        var guardado = await GuardarAsync(empresaId, actuales, datos, c => CuentaArticulo.DeFamilia(empresaId, familiaId, c.Uso, c.TipoTercero, c.Cuenta), ct).ConfigureAwait(false);
+        var guardado = await GuardarAsync(empresaId, null, familiaId, actuales, datos, c => CuentaArticulo.DeFamilia(empresaId, familiaId, c.Uso, c.TipoTercero, c.Cuenta), ct).ConfigureAwait(false);
         return guardado.EsFallo ? Resultado.Fallo<CuentasArticuloDto>(guardado.Error) : await DeFamiliaAsync(empresaId, familiaId, ct).ConfigureAwait(false);
     }
 
@@ -118,10 +143,16 @@ public sealed class CuentasDeArticulo
     /// que la empresa pueda usar la cuenta. Lo que ya estaba guardado se acepta tal cual (una cuenta o un tipo antiguos no
     /// impiden cambiar los demás).
     /// </summary>
-    private async Task<Resultado> GuardarAsync(Guid empresaId, IReadOnlyList<CuentaArticulo> actuales, DatosCuentasArticulo datos,
+    private async Task<Resultado> GuardarAsync(Guid empresaId, Guid? productoId, Guid? familiaId, IReadOnlyList<CuentaArticulo> actuales, DatosCuentasArticulo datos,
         Func<CuentaArticuloDto, Resultado<CuentaArticulo>> crear, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(datos);
+        var centro = await _repositorio.CentroAsync(empresaId, productoId, familiaId, ct).ConfigureAwait(false);
+        if (await _imputacion.ComprobarAsync(empresaId, datos.CentroCosteId, centro?.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
+        {
+            return Resultado.Fallo(centroNoValido);
+        }
+
         var nuevas = new List<CuentaArticulo>();
         foreach (var pedida in datos.Cuentas ?? [])
         {
@@ -176,9 +207,50 @@ public sealed class CuentasDeArticulo
         }
 
         nuevas.ForEach(_repositorio.Agregar);
+        PonerCentro(empresaId, productoId, familiaId, centro, datos.CentroCosteId is { } c && c != Guid.Empty ? c : null);
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
+    }
+
+    private void PonerCentro(Guid empresaId, Guid? productoId, Guid? familiaId, CentroCosteArticulo? actual, Guid? nuevo)
+    {
+        if (nuevo is not { } centro)
+        {
+            if (actual is not null)
+            {
+                _repositorio.Eliminar(actual);
+            }
+        }
+        else if (actual is not null)
+        {
+            actual.Cambiar(centro);
+        }
+        else
+        {
+            _repositorio.Agregar(productoId is { } p ? CentroCosteArticulo.DeArticulo(empresaId, p, centro) : CentroCosteArticulo.DeFamilia(empresaId, familiaId!.Value, centro));
+        }
+    }
+
+    /// <summary>Añade el centro de coste propio y el que heredaría sin él (el del nivel más cercano que tenga uno activo).</summary>
+    private async Task<CuentasArticuloDto> ConCentroAsync(CuentasArticuloDto cuentas, Guid empresaId, Guid? productoId, Guid? familiaId, CancellationToken ct)
+    {
+        var niveles = await _repositorio.NivelesCentroAsync(empresaId, productoId, familiaId, ct).ConfigureAwait(false);
+        if (!niveles.Any(n => n.CentroCosteId is not null))
+        {
+            return cuentas;
+        }
+
+        var centros = (await _centros.ListarAsync(empresaId, ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
+        CentroDeNivelDto? Centro(NivelCentroArticulo n, string? origen) =>
+            n.CentroCosteId is { } id && centros.TryGetValue(id, out var c) ? new CentroDeNivelDto(c.Id, c.Texto, c.Activo, origen) : null;
+        var propio = Centro(niveles[0], null);
+        return cuentas with
+        {
+            CentroCosteId = propio?.Id,
+            CentroCoste = propio,
+            CentroHeredado = niveles.Skip(1).Select(n => Centro(n, n.Nombre)).FirstOrDefault(c => c is { Activo: true }),
+        };
     }
 
     private async Task<IEnumerable<NivelCuentasArticulo>> AntecesorasAsync(Guid empresaId, Familia familia, CancellationToken ct)

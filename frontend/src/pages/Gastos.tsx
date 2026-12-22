@@ -8,6 +8,8 @@ import { Modal } from "../components/Modal";
 import { conElActual, esIgic, etiquetaCorta, nombreImpuesto, useImpuestos, type Impuesto } from "../lib/impuestos";
 import { ivaDeCompra, ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
 import type { RegimenIvaProveedor } from "../lib/tipos";
+import { useCentrosCoste, type ImporteCentro } from "../lib/centrosCoste";
+import { CentrosDocumento, SelectorCentroCoste } from "../components/CentroCoste";
 import { descargarDocumentoCompra, documentoPara, nombreDocumento, referenciaDocumento, textoFirma, type DocumentoExpedido } from "../lib/documentosCompra";
 
 interface Gasto {
@@ -36,6 +38,8 @@ interface Gasto {
   lugarOperacion?: string | null;
   /** Fecha en que el titular firmó el recibo (o el proveedor aceptó la autofactura). */
   firmadoEn?: string | null;
+  /** A qué centros va; con sus nombres solo al leer el gasto, no en la lista. */
+  centrosCoste?: ImporteCentro[] | null;
 }
 interface Proveedor {
   id: string;
@@ -74,6 +78,7 @@ interface Form {
   fecha: string;
   formaPagoId: string;
   lugarOperacion: string;
+  centroCosteId: string;
 }
 interface FormEdicion {
   concepto: string;
@@ -87,7 +92,7 @@ interface FormEdicion {
 /** Qué gastos se ven en la lista: todos, solo los recibos o las autofacturas, o los que esperan la firma. */
 type FiltroDocumento = "" | "ReciboCompensacion" | "Autofactura" | "SinFirmar";
 const hoy = () => new Date().toISOString().slice(0, 10);
-const vacio = (codigoIva: string): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva, porcentajeIrpf: "0", claveRetencion: "", fecha: hoy(), formaPagoId: "", lugarOperacion: "" });
+const vacio = (codigoIva: string): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva, porcentajeIrpf: "0", claveRetencion: "", fecha: hoy(), formaPagoId: "", lugarOperacion: "", centroCosteId: "" });
 const pendienteDeFirma = (g: Gasto) => !!g.documentoExpedido && !g.firmadoEn && g.estado !== "Anulado";
 const listaDias = (dias: number[]) => (dias.length > 1 ? `${dias.slice(0, -1).join(", ")} y ${dias[dias.length - 1]}` : String(dias[0] ?? ""));
 
@@ -104,6 +109,8 @@ export function Gastos() {
   const [detalle, setDetalle] = useState<Gasto | null>(null);
   const [form, setForm] = useState<Form>(vacio(general));
   const [formas, setFormas] = useState<FormaPago[]>([]);
+  const centros = useCentrosCoste(creando);
+  const [centrosDetalle, setCentrosDetalle] = useState<ImporteCentro[]>([]);
   const [condiciones, setCondiciones] = useState<CondicionesProveedor | null>(null);
   const [filtroDoc, setFiltroDoc] = useState<FiltroDocumento>("");
   const [fechaFirma, setFechaFirma] = useState(hoy());
@@ -148,6 +155,14 @@ export function Gastos() {
     return dias.length && !(forma && formas.find((f) => f.id === forma)?.generaVencimiento === false) ? `${base}, días de pago ${listaDias(dias)}` : base;
   }
 
+  function abrirDetalle(g: Gasto) {
+    setFechaFirma(hoy());
+    setDetalle(g);
+    setCentrosDetalle([]);
+    if (g.centrosCoste?.length) {
+      api.get<Gasto>(`/gastos/${g.id}`).then((l) => setCentrosDetalle(l?.centrosCoste ?? [])).catch(() => undefined);
+    }
+  }
   function abrirNuevo() {
     setForm(vacio(general));
     setCondiciones(null);
@@ -184,6 +199,7 @@ export function Gastos() {
       claveRetencion: irpf > 0 ? form.claveRetencion || null : null,
       fecha: form.fecha || null,
       formaPagoId: form.formaPagoId || null,
+      centroCosteId: form.centroCosteId || null,
     });
     setCreando(false);
     toast(g?.documentoExpedido ? `Gasto registrado con ${g.documentoExpedido === "Autofactura" ? "la autofactura" : "el recibo de compensación"} ${g.numeroFacturaProveedor}.` : "Gasto registrado.", "ok");
@@ -309,7 +325,7 @@ export function Gastos() {
       {gastos === null && !error && <p className="muted">Cargando…</p>}
       {gastos && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["gasto", "gastos"]} columnas={columnas} filas={visibles ?? []} claveFila={(g) => g.id} onFila={(g) => { setFechaFirma(hoy()); setDetalle(g); }}
+          <DataTable nombres={["gasto", "gastos"]} columnas={columnas} filas={visibles ?? []} claveFila={(g) => g.id} onFila={abrirDetalle}
             vacio={filtroDoc ? "Ningún gasto con ese documento." : "Aún no hay gastos."} />
         </div>
       )}
@@ -373,6 +389,7 @@ export function Gastos() {
               <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
             </div>
           </div>
+          <CentrosDocumento partes={centrosDetalle} />
           {detalle.estado !== "Anulado" && (
             <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button className="btn small secondary" onClick={anular} style={{ color: "var(--neg)" }}>Anular gasto</button>
@@ -429,11 +446,14 @@ export function Gastos() {
           <input id="g_concepto" value={form.concepto} onChange={(e) => setForm({ ...form, concepto: e.target.value })} />
           <label htmlFor="g_prov">Proveedor</label>
           <select id="g_prov" value={form.proveedorId} onChange={(e) => elegirProveedor(e.target.value)}>
-            <option value="">— Escribir proveedor —</option>
+            <option value="">Otro, sin ficha</option>
             {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
           </select>
           {!form.proveedorId && (
-            <input style={{ marginTop: 6 }} value={form.proveedorTexto} onChange={(e) => setForm({ ...form, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" />
+            <>
+              <label htmlFor="g_provtxt">Nombre del proveedor</label>
+              <input id="g_provtxt" value={form.proveedorTexto} onChange={(e) => setForm({ ...form, proveedorTexto: e.target.value })} />
+            </>
           )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             {documentoAlta ? (
@@ -500,6 +520,12 @@ export function Gastos() {
                 {formasElegibles(form.formaPagoId).map((f) => (<option key={f.id} value={f.id}>{f.nombre}</option>))}
               </select>
             </div>
+            {centros.length > 0 && (
+              <div>
+                <label htmlFor="g_centro">Centro de coste</label>
+                <SelectorCentroCoste id="g_centro" centros={centros} valor={form.centroCosteId} onCambio={(centroCosteId) => setForm({ ...form, centroCosteId })} vacio="Sin centro de coste" />
+              </div>
+            )}
           </div>
         </Modal>
       )}
