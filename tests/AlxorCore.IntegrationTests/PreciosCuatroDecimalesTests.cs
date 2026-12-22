@@ -20,7 +20,9 @@ public sealed class PreciosCuatroDecimalesTests : IClassFixture<FabricaApiPrueba
     private sealed record ProveedorArticuloResp(Guid ProveedorId, decimal PrecioCompra);
     private sealed record ProductoResp(Guid Id, decimal PrecioUnitario, decimal PrecioCompra, decimal PrecioCompraPorUnidadCompra);
     private sealed record HistoricoResp(decimal PrecioVenta, decimal PrecioCompra);
-    private sealed record LineaTarifaResp(Guid ProductoId, decimal Precio, decimal PrecioNeto);
+    private sealed record PrecioHoyResp(decimal Precio, decimal Neto);
+
+    private sealed record LineaTarifaResp(Guid ProductoId, PrecioHoyResp Hoy);
     private sealed record LineaCompraResp(decimal PrecioUnitario, decimal Importe);
     private sealed record PedidoCompraResp(Guid Id, decimal Total, List<LineaCompraResp> Lineas);
     private sealed record LineaVentaResp(decimal PrecioUnitario, decimal Base);
@@ -73,11 +75,11 @@ public sealed class PreciosCuatroDecimalesTests : IClassFixture<FabricaApiPrueba
         var tarifa = (await (await c.PostAsJsonAsync("/tarifas", new { Nombre = "Mayorista" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         (await c.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new { ProductoId = producto, Precio = 0.1234m, DescuentoPorcentaje = 10m }))
-            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+            .StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var linea = (await c.GetFromJsonAsync<List<LineaTarifaResp>>($"/tarifas/{tarifa}/precios"))!.Single();
-        linea.Precio.Should().Be(0.1234m);
-        linea.PrecioNeto.Should().Be(0.1111m); // 0,11106 (antes 0,11)
+        var hoy = (await c.GetFromJsonAsync<List<LineaTarifaResp>>($"/tarifas/{tarifa}/precios"))!.Single().Hoy;
+        hoy.Precio.Should().Be(0.1234m);
+        hoy.Neto.Should().Be(0.1111m); // 0,11106 (antes 0,11)
     }
 
     [Fact]

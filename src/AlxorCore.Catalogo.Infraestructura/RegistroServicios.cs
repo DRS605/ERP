@@ -102,15 +102,9 @@ public static class RegistroServicios
         servicios.AddScoped<CuentasDeArticulo>();
 
         servicios.AddScoped<IRepositorioTarifas, RepositorioTarifas>();
-        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa, AdaptadorPrecioTarifa>();
-        servicios.AddScoped<ListarTarifas>();
-        servicios.AddScoped<CrearTarifa>();
-        servicios.AddScoped<ActualizarTarifa>();
-        servicios.AddScoped<EliminarTarifa>();
-        servicios.AddScoped<ListarPreciosTarifa>();
-        servicios.AddScoped<EstablecerPrecioTarifa>();
-        servicios.AddScoped<EliminarPrecioTarifa>();
-        servicios.AddScoped<ResolverPrecioVenta>();
+        servicios.AddScoped<MaestroTarifas>();
+        servicios.AddScoped<PreciosDeTarifa>();
+        servicios.AddScoped<PreciosDeVenta>();
 
         return servicios;
     }

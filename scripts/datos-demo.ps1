@@ -391,6 +391,25 @@ Paso "12 articulos: servicios, mercaderia con stock, uno con todo lo de su famil
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
 
+# 6b) Tarifas de venta: la de por defecto, con el IVA incluido y una oferta este mes; la de mayorista, por cajas y por
+#     cantidad, con descuento en los libros y en todo lo demas, y sus precios del anio que viene ya puestos; y otra en dolares.
+Write-Host "Tarifas"
+$inicioMes = Get-Date -Year $anio -Month $mesActual -Day 1
+function PonerPrecios($tarifa, $linea, $precios) { $null = Call PUT "/tarifas/$tarifa/precios" ($linea + @{ precios = @($precios) }) }
+$pvp = (Call POST "/tarifas" @{ codigo = "PVP"; nombre = "Venta al publico"; descripcion = "Precios de tienda, con el IVA incluido."; esDefecto = $true; preciosConIva = $true }).id
+PonerPrecios $pvp @{ productoId = $camiseta } @(@{ precio = 14.95 })
+PonerPrecios $pvp @{ productoId = $productos["LIBRO"] } @(@{ precio = 24.95 }, @{ precio = 24.95; descuento = 15; desde = $inicioMes.ToString("yyyy-MM-dd"); hasta = $inicioMes.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd") })
+$mayorista = (Call POST "/tarifas" @{ codigo = "MAY"; nombre = "Mayorista"; descripcion = "Clientes que compran por volumen."; permiteCambiarPrecio = $false }).id
+PonerPrecios $mayorista @{} @(@{ descuento = 5 })
+PonerPrecios $mayorista @{ familiaId = $familias["libros"] } @(@{ descuento = 12 }, @{ descuento = 15; cantidadDesde = 25 })
+PonerPrecios $mayorista @{ productoId = $papel; unidad = "caja" } @(@{ precio = 24 }, @{ precio = 22.5; cantidadDesde = 10 }, @{ precio = 21; cantidadDesde = 40 },
+    @{ precio = 24.8; desde = "$($anio + 1)-01-01" }, @{ precio = 23.25; cantidadDesde = 10; desde = "$($anio + 1)-01-01" })
+$null = Call POST "/tipos-cambio" @{ divisa = "USD"; fecha = "$anio-01-01"; tasaEur = 0.92 }
+$exportacion = (Call POST "/tarifas" @{ codigo = "USD"; nombre = "Exportacion"; descripcion = "Ventas en dolares."; divisa = "USD" }).id
+PonerPrecios $exportacion @{ productoId = $productos["LIBRO"] } @(@{ precio = 27.5 })
+$null = Call PUT "/clientes/$($clientes[2])" @{ tarifaId = $mayorista }
+Paso "3 tarifas de venta: la de por defecto, con IVA y una oferta hasta fin de mes; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dolares"
+
 # 7) Facturas repartidas por el anio (para poblar informes y trimestres). Cada factura lleva el comercial
 #    habitual del cliente y cada linea, el % de comision que le toca por su articulo.
 Write-Host "Facturas"

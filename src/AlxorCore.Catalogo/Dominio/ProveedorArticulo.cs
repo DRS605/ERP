@@ -33,7 +33,7 @@ public sealed record CondicionesProveedor(string? Referencia = null, string? Des
     decimal Multiplo = 0m, int PlazoEntregaDias = 0, string? UnidadPrecio = null, decimal PrecioPor = 1m, string? Divisa = null, string? Observaciones = null);
 
 /// <summary>Precio de un proveedor en un artículo entre dos fechas y desde una cantidad por pedido.</summary>
-public sealed class PrecioProveedor
+public sealed class PrecioProveedor : IPrecioPorFechas
 {
     private PrecioProveedor()
     {
@@ -80,8 +80,6 @@ public sealed class PrecioProveedor
     public decimal Neto => Precio * (1m - (Descuento / 100m)) * (1m - (Descuento2 / 100m));
 
     public DatosPrecioProveedor Datos => new(Desde, Precio, CantidadDesde, Hasta, Descuento, Descuento2, PvpRecomendado);
-
-    internal bool Vale(DateOnly dia) => Desde <= dia && (Hasta is null || Hasta >= dia);
 
     internal void Cambiar(DatosPrecioProveedor datos, OrigenPrecioCompra origen, string? documento, DateTimeOffset ahora)
     {
@@ -340,21 +338,10 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
     /// empezar. Sin <paramref name="hasta"/> es la tarifa: una oferta que valga ese día se respeta y la tarifa nueva empieza al
     /// acabar. Si ese día no vale ninguna, la última que valió. Sin precios anteriores, vacía.
     /// </summary>
-    public (DateOnly Desde, IReadOnlyList<PrecioProveedor> Precios) ListaAnterior(DateOnly desde, DateOnly? hasta)
-    {
-        var dia = desde;
-        var lista = ListaDe(dia);
-        while (hasta is null && lista.Count > 0 && lista[0].Hasta is { } fin)
-        {
-            dia = fin.AddDays(1);
-            lista = ListaDe(dia);
-        }
-
-        return (dia, lista.Count > 0 ? lista : Tramos(_precios.Where(p => p.Desde < dia).GroupBy(p => p.Desde).MaxBy(g => g.Key)));
-    }
+    public (DateOnly Desde, IReadOnlyList<PrecioProveedor> Precios) ListaAnterior(DateOnly desde, DateOnly? hasta) => ListasPorFechas.Anterior(_precios, desde, hasta);
 
     /// <summary>El primer día posterior a ese en el que empieza otra lista de precios ya puesta. Null = ninguna.</summary>
-    public DateOnly? SiguienteLista(DateOnly dia) => _precios.Where(p => p.Desde > dia).Select(p => (DateOnly?)p.Desde).Min();
+    public DateOnly? SiguienteLista(DateOnly dia) => ListasPorFechas.Siguiente(_precios, dia);
 
     /// <summary>
     /// Pone una lista de precios que empieza un día, con sus tramos por cantidad: la tarifa o, con fecha de fin, una oferta. Lo que
@@ -468,9 +455,7 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
     }
 
     /// <summary>Los precios que valen un día, por tramos de menor a mayor cantidad. Vacía si ese día no tiene.</summary>
-    public List<PrecioProveedor> ListaDe(DateOnly dia) => Tramos(_precios.Where(p => p.Vale(dia)).GroupBy(p => p.Desde).MaxBy(g => g.Key));
-
-    private static List<PrecioProveedor> Tramos(IEnumerable<PrecioProveedor>? lista) => lista?.OrderBy(p => p.CantidadDesde).ToList() ?? [];
+    public List<PrecioProveedor> ListaDe(DateOnly dia) => ListasPorFechas.DelDia(_precios, dia);
 
     /// <summary>
     /// Lo que cuesta una unidad base con ese precio, con descuentos y sin redondear, en su divisa.

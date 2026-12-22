@@ -15,8 +15,8 @@ public static class EndpointsDivisas
 
         rutas.MapGet("/divisas", () => Results.Ok(ListarDivisas.Ejecutar()))
             .WithTags("Divisas")
-            .WithSummary("Catálogo de divisas admitidas.")
-            .RequierePermiso(Permisos.ContabilidadLeer);
+            .WithSummary("Catálogo de divisas admitidas (la lista ISO; la necesita quien pone la divisa de una tarifa o de un proveedor).")
+            .RequireAuthorization();
 
         var tc = rutas.MapGroup("/tipos-cambio").WithTags("Divisas");
 

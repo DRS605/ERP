@@ -43,6 +43,13 @@ export function dia(instante: string | null | undefined): string {
   return `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+/** Un instante con su hora local: DD/MM/AAAA HH:MM. Vacío si no hay. */
+export function fechaHora(instante: string | null | undefined): string {
+  const d = new Date(instante ?? "");
+  if (Number.isNaN(d.getTime())) return dia(instante);
+  return `${dia(instante)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 /** Formatea una cantidad sin decimales innecesarios (2 → "2", 1.5 → "1,5"). */
 export function cantidad(n: number): string {
   return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(n) || 0);

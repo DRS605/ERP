@@ -100,7 +100,7 @@ public static class ReferenciasRegistros
                 ("produccion.componente_plan.componente_id", "planes de fabricación (como componente)"),
                 ("catalogo.componente_articulo.componente_id", "artículos compuestos que lo llevan como componente"),
                 ("catalogo.producto.producto_padre_id", "variantes (elimínalas antes)"),
-                ("catalogo.precio_tarifa.producto_id", "precios en tarifas"),
+                ("catalogo.linea_precio_venta.producto_id", "precios en tarifas"),
                 ("catalogo.movimiento_stock.producto_id", "movimientos de stock anteriores"),
                 ("catalogo.existencia_simple.producto_id", "movimientos de stock anteriores"),
             ],
@@ -109,6 +109,11 @@ public static class ReferenciasRegistros
                 ("catalogo.familia.padre_id", "subfamilias (muévelas o elimínalas antes)"),
                 ("catalogo.producto.familia_id", "artículos (pásalos antes a otra)"),
                 ("terceros.comercial_comision.familia_id", "comisiones de comerciales"),
+                ("catalogo.linea_precio_venta.familia_id", "precios en tarifas"),
+            ],
+            [TiposRegistro.Tarifa] =
+            [
+                ("terceros.cliente.tarifa_id", "clientes"),
             ],
         };
 
@@ -141,6 +146,11 @@ public static class ReferenciasRegistros
         // Y las de una familia, con ella.
         "catalogo.cuenta_articulo.familia_id",
         "catalogo.centro_coste_articulo.familia_id",
+        // El histórico de precios de venta va con su artículo, su familia o su tarifa; las líneas de una tarifa, con ella.
+        "catalogo.cambio_precio_venta.producto_id",
+        "catalogo.cambio_precio_venta.familia_id",
+        "catalogo.cambio_precio_venta.tarifa_id",
+        "catalogo.linea_precio_venta.tarifa_id",
     ];
 }
 

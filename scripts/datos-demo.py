@@ -442,6 +442,27 @@ def main():
     anio = date.today().year
     mes_actual = date.today().month
 
+    # 6b) Tarifas de venta: la de por defecto, con el IVA incluido y una oferta este mes; la de mayorista, por cajas y por
+    #     cantidad, con descuento en los libros y en todo lo demás, y sus precios del año que viene ya puestos; y otra en dólares.
+    print("Tarifas")
+    fin_mes = (date(anio + mes_actual // 12, mes_actual % 12 + 1, 1) - timedelta(days=1)).isoformat()
+    def poner(tarifa, precios, **linea):
+        llamar("PUT", f"/tarifas/{tarifa}/precios", {**linea, "precios": precios})
+    pvp = llamar("POST", "/tarifas", {"codigo": "PVP", "nombre": "Venta al público", "descripcion": "Precios de tienda, con el IVA incluido.",
+                                      "esDefecto": True, "preciosConIva": True})["id"]
+    poner(pvp, [{"precio": 14.95}], productoId=camiseta)
+    poner(pvp, [{"precio": 24.95}, {"precio": 24.95, "descuento": 15, "desde": f"{anio}-{mes_actual:02d}-01", "hasta": fin_mes}], productoId=productos["LIBRO"])
+    mayorista = llamar("POST", "/tarifas", {"codigo": "MAY", "nombre": "Mayorista", "descripcion": "Clientes que compran por volumen.", "permiteCambiarPrecio": False})["id"]
+    poner(mayorista, [{"descuento": 5}])
+    poner(mayorista, [{"descuento": 12}, {"descuento": 15, "cantidadDesde": 25}], familiaId=familias["libros"])
+    poner(mayorista, [{"precio": 24}, {"precio": 22.5, "cantidadDesde": 10}, {"precio": 21, "cantidadDesde": 40},
+                      {"precio": 24.8, "desde": f"{anio + 1}-01-01"}, {"precio": 23.25, "cantidadDesde": 10, "desde": f"{anio + 1}-01-01"}], productoId=papel, unidad="caja")
+    llamar("POST", "/tipos-cambio", {"divisa": "USD", "fecha": f"{anio}-01-01", "tasaEur": 0.92})
+    exportacion = llamar("POST", "/tarifas", {"codigo": "USD", "nombre": "Exportación", "descripcion": "Ventas en dólares.", "divisa": "USD"})["id"]
+    poner(exportacion, [{"precio": 27.5}], productoId=productos["LIBRO"])
+    llamar("PUT", f"/clientes/{clientes[2]}", {"tarifaId": mayorista})
+    paso("3 tarifas de venta: la de por defecto, con IVA y una oferta hasta fin de mes; mayorista, por cajas, tramos y familia, para Talleres Ebro; y en dólares")
+
     # 7) Facturas repartidas por el año (para poblar informes y trimestres). Vencen según la forma de pago de
     #    cada cliente (los días de la tabla solo cuentan si no tuviera); la de Bar La Plaza, en efectivo, se cobra al emitir.
     #    Cada factura lleva el comercial habitual del cliente y cada línea, el % de comisión que le toca por su artículo.

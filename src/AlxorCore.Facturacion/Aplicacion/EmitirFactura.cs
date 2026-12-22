@@ -93,7 +93,7 @@ public sealed class EmitirFactura
     private readonly ControlRiesgoVenta _controlRiesgo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
-    private readonly AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa _precios;
+    private readonly PreciosDeVenta _precios;
     private readonly IRepositorioComerciales _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
     private readonly IRepositorioTransportistas _transportistas;
@@ -129,7 +129,7 @@ public sealed class EmitirFactura
         ControlRiesgoVenta controlRiesgo,
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros condicionesTerceros,
-        AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa precios,
+        PreciosDeVenta precios,
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
         PropuestaTransportista propuestaTransportista,
@@ -612,9 +612,21 @@ internal static class ResolucionLineasFactura
     public static async Task<Resultado<List<NuevaLinea>>> ResolverAsync(
         IReadOnlyList<LineaComando> lineas, IConsultaProductos productos, CancellationToken ct, bool recargoEquivalencia = false,
         Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
-        AlxorCore.Nucleo.Aplicacion.IResolverPrecioTarifa? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null,
+        PreciosDeVenta? precios = null, Guid? tarifaId = null, DateOnly? fechaTarifa = null,
         string? ivaDefecto = null, IvaResuelto? ivaRegimen = null)
     {
+        var articulos = new Dictionary<Guid, ProductoDto>();
+        foreach (var id in lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct())
+        {
+            if (await productos.ObtenerAsync(id, ct).ConfigureAwait(false) is { } articulo)
+            {
+                articulos[id] = articulo;
+            }
+        }
+
+        // Los precios de su tarifa ese día, si hay alguna línea sin precio.
+        var libro = precios is not null && empresaId is { } laEmpresa && fechaTarifa is not null && lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null)
+            ? await precios.AbrirAsync(laEmpresa, tarifaId, fechaTarifa, articulos.Values, ct).ConfigureAwait(false) : null;
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
         {
@@ -625,10 +637,9 @@ internal static class ResolucionLineasFactura
             var esServicio = linea.Servicio;
             var sinRecargo = false;
 
-            if (linea.ProductoId is not null)
+            if (linea.ProductoId is { } productoId)
             {
-                var producto = await productos.ObtenerAsync(linea.ProductoId.Value, ct).ConfigureAwait(false);
-                if (producto is null)
+                if (!articulos.TryGetValue(productoId, out var producto))
                 {
                     return Resultado.Fallo<List<NuevaLinea>>(Error.NoEncontrado("producto.no_encontrado", "El producto de una línea no existe."));
                 }
@@ -637,17 +648,7 @@ internal static class ResolucionLineasFactura
                 sinRecargo = producto.SinRecargo;
 
                 descripcion ??= producto.Nombre;
-                if (precio is null)
-                {
-                    // Sin precio explícito: primero la tarifa del cliente (si aplica), luego el catálogo.
-                    if (precios is not null && fechaTarifa is { } ft)
-                    {
-                        precio = await precios.PrecioAsync(tarifaId, linea.ProductoId.Value, ft, ct).ConfigureAwait(false);
-                    }
-
-                    precio ??= producto.PrecioUnitario;
-                }
-
+                precio ??= libro?.Precio(producto, linea.Cantidad).Neto ?? producto.PrecioUnitario;
                 codigoIva ??= producto.CodigoIva;
                 coste ??= producto.PrecioCompra;
             }

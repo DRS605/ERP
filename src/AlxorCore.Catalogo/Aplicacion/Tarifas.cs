@@ -1,372 +1,248 @@
 using AlxorCore.Catalogo.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Catalogo.Aplicacion;
 
-/// <summary>Vista de una tarifa (lista de precios) con el número de líneas que contiene.</summary>
-public sealed record TarifaDto(Guid Id, string Nombre, string? Codigo, bool EsDefecto, DateOnly? FechaInicio, DateOnly? FechaFin, bool Activa, int NumeroLineas)
+/// <summary>Una tarifa de venta.</summary>
+/// <param name="NumeroLineas">Líneas de precio que tiene: de artículos, de familias y la de todos.</param>
+/// <param name="EmpresaId">La única empresa del grupo que la usa. Null = todas.</param>
+public sealed record TarifaDto(Guid Id, string Nombre, string? Codigo, string? Descripcion, bool EsDefecto, DateOnly? FechaInicio, DateOnly? FechaFin, string Divisa, bool PreciosConIva,
+    bool PermiteCambiarPrecio, Guid? EmpresaId, bool Activa, int NumeroLineas, int Articulos, int Familias, DateTimeOffset CreadoEn, DateTimeOffset ActualizadoEn)
 {
-    public static TarifaDto Desde(Tarifa t, int numeroLineas) => new(t.Id, t.Nombre, t.Codigo, t.EsDefecto, t.FechaInicio, t.FechaFin, t.Activa, numeroLineas);
+    public static TarifaDto Desde(Tarifa t, NumeroLineas lineas)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return new TarifaDto(t.Id, t.Nombre, t.Codigo, t.Descripcion, t.EsDefecto, t.FechaInicio, t.FechaFin, t.Divisa, t.PreciosConIva, t.PermiteCambiarPrecio, t.EmpresaId, t.Activa,
+            lineas.Total, lineas.Articulos, lineas.Familias, t.CreadoEn, t.ActualizadoEn);
+    }
 }
 
-/// <summary>Línea de precio de una tarifa, con los datos del producto para mostrarla.</summary>
-public sealed record PrecioTarifaDto(Guid Id, Guid ProductoId, string ProductoNombre, string? ProductoCodigo, decimal Precio, decimal DescuentoPorcentaje, decimal PrecioNeto);
+/// <summary>Cuántas líneas de precio tiene una tarifa, y cuántas son de un artículo o de una familia.</summary>
+public readonly record struct NumeroLineas(int Total, int Articulos, int Familias);
 
-/// <summary>Datos para crear o editar una tarifa.</summary>
-public sealed record DatosTarifa(string Nombre, string? Codigo = null, bool EsDefecto = false, DateOnly? FechaInicio = null, DateOnly? FechaFin = null, bool Activa = true);
+/// <summary>Datos para crear o editar una tarifa. Los que van a null al editar se quedan como estaban, salvo código, fechas, descripción y empresa.</summary>
+public sealed record DatosTarifa(string? Nombre, string? Codigo = null, bool EsDefecto = false, DateOnly? FechaInicio = null, DateOnly? FechaFin = null, bool Activa = true, string? Descripcion = null,
+    string? Divisa = null, bool? PreciosConIva = null, bool? PermiteCambiarPrecio = null, Guid? EmpresaId = null);
 
-/// <summary>Datos para fijar el precio de un producto en una tarifa.</summary>
-public sealed record DatosPrecioTarifa(Guid ProductoId, decimal Precio, decimal DescuentoPorcentaje = 0m);
+/// <summary>Nombre y código de la tarifa que sale de copiar otra.</summary>
+public sealed record CopiarTarifaComando(string? Nombre, string? Codigo = null);
 
-/// <summary>Precio de venta resuelto para un producto y su procedencia.</summary>
-public sealed record PrecioResuelto(Guid ProductoId, decimal Precio, string Origen, Guid? TarifaId, string? TarifaNombre);
-
-/// <summary>Repositorio de tarifas y de sus líneas de precio.</summary>
+/// <summary>Repositorio de tarifas, de sus líneas de precio y de su histórico.</summary>
 public interface IRepositorioTarifas
 {
     Task<Tarifa?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
-    Task<IReadOnlyList<Tarifa>> ListarAsync(Guid grupoId, bool soloActivas, CancellationToken ct = default);
-
-    Task<Tarifa?> ObtenerDefectoAsync(Guid grupoId, CancellationToken ct = default);
-
-    Task<bool> ExisteNombreAsync(Guid grupoId, string nombre, Guid? exceptoId, CancellationToken ct = default);
-
-    Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default);
-
-    /// <summary>Quita la marca de «por defecto» a todas las tarifas del grupo salvo, opcionalmente, una.</summary>
-    Task QuitarDefectoAsync(Guid grupoId, Guid? exceptoId, CancellationToken ct = default);
+    /// <summary>Todas las del grupo.</summary>
+    Task<IReadOnlyList<Tarifa>> ListarAsync(CancellationToken ct = default);
 
     void Agregar(Tarifa tarifa);
 
+    /// <summary>La elimina con sus líneas y su histórico.</summary>
     void Eliminar(Tarifa tarifa);
 
-    Task<int> ContarLineasAsync(Guid tarifaId, CancellationToken ct = default);
+    /// <summary>Las líneas que tiene cada tarifa. Las que no tienen ninguna no salen.</summary>
+    Task<IReadOnlyDictionary<Guid, NumeroLineas>> ContarLineasAsync(CancellationToken ct = default);
 
-    Task<IReadOnlyList<PrecioTarifaDto>> ListarPreciosAsync(Guid tarifaId, CancellationToken ct = default);
+    /// <summary>Todas las líneas de una tarifa, solo para leerlas.</summary>
+    Task<IReadOnlyList<LineaPrecioVenta>> LineasAsync(Guid tarifaId, CancellationToken ct = default);
 
-    Task<PrecioTarifa?> ObtenerPrecioAsync(Guid tarifaId, Guid productoId, CancellationToken ct = default);
+    /// <summary>
+    /// Las líneas de esas tarifas que le pueden tocar a unos artículos —las suyas, las de familias y las de todos—, solo para
+    /// leerlas. <paramref name="productoIds"/> null = todas.
+    /// </summary>
+    Task<IReadOnlyList<LineaPrecioVenta>> LineasParaAsync(IReadOnlyCollection<Guid> tarifaIds, IReadOnlyCollection<Guid>? productoIds, CancellationToken ct = default);
 
-    Task<PrecioTarifa?> ObtenerPrecioPorIdAsync(Guid precioId, CancellationToken ct = default);
+    /// <summary>La línea de un artículo, de una familia o, sin decir ninguno, la de todos, para cambiarla.</summary>
+    Task<LineaPrecioVenta?> LineaAsync(Guid tarifaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default);
 
-    void AgregarPrecio(PrecioTarifa precio);
+    Task<LineaPrecioVenta?> LineaPorIdAsync(Guid lineaId, CancellationToken ct = default);
 
-    void EliminarPrecio(PrecioTarifa precio);
+    /// <summary>Las líneas de esos artículos en todas las tarifas, para cambiarlas.</summary>
+    Task<IReadOnlyList<LineaPrecioVenta>> LineasDeArticulosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+
+    void AgregarLinea(LineaPrecioVenta linea);
+
+    void EliminarLinea(LineaPrecioVenta linea);
+
+    void Registrar(IEnumerable<CambioPrecioVenta> cambios);
+
+    /// <summary>Los cambios de precio de una tarifa, del último al primero, y cuántos hay en total.</summary>
+    Task<(IReadOnlyList<CambioPrecioVenta> Cambios, int Total)> HistoricoAsync(Guid tarifaId, FiltroHistoricoTarifa filtro, CancellationToken ct = default);
 }
 
-/// <summary>Caso de uso: listar las tarifas del grupo.</summary>
-public sealed class ListarTarifas
+/// <summary>Qué cambios de precio se piden. Las fechas son las del cambio.</summary>
+public sealed record FiltroHistoricoTarifa(Guid? ProductoId = null, Guid? FamiliaId = null, DateOnly? Desde = null, DateOnly? Hasta = null, int Limite = 200);
+
+/// <summary>Las tarifas de venta del grupo: alta, cambios, copia y eliminación.</summary>
+public sealed class MaestroTarifas
 {
-    private readonly IRepositorioTarifas _repo;
-
-    public ListarTarifas(IRepositorioTarifas repo) => _repo = repo;
-
-    public async Task<IReadOnlyList<TarifaDto>> EjecutarAsync(Guid grupoId, bool soloActivas = false, CancellationToken ct = default)
-    {
-        var tarifas = await _repo.ListarAsync(grupoId, soloActivas, ct).ConfigureAwait(false);
-        var lista = new List<TarifaDto>(tarifas.Count);
-        foreach (var t in tarifas.OrderBy(t => t.Nombre, StringComparer.OrdinalIgnoreCase))
-        {
-            lista.Add(TarifaDto.Desde(t, await _repo.ContarLineasAsync(t.Id, ct).ConfigureAwait(false)));
-        }
-
-        return lista;
-    }
-}
-
-/// <summary>Caso de uso: crear una tarifa.</summary>
-public sealed class CrearTarifa
-{
-    private readonly IRepositorioTarifas _repo;
-    private readonly IUnidadDeTrabajoCatalogo _uow;
+    private readonly IRepositorioTarifas _tarifas;
+    private readonly IComprobadorUso _uso;
+    private readonly IUnidadDeTrabajoCatalogo _unidad;
     private readonly IReloj _reloj;
 
-    public CrearTarifa(IRepositorioTarifas repo, IUnidadDeTrabajoCatalogo uow, IReloj reloj)
+    public MaestroTarifas(IRepositorioTarifas tarifas, IComprobadorUso uso, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
     {
-        _repo = repo;
-        _uow = uow;
+        _tarifas = tarifas;
+        _uso = uso;
+        _unidad = unidad;
         _reloj = reloj;
     }
 
-    public async Task<Resultado<TarifaDto>> EjecutarAsync(Guid grupoId, DatosTarifa datos, CancellationToken ct = default)
+    /// <summary>Las tarifas que usa una empresa: las del grupo y las suyas.</summary>
+    public async Task<IReadOnlyList<TarifaDto>> ListarAsync(Guid empresaId, bool soloActivas = false, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(datos);
-
-        var creada = Tarifa.Crear(grupoId, datos.Nombre, datos.Codigo, datos.EsDefecto, datos.FechaInicio, datos.FechaFin, _reloj);
-        if (creada.EsFallo)
-        {
-            return Resultado.Fallo<TarifaDto>(creada.Error);
-        }
-
-        if (await _repo.ExisteNombreAsync(grupoId, creada.Valor.Nombre, null, ct).ConfigureAwait(false))
-        {
-            return Resultado.Fallo<TarifaDto>(Error.Validacion("tarifa.nombre_duplicado", $"Ya existe una tarifa «{creada.Valor.Nombre}»."));
-        }
-
-        if (creada.Valor.Codigo is { } cod && await _repo.ExisteCodigoAsync(grupoId, cod, null, ct).ConfigureAwait(false))
-        {
-            return Resultado.Fallo<TarifaDto>(Error.Validacion("tarifa.codigo_duplicado", $"Ya existe una tarifa con el código «{cod}»."));
-        }
-
-        if (creada.Valor.EsDefecto)
-        {
-            await _repo.QuitarDefectoAsync(grupoId, null, ct).ConfigureAwait(false);
-        }
-
-        _repo.Agregar(creada.Valor);
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(TarifaDto.Desde(creada.Valor, 0));
-    }
-}
-
-/// <summary>Caso de uso: actualizar una tarifa.</summary>
-public sealed class ActualizarTarifa
-{
-    private readonly IRepositorioTarifas _repo;
-    private readonly IUnidadDeTrabajoCatalogo _uow;
-    private readonly IReloj _reloj;
-
-    public ActualizarTarifa(IRepositorioTarifas repo, IUnidadDeTrabajoCatalogo uow, IReloj reloj)
-    {
-        _repo = repo;
-        _uow = uow;
-        _reloj = reloj;
+        var lineas = await _tarifas.ContarLineasAsync(ct).ConfigureAwait(false);
+        return (await _tarifas.ListarAsync(ct).ConfigureAwait(false))
+            .Where(t => t.LaUsa(empresaId) && (t.Activa || !soloActivas))
+            .OrderBy(t => t.Nombre, StringComparer.OrdinalIgnoreCase)
+            .Select(t => TarifaDto.Desde(t, lineas.GetValueOrDefault(t.Id)))
+            .ToList();
     }
 
-    public async Task<Resultado<TarifaDto>> EjecutarAsync(Guid id, DatosTarifa datos, CancellationToken ct = default)
+    public async Task<Resultado<TarifaDto>> ObtenerAsync(Guid id, CancellationToken ct = default) =>
+        await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is { } t ? Resultado.Ok(await VistaAsync(t, ct).ConfigureAwait(false)) : NoExiste();
+
+    public async Task<Resultado<TarifaDto>> CrearAsync(Guid grupoId, Guid empresaId, DatosTarifa datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
-
-        var tarifa = await _repo.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (tarifa is null)
+        var nueva = Tarifa.Crear(grupoId, Ficha(datos, null), _reloj);
+        if (nueva.EsFallo)
         {
-            return Resultado.Fallo<TarifaDto>(Error.NoEncontrado("tarifa.no_encontrada", "La tarifa no existe."));
+            return Resultado.Fallo<TarifaDto>(nueva.Error);
         }
 
-        var nombre = datos.Nombre?.Trim();
-        if (!string.IsNullOrWhiteSpace(nombre) && await _repo.ExisteNombreAsync(tarifa.GrupoId, nombre, id, ct).ConfigureAwait(false))
+        if (await ComprobarAsync(nueva.Valor, empresaId, ct).ConfigureAwait(false) is { } error)
         {
-            return Resultado.Fallo<TarifaDto>(Error.Validacion("tarifa.nombre_duplicado", $"Ya existe una tarifa «{nombre}»."));
+            return Resultado.Fallo<TarifaDto>(error);
         }
 
-        var r = tarifa.Actualizar(datos.Nombre, datos.Codigo, datos.EsDefecto, datos.FechaInicio, datos.FechaFin, datos.Activa, _reloj);
+        if (!datos.Activa)
+        {
+            nueva.Valor.Actualizar(Ficha(datos, null), activa: false, _reloj);
+        }
+
+        _tarifas.Agregar(nueva.Valor);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(TarifaDto.Desde(nueva.Valor, default));
+    }
+
+    public async Task<Resultado<TarifaDto>> ActualizarAsync(Guid id, Guid empresaId, DatosTarifa datos, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } tarifa)
+        {
+            return NoExiste();
+        }
+
+        var empresaAnterior = tarifa.EmpresaId;
+        var r = tarifa.Actualizar(Ficha(datos, tarifa), datos.Activa, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<TarifaDto>(r.Error);
         }
 
-        if (tarifa.Codigo is { } cod && await _repo.ExisteCodigoAsync(tarifa.GrupoId, cod, id, ct).ConfigureAwait(false))
+        if (await ComprobarAsync(tarifa, empresaAnterior == tarifa.EmpresaId ? null : empresaId, ct).ConfigureAwait(false) is { } error)
         {
-            return Resultado.Fallo<TarifaDto>(Error.Validacion("tarifa.codigo_duplicado", $"Ya existe una tarifa con el código «{cod}»."));
+            return Resultado.Fallo<TarifaDto>(error);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(await VistaAsync(tarifa, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>La elimina con sus precios, si ningún cliente la tiene.</summary>
+    public async Task<Resultado> EliminarAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } tarifa)
+        {
+            return Resultado.Fallo(NoExiste().Error);
+        }
+
+        if (await _uso.BuscarUsoAsync(TiposRegistro.Tarifa, id, ct).ConfigureAwait(false) is { } uso)
+        {
+            return Resultado.Fallo(Error.Conflicto("tarifa" + Bajas.SufijoEnUso,
+                $"No se puede eliminar la tarifa «{tarifa.Nombre}» porque la tienen {uso}. Pásalos antes a otra o desactívala: deja de aplicarse y se conservan sus precios."));
+        }
+
+        _tarifas.Eliminar(tarifa);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+
+    /// <summary>Una tarifa nueva con los mismos datos y los precios que aún valen de otra. No es la de por defecto.</summary>
+    public async Task<Resultado<TarifaDto>> CopiarAsync(Guid id, CopiarTarifaComando comando, AutorCambio autor, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (await _tarifas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } origen)
+        {
+            return NoExiste();
+        }
+
+        var copia = Tarifa.Crear(origen.GrupoId, new FichaTarifa(comando.Nombre, comando.Codigo, false, origen.FechaInicio, origen.FechaFin, origen.Descripcion, origen.Divisa, origen.PreciosConIva,
+            origen.PermiteCambiarPrecio, origen.EmpresaId), _reloj);
+        if (copia.EsFallo)
+        {
+            return Resultado.Fallo<TarifaDto>(copia.Error);
+        }
+
+        if (await ComprobarAsync(copia.Valor, null, ct).ConfigureAwait(false) is { } error)
+        {
+            return Resultado.Fallo<TarifaDto>(error);
+        }
+
+        _tarifas.Agregar(copia.Valor);
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var lineas = (await _tarifas.LineasAsync(id, ct).ConfigureAwait(false)).Select(l => l.ParaTarifa(copia.Valor, hoy, _reloj)).OfType<LineaPrecioVenta>().ToList();
+        foreach (var linea in lineas)
+        {
+            _tarifas.AgregarLinea(linea);
+            _tarifas.Registrar(CambioPrecioVenta.Entre(linea, FotoPrecios.Vacia, FotoPrecios.De(linea), ProcesoPrecio.Copia, autor, _reloj.AhoraUtc));
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(TarifaDto.Desde(copia.Valor,
+            new NumeroLineas(lineas.Count, lineas.Count(l => l.Ambito == AmbitoPrecio.Articulo), lineas.Count(l => l.Ambito == AmbitoPrecio.Familia))));
+    }
+
+    // El nombre y el código no se repiten; la de por defecto es una por empresa y otra del grupo. Con empresaActual, la única
+    // empresa que se puede poner es esa: las demás no se ven desde aquí.
+    private async Task<Error?> ComprobarAsync(Tarifa tarifa, Guid? empresaActual, CancellationToken ct)
+    {
+        if (empresaActual is { } actual && tarifa.EmpresaId is { } suya && suya != actual)
+        {
+            return Error.Validacion("tarifa.otra_empresa", "Una tarifa solo se puede limitar a la empresa en la que estás.");
+        }
+
+        var otras = (await _tarifas.ListarAsync(ct).ConfigureAwait(false)).Where(t => t.Id != tarifa.Id).ToList();
+        if (otras.Exists(t => string.Equals(t.Nombre, tarifa.Nombre, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Error.Validacion("tarifa.nombre_duplicado", $"Ya existe una tarifa «{tarifa.Nombre}».");
+        }
+
+        if (tarifa.Codigo is not null && otras.Exists(t => t.Codigo == tarifa.Codigo))
+        {
+            return Error.Validacion("tarifa.codigo_duplicado", $"Ya existe una tarifa con el código «{tarifa.Codigo}».");
         }
 
         if (tarifa.EsDefecto)
         {
-            await _repo.QuitarDefectoAsync(tarifa.GrupoId, id, ct).ConfigureAwait(false);
-        }
-
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        var lineas = await _repo.ContarLineasAsync(id, ct).ConfigureAwait(false);
-        return Resultado.Ok(TarifaDto.Desde(tarifa, lineas));
-    }
-}
-
-/// <summary>Caso de uso: eliminar una tarifa (con sus líneas de precio).</summary>
-public sealed class EliminarTarifa
-{
-    private readonly IRepositorioTarifas _repo;
-    private readonly IUnidadDeTrabajoCatalogo _uow;
-
-    public EliminarTarifa(IRepositorioTarifas repo, IUnidadDeTrabajoCatalogo uow)
-    {
-        _repo = repo;
-        _uow = uow;
-    }
-
-    public async Task<Resultado> EjecutarAsync(Guid id, CancellationToken ct = default)
-    {
-        var tarifa = await _repo.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (tarifa is null)
-        {
-            return Resultado.Fallo(Error.NoEncontrado("tarifa.no_encontrada", "La tarifa no existe."));
-        }
-
-        foreach (var linea in await _repo.ListarPreciosAsync(id, ct).ConfigureAwait(false))
-        {
-            var p = await _repo.ObtenerPrecioPorIdAsync(linea.Id, ct).ConfigureAwait(false);
-            if (p is not null)
+            foreach (var otra in otras.Where(t => t.EsDefecto && t.EmpresaId == tarifa.EmpresaId))
             {
-                _repo.EliminarPrecio(p);
+                otra.DejarDeSerDefecto(_reloj);
             }
-        }
-
-        _repo.Eliminar(tarifa);
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok();
-    }
-}
-
-/// <summary>Caso de uso: listar las líneas de precio de una tarifa.</summary>
-public sealed class ListarPreciosTarifa
-{
-    private readonly IRepositorioTarifas _repo;
-
-    public ListarPreciosTarifa(IRepositorioTarifas repo) => _repo = repo;
-
-    public Task<IReadOnlyList<PrecioTarifaDto>> EjecutarAsync(Guid tarifaId, CancellationToken ct = default) =>
-        _repo.ListarPreciosAsync(tarifaId, ct);
-}
-
-/// <summary>Caso de uso: fijar (crear o actualizar) el precio de un producto en una tarifa.</summary>
-public sealed class EstablecerPrecioTarifa
-{
-    private readonly IRepositorioTarifas _repo;
-    private readonly IUnidadDeTrabajoCatalogo _uow;
-    private readonly IReloj _reloj;
-
-    public EstablecerPrecioTarifa(IRepositorioTarifas repo, IUnidadDeTrabajoCatalogo uow, IReloj reloj)
-    {
-        _repo = repo;
-        _uow = uow;
-        _reloj = reloj;
-    }
-
-    public async Task<Resultado> EjecutarAsync(Guid tarifaId, DatosPrecioTarifa datos, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(datos);
-
-        var tarifa = await _repo.ObtenerPorIdAsync(tarifaId, ct).ConfigureAwait(false);
-        if (tarifa is null)
-        {
-            return Resultado.Fallo(Error.NoEncontrado("tarifa.no_encontrada", "La tarifa no existe."));
-        }
-
-        var existente = await _repo.ObtenerPrecioAsync(tarifaId, datos.ProductoId, ct).ConfigureAwait(false);
-        if (existente is not null)
-        {
-            var r = existente.Actualizar(datos.Precio, datos.DescuentoPorcentaje, _reloj);
-            if (r.EsFallo)
-            {
-                return r;
-            }
-        }
-        else
-        {
-            var creado = PrecioTarifa.Crear(tarifa.GrupoId, tarifaId, datos.ProductoId, datos.Precio, datos.DescuentoPorcentaje, _reloj);
-            if (creado.EsFallo)
-            {
-                return Resultado.Fallo(creado.Error);
-            }
-
-            _repo.AgregarPrecio(creado.Valor);
-        }
-
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok();
-    }
-}
-
-/// <summary>Caso de uso: quitar un producto de una tarifa.</summary>
-public sealed class EliminarPrecioTarifa
-{
-    private readonly IRepositorioTarifas _repo;
-    private readonly IUnidadDeTrabajoCatalogo _uow;
-
-    public EliminarPrecioTarifa(IRepositorioTarifas repo, IUnidadDeTrabajoCatalogo uow)
-    {
-        _repo = repo;
-        _uow = uow;
-    }
-
-    public async Task<Resultado> EjecutarAsync(Guid precioId, CancellationToken ct = default)
-    {
-        var precio = await _repo.ObtenerPrecioPorIdAsync(precioId, ct).ConfigureAwait(false);
-        if (precio is null)
-        {
-            return Resultado.Fallo(Error.NoEncontrado("precio_tarifa.no_encontrado", "Esa línea de precio no existe."));
-        }
-
-        _repo.EliminarPrecio(precio);
-        await _uow.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok();
-    }
-}
-
-/// <summary>
-/// Caso de uso: resolver el precio de venta de un producto. Si se indica una tarifa vigente con línea
-/// para el producto, devuelve su precio neto; si no, prueba la tarifa por defecto vigente; y en último
-/// término, el precio de catálogo del producto.
-/// </summary>
-public sealed class ResolverPrecioVenta
-{
-    private readonly IRepositorioTarifas _repo;
-    private readonly IRepositorioProductos _productos;
-    private readonly IReloj _reloj;
-
-    public ResolverPrecioVenta(IRepositorioTarifas repo, IRepositorioProductos productos, IReloj reloj)
-    {
-        _repo = repo;
-        _productos = productos;
-        _reloj = reloj;
-    }
-
-    public async Task<Resultado<PrecioResuelto>> EjecutarAsync(Guid grupoId, Guid productoId, Guid? tarifaId, DateOnly? fecha = null, CancellationToken ct = default)
-    {
-        var producto = await _productos.ObtenerPorIdAsync(productoId, ct).ConfigureAwait(false);
-        if (producto is null)
-        {
-            return Resultado.Fallo<PrecioResuelto>(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
-        }
-
-        var dia = fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-
-        var resuelto = await ResolverConTarifaAsync(grupoId, productoId, tarifaId, dia, ct).ConfigureAwait(false);
-        return Resultado.Ok(resuelto ?? new PrecioResuelto(productoId, producto.PrecioUnitario, "Catalogo", null, null));
-    }
-
-    private async Task<PrecioResuelto?> ResolverConTarifaAsync(Guid grupoId, Guid productoId, Guid? tarifaId, DateOnly dia, CancellationToken ct)
-    {
-        var aplicable = await SelectorTarifa.ResolverAsync(_repo, grupoId, productoId, tarifaId, dia, ct).ConfigureAwait(false);
-        if (aplicable is not { } a) { return null; }
-        return new PrecioResuelto(
-            productoId, a.Linea.PrecioNeto, a.EsDefecto ? "TarifaDefecto" : "Tarifa", a.Tarifa.Id, a.Tarifa.Nombre);
-    }
-}
-
-/// <summary>
-/// Selección canónica de la línea de tarifa aplicable a un producto en una fecha: primero la tarifa
-/// indicada (si está vigente y tiene línea para el producto) y, en su defecto, la tarifa por defecto
-/// del grupo. Compartida por el caso de uso <see cref="ResolverPrecioVenta"/> y por el adaptador del
-/// puerto de Núcleo, para que ambos apliquen exactamente el mismo algoritmo de prelación.
-/// </summary>
-public static class SelectorTarifa
-{
-    /// <summary>Línea de tarifa resuelta y la tarifa de la que procede (y si es la tarifa por defecto).</summary>
-    public readonly record struct LineaAplicable(PrecioTarifa Linea, Tarifa Tarifa, bool EsDefecto);
-
-    public static async Task<LineaAplicable?> ResolverAsync(
-        IRepositorioTarifas repo, Guid grupoId, Guid productoId, Guid? tarifaId, DateOnly dia, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(repo);
-
-        if (tarifaId is { } tid)
-        {
-            var tarifa = await repo.ObtenerPorIdAsync(tid, ct).ConfigureAwait(false);
-            if (tarifa is not null && tarifa.EstaVigente(dia))
-            {
-                var linea = await repo.ObtenerPrecioAsync(tid, productoId, ct).ConfigureAwait(false);
-                if (linea is not null) { return new LineaAplicable(linea, tarifa, false); }
-            }
-        }
-
-        var defecto = await repo.ObtenerDefectoAsync(grupoId, ct).ConfigureAwait(false);
-        if (defecto is not null && defecto.Id != tarifaId && defecto.EstaVigente(dia))
-        {
-            var linea = await repo.ObtenerPrecioAsync(defecto.Id, productoId, ct).ConfigureAwait(false);
-            if (linea is not null) { return new LineaAplicable(linea, defecto, true); }
         }
 
         return null;
     }
+
+    private static FichaTarifa Ficha(DatosTarifa d, Tarifa? actual) => new(d.Nombre, d.Codigo, d.EsDefecto, d.FechaInicio, d.FechaFin, d.Descripcion, d.Divisa ?? actual?.Divisa,
+        d.PreciosConIva ?? actual?.PreciosConIva ?? false, d.PermiteCambiarPrecio ?? actual?.PermiteCambiarPrecio ?? true, d.EmpresaId);
+
+    private async Task<TarifaDto> VistaAsync(Tarifa t, CancellationToken ct) => TarifaDto.Desde(t, (await _tarifas.ContarLineasAsync(ct).ConfigureAwait(false)).GetValueOrDefault(t.Id));
+
+    private static Resultado<TarifaDto> NoExiste() => Resultado.Fallo<TarifaDto>(Error.NoEncontrado("tarifa.no_encontrada", "La tarifa no existe."));
 }

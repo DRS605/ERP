@@ -56,12 +56,12 @@ public class PreciosCuatroDecimalesTests
     }
 
     [Fact]
-    public void El_precio_neto_de_tarifa_lleva_cuatro_decimales()
+    public void El_precio_de_tarifa_conserva_cuatro_decimales()
     {
-        // 0,1234 − 10 % = 0,11106 → 0,1111 (antes 0,11).
-        var linea = PrecioTarifa.Crear(Grupo, Guid.NewGuid(), Guid.NewGuid(), 0.1234m, 10m, Reloj).Valor;
-        linea.Precio.Should().Be(0.1234m);
-        linea.PrecioNeto.Should().Be(0.1111m);
+        var tarifa = Tarifa.Crear(Grupo, new FichaTarifa("PVP"), Reloj).Valor;
+        var linea = LineaPrecioVenta.DeArticulo(tarifa, Articulo(0.5m, 0.1m), Reloj);
+        linea.EstablecerPrecios([new DatosPrecioVenta(0.12344m, 10m)], ProcesoPrecio.Manual, Reloj).EsCorrecto.Should().BeTrue();
+        linea.Precios.Single().Precio.Should().Be(0.1234m); // antes 0,12
     }
 
     [Theory]

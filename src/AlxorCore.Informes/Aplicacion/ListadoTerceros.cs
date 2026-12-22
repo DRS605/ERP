@@ -245,7 +245,7 @@ public sealed partial class ConsultarListadoTerceros
                 $"El detalle no puede pasar de {GenerarPdfFicha.MaximoFichas} fichas y el filtro deja {lineas.Count}; acótalo."));
         }
 
-        var tarifas = (await _tarifas.ListarAsync(grupoId, false, ct).ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Nombre);
+        var tarifas = (await _tarifas.ListarAsync(ct).ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Nombre);
         var transportistas = (await _transportistas.ListarAsync(grupoId, false, ct).ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Nombre);
         var cuentasElegidas = condiciones.Values.Where(c => c.CuentaBancariaSujetoId is not null).Select(c => c.CuentaBancariaSujetoId!.Value).Distinct().ToList();
         var cuentas = await _cuentas.ActivasAsync(cuentasElegidas, ct).ConfigureAwait(false);

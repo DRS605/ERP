@@ -29,6 +29,7 @@ public static class TiposRegistro
     public const string Agricultor = "agricultor";
     public const string Articulo = "articulo";
     public const string Familia = "familia";
+    public const string Tarifa = "tarifa";
 }
 
 /// <summary>Reglas comunes para eliminar un maestro: solo si no se ha usado; si se ha usado, se da de baja.</summary>

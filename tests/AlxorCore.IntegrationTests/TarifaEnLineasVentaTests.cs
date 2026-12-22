@@ -111,4 +111,27 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
 
         factura.Lineas[0].PrecioUnitario.Should().Be(55m);
     }
+
+    [Fact]
+    public async Task Cada_linea_toma_el_tramo_de_su_cantidad_y_el_dia_de_la_factura()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var producto = await CrearProducto(cli, "Con tramos", 10m);
+        var tarifa = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "Por cantidad" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        await cli.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new
+        {
+            ProductoId = producto,
+            Precios = new object[] { new { Precio = 9m }, new { Precio = 7m, CantidadDesde = 100m }, new { Precio = 1m, Desde = hoy.AddDays(30) } },
+        });
+        var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Por cantidad SL", NifFiscal = "B12345674", TarifaId = tarifa })).Content.ReadFromJsonAsync<IdResp>())!.Id;
+
+        var factura = (await (await cli.PostAsJsonAsync("/facturas", new
+        {
+            ClienteId = clienteId,
+            Lineas = new[] { new { ProductoId = producto, Cantidad = 5m }, new { ProductoId = producto, Cantidad = 100m } },
+        })).Content.ReadFromJsonAsync<FacturaResp>())!;
+
+        factura.Lineas.Select(l => (l.Cantidad, l.PrecioUnitario)).Should().BeEquivalentTo(new[] { (5m, 9m), (100m, 7m) });
+    }
 }

@@ -206,15 +206,17 @@ public sealed class ActualizarProducto
     private readonly IRepositorioHistoricoPrecios _historico;
     private readonly IConsultaFamilias _familias;
     private readonly IRepositorioProveedoresArticulo _proveedores;
+    private readonly IRepositorioTarifas _tarifas;
     private readonly MaestroUnidades _unidades;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
     public ActualizarProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, IRepositorioProveedoresArticulo proveedores,
-        MaestroUnidades unidades, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+        IRepositorioTarifas tarifas, MaestroUnidades unidades, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
+        _tarifas = tarifas;
         _iva = iva;
         _unidades = unidades;
         _productos = productos;
@@ -317,10 +319,16 @@ public sealed class ActualizarProducto
             }
         }
 
-        // Lo que se le pedía o se le compraba a un proveedor en una unidad que el artículo ya no usa pasa a la base.
+        // Lo que se le compraba a un proveedor o se vendía en una tarifa en una unidad que el artículo ya no usa pasa a la base.
+        decimal? FactorAnterior(string unidad) => unidadesAnteriores.TryGetValue(unidad, out var factor) ? factor : null;
         foreach (var condiciones in await _proveedores.DeArticulosAsync([producto.Id], ct).ConfigureAwait(false))
         {
-            condiciones.AdaptarUnidades(producto, u => unidadesAnteriores.TryGetValue(u, out var factor) ? factor : null, _reloj);
+            condiciones.AdaptarUnidades(producto, FactorAnterior, _reloj);
+        }
+
+        foreach (var linea in await _tarifas.LineasDeArticulosAsync([producto.Id], ct).ConfigureAwait(false))
+        {
+            linea.AdaptarUnidad(producto, FactorAnterior, _reloj);
         }
 
         await _unidades.GuardarNuevasAsync([producto], ct).ConfigureAwait(false);

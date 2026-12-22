@@ -1636,8 +1636,15 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   (porcentaje, importe o descuentos, con redondeo) e importación de la tarifa del proveedor en Excel o CSV, reconociendo sus
   columnas; las dos enseñan antes cómo queda cada precio. Una tarifa nueva espera a que acabe la oferta en curso.
   **Con esto A5 queda cerrado.**
-- Siguiente: A6 tarifas ·
-  A7 logística, lotes y almacén · A8 informes y procesos masivos.
+- **A6a Tarifas de venta completas** ✅ — precios de un artículo, de una familia o de todos, por fechas y por cantidad, en la unidad que se
+  venda, fijos o a partir de la ficha (menos %, más %, más o menos un importe); tarifa en otra divisa, con IVA incluido y de todo el
+  grupo o de una empresa; copia, baja, clientes e histórico con quién cambió cada precio. Lista y ficha React con pestañas, el
+  precio en cada tarifa desde la ficha del artículo, y la interfaz clásica abre estas mismas fichas. La factura toma el
+  precio de la fecha y la cantidad de la línea. De paso: el portal no miraba la tarifa por defecto ni las fechas de la tarifa; se
+  podía eliminar una tarifa con clientes; la lista de divisas pedía permiso de contabilidad. Migración `TarifasCompletas`.
+  Ver `docs/modulos/tarifas.md`.
+- Siguiente: A6b condiciones por cliente y un solo precio en todos los documentos · A6c recálculo, modificación en bloque y tarifa
+  impresa · A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

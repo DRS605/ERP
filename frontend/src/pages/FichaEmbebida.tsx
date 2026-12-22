@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
-// de agricultor, de artículo, de familia de artículos o de unidad de medida sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
+// de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -37,12 +37,14 @@ import { FichaFamilia } from "./FichaFamilia";
 import type { Familia } from "../lib/familias";
 import { FichaCaracteristica } from "./FichaCaracteristica";
 import type { Caracteristica } from "../lib/caracteristicas";
+import { FichaTarifa } from "./FichaTarifa";
+import type { Tarifa } from "../lib/tarifas";
 
 const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
-  "unidad-medida": "/unidades-medida", familia: "/familias", caracteristica: "/caracteristicas",
+  "unidad-medida": "/unidades-medida", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
 };
 
 export function FichaEmbebida() {
@@ -57,7 +59,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | Caracteristica | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | Caracteristica | Tarifa | null | undefined>(alta ? null : undefined);
   // Alta de un artículo copiado de otro: undefined mientras se lee el original.
   const idCopia = entidad === "articulo" && alta ? consulta.get("copia") : null;
   const [copia, setCopia] = useState<Articulo | null | undefined>(idCopia ? undefined : null);
@@ -82,7 +84,7 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | Caracteristica>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Familia | Caracteristica | Tarifa>(`${ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
@@ -175,6 +177,18 @@ export function FichaEmbebida() {
   }
   if (entidad === "caracteristica") {
     return <FichaCaracteristica {...comun} caracteristica={tercero as Caracteristica | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;
+  }
+  if (entidad === "tarifa") {
+    return (
+      <FichaTarifa {...comun} key={id} tarifa={tercero as Tarifa | null} onGuardado={(t, mensaje) => terminar("guardada", mensaje, t?.id)}
+        onCreada={(t, mensaje) => {
+          // Se queda abierta para poner sus precios.
+          comun.onCambio();
+          toast(mensaje, "ok");
+          setTercero(t);
+          navegar(`/ficha/tarifa/${t.id}?pestana=precios`, { replace: true });
+        }} />
+    );
   }
   if (entidad === "familia") {
     return (

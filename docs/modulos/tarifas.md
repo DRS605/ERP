@@ -1,60 +1,93 @@
-# Tarifas / listas de precios
+# Tarifas de venta
 
-Extensión del módulo **Catálogo** que permite vender un mismo producto a precios distintos según el
-cliente, en lugar de con un único precio de venta. Es una pieza general de cualquier ERP comercial
-(Hispatec la resuelve con sus tablas de tarifas y precios); aquí se implementa de forma propia y simple.
+Parte del módulo **Catálogo**: vender un mismo artículo a precios distintos según el cliente, la fecha y la cantidad.
 
-## Conceptos
+## La tarifa
 
-- **Tarifa** (`Tarifa`): una **lista de precios** del grupo. Tiene nombre (único por grupo), código corto
-  opcional (único por grupo), un periodo de **vigencia** opcional (`FechaInicio`/`FechaFin`, inclusive),
-  estado activo y la marca **por defecto**. Solo una tarifa puede ser la de por defecto: al marcar una,
-  se desmarca la anterior.
-- **Precio de tarifa** (`PrecioTarifa`): el precio de un producto dentro de una tarifa, con un
-  **descuento** opcional (0–100 %). El **precio neto** es el precio tras aplicar el descuento. Precio y
-  neto llevan 4 decimales: es un precio unitario, y el importe de la línea del documento se redondea a 2.
-  Un producto
-  aparece como mucho una vez por tarifa (índice único `tarifa_id` + `producto_id`); fijar dos veces el
-  mismo producto actualiza la línea en lugar de duplicarla.
-- **Asignación al cliente**: la ficha de cliente guarda `TarifaId` (desplegable «Tarifa» con las tarifas
-  activas). Null = sin tarifa propia.
+`Tarifa` es una lista de precios del grupo, o de una sola de sus empresas.
 
-## Resolución del precio de venta
+| Dato | Qué hace |
+|------|----------|
+| Nombre y código | Únicos entre las tarifas que se ven desde una empresa. Dos empresas del grupo pueden tener cada una su «PVP». |
+| Por defecto | Se aplica a los clientes sin tarifa. Solo hay una; al marcar otra, la anterior deja de serlo. |
+| Desde / hasta | Fuera de esas fechas no se aplica. Los dos días cuentan. |
+| Divisa | Sus precios se pasan a euros con el tipo de cambio del día del documento. |
+| Con IVA incluido | Al resolver el precio se le quita el IVA de venta del artículo en esa empresa. |
+| Se puede cambiar el precio | Viaja con el precio resuelto (`permiteCambiar`). Los documentos aún no lo exigen: llega con las condiciones por cliente. |
+| La usan | Todas las empresas del grupo o una. La base de datos no enseña a las demás la que es de una. |
+| De baja | No se aplica. Conserva sus precios y su histórico. |
 
-`ResolverPrecioVenta` calcula el precio de un producto para una fecha dada siguiendo esta prioridad:
+Cambiar la divisa o el IVA de una tarifa con precios **no los convierte**: siguen siendo los mismos números. La ficha lo avisa.
 
-1. **Tarifa indicada** (p. ej. la del cliente), si está **vigente** en la fecha y tiene línea para el
-   producto → su precio neto (origen `Tarifa`).
-2. **Tarifa por defecto** del grupo, si está vigente y tiene línea → su precio neto (origen
-   `TarifaDefecto`).
-3. En último término, el **precio de catálogo** del producto (`PrecioUnitario`, origen `Catalogo`).
+## Sus precios
 
-### Aplicación en las líneas de venta
+`LineaPrecioVenta` guarda los precios de un **artículo**, de una **familia** (con sus subfamilias) o de **todos**, y
+`PrecioVenta` cada uno de ellos.
 
-Al **emitir una factura**, una línea con **artículo y sin precio** se resuelve por el puerto
-`IResolverPrecioTarifa` (publicado por Catálogo y consumido por Facturación) siguiendo la **misma
-prioridad** de arriba: primero la **tarifa del cliente** (si está vigente y tiene el artículo), después
-la **tarifa por defecto** del grupo (si está vigente y tiene el artículo) y, en último término, el
-**precio de catálogo**. Así, un cliente sin tarifa propia —o cuya tarifa no incluye ese artículo— se
-factura con la tarifa por defecto si la hay. Un **precio explícito** en la línea siempre manda.
+- **Cómo se pone**: un precio fijo (con descuento o sin él), o a partir del precio de la ficha del artículo: menos un %, más un %,
+  o más o menos un importe. Los que parten de la ficha cambian solos cuando cambia ella.
+- **Por fechas**: de las listas que valen un día manda **la que ha empezado más tarde**. Con «hasta» es una oferta: al acabar
+  vuelve el precio anterior. Sin «desde», vale desde siempre.
+- **Por cantidad**: dentro de la lista, el tramo mayor al que llega la cantidad de la línea.
+- **En qué unidad**: la del artículo que se elija (caja, palé) y «precio por» (p. ej. 1.000 unidades). El tramo se cuenta en
+  esa unidad. Si cambia la unidad en la ficha del artículo o en el maestro, la línea se adapta.
 
-En la **interfaz** de factura, cada línea tiene un selector de artículo: al elegirlo se traen su
-descripción, su IVA y el **precio resuelto por la tarifa del cliente** (vía `resolver-precio`), que
-después se puede ajustar a mano. Así, vender a un cliente «Mayorista» aplica sus precios sin teclearlos.
+Cada cambio queda en `CambioPrecioVenta`: qué había, qué hay, quién, cuándo y cómo se hizo (a mano, copia, modificación o fichero).
 
-## Pantalla
+## Qué precio toca
 
-*Condiciones comerciales → Tarifas / listas de precios*: alta/edición/baja de tarifas y, dentro de cada
-una, gestión de sus líneas de precio (añadir un producto con su precio y descuento, ver el neto, quitarlo).
+`PreciosDeVenta` abre un `LibroPrecios` con todo lo necesario para un día y una tarifa, y responde artículo por artículo sin volver a
+la base de datos. El orden:
+
+1. La **tarifa indicada** (la del cliente), si vale ese día.
+2. La **tarifa por defecto**, si vale ese día.
+3. El **precio de la ficha** del artículo.
+
+Dentro de una tarifa: el precio del artículo; si no tiene, el de su familia (antes la más cercana); si no, el de todos. Si a una
+tarifa en otra divisa le falta el tipo de cambio, no se inventa un precio: el resultado lleva `faltaCambio`.
+
+El neto por unidad base sale con 6 decimales y la línea del documento lo redondea a 4.
+
+Lo usan la **factura** (una línea con artículo y sin precio, con la fecha y la cantidad de la línea; un precio escrito manda), el
+**portal del cliente** (catálogo y pedidos) y `GET /tarifas/resolver-precio`, que es lo que piden las pantallas al elegir un artículo.
+Presupuesto, pedido, albarán, ticket y factura periódica todavía piden el precio.
+
+## Pantallas
+
+*Ventas → Tarifas*: lista y ficha con cuatro pestañas.
+
+- **Datos**: los de la tabla de arriba.
+- **Precios**: cada línea con el precio de hoy, cuántos tramos tiene, hasta cuándo dura la oferta, cuándo cambia, el precio sin IVA de la
+  unidad base, el de la ficha y el margen. «Poner precio» busca el artículo, o elige familia o todos. El diálogo enseña cómo
+  queda cada precio y su margen mientras se escribe; «Cambiar precios desde hoy» copia los que valen a una lista nueva y deja los
+  de antes. Se guarda al aceptar cada línea.
+- **Clientes**: los que la tienen en su ficha.
+- **Histórico**: los cambios de precio, por fechas.
+
+Acciones: copiar en otra (con los precios que aún valen), dar de baja, reactivar y eliminar (si ningún cliente la tiene).
+
+En la **ficha del artículo**, pestaña Precios, está su precio en cada tarifa y de dónde sale (suyo, de su familia, de todos o de la
+ficha), con su margen, y se pone o se cambia desde ahí. La interfaz clásica abre estas mismas fichas.
 
 ## API
 
-- `GET /tarifas?soloActivas=` — lista las tarifas (con el nº de líneas de cada una).
-- `POST /tarifas`, `PUT /tarifas/{id}`, `DELETE /tarifas/{id}`.
-- `GET /tarifas/{id}/precios` — líneas de precio de la tarifa (con nombre del producto y precio neto).
-- `PUT /tarifas/{id}/precios` — fija (crea o actualiza) el precio de un producto `{ productoId, precio, descuentoPorcentaje }`.
-- `DELETE /tarifas/precios/{precioId}` — quita un producto de la tarifa.
-- `GET /tarifas/resolver-precio?productoId=&tarifaId=&fecha=` — precio de venta resuelto y su origen.
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| `GET` | `/tarifas?soloActivas=` | Las tarifas, con cuántos artículos y familias tienen precio. |
+| `GET` | `/tarifas/clientes` | Cuántos clientes tiene cada tarifa. |
+| `GET` `PUT` `DELETE` | `/tarifas/{id}` | Una tarifa. Con clientes no se elimina (409 `tarifa.en_uso`). |
+| `POST` | `/tarifas` | Alta. |
+| `POST` | `/tarifas/{id}/copia` | Otra tarifa con los mismos datos y los precios que aún valen. |
+| `GET` `PUT` | `/tarifas/{id}/precios` | Sus precios. El `PUT` fija los de un artículo (`productoId`), una familia (`familiaId`) o todos (ninguno). |
+| `DELETE` | `/tarifas/precios/{lineaId}` | Quita una línea. |
+| `GET` | `/tarifas/{id}/historico?productoId=&familiaId=&desde=&hasta=&limite=` | Los cambios de precio. |
+| `GET` | `/tarifas/{id}/clientes` | Los clientes que la tienen. |
+| `GET` | `/tarifas/resolver-precio?productoId=&tarifaId=&fecha=&cantidad=` | El precio que toca y de dónde sale. |
+| `GET` | `/productos/{id}/tarifas` | Un artículo en todas las tarifas. |
 
-Migraciones: `Tarifas` (tablas `tarifa` y `precio_tarifa`, en el esquema de Catálogo) y `ClienteTarifa`
-(columna `cliente.tarifa_id`).
+Leer pide `producto.leer`; cambiar, `producto.gestionar`; los clientes de una tarifa, `cliente.leer`.
+
+## Datos
+
+Migración `TarifasCompletas`: tablas `linea_precio_venta`, `precio_venta` y `cambio_precio_venta`; pasa a ellas los precios de
+`precio_tarifa` (desde siempre, con su descuento) y la elimina. El cliente guarda la suya en `cliente.tarifa_id`.

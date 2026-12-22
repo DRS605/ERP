@@ -24,6 +24,115 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CambioPrecioVenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CantidadDesde")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("cantidad_desde");
+
+                    b.Property<decimal?>("DescuentoAnterior")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("descuento_anterior");
+
+                    b.Property<decimal?>("DescuentoNuevo")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("descuento_nuevo");
+
+                    b.Property<DateOnly?>("Desde")
+                        .HasColumnType("date")
+                        .HasColumnName("desde");
+
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<DateOnly?>("Hasta")
+                        .HasColumnType("date")
+                        .HasColumnName("hasta");
+
+                    b.Property<decimal?>("PrecioAnterior")
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("precio_anterior");
+
+                    b.Property<decimal?>("PrecioNuevo")
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("precio_nuevo");
+
+                    b.Property<decimal?>("PrecioPorAnterior")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("precio_por_anterior");
+
+                    b.Property<decimal?>("PrecioPorNuevo")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("precio_por_nuevo");
+
+                    b.Property<string>("Proceso")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("proceso");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<DateTimeOffset>("RegistradoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("registrado_en");
+
+                    b.Property<Guid>("TarifaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tarifa_id");
+
+                    b.Property<string>("UnidadAnterior")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unidad_anterior");
+
+                    b.Property<string>("UnidadNueva")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unidad_nueva");
+
+                    b.Property<string>("Usuario")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("usuario");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.Property<decimal?>("VariacionAnterior")
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("variacion_anterior");
+
+                    b.Property<decimal?>("VariacionNueva")
+                        .HasColumnType("numeric(14,4)")
+                        .HasColumnName("variacion_nueva");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamiliaId")
+                        .HasDatabaseName("ix_cambio_precio_venta_familia");
+
+                    b.HasIndex("ProductoId")
+                        .HasDatabaseName("ix_cambio_precio_venta_producto");
+
+                    b.HasIndex("TarifaId", "RegistradoEn")
+                        .HasDatabaseName("ix_cambio_precio_venta_tarifa");
+
+                    b.ToTable("cambio_precio_venta", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Caracteristica", b =>
                 {
                     b.Property<Guid>("Id")
@@ -432,6 +541,69 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("historico_precio", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.LineaPrecioVenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("FamiliaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("familia_id");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<decimal>("PrecioPor")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("precio_por");
+
+                    b.Property<Guid?>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<Guid>("TarifaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tarifa_id");
+
+                    b.Property<string>("Unidad")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unidad");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductoId")
+                        .HasDatabaseName("ix_linea_precio_venta_producto");
+
+                    b.HasIndex("TarifaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_linea_precio_venta_todos")
+                        .HasFilter("producto_id IS NULL AND familia_id IS NULL");
+
+                    b.HasIndex("TarifaId", "FamiliaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_linea_precio_venta_familia")
+                        .HasFilter("familia_id IS NOT NULL");
+
+                    b.HasIndex("TarifaId", "ProductoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_linea_precio_venta_producto")
+                        .HasFilter("producto_id IS NOT NULL");
+
+                    b.ToTable("linea_precio_venta", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.MovimientoStock", b =>
                 {
                     b.Property<Guid>("Id")
@@ -476,49 +648,6 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_movimiento_stock_producto");
 
                     b.ToTable("movimiento_stock", "catalogo");
-                });
-
-            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.PrecioTarifa", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("ActualizadoEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("actualizado_en");
-
-                    b.Property<DateTimeOffset>("CreadoEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("creado_en");
-
-                    b.Property<decimal>("DescuentoPorcentaje")
-                        .HasColumnType("numeric(5,2)")
-                        .HasColumnName("descuento_porcentaje");
-
-                    b.Property<Guid>("GrupoId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("grupo_id");
-
-                    b.Property<decimal>("Precio")
-                        .HasColumnType("numeric(14,4)")
-                        .HasColumnName("precio");
-
-                    b.Property<Guid>("ProductoId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("producto_id");
-
-                    b.Property<Guid>("TarifaId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("tarifa_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TarifaId", "ProductoId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_precio_tarifa_tarifa_producto");
-
-                    b.ToTable("precio_tarifa", "catalogo");
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Producto", b =>
@@ -896,6 +1025,21 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("Divisa")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("divisa");
+
+                    b.Property<Guid?>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
                     b.Property<bool>("EsDefecto")
                         .HasColumnType("boolean")
                         .HasColumnName("es_defecto");
@@ -918,15 +1062,28 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(100)")
                         .HasColumnName("nombre");
 
+                    b.Property<bool>("PermiteCambiarPrecio")
+                        .HasColumnType("boolean")
+                        .HasColumnName("permite_cambiar_precio");
+
+                    b.Property<bool>("PreciosConIva")
+                        .HasColumnType("boolean")
+                        .HasColumnName("precios_con_iva");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("GrupoId", "Codigo")
+                    b.HasIndex("GrupoId", "EmpresaId", "Codigo")
                         .IsUnique()
-                        .HasDatabaseName("ux_tarifa_grupo_codigo");
+                        .HasDatabaseName("ux_tarifa_codigo")
+                        .HasFilter("codigo IS NOT NULL");
 
-                    b.HasIndex("GrupoId", "Nombre")
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("GrupoId", "EmpresaId", "Codigo"), false);
+
+                    b.HasIndex("GrupoId", "EmpresaId", "Nombre")
                         .IsUnique()
-                        .HasDatabaseName("ux_tarifa_grupo_nombre");
+                        .HasDatabaseName("ux_tarifa_nombre");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("GrupoId", "EmpresaId", "Nombre"), false);
 
                     b.ToTable("tarifa", "catalogo");
                 });
@@ -1189,6 +1346,25 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("imagen_articulo", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CambioPrecioVenta", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Familia", null)
+                        .WithMany()
+                        .HasForeignKey("FamiliaId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Producto", null)
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Tarifa", null)
+                        .WithMany()
+                        .HasForeignKey("TarifaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.CaracteristicaArticulo", b =>
                 {
                     b.HasOne("AlxorCore.Catalogo.Dominio.Caracteristica", null)
@@ -1228,6 +1404,72 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .WithMany()
                         .HasForeignKey("ProductoId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.LineaPrecioVenta", b =>
+                {
+                    b.HasOne("AlxorCore.Catalogo.Dominio.Tarifa", null)
+                        .WithMany()
+                        .HasForeignKey("TarifaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsMany("AlxorCore.Catalogo.Dominio.PrecioVenta", "Precios", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateTimeOffset>("ActualizadoEn")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("actualizado_en");
+
+                            b1.Property<decimal>("CantidadDesde")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("cantidad_desde");
+
+                            b1.Property<decimal>("Descuento")
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("descuento");
+
+                            b1.Property<DateOnly>("Desde")
+                                .HasColumnType("date")
+                                .HasColumnName("desde");
+
+                            b1.Property<DateOnly?>("Hasta")
+                                .HasColumnType("date")
+                                .HasColumnName("hasta");
+
+                            b1.Property<decimal?>("Precio")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("precio");
+
+                            b1.Property<string>("Proceso")
+                                .IsRequired()
+                                .HasMaxLength(15)
+                                .HasColumnType("character varying(15)")
+                                .HasColumnName("proceso");
+
+                            b1.Property<decimal>("Variacion")
+                                .HasColumnType("numeric(14,4)")
+                                .HasColumnName("variacion");
+
+                            b1.Property<Guid>("linea_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("linea_id", "Desde", "CantidadDesde")
+                                .IsUnique()
+                                .HasDatabaseName("ux_precio_venta");
+
+                            b1.ToTable("precio_venta", "catalogo");
+
+                            b1.WithOwner()
+                                .HasForeignKey("linea_id");
+                        });
+
+                    b.Navigation("Precios");
                 });
 
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.Producto", b =>

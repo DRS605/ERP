@@ -114,15 +114,15 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CatalogoAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        IConsultaClientes clientes, ListarProductos productos, ListarPreciosTarifa preciosTarifa, CancellationToken ct)
+        IConsultaClientes clientes, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
-        if (!TryContexto(usuario, contexto, out _, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
-        var (items, _, _) = await CatalogoInternoAsync(grupoId, clienteId, clientes, productos, preciosTarifa, ct).ConfigureAwait(false);
+        if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
+        var (items, _, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, clientes, productos, precios, ct).ConfigureAwait(false);
         return Results.Ok(items);
     }
 
     private static async Task<IResult> CrearPedidoAsync(PedidoPortalPeticion? peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        IConsultaClientes clientes, ListarProductos productos, ListarPreciosTarifa preciosTarifa, CrearPedidoVenta caso,
+        IConsultaClientes clientes, ListarProductos productos, PreciosDeVenta precios, CrearPedidoVenta caso,
         IConsultaEmpresas empresas, CompositorCorreo correo, ILoggerFactory logs, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
@@ -133,19 +133,18 @@ public static class EndpointsPortal
             return ResultadosHttp.AProblema(Error.Validacion("pedido.vacio", "El pedido no tiene líneas."));
         }
 
-        var (_, mapProducto, mapPrecio) = await CatalogoInternoAsync(grupoId, clienteId, clientes, productos, preciosTarifa, ct).ConfigureAwait(false);
+        var (_, libro, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, clientes, productos, precios, ct).ConfigureAwait(false);
 
         var lineas = new List<LineaPedidoVentaComando>();
         foreach (var l in pedidas)
         {
-            if (!mapProducto.TryGetValue(l.ProductoId, out var p))
+            if (!articulos.TryGetValue(l.ProductoId, out var p))
             {
                 return ResultadosHttp.AProblema(Error.Validacion("pedido.articulo_desconocido", "Algún artículo no está en tu catálogo."));
             }
 
             // El precio lo fija el servidor desde la tarifa del cliente; nunca se confía el precio del cliente.
-            var precio = mapPrecio.GetValueOrDefault(p.Id, p.PrecioUnitario);
-            lineas.Add(new LineaPedidoVentaComando(p.Nombre, l.Cantidad, precio, p.CodigoIva, 0m, p.Id));
+            lineas.Add(new LineaPedidoVentaComando(p.Nombre, l.Cantidad, libro.Precio(p, l.Cantidad).Neto, p.CodigoIva, 0m, p.Id));
         }
 
         var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas), ct).ConfigureAwait(false);
@@ -191,31 +190,20 @@ public static class EndpointsPortal
         return Results.Ok(new PedidoDetallePortalDto(pedido.Id, pedido.NumeroCompleto, lineas));
     }
 
-    /// <summary>Construye el catálogo del cliente con el precio de su tarifa y devuelve además los mapas para pedir.</summary>
-    private static async Task<(IReadOnlyList<ArticuloPortalDto> Items, Dictionary<Guid, ProductoDto> PorId, Dictionary<Guid, decimal> Precios)> CatalogoInternoAsync(
-        Guid grupoId, Guid clienteId, IConsultaClientes clientes, ListarProductos productos, ListarPreciosTarifa preciosTarifa, CancellationToken ct)
+    /// <summary>El catálogo de un cliente con sus precios de hoy, y los artículos que puede pedir.</summary>
+    private static async Task<(IReadOnlyList<ArticuloPortalDto> Items, LibroPrecios Precios, IReadOnlyDictionary<Guid, ProductoDto> Articulos)> CatalogoInternoAsync(
+        Guid empresaId, Guid grupoId, Guid clienteId, IConsultaClientes clientes, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
         var cliente = await clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
-        var prods = (await productos.EjecutarAsync(grupoId, null, ct).ConfigureAwait(false))
+        var articulos = (await productos.EjecutarAsync(grupoId, null, ct).ConfigureAwait(false))
             .Where(p => p.Activo && !p.EsPlantilla)
             .ToList();
-
-        var precios = new Dictionary<Guid, decimal>();
-        if (cliente?.TarifaId is { } tarifaId)
-        {
-            foreach (var pr in await preciosTarifa.EjecutarAsync(tarifaId, ct).ConfigureAwait(false))
-            {
-                precios[pr.ProductoId] = pr.PrecioNeto;
-            }
-        }
-
-        var items = prods
-            .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, precios.GetValueOrDefault(p.Id, p.PrecioUnitario),
-                p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock))
+        var libro = await precios.AbrirAsync(empresaId, cliente?.TarifaId, null, null, ct).ConfigureAwait(false);
+        var items = articulos
+            .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, libro.Precio(p, 1m).Neto, p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock))
             .OrderBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase)
             .ToList();
-
-        return (items, prods.ToDictionary(p => p.Id), precios);
+        return (items, libro, articulos.ToDictionary(p => p.Id));
     }
 
     private static async Task<IResult> FacturaPdfAsync(Guid id, ClaimsPrincipal usuario, IContextoEmpresa contexto,

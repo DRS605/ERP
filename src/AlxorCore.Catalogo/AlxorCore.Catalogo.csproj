@@ -9,4 +9,8 @@
     <ProjectReference Include="..\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Catalogo.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -81,6 +81,7 @@ public sealed class MaestroUnidades
 
     private readonly IRepositorioUnidadesMedida _repositorio;
     private readonly IRepositorioProveedoresArticulo _proveedores;
+    private readonly IRepositorioTarifas _tarifas;
     private readonly IUnidadDeTrabajoCatalogo _unidad;
     private readonly IAjustes _ajustes;
     private readonly IContextoEmpresa _contexto;
@@ -90,10 +91,12 @@ public sealed class MaestroUnidades
     private readonly List<UnidadMedida> _nuevas = [];
     private IReadOnlyList<UnidadMedida>? _cargadas;
 
-    public MaestroUnidades(IRepositorioUnidadesMedida repositorio, IRepositorioProveedoresArticulo proveedores, IUnidadDeTrabajoCatalogo unidad, IAjustes ajustes, IContextoEmpresa contexto, IReloj reloj)
+    public MaestroUnidades(IRepositorioUnidadesMedida repositorio, IRepositorioProveedoresArticulo proveedores, IRepositorioTarifas tarifas, IUnidadDeTrabajoCatalogo unidad, IAjustes ajustes,
+        IContextoEmpresa contexto, IReloj reloj)
     {
         _repositorio = repositorio;
         _proveedores = proveedores;
+        _tarifas = tarifas;
         _unidad = unidad;
         _ajustes = ajustes;
         _contexto = contexto;
@@ -430,9 +433,15 @@ public sealed class MaestroUnidades
             familia.CambiarUnidad(a, _reloj);
         }
 
-        foreach (var condiciones in conLasDos.Count > 0 ? [] : await _proveedores.DeArticulosAsync(articulos.Select(p => p.Id).ToList(), ct).ConfigureAwait(false))
+        var ids = conLasDos.Count > 0 ? [] : articulos.Select(p => p.Id).ToList();
+        foreach (var condiciones in await _proveedores.DeArticulosAsync(ids, ct).ConfigureAwait(false))
         {
             condiciones.SustituirUnidad(de, a);
+        }
+
+        foreach (var linea in await _tarifas.LineasDeArticulosAsync(ids, ct).ConfigureAwait(false))
+        {
+            linea.SustituirUnidad(de, a);
         }
 
         return conLasDos.Count == 0 ? null : Error.Conflicto("unidad.articulos_con_las_dos",

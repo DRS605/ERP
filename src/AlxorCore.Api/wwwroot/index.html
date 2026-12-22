@@ -709,7 +709,7 @@
         { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
         { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_unidades","Unidades de medida",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_antifraude","Sistema de facturación (VERI*FACTU)",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
-        { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas / listas de precios",1],["cfg_formas","Formas de pago",1],["cfg_entidades_bancarias","Entidades bancarias",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
+        { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas de venta",1],["cfg_formas","Formas de pago",1],["cfg_entidades_bancarias","Entidades bancarias",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
       { t:"grupo", k:"admin", l:"Administración", cerrado:false, items:[
         { s:"Seguridad y usuarios", items:[["cfg_usuarios","Usuarios",1],["cfg_roles","Roles y permisos",1],["cfg_seguridad","Seguridad (2FA)",1],["cfg_auditoria","Auditoría",2],["aprobaciones","Aprobaciones",3]] },
@@ -5800,7 +5800,7 @@
       cfg_datos:{t:"Datos de empresa",f:()=>panelDatosHtml()},
       cfg_series:{t:"Series y numeración",f:async()=>(await panelSeriesHtml())+(await panelAsignacionesHtml())},
       cfg_formas:{t:"Formas de pago",f:panelFormasPagoHtml},
-      cfg_tarifas:{t:"Tarifas / listas de precios",f:panelTarifasHtml},
+      cfg_tarifas:{t:"Tarifas de venta",f:panelTarifasHtml},
       cfg_centros:{t:"Centros de coste",f:panelCentrosCosteHtml},
       cfg_valoracion:{t:"Método de valoración",f:panelValoracionHtml},
       cfg_riesgo:{t:"Control de riesgo",f:panelRiesgoHtml},
@@ -6470,54 +6470,20 @@
       return panel("Agricultores / Socios",cuerpo,`<button class="btn small" onclick="modalAgricultor()">+ Nuevo agricultor</button>`);
     }
     function modalAgricultor(id){ abrirFichaReact("agricultor", id||null); }
+    // Tarifas de venta: la ficha (datos, precios por artículo o familia, clientes e histórico) es la de React.
     async function panelTarifasHtml(){
       const ts=await api("/tarifas").catch(()=>[]);
-      const intro=``;
-      let cuerpo;
-      if(!ts.length){
-        cuerpo=vacio("productos","Aún no hay tarifas","Crea tu primera lista de precios.",`<button class="btn small" onclick="modalTarifa()">+ Nueva tarifa</button>`);
-      } else {
-        const filas=ts.map(t=>`<tr><td><strong>${cpEscapar(t.nombre)}</strong></td><td class="muted">${t.codigo?cpEscapar(t.codigo):"—"}</td><td>${t.esDefecto?'<span class="pill ok">Por defecto</span>':''}</td><td class="num">${t.numeroLineas}</td><td>${t.activa?'<span class="pill ok">Activa</span>':'<span class="pill wait">Inactiva</span>'}</td>
-          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick='modalPreciosTarifa(${JSON.stringify(t).replace(/'/g,"&#39;")})'>Precios</button> <button class="btn small ghost" onclick='modalTarifa(${JSON.stringify(t).replace(/'/g,"&#39;")})'>Editar</button> <button class="btn small ghost" style="color:var(--neg)" onclick="borrarTarifa('${t.id}','${cpEscapar(t.nombre).replace(/'/g,'')}')">Borrar</button></td></tr>`).join("");
-        cuerpo=`<table><thead><tr><th>Tarifa</th><th>Código</th><th>Defecto</th><th class="num">Líneas</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
-      }
-      return panel("Tarifas / listas de precios",intro+cuerpo,`<button class="btn small" onclick="modalTarifa()">+ Nueva tarifa</button>`);
+      const boton=`<button class="btn small" onclick="modalTarifa()">+ Nueva tarifa</button>`;
+      if(!ts.length) return panel("Tarifas de venta",vacio("productos","Aún no hay tarifas","Todo se vende al precio de la ficha de cada artículo.",boton),"");
+      const hoy=new Date().toLocaleDateString("sv-SE");
+      const estado=t=>!t.activa?'<span class="pill neg">De baja</span>':(t.fechaInicio&&t.fechaInicio>hoy)?'<span class="pill wait">Aún no vale</span>':(t.fechaFin&&t.fechaFin<hoy)?'<span class="pill wait">Terminada</span>':"";
+      const dia=f=>f.slice(0,10).split("-").reverse().join("/");
+      const vale=t=>t.fechaInicio&&t.fechaFin?`${dia(t.fechaInicio)} – ${dia(t.fechaFin)}`:t.fechaInicio?`Desde ${dia(t.fechaInicio)}`:t.fechaFin?`Hasta ${dia(t.fechaFin)}`:"Siempre";
+      const filas=ts.map(t=>`<tr style="cursor:pointer" onclick="modalTarifa('${t.id}')"><td class="mono muted">${cpEscapar(t.codigo||"")}</td><td><strong>${cpEscapar(t.nombre)}</strong>${t.esDefecto?' <span class="pill ok">Por defecto</span>':''} ${estado(t)}</td><td class="muted">${vale(t)}</td><td class="muted">${cpEscapar(t.divisa)}, ${t.preciosConIva?"con IVA":"sin IVA"}</td><td class="num">${t.articulos||"—"}</td><td class="num">${t.familias||"—"}</td>
+          <td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="event.stopPropagation();modalTarifa('${t.id}','precios')">Precios</button> <button class="btn small ghost" onclick="event.stopPropagation();modalTarifa('${t.id}')">Abrir</button></td></tr>`).join("");
+      return panel("Tarifas de venta",`<table class="lista-limpia"><thead><tr><th>Código</th><th>Tarifa</th><th>Cuándo vale</th><th>Precios</th><th class="num">Artículos</th><th class="num">Familias</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,boton);
     }
-    function modalTarifa(t){
-      abrir(t?"Editar tarifa":"Nueva tarifa",`
-        <div class="grid2"><div><label>Nombre</label><input id="tf_nombre"/></div><div><label>Código</label><input id="tf_codigo"/></div></div>
-        <div class="grid2"><div><label>Vigencia desde</label><input id="tf_desde" type="date"/></div><div><label>Vigencia hasta</label><input id="tf_hasta" type="date"/></div></div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:500;cursor:pointer"><input id="tf_defecto" type="checkbox" style="width:auto"/> Tarifa por defecto (se aplica a los clientes sin tarifa)</label>
-        ${t?`<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:500;cursor:pointer"><input id="tf_activa" type="checkbox" style="width:auto" checked/> Activa</label>`:''}`,
-        async()=>{
-          const body={nombre:val("tf_nombre"),codigo:val("tf_codigo")||null,esDefecto:document.getElementById("tf_defecto").checked,fechaInicio:val("tf_desde")||null,fechaFin:val("tf_hasta")||null,activa:t?document.getElementById("tf_activa").checked:true};
-          await api("/tarifas"+(t?"/"+t.id:""),{method:t?"PUT":"POST",body:JSON.stringify(body)});
-          toast(t?"Tarifa actualizada.":"Tarifa creada.","ok"); vCfg("cfg_tarifas");
-        });
-      if(t){ rellenar({tf_nombre:t.nombre,tf_codigo:t.codigo,tf_desde:t.fechaInicio,tf_hasta:t.fechaFin}); document.getElementById("tf_defecto").checked=t.esDefecto; if(document.getElementById("tf_activa")) document.getElementById("tf_activa").checked=t.activa; }
-    }
-    async function borrarTarifa(id,nombre){ if(!confirm(`¿Borrar la tarifa «${nombre}» y todos sus precios?`))return; try{ await api("/tarifas/"+id,{method:"DELETE"}); toast("Tarifa borrada.","ok"); vCfg("cfg_tarifas"); }catch(e){ toast(e.message,"err"); } }
-    async function modalPreciosTarifa(t){
-      const prods=await api("/productos").catch(()=>[]);
-      abrir("Precios · "+cpEscapar(t.nombre),`
-        <div class="grid3" style="align-items:end;gap:8px">
-          <div><label>Producto</label><select id="tp_prod">${seVenden(prods).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("")}</select></div>
-          <div><label>Precio</label><input id="tp_precio" type="number" step="0.0001" min="0" value="0"/></div>
-          <div><label>Dto. %</label><input id="tp_desc" type="number" step="0.01" min="0" max="100" value="0"/></div>
-        </div>
-        <div style="margin-top:8px"><button class="btn small" onclick="fijarPrecioTarifa('${t.id}')">Añadir / actualizar precio</button></div>
-        <div id="tp_lineas" style="margin-top:16px"></div>`, null, true);
-      document.getElementById("modalOk").style.display="none";
-      recargarPreciosTarifa(t.id);
-    }
-    async function recargarPreciosTarifa(id){
-      const ls=await api(`/tarifas/${id}/precios`).catch(()=>[]);
-      const cont=document.getElementById("tp_lineas"); if(!cont)return;
-      if(!ls.length){ cont.innerHTML='<p class="muted">Aún no hay productos en esta tarifa.</p>'; return; }
-      cont.innerHTML=`<table><thead><tr><th>Producto</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">Neto</th><th></th></tr></thead><tbody>${ls.map(l=>`<tr><td>${cpEscapar(l.productoNombre)}</td><td class="num">${eurPrecio(l.precio)}</td><td class="num">${l.descuentoPorcentaje>0?l.descuentoPorcentaje+"%":"—"}</td><td class="num"><strong>${eurPrecio(l.precioNeto)}</strong></td><td class="right"><button class="btn small ghost" style="color:var(--neg)" onclick="quitarPrecioTarifa('${id}','${l.id}')">Quitar</button></td></tr>`).join("")}</tbody></table>`;
-    }
-    async function fijarPrecioTarifa(id){ const prod=val("tp_prod"); if(!prod){ toast("Elige un producto.","err"); return; } try{ await api(`/tarifas/${id}/precios`,{method:"PUT",body:JSON.stringify({productoId:prod,precio:Number(val("tp_precio")||0),descuentoPorcentaje:Number(val("tp_desc")||0)})}); toast("Precio fijado.","ok"); recargarPreciosTarifa(id); }catch(e){ toast(e.message,"err"); } }
-    async function quitarPrecioTarifa(id,precioId){ try{ await api(`/tarifas/precios/${precioId}`,{method:"DELETE"}); recargarPreciosTarifa(id); }catch(e){ toast(e.message,"err"); } }
+    function modalTarifa(id, pestana){ abrirFichaReact("tarifa", id||null, pestana?{pestana}:null); }
     // Zonas / rutas de reparto: la ficha (días, transportista, instrucciones y clientes de la ruta) es la de React.
     const DIAS_REP=["","L","M","X","J","V","S","D"];
     async function panelZonasRepartoHtml(){
@@ -6892,7 +6858,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="familia"?"Ficha de la familia":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6916,7 +6882,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="tarifa"){ if(vista==="cfg_tarifas") vCfg("cfg_tarifas"); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

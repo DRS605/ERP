@@ -2769,3 +2769,67 @@ button.enlace {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 6px 14px;
 }
+
+/* ----------------------------------------------------------- Tarifas de venta (A6) */
+.buscador-articulo {
+  position: relative;
+}
+.buscador-articulo ul {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% + 2px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.buscador-articulo li {
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.buscador-articulo li[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.buscador-articulo li.nada {
+  color: var(--muted);
+  cursor: default;
+}
+.elegido {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+/* Un número con su símbolo detrás (€, %), que cambia según cómo se ponga el precio. */
+.con-simbolo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tabla-precios-proveedor select {
+  min-width: 9.5em;
+}
+.fecha-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.fecha-filtro input {
+  width: auto;
+}
+/* Precio de una línea con sus avisos debajo (tramos, oferta, próximo cambio): cada uno en su renglón, sin partirse. */
+.celda-precio {
+  white-space: nowrap;
+}
