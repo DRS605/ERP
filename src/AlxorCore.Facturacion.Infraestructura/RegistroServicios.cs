@@ -108,6 +108,9 @@ public static class RegistroServicios
         servicios.AddScoped<AnularCartaPorte>();
         servicios.AddScoped<ListarCartasPorte>();
         servicios.AddScoped<ObtenerCartaPorte>();
+        servicios.AddScoped<FicherosDeca>();
+        servicios.AddScoped<EmitirDeca>();
+        servicios.AddScoped<DescargarDeca>();
 
         // Liquidaciones de comisiones de comerciales y agentes (la factura del agente es un gasto).
         servicios.AddScoped<RepositorioLiquidacionesComisiones>();

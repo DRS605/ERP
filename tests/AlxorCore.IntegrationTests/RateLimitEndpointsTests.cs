@@ -19,6 +19,7 @@ public sealed class FabricaApiRateLimit : FabricaApiPruebas
             cfg.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Seguridad:RateLimitPeticiones"] = "3",
+                ["Seguridad:RateLimitDescargas"] = "5",
                 ["Seguridad:RateLimitVentanaSegundos"] = "60",
             }));
     }
@@ -46,5 +47,19 @@ public sealed class RateLimitEndpointsTests : IClassFixture<FabricaApiRateLimit>
         }
 
         Assert.Contains(HttpStatusCode.TooManyRequests, codigos);
+    }
+
+    [Fact]
+    public async Task Las_descargas_de_DeCA_sin_identificarse_tienen_su_propio_cupo()
+    {
+        var cli = _fabrica.CreateClient();
+
+        var codigos = new List<HttpStatusCode>();
+        for (var i = 0; i < 7; i++)
+        {
+            codigos.Add((await cli.GetAsync(new Uri("/deca/prueba", UriKind.Relative))).StatusCode);
+        }
+
+        Assert.Equal(Enumerable.Repeat(HttpStatusCode.OK, 5).Concat(Enumerable.Repeat(HttpStatusCode.TooManyRequests, 2)), codigos);
     }
 }

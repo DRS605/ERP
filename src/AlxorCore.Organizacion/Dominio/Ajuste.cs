@@ -12,6 +12,9 @@ public enum TipoAjuste
     Entero,
     Numero,
     Booleano,
+
+    /// <summary>Una dirección https:// a la que se llega desde internet.</summary>
+    DireccionWeb,
 }
 
 /// <summary>
@@ -36,6 +39,7 @@ public static class CatalogoAjustes
     public const string VentasIvaDefecto = "ventas.iva_defecto";
     public const string ComprasPrecioProveedorAlRecibir = "compras.precio_proveedor_al_recibir";
     public const string ComprasCosteFichaAlRecibir = "compras.coste_ficha_al_recibir";
+    public const string TransporteDireccionDeca = "transporte.direccion_deca";
     public const string UnidadMedidaGeneral = "general.unidad_medida";
     public const string CorreoRemitenteNombre = "correo.remitente_nombre";
     public const string CorreoResponderA = "correo.responder_a";
@@ -52,10 +56,14 @@ public static class CatalogoAjustes
         new DefinicionAjuste(VentasIvaDefecto, "Ventas", TipoAjuste.Texto, "IVA21", "Código de IVA por defecto en las líneas de venta sin IVA ni artículo (p. ej. IVA21, IVA10, IVA4)."),
         new DefinicionAjuste(ComprasPrecioProveedorAlRecibir, "Compras", TipoAjuste.Booleano, "true", "Al recibir mercancía, un precio distinto al del proveedor en el pedido pasa a ser su precio en la ficha del artículo (se puede cambiar en cada recepción)."),
         new DefinicionAjuste(ComprasCosteFichaAlRecibir, "Compras", TipoAjuste.Booleano, "false", "Al recibir mercancía del proveedor habitual, lo que ha costado pasa a ser el precio de compra de la ficha del artículo."),
+        new DefinicionAjuste(TransporteDireccionDeca, "Transporte", TipoAjuste.DireccionWeb, "", "Dirección de internet de este ERP (https://…) desde la que un agente o el conductor descarga el DeCA al leer su código QR. Los ya emitidos se quedan con la que tenían."),
         new DefinicionAjuste(CorreoRemitenteNombre, "Correo", TipoAjuste.Texto, "", "Nombre mostrado como remitente en los correos (si se deja vacío, el del servidor)."),
         new DefinicionAjuste(CorreoResponderA, "Correo", TipoAjuste.Texto, "", "Dirección de «responder a» en los correos enviados."),
         new DefinicionAjuste(CorreoFirma, "Correo", TipoAjuste.Texto, "", "Firma que se añade al pie del cuerpo de los correos."),
     };
+
+    /// <summary>Con la ruta del documento detrás ha de caber en un código QR que se lea bien.</summary>
+    private const int LongitudMaximaDireccion = 150;
 
     private static readonly Dictionary<string, DefinicionAjuste> PorClave =
         Definiciones.ToDictionary(d => d.Clave, StringComparer.Ordinal);
@@ -79,6 +87,8 @@ public static class CatalogoAjustes
             case TipoAjuste.Numero:
                 return decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)
                     ? d.ToString(CultureInfo.InvariantCulture) : null;
+            case TipoAjuste.DireccionWeb:
+                return v.Length == 0 ? v : DireccionPublica(v);
             case TipoAjuste.Booleano:
                 if (bool.TryParse(v, out var b))
                 {
@@ -89,6 +99,34 @@ public static class CatalogoAjustes
             default:
                 return null;
         }
+    }
+
+    /// <summary>Por qué no vale un valor.</summary>
+    public static string MotivoNoValido(DefinicionAjuste definicion)
+    {
+        ArgumentNullException.ThrowIfNull(definicion);
+        return definicion.Tipo == TipoAjuste.DireccionWeb
+            ? "La dirección ha de ser de internet y empezar por https://, como https://erp.miempresa.es (no vale localhost ni una dirección de la red local)."
+            : $"El valor no es válido para un ajuste de tipo {definicion.Tipo}.";
+    }
+
+    // Sin barra final. Null si no se llega a ella desde fuera: sin cifrar, de este equipo, de la red local o con algo más que la dirección.
+    private static string? DireccionPublica(string texto)
+    {
+        if (texto.Length > LongitudMaximaDireccion || !Uri.TryCreate(texto, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
+            || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.IsLoopback)
+        {
+            return null;
+        }
+
+        var valida = uri.HostNameType switch
+        {
+            UriHostNameType.Dns => uri.Host.Contains('.', StringComparison.Ordinal) && !uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase),
+            UriHostNameType.IPv4 => System.Net.IPAddress.Parse(uri.Host).GetAddressBytes() is var b
+                && !(b[0] is 0 or 10 or 127 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)),
+            _ => false,
+        };
+        return valida ? uri.GetLeftPart(UriPartial.Path).TrimEnd('/') : null;
     }
 }
 
@@ -143,7 +181,7 @@ public sealed class Ajuste : RaizAgregadoGrupo<Guid>
         var normalizado = CatalogoAjustes.Normalizar(definicion, valor);
         if (normalizado is null)
         {
-            return Resultado.Fallo<Ajuste>(Error.Validacion("ajuste.valor_invalido", $"El valor no es válido para un ajuste de tipo {definicion.Tipo}."));
+            return Resultado.Fallo<Ajuste>(Error.Validacion("ajuste.valor_invalido", CatalogoAjustes.MotivoNoValido(definicion)));
         }
 
         return Resultado.Ok(new Ajuste(Guid.NewGuid(), grupoId, empresaId, definicion.Clave, normalizado, reloj.AhoraUtc));
@@ -163,7 +201,7 @@ public sealed class Ajuste : RaizAgregadoGrupo<Guid>
         var normalizado = CatalogoAjustes.Normalizar(definicion, valor);
         if (normalizado is null)
         {
-            return Resultado.Fallo(Error.Validacion("ajuste.valor_invalido", $"El valor no es válido para un ajuste de tipo {definicion.Tipo}."));
+            return Resultado.Fallo(Error.Validacion("ajuste.valor_invalido", CatalogoAjustes.MotivoNoValido(definicion)));
         }
 
         Valor = normalizado;

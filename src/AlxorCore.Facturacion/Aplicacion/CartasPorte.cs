@@ -24,6 +24,8 @@ public sealed record LineaCartaPorteComando(string? Descripcion, int Bultos, dec
 /// la empresa; un destino vacío, la dirección de envío del cliente (o su domicilio). Al crearla con un albarán, lo que no se
 /// indica sale de él (<see cref="CartaDesdeAlbaran"/>).
 /// </summary>
+/// <param name="ExencionDeca">Al crearla, sin indicarlo: internacional si se entrega fuera de España y, si no, necesita documento de control.</param>
+/// <param name="MotivoCambio">Por qué cambia una carta que ya tiene emitido su DeCA: queda escrito en él.</param>
 public sealed record CrearCartaPorteComando(
     IReadOnlyList<LineaCartaPorteComando> Lineas,
     string? Serie = null,
@@ -53,7 +55,10 @@ public sealed record CrearCartaPorteComando(
     PortesFactura? Portes = null,
     string? Temperatura = null,
     string? Observaciones = null,
-    Guid? AlbaranId = null);
+    Guid? AlbaranId = null,
+    string? AutorizacionEspecial = null,
+    ExencionDeca? ExencionDeca = null,
+    string? MotivoCambio = null);
 
 /// <summary>Motivo para anular una carta de porte.</summary>
 public sealed record AnularCartaPorteComando(string? Motivo);
@@ -64,9 +69,28 @@ public sealed record LineaCartaPorteDto(string Descripcion, int Bultos, decimal 
     public static LineaCartaPorteDto Desde(LineaCartaPorte l) => new(l.Descripcion, l.Bultos, l.PesoKg, l.Lote, l.Embalaje, l.ProductoId, l.Cantidad, l.Unidad, l.VolumenM3, l.Adr);
 }
 
+/// <summary>Un dato que cambió con el DeCA ya emitido.</summary>
+/// <param name="Version">El fichero en el que sale por primera vez: el emitido es el 1.</param>
+/// <param name="Antes">Lo que ya no vale. Null = no estaba.</param>
+/// <param name="Ahora">Null = se quita.</param>
+public sealed record CambioDecaDto(int Version, DateTimeOffset Momento, string Motivo, string Dato, string? Antes, string? Ahora);
+
+/// <summary>El documento electrónico de control administrativo (DeCA) emitido.</summary>
+/// <param name="Url">La de su código QR: descarga el PDF sin identificarse.</param>
+/// <param name="ModificadoEn">Null = sigue como se emitió.</param>
+/// <param name="Version">Cuántos ficheros tiene, contando el emitido.</param>
+/// <param name="DescargaHasta">Último día en que se puede descargar.</param>
+public sealed record DecaDto(string Url, DateTimeOffset EmitidoEn, DateTimeOffset? ModificadoEn, int Version, DateOnly DescargaHasta, IReadOnlyList<CambioDecaDto> Cambios)
+{
+    public static DecaDto? Desde(CartaPorte c) => c.DecaEmitidoEn is not { } emitido ? null
+        : new DecaDto(c.DecaUrl!, emitido, c.DecaModificadoEn, c.DecaVersion, c.DescargaDecaHasta!.Value,
+            c.CambiosDeca.Select(x => new CambioDecaDto(x.Version, x.Momento, x.Motivo, x.Dato, x.Antes, x.Ahora)).ToList());
+}
+
 /// <summary>Vista completa de una carta de porte.</summary>
 /// <param name="TotalVolumenM3">Null = no se sabe de ninguna línea.</param>
 /// <param name="Adr">Lo que lleva de mercancía peligrosa. Null = nada.</param>
+/// <param name="Deca">Null = no se ha emitido.</param>
 public sealed record CartaPorteDto(
     Guid Id, string NumeroCompleto, string? Serie, DateOnly FechaExpedicion, EstadoCartaPorte Estado, string? MotivoAnulacion, DateTimeOffset? AnuladaEn,
     string RemitenteNombre, string? RemitenteNif, string? RemitenteDomicilio,
@@ -77,6 +101,7 @@ public sealed record CartaPorteDto(
     string? ConductorNombre, string? ConductorDocumento, DateOnly? ConductorAdrHasta,
     string LugarOrigen, string LugarDestino, DateOnly? FechaCarga, DateOnly? FechaEntrega, PortesFactura Portes, string? Temperatura,
     string? Observaciones, Guid? AlbaranId, string? AlbaranNumero, int TotalBultos, decimal TotalPesoKg, decimal? TotalVolumenM3, ResumenAdrCarta? Adr, IReadOnlyList<string> DatosPendientes,
+    string? AutorizacionEspecial, ExencionDeca ExencionDeca, EstadoDeca EstadoDeca, DecaDto? Deca,
     DateTimeOffset CreadoEn, DateTimeOffset ActualizadoEn, IReadOnlyList<LineaCartaPorteDto> Lineas)
 {
     public static CartaPorteDto Desde(CartaPorte c) => new(
@@ -88,6 +113,7 @@ public sealed record CartaPorteDto(
         c.ConductorNombre, c.ConductorDocumento, c.ConductorAdrHasta,
         c.LugarOrigen, c.LugarDestino, c.FechaCarga, c.FechaEntrega, c.Portes, c.Temperatura,
         c.Observaciones, c.AlbaranId, c.AlbaranNumero, c.TotalBultos, c.TotalPesoKg, c.TotalVolumenM3, c.Adr, c.DatosPendientes,
+        c.AutorizacionEspecial, c.ExencionDeca, c.EstadoDeca, DecaDto.Desde(c),
         c.CreadoEn, c.ActualizadoEn, c.Lineas.Select(LineaCartaPorteDto.Desde).ToList());
 }
 
@@ -95,12 +121,12 @@ public sealed record CartaPorteDto(
 public sealed record CartaPorteResumen(
     Guid Id, string NumeroCompleto, DateOnly FechaExpedicion, EstadoCartaPorte Estado, string DestinatarioNombre, string LugarDestino,
     ModalidadTransporte Modalidad, string? TransportistaNombre, string? Matricula, string? MatriculaRemolque, string? ConductorNombre,
-    DateOnly? FechaCarga, int TotalBultos, decimal TotalPesoKg, int DatosPendientes, string? AlbaranNumero, bool LlevaAdr)
+    DateOnly? FechaCarga, int TotalBultos, decimal TotalPesoKg, int DatosPendientes, string? AlbaranNumero, bool LlevaAdr, EstadoDeca EstadoDeca)
 {
     public static CartaPorteResumen Desde(CartaPorte c) => new(
         c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado, c.DestinatarioNombre, c.LugarDestino, c.Modalidad, c.TransportistaNombre,
         c.Matricula, c.MatriculaRemolque, c.ConductorNombre, c.FechaCarga, c.TotalBultos, c.TotalPesoKg, c.DatosPendientes.Count,
-        c.AlbaranNumero, c.Lineas.Any(l => l.AdrRegimen is not null and not RegimenAdr.Exento));
+        c.AlbaranNumero, c.Lineas.Any(l => l.AdrRegimen is not null and not RegimenAdr.Exento), c.EstadoDeca);
 }
 
 /// <summary>Repositorio de cartas de porte (escritura y numeración).</summary>
@@ -113,6 +139,9 @@ public interface IRepositorioCartasPorte
 
     /// <summary>Siguiente número correlativo para la empresa/serie/ejercicio (máximo actual + 1).</summary>
     Task<int> SiguienteNumeroAsync(Guid empresaId, string? serie, int ejercicio, CancellationToken ct = default);
+
+    /// <summary>Guarda un fichero del DeCA junto con el cambio que lo produce.</summary>
+    void Agregar(FicheroDeca fichero);
 }
 
 /// <summary>Consultas de lectura de cartas de porte.</summary>
@@ -127,6 +156,12 @@ public interface IConsultaCartasPorte
 
     /// <summary>Los albaranes desde esa fecha que no tienen ninguna carta emitida, del más reciente al más antiguo.</summary>
     Task<IReadOnlyList<AlbaranSinCarta>> AlbaranesSinCartaAsync(Guid empresaId, DateOnly desde, CancellationToken ct = default);
+
+    /// <summary>Un fichero del DeCA de una carta: el que se pida o, sin decirlo, el último.</summary>
+    Task<byte[]?> FicheroDecaAsync(Guid cartaPorteId, int? version = null, CancellationToken ct = default);
+
+    /// <summary>La carta cuyo DeCA se descarga con esa clave.</summary>
+    Task<CartaPorteDto?> PorClaveDecaAsync(string clave, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -176,6 +211,7 @@ public sealed class ResolutorCartaPorte
         }
 
         string? envio = null;
+        IReadOnlyList<string> paises = [];
         if (clienteId is { } idCliente && (alta || idCliente != actual!.DestinatarioClienteId))
         {
             cliente = await _clientes.ObtenerAsync(idCliente, ct).ConfigureAwait(false);
@@ -187,7 +223,7 @@ public sealed class ResolutorCartaPorte
             destinatarioNombre = cliente.Nombre;
             destinatarioNif = cliente.NifFiscal;
             destinatarioDomicilio = Domicilio(cliente.Calle, cliente.CodigoPostal, cliente.Poblacion, cliente.Provincia, cliente.Pais);
-            envio = await DireccionEnvioAsync(cliente, ct).ConfigureAwait(false);
+            (envio, paises) = await DireccionEnvioAsync(cliente, ct).ConfigureAwait(false);
         }
 
         var origen = string.IsNullOrWhiteSpace(c.LugarOrigen) ? domicilioEmpresa : c.LugarOrigen;
@@ -204,6 +240,8 @@ public sealed class ResolutorCartaPorte
             Portes = portes,
             Temperatura = c.Temperatura,
             Observaciones = c.Observaciones,
+            AutorizacionEspecial = c.AutorizacionEspecial,
+            ExencionDeca = c.ExencionDeca ?? actual?.ExencionDeca ?? (paises.Any(p => destino?.TrimEnd().EndsWith($", {p}", StringComparison.Ordinal) == true) ? ExencionDeca.Internacional : ExencionDeca.Ninguna),
             AlbaranId = c.AlbaranId is { } a && a != Guid.Empty ? a : null,
         };
 
@@ -364,21 +402,15 @@ public sealed class ResolutorCartaPorte
         return texto.Length == 0 ? null : texto;
     }
 
-    // Dirección de envío del cliente (la predeterminada si tiene varias), en una línea; null si no tiene.
-    private async Task<string?> DireccionEnvioAsync(ClienteDto cliente, CancellationToken ct)
+    // Dirección de envío del cliente (la predeterminada si tiene varias), en una línea (null si no tiene), y los países
+    // extranjeros de sus direcciones, tal como las escribe Domicilio.
+    private async Task<(string? Envio, IReadOnlyList<string> Paises)> DireccionEnvioAsync(ClienteDto cliente, CancellationToken ct)
     {
-        if (cliente.SujetoId is not { } sujetoId)
-        {
-            return null;
-        }
-
-        var envio = (await _contactabilidad.DireccionesAsync(sujetoId, ct).ConfigureAwait(false))
-            .Where(d => d.Uso == UsoDireccion.Envio)
-            .OrderByDescending(d => d.Predeterminada)
-            .FirstOrDefault();
-        return envio is null
-            ? null
-            : Domicilio(envio.Direccion.Calle, envio.Direccion.CodigoPostal, envio.Direccion.Poblacion, envio.Direccion.Provincia, envio.Direccion.Pais);
+        var direcciones = cliente.SujetoId is { } sujetoId ? await _contactabilidad.DireccionesAsync(sujetoId, ct).ConfigureAwait(false) : [];
+        var envio = direcciones.Where(d => d.Uso == UsoDireccion.Envio).OrderByDescending(d => d.Predeterminada).FirstOrDefault()?.Direccion;
+        var paises = direcciones.Select(d => d.Direccion.Pais).Append(cliente.Pais).Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p!.Trim().ToUpperInvariant()).Where(p => p != "ES").Distinct().ToList();
+        return (envio is null ? null : Domicilio(envio.Calle, envio.CodigoPostal, envio.Poblacion, envio.Provincia, envio.Pais), paises);
     }
 
     private sealed record VehiculoElegido(string? Matricula, string? Descripcion, bool Tractora);
@@ -520,21 +552,26 @@ public sealed class CrearCartaPorte
     }
 }
 
-/// <summary>Caso de uso: corregir una carta de porte emitida (el número, el ejercicio y el cargador se conservan).</summary>
+/// <summary>
+/// Caso de uso: corregir una carta de porte emitida (el número, el ejercicio y el cargador se conservan). Con el DeCA ya
+/// emitido hace falta un motivo si cambia algo de lo que se lee en él, y se genera otro fichero con la misma dirección.
+/// </summary>
 public sealed class ActualizarCartaPorte
 {
     private readonly IRepositorioCartasPorte _cartas;
     private readonly IConsultaEmpresas _empresas;
     private readonly ResolutorCartaPorte _resolutor;
+    private readonly FicherosDeca _ficheros;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, ResolutorCartaPorte resolutor,
+    public ActualizarCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, ResolutorCartaPorte resolutor, FicherosDeca ficheros,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
     {
         _cartas = cartas;
         _empresas = empresas;
         _resolutor = resolutor;
+        _ficheros = ficheros;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -566,7 +603,13 @@ public sealed class ActualizarCartaPorte
         }
 
         carta.CompletarCargador(empresa.Nif, ResolutorCartaPorte.Domicilio(empresa.Calle, empresa.CodigoPostal, empresa.Poblacion, empresa.Provincia, empresa.Pais));
-        var r = carta.Actualizar(datos.Valor, _reloj);
+        var version = carta.DecaVersion;
+        var r = carta.Actualizar(datos.Valor, _reloj, comando.MotivoCambio);
+        if (r.EsCorrecto && carta.DecaVersion > version)
+        {
+            r = _ficheros.Generar(carta, empresa);
+        }
+
         if (r.EsFallo)
         {
             return Resultado.Fallo<CartaPorteDto>(r.Error);
@@ -577,16 +620,23 @@ public sealed class ActualizarCartaPorte
     }
 }
 
-/// <summary>Caso de uso: anular una carta de porte (conserva su número; deja de valer y ya no se puede corregir).</summary>
+/// <summary>
+/// Caso de uso: anular una carta de porte (conserva su número; deja de valer y ya no se puede corregir). Si tenía DeCA, su
+/// dirección pasa a descargarlo anulado.
+/// </summary>
 public sealed class AnularCartaPorte
 {
     private readonly IRepositorioCartasPorte _cartas;
+    private readonly IConsultaEmpresas _empresas;
+    private readonly FicherosDeca _ficheros;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public AnularCartaPorte(IRepositorioCartasPorte cartas, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
+    public AnularCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, FicherosDeca ficheros, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
     {
         _cartas = cartas;
+        _empresas = empresas;
+        _ficheros = ficheros;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -601,6 +651,12 @@ public sealed class AnularCartaPorte
         }
 
         var r = carta.Anular(comando.Motivo, _reloj);
+        if (r.EsCorrecto && carta.DecaVersion > 0)
+        {
+            var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+            r = empresa is null ? Resultado.Fallo(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe.")) : _ficheros.Generar(carta, empresa);
+        }
+
         if (r.EsFallo)
         {
             return Resultado.Fallo<CartaPorteDto>(r.Error);

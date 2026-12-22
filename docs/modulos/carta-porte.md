@@ -1,7 +1,7 @@
 # Carta de porte
 
 El documento completo (documento de control, transportista, vehículo, semirremolque y conductor de la ficha del
-transportista, carta desde un albarán, bultos, volumen y mercancías peligrosas, datos pendientes, corrección, anulación, PDF y pantalla) está en
+transportista, carta desde un albarán, bultos, volumen y mercancías peligrosas, datos pendientes, DeCA, corrección, anulación, PDF y pantalla) está en
 [`docs/carta-de-porte.md`](../carta-de-porte.md).
 
 ## Lote / trazabilidad de la mercancía expedida (ampliación agro)

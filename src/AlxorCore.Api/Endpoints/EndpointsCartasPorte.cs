@@ -51,15 +51,82 @@ public static class EndpointsCartasPorte
             .RequierePermiso(Permisos.FacturaCrear);
 
         g.MapPut("/{id:guid}", ActualizarAsync)
-            .WithSummary("Corrige una carta de porte emitida (actualización parcial: lo que no se envía se conserva).")
+            .WithSummary("Corrige una carta de porte emitida (actualización parcial: lo que no se envía se conserva). Con el DeCA emitido, un cambio en lo que se lee en él necesita motivoCambio.")
             .RequierePermiso(Permisos.FacturaCrear);
 
         g.MapPost("/{id:guid}/anular", AnularAsync)
             .WithSummary("Anula una carta de porte con su motivo (conserva el número).")
             .RequierePermiso(Permisos.FacturaCrear);
 
+        g.MapPost("/{id:guid}/deca", EmitirDecaAsync)
+            .WithSummary("Emite el documento electrónico de control administrativo (DeCA) de la carta: su PDF con el código QR y la dirección para descargarlo.")
+            .RequierePermiso(Permisos.FacturaCrear);
+
+        g.MapGet("/{id:guid}/deca/{version:int}", VersionDecaAsync)
+            .WithSummary("Uno de los ficheros del DeCA: el 1 es el emitido y los demás, uno por cada modificación.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        g.MapGet("/{id:guid}/deca/qr", QrDecaAsync)
+            .WithSummary("El código QR del DeCA en una imagen PNG.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        g.MapPost("/{id:guid}/deca/enviar", EnviarDecaAsync)
+            .WithSummary("Envía el DeCA por correo. Sin email, al de la ficha del transportista.")
+            .RequierePermiso(Permisos.FacturaCrear);
+
+        // Sin identificarse: quien lee el código QR descarga el PDF directamente (apartado tercero de la Resolución de 5 de junio de 2026).
+        var publico = rutas.MapGroup(DireccionDeca.Ruta).WithTags("DeCA").AllowAnonymous().RequireRateLimiting(OpcionesSeguridad.PoliticaDescargas);
+        string[] lectura = [HttpMethods.Get, HttpMethods.Head];
+        publico.MapMethods("/{empresa}/{clave}", lectura, DescargarDecaAsync)
+            .WithSummary("Descarga un DeCA con la dirección de su código QR.");
+        publico.MapMethods("/prueba", lectura, (IGeneradorDeca generador) => Results.File(generador.Prueba(), "application/pdf", "prueba-DeCA.pdf"))
+            .WithSummary("Un PDF de prueba, para comprobar que se llega a la dirección de descarga desde internet.");
+
         return rutas;
     }
+
+    private static async Task<IResult> EmitirDecaAsync(Guid id, IContextoEmpresa contexto, EmitirDeca caso, CancellationToken ct) =>
+        contexto.EmpresaId is { } empresaId
+            ? (await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false)).AOk()
+            : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+
+    private static async Task<IResult> VersionDecaAsync(Guid id, int version, DescargarDeca caso, CancellationToken ct) =>
+        Fichero(await caso.VersionAsync(id, version, ct).ConfigureAwait(false));
+
+    private static async Task<IResult> QrDecaAsync(Guid id, ObtenerCartaPorte obtener, IGeneradorDeca generador, CancellationToken ct)
+    {
+        var r = await obtener.EjecutarAsync(id, ct).ConfigureAwait(false);
+        return r.EsFallo ? ResultadosHttp.AProblema(r.Error)
+            : r.Valor.Deca is not { } deca ? ResultadosHttp.AProblema(Error.NoEncontrado("deca.no_encontrado", "Este DeCA no se ha emitido."))
+            : Results.File(generador.CodigoQr(deca.Url), "image/png", $"QR-{Path.ChangeExtension(DescargarDeca.Nombre(r.Valor), ".png")}");
+    }
+
+    private static async Task<IResult> EnviarDecaAsync(Guid id, EnviarDocumentoPeticion? peticion, IContextoEmpresa contexto, EnviarDecaPorEmail caso, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is not { } empresaId)
+        {
+            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        }
+
+        var r = await caso.EjecutarAsync(empresaId, id, peticion?.Email, ct).ConfigureAwait(false);
+        return r.EsFallo ? ResultadosHttp.AProblema(r.Error) : Results.Ok(new { enviadoA = r.Valor });
+    }
+
+    private static async Task<IResult> DescargarDecaAsync(string empresa, string clave, HttpContext http, DescargarDeca caso, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers["X-Robots-Tag"] = "noindex";
+        if (DireccionDeca.Empresa(empresa) is not { } empresaId)
+        {
+            return ResultadosHttp.AProblema(DescargarDeca.NoSePuede());
+        }
+
+        await http.RequestServices.FijarEmpresaAsync(empresaId, ct).ConfigureAwait(false);
+        return Fichero(await caso.PublicaAsync(clave, ct).ConfigureAwait(false));
+    }
+
+    private static IResult Fichero(Resultado<DescargaDeca> r) =>
+        r.EsCorrecto ? Results.File(r.Valor.Contenido, "application/pdf", r.Valor.Nombre) : ResultadosHttp.AProblema(r.Error);
 
     private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ListarCartasPorte caso, CancellationToken ct)
     {

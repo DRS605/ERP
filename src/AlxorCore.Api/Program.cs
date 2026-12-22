@@ -144,7 +144,10 @@ builder.Services.Configure<AlxorCore.Api.Comun.OpcionesSeguridad>(
 builder.Services.AddRateLimiter(opciones =>
 {
     opciones.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    opciones.AddPolicy(AlxorCore.Api.Comun.OpcionesSeguridad.PoliticaAuth, contexto =>
+    opciones.AddPolicy(AlxorCore.Api.Comun.OpcionesSeguridad.PoliticaAuth, contexto => PorIp(contexto, seg => seg.RateLimitPeticiones));
+    opciones.AddPolicy(AlxorCore.Api.Comun.OpcionesSeguridad.PoliticaDescargas, contexto => PorIp(contexto, seg => seg.RateLimitDescargas));
+
+    static System.Threading.RateLimiting.RateLimitPartition<string> PorIp(HttpContext contexto, Func<AlxorCore.Api.Comun.OpcionesSeguridad, int> cupo)
     {
         // El cupo se lee de la configuración (IOptions) en cada petición, no al arrancar.
         var seg = contexto.RequestServices
@@ -154,11 +157,11 @@ builder.Services.AddRateLimiter(opciones =>
         return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(clave, _ =>
             new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
-                PermitLimit = seg.RateLimitPeticiones,
+                PermitLimit = cupo(seg),
                 Window = TimeSpan.FromSeconds(seg.RateLimitVentanaSegundos),
                 QueueLimit = 0,
             });
-    });
+    }
 });
 
 // --- Operación: health checks (liveness/readiness) ---

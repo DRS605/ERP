@@ -9,11 +9,20 @@ import { descargarCarta, type CartaPorte, type CartaPorteResumen } from "../lib/
 import { FichaCartaPorte } from "./FichaCartaPorte";
 import { AlbaranesSinCarta } from "../components/AlbaranesSinCarta";
 
-type Filtro = "todas" | "pendientes" | "anuladas";
+type Filtro = "todas" | "pendientes" | "deca" | "anuladas";
+
+/** Lo que se dice del documento de control de cada carta. */
+const control = (c: CartaPorteResumen) =>
+  c.estado === "Anulada" ? "Anulada"
+    : c.estadoDeca === "Emitido" ? "DeCA emitido"
+      : c.datosPendientes ? "Con datos pendientes"
+        : c.estadoDeca === "Pendiente" ? "Sin DeCA"
+          : "Completo";
 
 const FILTROS: { valor: Filtro; nombre: string; cumple: (c: CartaPorteResumen) => boolean }[] = [
   { valor: "todas", nombre: "Todas", cumple: () => true },
   { valor: "pendientes", nombre: "Con datos pendientes", cumple: (c) => c.estado === "Emitida" && c.datosPendientes > 0 },
+  { valor: "deca", nombre: "Sin DeCA", cumple: (c) => c.estadoDeca === "Pendiente" },
   { valor: "anuladas", nombre: "Anuladas", cumple: (c) => c.estado === "Anulada" },
 ];
 
@@ -23,7 +32,7 @@ const matriculas = (c: CartaPorteResumen) => [c.matricula, c.matriculaRemolque].
 
 /**
  * Cartas de porte (documento de control del transporte): número, fechas, destinatario y destino, transportista,
- * matrículas, bultos y peso, y si al documento de control le falta algún dato para circular.
+ * matrículas, bultos y peso, y si al documento de control le falta algún dato para circular o emitirlo (DeCA).
  */
 export function CartasPorte() {
   const toast = useToast();
@@ -104,15 +113,13 @@ export function CartasPorte() {
       clave: "control",
       titulo: "Control",
       filtro: "opciones",
-      valor: (c) => (c.estado === "Anulada" ? "Anulada" : c.datosPendientes ? "Con datos pendientes" : "Completo"),
-      render: (c) =>
-        c.estado === "Anulada" ? (
-          "—"
-        ) : c.datosPendientes ? (
-          <span className="pill warn">Faltan {c.datosPendientes}</span>
-        ) : (
-          <span className="pill ok">Completo</span>
-        ),
+      valor: control,
+      render: (c) => {
+        const como = control(c);
+        if (como === "Anulada") return "—";
+        if (como === "Con datos pendientes") return <span className="pill warn">Faltan {c.datosPendientes}</span>;
+        return <span className={`pill ${como === "Sin DeCA" ? "warn" : "ok"}`}>{como}</span>;
+      },
     },
     {
       clave: "pdf",
@@ -153,18 +160,20 @@ export function CartasPorte() {
           <div className="cabecera-lista">
             <h1>Cartas de porte</h1>
             <div className="acciones-lista">
-              <div className="segmentado" role="group" aria-label="Estado de la carta de porte">
-                {FILTROS.map((f) => (
-                  <button key={f.valor} type="button" className={filtro === f.valor ? "activo" : ""} aria-pressed={filtro === f.valor} onClick={() => setFiltro(f.valor)}>
-                    {f.nombre} <span className="cuenta">{cuantas(f)}</span>
-                  </button>
-                ))}
-              </div>
-              <input className="buscador" type="search" aria-label="Buscar cartas de porte" placeholder="Buscar" value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)} />
               <button className="btn small secondary" onClick={() => setEligiendo(true)}>Desde un albarán</button>
               <button className="btn small" onClick={() => abrir(null)}>+ Nueva carta de porte</button>
             </div>
+          </div>
+          <div className="acciones-lista filtros-lista">
+            <div className="segmentado" role="group" aria-label="Estado de la carta de porte">
+              {FILTROS.map((f) => (
+                <button key={f.valor} type="button" className={filtro === f.valor ? "activo" : ""} aria-pressed={filtro === f.valor} onClick={() => setFiltro(f.valor)}>
+                  {f.nombre} <span className="cuenta">{cuantas(f)}</span>
+                </button>
+              ))}
+            </div>
+            <input className="buscador" type="search" aria-label="Buscar cartas de porte" placeholder="Buscar" value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)} />
           </div>
 
           {eligiendo && (

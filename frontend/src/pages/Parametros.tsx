@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { fecha } from "../lib/format";
+import { useConsulta } from "../lib/ruta";
 
 interface Codificacion { entidad: string; longitud: number; prefijo: string; }
 interface Ajuste { clave: string; seccion: string; tipo: string; descripcion: string; valorPorDefecto: string; valorGrupo: string | null; valorEmpresa: string | null; valorEfectivo: string; }
@@ -11,6 +12,7 @@ const seccionEstilo = { background: "var(--surface)", border: "1px solid var(--l
 
 export function Parametros() {
   const toast = useToast();
+  const ver = useConsulta().get("ver");
   const [tab, setTab] = useState<"codificacion" | "ajustes" | "bloqueos">("codificacion");
   const [cod, setCod] = useState<Codificacion[]>([]);
   const [ajustes, setAjustes] = useState<Ajuste[]>([]);
@@ -23,6 +25,10 @@ export function Parametros() {
     api.get<Bloqueo[]>("/parametros/bloqueos").then(setBloqueos).catch(() => setBloqueos([]));
   }, []);
   useEffect(cargar, [cargar]);
+  // Desde otra pantalla se llega al apartado que hay que rellenar (?ver=ajustes).
+  useEffect(() => {
+    if (ver === "ajustes" || ver === "bloqueos") setTab(ver);
+  }, [ver]);
 
   async function guardarCod() {
     await api.put("/parametros/codificacion", cod.map((c) => ({ entidad: c.entidad, longitud: c.longitud, prefijo: c.prefijo })))
@@ -77,19 +83,23 @@ export function Parametros() {
             <div key={sec} style={{ marginBottom: 16 }}>
               <h2 style={{ fontSize: 15, margin: "0 0 8px" }}>{sec}</h2>
               <div style={seccionEstilo}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <table className="tabla-ajustes">
                   <tbody>
                     {ajustes.filter((a) => a.seccion === sec).map((a) => (
-                      <tr key={a.clave} style={{ borderTop: "1px solid var(--line)" }}>
-                        <td style={{ padding: "8px 12px" }}><strong>{a.descripcion}</strong><div className="muted" style={{ fontSize: 12 }}>por defecto: {a.valorPorDefecto || "—"}</div></td>
-                        <td style={{ padding: "8px 12px", width: 220 }}>
+                      <tr key={a.clave}>
+                        <td><strong>{a.descripcion}</strong><div className="muted" style={{ fontSize: 12 }}>por defecto: {a.valorPorDefecto || "—"}</div></td>
+                        <td className={a.tipo === "DireccionWeb" ? "valor ancho" : "valor"}>
                           {a.tipo === "Booleano" ? (
                             <select value={a.valorEmpresa ?? ""} aria-label={a.descripcion} onChange={(e) => setAjustes(ajustes.map((x) => x.clave === a.clave ? { ...x, valorEmpresa: e.target.value || null } : x))}>
                               <option value="">(heredar)</option><option value="true">Sí</option><option value="false">No</option>
                             </select>
                           ) : (
-                            <input value={a.valorEmpresa ?? ""} placeholder={`(${a.valorEfectivo})`} aria-label={a.descripcion} type={a.tipo === "Entero" || a.tipo === "Numero" ? "number" : "text"}
+                            <input value={a.valorEmpresa ?? ""} placeholder={a.valorEfectivo ? `(${a.valorEfectivo})` : undefined} aria-label={a.descripcion}
+                              type={a.tipo === "Entero" || a.tipo === "Numero" ? "number" : a.tipo === "DireccionWeb" ? "url" : "text"}
                               onChange={(e) => setAjustes(ajustes.map((x) => x.clave === a.clave ? { ...x, valorEmpresa: e.target.value || null } : x))} />
+                          )}
+                          {a.clave === "transporte.direccion_deca" && a.valorEfectivo && (
+                            <a className="enlace" href={`${a.valorEfectivo}/deca/prueba`} target="_blank" rel="noreferrer">Probar la dirección guardada</a>
                           )}
                         </td>
                       </tr>

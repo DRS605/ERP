@@ -29,7 +29,8 @@ function Call {
     if ($Auth -and $script:token) { $headers["Authorization"] = "Bearer $script:token" }
     $params = @{ Method = $Method; Uri = "$BaseUrl$Path"; Headers = $headers }
     if ($null -ne $Body) {
-        $params.Body = ($Body | ConvertTo-Json -Depth 6)
+        # Un texto va tal cual: una lista de un solo elemento perderia sus corchetes al convertirla.
+        $params.Body = if ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 6 }
         $params.ContentType = "application/json; charset=utf-8"
     }
     return Invoke-RestMethod @params
@@ -313,16 +314,21 @@ Paso "domicilio, telefonos, emails por uso y personas de contacto de los 5 clien
 Paso "3 transportistas (carretera con flota frigorifica, conductores y acreedor de portes; agencia; medios propios) y 3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envio"
 # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
 # de la ficha de TBA; por agencia al Ayuntamiento; una con transportista escrito a mano a la que le faltan datos, y
-# una anulada.
+# una anulada. La primera tiene emitido su DeCA y despues cambio el muelle de descarga. La direccion de descarga es de
+# ejemplo: en una instalacion de verdad se pone la suya en Parametros > Ajustes > Transporte.
+$null = Call PUT "/parametros/ajustes" '[{"clave":"transporte.direccion_deca","ambito":"empresa","valor":"https://erp.demo.example"}]'
 $vehiculoTba = @{}; foreach ($v in $tbaFicha.vehiculos) { $vehiculoTba[$v.matricula] = $v.id }
 $conductorTba = @{}; foreach ($c in $tbaFicha.conductores) { $conductorTba[$c.nombre] = $c.id }
 $hoy = (Get-Date).ToString("yyyy-MM-dd")
-$null = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[2]; transportistaId = $tba; vehiculoId = $vehiculoTba["4521KBD"];
+$conDeca = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[2]; transportistaId = $tba; vehiculoId = $vehiculoTba["4521KBD"];
     remolqueId = $vehiculoTba["R1837BCF"]; conductorId = $conductorTba["Javier Lahoz Pina"]; fechaCarga = $hoy; portes = "Pagados";
     observaciones = "Descarga por el muelle trasero de 8:00 a 13:00. Avisar al jefe de almacen.";
     lineas = @(
         @{ descripcion = "Stand modular para feria (paneles y estructura)"; bultos = 12; pesoKg = 840; embalaje = "Pale"; lote = "FER-2026-04" },
         @{ descripcion = "Material promocional impreso"; bultos = 20; pesoKg = 262.5; embalaje = "Caja" }) }
+$null = Call POST "/cartas-porte/$($conDeca.id)/deca"
+$null = Call PUT "/cartas-porte/$($conDeca.id)" @{ observaciones = "Descarga por el muelle 3 de 8:00 a 13:00. Avisar al jefe de almacen.";
+    motivoCambio = "El muelle trasero esta en obras." }
 $null = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[4]; transportistaId = $ebx; fechaCarga = $hoy; portes = "Pagados";
     lugarDestino = "Plaza de Espana 1, 44600 Alcaniz (Teruel)";
     lineas = @(@{ descripcion = "Documentacion y material del curso de formacion"; bultos = 3; pesoKg = 45; embalaje = "Caja" }) }
@@ -331,7 +337,7 @@ $null = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[3]; trans
 $anulada = Call POST "/cartas-porte" @{ destinatarioClienteId = $clientes[0]; transportistaId = $ebx; fechaCarga = $hoy;
     lineas = @(@{ descripcion = "Equipos para el taller de consultoria"; bultos = 2; pesoKg = 30; embalaje = "Caja" }) }
 $null = Call POST "/cartas-porte/$($anulada.id)/anular" @{ motivo = "El cliente recoge el material en nuestras oficinas." }
-Paso "4 cartas de porte: completa con tractora, semirremolque y conductor de TBA; por agencia; con datos pendientes; anulada"
+Paso "4 cartas de porte: con tractora, semirremolque y conductor de TBA y su DeCA emitido y modificado; por agencia; con datos pendientes; anulada"
 # Condiciones de venta de la ficha: sus pedidos y facturas toman los portes y las observaciones.
 $null = Call PUT "/clientes/$($clientes[2])" @{ portes = "Pagados"; observacionesDocumentos = "Entregar en el muelle de carga, de 8 a 14 h." }
 # Un cliente potencial: se le hacen presupuestos, pero no pedidos ni facturas hasta quitarle la marca.

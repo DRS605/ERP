@@ -145,6 +145,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
             TransportistaNif = "A11111119",
             Matricula = "1234 ABC",
             LugarOrigen = "Almacén central, Oviedo",
+            FechaCarga = Ayudas.Hoy,
             Lineas = new[]
             {
                 new { Descripcion = "Palés de bebida", Bultos = 10, PesoKg = 250.5m },
@@ -249,7 +250,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
         carta.DatosPendientes.Should().BeEmpty();
 
         var texto = await TextoPdfAsync(c, carta.Id);
-        texto.Should().Contain("CARTADEPORTE").And.Contain("OrdenFOM/2861/2012");
+        texto.Should().Contain("CARTADEPORTE").And.Contain("SinDeCAemitido:estacopianovalecomodocumentodecontrol");
         texto.Should().Contain("Cargadorcontractual").And.Contain("Transportistaefectivo");
         texto.Should().Contain("TransportesBajoAragónSL").And.Contain(t.NifFiscal!).And.Contain("MDPE-123456");
         texto.Should().Contain("4521KBD").And.Contain("R1837BCF").And.Contain("JavierLahoz").And.Contain("12345678Z");
@@ -332,7 +333,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
         var c = await ConEmpresaConDomicilioAsync();
         var t = await TransportistaConFlotaAsync(c);
 
-        var carta = await CrearAsync(c, new { TransportistaId = t.Id, Matricula = "4521-KBD", DestinatarioNombre = "Cliente libre", LugarDestino = "Zaragoza", Lineas = UnaMercancia() });
+        var carta = await CrearAsync(c, new { TransportistaId = t.Id, Matricula = "4521-KBD", DestinatarioNombre = "Cliente libre", LugarDestino = "Zaragoza", FechaCarga = Ayudas.Hoy, Lineas = UnaMercancia() });
 
         carta.VehiculoDescripcion.Should().Be("Cabeza tractora · Volvo FH 500");
         carta.DatosPendientes.Should().Equal("matrícula del semirremolque");

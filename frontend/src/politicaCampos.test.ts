@@ -30,7 +30,7 @@ const PERMITIDOS = new Set([
 ]);
 
 // Expresiones (texto exacto) cuyo valor es un dato: el código siguiente, el valor efectivo, el de por defecto…
-const DINAMICOS_REACT = new Set(["siguienteCodigo", "forma ? undefined : siguienteCodigo", "`(${a.valorEfectivo})`"]);
+const DINAMICOS_REACT = new Set(["siguienteCodigo", "forma ? undefined : siguienteCodigo", "a.valorEfectivo ? `(${a.valorEfectivo})` : undefined"]);
 const DINAMICOS_CLASICA = new Set([
   "${cpEscapar(a.valorEfectivo||a.valorPorDefecto)}",
   "${defecto}",

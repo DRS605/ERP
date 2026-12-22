@@ -94,6 +94,12 @@ public sealed record DatosCartaPorte(
     public Guid? AlbaranId { get; init; }
 
     public string? AlbaranNumero { get; init; }
+
+    /// <summary>Autorización especial de circulación (transportes que pasan de las medidas o del peso normales).</summary>
+    public string? AutorizacionEspecial { get; init; }
+
+    /// <summary>Por qué no necesita documento de control, si es que no lo necesita.</summary>
+    public ExencionDeca ExencionDeca { get; init; }
 }
 
 /// <summary>Línea de mercancía de una carta de porte: qué se transporta, en qué embalaje, cuántos bultos, su peso y su volumen.</summary>
@@ -304,7 +310,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
 
     /// <summary>
     /// Datos del documento de control que faltan para que el transporte pueda circular (vacío si está completo, si se
-    /// hace con medios propios o si está anulada): NIF y domicilio del cargador, transportista y su NIF, origen,
+    /// hace con medios propios, si no lo necesita o si está anulada): NIF y domicilio del cargador, transportista y su NIF, origen,
     /// destino, peso, matrícula (salvo agencia) y la del semirremolque si el vehículo es una tractora. Lo que pide el ADR a las
     /// mercancías peligrosas falta también con medios propios.
     /// </summary>
@@ -318,7 +324,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
                 return faltan;
             }
 
-            if (Modalidad == ModalidadTransporte.MediosPropios)
+            if (Modalidad == ModalidadTransporte.MediosPropios || ExencionDeca != ExencionDeca.Ninguna)
             {
                 return PendientesAdr().ToList();
             }
@@ -350,6 +356,11 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
             if (string.IsNullOrWhiteSpace(LugarDestino))
             {
                 faltan.Add("lugar de destino");
+            }
+
+            if (NecesitaDeca && FechaCarga is null)
+            {
+                faltan.Add("fecha de carga");
             }
 
             if (TotalPesoKg <= 0)
@@ -394,8 +405,11 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         return r.EsCorrecto ? Resultado.Ok(carta) : Resultado.Fallo<CartaPorte>(r.Error);
     }
 
-    /// <summary>Corrige los datos de una carta emitida (el número, el ejercicio y el cargador no cambian).</summary>
-    public Resultado Actualizar(DatosCartaPorte datos, IReloj reloj)
+    /// <summary>
+    /// Corrige los datos de una carta emitida (el número, el ejercicio y el cargador no cambian). Con el DeCA ya emitido, lo que
+    /// cambia queda anotado en él con su motivo.
+    /// </summary>
+    public Resultado Actualizar(DatosCartaPorte datos, IReloj reloj, string? motivoCambio = null)
     {
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -409,7 +423,24 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
             return Fallo("ejercicio", $"La fecha de expedición ha de ser de {Ejercicio}, el ejercicio de su número.");
         }
 
-        return Aplicar(datos, reloj);
+        if (DecaEmitidoEn is null)
+        {
+            return Aplicar(datos, reloj);
+        }
+
+        var cambios = RevisarCambiosDeca(datos, motivoCambio, reloj);
+        if (cambios.EsFallo)
+        {
+            return Resultado.Fallo(cambios.Error);
+        }
+
+        var r = Aplicar(datos, reloj);
+        if (r.EsCorrecto)
+        {
+            AnotarCambiosDeca(cambios.Valor, motivoCambio ?? string.Empty, reloj);
+        }
+
+        return r;
     }
 
     /// <summary>Anula la carta: conserva su número y sus datos, deja de valer y ya no se puede corregir.</summary>
@@ -436,6 +467,11 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         MotivoAnulacion = texto;
         AnuladaEn = reloj.AhoraUtc;
         ActualizadoEn = reloj.AhoraUtc;
+        if (DecaEmitidoEn is not null)
+        {
+            AnotarCambiosDeca([("Documento", "En vigor", "Anulado")], texto, reloj);
+        }
+
         return Resultado.Ok();
     }
 
@@ -543,6 +579,16 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
             return Fallo("observaciones_largas", $"Las observaciones no pueden pasar de {LongitudMaximaObservaciones} caracteres.");
         }
 
+        if (datos.AutorizacionEspecial?.Trim() is { Length: > LongitudMaximaAutorizacionEspecial })
+        {
+            return Fallo("autorizacion_especial_larga", $"La autorización especial de circulación no puede pasar de {LongitudMaximaAutorizacionEspecial} caracteres.");
+        }
+
+        if (!Enum.IsDefined(datos.ExencionDeca))
+        {
+            return Fallo("exencion_invalida", "El motivo por el que no necesita DeCA no es válido.");
+        }
+
         if (!Enum.IsDefined(datos.Modalidad) || !Enum.IsDefined(datos.Portes))
         {
             return Fallo("modalidad_invalida", "La modalidad de transporte o los portes no son válidos.");
@@ -574,6 +620,8 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         Portes = datos.Portes;
         Temperatura = Recortar(datos.Temperatura, LongitudMaximaTemperatura);
         Observaciones = Recortar(datos.Observaciones, LongitudMaximaObservaciones);
+        AutorizacionEspecial = Recortar(datos.AutorizacionEspecial, LongitudMaximaAutorizacionEspecial);
+        ExencionDeca = datos.Modalidad == ModalidadTransporte.Carretera ? datos.ExencionDeca : ExencionDeca.Ninguna;
         AlbaranId = datos.AlbaranId;
         AlbaranNumero = datos.AlbaranId is null ? null : Recortar(datos.AlbaranNumero, LongitudMaximaAlbaran);
 

@@ -19,6 +19,7 @@ public static class RegistroServicios
         servicios.AddScoped<IGeneradorPdfFactura, GeneradorPdfFacturaQuestPdf>();
         servicios.AddScoped<IGeneradorPdfPresupuesto, GeneradorPdfPresupuestoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfCartaPorte, GeneradorPdfCartaPorteQuestPdf>();
+        servicios.AddScoped<AlxorCore.Facturacion.Aplicacion.IGeneradorDeca, GeneradorPdfCartaPorteQuestPdf>();
         servicios.AddScoped<IGeneradorPdfDocumentoCompra, GeneradorPdfDocumentoCompraQuestPdf>();
         servicios.AddScoped<IGeneradorPdfMandato, GeneradorPdfMandatoQuestPdf>();
         servicios.AddScoped<IGeneradorPdfLiquidacionComisiones, GeneradorPdfLiquidacionComisionesQuestPdf>();
@@ -39,6 +40,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<CompositorCorreo>();
         servicios.AddScoped<GenerarPdfCartaPorte>();
+        servicios.AddScoped<EnviarDecaPorEmail>();
         servicios.AddScoped<GenerarPdfMandato>();
         servicios.AddScoped<GenerarPdfLiquidacionComisiones>();
         servicios.AddScoped<GenerarPdfFactura>();

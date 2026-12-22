@@ -275,7 +275,7 @@ public sealed class EnviarFacturaPorEmail
     }
 }
 
-/// <summary>Caso de uso: generar el PDF de una carta de porte.</summary>
+/// <summary>Caso de uso: el PDF de una carta de porte. Con el DeCA emitido, es su fichero tal como está guardado.</summary>
 public sealed class GenerarPdfCartaPorte
 {
     private readonly IConsultaCartasPorte _cartas;
@@ -295,6 +295,11 @@ public sealed class GenerarPdfCartaPorte
         if (carta is null)
         {
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("cartaporte.no_encontrada", "La carta de porte no existe."));
+        }
+
+        if (carta.Deca is not null && await _cartas.FicheroDecaAsync(cartaPorteId, null, ct).ConfigureAwait(false) is { } deca)
+        {
+            return Resultado.Ok(new DocumentoPdf(DescargarDeca.Nombre(carta), deca));
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);

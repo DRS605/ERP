@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
+import { ApiError } from "../lib/api";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { Confirmacion } from "../components/BajaTercero";
 import { fecha } from "../lib/format";
 import { avisosTransporteAdr, MercanciasCarta } from "../components/MercanciasCarta";
+import { DecaCarta } from "../components/DecaCarta";
+import { EXENCIONES, type ExencionDeca } from "../lib/deca";
 import {
-  cuerpoCarta, descargarCarta, domicilio, ErrorCarta, formularioDe, formularioVacio, MODALIDADES,
+  cuerpoCarta, descargarCarta, domicilio, ErrorCarta, formularioDe, formularioVacio, haCambiado, MODALIDADES,
   nombreModalidad, pestanaCarta, PORTES, resumenAdr,
   type CartaPorte, type FormularioCarta, type ModalidadTransporte, type PropuestaCarta,
 } from "../lib/cartasPorte";
@@ -62,6 +65,9 @@ function flotaUnica(t: Transportista) {
   };
 }
 
+/** Lo que sale de España lleva la carta internacional (CMR) y no necesita el DeCA. */
+const exencionPara = (pais: string | null | undefined): ExencionDeca => (["", "ES"].includes((pais ?? "").trim().toUpperCase()) ? "Ninguna" : "Internacional");
+
 /** Clase, marca y modelo y si es frigorífico, como en la carta: «Cabeza tractora · Volvo FH 500 · frigorífico». */
 const describir = (v: VehiculoTransportista) =>
   [nombreTipoVehiculo(v.tipo), v.marcaModelo, v.refrigerado && !/frigor/i.test(v.marcaModelo ?? "") ? "frigorífico" : null].filter(Boolean).join(" · ");
@@ -70,7 +76,7 @@ const describir = (v: VehiculoTransportista) =>
  * Ficha de una carta de porte (documento de control del transporte por carretera): fechas, destinatario y ruta;
  * transportista, vehículo, semirremolque y conductor, elegidos de la ficha del transportista o escritos; mercancías con
  * lote y embalaje; notas. Puede salir de un albarán de venta, con todo lo que él ya sabe. Avisa de los datos que le faltan al
- * documento de control, se imprime y se anula con motivo.
+ * documento de control, emite el electrónico (DeCA) y, si después cambia algo, pide el motivo. Se imprime y se anula con motivo.
  */
 export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCambio, pestana }: Props) {
   const [carta, setCarta] = useState<CartaPorte | null>(null);
@@ -88,6 +94,8 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
   const [motivo, setMotivo] = useState("");
   const [imprimiendo, setImprimiendo] = useState(false);
   const [avisoImprimir, setAvisoImprimir] = useState<string | null>(null);
+  // Con el DeCA emitido, un cambio que se lee en él se guarda con su motivo.
+  const [cambio, setCambio] = useState<{ mensaje: string; enviar: (motivo: string) => Promise<void>; cancelar: () => void } | null>(null);
 
   useEffect(() => {
     if (!cartaId) return;
@@ -156,6 +164,7 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
       destinatarioNif: cliente.nifFiscal ?? "",
       destinatarioDomicilio: fiscal,
       lugarDestino: fiscal,
+      exencionDeca: carta ? f.exencionDeca : exencionPara(cliente.pais),
       portes: (cliente.portes as CondicionPortes | undefined) ?? f.portes,
     }));
     // En una carta nueva se propone su transportista habitual.
@@ -165,7 +174,8 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
     if (cliente.sujetoId) {
       const direcciones = await api.get<DireccionEnvio[]>(`/sujetos/${cliente.sujetoId}/direcciones`).catch(() => [] as DireccionEnvio[]);
       const envio = (direcciones ?? []).filter((d) => d.uso === "Envio").sort((a, b) => Number(b.predeterminada) - Number(a.predeterminada))[0];
-      if (envio) setForm((f) => (f.destinatarioClienteId === cliente.id ? { ...f, lugarDestino: domicilio(envio) || f.lugarDestino } : f));
+      if (envio && domicilio(envio))
+        setForm((f) => (f.destinatarioClienteId === cliente.id ? { ...f, lugarDestino: domicilio(envio), exencionDeca: carta ? f.exencionDeca : exencionPara(envio.pais) } : f));
     }
   }
 
@@ -229,12 +239,46 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
       guardada = carta ? await api.put<CartaPorte>(`/cartas-porte/${carta.id}`, cuerpo) : await api.post<CartaPorte>("/cartas-porte", cuerpo);
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
-      throw new ErrorFicha(mensaje, pestanaCarta(mensaje));
+      if (!carta || !(e instanceof ApiError) || e.codigo !== "cartaporte.deca_motivo") throw new ErrorFicha(mensaje, pestanaCarta(mensaje));
+      guardada = await conMotivo(mensaje, (motivoCambio) => api.put<CartaPorte>(`/cartas-porte/${carta.id}`, { ...cuerpo, motivoCambio }));
     }
     const numero = guardada?.numeroCompleto ?? carta?.numeroCompleto ?? "";
     const faltan = guardada?.datosPendientes ?? [];
     const base = carta ? `Carta de porte ${numero} guardada.` : `Carta de porte ${numero} creada.`;
-    onGuardado(faltan.length ? `${base} Le falta: ${faltan.join(", ")}.` : base);
+    const queda = faltan.length
+      ? ` Le falta: ${faltan.join(", ")}.`
+      : guardada?.estadoDeca === "Pendiente"
+        ? " Falta emitir su DeCA."
+        : (guardada?.deca?.version ?? 0) > (carta?.deca?.version ?? 0)
+          ? " Su DeCA ha cambiado: haz llegar la copia nueva al conductor."
+          : "";
+    onGuardado(base + queda);
+  }
+
+  // Espera a que se escriba el motivo y se guarde con él; si no se quiere dar, la ficha sigue abierta con lo cambiado.
+  function conMotivo(mensaje: string, enviar: (motivo: string) => Promise<CartaPorte | undefined>) {
+    setMotivo("");
+    return new Promise<CartaPorte | undefined>((resolver, rechazar) => {
+      setCambio({
+        mensaje,
+        enviar: async (m) => {
+          const r = await enviar(m);
+          setCambio(null);
+          resolver(r);
+        },
+        cancelar: () => {
+          setCambio(null);
+          rechazar(new ErrorFicha("No se ha guardado: falta el motivo del cambio."));
+        },
+      });
+    });
+  }
+
+  /** La carta guardada ha cambiado sin cerrar la ficha (DeCA emitido, carta anulada). */
+  function refrescar(c: CartaPorte) {
+    setCarta(c);
+    setForm(formularioDe(c));
+    onCambio();
   }
 
   async function imprimir() {
@@ -253,12 +297,8 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
   async function anular() {
     if (!carta) return;
     const r = await api.post<CartaPorte>(`/cartas-porte/${carta.id}/anular`, { motivo });
-    if (r) {
-      setCarta(r);
-      setForm(formularioDe(r));
-    }
+    if (r) refrescar(r);
     setAnulando(false);
-    onCambio();
   }
 
   if (cargando) return <p className="muted">Cargando…</p>;
@@ -280,8 +320,14 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
       {carta.albaranNumero && <span>· Albarán {carta.albaranNumero}</span>}
       {anulada ? (
         <span className="pill err">Anulada</span>
+      ) : carta.estadoDeca === "Emitido" ? (
+        <span className="pill ok">DeCA emitido</span>
       ) : pendientes.length ? (
         <span className="pill warn">Faltan {pendientes.length} {pendientes.length === 1 ? "dato" : "datos"} del documento de control</span>
+      ) : carta.estadoDeca === "Pendiente" ? (
+        <span className="pill warn">Falta emitir el DeCA</span>
+      ) : carta.exencionDeca !== "Ninguna" || carta.modalidad === "MediosPropios" ? (
+        <span className="pill">No necesita DeCA</span>
       ) : (
         <span className="pill ok">Documento de control completo</span>
       )}
@@ -415,6 +461,15 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
               <input id="cp_tr_aut" className="mono" maxLength={30} value={form.transportistaAutorizacion} readOnly={!!form.transportistaId}
                 onChange={(e) => set("transportistaAutorizacion", e.target.value)} />
             </Campo>
+            {form.modalidad === "Carretera" && (
+              <Campo etiqueta="Documento de control electrónico (DeCA)" id="cp_exencion" ancho={4}>
+                <select id="cp_exencion" value={form.exencionDeca} onChange={(e) => set("exencionDeca", e.target.value as ExencionDeca)}>
+                  {EXENCIONES.map((x) => (
+                    <option key={x.valor} value={x.valor}>{x.nombre}</option>
+                  ))}
+                </select>
+              </Campo>
+            )}
 
             <h3 className="seccion-ficha">Vehículo y conductor</h3>
             <Campo etiqueta="Vehículo" id="cp_vehiculo">
@@ -495,6 +550,9 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
             <Campo etiqueta="Temperatura de transporte" id="cp_temp">
               <input id="cp_temp" maxLength={40} value={form.temperatura} onChange={(e) => set("temperatura", e.target.value)} />
             </Campo>
+            <Campo etiqueta="Autorización especial de circulación" id="cp_aut_esp">
+              <input id="cp_aut_esp" className="mono" maxLength={60} value={form.autorizacionEspecial} onChange={(e) => set("autorizacionEspecial", e.target.value)} />
+            </Campo>
           </div>
         </fieldset>
       ),
@@ -515,6 +573,21 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
         />
       ),
     },
+    ...(carta && (carta.modalidad === "Carretera" || carta.deca)
+      ? [{
+          id: "deca",
+          titulo: "DeCA",
+          contenido: (
+            <DecaCarta
+              carta={carta}
+              sinGuardar={haCambiado(form, carta)}
+              email={transportista?.email ?? ""}
+              telefono={(transportista?.conductores ?? []).find((c) => c.nombre === carta.conductorNombre)?.telefono ?? ""}
+              onCambio={refrescar}
+            />
+          ),
+        }]
+      : []),
     {
       id: "notas",
       titulo: "Notas",
@@ -560,6 +633,13 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
           Conserva su número y sus datos, pero ya no vale para ningún transporte ni se puede corregir.
           <label htmlFor="cp_motivo" className="etiqueta-bloque">Motivo</label>
           <textarea id="cp_motivo" rows={3} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+        </Confirmacion>
+      )}
+      {cambio && (
+        <Confirmacion titulo="Motivo del cambio" textoAceptar="Guardar" onAceptar={() => cambio.enviar(motivo)} onCancelar={cambio.cancelar}>
+          {cambio.mensaje} El documento conserva lo que decía, marcado como que ya no vale, con este motivo.
+          <label htmlFor="cp_motivo_cambio" className="etiqueta-bloque">Motivo</label>
+          <textarea id="cp_motivo_cambio" rows={3} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
         </Confirmacion>
       )}
     </>

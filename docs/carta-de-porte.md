@@ -3,7 +3,8 @@
 La **carta de porte** es el **documento de control** del transporte de mercancías por carretera
 (Orden FOM/2861/2012, art. 6). Identifica a quien contrata el transporte (cargador), al destinatario y al
 transportista efectivo. Indica de dónde a dónde va la mercancía, qué es y cuánto pesa, y en qué vehículo
-viaja. Se emiten dos ejemplares, uno para el cargador y otro para el transportista, y se guardan un año.
+viaja. Se guarda un año. Desde el 5 de octubre de 2026 el documento de control es electrónico, el **DeCA**: un PDF con un
+código QR que cualquier agente descarga en carretera. La carta lo emite (ver [DeCA](#deca-documento-electrónico-de-control)).
 
 Aquí es un documento por empresa con su PDF. El transportista, el vehículo, el semirremolque y el conductor
 se eligen de la ficha del transportista (T7c2a) y la carta guarda una copia de sus datos.
@@ -25,6 +26,7 @@ de transporte del ADR (5.4.1).
 | Vehículo | Matrícula (normalizada: `4521 kbd` → `4521KBD`) y descripción de la flota («Cabeza tractora · Volvo FH 500»); si es cabeza tractora, la carta pide el semirremolque |
 | Semirremolque o remolque | Matrícula y descripción («Semirremolque · Schmitz SKO · frigorífico») |
 | Conductor | Nombre y DNI/NIE (validado; un pasaporte u otro documento se admite sin validar) |
+| Documento de control | Si el transporte necesita DeCA o por qué no, y la autorización especial de circulación, si la lleva |
 | Fechas y condiciones | Fecha de carga, fecha de entrega (no anterior a la carga), portes (`Pagados` / `Debidos`; por defecto los del cliente) y temperatura de transporte |
 | Mercancías | Hasta 200 líneas en su orden: artículo y cantidad (o solo texto), descripción, **lote** (trazabilidad hasta el cliente), embalaje, bultos, peso (kg, con gramos) y volumen (m³, con litros); totales |
 | Mercancía peligrosa | Por línea: su descripción del ADR (número ONU, nombre, etiquetas, grupo de embalaje y túnel), categoría de transporte, litros o kilos y cómo va (`Completo`, `CantidadLimitada`, `Exento`) |
@@ -40,11 +42,77 @@ La carta calcula `DatosPendientes`, la lista de lo que le falta para circular:
 - origen o destino;
 - peso (y el de cada línea que no lo tenga, cuando otras sí);
 - matrícula del vehículo;
-- matrícula del semirremolque, cuando el vehículo es una cabeza tractora.
+- matrícula del semirremolque, cuando el vehículo es una cabeza tractora;
+- fecha de carga, cuando necesita DeCA.
 
-Es un **aviso, no un bloqueo**: la carta se emite igual y el aviso sale en la ficha, en la lista y en el
-PDF. No aplica a una carta anulada ni con medios propios. Con una agencia no se pide matrícula, porque el
-vehículo lo pone la agencia.
+Es un **aviso, no un bloqueo**: la carta se guarda igual y el aviso sale en la ficha, en la lista y en el
+PDF. Lo que sí impide es emitir el DeCA. No aplica a una carta anulada, con medios propios ni exenta. Con una agencia no se
+pide matrícula, porque el vehículo lo pone la agencia.
+
+## DeCA: documento electrónico de control
+
+Sigue la Orden FOM/2861/2012 y la Resolución de 5 de junio de 2026 de la Dirección General de Transporte por Carretera y
+Ferrocarril (BOE-A-2026-12784).
+
+### Cuándo hace falta
+
+Una carta necesita DeCA si el transporte es por carretera, contratado a un transportista, y su día (el de carga o, si no
+está, el de expedición) es el 5 de octubre de 2026 o posterior. No lo necesita:
+
+- con **medios propios**: no es transporte público;
+- con una **agencia**: contrata ella al transportista efectivo y hace su documento;
+- si está **exento** (`exencionDeca`):
+  - `Internacional`: lleva la carta internacional (CMR). Se propone sola cuando el destino es de otro país;
+  - `Paqueteria`, `SinAutorizacion`, `Mudanza` y `VehiculosAveriados` (art. 2.1 de la Orden).
+
+`estadoDeca` dice cómo está: `NoNecesita`, `Pendiente` o `Emitido`.
+
+### La dirección de descarga
+
+El código QR lleva una dirección `https://` que descarga el PDF **sin identificarse**. Se pone una vez en
+**Parámetros › Ajustes › Transporte** (`transporte.direccion_deca`) y ha de ser de internet: se rechazan `http://`,
+`localhost`, las direcciones de la red local y las que llevan usuario o consulta. «Probar la dirección guardada» descarga un PDF
+de prueba.
+
+**Requisito de la instalación**: el ERP ha de verse desde internet con esa dirección y con certificado. Basta con que el
+servidor intermedio (*proxy*) publique la ruta `/deca/`; lo demás puede quedarse en la red de la empresa. Sin esa dirección no se
+emite ningún DeCA (`cartaporte.deca_sin_direccion`).
+
+La dirección es `<dirección>/deca/<empresa>/<clave>`. La clave es aleatoria (128 bits), así que no se puede adivinar ni sacar
+de otra. Una dirección equivocada, de otra empresa o caducada responde siempre lo mismo: 404 `deca.no_encontrado`. Las
+descargas tienen su cupo por minuto y por IP (`Seguridad:RateLimitDescargas`, 60; detrás de un proxy, ver
+[seguridad](seguridad.md#limitación-de-peticiones-rate-limiting)). Se pueden descargar hasta **un año después
+de la entrega**; dentro del ERP se conservan siempre.
+
+### Emitir
+
+`POST /cartas-porte/{id}/deca` genera el PDF y lo guarda. Solo si a la carta no le falta nada (`cartaporte.deca_incompleto`)
+y el día del transporte no ha pasado (`cartaporte.deca_tarde`): la norma pide emitirlo **antes de salir**. Cada fichero queda en
+`fichero_deca` tal como se generó, de hasta 5 MB, con la hora de creación y de modificación en sus metadatos.
+
+### Cambiar algo después
+
+La dirección y el código QR **no cambian**. Si se corrige algo que se lee en el documento, hay que decir el motivo
+(`motivoCambio`; sin él, `cartaporte.deca_motivo`). El PDF nuevo lleva lo que decía tachado y «(ya no es válido)», lo que dice
+ahora, el motivo y la hora. Los ficheros anteriores se conservan (`GET /cartas-porte/{id}/deca/{version}`).
+
+- Lo que no se lee en el documento (el orden de las mercancías) no pide motivo ni hace otra versión.
+- No se puede quedar sin un dato obligatorio, ni pasar a agencia, a medios propios o a exento (`cartaporte.deca_emitido`):
+  se anula y se hace otra carta.
+- Al **anular** la carta, su DeCA pasa a decir ANULADO con el motivo: quien lea el código lo ve.
+
+### Hacerlo llegar al conductor
+
+- Descargar el PDF, o solo el código QR en una imagen: al conductor le vale enseñar cualquiera de los dos.
+- Copiar la dirección.
+- Por correo, con el PDF adjunto (`POST /cartas-porte/{id}/deca/enviar`). Sin destinatario, al email de la ficha del
+  transportista.
+- Por WhatsApp: abre la conversación con el móvil del conductor y el mensaje escrito. Lo envía la persona.
+
+### Lo que no hace todavía
+
+- Un solo DeCA para varios envíos del mismo cargador con el mismo transportista: va con la carta para varios albaranes (Ventas).
+- La alternativa por plataformas eFTI.
 
 ## Desde un albarán
 
@@ -121,7 +189,7 @@ vehículo lo pone la agencia.
   - carta anulada → `cartaporte.anulada`.
 - `POST /cartas-porte/{id}/anular` con `{ motivo }` (obligatorio, hasta 300 caracteres). La carta conserva
   su número y sus datos, pero ya no se puede tocar (`cartaporte.ya_anulada` si se repite). Su PDF sale
-  marcado **ANULADA** con el motivo.
+  marcado **ANULADA** con el motivo. Si tenía DeCA, también él queda anulado.
 - Un transportista con cartas de porte **no se puede eliminar** (409 con «cartas de porte»): se da de baja.
 
 ## API
@@ -137,6 +205,12 @@ vehículo lo pone la agencia.
 | `POST` | `/cartas-porte` | `factura.crear` |
 | `PUT` | `/cartas-porte/{id}` | `factura.crear` |
 | `POST` | `/cartas-porte/{id}/anular` | `factura.crear` |
+| `POST` | `/cartas-porte/{id}/deca` (emitir el DeCA) | `factura.crear` |
+| `POST` | `/cartas-porte/{id}/deca/enviar` `{ email? }` → `{ enviadoA }` | `factura.crear` |
+| `GET` | `/cartas-porte/{id}/deca/{version}` (el PDF de una versión) | `factura.leer` |
+| `GET` | `/cartas-porte/{id}/deca/qr` (PNG) | `factura.leer` |
+| `GET` | `/deca/{empresa}/{clave}` (la descarga del código QR) | sin identificarse |
+| `GET` | `/deca/prueba` (PDF para probar la dirección) | sin identificarse |
 
 Cuerpo de alta o corrección (`CrearCartaPorteComando`):
 
@@ -147,34 +221,36 @@ Cuerpo de alta o corrección (`CrearCartaPorteComando`):
   `Autorizacion`.
 - **Vehículo, remolque y conductor**: `vehiculoId` o `matricula`; `remolqueId` o `matriculaRemolque`;
   `conductorId` o `conductorNombre` / `conductorDocumento`.
+- **Documento de control**: `exencionDeca`, `autorizacionEspecial` y, al corregir con el DeCA emitido, `motivoCambio`.
 - **Resto**: `observaciones`, `serie`, `albaranId`, y `lineas[]` con `descripcion`, `lote`, `embalaje`,
   `bultos`, `pesoKg`, `productoId`, `cantidad`, `unidad`, `volumenM3` y `adr` (`texto`, `numeroOnu`, `categoria`,
   `cantidad`, `medida`, `regimen`).
 
 ## PDF
 
-Documento de control en una página A4:
+`GET /cartas-porte/{id}/pdf` da el DeCA si está emitido; si no, la carta. En una página A4:
 
-- **Cabecera**: «CARTA DE PORTE · Documento de control del transporte (Orden FOM/2861/2012)», número y
-  expedición.
+- **Cabecera**: número y expedición. El DeCA lleva su nombre completo, el código QR y las horas de emisión y de
+  modificación. Una carta que lo necesita y aún no lo tiene avisa de que «esta copia no vale como documento de control».
 - **Cajas**: cargador contractual, destinatario y transportista efectivo (NIF, domicilio, autorización y
   modalidad); vehículo, semirremolque y conductor; origen, destino y fechas y condiciones.
 - **Mercancías**: tabla con lote, embalaje, bultos, peso y, si se sabe, volumen, y su total (pesos a la española:
   `20.600,5`). Las peligrosas llevan debajo su descripción del ADR y su cantidad.
 - **Mercancías peligrosas (ADR)**: lo que va de cada categoría de transporte, el valor calculado y si supera los límites de
   exención de 1.1.3.6; aparte, los kilos en cantidades limitadas.
-- **Pie**: observaciones, firmas del cargador, del transportista y del destinatario, y el pie con los dos
-  ejemplares y el año de conservación.
+- **Pie**: observaciones y firmas del cargador, del transportista y del destinatario. En el DeCA la firma no es obligatoria:
+  solo está el recibí del destinatario, y el pie dice de dónde y hasta cuándo se descarga.
+- **Modificaciones después de emitirlo** (DeCA): cuándo, por qué, lo que decía tachado y lo que dice.
 - **Avisos**: una caja naranja con los datos pendientes, o roja si la carta está anulada.
 
 ## Pantalla (React)
 
 - **Lista** a página completa (`/cartas-porte`):
-  - filtro por estado: Todas / Con datos pendientes / Anuladas;
+  - filtro por estado: Todas / Con datos pendientes / Sin DeCA / Anuladas;
   - búsqueda por número, destinatario, destino, transportista, matrícula o conductor;
   - columnas: número (con marcas *Anulada* y *ADR*), fecha, albarán, destinatario, destino, transportista con sus
-    matrículas (tractora / remolque), bultos y peso con su suma, y documento de control (*Completo* /
-    *Faltan N*). El fichero exportado lleva además la fecha de carga y la matrícula en su columna;
+    matrículas (tractora / remolque), bultos y peso con su suma, y documento de control (*DeCA emitido* /
+    *Sin DeCA* / *Faltan N* / *Completo*). El fichero exportado lleva además la fecha de carga y la matrícula en su columna;
   - botón PDF en cada fila;
   - **Desde un albarán**: los albaranes sin carta desde una fecha (el último mes), con búsqueda.
 - **Ficha** (`/cartas-porte/{id}`, `/cartas-porte/nuevo`) con pestañas:
@@ -188,6 +264,8 @@ Documento de control en una página A4:
   - **Mercancías (n)**: tabla editable y totales. «Añadir artículo» trae de su ficha bultos, peso, volumen y ADR, y se
     vuelven a calcular al cambiar la cantidad; «Escribir otra mercancía» es una línea libre. Debajo, el cuadro de
     mercancías peligrosas con sus puntos y sus avisos, y otro aviso si el peso pasa de la carga útil del vehículo.
+  - **DeCA** (en una carta por carretera guardada): lo que le falta o el botón de emitirlo. Emitido, su código QR, su
+    dirección, cómo enviarlo y sus versiones con el motivo y los cambios de cada una.
   - **Notas**: observaciones y registro.
 - Acciones: **Imprimir** (PDF con la sesión) y **Anular** (con motivo). Una carta anulada se abre de solo
   lectura.
@@ -221,6 +299,10 @@ factura sin albarán.
   - transportista de baja y no eliminable con cartas.
 - `CartaPorteAlbaranTests` (5): la carta que sale de un albarán con sus lotes, bultos y ADR; lo que ya se había indicado;
   albaranes sin carta; cálculo a granel; y rechazos.
+- **DeCA**: `DecaTests` (unitarios: cuándo hace falta, exenciones, por qué no se emite, motivo y cambios anotados,
+  anulación y dirección) y `DecaEndpointsTests` (6): emisión y descarga sin identificarse, el mismo fichero dentro y fuera,
+  cambio con lo antiguo tachado y las horas en los metadatos, dirección ajena o caducada, exportación y agencia, correo y PDF de
+  prueba.
 - **React**: `cartas-porte.test.tsx` cubre:
   - cuerpo, validaciones, números a la española, domicilios y pestañas de error;
   - lista y filtros;
@@ -229,4 +311,5 @@ factura sin albarán.
   - cambio de conductor;
   - error del servidor;
   - imprimir y anular;
-  - la carta desde un albarán, el cálculo al cambiar la cantidad y los puntos del ADR.
+  - la carta desde un albarán, el cálculo al cambiar la cantidad y los puntos del ADR;
+  - el DeCA: emitirlo, enviarlo, sus versiones, el motivo de un cambio y el cliente extranjero.

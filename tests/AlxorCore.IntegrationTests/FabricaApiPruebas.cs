@@ -52,6 +52,7 @@ public class FabricaApiPruebas : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Webhooks:Activo"] = "false",
                 // Límite de autenticación alto por defecto: la batería hace muchos logins desde el mismo cliente.
                 ["Seguridad:RateLimitPeticiones"] = "100000",
+                ["Seguridad:RateLimitDescargas"] = "100000",
             });
         });
 

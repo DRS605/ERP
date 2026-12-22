@@ -244,6 +244,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("anulada_en");
 
+                    b.Property<string>("AutorizacionEspecial")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("autorizacion_especial");
+
                     b.Property<DateOnly?>("ConductorAdrHasta")
                         .HasColumnType("date")
                         .HasColumnName("conductor_adr_hasta");
@@ -261,6 +266,30 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
+
+                    b.Property<string>("DecaClave")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("deca_clave");
+
+                    b.Property<DateTimeOffset?>("DecaEmitidoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deca_emitido_en");
+
+                    b.Property<DateTimeOffset?>("DecaModificadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deca_modificado_en");
+
+                    b.Property<string>("DecaUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("deca_url");
+
+                    b.Property<int>("DecaVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("deca_version");
 
                     b.Property<Guid?>("DestinatarioClienteId")
                         .HasColumnType("uuid")
@@ -295,6 +324,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("estado");
+
+                    b.Property<string>("ExencionDeca")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Ninguna")
+                        .HasColumnName("exencion_deca");
 
                     b.Property<DateOnly?>("FechaCarga")
                         .HasColumnType("date")
@@ -424,6 +461,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("AlbaranId")
                         .HasDatabaseName("ix_carta_porte_albaran");
+
+                    b.HasIndex("DecaClave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_carta_porte_deca_clave");
 
                     b.HasIndex("TransportistaId")
                         .HasDatabaseName("ix_carta_porte_transportista");
@@ -807,6 +848,42 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_recurrente_vencidas");
 
                     b.ToTable("factura_recurrente", "facturacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.FicheroDeca", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CartaPorteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("carta_porte_id");
+
+                    b.Property<byte[]>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("contenido");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateTimeOffset>("GeneradoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generado_en");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CartaPorteId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_fichero_deca_carta_version");
+
+                    b.ToTable("fichero_deca", "facturacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.LiquidacionComisiones", b =>
@@ -1252,6 +1329,57 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.CartaPorte", b =>
                 {
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.CambioDeca", "CambiosDeca", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("Ahora")
+                                .HasColumnType("text")
+                                .HasColumnName("ahora");
+
+                            b1.Property<string>("Antes")
+                                .HasColumnType("text")
+                                .HasColumnName("antes");
+
+                            b1.Property<string>("Dato")
+                                .IsRequired()
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("dato");
+
+                            b1.Property<DateTimeOffset>("Momento")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("momento");
+
+                            b1.Property<string>("Motivo")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("motivo");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<int>("Version")
+                                .HasColumnType("integer")
+                                .HasColumnName("version");
+
+                            b1.Property<Guid>("carta_porte_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("carta_porte_id");
+
+                            b1.ToTable("cambio_deca", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("carta_porte_id");
+                        });
+
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaCartaPorte", "Lineas", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1346,6 +1474,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("carta_porte_id");
                         });
+
+                    b.Navigation("CambiosDeca");
 
                     b.Navigation("Lineas");
                 });
@@ -1565,6 +1695,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         });
 
                     b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.FicheroDeca", b =>
+                {
+                    b.HasOne("AlxorCore.Facturacion.Dominio.CartaPorte", null)
+                        .WithMany()
+                        .HasForeignKey("CartaPorteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.LiquidacionComisiones", b =>

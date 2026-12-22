@@ -360,11 +360,13 @@ def main():
          "3 rutas de reparto (L-X-V, M-J y recogida); 3 clientes en ruta y 1 nave de envío")
     # Cartas de porte (documento de control): a la nave de Talleres Ebro con la tractora, el semirremolque y el conductor
     # de la ficha de TBA; por agencia al Ayuntamiento; una con transportista escrito a mano a la que le faltan datos, y
-    # una anulada.
+    # una anulada. La primera tiene emitido su DeCA y después cambió el muelle de descarga. La dirección de descarga es de
+    # ejemplo: en una instalación de verdad se pone la suya en Parámetros > Ajustes > Transporte.
+    llamar("PUT", "/parametros/ajustes", [{"clave": "transporte.direccion_deca", "ambito": "empresa", "valor": "https://erp.demo.example"}])
     vehiculo_tba = {v["matricula"]: v["id"] for v in tba_ficha.get("vehiculos", [])}
     conductor_tba = {c["nombre"]: c["id"] for c in tba_ficha.get("conductores", [])}
     hoy = date.today().isoformat()
-    llamar("POST", "/cartas-porte", {
+    con_deca = llamar("POST", "/cartas-porte", {
         "destinatarioClienteId": clientes[2], "transportistaId": tba, "vehiculoId": vehiculo_tba.get("4521KBD"),
         "remolqueId": vehiculo_tba.get("R1837BCF"), "conductorId": conductor_tba.get("Javier Lahoz Pina"), "fechaCarga": hoy,
         "portes": "Pagados", "observaciones": "Descarga por el muelle trasero de 8:00 a 13:00. Avisar al jefe de almacén.",
@@ -372,6 +374,10 @@ def main():
             {"descripcion": "Stand modular para feria (paneles y estructura)", "bultos": 12, "pesoKg": 840, "embalaje": "Palé", "lote": "FER-2026-04"},
             {"descripcion": "Material promocional impreso", "bultos": 20, "pesoKg": 262.5, "embalaje": "Caja"},
         ]})
+    llamar("POST", f"/cartas-porte/{con_deca['id']}/deca")
+    llamar("PUT", f"/cartas-porte/{con_deca['id']}", {
+        "observaciones": "Descarga por el muelle 3 de 8:00 a 13:00. Avisar al jefe de almacén.",
+        "motivoCambio": "El muelle trasero está en obras."})
     llamar("POST", "/cartas-porte", {
         "destinatarioClienteId": clientes[4], "transportistaId": ebx, "fechaCarga": hoy, "portes": "Pagados",
         "lugarDestino": "Plaza de España 1, 44600 Alcañiz (Teruel)",
@@ -383,7 +389,7 @@ def main():
         "destinatarioClienteId": clientes[0], "transportistaId": ebx, "fechaCarga": hoy,
         "lineas": [{"descripcion": "Equipos para el taller de consultoría", "bultos": 2, "pesoKg": 30, "embalaje": "Caja"}]})
     llamar("POST", f"/cartas-porte/{anulada['id']}/anular", {"motivo": "El cliente recoge el material en nuestras oficinas."})
-    paso("4 cartas de porte: completa con tractora, semirremolque y conductor de TBA; por agencia; con datos pendientes; anulada")
+    paso("4 cartas de porte: con tractora, semirremolque y conductor de TBA y su DeCA emitido y modificado; por agencia; con datos pendientes; anulada")
 
     # Fabricantes y marcas de los artículos. Uno de fuera de la UE, sin su responsable en ella: la ficha avisa de que falta.
     print("Marcas y fabricantes")

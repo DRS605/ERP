@@ -1718,7 +1718,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   artículos y se recalculan al cambiar la cantidad. Suma los puntos de la exención 1.1.3.6 y avisa del certificado ADR del conductor y del
   equipo del vehículo, que ahora están en la ficha del transportista. El PDF es también el documento de transporte del ADR. Las líneas del
   albarán de venta conservan su orden. Migraciones `TransportistaAdr` y `CartaPorteDesdeAlbaran`. Ver `docs/carta-de-porte.md`.
-- Siguiente: A7c4 DeCA (documento electrónico de control del transporte) · orden de líneas del resto de documentos · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7c4 DeCA, documento electrónico de control del transporte** ✅ — obligatorio desde el 5 de octubre de 2026 (Orden FOM/2861/2012 y Resolución de 5
+  de junio de 2026). La carta sabe si lo necesita, dice lo que le falta y lo emite: un PDF con su código QR que un agente descarga sin
+  identificarse durante un año. Si algo cambia, pide el motivo y el PDF conserva lo que decía, tachado, con la misma dirección; anular la carta
+  también lo anula. Se envía por correo o por WhatsApp. **Pide que el ERP se vea desde internet por https** en la dirección puesta en Parámetros ›
+  Ajustes › Transporte (basta publicar `/deca/`). Queda para Ventas un DeCA para varios envíos; no usa plataformas eFTI. Migración `Deca`. Ver
+  `docs/carta-de-porte.md`.
+- Siguiente: orden de líneas del resto de documentos · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

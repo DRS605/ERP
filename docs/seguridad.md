@@ -76,11 +76,16 @@ hace fallar. Toda la batería de integración corre con el rol restringido.
 ## Limitación de peticiones (rate limiting)
 
 Los endpoints sensibles a fuerza bruta — `POST /auth/login` y `POST /auth/recuperar` — usan una
-política de ventana fija **particionada por IP**. Superado el cupo se responde **429**. Configurable:
+política de ventana fija **particionada por IP**. Superado el cupo se responde **429**. La descarga de un DeCA sin
+identificarse (`GET /deca/{empresa}/{clave}`) tiene el suyo. Configurable:
 
 ```
-"Seguridad": { "RateLimitPeticiones": 10, "RateLimitVentanaSegundos": 60 }
+"Seguridad": { "RateLimitPeticiones": 10, "RateLimitDescargas": 60, "RateLimitVentanaSegundos": 60 }
 ```
+
+**Detrás de un proxy**, todas las peticiones llegan con la IP del proxy y comparten el cupo. Con la variable de entorno
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` se toma la del cliente (`X-Forwarded-For`). Actívala solo si nadie llega al ERP sin
+pasar por el proxy: si no, cualquiera podría escribir la IP que quisiera.
 
 ## Health checks (operación)
 

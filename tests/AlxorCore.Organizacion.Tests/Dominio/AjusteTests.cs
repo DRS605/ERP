@@ -20,6 +20,37 @@ public class AjusteTests
         CatalogoAjustes.Buscar("inexistente").Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(" https://erp.miempresa.es/ ", "https://erp.miempresa.es")]
+    [InlineData("https://erp.miempresa.es:8443/core/", "https://erp.miempresa.es:8443/core")]
+    [InlineData("https://83.45.12.9", "https://83.45.12.9")]
+    [InlineData("", "")]
+    [InlineData("http://erp.miempresa.es", null)]
+    [InlineData("erp.miempresa.es", null)]
+    [InlineData("https://localhost:5001", null)]
+    [InlineData("https://127.0.0.1", null)]
+    [InlineData("https://192.168.1.10", null)]
+    [InlineData("https://172.20.0.4", null)]
+    [InlineData("https://10.0.0.4", null)]
+    [InlineData("https://servidor", null)]
+    [InlineData("https://erp.local", null)]
+    [InlineData("https://ana:clave@erp.miempresa.es", null)]
+    [InlineData("https://erp.miempresa.es/?a=1", null)]
+    public void La_direccion_de_los_DeCA_ha_de_ser_de_internet_y_cifrada(string valor, string? guardada)
+    {
+        var r = Ajuste.Crear(Grupo, null, CatalogoAjustes.TransporteDireccionDeca, valor, Reloj);
+
+        r.EsCorrecto.Should().Be(guardada is not null);
+        if (guardada is not null)
+        {
+            r.Valor.Valor.Should().Be(guardada);
+        }
+        else
+        {
+            r.Error.Mensaje.Should().Contain("https://erp.miempresa.es").And.Contain("localhost");
+        }
+    }
+
     [Fact]
     public void Crear_con_clave_desconocida_falla()
     {

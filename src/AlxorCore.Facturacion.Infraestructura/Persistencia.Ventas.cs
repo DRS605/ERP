@@ -268,6 +268,13 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(CartaPorte.LongitudMaximaObservaciones);
         builder.Property(c => c.AlbaranId).HasColumnName("albaran_id");
         builder.Property(c => c.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
+        builder.Property(c => c.AutorizacionEspecial).HasColumnName("autorizacion_especial").HasMaxLength(CartaPorte.LongitudMaximaAutorizacionEspecial);
+        builder.Property(c => c.ExencionDeca).HasColumnName("exencion_deca").HasConversion<string>().HasMaxLength(20).HasDefaultValue(ExencionDeca.Ninguna).IsRequired();
+        builder.Property(c => c.DecaClave).HasColumnName("deca_clave").HasMaxLength(CartaPorte.LongitudMaximaClaveDeca);
+        builder.Property(c => c.DecaUrl).HasColumnName("deca_url").HasMaxLength(CartaPorte.LongitudMaximaUrlDeca);
+        builder.Property(c => c.DecaEmitidoEn).HasColumnName("deca_emitido_en");
+        builder.Property(c => c.DecaModificadoEn).HasColumnName("deca_modificado_en");
+        builder.Property(c => c.DecaVersion).HasColumnName("deca_version").HasDefaultValue(0).IsRequired();
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -298,6 +305,23 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         });
         builder.Navigation(c => c.Lineas).HasField("_lineas").UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.OwnsMany(c => c.CambiosDeca, cambio =>
+        {
+            cambio.ToTable("cambio_deca");
+            cambio.WithOwner().HasForeignKey("carta_porte_id");
+            cambio.HasKey(x => x.Id);
+            cambio.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            cambio.Property(x => x.Version).HasColumnName("version").IsRequired();
+            cambio.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            cambio.Property(x => x.Momento).HasColumnName("momento").IsRequired();
+            cambio.Property(x => x.Motivo).HasColumnName("motivo").HasMaxLength(CartaPorte.LongitudMaximaMotivo).IsRequired();
+            cambio.Property(x => x.Dato).HasColumnName("dato").HasMaxLength(60).IsRequired();
+            cambio.Property(x => x.Antes).HasColumnName("antes");
+            cambio.Property(x => x.Ahora).HasColumnName("ahora");
+        });
+        builder.Navigation(c => c.CambiosDeca).HasField("_cambiosDeca").UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasIndex(c => c.DecaClave).IsUnique().HasDatabaseName("ux_carta_porte_deca_clave");
         builder.HasIndex(c => new { c.EmpresaId, c.Serie, c.Ejercicio, c.Numero })
             .IsUnique().HasDatabaseName("ux_carta_porte_empresa_serie_ejercicio_numero");
         builder.HasIndex(c => c.TransportistaId).HasDatabaseName("ix_carta_porte_transportista");
@@ -309,6 +333,26 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Ignore(c => c.TotalPesoKg);
         builder.Ignore(c => c.NumeroCompleto);
         builder.Ignore(c => c.DatosPendientes);
+        builder.Ignore(c => c.EstadoDeca);
+        builder.Ignore(c => c.DescargaDecaHasta);
+    }
+}
+
+internal sealed class ConfiguracionFicheroDeca : IEntityTypeConfiguration<FicheroDeca>
+{
+    public void Configure(EntityTypeBuilder<FicheroDeca> builder)
+    {
+        builder.ToTable("fichero_deca");
+        builder.HasKey(f => f.Id);
+        builder.Property(f => f.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(f => f.EmpresaId).HasColumnName("empresa_id").IsRequired();
+        builder.Property(f => f.CartaPorteId).HasColumnName("carta_porte_id").IsRequired();
+        builder.Property(f => f.Version).HasColumnName("version").IsRequired();
+        builder.Property(f => f.Contenido).HasColumnName("contenido").IsRequired();
+        builder.Property(f => f.GeneradoEn).HasColumnName("generado_en").IsRequired();
+        builder.HasOne<CartaPorte>().WithMany().HasForeignKey(f => f.CartaPorteId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(f => new { f.CartaPorteId, f.Version }).IsUnique().HasDatabaseName("ux_fichero_deca_carta_version");
+        builder.Ignore(f => f.EventosDominio);
     }
 }
 
@@ -319,6 +363,15 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
     public RepositorioCartasPorte(FacturacionDbContext contexto) => _contexto = contexto;
 
     public void Agregar(CartaPorte cartaPorte) => _contexto.CartasPorte.Add(cartaPorte);
+
+    public void Agregar(FicheroDeca fichero) => _contexto.FicherosDeca.Add(fichero);
+
+    public Task<byte[]?> FicheroDecaAsync(Guid cartaPorteId, int? version = null, CancellationToken ct = default) =>
+        _contexto.FicherosDeca.AsNoTracking().Where(f => f.CartaPorteId == cartaPorteId && (version == null || f.Version == version))
+            .OrderByDescending(f => f.Version).Select(f => f.Contenido).FirstOrDefaultAsync(ct);
+
+    public async Task<CartaPorteDto?> PorClaveDecaAsync(string clave, CancellationToken ct = default) =>
+        await _contexto.CartasPorte.AsNoTracking().SingleOrDefaultAsync(c => c.DecaClave == clave, ct).ConfigureAwait(false) is { } carta ? CartaPorteDto.Desde(carta) : null;
 
     public Task<CartaPorte?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.CartasPorte.Include(c => c.Lineas).SingleOrDefaultAsync(c => c.Id == id, ct);

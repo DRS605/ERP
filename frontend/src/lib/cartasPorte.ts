@@ -2,6 +2,7 @@ import { api } from "./cliente";
 import type { CondicionPortes } from "./tipos";
 import { hoyIso } from "./hoy";
 import { puntosAdr, PUNTOS_MAXIMOS, type MedidaAdr, type RegimenAdr } from "./peligrosas";
+import { guardarFichero, type Deca, type EstadoDeca, type ExencionDeca } from "./deca";
 
 // T7c2b: carta de porte como documento de control del transporte (Orden FOM/2861/2012), con el transportista, el
 // vehículo, el remolque y el conductor elegidos de la ficha del transportista.
@@ -100,6 +101,11 @@ export interface CartaPorte {
   portes: CondicionPortes;
   temperatura: string | null;
   observaciones: string | null;
+  autorizacionEspecial: string | null;
+  exencionDeca: ExencionDeca;
+  estadoDeca: EstadoDeca;
+  /** El documento electrónico de control, si se ha emitido. */
+  deca: Deca | null;
   albaranId: string | null;
   albaranNumero: string | null;
   totalBultos: number;
@@ -131,6 +137,7 @@ export interface CartaPorteResumen {
   albaranNumero: string | null;
   /** Lleva mercancía peligrosa que no está exenta. */
   llevaAdr: boolean;
+  estadoDeca: EstadoDeca;
 }
 
 /** Un albarán de venta sin carta de porte (GET /cartas-porte/albaranes). */
@@ -204,6 +211,8 @@ export interface FormularioCarta {
   conductorAdrHasta: string;
   temperatura: string;
   observaciones: string;
+  autorizacionEspecial: string;
+  exencionDeca: ExencionDeca;
   /** El albarán del que sale; vacío si no sale de ninguno. */
   albaranId: string;
   lineas: FilaMercancia[];
@@ -224,7 +233,8 @@ export const formularioVacio = (hoy = hoyIso()): FormularioCarta => ({
   fechaExpedicion: hoy, destinatarioClienteId: "", destinatarioNombre: "", destinatarioNif: "", destinatarioDomicilio: "", lugarOrigen: "",
   lugarDestino: "", fechaCarga: hoy, fechaEntrega: "", portes: "NoAplica", modalidad: "Carretera", transportistaId: "", transportistaNombre: "",
   transportistaNif: "", transportistaDomicilio: "", transportistaAutorizacion: "", vehiculoId: "", matricula: "", remolqueId: "",
-  matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "", conductorAdrHasta: "", temperatura: "", observaciones: "", albaranId: "",
+  matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "", conductorAdrHasta: "", temperatura: "", observaciones: "",
+  autorizacionEspecial: "", exencionDeca: "Ninguna", albaranId: "",
   lineas: [mercanciaVacia()],
 });
 
@@ -278,9 +288,16 @@ export function formularioDe(c: CartaPorte): FormularioCarta {
     transportistaDomicilio: c.transportistaDomicilio ?? "", transportistaAutorizacion: c.transportistaAutorizacion ?? "", vehiculoId: "",
     matricula: c.matricula ?? "", remolqueId: "", matriculaRemolque: c.matriculaRemolque ?? "", conductorId: "", conductorNombre: c.conductorNombre ?? "",
     conductorDocumento: c.conductorDocumento ?? "", conductorAdrHasta: c.conductorAdrHasta ?? "", temperatura: c.temperatura ?? "", observaciones: c.observaciones ?? "",
-    albaranId: c.albaranId ?? "",
+    autorizacionEspecial: c.autorizacionEspecial ?? "", exencionDeca: c.exencionDeca, albaranId: c.albaranId ?? "",
     lineas: c.lineas.length ? c.lineas.map(filaMercancia) : [mercanciaVacia()],
   };
+}
+
+/** Si la ficha dice algo distinto de lo guardado. Un vehículo o un conductor de la flota cuenta por su matrícula o su nombre. */
+export function haCambiado(f: FormularioCarta, c: CartaPorte): boolean {
+  const comparable = (x: FormularioCarta) =>
+    JSON.stringify({ ...x, vehiculoId: "", remolqueId: "", conductorId: "", lineas: x.lineas.filter((l) => !mercanciaSinDatos(l)).map((l) => ({ ...l, clave: "" })) });
+  return comparable(f) !== comparable(formularioDe(c));
 }
 
 /** Número escrito a la española: «1.234,5» y «1234,5» → 1234.5; «250.5» → 250.5; vacío → 0. NaN si no es un número. */
@@ -364,6 +381,8 @@ export function cuerpoCarta(f: FormularioCarta) {
     conductorAdrHasta: f.conductorId ? null : f.conductorAdrHasta || null,
     temperatura: texto(f.temperatura),
     observaciones: texto(f.observaciones),
+    autorizacionEspecial: texto(f.autorizacionEspecial),
+    exencionDeca: f.exencionDeca,
     albaranId: f.albaranId || null,
     lineas: mercancias,
   };
@@ -373,7 +392,7 @@ export function cuerpoCarta(f: FormularioCarta) {
 export function pestanaCarta(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/mercanc|bultos|peso|volumen/.test(m)) return "mercancias";
-  if (/transportista|vehículo|remolque|matrícula|conductor|dni|nie|temperatura/.test(m)) return "transporte";
+  if (/transportista|autorización especial|agencia|vehículo|remolque|matrícula|conductor|dni|nie|temperatura/.test(m)) return "transporte";
   if (/observaciones/.test(m)) return "notas";
   return "datos";
 }
@@ -390,15 +409,8 @@ export function domicilio(d: { calle?: string | null; codigoPostal?: string | nu
 /** Kilos a la española, hasta gramos. */
 export const kilos = (n: number) => `${n.toLocaleString("es-ES", { maximumFractionDigits: 3 })} kg`;
 
-/** Descarga el PDF de la carta (con la sesión: no vale un enlace directo). */
-export async function descargarCarta(c: Pick<CartaPorte, "id" | "numeroCompleto">) {
-  const blob = await api.archivo(`/cartas-porte/${c.id}/pdf`);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `carta-porte-${c.numeroCompleto.replace(/\//g, "-")}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Descarga el PDF de la carta, o el del DeCA si se ha emitido (con la sesión: no vale un enlace directo). */
+export async function descargarCarta(c: Pick<CartaPorte, "id" | "numeroCompleto" | "estadoDeca">) {
+  const nombre = c.estadoDeca === "Emitido" ? "DeCA" : "carta-porte";
+  guardarFichero(await api.archivo(`/cartas-porte/${c.id}/pdf`), `${nombre}-${c.numeroCompleto.replace(/\//g, "-")}.pdf`);
 }

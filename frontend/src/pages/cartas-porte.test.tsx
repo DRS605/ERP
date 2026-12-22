@@ -12,6 +12,8 @@ import {
   type CartaPorte, type CartaPorteResumen, type FormularioCarta,
 } from "../lib/cartasPorte";
 import type { Transportista } from "../lib/transportistas";
+import { ApiError } from "../lib/api";
+import { enlaceWhatsApp, versionesDeca, type Deca } from "../lib/deca";
 
 // T7c2b: carta de porte como documento de control, con transportista, vehículo, remolque y conductor de su ficha.
 
@@ -55,7 +57,7 @@ const CARTA: CartaPorte = {
   matricula: "4521KBD", vehiculoDescripcion: "Cabeza tractora · Volvo FH 500", requiereRemolque: true, matriculaRemolque: "R1837BCF",
   remolqueDescripcion: "Semirremolque · Schmitz SKO · frigorífico", conductorNombre: "Javier Lahoz", conductorDocumento: "12345678Z", conductorAdrHasta: null,
   lugarOrigen: "Av. del Puerto 10, 46021 Valencia", lugarDestino: "Ctra. de la Isla s/n, 41014 Sevilla", fechaCarga: "2026-12-21", fechaEntrega: "2026-12-22",
-  portes: "Debidos", temperatura: "0 a 4 °C", observaciones: null, albaranId: null, albaranNumero: null, totalBultos: 30, totalPesoKg: 20600.5, totalVolumenM3: null, adr: null, datosPendientes: [],
+  portes: "Debidos", temperatura: "0 a 4 °C", observaciones: null, autorizacionEspecial: null, exencionDeca: "Ninguna", estadoDeca: "NoNecesita", deca: null, albaranId: null, albaranNumero: null, totalBultos: 30, totalPesoKg: 20600.5, totalVolumenM3: null, adr: null, datosPendientes: [],
   creadoEn: "2026-12-21T08:00:00Z", actualizadoEn: "2026-12-21T08:00:00Z",
   lineas: [
     { descripcion: "Naranja Navel calibre 3", bultos: 26, pesoKg: 18200, lote: "L-2612", embalaje: "Palé", ...SIN_ARTICULO },
@@ -446,5 +448,159 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     expect(screen.queryByRole("region", { name: "Mercancías peligrosas del vehículo" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "La mercancía 1 es peligrosa" }));
     expect(screen.getByLabelText("Régimen ADR de la mercancía 1")).toHaveValue("Completo");
+  });
+});
+
+describe("DeCA: documento electrónico de control", () => {
+  const URL_DECA = "https://erp.ejemplo.es/deca/AAAAAAAAAAAAAAAAAAAAAA/BBBBBBBBBBBBBBBBBBBBBB";
+  const PENDIENTE: CartaPorte = { ...CARTA, estadoDeca: "Pendiente" };
+  const DECA: Deca = { url: URL_DECA, emitidoEn: "2026-12-21T08:30:00Z", modificadoEn: null, version: 1, descargaHasta: "2027-12-22", cambios: [] };
+  const EMITIDA: CartaPorte = { ...CARTA, estadoDeca: "Emitido", deca: DECA };
+  let carta: CartaPorte;
+
+  beforeEach(() => {
+    get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset(); archivo.mockReset();
+    sesion.guardar({
+      token: token(["factura.crear", "factura.leer", "cliente.leer", "empresa.ajustes"]),
+      usuario: { id: "u1", email: "ana@empresa.es", nombre: "Ana" } as never,
+      empresa: { id: "e1", razonSocial: "Frutas Map SL" } as never,
+    });
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:fichero"), revokeObjectURL: vi.fn() });
+    archivo.mockResolvedValue(new Blob(["x"]));
+    get.mockImplementation((ruta: string) => {
+      if (ruta === "/cartas-porte") return Promise.resolve([resumen(carta)]);
+      if (ruta === "/cartas-porte/cp1") return Promise.resolve(carta);
+      if (ruta === "/transportistas") return Promise.resolve([{ ...TBA, email: "trafico@bajoaragon.example", conductores: [{ ...TBA.conductores[0], telefono: "600 111 222" }] }]);
+      return respuesta(ruta);
+    });
+  });
+  afterEach(() => sesion.limpiar());
+
+  it("las versiones van de la última a la emitida, con sus cambios; WhatsApp lleva al móvil del conductor", () => {
+    const cambio = (version: number, dato: string) => ({ version, momento: `2026-12-21T1${version}:00:00Z`, motivo: `Motivo ${version}`, dato, antes: "a", ahora: "b" });
+    const v = versionesDeca({ ...DECA, version: 3, cambios: [cambio(2, "Vehículo"), cambio(2, "Conductor"), cambio(3, "Lugar de destino")] });
+    expect(v.map((x) => [x.version, x.motivo, x.cambios.length])).toEqual([[3, "Motivo 3", 1], [2, "Motivo 2", 2], [1, "", 0]]);
+
+    expect(enlaceWhatsApp("600 111 222", "a b")).toBe("https://wa.me/34600111222?text=a%20b");
+    expect(enlaceWhatsApp("+351 912 345 678", "x")).toBe("https://wa.me/351912345678?text=x");
+    expect(enlaceWhatsApp("0033 6 12 34 56 78", "x")).toBe("https://wa.me/33612345678?text=x");
+    expect(enlaceWhatsApp("978 83 00 00", "x")).toBe("https://wa.me/?text=x");
+    expect(enlaceWhatsApp("", "x")).toBe("https://wa.me/?text=x");
+  });
+
+  it("la lista separa las que están sin DeCA y desde la ficha se emite", async () => {
+    carta = PENDIENTE;
+    montar();
+    expect(await screen.findByRole("button", { name: /^Sin DeCA 1/ })).toBeInTheDocument();
+    fireEvent.click((await screen.findAllByText("CP2026/00001"))[0]);
+    expect(await screen.findByText("Falta emitir el DeCA")).toBeInTheDocument();
+    fireEvent.click(pestana("DeCA"));
+
+    // El DeCA sale de lo guardado: con cambios sin guardar no se emite.
+    fireEvent.click(pestana("Notas"));
+    fireEvent.change(campo("cp_obs"), { target: { value: "Muelle 3" } });
+    fireEvent.click(pestana("DeCA"));
+    expect(screen.getByRole("button", { name: "Emitir DeCA" })).toBeDisabled();
+    expect(screen.getByText(/Guarda antes los cambios/)).toBeInTheDocument();
+    fireEvent.click(pestana("Notas"));
+    fireEvent.change(campo("cp_obs"), { target: { value: "" } });
+    fireEvent.click(pestana("DeCA"));
+
+    post.mockRejectedValueOnce(new ApiError("Falta la dirección de internet desde la que se descargan los DeCA.", 400, "cartaporte.deca_sin_direccion"));
+    fireEvent.click(screen.getByRole("button", { name: "Emitir DeCA" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falta la dirección de internet");
+
+    post.mockResolvedValueOnce(EMITIDA);
+    fireEvent.click(screen.getByRole("button", { name: "Emitir DeCA" }));
+    expect(await screen.findByText(/DeCA emitido. Haz llegar/)).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith("/cartas-porte/cp1/deca");
+    expect(campo("cp_deca_url")).toHaveValue(URL_DECA);
+    expect(await screen.findByRole("img", { name: "Código QR del DeCA CP2026/00001" })).toHaveAttribute("src", "blob:fichero");
+  });
+
+  it("dice lo que falta para emitirlo, o por qué no hace falta", async () => {
+    carta = { ...PENDIENTE, datosPendientes: ["domicilio del cargador", "fecha de carga"] };
+    const { unmount } = montar();
+    fireEvent.click((await screen.findAllByText("CP2026/00001"))[0]);
+    fireEvent.click(await screen.findByRole("tab", { name: "DeCA" }));
+    expect(screen.getByText("Para emitirlo falta: domicilio del cargador, fecha de carga.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Emitir DeCA" })).toBeDisabled();
+    unmount();
+
+    carta = { ...CARTA, exencionDeca: "Mudanza" };
+    await abrirCarta();
+    expect(screen.getByText("No necesita DeCA")).toBeInTheDocument();
+    fireEvent.click(pestana("DeCA"));
+    expect(screen.getByText("Este transporte no necesita DeCA. Mudanza.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Emitir DeCA" })).toBeNull();
+  });
+
+  it("emitido se manda por correo o WhatsApp y se descarga cada versión", async () => {
+    carta = {
+      ...EMITIDA,
+      deca: { ...DECA, version: 2, modificadoEn: "2026-12-21T12:00:00Z", cambios: [{ version: 2, momento: "2026-12-21T12:00:00Z", motivo: "Avería", dato: "Vehículo", antes: "1111AAA", ahora: "4521KBD" }] },
+    };
+    await abrirCarta();
+    fireEvent.click(pestana("DeCA"));
+
+    expect(campo("cp_deca_email")).toHaveValue("trafico@bajoaragon.example");
+    post.mockResolvedValueOnce({ enviadoA: "trafico@bajoaragon.example" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByText("Enviado a trafico@bajoaragon.example.")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/cartas-porte/cp1/deca/enviar", { email: "trafico@bajoaragon.example" });
+
+    const whatsapp = screen.getByRole("link", { name: "WhatsApp a Javier Lahoz" });
+    expect(whatsapp.getAttribute("href")).toContain("https://wa.me/34600111222?text=");
+    expect(decodeURIComponent(whatsapp.getAttribute("href")!)).toContain(URL_DECA);
+
+    expect(screen.getByText("Avería")).toBeInTheDocument();
+    expect(screen.getByText("1111AAA").tagName).toBe("S");
+    fireEvent.click(screen.getByRole("button", { name: "PDF de la versión 1" }));
+    await waitFor(() => expect(archivo).toHaveBeenCalledWith("/cartas-porte/cp1/deca/1"));
+  });
+
+  it("un cambio que se lee en el DeCA pide su motivo; sin él no se guarda", async () => {
+    carta = EMITIDA;
+    await abrirCarta();
+    const pide = () => new ApiError("El DeCA ya está emitido: indica por qué cambia (lugar de destino).", 400, "cartaporte.deca_motivo");
+    fireEvent.change(campo("cp_destino"), { target: { value: "Mercamadrid, Madrid" } });
+
+    put.mockRejectedValueOnce(pide());
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    let dialogo = await screen.findByRole("alertdialog", { name: "Motivo del cambio" });
+    expect(dialogo).toHaveTextContent("indica por qué cambia (lugar de destino)");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText("No se ha guardado: falta el motivo del cambio.")).toBeInTheDocument();
+    expect(campo("cp_destino")).toHaveValue("Mercamadrid, Madrid");
+
+    put.mockRejectedValueOnce(pide()).mockRejectedValueOnce(pide());
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    dialogo = await screen.findByRole("alertdialog", { name: "Motivo del cambio" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    expect(await within(dialogo).findByRole("alert")).toHaveTextContent("indica por qué cambia");
+
+    put.mockResolvedValueOnce({ ...EMITIDA, deca: { ...DECA, version: 2 } });
+    fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "Cambia la entrega" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Carta de porte CP2026/00001 guardada. Su DeCA ha cambiado: haz llegar la copia nueva al conductor.")).toBeInTheDocument();
+    expect(put).toHaveBeenLastCalledWith("/cartas-porte/cp1", expect.objectContaining({ lugarDestino: "Mercamadrid, Madrid", motivoCambio: "Cambia la entrega", exencionDeca: "Ninguna" }));
+  });
+
+  it("una carta nueva para un cliente extranjero no lo necesita", async () => {
+    carta = CARTA;
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((ruta: string) => (ruta === "/clientes" ? Promise.resolve([{ ...CLIENTE, id: "k2", nombre: "Primeurs de Provence", pais: "FR", sujetoId: null, transportistaHabitualId: null }, CLIENTE]) : base(ruta)));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Nueva carta de porte" }));
+    const elegir = async (id: string) => {
+      await waitFor(() => expect(within(campo("cp_cliente")).queryAllByRole("option").some((o) => (o as HTMLOptionElement).value === id)).toBe(true));
+      fireEvent.change(campo("cp_cliente"), { target: { value: id } });
+      fireEvent.click(pestana("Transporte"));
+    };
+    await elegir("k2");
+    expect(campo("cp_exencion")).toHaveValue("Internacional");
+    fireEvent.click(pestana("Datos"));
+    await elegir("k1");
+    expect(campo("cp_exencion")).toHaveValue("Ninguna");
   });
 });

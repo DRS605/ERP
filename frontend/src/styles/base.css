@@ -991,6 +991,65 @@ html.embebida body {
   white-space: nowrap;
   width: 1%;
 }
+/* DeCA de una carta de porte: el código QR junto a sus datos, y debajo cómo hacerlo llegar y sus versiones. */
+.deca-emitido {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 14px;
+}
+.deca-qr {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+}
+.deca-qr img {
+  width: 100%;
+  aspect-ratio: 1;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px;
+  box-sizing: border-box;
+}
+.campo-con-boton {
+  display: flex;
+  gap: 8px;
+}
+.campo-con-boton input {
+  flex: 1;
+  min-width: 0;
+}
+.acciones-deca {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+.tabla-versiones td {
+  vertical-align: top;
+}
+.tabla-versiones .sin-partir {
+  white-space: nowrap;
+}
+.cambio-deca {
+  margin-top: 4px;
+}
+.cambio-deca s {
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .deca-emitido {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .deca-qr {
+    justify-self: center;
+    width: 220px;
+  }
+}
 /* Tablas editables de la flota (vehículos y conductores): cabeceras en una línea, clases enteras, kilos sin partir. */
 .tabla-flota th {
   white-space: nowrap;
@@ -1702,6 +1761,44 @@ fieldset.ficha-campos {
   background: var(--accent-soft);
 }
 /* El número es un botón para llegar con el teclado; se ve como texto enlazado. */
+a.enlace {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Ajustes: qué es cada uno y su valor al lado; en el móvil, debajo. */
+.tabla-ajustes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tabla-ajustes tr {
+  border-top: 1px solid var(--line);
+}
+.tabla-ajustes td {
+  padding: 8px 12px;
+}
+.tabla-ajustes td.valor {
+  width: 220px;
+}
+.tabla-ajustes td.valor.ancho {
+  width: 380px;
+}
+.tabla-ajustes .enlace {
+  display: inline-block;
+  margin-top: 6px;
+}
+@media (max-width: 720px) {
+  .tabla-ajustes td,
+  .tabla-ajustes td.valor,
+  .tabla-ajustes td.valor.ancho {
+    display: block;
+    width: auto;
+  }
+  .tabla-ajustes td.valor {
+    padding-top: 0;
+  }
+}
 button.enlace {
   background: none;
   border: 0;
@@ -2257,6 +2354,7 @@ button.enlace {
   }
   .ficha-pagina-cuerpo {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .pestanas.pestanas-columna {
     flex-direction: row;
